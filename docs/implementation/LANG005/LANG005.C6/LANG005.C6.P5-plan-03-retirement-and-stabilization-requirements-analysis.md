@@ -798,7 +798,7 @@ If yes, removing the superclass will reveal a functional gap, because trait defa
 
 # 23. Generated/static tooling tables
 
-A repository note indicates `tools/vstelos/src/generated/core-table.json` is stale and separate regeneration work has existed historically.
+A repository note indicates `tools/telos-vscode/src/generated/core-table.json` is stale and separate regeneration work has existed historically.
 
 `P3R-TOOL-10` — Do not expand Part III into a wholesale generated core-table regeneration unless live current tooling/tests prove the table is an authoritative consumer of the removed Iterable class.
 

@@ -331,7 +331,7 @@ telos-semantic/
 telos-type-meta/
 telos-core/
 telos-lsp/
-tools/vstelos/
+tools/telos-vscode/
 docs/specs/
 docs/implementation/LANG007/
 Universe/first-party .telos source and active test/example fixtures
@@ -365,7 +365,7 @@ telos-lsp/src/hover.rs
 telos-lsp/src/completion.rs
 telos-lsp/src/backend.rs
 
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 editor golden fixtures
 ```
 
@@ -1393,7 +1393,7 @@ telos-lsp/src/completion.rs
 references/definition handlers or shared target resolver
 new/updated rename tests
 
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 editor golden fixtures
 ```
 
@@ -1810,7 +1810,7 @@ source_index target/reference model
 telos-core native/Universe source census
 Universe package/source catalog
 telos-lsp backend/request registrations/tests
-tools/vstelos grammar/tests
+tools/telos-vscode grammar/tests
 docs/specs/README.md
 ```
 
@@ -2475,7 +2475,7 @@ telos-lsp/src/completion.rs
 shared definition/reference target helpers
 LSP test modules
 
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 editor golden fixtures/tests
 ```
 

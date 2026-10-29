@@ -194,7 +194,7 @@ Tasks 10–12 run after semantic correctness. Do not optimize by removing semant
 | Queries | `semantic/query.rs`, `semantic/mod.rs`, backend/query consumers | bounded family-aware semantic reads |
 | Editor UX | `completion.rs`, `hover.rs`, `backend.rs`, `analysis_service.rs`, `index.rs`, semantic query APIs | user-visible family intelligence |
 | Semantic tokens | `telos-lsp/src/semantic_tokens.rs` | selector spec components |
-| VS Code syntax | `tools/vstelos/syntaxes/telos.tmLanguage.json`, extension tests | lexical highlighting of new forms |
+| VS Code syntax | `tools/telos-vscode/syntaxes/telos.tmLanguage.json`, extension tests | lexical highlighting of new forms |
 | Tests | `telos-lsp/tests/**`, semantic module unit tests, VS Code tests | semantic + async/incremental proof |
 
 ---
@@ -821,7 +821,7 @@ git commit -am "feat(lsp): surface dynamic and captured family intelligence"
 
 **Files:**
 - `telos-lsp/src/semantic_tokens.rs`
-- `tools/vstelos/syntaxes/telos.tmLanguage.json`
+- `tools/telos-vscode/syntaxes/telos.tmLanguage.json`
 - syntax/token tests
 
 ## Step 9.1 — Semantic tokens from range-rich AST
@@ -855,7 +855,7 @@ Run:
 
 ```bash
 cargo test -p telos-lsp semantic_tokens
-cd tools/vstelos
+cd tools/telos-vscode
 npm ci
 npm run lint
 npm run compile
@@ -1071,7 +1071,7 @@ CARGO_TARGET_DIR=target cargo test --workspace
 ## Step 12.5 — VS Code gates
 
 ```bash
-cd tools/vstelos
+cd tools/telos-vscode
 npm ci
 npm run lint
 npm run compile

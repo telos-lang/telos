@@ -67,7 +67,7 @@ Focused evidence acquired:
   and contextual `mut` semantic-token tests passed.
 - `telos-repl` `repl_session_intelligence`: contextual `mut` highlighting
   test passed.
-- `tools/vstelos/syntaxes/telos.tmLanguage.json`: JSON parse passed.
+- `tools/telos-vscode/syntaxes/telos.tmLanguage.json`: JSON parse passed.
 - `telos-semantic` Pack storage test: repeated 512-step alternating lane
   slicing retains the same backing and composed lane offsets.
 - `telos-semantic` static evaluator resource test: increasing sequence,

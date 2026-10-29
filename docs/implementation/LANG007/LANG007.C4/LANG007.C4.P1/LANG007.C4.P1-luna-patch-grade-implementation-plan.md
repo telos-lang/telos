@@ -398,7 +398,7 @@ When code implements old semantics, P1 intentionally changes it.
 | Class layout | `compiler/lib/class_decl.rs` | compiler | explicit declarations only |
 | LSP wording | `telos-lsp/src/hover.rs` | tooling | update |
 | Semantic tokens | `telos-lsp/src/semantic_tokens.rs` | tooling | contextual `mut` |
-| VS Code fallback grammar | `tools/vstelos/syntaxes/telos.tmLanguage.json` | tooling | update |
+| VS Code fallback grammar | `tools/telos-vscode/syntaxes/telos.tmLanguage.json` | tooling | update |
 
 ---
 
@@ -783,7 +783,7 @@ telos-lsp/src/semantic_tokens.rs
 telos-repl/src/highlighter.rs
 telos-repl/src/completer.rs   (only if keyword/contextual completion exists)
 
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 ```
 
 ## 11.2 Expected tests
@@ -3343,7 +3343,7 @@ telos-lsp/src/semantic_tokens.rs
 telos-repl/src/highlighter.rs
 telos-repl/src/completer.rs
 
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 
 current binding/class/value specs and C4 implementation records
 ```

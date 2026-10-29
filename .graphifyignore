@@ -1,8 +1,8 @@
 # Keep generated build and editor payloads out of the code graph.
 /target/
 /graphify-out/
-tools/vstelos/.vscode-test/
-tools/vstelos/node_modules/
-tools/vstelos/dist/
+tools/telos-vscode/.vscode-test/
+tools/telos-vscode/node_modules/
+tools/telos-vscode/dist/
 resources/
 # tools/viz

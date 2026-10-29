@@ -17,7 +17,7 @@ deferred_reason: null
 
 Scope: **PLANNED**. Two units. Scoped tooling work, **not** a compiler-core
 unit — floor **+0**, no `Value`/opcode/primitive changes. The extension now
-lives in-tree at `tools/vstelos` (git-detached from its old standalone
+lives in-tree at `tools/telos-vscode` (git-detached from its old standalone
 origin, committed in-house going forward — a plain subfolder, **not** a Cargo
 workspace member; no `Cargo.toml`, not built by `cargo build`). The 2023-era
 contents are stale: 4-rule TextMate grammar with a wrong keyword list,
@@ -191,7 +191,7 @@ publish to a `DiagnosticCollection`. **This leg is BLOCKED-ON-DECISION
 hardcoded table in `src/language.ts`; replace with a **build-time-generated**
 table (recommended over hand-maintained — the caller's two options, decision
 below):
-- **Recommended: a codegen script** (`tools/vstelos/scripts/gen-core-table`)
+- **Recommended: a codegen script** (`tools/telos-vscode/scripts/gen-core-table`)
   producing a checked-in JSON (`src/generated/core-table.json`) with two
   sources merged:
   1. **`core.telos`** parsed via a tiny Rust helper binary that calls
@@ -248,21 +248,21 @@ below):
 ## Write-set (STOP-and-report if outside)
 
 **U-VSTELOS-1:**
-- `tools/vstelos/syntaxes/telos.tmLanguage.json` — grammar rewrite.
-- `tools/vstelos/language-configuration.json` — comment/bracket/autoclose config.
-- `tools/vstelos/package.json` — **only** the `contributes.languages` /
+- `tools/telos-vscode/syntaxes/telos.tmLanguage.json` — grammar rewrite.
+- `tools/telos-vscode/language-configuration.json` — comment/bracket/autoclose config.
+- `tools/telos-vscode/package.json` — **only** the `contributes.languages` /
   `contributes.grammars` / file-association (`.phal`→`.telos`) region.
 
 **U-VSTELOS-2:**
-- `tools/vstelos/src/language.ts` — delete stale type table.
-- `tools/vstelos/src/completions.ts` — read harvested table.
-- `tools/vstelos/src/diagnostics.ts` (**new**) — subprocess + `Diagnostic` mapping.
-- `tools/vstelos/src/hover.ts` (**new**) — keyword/selector/Phaldoc hover + contract stub.
-- `tools/vstelos/src/extension.ts` (or existing activation entry) — register
+- `tools/telos-vscode/src/language.ts` — delete stale type table.
+- `tools/telos-vscode/src/completions.ts` — read harvested table.
+- `tools/telos-vscode/src/diagnostics.ts` (**new**) — subprocess + `Diagnostic` mapping.
+- `tools/telos-vscode/src/hover.ts` (**new**) — keyword/selector/Phaldoc hover + contract stub.
+- `tools/telos-vscode/src/extension.ts` (or existing activation entry) — register
   diagnostics/hover providers, activation events.
-- `tools/vstelos/scripts/gen-core-table/` (**new**) — codegen (Rust helper +
-  glue); its output `tools/vstelos/src/generated/core-table.json` (checked in).
-- `tools/vstelos/package.json` — **only** the `dependencies` (VS Code
+- `tools/telos-vscode/scripts/gen-core-table/` (**new**) — codegen (Rust helper +
+  glue); its output `tools/telos-vscode/src/generated/core-table.json` (checked in).
+- `tools/telos-vscode/package.json` — **only** the `dependencies` (VS Code
   API/no-LSP-yet) + `activationEvents` + `contributes.configuration` region.
 - **Shared file `package.json`:** both units touch it in disjoint regions.
   **Sequence A before B** (do not run in parallel) to avoid a merge conflict on
@@ -299,7 +299,7 @@ The extension is not covered by `cargo test`; verification is:
   exercising every new token (`#sym`, `a::b`, `@requires`, `x?.y`, `a ?? b`,
   `xs[i]`, `"v=\(x)"`, `/// doc`, `_field`) in the dev host; assert each token's
   scope via VS Code's *Inspect Editor Tokens and Scopes*. Optionally a
-  `vscode-tmgrammar-test` snapshot fixture checked into `tools/vstelos/test/`
+  `vscode-tmgrammar-test` snapshot fixture checked into `tools/telos-vscode/test/`
   if the toolchain is added (recommended, gives a regen-able golden).
 - **Codegen (U-2):** the generated `core-table.json` must (a) contain **no**
   `Null`/`Void`/`ObjectType` legacy names, (b) key every selector in comma-form
@@ -339,7 +339,7 @@ The extension is not covered by `cargo test`; verification is:
   authoritative) run manually with committed output — **not** a Node
   re-implementation of the grammar, and **not** a new permanent Cargo workspace
   member (the helper can be a throwaway `cargo run --manifest-path` script or a
-  dev-only bin under the tool dir; keep `tools/vstelos` a non-workspace
+  dev-only bin under the tool dir; keep `tools/telos-vscode` a non-workspace
   subfolder per the move's intent). Confirm the packaging choice with the
   orchestrator if a Rust build step in the tool dir is undesirable.
 - **DEC-VSP-C — grammar accuracy ceiling.** TextMate is regex lexical coloring,

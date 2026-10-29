@@ -1,5 +1,5 @@
-//! Generates `tools/vstelos/src/generated/core-table.json`: the harvested
-//! keyword + core-class selector table the vstelos extension's
+//! Generates `tools/telos-vscode/src/generated/core-table.json`: the harvested
+//! keyword + core-class selector table the telos-vscode extension's
 //! autocomplete/hover legs read (U-VSTELOS-2, DEC-VSP-B).
 //!
 //! Two sources, merged:
@@ -20,7 +20,7 @@
 //! literal and what Phaldoc/hover should show.
 //!
 //! Run manually (not part of the build): from the repo root,
-//! `cargo run -p telos-core --bin gen-core-table -- tools/vstelos/src/generated/core-table.json`.
+//! `cargo run -p telos-core --bin gen-core-table -- tools/telos-vscode/src/generated/core-table.json`.
 //! Output is deterministic (sorted class/selector order) so a re-run on an
 //! unchanged tree produces a byte-identical file.
 

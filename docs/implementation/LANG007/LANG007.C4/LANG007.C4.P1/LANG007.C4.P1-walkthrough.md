@@ -249,7 +249,7 @@ RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-ast --bin c4_migrate test_migr
 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p telos-core --test core compiler_installs_and_executes_canonical_constructor_projections -- --nocapture  # 1 passed
 ```
 
-T9 focused LSP and REPL selectors passed, and `tools/vstelos/syntaxes/telos.tmLanguage.json` parsed successfully; exact checks are listed in the handoff. The extension-host suite was not run.
+T9 focused LSP and REPL selectors passed, and `tools/telos-vscode/syntaxes/telos.tmLanguage.json` parsed successfully; exact checks are listed in the handoff. The extension-host suite was not run.
 
 The required G1 `language-corpus bindings` command failed in
 `bindings/destructure_list_no_rest.telos`: pattern lowering attempted

@@ -24,7 +24,7 @@ class Probe {
 
 // 3. On the blank line below "MOVE TEST", type `.` after `self` and look
 //    for a multi-label selector (e.g. any selector with more than one
-//    comma-separated slot in tools/vstelos/src/generated/core-table.json
+//    comma-separated slot in tools/telos-vscode/src/generated/core-table.json
 //    — grep the file for a class with 2+ params if none obviously appears
 //    here) to confirm keyword-labeled tab-stops render as `label: ${n:_}`,
 //    not just `${n:_}`.

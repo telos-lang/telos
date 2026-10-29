@@ -8,8 +8,8 @@ Usage: scripts/editor.sh <lane>
 
 Lanes:
   lsp         Run all telos-lsp unit + integration tests
-  vstelos   Build telos-lsp, then run VS Code extension-host tests
-  all         Run lsp then vstelos
+  telos-vscode Build telos-lsp, then run VS Code extension-host tests
+  all          Run lsp then telos-vscode
   vsix        Build/package the VS Code extension as an installable VSIX
 USAGE
 }
@@ -19,17 +19,17 @@ case "$lane" in
   lsp)
     cargo test -p telos-lsp
     ;;
-  vstelos)
+  telos-vscode)
     cargo build -p telos-lsp
-    npm --prefix tools/vstelos test
+    npm --prefix tools/telos-vscode test
     ;;
   all)
     cargo test -p telos-lsp
     cargo build -p telos-lsp
-    npm --prefix tools/vstelos test
+    npm --prefix tools/telos-vscode test
     ;;
   vsix)
-    npm --prefix tools/vstelos run vsix
+    npm --prefix tools/telos-vscode run vsix
     ;;
   -h|--help|"")
     usage

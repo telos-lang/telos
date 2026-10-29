@@ -52,7 +52,7 @@ the codemod strategy, and the definition of the green gate. **Read §1 before §
 | # | Claim | Verdict | Evidence |
 |---|---|---|---|
 | P1 | `let`/`var` are keywords; no `Token::Const` | ✅ holds | `telos-ast/src/lexer.rs:262-263`; `Token::Let`/`Token::Var` at `telos-ast/src/token.rs:32,39` |
-| P2 | `const` unused in the corpus | ✅ holds | exactly 1 hit, and it is inside a *comment* — `tools/vstelos/manual-test/01-syntax-highlighting.telos:6` calls `const` a "dead keyword" |
+| P2 | `const` unused in the corpus | ✅ holds | exactly 1 hit, and it is inside a *comment* — `tools/telos-vscode/manual-test/01-syntax-highlighting.telos:6` calls `const` a "dead keyword" |
 | P3 | 352 `var` / 728 `let` across 395 files | ⚠️ **drifted** | now **360 `var` / 743 `let` / 401 files**. Recount before the codemod; do not reuse the plan's figures |
 | P4 | `let` on a field is unenforced | ✅ **reproduced** | the `clobber` probe prints `99`, no error, exactly as `err-plan.md` predicts |
 | P5 | `let x` (no init) rejected; `var x` reads `None` | ✅ holds | both probed; exact messages in §2.3 |
@@ -484,11 +484,11 @@ after. One pre-registered exception (§1.3). Anything else that moves is a regre
 | `telos-lsp/src/hover.rs:703-709` | test `phaldoc_attaches_to_a_top_level_var_binding` uses `var total = 0` — rename + respell, or split into mutable/immutable cases |
 | `telos-lsp/src/{backend,completion,index,hover}.rs` | doc-comment prose naming the old pair — `backend.rs:256,258,326`, `completion.rs:91,294`, `index.rs:463,470`, `hover.rs:53-58,393,397,429` |
 | **`telos-core/bin/gen-core-table/main.rs:44-47`** | `KEYWORDS` array — **the generator, and the real source of truth**. Has `var`, is missing `let` entirely. Edit here, then regenerate |
-| `tools/vstelos/src/generated/core-table.json:2-20` | regenerated output of the above — do not hand-edit |
-| `tools/vstelos/syntaxes/telos.tmLanguage.json:121` | TextMate keyword regex: drop `var`, add `let`/`const` (`let` is absent today — pre-existing highlighting gap this fixes) |
-| `tools/vstelos/manual-test/01-syntax-highlighting.telos` | lines 35,41-43,49-50,56-57,63,93 use `var`; line 88 keyword-coverage comment; line 6 calls `const` a dead keyword |
-| `tools/vstelos/manual-test/03-diagnostics-error.telos:5,13` | `let x = ;` broken-initializer fixture + its comment |
-| `tools/vstelos/manual-test/CHECKLIST.md:34-36,56,58` | **asserts `const` must NOT be colored** ("dead 2023 keyword") — now exactly backwards |
+| `tools/telos-vscode/src/generated/core-table.json:2-20` | regenerated output of the above — do not hand-edit |
+| `tools/telos-vscode/syntaxes/telos.tmLanguage.json:121` | TextMate keyword regex: drop `var`, add `let`/`const` (`let` is absent today — pre-existing highlighting gap this fixes) |
+| `tools/telos-vscode/manual-test/01-syntax-highlighting.telos` | lines 35,41-43,49-50,56-57,63,93 use `var`; line 88 keyword-coverage comment; line 6 calls `const` a dead keyword |
+| `tools/telos-vscode/manual-test/03-diagnostics-error.telos:5,13` | `let x = ;` broken-initializer fixture + its comment |
+| `tools/telos-vscode/manual-test/CHECKLIST.md:34-36,56,58` | **asserts `const` must NOT be colored** ("dead 2023 keyword") — now exactly backwards |
 | **`telos-repl/src/common.rs:11-14`** | `KEYWORDS` — has `let`, missing `var`; add `const`. Feeds the completer *and* `highlighter.rs:19` |
 | `telos-repl/src/completer.rs:113` | duplicate of the above array (its own comment admits the dupe) |
 | `telos-repl/src/rustyline/completer.rs:73` | **third** independent copy, doesn't import `common::KEYWORDS` |

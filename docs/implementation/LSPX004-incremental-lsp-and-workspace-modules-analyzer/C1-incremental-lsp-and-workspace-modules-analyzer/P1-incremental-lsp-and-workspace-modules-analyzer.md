@@ -255,7 +255,7 @@ These facts do not establish full production ownership. In particular, current D
 
 **Status:** In progress; virtual source-text serving and extension provider registration are implemented, while full provenance/navigation remains pending.
 
-**Files:** `telos-lsp/src/virtual_source.rs`, `telos-lsp/src/backend.rs`, `telos-lsp/src/semantic/ids.rs`, `telos-lsp/src/semantic/core_source.rs`, `tools/vstelos/src/extension.ts`, source-navigation tests.
+**Files:** `telos-lsp/src/virtual_source.rs`, `telos-lsp/src/backend.rs`, `telos-lsp/src/semantic/ids.rs`, `telos-lsp/src/semantic/core_source.rs`, `tools/telos-vscode/src/extension.ts`, source-navigation tests.
 
 - [ ] Preserve canonical provenance from `DeclarationId`, `CallableId`, `ModuleId`, or native-surface identity to a physical `file://` or virtual `telos://` source.
 - [x] Implement `telos/sourceText` for universe and standard-library virtual documents.
@@ -333,7 +333,7 @@ These facts do not establish full production ownership. In particular, current D
 
 **Status:** In progress; read-only LSP provider, syntax recovery, formal/advisory presentation, and capability advertisement are implemented; broad callable-category fixtures and extension wiring remain.
 
-**Files:** `telos-lsp/src/signature_help.rs`, `telos-lsp/src/backend.rs`, formal presentation/query adapters, `tools/vstelos/src/extension.ts`, signature-help tests.
+**Files:** `telos-lsp/src/signature_help.rs`, `telos-lsp/src/backend.rs`, formal presentation/query adapters, `tools/telos-vscode/src/extension.ts`, signature-help tests.
 
 - [x] Add a read-only LSP signature-help provider backed by published callable surfaces and compiler formal signatures.
 - [x] Recover receiver calls, unqualified calls, keyword labels, active parameters, and incomplete argument lists without mutating semantic state.
@@ -452,7 +452,7 @@ Expected end state:
 
 **Status:** In progress; status ordering, structured-log output/filtering, and virtual source registration are implemented, while extension tests and full configuration UX remain pending.
 
-**Files:** `tools/vstelos/src/analysisStatus.ts`, `tools/vstelos/src/extension.ts`, `tools/vstelos/package.json`.
+**Files:** `tools/telos-vscode/src/analysisStatus.ts`, `tools/telos-vscode/src/extension.ts`, `tools/telos-vscode/package.json`.
 
 - [ ] Consume monotonic `telos/analysisStatus` events and prevent stale status regressions.
 - [x] Stream `telos/analysisLog` events into a dedicated output channel with level filtering.
@@ -461,7 +461,7 @@ Expected end state:
 - [ ] Keep server path/restart behavior explicit for local rebuilt servers.
 - [ ] Add extension tests for status ordering, log filtering, provider registration, configuration reload, and restart.
 - [x] Add pure structured-log formatting coverage and compile it with the extension test target.
-- [ ] Run `cd tools/vstelos && npm test && npm run compile && npm run package`.
+- [ ] Run `cd tools/telos-vscode && npm test && npm run compile && npm run package`.
 - [ ] Manually verify server path, restart command, output panel, status transitions, virtual core documents, and source navigation.
 
 ### Task 23 — Compiler/LSP Canonical Formal Parity
@@ -555,7 +555,7 @@ cargo test -p telos-lsp
 ### Extension checks
 
 ```bash
-cd tools/vstelos
+cd tools/telos-vscode
 npm test
 npm run compile
 npm run package

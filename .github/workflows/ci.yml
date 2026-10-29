@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: tools/vstelos/package-lock.json
+          cache-dependency-path: tools/telos-vscode/package-lock.json
       # The packaged extension runs an optimized LSP binary. In Debug, the
       # canonical Universe bootstrap can dominate the VS Code E2E runtime,
       # obscuring editor behavior behind compiler startup time.
@@ -70,13 +70,13 @@ jobs:
           test -x "$GITHUB_WORKSPACE/target/release/telos-lsp"
           echo "$GITHUB_WORKSPACE/target/release" >> "$GITHUB_PATH"
       - name: Install extension dependencies
-        run: npm ci --prefix tools/vstelos
+        run: npm ci --prefix tools/telos-vscode
       - name: Install virtual display
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb
       - name: Run VS Code extension-host tests
-        run: xvfb-run -a npm --prefix tools/vstelos test
+        run: xvfb-run -a npm --prefix tools/telos-vscode test
 
   fmt:
     name: Rustfmt

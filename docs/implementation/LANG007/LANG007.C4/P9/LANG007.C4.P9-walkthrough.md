@@ -59,7 +59,7 @@ Key accomplishments:
 
 ### T6 & T7: LSP, Editor, and Tooling Surface
 - Verified generic kind completion and contextual modifier highlighting in `telos-lsp`.
-- Confirmed TextMate grammar compatibility in `tools/vstelos`.
+- Confirmed TextMate grammar compatibility in `tools/telos-vscode`.
 
 ### T8: Documentation & ADR Synchronization
 - Reconciled normative language specifications with shipped compiler, runtime, and metadata contracts.

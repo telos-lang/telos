@@ -106,18 +106,18 @@ persist_login_path() {
 }
 
 install_extension_dependencies() {
-	if [[ ! -f tools/vstelos/package-lock.json ]]; then
-		printf 'Expected tools/vstelos/package-lock.json was not found.\n' >&2
+	if [[ ! -f tools/telos-vscode/package-lock.json ]]; then
+		printf 'Expected tools/telos-vscode/package-lock.json was not found.\n' >&2
 		return 1
 	fi
-	local marker='tools/vstelos/node_modules/.amp-setup-fingerprint'
+	local marker='tools/telos-vscode/node_modules/.amp-setup-fingerprint'
 	local fingerprint
-	fingerprint="$({ sha256sum tools/vstelos/package.json tools/vstelos/package-lock.json; node --version; npm --version; } | sha256sum | awk '{ print $1 }')"
-	if [[ -f "$marker" ]] && [[ "$(cat "$marker")" == "$fingerprint" ]] && npm ls --prefix tools/vstelos --all --silent >/dev/null 2>&1; then
+	fingerprint="$({ sha256sum tools/telos-vscode/package.json tools/telos-vscode/package-lock.json; node --version; npm --version; } | sha256sum | awk '{ print $1 }')"
+	if [[ -f "$marker" ]] && [[ "$(cat "$marker")" == "$fingerprint" ]] && npm ls --prefix tools/telos-vscode --all --silent >/dev/null 2>&1; then
 		printf 'Locked extension dependencies already match the package files and Node.js/npm versions.\n'
 		return
 	fi
-	npm ci --prefix tools/vstelos --no-audit --no-fund
+	npm ci --prefix tools/telos-vscode --no-audit --no-fund
 	printf '%s\n' "$fingerprint" > "$marker"
 }
 

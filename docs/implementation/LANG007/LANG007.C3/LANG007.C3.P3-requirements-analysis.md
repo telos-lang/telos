@@ -1812,7 +1812,7 @@ P3 must update:
 
 ```text
 telos-lsp semantic token classifier
-tools/vstelos TextMate grammar
+tools/telos-vscode TextMate grammar
 IDE golden examples
 ```
 
@@ -2396,7 +2396,7 @@ telos-lsp/src/semantic_tokens.rs
 telos-lsp/src/hover.rs
 telos-lsp/src/completion.rs
 telos-lsp/src/backend.rs
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 editor golden fixtures
 ```
 

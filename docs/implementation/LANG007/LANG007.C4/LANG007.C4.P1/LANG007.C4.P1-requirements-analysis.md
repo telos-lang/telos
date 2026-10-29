@@ -303,7 +303,7 @@ telos-repl/src/
     completer.rs
     ...
 
-tools/vstelos/syntaxes/
+tools/telos-vscode/syntaxes/
     telos.tmLanguage.json
 ```
 
@@ -2118,7 +2118,7 @@ If using recommended representation:
 - parser-completeness expectations;
 - completion/help.
 
-### `tools/vstelos`
+### `tools/telos-vscode`
 
 - TextMate fallback grammar.
 

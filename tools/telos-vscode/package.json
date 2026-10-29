@@ -1,5 +1,5 @@
 {
-  "name": "vstelos",
+  "name": "telos-vscode",
   "displayName": "Telos VS Code",
   "description": "Telos Language Support for VS Code",
   "publisher": "Telos",
@@ -9,7 +9,7 @@
     "vscode": "^1.79.0"
   },
   "repository": {
-    "url": "https://github.com/altunh/vsphalcom"
+    "url": "https://github.com/aureat/telos-vscode"
   },
   "categories": [
     "Programming Languages"

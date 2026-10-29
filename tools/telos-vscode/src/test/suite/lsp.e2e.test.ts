@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 
 function repositoryRoot(): string {
     // Compiled test location:
-    // tools/vstelos/out/test/suite/lsp.e2e.test.js
+    // tools/telos-vscode/out/test/suite/lsp.e2e.test.js
     return path.resolve(__dirname, '../../../../..');
 }
 
@@ -140,7 +140,7 @@ suite('Telos LSP extension E2E', function () {
 
         // An open .telos editor alone is not evidence that the language client
         // has completed its asynchronous extension activation.
-        const extension = vscode.extensions.getExtension('Telos.vstelos');
+        const extension = vscode.extensions.getExtension('Telos.telos-vscode');
         assert.ok(extension, 'Telos VS Code extension is not installed');
         await extension.activate();
         await vscode.commands.executeCommand('telos.restartLanguageServer');

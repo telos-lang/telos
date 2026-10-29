@@ -315,7 +315,7 @@ Stages 1–2 land value even if the unit stalls.
 - `telos-repl/**`
 - `docs/forge/units/U-REPL/**`
 
-**Not in the write-set:** `tools/vstelos/src/generated/core-table.json`,
+**Not in the write-set:** `tools/telos-vscode/src/generated/core-table.json`,
 `examples/**`, `telos-lsp/**` (consumed as a library; not modified).
 
 ## Tests / verification

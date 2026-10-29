@@ -2263,8 +2263,8 @@ cargo +stable build -p telos-lsp
 - [ ] If Node dependencies are available, extension tests matching CI:
 
 ```bash
-npm ci --prefix tools/vstelos
-xvfb-run -a npm --prefix tools/vstelos test
+npm ci --prefix tools/telos-vscode
+xvfb-run -a npm --prefix tools/telos-vscode test
 ```
 
 ### Architecture searches

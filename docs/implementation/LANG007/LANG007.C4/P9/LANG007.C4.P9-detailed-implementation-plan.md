@@ -1352,9 +1352,9 @@ must preserve semantic AST.
 Audit:
 
 ```text
-tools/vstelos/src/generated/core-table.json
-tools/vstelos/syntaxes/telos.tmLanguage.json
-tools/vstelos/manual-test/**
+tools/telos-vscode/src/generated/core-table.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/manual-test/**
 ```
 
 Update generator source of truth first:
@@ -2112,7 +2112,7 @@ telos-lsp/src/hover.rs
 telos-lsp/src/completion.rs
 telos-lsp/src/semantic_tokens.rs
 telos-repl/**
-tools/vstelos/**
+tools/telos-vscode/**
 docs/specs/**
 docs/decisions/accepted/0090-...
 ```

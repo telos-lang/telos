@@ -43,7 +43,7 @@ workflow document by default.
 | `telos-core/`                      | Compiler, bytecode, VM, heap, native primitives, and Universe bootstrap |
 | `telos-repl/`                      | Command-line and REPL entry points |
 | `telos-lsp/`                       | Language server |
-| `tools/vstelos/`                   | VS Code extension and extension-host tests |
+| `tools/telos-vscode/`                   | VS Code extension and extension-host tests |
 | `telos-diagnostics/`               | Shared diagnostic infrastructure |
 | `telos-type-*`, `telos-native-*` | Type syntax/metadata and native declaration/surface infrastructure |
 | `telos-test-support/`              | Shared testing support |
@@ -311,7 +311,7 @@ Broaden only when:
 - Add regression coverage for behavior changes.
 - Do not add tests that merely mirror implementation details.
 - Do not run compilation/test machinery for prose-only edits.
-- For extension changes, use the scripts in `tools/vstelos/package.json` and
+- For extension changes, use the scripts in `tools/telos-vscode/package.json` and
   the extension CI lane; extension-host tests require a working language
   server.
 

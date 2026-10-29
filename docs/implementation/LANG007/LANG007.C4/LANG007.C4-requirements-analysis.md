@@ -95,7 +95,7 @@ telos-core/src/
 telos-core/core/universe/src/collections/{tuple.telos,record.telos,...}
 telos-lsp/src/{semantic_tokens.rs,hover.rs,completion.rs,...}
 telos-repl/src/{common.rs,highlighter.rs,completer.rs,...}
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 ```
 
 The audit also checked relevant predecessor checkpoints where current code embodies earlier architectural commitments, especially LANG005 product convergence, trait/conformance proof-state closure, and LANG007 C1–C3 static-domain/type-pack work.
@@ -994,7 +994,7 @@ telos-repl/src/common.rs
 telos-repl/src/highlighter.rs
 telos-repl/src/completer.rs
 telos-core/bin/gen-core-table/**
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 fuzz/telos.dict
 telos-core/core/**/*.telos
 examples/**/*.telos
@@ -3609,9 +3609,9 @@ Audit at least:
 
 ```text
 telos-core/bin/gen-core-table/**
-tools/vstelos/src/generated/core-table.json
-tools/vstelos/syntaxes/telos.tmLanguage.json
-tools/vstelos/manual-test/**
+tools/telos-vscode/src/generated/core-table.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/manual-test/**
 ```
 
 Do not hand-edit generated tables without regenerating.

@@ -18,7 +18,7 @@ deferred_reason: null
 
 **Goal:** Complete the compiler/LSP/VS Code semantic integration so Telos has one project/module authority, one canonical formal type-analysis authority, fast incremental workspace analysis, source-accurate diagnostics, formal-type-driven editor intelligence, module-aware completion/navigation, navigable builtin/core source, reliable analysis status and observability, and measurable performance guarantees.
 
-**Architecture:** `telos-modules` remains the sole authority for project identity, logical modules, import resolution, package exposure, interfaces, exports, linking, and module dependency topology. `telos-semantic` remains the sole authority for formal type/kind semantics and evolves its already-present `db::SemanticDb` into the persistent incremental formal semantic database. `telos-lsp` remains a background-worker/query/presentation adapter: it owns no competing module resolver and no competing formal type system. Its existing advisory `ValueShape` engine remains optional editor evidence, never language truth. `telos-core` consumes analyzed snapshots and rejects invalid programs at the code-generation boundary. `tools/vstelos` presents status, logs, diagnostics, navigation and virtual builtin source without duplicating compiler logic.
+**Architecture:** `telos-modules` remains the sole authority for project identity, logical modules, import resolution, package exposure, interfaces, exports, linking, and module dependency topology. `telos-semantic` remains the sole authority for formal type/kind semantics and evolves its already-present `db::SemanticDb` into the persistent incremental formal semantic database. `telos-lsp` remains a background-worker/query/presentation adapter: it owns no competing module resolver and no competing formal type system. Its existing advisory `ValueShape` engine remains optional editor evidence, never language truth. `telos-core` consumes analyzed snapshots and rejects invalid programs at the code-generation boundary. `tools/telos-vscode` presents status, logs, diagnostics, navigation and virtual builtin source without duplicating compiler logic.
 
 **Tech stack:** Rust workspace; `telos-ast`; `telos-modules`; `telos-semantic`; `telos-core`; `telos-lsp`; `telos-native-*`; `telos-diagnostics`; `tower-lsp`; Tokio; immutable `Arc` publications; TypeScript; `vscode-languageclient`; VS Code Extension Host tests; existing `graphify` workflow.
 
@@ -839,22 +839,22 @@ telos-lsp/tests/stage7_static_diagnostics.rs
 telos-lsp/tests/integration.rs
 ```
 
-### `tools/vstelos` — VS Code presentation only
+### `tools/telos-vscode` — VS Code presentation only
 
 Create:
 
 ```text
-tools/vstelos/src/test/suite/analysisLog.test.ts
+tools/telos-vscode/src/test/suite/analysisLog.test.ts
 ```
 
 Modify:
 
 ```text
-tools/vstelos/src/analysisStatus.ts
-tools/vstelos/src/extension.ts
-tools/vstelos/package.json
-tools/vstelos/src/test/suite/analysisStatus.test.ts
-tools/vstelos/src/test/suite/lsp.e2e.test.ts
+tools/telos-vscode/src/analysisStatus.ts
+tools/telos-vscode/src/extension.ts
+tools/telos-vscode/package.json
+tools/telos-vscode/src/test/suite/analysisStatus.test.ts
+tools/telos-vscode/src/test/suite/lsp.e2e.test.ts
 ```
 
 The extension does not parse Telos imports/types or run compiler logic.
@@ -1229,7 +1229,7 @@ RUST_MIN_STACK=8388608 cargo test -p telos-semantic
 - modify: `telos-lsp/src/analysis_service.rs`
 - modify: `telos-lsp/src/analysis_status.rs`
 - modify: `telos-lsp/tests/analysis_status.rs`
-- modify: `tools/vstelos/src/test/suite/analysisStatus.test.ts` only if notification shape changes
+- modify: `tools/telos-vscode/src/test/suite/analysisStatus.test.ts` only if notification shape changes
 
 **Interfaces:**
 
@@ -1315,9 +1315,9 @@ cargo test -p telos-lsp --test integration analysis_status -- --nocapture
 - create: `telos-lsp/src/analysis_log.rs`
 - create: `telos-lsp/tests/analysis_logging.rs`
 - modify: `telos-lsp/tests/integration.rs`
-- modify: `tools/vstelos/src/extension.ts`
-- modify: `tools/vstelos/package.json`
-- create: `tools/vstelos/src/test/suite/analysisLog.test.ts`
+- modify: `tools/telos-vscode/src/extension.ts`
+- modify: `tools/telos-vscode/package.json`
+- create: `tools/telos-vscode/src/test/suite/analysisLog.test.ts`
 
 ## Step 2.1 — Define a structured notification
 
@@ -1434,7 +1434,7 @@ Test:
 
 ```bash
 cargo test -p telos-lsp --test integration analysis_logging -- --nocapture
-cd tools/vstelos && npm test
+cd tools/telos-vscode && npm test
 ```
 
 ---
@@ -2394,8 +2394,8 @@ Add real JSON-RPC tests for definition into:
 - create: `telos-lsp/src/virtual_source.rs`
 - create: `telos-lsp/tests/core_navigation.rs`
 - modify: `telos-lsp/tests/integration.rs`
-- modify: `tools/vstelos/src/extension.ts`
-- modify: `tools/vstelos/src/test/suite/lsp.e2e.test.ts`
+- modify: `tools/telos-vscode/src/extension.ts`
+- modify: `tools/telos-vscode/src/test/suite/lsp.e2e.test.ts`
 
 ## Step 14.1 — Source identity abstraction
 
@@ -3053,12 +3053,12 @@ When the user creates/fixes the missing module/export, the diagnostic clears thr
 
 **Files:**
 
-- modify: `tools/vstelos/src/analysisStatus.ts`
-- modify: `tools/vstelos/src/extension.ts`
-- modify: `tools/vstelos/package.json`
-- modify: `tools/vstelos/src/test/suite/analysisStatus.test.ts`
-- modify: `tools/vstelos/src/test/suite/lsp.e2e.test.ts`
-- create: `tools/vstelos/src/test/suite/analysisLog.test.ts`
+- modify: `tools/telos-vscode/src/analysisStatus.ts`
+- modify: `tools/telos-vscode/src/extension.ts`
+- modify: `tools/telos-vscode/package.json`
+- modify: `tools/telos-vscode/src/test/suite/analysisStatus.test.ts`
+- modify: `tools/telos-vscode/src/test/suite/lsp.e2e.test.ts`
+- create: `tools/telos-vscode/src/test/suite/analysisLog.test.ts`
 
 ## Step 22.1 — Status UX
 
@@ -3152,7 +3152,7 @@ Add the hard invariant test:
 - modify: `telos-lsp/tests/performance.rs`
 - create: `telos-semantic/tests/performance_structure.rs`
 - create: `telos-modules/tests/performance_structure.rs`
-- modify: `tools/vstelos/src/test/suite/lsp.e2e.test.ts` to cover responsiveness-visible behavior
+- modify: `tools/telos-vscode/src/test/suite/lsp.e2e.test.ts` to cover responsiveness-visible behavior
 
 ## 24.1 Structural CI gates
 
@@ -3664,7 +3664,7 @@ cargo test -p telos-lsp
 ## 17.5 Extension
 
 ```bash
-cd tools/vstelos
+cd tools/telos-vscode
 npm test
 npm run package
 ```

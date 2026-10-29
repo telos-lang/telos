@@ -1257,7 +1257,7 @@ telos-repl/src/highlighter.rs
 telos-repl/src/completer.rs
 telos-repl/tests/**
 
-tools/vstelos/syntaxes/telos.tmLanguage.json
+tools/telos-vscode/syntaxes/telos.tmLanguage.json
 ```
 
 Do not modify a file merely because the census found a legacy string.

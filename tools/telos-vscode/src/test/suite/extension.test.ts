@@ -14,7 +14,7 @@ function fakeClient(stop: () => Promise<void>): LspClientLifecycleHandle & { dis
 
 suite('Telos extension', () => {
     suiteSetup(async () => {
-        const extension = vscode.extensions.all.find(candidate => candidate.packageJSON.name === 'vstelos')
+        const extension = vscode.extensions.all.find(candidate => candidate.packageJSON.name === 'telos-vscode')
         assert.ok(extension, 'Telos extension must be installed for integration tests')
         await extension.activate()
     })

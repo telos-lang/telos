@@ -8,7 +8,7 @@
 //!    variant plus the contextual `extends`/`on`/`catch`/`ensure`/`match`
 //!    words that lex as [`telos_ast::token::Token::Identifier`] but are
 //!    meaningful only in context. Ported (where present) verbatim from
-//!    `tools/vstelos/src/hover.ts`'s `keywordDocs` — that file remains the
+//!    `tools/telos-vscode/src/hover.ts`'s `keywordDocs` — that file remains the
 //!    source of truth for the prose and is deleted once this module is
 //!    green (deferred to a follow-up, sequenced edit per the plan).
 //! 2. **Selector signature + kind + defining class** — resolved by the
@@ -44,7 +44,7 @@ const CONTEXTUAL_WORDS: &[&str] = &["on", "catch", "ensure", "match"];
 /// One-line blurbs for every keyword [`Token`] variant, plus
 /// [`CONTEXTUAL_WORDS`], keyed by their exact surface spelling.
 ///
-/// Entries already present in `tools/vstelos/src/hover.ts`'s `keywordDocs`
+/// Entries already present in `tools/telos-vscode/src/hover.ts`'s `keywordDocs`
 /// (`class`, `extends`, `super`, `self`, `static`, `try`, `catch`, `on`,
 /// `ensure`, `throw`, `break`, `continue`, `match`, `return`, `while`, `for`,
 /// `var`) are ported **verbatim** — that file is the source of truth for

@@ -107,8 +107,8 @@ telos-lsp/src/semantic_tokens.rs
 Generated tooling:
 
 ```text
-tools/vstelos/src/generated/core-table.json
-tools/vstelos/**
+tools/telos-vscode/src/generated/core-table.json
+tools/telos-vscode/**
 ```
 
 Specification/decision records, at minimum inspect:
@@ -370,7 +370,7 @@ Expected changes include:
 After regeneration:
 
 ```bash
-git diff -- tools/vstelos/src/generated/core-table.json
+git diff -- tools/telos-vscode/src/generated/core-table.json
 ```
 
 Review the diff semantically. Generated output should not unexpectedly remove unrelated APIs.

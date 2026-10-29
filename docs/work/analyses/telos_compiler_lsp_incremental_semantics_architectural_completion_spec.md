@@ -2645,7 +2645,7 @@ Commit after Task 16.
 **Files**
 - Add/extend LSP integration runner targeting `examples/ide-golden`
 - Update golden fixture only where its intended semantics are wrong
-- Add/extend the existing `tools/vstelos` automated tests so the packaged client preserves the LSP completion/diagnostic/navigation results and virtual-source provider behavior.
+- Add/extend the existing `tools/telos-vscode` automated tests so the packaged client preserves the LSP completion/diagnostic/navigation results and virtual-source provider behavior.
 
 ## 22.1 Formal type expectations
 
@@ -2662,7 +2662,7 @@ Validate at four layers:
 1. compiler `CallableAnalysis`;
 2. compiler presentation index;
 3. LSP inlay/hover;
-4. packaged VS Code client/extension test result through the existing `tools/vstelos` test harness.
+4. packaged VS Code client/extension test result through the existing `tools/telos-vscode` test harness.
 
 The LSP must not manufacture these types if compiler formal analysis is `Unknown`.
 
@@ -2890,7 +2890,7 @@ cargo test -p telos-core --test invariants
 
 cargo test --workspace
 
-cd tools/vstelos
+cd tools/telos-vscode
 npm test
 npm run compile
 npm run package

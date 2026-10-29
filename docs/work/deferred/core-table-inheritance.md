@@ -2,7 +2,7 @@ You are continuing work on: core-table.json encodes no superclass chains, so com
 
 First: adopt /forge senior. Start from the entry points below — do NOT re-survey, and do NOT re-audit the 36 removals from the regeneration; they were each confirmed and are listed under VERIFIED CLEAN.
 
-Done so far: `3e2f105` on worktree branch `worktree-core-table-regen` (UNMERGED) regenerated `tools/vstelos/src/generated/core-table.json` — 30 → 52 classes, 214 → 305 selector entries. `telos-lsp` builds (the JSON is embedded via `include_str!`), its 95 tests pass, full workspace green. No other file touched. Neither item below was built — both are proposals only.
+Done so far: `3e2f105` on worktree branch `worktree-core-table-regen` (UNMERGED) regenerated `tools/telos-vscode/src/generated/core-table.json` — 30 → 52 classes, 214 → 305 selector entries. `telos-lsp` builds (the JSON is embedded via `include_str!`), its 95 tests pass, full workspace green. No other file touched. Neither item below was built — both are proposals only.
 
 CENTRAL FINDING:
 The table is FLAT. Each class maps to a list of entries carrying only `{kind, selector, source}` — no parent link. Stated in the code itself:
@@ -37,7 +37,7 @@ Nothing has ever checked this file. `gen-core-table` appears in no script and no
 
     tmp=$(mktemp)
     cargo run -q -p telos-core --bin gen-core-table -- "$tmp"
-    diff -u tools/vstelos/src/generated/core-table.json "$tmp" || {
+    diff -u tools/telos-vscode/src/generated/core-table.json "$tmp" || {
       echo "core-table.json is stale — regenerate it"; exit 1; }
 
 Safe to gate on: generator output is DETERMINISTIC — verified two consecutive runs byte-identical, and the committed file byte-matches a fresh run. Cost is one debug-build run.

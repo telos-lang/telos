@@ -2454,7 +2454,7 @@ Exact source/tooling anchors for follow-on tasks:
 | source index | `telos-semantic/src/source_index/scope.rs`, `symbol.rs`, `builder.rs`, `mod.rs` | SourceDeclarationKind and EditorSymbolKind still include Enum; builder has `visit_enum` |
 | intrinsic operation dispatch | `telos-semantic/src/types/type_member.rs` | `lookup_intrinsic_type_operation` still dispatches by owner string |
 | LSP navigation | `telos-lsp/src/backend.rs`; tests in `module_navigation.rs`, `workspace_indexing.rs` | definition/references substrate exists; no rename/prepareRename implementation or capability |
-| editor syntax | `tools/vstelos/syntaxes/telos.tmLanguage.json`; tests in `src/test/suite/lsp.e2e.test.ts` | grammar retains enum/ADT declaration wording; no rename lane identified |
+| editor syntax | `tools/telos-vscode/syntaxes/telos.tmLanguage.json`; tests in `src/test/suite/lsp.e2e.test.ts` | grammar retains enum/ADT declaration wording; no rename lane identified |
 | bootstrap baseline | `telos-core/src/vm/mod.rs`; `tests/core/modules/universe.rs` | counters and measurement test exist; retain before/after counts at T4 certification |
 
 Parser-backed census: a temporary external helper used `telos_ast::parse`

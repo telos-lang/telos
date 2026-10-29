@@ -1,4 +1,4 @@
-# vstelos manual verification checklist
+# telos-vscode manual verification checklist
 
 No VS Code / Antigravity dev host was available during implementation — every
 leg below was checked via `tsc --noEmit` and by tracing real `telos check` /
@@ -8,12 +8,12 @@ This folder plus this checklist closes that gap.
 ## Setup
 
 ```
-cd tools/vstelos
+cd tools/telos-vscode
 npm install
 npm run compile
 ```
 
-Open `tools/vstelos` as the IDE workspace root, then **Run > Start
+Open `tools/telos-vscode` as the IDE workspace root, then **Run > Start
 Debugging** (F5). This launches an Extension Development Host window with
 the extension loaded live — no packaging/install needed for this pass.
 (Works identically in VS Code and Antigravity — same extension host.)
@@ -71,7 +71,7 @@ each of these tokens; confirm a distinct, specific scope (not bare
       find and accept `isA(_)` — snippet inserts `isA(${1:_})` with a live
       tab-stop
 - [ ] Find any multi-label selector in
-      `tools/vstelos/src/generated/core-table.json` (grep for a comma
+      `tools/telos-vscode/src/generated/core-table.json` (grep for a comma
       inside a `"selector"` value) and confirm its completion renders
       keyword slots as `label: ${n:_}`, not just `${n:_}`
 

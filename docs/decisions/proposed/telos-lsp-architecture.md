@@ -24,7 +24,7 @@
 
 ## Context
 
-Editor intelligence for Telos today (`tools/vstelos`, unit U-VSTELOS)
+Editor intelligence for Telos today (`tools/telos-vscode`, unit U-VSTELOS)
 is a **subprocess-per-save** design:
 
 - `src/diagnostics.ts` shells `telos check <file> --format json` on
@@ -191,7 +191,7 @@ rather than replacing them. This de-risks cutover: the subprocess path stays the
 default until the server is proven, and the two never both publish (the client
 launches the LanguageClient *or* registers the TS providers based on the flag).
 
-### 7. Migration path for `tools/vstelos`
+### 7. Migration path for `tools/telos-vscode`
 
 As each stage lands and is proven, the corresponding TypeScript provider is
 deleted, its capability now served in-process:

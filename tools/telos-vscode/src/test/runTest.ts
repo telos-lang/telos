@@ -17,7 +17,7 @@ async function main() {
 		// Exercise the real workspace module/semantic pipeline rather than
 		// an unrelated loose-file path. The direct LSP harness also provides
 		// a workspace root and a package manifest to the server.
-		const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vstelos-e2e-'));
+		const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'telos-vscode-e2e-'));
 		fs.writeFileSync(path.join(projectDir, '.telos'), '');
 
 		// macOS limits the IPC socket path to 103 characters. Worktrees can be

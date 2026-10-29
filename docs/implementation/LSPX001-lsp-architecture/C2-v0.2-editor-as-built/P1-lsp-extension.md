@@ -10,7 +10,7 @@ find-refs) underway: `selectors.rs` (ADR-0012 comma-form reconstruction) and
 New Cargo workspace member `telos-lsp` (lib + bin) that
 embeds `telos-ast` directly and serves LSP over stdio. Replaces, in staged and
 flag-gated increments, the subprocess-per-save intelligence U-VSTELOS shipped
-in `tools/vstelos`. **Floor: +0** — parse-only, no VM/`Value`/opcode/primitive
+in `tools/telos-vscode`. **Floor: +0** — parse-only, no VM/`Value`/opcode/primitive
 changes; does not link `telos-core`.
 
 Grounded in **[TDR — Telos language intelligence is an in-process `telos-lsp` server](../../../decisions/proposed/telos-lsp-architecture.md)** (this
@@ -24,7 +24,7 @@ Closes the gap between what the front end already knows and what the editor
 shows. Today (U-VSTELOS as-built):
 
 - **Diagnostics** are single-error, save-only, one subprocess spawn per save
-  (`tools/vstelos/src/diagnostics.ts` → `telos check <file> --format json`,
+  (`tools/telos-vscode/src/diagnostics.ts` → `telos check <file> --format json`,
   and `cmd_check` at `telos-core/bin/telos/cli.rs:145` uses the
   **single-error** `parse_source`, printing one JSON object).
 - **Completion/hover** are static, driven by the checked-in
@@ -84,7 +84,7 @@ grows it capability-by-capability.
   `Program` for class/selector harvest (`harvest_primitives_rs()` at `:137`),
   and emits `core-table.json`. The server is the same embedding, warm.
 - **`core-table.json` is a ready data artifact** for builtin completion/hover
-  (`tools/vstelos/src/generated/core-table.json`), already ADR-0012-comma-form
+  (`tools/telos-vscode/src/generated/core-table.json`), already ADR-0012-comma-form
   keyed. The server reads it; it does **not** relink `telos-core`.
 - **The client already has a config-flag pattern** (`telos.executablePath`,
   `package.json` `contributes.configuration`) — `telos.lsp.enabled` slots in
@@ -150,7 +150,7 @@ harvest order §8) so the contract layer drops in without reshaping the pipeline
 **moots DEC-VSP-C**. TextMate grammar demoted to the `lsp.enabled=false`
 fallback.
 
-### Client migration (in `tools/vstelos`, sequenced after each stage proves)
+### Client migration (in `tools/telos-vscode`, sequenced after each stage proves)
 
 `extension.ts` gains a `telos.lsp.enabled` branch: when on, launch the
 `vscode-languageclient` shim spawning `telos-lsp` over stdio; when off, keep
@@ -164,17 +164,17 @@ LanguageClient launcher; ~800 lines of TS intelligence retired.
 - `Cargo.toml` (root) — **only** append `telos-lsp` to `members`.
 - `telos-lsp/**` (**new crate**) — all server code (`Cargo.toml`, `src/*`,
   `tests/*`).
-- `tools/vstelos/src/extension.ts` — add the `telos.lsp.enabled` launch
+- `tools/telos-vscode/src/extension.ts` — add the `telos.lsp.enabled` launch
   branch (LanguageClient shim); per-stage deletion of superseded providers.
-- `tools/vstelos/src/diagnostics.ts`, `completions.ts`, `hover.ts`,
+- `tools/telos-vscode/src/diagnostics.ts`, `completions.ts`, `hover.ts`,
   `context.ts` — **removed** as their stage supersedes them (Stage 1 / 3 / 4).
-- `tools/vstelos/package.json` — **only** `contributes.configuration`
+- `tools/telos-vscode/package.json` — **only** `contributes.configuration`
   (`telos.lsp.enabled`), `dependencies` (`vscode-languageclient`),
   `activationEvents`.
 - **Floor: +0.** No `telos-*` runtime crate touched. `telos-ast`/`common`
   are consumed as-is (`parse` already public). `telos-core` is **not** linked.
 - **Sequencing vs live worktrees:** `package.json` and `extension.ts` are
-  single-writer; sequence any concurrent `tools/vstelos` edit, don't parallel
+  single-writer; sequence any concurrent `tools/telos-vscode` edit, don't parallel
   it ([[telos-concurrent-session-hazards]]).
 
 ## Build order
