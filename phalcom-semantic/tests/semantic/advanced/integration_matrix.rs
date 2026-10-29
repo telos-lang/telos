@@ -56,10 +56,7 @@ fn test_matrix_1_record_row_subtyping_and_unification() {
 
     // sup_closed: { a: Int }
     let sup_closed = store.record(Box::new([RecordRowField::symbol_required("a", int_ty)]));
-    assert!(
-        !is_subtype(&mut store, &hier, sub, sup_closed),
-        "Closed structural records are exact"
-    );
+    assert!(!is_subtype(&mut store, &hier, sub, sup_closed), "Closed structural records are exact");
 
     // sup_open: { a: Int, ... }
     let field_key_ty = store.field_key_type_from_core();

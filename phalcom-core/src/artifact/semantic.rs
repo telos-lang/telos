@@ -1075,12 +1075,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn type_recipe(
-        &mut self,
-        ty: RuntimeTypeRef,
-        depth: usize,
-        preserve_parameter_identity: bool,
-    ) -> ProjectionResult<PortableTypeRecipeId> {
+    fn type_recipe(&mut self, ty: RuntimeTypeRef, depth: usize, preserve_parameter_identity: bool) -> ProjectionResult<PortableTypeRecipeId> {
         if depth > 128 {
             return fail("type_recipes", "runtime type recipe exceeds maximum structural depth");
         }
@@ -1185,7 +1180,10 @@ impl SemanticPoolProjector<'_> {
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?,
                         return_type: self.type_recipe(
-                            RuntimeTypeRef::Base { pool, node: callable.return_type },
+                            RuntimeTypeRef::Base {
+                                pool,
+                                node: callable.return_type,
+                            },
                             depth + 1,
                             true,
                         )?,

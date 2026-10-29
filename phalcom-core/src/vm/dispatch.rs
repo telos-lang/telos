@@ -4202,7 +4202,9 @@ impl VM {
                         classes.push(class);
                     }
                     let subject = self.pop()?;
-                    let matched = classes.iter().any(|class| crate::typing::membership::value_in_class_ancestry(self, subject, *class));
+                    let matched = classes
+                        .iter()
+                        .any(|class| crate::typing::membership::value_in_class_ancestry(self, subject, *class));
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
                 Bytecode::BuildVector(count) => {

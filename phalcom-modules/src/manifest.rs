@@ -88,6 +88,9 @@ pub enum ManifestError {
         /// The missing world table (`tests`, `examples`, `benches`).
         table: &'static str,
     },
+    /// Multi-package workspaces are reserved and not yet supported.
+    #[error("multi-package `[workspace]` is not yet supported")]
+    WorkspaceNotYetSupported,
 }
 
 fn invalid(field: impl Into<String>, reason: impl Into<String>) -> ManifestError {
@@ -358,6 +361,19 @@ pub enum DependencySpec {
     },
 }
 
+/// A declared dependency entry preserving the raw written key and byte span.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DependencyEntry {
+    /// Raw TOML key as written in `Archon.toml` (e.g., `"parse-tools"`).
+    pub raw_key: Box<str>,
+    /// Normalized module root imported by Telos source (`parse_tools`).
+    pub binding: ModuleComponent,
+    /// Path or Registry specification.
+    pub spec: DependencySpec,
+    /// Byte span of the entry in `Archon.toml` for diagnostics.
+    pub span: Option<std::ops::Range<usize>>,
+}
+
 /// A validated `Archon.toml`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Manifest {
@@ -379,6 +395,22 @@ pub struct Manifest {
     pub dependencies: BTreeMap<ModuleComponent, DependencySpec>,
     /// `[dev-dependencies]` keyed by import alias.
     pub dev_dependencies: BTreeMap<ModuleComponent, DependencySpec>,
+    /// Raw `[dependencies]` entries preserving spelling and source span.
+    pub dependency_entries: Vec<DependencyEntry>,
+    /// Raw `[dev-dependencies]` entries preserving spelling and source span.
+    pub dev_dependency_entries: Vec<DependencyEntry>,
+}
+
+impl Manifest {
+    /// Declared production dependency entries preserving written alias and source span.
+    pub fn dependency_entries(&self) -> &[DependencyEntry] {
+        &self.dependency_entries
+    }
+
+    /// Declared development dependency entries preserving written alias and source span.
+    pub fn dev_dependency_entries(&self) -> &[DependencyEntry] {
+        &self.dev_dependency_entries
+    }
 }
 
 #[derive(Deserialize)]
@@ -398,9 +430,10 @@ struct RawManifest {
     examples: Option<RawWorld>,
     benches: Option<RawWorld>,
     #[serde(default)]
-    dependencies: BTreeMap<String, RawDependency>,
+    dependencies: BTreeMap<String, toml::Spanned<RawDependency>>,
     #[serde(default, rename = "dev-dependencies")]
-    dev_dependencies: BTreeMap<String, RawDependency>,
+    dev_dependencies: BTreeMap<String, toml::Spanned<RawDependency>>,
+    workspace: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -475,6 +508,9 @@ impl Manifest {
     /// Returns the first violated rule, naming the manifest field.
     pub fn parse_with_authority(text: &str, authority: ManifestAuthority) -> Result<Self, ManifestError> {
         let raw: RawManifest = toml::from_str(text).map_err(|error| ManifestError::Syntax(error.message().to_owned()))?;
+        if raw.workspace.is_some() {
+            return Err(ManifestError::WorkspaceNotYetSupported);
+        }
         let package = validate_package(raw.package.ok_or(ManifestError::Missing("[package]"))?, authority)?;
         let lib = raw.lib.map(|lib| validate_lib(lib, &package)).transpose()?;
         let bins = validate_targets("bin", TargetKind::Bin, raw.bin)?;
@@ -492,8 +528,8 @@ impl Manifest {
                 ));
             }
         }
-        let dependencies = validate_dependencies("dependencies", raw.dependencies, &package)?;
-        let dev_dependencies = validate_dependencies("dev-dependencies", raw.dev_dependencies, &package)?;
+        let (dependencies, dependency_entries) = validate_dependencies("dependencies", raw.dependencies, &package)?;
+        let (dev_dependencies, dev_dependency_entries) = validate_dependencies("dev-dependencies", raw.dev_dependencies, &package)?;
         if let Some(alias) = dependencies.keys().find(|alias| dev_dependencies.contains_key(*alias)) {
             return Err(ManifestError::AmbiguousDependency(alias.to_string()));
         }
@@ -555,6 +591,8 @@ impl Manifest {
             development_worlds,
             dependencies,
             dev_dependencies,
+            dependency_entries,
+            dev_dependency_entries,
         })
     }
 
@@ -837,11 +875,13 @@ fn validate_targets(table: &'static str, kind: TargetKind, raw: Vec<RawTarget>) 
 
 fn validate_dependencies(
     table: &str,
-    raw: BTreeMap<String, RawDependency>,
+    raw: BTreeMap<String, toml::Spanned<RawDependency>>,
     package: &PackageDecl,
-) -> Result<BTreeMap<ModuleComponent, DependencySpec>, ManifestError> {
-    let mut resolved: BTreeMap<ModuleComponent, (String, DependencySpec)> = BTreeMap::new();
-    for (alias_text, dependency) in raw {
+) -> Result<(BTreeMap<ModuleComponent, DependencySpec>, Vec<DependencyEntry>), ManifestError> {
+    let mut resolved: BTreeMap<ModuleComponent, DependencyEntry> = BTreeMap::new();
+    for (alias_text, spanned_dep) in raw {
+        let span = spanned_dep.span();
+        let dependency = spanned_dep.into_inner();
         let field = format!("{table}.{alias_text}");
         let alias =
             ModuleComponent::from_physical(&alias_text).map_err(|error| invalid(&field, format!("`{alias_text}` is not a valid dependency alias: {error}")))?;
@@ -871,15 +911,28 @@ fn validate_dependencies(
                 registry(&field, package.as_deref().unwrap_or(&alias_text), &requirement)?
             }
         };
-        if let Some((existing, _)) = resolved.get(&alias) {
+        if let Some(existing) = resolved.get(&alias) {
             return Err(invalid(
                 &field,
-                format!("duplicate dependency alias: `{alias_text}` and `{existing}` both normalize to `{alias}`"),
+                format!(
+                    "duplicate dependency alias: `{alias_text}` and `{}` both normalize to `{alias}`",
+                    existing.raw_key
+                ),
             ));
         }
-        resolved.insert(alias, (alias_text, spec));
+        resolved.insert(
+            alias.clone(),
+            DependencyEntry {
+                raw_key: alias_text.into(),
+                binding: alias,
+                spec,
+                span: Some(span),
+            },
+        );
     }
-    Ok(resolved.into_iter().map(|(alias, (_, spec))| (alias, spec)).collect())
+    let map = resolved.iter().map(|(alias, entry)| (alias.clone(), entry.spec.clone())).collect();
+    let entries = resolved.into_values().collect();
+    Ok((map, entries))
 }
 
 fn registry(field: &str, package: &str, requirement: &str) -> Result<DependencySpec, ManifestError> {

@@ -18,6 +18,7 @@ pub mod identity;
 pub mod interface;
 pub mod linker;
 pub mod manifest;
+pub mod manifest_edit;
 pub mod metadata;
 pub mod package_info;
 pub mod project;
@@ -69,9 +70,10 @@ pub use linker::{
     SymbolicImportBinding, SymbolicImportTable, SymbolicImportTarget, dependency_phase, module_path, resolution_key,
 };
 pub use manifest::{
-    DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestAuthority, ManifestError,
+    DependencyEntry, DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestAuthority, ManifestError,
     NullDependencyProvider, PackageName, ValidatedProjectManifest, World, manifest_authority_for,
 };
+pub use manifest_edit::{ManifestDocument, MutationOutcome};
 pub use metadata::{MetadataTarget, ModuleMetadata, ModuleMetadataAttribute};
 pub use package_info::{
     PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageOrigin, PackageRequirementDescriptor, ResolvedProjectDependencyDescriptor,

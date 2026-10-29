@@ -280,7 +280,11 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
         extract_trusted_predicate(&mut ctx, &is_not_string, &condition_typed, false).map(|trusted| trusted.predicate),
         Some(FlowPredicate::IsInstance { binding, target: string_ty }),
     );
-    assert_eq!(extract_trusted_predicate(&mut ctx, &is_send, &condition_typed, true), None, "certification never transfers to an `is` send");
+    assert_eq!(
+        extract_trusted_predicate(&mut ctx, &is_send, &condition_typed, true),
+        None,
+        "certification never transfers to an `is` send"
+    );
 
     let list_decl = DeclarationId::new(module, "List".into());
     let list_form = ctx.nominal_type_of(&list_decl).expect("List declaration form");
@@ -334,7 +338,6 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
         None,
         "applied generic classifiers need checked runtime reification, not only a proper type",
     );
-
 }
 
 #[test]

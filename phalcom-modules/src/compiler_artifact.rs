@@ -2223,9 +2223,9 @@ fn load_module_world_inner_with_prefix(
             .map_err(allocation_error)?;
         for export_index in 0..payload.export_count() {
             let value = payload.export(export_index).ok_or_else(|| invalid("export table changed during loading"))?;
-            let key_name = allocations.string(&value.exported_name).map_err(allocation_error)?;
-            let exported_name = allocations.string(&value.exported_name).map_err(allocation_error)?;
-            let internal_name = allocations.string(&value.internal_name).map_err(allocation_error)?;
+            let key_name = allocations.string(value.exported_name).map_err(allocation_error)?;
+            let exported_name = allocations.string(value.exported_name).map_err(allocation_error)?;
+            let internal_name = allocations.string(value.internal_name).map_err(allocation_error)?;
             let target = match value.target {
                 UnlinkedTargetRead::Local { name } => UnlinkedExportTarget::Local(allocations.string(name).map_err(allocation_error)?),
                 UnlinkedTargetRead::ReExport { path, remote } => UnlinkedExportTarget::ReExport {
@@ -2243,7 +2243,7 @@ fn load_module_world_inner_with_prefix(
                     exported_name,
                     internal_name,
                     target,
-                    range: range(&value.span)?,
+                    range: range(value.span)?,
                 },
             ));
         }
@@ -2305,14 +2305,14 @@ fn load_module_world_inner_with_prefix(
                 LinkedReadSpec::Module(module) => LinkedExportTarget::Module(module),
                 LinkedReadSpec::Binding(symbol) => LinkedExportTarget::Binding(symbol),
             };
-            let key_name = allocations.boxed_str(&value.name).map_err(allocation_error)?;
-            let public_name = allocations.boxed_str(&value.name).map_err(allocation_error)?;
+            let key_name = allocations.boxed_str(value.name).map_err(allocation_error)?;
+            let public_name = allocations.boxed_str(value.name).map_err(allocation_error)?;
             linked_export_entries.push((
                 key_name,
                 LinkedExport {
                     public_name,
                     target,
-                    range: range(&value.span)?,
+                    range: range(value.span)?,
                 },
             ));
         }

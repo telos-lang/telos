@@ -55,11 +55,7 @@ pub fn inspect_check(loader: &ArtifactLoader<'_>) -> ConsistencyCheckReport {
         0
     };
 
-    let _source_map_count = if let Ok(exec) = loader.executable() {
-        exec.source_maps.len()
-    } else {
-        0
-    };
+    let _source_map_count = if let Ok(exec) = loader.executable() { exec.source_maps.len() } else { 0 };
 
     // Check cross-references.
     let _semantic_count = if let Ok(sw) = loader.semantic_world() {

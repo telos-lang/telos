@@ -24,10 +24,10 @@ use super::typed_expr::TypedExpression;
 use crate::checker::analysis_map::AnalysisMap;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::{DeclarationId, ExpressionId};
+use crate::types::KindId;
 use crate::types::annotation::{TypeFormResolution, TypeFormationSite};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::TypeId;
-use crate::types::KindId;
 use crate::types::outcome::RelationOutcome;
 use crate::types::relation::{self, TypeHierarchy};
 use crate::types::store::{TypeData, TypeStore};
@@ -348,9 +348,15 @@ fn warn_constant(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, subject: Op
     let subject = subject.map(|ty| ctx.store.format_type(ty)).unwrap_or_else(|| "Dynamic".to_string());
     let target = ctx.store.format_type(target);
     let (code, message) = if value {
-        (DiagnosticCode::TypeTestAlwaysTrue, format!("type test is always true: `{subject}` is a subtype of `{target}`"))
+        (
+            DiagnosticCode::TypeTestAlwaysTrue,
+            format!("type test is always true: `{subject}` is a subtype of `{target}`"),
+        )
     } else {
-        (DiagnosticCode::TypeTestAlwaysFalse, format!("type test can never succeed: `{subject}` and `{target}` are disjoint"))
+        (
+            DiagnosticCode::TypeTestAlwaysFalse,
+            format!("type test can never succeed: `{subject}` and `{target}` are disjoint"),
+        )
     };
     ctx.emit_diagnostic(SemanticDiagnostic::warning_in(ctx.current_module.clone(), code, message, test.range));
 }

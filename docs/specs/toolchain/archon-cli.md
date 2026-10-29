@@ -34,30 +34,83 @@ The `+selector` is resolved by the proxy and removed before the selected Archon 
 
 ## Global options
 
-Common project-oriented commands SHOULD support:
+Common project-oriented commands support:
 
 ```text
 --manifest-path <FILE>
 --target-dir <DIR>
+--registry <DIR>
+--locked
+--offline
 --color auto|always|never
 --plain
+--diagnostic-format text|json
 ```
 
-Development/advanced explicit toolchain path override may remain available:
+Development/advanced explicit toolchain path override remains available:
 
 ```text
 --toolchain <DIR>
 ```
 
-but normal toolchain selection is through the proxy/channel/default system.
+Normal toolchain selection operates through the proxy, channel, and default system.
 
-Machine-readable administrative commands SHOULD support:
+Machine-readable administrative commands support:
 
 ```text
---format human|json
+--format text|json
 ```
 
-or a consistent `--json` shorthand.
+alongside `--json` where applicable.
+
+---
+
+## Package creation and initialization
+
+Package scaffolding commands create or initialize valid Telos module worlds.
+They do not require a toolchain (`universe.telosc`).
+
+### `archon new`
+
+```bash
+archon new <path>
+archon new <path> --bin
+archon new <path> --lib
+archon new <path> --name custom-name
+archon new <path> --namespace custom_ns
+archon new <path> --no-git
+```
+
+Creates a new Telos package at `<path>`.
+
+Options:
+- `--bin`: Scaffolds an executable package with `[[bin]]` in `Archon.toml`, `src/package.ph`, and `src/main.ph` (default).
+- `--lib`: Scaffolds a library package with `[lib]` in `Archon.toml`, `src/package.ph`, `src/lib.ph`, `tests/package.ph`, and `tests/smoke.ph`.
+- `--name <name>`: Explicit package name (defaults to directory basename).
+- `--namespace <namespace>`: Canonical module namespace in snake_case (defaults to normalized package name).
+- `--git` / `--no-git`: Initializes a git repository (default true when git is available).
+  Writes a `.gitignore` ignoring the local cache and generated root (`/.telos/`).
+
+Fails if `<path>` exists and is not empty.
+
+### `archon init`
+
+```bash
+archon init
+archon init [path]
+archon init --lib
+archon init --bin
+```
+
+Initializes an existing directory in place without overwriting user files.
+
+Rules:
+- Infers `--bin` if `src/main.ph` or `main.ph` exists.
+- Infers `--lib` if `src/lib.ph`, `lib.ph`, or `src/<namespace>.ph` exists.
+- If neither exists, defaults to binary package.
+- Creates `src/package.ph` if missing.
+- Appends `/.telos/` to an existing `.gitignore` or creates one if absent.
+- Refuses to run if `Archon.toml` already exists (`ARCHON-PROJECT-ALREADY-EXISTS`).
 
 ---
 
@@ -95,32 +148,32 @@ Produces requested durable build products through normal build/cache machinery.
 archon run
 archon run --bin server
 archon run --example basic
+archon run -- arg1 arg2
 ```
 
-Resolves one runnable target, builds if necessary, then runs.
+Resolves one runnable target, builds if necessary, then executes the target with trailing arguments.
 
-It MUST use the same resolved graph/toolchain/build products as `archon build`.
+Target selection rules:
+- If a package defines exactly one binary, it runs automatically.
+- If multiple binaries exist, the binary matching `default-run` or specified by `--bin <NAME>` runs.
+- Examples run when specified via `--example <NAME>`.
+- Packages with only a `[lib]` target fail with an explicit diagnostic.
 
 ### `archon test`
 
 ```bash
 archon test
+archon test parser
 archon test --test parser
-archon test parse_integer
-archon test --test parser parse_integer
-archon test --no-run
+archon test --filter lexer
+archon test -- --nocapture
 ```
 
 Owns:
-
-```text
-test overlay selection
-build orchestration
-test harness
-filtering
-aggregation
-summary
-```
+- Test overlay selection (`--test <name>`)
+- Target filtering: positional `[filter]` or `--filter <pattern>` matching test identifiers
+- Argument passthrough: `-- <args>` passed directly to the test runtime
+- Build orchestration, test execution, and result reporting
 
 ### `archon bench`
 
@@ -464,21 +517,123 @@ The initial local-only implementation may stage these flags before networking ex
 
 ---
 
-## Package mutation commands
+## Dependency and lockfile management
 
-These remain future/local-registry follow-ons but belong to Archon:
+Package dependency commands modify `Archon.toml` and synchronize `Archon.lock`.
+Mutations preserve existing formatting, table ordering, and comments.
+All edits acquire an advisory lock on `.telos/lock` and commit atomically.
 
-```text
-add
-remove
-update
-fetch
-tree
+### `archon add`
+
+```bash
+archon add <spec>...
+archon add math
+archon add math@^0.2.0
+archon add util --path ../util
+archon add helper --rename my_helper
+archon add test-helpers --dev
+archon add math --registry /path/to/registry
+archon add math --offline
 ```
 
-They must preserve transactional `Archon.toml` / `Archon.lock` consistency.
+Adds one or more dependencies to `[dependencies]` or `[dev-dependencies]`.
 
-They are not Telos commands.
+Behavior:
+- Supports shorthand spec (`name`, `name@req`, or explicit flags `--path`, `--rename`).
+- Resolves the highest compatible version from the configured registry when version is omitted.
+- Validates that adding the dependency preserves a valid acyclic graph.
+- Rolls back `Archon.toml` on resolution or graph validation failure.
+- Synchronizes `Archon.lock` with selected versions, sources, and checksums.
+
+### `archon remove`
+
+```bash
+archon remove <dep>...
+archon remove helper --dev
+archon rm helper
+```
+
+Removes one or more dependencies from `[dependencies]` or `[dev-dependencies]`.
+`archon rm` is an alias for `archon remove`.
+
+Behavior:
+- Removes the declared dependency and strips empty sections if no dependencies remain.
+- Re-resolves and updates `Archon.lock`.
+- Removes `Archon.lock` if zero dependencies remain in the package.
+- Fails with `ARCHON-DEP-NOT-DECLARED` if the dependency is not declared in the manifest.
+- Detects if an argument is a transitive-only dependency and emits `ARCHON-DEP-NOT-DIRECT`.
+
+### `archon fetch`
+
+```bash
+archon fetch
+archon fetch --locked
+archon fetch --offline
+archon fetch --registry /path/to/registry
+```
+
+Resolves the dependency graph and materializes all package archives into the package cache (`.telos/registry/src/`) without compiling targets.
+
+Operating flags:
+- `--locked`: Requires `Archon.lock` to exist and match `Archon.toml` exactly.
+- `--offline`: Fails with `ARCHON-RESOLVE-OFFLINE-MISS` if any package is not present in local cache.
+
+### `archon update`
+
+```bash
+archon update
+archon update -p math
+archon update --offline
+archon update --registry /path/to/registry
+```
+
+Re-resolves dependencies against the registry, selecting the newest versions satisfying manifest requirements and rewriting `Archon.lock`.
+Specifying `-p <package>` restricts the update to the selected package while keeping other locked versions intact.
+
+---
+
+## Project and graph inspection
+
+Graph inspection commands query the static project graph and resolved dependencies without invoking a compiler or toolchain.
+
+### `archon tree`
+
+```bash
+archon tree
+archon tree --depth 1
+archon tree --no-dev
+archon tree --invert math
+archon tree --format json
+```
+
+Visualizes the dependency hierarchy:
+- Text output renders using standard tree connectors (`├──`, `└──`, `│   `).
+- Cyclic or repeated dependencies are marked with `(*)`.
+- `--no-dev`: Excludes development dependencies from the tree.
+- `--duplicates` (or `-D`): Repeats already-visited subtrees instead of collapsing them.
+- `--depth <N>` (or `-d <N>`): Limits traversal depth.
+- `--invert <package>` (or `-i <package>`): Inverts the tree to show packages that depend on `<package>`.
+- `--format json`: Emits machine-readable tree structure.
+
+### `archon info`
+
+```bash
+archon info
+archon info --format json
+archon info --json
+```
+
+Displays package identity, manifest path, target definitions, and direct dependencies in human-readable or JSON format.
+
+### `archon metadata`
+
+```bash
+archon metadata
+archon metadata --format-version 1
+archon metadata --no-deps
+```
+
+Emits complete machine-readable JSON metadata describing package targets, dependencies, and workspace structure for editor and IDE integration.
 
 ---
 
@@ -542,9 +697,28 @@ Administrative JSON consumers should inspect structured result/error codes rathe
 
 ---
 
-## Error rendering
+## Error rendering and diagnostic codes
 
-Archon domain errors remain typed until the CLI boundary.
+Archon domain errors remain typed until the CLI boundary and render via `phalcom-diagnostics` on `stderr`.
+Output includes error codes, source context, line and byte spans, and edit-distance suggestions.
+
+Common error codes:
+
+| Diagnostic Code | Meaning |
+|---|---|
+| `ARCHON-LOCKFILE-OUTDATED` | `Archon.lock` does not match `Archon.toml` under `--locked` mode |
+| `ARCHON-RESOLVE-OFFLINE-MISS` | Dependency archive missing from cache while `--offline` is active |
+| `ARCHON-DEP-NOT-FOUND` | Requested dependency name does not exist in registry or dependency graph |
+| `ARCHON-DEP-NOT-DECLARED` | Requested dependency is not declared in `Archon.toml` |
+| `ARCHON-DEP-NOT-DIRECT` | Dependency name exists in graph only as a transitive dependency |
+| `ARCHON-DEP-CYCLE` | Cyclic dependency detected during graph resolution |
+| `ARCHON-DEP-NO-LIBRARY` | Dependency package does not declare a library (`[lib]`) target |
+| `ARCHON-DISCOVERY-NOT-FOUND` | No `Archon.toml` found in the directory hierarchy |
+| `ARCHON-DISCOVERY-INVALID-MANIFEST-PATH` | Path passed to `--manifest-path` does not exist or is invalid |
+| `ARCHON-LOCK-ACQUISITION-TIMEOUT` | Could not acquire `.telos/lock` transactional file lock |
+| `ARCHON-MANIFEST-INVALID-NAME` | Package name violates identifier or kebab-case rules |
+| `ARCHON-MANIFEST-RESERVED-NAMESPACE` | Namespace is not a valid snake_case identifier or is reserved |
+| `ARCHON-PROJECT-ALREADY-EXISTS` | `archon new` or `archon init` invoked on a target that already contains a package or files |
 
 Required diagnostic context may include:
 

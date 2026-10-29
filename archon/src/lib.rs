@@ -10,8 +10,15 @@
 
 pub mod build;
 pub mod cli;
+pub mod dep_spec;
+pub mod diagnostics;
 pub mod discovery;
 pub mod harness;
+pub mod lockfile;
 pub mod manifest;
+pub mod registry;
+pub mod resolve;
+pub mod scaffold;
 pub mod target;
 pub mod toolchain;
+pub mod tx;

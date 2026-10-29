@@ -37,11 +37,7 @@ pub fn inspect_presentation(loader: &ArtifactLoader<'_>, focused_owner: Option<&
         // Build an undocumented list from module world exports that have no documentation record.
         let mut undocumented = Vec::new();
         if let Ok(mw) = loader.module_world() {
-            let documented_names: std::collections::HashSet<String> = pres
-                .records
-                .iter()
-                .map(|r| format!("{r:?}"))
-                .collect();
+            let documented_names: std::collections::HashSet<String> = pres.records.iter().map(|r| format!("{r:?}")).collect();
             for m in &mw.modules {
                 let mod_name = m.path.join(".");
                 for exp in &m.exports {

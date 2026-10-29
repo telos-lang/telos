@@ -735,8 +735,11 @@ pub(super) fn runtime_metadata_type_requirements(
                     phalcom_semantic::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry { classes },
                 ) = &test.classification
                 {
-                    contextual_receiver_requirements
-                        .extend(classes.iter().filter_map(|class| type_test_class_read_requirement(module, class, test.source_range)));
+                    contextual_receiver_requirements.extend(
+                        classes
+                            .iter()
+                            .filter_map(|class| type_test_class_read_requirement(module, class, test.source_range)),
+                    );
                 }
             }
             for lane in analysis.for_iteration_lanes.values() {

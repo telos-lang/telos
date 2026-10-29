@@ -111,6 +111,25 @@ struct DiagnosticOptions {
 /// Archon's commands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Create a new Telos package in a new directory.
+    New(NewArgs),
+    /// Initialize a Telos package in an existing directory.
+    Init(InitArgs),
+    /// Add dependencies to Archon.toml.
+    Add(AddArgs),
+    /// Remove dependencies from Archon.toml.
+    #[command(visible_alias = "rm")]
+    Remove(RemoveArgs),
+    /// Fetch and materialize dependencies into local cache.
+    Fetch(FetchArgs),
+    /// Update dependencies in Archon.lock.
+    Update(UpdateArgs),
+    /// Display the dependency tree.
+    Tree(TreeArgs),
+    /// Display package metadata and dependencies.
+    Info(InfoArgs),
+    /// Output low-level machine-readable package metadata.
+    Metadata(MetadataArgs),
     /// Semantically check the package.
     Check(Common),
     /// Build the package artifact.
@@ -127,6 +146,278 @@ pub enum Command {
     Clean(CleanArgs),
 }
 
+/// Arguments for `archon new`.
+#[derive(Debug, Args)]
+pub struct NewArgs {
+    /// Target directory to create.
+    #[arg(value_name = "PATH")]
+    pub path: PathBuf,
+
+    /// Create an executable package template.
+    #[arg(long, group = "template")]
+    pub bin: bool,
+
+    /// Create a library package template.
+    #[arg(long, group = "template")]
+    pub lib: bool,
+
+    /// Set the package name (defaults to final directory component).
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+
+    /// Set the root module namespace (defaults to snake_case package name).
+    #[arg(long, value_name = "IDENT")]
+    pub namespace: Option<String>,
+
+    /// Initialize a git repository.
+    #[arg(long, group = "git_control")]
+    pub git: bool,
+
+    /// Do not initialize a git repository.
+    #[arg(long, group = "git_control")]
+    pub no_git: bool,
+
+    /// Suppress status output.
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Show verbose output.
+    #[arg(short = 'v', long)]
+    pub verbose: bool,
+}
+
+/// Arguments for `archon init`.
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// Directory to initialize (defaults to current directory).
+    #[arg(value_name = "PATH", default_value = ".")]
+    pub path: PathBuf,
+
+    /// Create an executable package template.
+    #[arg(long, group = "template")]
+    pub bin: bool,
+
+    /// Create a library package template.
+    #[arg(long, group = "template")]
+    pub lib: bool,
+
+    /// Set the package name (defaults to directory name).
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+
+    /// Set the root module namespace (defaults to snake_case package name).
+    #[arg(long, value_name = "IDENT")]
+    pub namespace: Option<String>,
+
+    /// Initialize a git repository.
+    #[arg(long, group = "git_control")]
+    pub git: bool,
+
+    /// Do not initialize a git repository.
+    #[arg(long, group = "git_control")]
+    pub no_git: bool,
+
+    /// Suppress status output.
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Show verbose output.
+    #[arg(short = 'v', long)]
+    pub verbose: bool,
+}
+
+/// Arguments for `archon add`.
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// Dependency specifications (e.g. `collections`, `json@1.4`, `../geometry`).
+    #[arg(value_name = "SPEC")]
+    pub specs: Vec<String>,
+
+    /// Add to [dev-dependencies] instead of [dependencies].
+    #[arg(long)]
+    pub dev: bool,
+
+    /// Filesystem path to a local dependency package.
+    #[arg(long, value_name = "DIR")]
+    pub path: Option<PathBuf>,
+
+    /// Override the dependency key / import binding name.
+    #[arg(long, value_name = "ALIAS")]
+    pub rename: Option<String>,
+
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR")]
+    pub registry: Option<PathBuf>,
+
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Suppress status output.
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Show verbose output.
+    #[arg(short = 'v', long)]
+    pub verbose: bool,
+}
+
+/// Arguments for `archon remove`.
+#[derive(Debug, Args)]
+pub struct RemoveArgs {
+    /// Dependencies to remove from manifest.
+    #[arg(value_name = "DEPENDENCY", required = true)]
+    pub dependencies: Vec<String>,
+
+    /// Remove from [dev-dependencies] instead of [dependencies].
+    #[arg(long)]
+    pub dev: bool,
+
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Suppress status output.
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Show verbose output.
+    #[arg(short = 'v', long)]
+    pub verbose: bool,
+}
+
+/// Arguments for `archon fetch`.
+#[derive(Debug, Args)]
+pub struct FetchArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Require Archon.lock is up to date.
+    #[arg(long)]
+    pub locked: bool,
+
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR")]
+    pub registry: Option<PathBuf>,
+
+    /// Suppress status output.
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Show verbose output.
+    #[arg(short = 'v', long)]
+    pub verbose: bool,
+}
+
+/// Arguments for `archon update`.
+#[derive(Debug, Args)]
+pub struct UpdateArgs {
+    /// Specific dependencies to update.
+    #[arg(value_name = "DEPENDENCY")]
+    pub dependencies: Vec<String>,
+
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Specific package to update.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+
+    /// Preview updates without writing Archon.lock.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR")]
+    pub registry: Option<PathBuf>,
+
+    /// Suppress status output.
+    #[arg(short = 'q', long)]
+    pub quiet: bool,
+
+    /// Show verbose output.
+    #[arg(short = 'v', long)]
+    pub verbose: bool,
+}
+
+/// Arguments for `archon tree`.
+#[derive(Debug, Args)]
+pub struct TreeArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Maximum display depth of the dependency tree.
+    #[arg(short = 'd', long, value_name = "NUM")]
+    pub depth: Option<usize>,
+
+    /// Invert the tree direction (show dependents of dependencies).
+    #[arg(short = 'i', long, value_name = "PACKAGE")]
+    pub invert: Option<String>,
+
+    /// Show duplicate dependencies that have already been displayed.
+    #[arg(short = 'D', long)]
+    pub duplicates: bool,
+
+    /// Do not display dev-dependencies.
+    #[arg(long)]
+    pub no_dev: bool,
+
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR")]
+    pub registry: Option<PathBuf>,
+
+    /// Output format: text or json.
+    #[arg(long, default_value = "text")]
+    pub format: String,
+}
+
+/// Arguments for `archon info`.
+#[derive(Debug, Args)]
+pub struct InfoArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Emit JSON representation.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Output format: text or json.
+    #[arg(long, value_name = "FORMAT")]
+    pub format: Option<String>,
+}
+
+/// Arguments for `archon metadata`.
+#[derive(Debug, Args)]
+pub struct MetadataArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Format version (default: 1).
+    #[arg(long, default_value_t = 1)]
+    pub format_version: u32,
+
+    /// Do not include dependency graph information.
+    #[arg(long)]
+    pub no_deps: bool,
+}
+
 /// Project-selection options shared by commands which do not select an executable target.
 #[derive(Debug, Args)]
 pub struct ProjectCommon {
@@ -139,6 +430,15 @@ pub struct ProjectCommon {
     /// Where this package's generated products go (default: package-local `.telos`).
     #[arg(long, value_name = "DIR", global = true)]
     pub target_dir: Option<PathBuf>,
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR", global = true)]
+    pub registry: Option<PathBuf>,
+    /// Require Archon.lock is up to date.
+    #[arg(long, global = true)]
+    pub locked: bool,
+    /// Run without accessing network.
+    #[arg(long, global = true)]
+    pub offline: bool,
 }
 
 /// Arguments of `archon doc`.
@@ -201,11 +501,17 @@ pub struct TestArgs {
     #[command(flatten)]
     pub common: Common,
     /// Only report cases whose `<target>::<suite>::<case>` name contains this text.
-    #[arg(value_name = "FILTER")]
+    #[arg(value_name = "FILTER", conflicts_with = "filter_flag")]
     pub filter: Option<String>,
+    /// Only report cases whose `<target>::<suite>::<case>` name contains this text.
+    #[arg(long = "filter", value_name = "FILTER", conflicts_with = "filter")]
+    pub filter_flag: Option<String>,
     /// Build the test targets without running them.
     #[arg(long)]
     pub no_run: bool,
+    /// Arguments forwarded to test binaries.
+    #[arg(last = true)]
+    pub test_args: Vec<String>,
 }
 
 /// Options shared by every command.
@@ -220,6 +526,9 @@ pub struct Common {
     /// Where this package's build outputs go (default: `.telos/build/debug`).
     #[arg(long, value_name = "DIR")]
     pub target_dir: Option<PathBuf>,
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR")]
+    pub registry: Option<PathBuf>,
     /// Select the binary target by name.
     #[arg(long, value_name = "NAME", conflicts_with_all = ["test", "example", "bench"])]
     pub bin: Option<String>,
@@ -232,6 +541,12 @@ pub struct Common {
     /// Select the `[[bench]]` target by name.
     #[arg(long, value_name = "NAME")]
     pub bench: Option<String>,
+    /// Require Archon.lock is up to date.
+    #[arg(long)]
+    pub locked: bool,
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
 }
 
 /// Any failure of an Archon command.
@@ -260,6 +575,15 @@ pub enum ArchonError {
     /// Resolution or building failed.
     #[error(transparent)]
     Build(#[from] BuildError),
+    /// Package scaffolding failed.
+    #[error(transparent)]
+    Scaffold(#[from] crate::scaffold::ScaffoldError),
+    /// Dependency operation failed.
+    #[error(transparent)]
+    DepSpec(#[from] crate::dep_spec::DepSpecError),
+    /// A structured diagnostic report.
+    #[error("{0:?}")]
+    Custom(Box<crate::diagnostics::ArchonDiagnostic>),
     /// The built package could not be loaded or run.
     #[error("run failed: {0}")]
     Run(String),
@@ -277,6 +601,18 @@ pub enum ArchonError {
     /// Canonical built-in Universe source operation failed.
     #[error("canonical Universe operation failed: {0}")]
     CanonicalUniverse(String),
+}
+
+impl ArchonError {
+    pub fn custom(diag: crate::diagnostics::ArchonDiagnostic) -> Self {
+        ArchonError::Custom(Box::new(diag))
+    }
+}
+
+impl From<crate::diagnostics::ArchonDiagnostic> for ArchonError {
+    fn from(diag: crate::diagnostics::ArchonDiagnostic) -> Self {
+        ArchonError::Custom(Box::new(diag))
+    }
 }
 
 /// Parses `args` and runs the command; failures render once to stderr and map by root cause.
@@ -326,7 +662,7 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             DiagnosticFormatArg::Json => phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json,
         },
     };
-    match dispatch(command) {
+    match dispatch(command, &diagnostic_options) {
         Ok(()) => 0,
         Err(error) => {
             eprint!("{}", render_archon_error(&error, &diagnostic_options));
@@ -349,16 +685,120 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
             };
             render_plan_execution_error(error, &context, &options.config, options.detail, options.format)
         }
+        ArchonError::Build(BuildError::Cycle(cycle)) => {
+            let diag = crate::diagnostics::ArchonDiagnostic::new("ARCHON-DEP-CYCLE", format!("dependency graph contains a cycle: {cycle}"));
+            diag.render(
+                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                &options.config,
+            )
+        }
+        ArchonError::Build(BuildError::DependencyWithoutLibrary { package, alias }) => {
+            let diag = crate::diagnostics::ArchonDiagnostic::new(
+                "ARCHON-DEP-NO-LIBRARY",
+                format!("dependency `{alias}` of `{package}` has no `[lib]` target to import"),
+            )
+            .with_help("add `[lib]` to the dependency's Archon.toml so it can be imported");
+            diag.render(
+                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                &options.config,
+            )
+        }
         ArchonError::Build(error) => render_archon_generic("toolchain.build.failed", &error.to_string(), options),
+        ArchonError::Custom(diag) => diag.render(
+            matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+            &options.config,
+        ),
+        ArchonError::DepSpec(error) => {
+            use crate::diagnostics::ArchonDiagnostic;
+            let diag = match error {
+                crate::dep_spec::DepSpecError::UnsupportedGit(raw) => {
+                    ArchonDiagnostic::new("ARCHON-DEP-GIT-UNSUPPORTED", format!("git dependency `{raw}` is not supported in Archon v1"))
+                        .with_help("git dependencies are not supported in Archon v1; clone the repository locally and use 'archon add <path>'")
+                }
+                crate::dep_spec::DepSpecError::SelfDependency => ArchonDiagnostic::new("ARCHON-DEP-SELF", "package cannot depend on itself"),
+                crate::dep_spec::DepSpecError::PathNotFound(path) => {
+                    ArchonDiagnostic::new("ARCHON-DEP-PATH-NOT-FOUND", format!("dependency path `{}` does not exist", path.display()))
+                }
+                crate::dep_spec::DepSpecError::PathNotPackage(path) => ArchonDiagnostic::new(
+                    "ARCHON-DEP-PATH-NOT-PACKAGE",
+                    format!("dependency path `{}` is not a package directory (missing `Archon.toml`)", path.display()),
+                )
+                .with_help(format!("run 'archon init {}' to initialize it as a Telos package first", path.display())),
+                crate::dep_spec::DepSpecError::NoLibraryTarget(path) => ArchonDiagnostic::new(
+                    "ARCHON-DEP-NO-LIBRARY",
+                    format!("dependency package at `{}` has no `[lib]` target to import", path.display()),
+                )
+                .with_help("add `[lib]` to its Archon.toml so it can be imported as a dependency"),
+                other => ArchonDiagnostic::new(other.code(), other.to_string()),
+            };
+            diag.render(
+                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                &options.config,
+            )
+        }
         ArchonError::Run(message) => render_archon_generic("toolchain.run.failed", message, options),
         ArchonError::Documentation(message) => render_archon_generic("toolchain.documentation.failed", message, options),
         ArchonError::CanonicalUniverse(message) => render_archon_generic("toolchain.universe.failed", message, options),
         ArchonError::Toolchain(error) => render_archon_generic("toolchain.selection.failed", &error.to_string(), options),
-        ArchonError::Discovery(error) => render_archon_generic("toolchain.project.not_found", &error.to_string(), options),
+        ArchonError::Discovery(error) => {
+            use crate::diagnostics::ArchonDiagnostic;
+            let diag = match error {
+                DiscoveryError::ExplicitPathMissing(path) => {
+                    let mut d = ArchonDiagnostic::new("ARCHON-DISCOVERY-INVALID-MANIFEST-PATH", error.to_string());
+                    if path.is_dir() && path.join(discovery::MANIFEST_NAME).is_file() {
+                        d = d.with_help(format!("pass '{}/{}'", path.display(), discovery::MANIFEST_NAME));
+                    }
+                    d
+                }
+                DiscoveryError::NotFound(_) => ArchonDiagnostic::new("ARCHON-DISCOVERY-NOT-FOUND", error.to_string())
+                    .with_help("run 'archon init' to initialize a package here, or pass '--manifest-path <path>'"),
+            };
+            diag.render(
+                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                &options.config,
+            )
+        }
         ArchonError::Manifest { path, error } => render_archon_generic("toolchain.manifest.invalid", &format!("{}: {error}", path.display()), options),
         ArchonError::Target(error) => render_archon_generic("toolchain.target.invalid", &error.to_string(), options),
         ArchonError::Clean { path, error } => render_archon_generic("toolchain.clean.failed", &format!("cannot clean {}: {error}", path.display()), options),
         ArchonError::TestsFailed { .. } => render_archon_generic("toolchain.tests.failed", &error.to_string(), options),
+        ArchonError::Scaffold(error) => {
+            use crate::diagnostics::ArchonDiagnostic;
+            use crate::scaffold::ScaffoldError;
+            let diag = match error {
+                ScaffoldError::PathExists(path) => {
+                    ArchonDiagnostic::new("ARCHON-NEW-PATH-EXISTS", format!("target path `{}` already exists as a file", path.display()))
+                        .with_help("choose a new directory path")
+                }
+                ScaffoldError::ProjectAlreadyExists { path, name } => ArchonDiagnostic::new(
+                    "ARCHON-PROJECT-ALREADY-EXISTS",
+                    format!("cannot initialize package: Archon.toml already exists at `{}`", path.display()),
+                )
+                .with_manifest(path)
+                .with_package(name)
+                .with_note("existing package was left unmodified"),
+                ScaffoldError::DirNotEmpty { path } => {
+                    ArchonDiagnostic::new("ARCHON-NEW-DIR-NOT-EMPTY", format!("destination `{}` is not empty", path.display()))
+                        .with_help(format!("run 'archon init {}' to initialize an existing directory", path.display()))
+                }
+                ScaffoldError::InvalidName(name, reason) => {
+                    ArchonDiagnostic::new("ARCHON-MANIFEST-INVALID-NAME", format!("`{name}` is not a valid package name: {reason}"))
+                }
+                ScaffoldError::InvalidNamespace(ns, reason) => {
+                    ArchonDiagnostic::new("ARCHON-MANIFEST-INVALID-NAME", format!("`{ns}` is not a valid namespace identifier: {reason}"))
+                }
+                ScaffoldError::ReservedNamespace(ns) => {
+                    ArchonDiagnostic::new("ARCHON-MANIFEST-RESERVED-NAMESPACE", format!("`{ns}` is a reserved import root"))
+                        .with_note("'core', 'universe', and 'std' are reserved for toolchain packages")
+                }
+                ScaffoldError::Io(io_err) => ArchonDiagnostic::new("ARCHON-MANIFEST-IO", format!("I/O error during scaffolding: {io_err}")),
+                ScaffoldError::InvalidManifest(msg) => ArchonDiagnostic::new("ARCHON-MANIFEST-INVALID", format!("generated manifest is invalid: {msg}")),
+            };
+            diag.render(
+                matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
+                &options.config,
+            )
+        }
     }
 }
 
@@ -470,8 +910,17 @@ fn archon_error_exit_code(error: &ArchonError) -> u8 {
     }
 }
 
-fn dispatch(command: Command) -> Result<(), ArchonError> {
+fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<(), ArchonError> {
     match command {
+        Command::New(args) => dispatch_new(args, options),
+        Command::Init(args) => dispatch_init(args, options),
+        Command::Add(args) => dispatch_add(args, options),
+        Command::Remove(args) => dispatch_remove(args, options),
+        Command::Fetch(args) => dispatch_fetch(args, options),
+        Command::Update(args) => dispatch_update(args, options),
+        Command::Tree(args) => dispatch_tree(args, options),
+        Command::Info(args) => dispatch_info(args, options),
+        Command::Metadata(args) => dispatch_metadata(args, options),
         Command::Check(common) => act(&common, BuildAction::Check),
         Command::Build(common) => act(&common, BuildAction::Build),
         Command::Run(common) => act(&common, BuildAction::Run),
@@ -480,6 +929,1006 @@ fn dispatch(command: Command) -> Result<(), ArchonError> {
         Command::Doc(args) => doc(&args),
         Command::Clean(args) => clean(&args),
     }
+}
+
+fn dispatch_new(args: NewArgs, options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::scaffold::{GitMode, PackageTemplateKind, ScaffoldMode, ScaffoldOptions};
+    let template = if args.lib {
+        Some(PackageTemplateKind::Lib)
+    } else if args.bin {
+        Some(PackageTemplateKind::Bin)
+    } else {
+        None
+    };
+    let git = if args.no_git { GitMode::Disable } else { GitMode::Auto };
+    let scaffold_opts = ScaffoldOptions {
+        path: args.path,
+        mode: ScaffoldMode::New,
+        template,
+        name: args.name,
+        namespace: args.namespace,
+        git,
+        quiet: args.quiet,
+        verbose: args.verbose,
+    };
+    let report = crate::scaffold::scaffold_package(&scaffold_opts)?;
+    if matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json) {
+        println!(
+            "{}",
+            serde_json::json!({
+                "schema_version": 1,
+                "command": "new",
+                "package": {
+                    "name": report.package_name,
+                    "namespace": report.namespace,
+                    "version": "0.1.0",
+                    "kind": report.template.to_string(),
+                },
+                "root": report.root_dir.display().to_string(),
+                "manifest_path": report.manifest_path.display().to_string(),
+                "created_files": report.created_files,
+            })
+        );
+    } else if !args.quiet {
+        println!(
+            "{:>12} {} package `{}` v0.1.0 ({})",
+            "Created",
+            report.template,
+            report.package_name,
+            report.root_dir.display()
+        );
+        for f in &report.created_files {
+            println!("{:>12} {}", "Created", f);
+        }
+    }
+    Ok(())
+}
+
+fn dispatch_init(args: InitArgs, options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::scaffold::{GitMode, PackageTemplateKind, ScaffoldMode, ScaffoldOptions};
+    let template = if args.lib {
+        Some(PackageTemplateKind::Lib)
+    } else if args.bin {
+        Some(PackageTemplateKind::Bin)
+    } else {
+        None
+    };
+    let git = if args.no_git { GitMode::Disable } else { GitMode::Auto };
+    let scaffold_opts = ScaffoldOptions {
+        path: args.path,
+        mode: ScaffoldMode::Init,
+        template,
+        name: args.name,
+        namespace: args.namespace,
+        git,
+        quiet: args.quiet,
+        verbose: args.verbose,
+    };
+    let report = crate::scaffold::scaffold_package(&scaffold_opts)?;
+    if matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json) {
+        println!(
+            "{}",
+            serde_json::json!({
+                "schema_version": 1,
+                "command": "init",
+                "package": {
+                    "name": report.package_name,
+                    "namespace": report.namespace,
+                    "version": "0.1.0",
+                    "kind": report.template.to_string(),
+                },
+                "root": report.root_dir.display().to_string(),
+                "manifest_path": report.manifest_path.display().to_string(),
+                "created_files": report.created_files,
+            })
+        );
+    } else if !args.quiet {
+        println!(
+            "{:>12} {} package `{}` v0.1.0 ({})",
+            "Initialized",
+            report.template,
+            report.package_name,
+            report.root_dir.display()
+        );
+        for f in &report.created_files {
+            println!("{:>12} {}", "Created", f);
+        }
+    }
+    Ok(())
+}
+
+fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::dep_spec::{DependencyRequest, DependencySourceRequest, normalize_relative_dep_path};
+    use crate::discovery::locate_project;
+    use crate::registry::{LocalRegistry, RegistrySource};
+    use crate::tx::{PackageLock, atomic_write};
+    use phalcom_modules::ManifestDocument;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let mut doc = ManifestDocument::from_path(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: project.manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+
+    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
+        LocalRegistry::new(reg_path.clone())
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+        LocalRegistry::new(PathBuf::from(reg_env))
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else {
+        None
+    };
+
+    let mut requests = Vec::new();
+    if let Some(path) = &args.path {
+        let spec_name = args.specs.first().map(|s| s.as_str());
+        let req = DependencyRequest::parse(spec_name, Some(path), args.rename.as_deref(), args.dev)?;
+        requests.push(req);
+    } else {
+        if args.specs.is_empty() {
+            return Err(ArchonError::Run("expected at least one dependency specification to add".into()));
+        }
+        for spec in &args.specs {
+            let req = DependencyRequest::parse(Some(spec), None, args.rename.as_deref(), args.dev)?;
+            requests.push(req);
+        }
+    }
+
+    let mut added_reports = Vec::new();
+
+    for req in requests {
+        match req.source {
+            DependencySourceRequest::UnsupportedGit { raw } => {
+                return Err(crate::dep_spec::DepSpecError::UnsupportedGit(raw).into());
+            }
+            DependencySourceRequest::Path { raw_path } => {
+                let resolved_path = if raw_path.is_relative() {
+                    project.invoked_dir.join(&raw_path)
+                } else {
+                    raw_path.clone()
+                };
+
+                if !resolved_path.exists() {
+                    return Err(crate::dep_spec::DepSpecError::PathNotFound(resolved_path).into());
+                }
+                let target_manifest_path = resolved_path.join(crate::discovery::MANIFEST_NAME);
+                if !target_manifest_path.is_file() {
+                    return Err(crate::dep_spec::DepSpecError::PathNotPackage(resolved_path).into());
+                }
+
+                let target_canon = resolved_path
+                    .canonicalize()
+                    .map_err(|_| crate::dep_spec::DepSpecError::PathNotFound(resolved_path.clone()))?;
+                let root_canon = project
+                    .root_dir
+                    .canonicalize()
+                    .map_err(|_| crate::dep_spec::DepSpecError::PathNotFound(project.root_dir.clone()))?;
+                if target_canon == root_canon {
+                    return Err(crate::dep_spec::DepSpecError::SelfDependency.into());
+                }
+
+                let target_manifest = phalcom_modules::manifest::Manifest::load_file(&target_manifest_path).map_err(|e| ArchonError::Manifest {
+                    path: target_manifest_path.clone(),
+                    error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+                })?;
+                if target_manifest.lib.is_none() {
+                    return Err(crate::dep_spec::DepSpecError::NoLibraryTarget(resolved_path).into());
+                }
+
+                let alias_key = match req.alias_override {
+                    Some(key) => key.spelling.to_string(),
+                    None => target_manifest.package.name.spelling().to_string(),
+                };
+
+                let rel_path = normalize_relative_dep_path(&project.root_dir, &resolved_path)?;
+                let formatted_value = format!("{{ path = \"{rel_path}\" }}");
+                let outcome = doc
+                    .upsert_dependency(req.section.table_name(), &alias_key, &formatted_value)
+                    .map_err(|e| ArchonError::Manifest {
+                        path: project.manifest_path.clone(),
+                        error: e,
+                    })?;
+
+                added_reports.push((alias_key, target_manifest.package.version.to_string(), rel_path, req.section, outcome));
+            }
+            DependencySourceRequest::Registry { package, requirement } => {
+                let is_renamed = req.alias_override.is_some();
+                let alias_key = match req.alias_override {
+                    Some(key) => key.spelling.to_string(),
+                    None => package.spelling().to_string(),
+                };
+
+                let (resolved_ver_str, req_str) = if let Some(reg) = &reg_source {
+                    let entries = reg.query_package(&package).map_err(|e| match e {
+                        crate::registry::RegistryError::PackageNotFound(pkg, reg_id) => {
+                            let all_pkgs = reg.all_package_names().unwrap_or_default();
+                            let all_str: Vec<&str> = all_pkgs.iter().map(|p| p.as_str()).collect();
+                            let hint = crate::diagnostics::suggest_closest_name(&pkg, all_str);
+                            let mut diag = crate::diagnostics::ArchonDiagnostic::new(
+                                "ARCHON-DEP-NOT-FOUND",
+                                format!("package `{pkg}` was not found in registry `{reg_id}`"),
+                            )
+                            .with_package(doc.manifest().package.name.spelling())
+                            .with_manifest(&project.manifest_path);
+                            if project.invoked_dir.join(&pkg).join(crate::discovery::MANIFEST_NAME).is_file() {
+                                diag = diag.with_help(format!(
+                                    "a local package exists at './{pkg}'; run 'archon add ./{pkg}' to add it as a path dependency"
+                                ));
+                            } else if let Some(h) = hint {
+                                diag = diag.with_help(format!("did you mean `{h}`?"));
+                            }
+                            ArchonError::custom(diag)
+                        }
+                        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+                    })?;
+                    let matched = if let Some(req) = &requirement {
+                        entries.iter().filter(|e| !e.yanked && req.matches(&e.version)).max_by_key(|e| &e.version)
+                    } else {
+                        entries.iter().filter(|e| !e.yanked).max_by_key(|e| &e.version)
+                    };
+                    let chosen = matched.ok_or_else(|| {
+                        ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-DEP-VERSION-NOT-FOUND",
+                            format!(
+                                "no version matching `{}` found for package `{}`",
+                                requirement.as_ref().map(|r| r.to_string()).unwrap_or_default(),
+                                package
+                            ),
+                        ))
+                    })?;
+                    let r_str = match &requirement {
+                        Some(r) => r.to_string(),
+                        None => format!("^{}", chosen.version),
+                    };
+                    (chosen.version.to_string(), r_str)
+                } else {
+                    if requirement.is_none() && project.invoked_dir.join(package.spelling()).join(crate::discovery::MANIFEST_NAME).is_file() {
+                        let pkg = package.spelling();
+                        let diag = crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-DEP-NOT-FOUND",
+                            format!("package `{pkg}` was not found in any configured registry"),
+                        )
+                        .with_package(doc.manifest().package.name.spelling())
+                        .with_manifest(&project.manifest_path)
+                        .with_help(format!(
+                            "a local package exists at './{pkg}'; run 'archon add ./{pkg}' to add it as a path dependency"
+                        ));
+                        return Err(ArchonError::custom(diag));
+                    }
+                    let r_str = requirement.as_ref().map(|r| r.to_string()).unwrap_or_else(|| "^1.0.0".to_string());
+                    (r_str.clone(), r_str)
+                };
+
+                let formatted_value = if is_renamed {
+                    format!("{{ package = \"{}\", version = \"{req_str}\" }}", package.spelling())
+                } else {
+                    format!("\"{req_str}\"")
+                };
+                let outcome = doc
+                    .upsert_dependency(req.section.table_name(), &alias_key, &formatted_value)
+                    .map_err(|e| ArchonError::Manifest {
+                        path: project.manifest_path.clone(),
+                        error: e,
+                    })?;
+                added_reports.push((alias_key, resolved_ver_str, req_str, req.section, outcome));
+            }
+        }
+    }
+
+    // Validate candidate manifest in memory
+    ProjectGraph::validate_candidate(&project.root_dir, doc.manifest().clone(), reg_source.as_deref())?;
+
+    let original_bytes = std::fs::read(&project.manifest_path).ok();
+
+    // Commit changes atomically
+    atomic_write(&project.manifest_path, doc.source().as_bytes()).map_err(|e| ArchonError::Run(format!("failed to write manifest: {e}")))?;
+
+    // Synchronize lockfile
+    let resolve_opts = crate::resolve::ResolveOptions {
+        locked: false,
+        offline: args.offline,
+        registry: reg_source,
+        ..Default::default()
+    };
+    if let Err(e) = crate::resolve::resolve_project_graph(&project.manifest_path, &resolve_opts) {
+        if let Some(orig) = original_bytes {
+            let _ = atomic_write(&project.manifest_path, &orig);
+        }
+        return Err(match e {
+            crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+            other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+        });
+    }
+
+    if !args.quiet {
+        for (alias, ver, path_or_req, section, outcome) in added_reports {
+            match outcome {
+                phalcom_modules::MutationOutcome::Added { .. } | phalcom_modules::MutationOutcome::Updated { .. } => {
+                    println!("{:>12} {} v{} ({}) to {}", "Adding", alias, ver, path_or_req, section.table_name());
+                    println!("{:>12} Archon.toml", "Updated");
+                    println!("{:>12} Archon.lock", "Updated");
+                }
+                phalcom_modules::MutationOutcome::Unchanged { .. } => {
+                    println!("{:>12} {} is already declared in [{}]", "Note", alias, section.table_name());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::diagnostics::{ArchonDiagnostic, suggest_closest_name};
+    use crate::discovery::locate_project;
+    use crate::tx::{PackageLock, atomic_write};
+    use phalcom_modules::ManifestDocument;
+    use phalcom_modules::identity::ModuleComponent;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let mut doc = ManifestDocument::from_path(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: project.manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+
+    let mut removed_entries = Vec::new();
+
+    for dep in &args.dependencies {
+        let component = ModuleComponent::from_physical(dep).map_err(|e| ArchonError::Manifest {
+            path: project.manifest_path.clone(),
+            error: phalcom_modules::manifest::ManifestError::Syntax(format!("`{dep}` is not a valid dependency name: {e}")),
+        })?;
+
+        let in_prod = doc.manifest().dependencies.contains_key(&component);
+        let in_dev = doc.manifest().dev_dependencies.contains_key(&component);
+
+        if args.dev {
+            if !in_dev {
+                if in_prod {
+                    return Err(ArchonError::custom(
+                        ArchonDiagnostic::new(
+                            "ARCHON-DEP-NOT-DECLARED",
+                            format!("dependency `{dep}` is declared in [dependencies], not [dev-dependencies]"),
+                        )
+                        .with_package(doc.manifest().package.name.spelling())
+                        .with_manifest(&project.manifest_path)
+                        .with_help(format!("run 'archon remove {dep}' without '--dev'")),
+                    ));
+                }
+                let all_names: Vec<&str> = doc.manifest().dev_dependency_entries().iter().map(|e| e.raw_key.as_ref()).collect();
+                let hint = suggest_closest_name(dep, all_names);
+                let mut diag = ArchonDiagnostic::new(
+                    "ARCHON-DEP-NOT-DECLARED",
+                    format!("dependency `{dep}` is not declared in [dev-dependencies] in `{}`", doc.manifest().package.name),
+                )
+                .with_package(doc.manifest().package.name.spelling())
+                .with_manifest(&project.manifest_path);
+                if let Some(h) = hint {
+                    diag = diag.with_help(format!("did you mean `{h}`?"));
+                }
+                return Err(ArchonError::custom(diag));
+            }
+            let raw_key = doc
+                .manifest()
+                .dev_dependency_entries()
+                .iter()
+                .find(|e| e.binding == component)
+                .map(|e| e.raw_key.to_string())
+                .unwrap_or_else(|| dep.clone());
+            doc.remove_dependency("dev-dependencies", &raw_key).map_err(|e| ArchonError::Manifest {
+                path: project.manifest_path.clone(),
+                error: e,
+            })?;
+            removed_entries.push((dep.clone(), "dev-dependencies"));
+        } else {
+            if in_prod {
+                let raw_key = doc
+                    .manifest()
+                    .dependency_entries()
+                    .iter()
+                    .find(|e| e.binding == component)
+                    .map(|e| e.raw_key.to_string())
+                    .unwrap_or_else(|| dep.clone());
+                doc.remove_dependency("dependencies", &raw_key).map_err(|e| ArchonError::Manifest {
+                    path: project.manifest_path.clone(),
+                    error: e,
+                })?;
+                removed_entries.push((dep.clone(), "dependencies"));
+            } else if in_dev {
+                let raw_key = doc
+                    .manifest()
+                    .dev_dependency_entries()
+                    .iter()
+                    .find(|e| e.binding == component)
+                    .map(|e| e.raw_key.to_string())
+                    .unwrap_or_else(|| dep.clone());
+                doc.remove_dependency("dev-dependencies", &raw_key).map_err(|e| ArchonError::Manifest {
+                    path: project.manifest_path.clone(),
+                    error: e,
+                })?;
+                removed_entries.push((dep.clone(), "dev-dependencies (from dev-dependencies)"));
+            } else {
+                if let Ok(graph) = ProjectGraph::load(&project.manifest_path) {
+                    let is_transitive = graph
+                        .nodes
+                        .iter()
+                        .any(|node| node.manifest.package.name.identity() == &component && node.root_dir != project.root_dir);
+                    if is_transitive {
+                        return Err(ArchonError::custom(
+                            ArchonDiagnostic::new(
+                                "ARCHON-DEP-NOT-DIRECT",
+                                format!(
+                                    "`{dep}` is a transitive dependency, not a direct dependency of `{}`",
+                                    doc.manifest().package.name
+                                ),
+                            )
+                            .with_package(doc.manifest().package.name.spelling())
+                            .with_manifest(&project.manifest_path)
+                            .with_note(format!("`{dep}` is required transitively by a dependency, not declared in Archon.toml")),
+                        ));
+                    }
+                }
+
+                let all_names: Vec<&str> = doc
+                    .manifest()
+                    .dependency_entries()
+                    .iter()
+                    .chain(doc.manifest().dev_dependency_entries().iter())
+                    .map(|e| e.raw_key.as_ref())
+                    .collect();
+                let hint = suggest_closest_name(dep, all_names);
+                let mut diag = ArchonDiagnostic::new(
+                    "ARCHON-DEP-NOT-DECLARED",
+                    format!("dependency `{dep}` is not declared in `{}`", doc.manifest().package.name),
+                )
+                .with_package(doc.manifest().package.name.spelling())
+                .with_manifest(&project.manifest_path);
+                if let Some(h) = hint {
+                    diag = diag.with_help(format!("did you mean `{h}`?"));
+                }
+                return Err(ArchonError::custom(diag));
+            }
+        }
+    }
+
+    atomic_write(&project.manifest_path, doc.source().as_bytes()).map_err(|e| ArchonError::Run(format!("failed to write manifest: {e}")))?;
+
+    // Synchronize and prune lockfile
+    let resolve_opts = crate::resolve::ResolveOptions {
+        locked: false,
+        offline: false,
+        ..Default::default()
+    };
+    let _ = crate::resolve::resolve_project_graph(&project.manifest_path, &resolve_opts);
+
+    if !args.quiet {
+        for (dep, sec) in removed_entries {
+            println!("{:>12} {} from {}", "Removing", dep, sec);
+            println!("{:>12} Archon.toml", "Updated");
+            println!("{:>12} Archon.lock", "Updated");
+        }
+    }
+
+    Ok(())
+}
+
+fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::discovery::locate_project;
+    use crate::registry::{LocalRegistry, RegistrySource};
+    use crate::resolve::{ResolveOptions, resolve_project_graph};
+    use crate::tx::PackageLock;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
+        LocalRegistry::new(reg_path.clone())
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+        LocalRegistry::new(PathBuf::from(reg_env))
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else {
+        None
+    };
+
+    let resolve_opts = ResolveOptions {
+        locked: args.locked,
+        offline: args.offline,
+        registry: reg_source,
+        ..Default::default()
+    };
+
+    let graph = resolve_project_graph(&project.manifest_path, &resolve_opts).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    if !args.quiet {
+        let count = graph.nodes.len().saturating_sub(1);
+        println!("{:>12} {} package(s)", "Fetched", count);
+    }
+    Ok(())
+}
+
+fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::discovery::locate_project;
+    use crate::registry::{LocalRegistry, RegistrySource};
+    use crate::resolve::{ResolveOptions, resolve_project_graph};
+    use crate::tx::PackageLock;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let original_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
+    let mut target_pkgs: Vec<&str> = args.dependencies.iter().map(|s| s.as_str()).collect();
+    if let Some(pkg) = &args.package {
+        target_pkgs.push(pkg.as_str());
+    }
+
+    if !target_pkgs.is_empty() {
+        if let Some(mut lock) = original_lock.clone() {
+            lock.packages.retain(|p| !target_pkgs.contains(&p.name.as_str()));
+            let _ = lock.save_to_dir(&project.root_dir);
+        }
+    } else {
+        let _ = crate::lockfile::remove_lockfile(&project.root_dir);
+    }
+
+    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
+        LocalRegistry::new(reg_path.clone())
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+        LocalRegistry::new(PathBuf::from(reg_env))
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else {
+        None
+    };
+
+    let resolve_opts = ResolveOptions {
+        locked: false,
+        offline: args.offline,
+        read_only: args.dry_run,
+        registry: reg_source,
+        ..Default::default()
+    };
+
+    let res = resolve_project_graph(&project.manifest_path, &resolve_opts);
+    if args.dry_run {
+        match original_lock {
+            Some(orig) => {
+                let _ = orig.save_to_dir(&project.root_dir);
+            }
+            None => {
+                let _ = crate::lockfile::remove_lockfile(&project.root_dir);
+            }
+        }
+    }
+
+    let graph = res.map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    if !args.quiet {
+        let count = graph.nodes.len().saturating_sub(1);
+        println!("{:>12} lockfile for {} package(s)", "Updated", count);
+    }
+    Ok(())
+}
+
+fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::discovery::locate_project;
+    use crate::registry::{LocalRegistry, RegistrySource};
+    use crate::resolve::resolve_project_graph;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+
+    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
+        LocalRegistry::new(reg_path.clone())
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+        LocalRegistry::new(PathBuf::from(reg_env))
+            .ok()
+            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
+    } else {
+        None
+    };
+
+    let resolve_opts = crate::resolve::ResolveOptions {
+        locked: false,
+        offline: false,
+        read_only: true,
+        registry: reg_source,
+        ..Default::default()
+    };
+
+    let graph = resolve_project_graph(&project.manifest_path, &resolve_opts).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    let root_idx = graph.root();
+    let root_node = &graph.nodes[root_idx];
+
+    if args.format == "json" {
+        let val = serde_json::json!({
+            "name": root_node.manifest.package.name.spelling(),
+            "version": root_node.manifest.package.version.to_string(),
+            "dependencies": render_tree_json(&graph, root_idx, args.no_dev),
+        });
+        println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+        return Ok(());
+    }
+
+    if let Some(target_pkg) = &args.invert {
+        let target_idx = graph
+            .nodes
+            .iter()
+            .position(|n| n.manifest.package.name.spelling() == target_pkg || n.manifest.package.name.identity().as_str() == target_pkg)
+            .ok_or_else(|| {
+                ArchonError::custom(
+                    crate::diagnostics::ArchonDiagnostic::new("ARCHON-DEP-NOT-FOUND", format!("package `{target_pkg}` was not found in the dependency graph"))
+                        .with_package(root_node.manifest.package.name.spelling())
+                        .with_manifest(&project.manifest_path),
+                )
+            })?;
+        let target_node = &graph.nodes[target_idx];
+        println!(
+            "{} v{} ({})",
+            target_node.manifest.package.name.spelling(),
+            target_node.manifest.package.version,
+            target_node.root_dir.display()
+        );
+        let mut visited = std::collections::HashSet::new();
+        visited.insert(target_idx);
+        render_inverted_tree_text(&graph, target_idx, "", 1, args.depth, args.no_dev, args.duplicates, &mut visited);
+        return Ok(());
+    }
+
+    // Text format
+    println!(
+        "{} v{} ({})",
+        root_node.manifest.package.name.spelling(),
+        root_node.manifest.package.version,
+        root_node.root_dir.display()
+    );
+    let mut visited = std::collections::HashSet::new();
+    visited.insert(root_idx);
+    render_tree_text(&graph, root_idx, "", 1, args.depth, args.no_dev, args.duplicates, &mut visited);
+    Ok(())
+}
+
+fn render_tree_json(graph: &ProjectGraph, node_idx: usize, no_dev: bool) -> Vec<serde_json::Value> {
+    let node = &graph.nodes[node_idx];
+    let mut deps = Vec::new();
+    for (_alias, child_idx) in &node.dependencies {
+        let child = &graph.nodes[*child_idx];
+        deps.push(serde_json::json!({
+            "name": child.manifest.package.name.spelling(),
+            "version": child.manifest.package.version.to_string(),
+            "kind": "normal",
+            "dependencies": render_tree_json(graph, *child_idx, true),
+        }));
+    }
+    if !no_dev {
+        for (_alias, child_idx) in &node.dev_dependencies {
+            let child = &graph.nodes[*child_idx];
+            deps.push(serde_json::json!({
+                "name": child.manifest.package.name.spelling(),
+                "version": child.manifest.package.version.to_string(),
+                "kind": "dev",
+                "dependencies": render_tree_json(graph, *child_idx, true),
+            }));
+        }
+    }
+    deps
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_tree_text(
+    graph: &ProjectGraph,
+    node_idx: usize,
+    prefix: &str,
+    current_depth: usize,
+    max_depth: Option<usize>,
+    no_dev: bool,
+    show_duplicates: bool,
+    visited: &mut std::collections::HashSet<usize>,
+) {
+    if let Some(max) = max_depth {
+        if current_depth > max {
+            return;
+        }
+    }
+
+    let node = &graph.nodes[node_idx];
+    let mut edges = Vec::new();
+    for (alias, child_idx) in &node.dependencies {
+        edges.push((alias, *child_idx, "normal"));
+    }
+    if !no_dev {
+        for (alias, child_idx) in &node.dev_dependencies {
+            edges.push((alias, *child_idx, "dev"));
+        }
+    }
+
+    let total = edges.len();
+    for (i, (_alias, child_idx, kind)) in edges.into_iter().enumerate() {
+        let is_last = i + 1 == total;
+        let branch = if is_last { "└── " } else { "├── " };
+        let next_prefix = if is_last { format!("{prefix}    ") } else { format!("{prefix}│   ") };
+
+        let child = &graph.nodes[child_idx];
+        let is_dup = visited.contains(&child_idx);
+        let tag = if kind == "dev" { " [dev-dependencies]" } else { "" };
+        let dup_tag = if is_dup { " (*)" } else { "" };
+
+        println!(
+            "{}{}{} v{}{}{}",
+            prefix,
+            branch,
+            child.manifest.package.name.spelling(),
+            child.manifest.package.version,
+            tag,
+            dup_tag
+        );
+
+        if !is_dup || show_duplicates {
+            visited.insert(child_idx);
+            render_tree_text(graph, child_idx, &next_prefix, current_depth + 1, max_depth, true, show_duplicates, visited);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_inverted_tree_text(
+    graph: &ProjectGraph,
+    node_idx: usize,
+    prefix: &str,
+    current_depth: usize,
+    max_depth: Option<usize>,
+    no_dev: bool,
+    show_duplicates: bool,
+    visited: &mut std::collections::HashSet<usize>,
+) {
+    if let Some(max) = max_depth {
+        if current_depth > max {
+            return;
+        }
+    }
+
+    let mut parents = Vec::new();
+    for (parent_idx, parent_node) in graph.nodes.iter().enumerate() {
+        if parent_node.dependencies.iter().any(|(_, c)| *c == node_idx) {
+            parents.push((parent_idx, "normal"));
+        } else if !no_dev && parent_node.dev_dependencies.iter().any(|(_, c)| *c == node_idx) {
+            parents.push((parent_idx, "dev"));
+        }
+    }
+
+    let total = parents.len();
+    for (i, (parent_idx, kind)) in parents.into_iter().enumerate() {
+        let is_last = i + 1 == total;
+        let branch = if is_last { "└── " } else { "├── " };
+        let next_prefix = if is_last { format!("{prefix}    ") } else { format!("{prefix}│   ") };
+
+        let parent = &graph.nodes[parent_idx];
+        let is_dup = visited.contains(&parent_idx);
+        let tag = if kind == "dev" { " [dev-dependencies]" } else { "" };
+        let dup_tag = if is_dup { " (*)" } else { "" };
+
+        println!(
+            "{}{}{} v{}{}{}",
+            prefix,
+            branch,
+            parent.manifest.package.name.spelling(),
+            parent.manifest.package.version,
+            tag,
+            dup_tag
+        );
+
+        if !is_dup || show_duplicates {
+            visited.insert(parent_idx);
+            render_inverted_tree_text(graph, parent_idx, &next_prefix, current_depth + 1, max_depth, no_dev, show_duplicates, visited);
+        }
+    }
+}
+
+fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::discovery::locate_project;
+    use phalcom_modules::manifest::Manifest;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let manifest = Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: project.manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+
+    if args.json || args.format.as_deref() == Some("json") {
+        let deps: Vec<_> = manifest
+            .dependencies
+            .iter()
+            .map(|(k, v)| serde_json::json!({ "name": k.as_str(), "spec": format!("{v:?}") }))
+            .collect();
+        let dev_deps: Vec<_> = manifest
+            .dev_dependencies
+            .iter()
+            .map(|(k, v)| serde_json::json!({ "name": k.as_str(), "spec": format!("{v:?}") }))
+            .collect();
+        let val = serde_json::json!({
+            "name": manifest.package.name.spelling(),
+            "namespace": manifest.package.namespace.as_str(),
+            "version": manifest.package.version.to_string(),
+            "manifest_path": project.manifest_path,
+            "root_dir": project.root_dir,
+            "has_lib": manifest.lib.is_some(),
+            "binaries": manifest.bins.iter().map(|b| &b.name).collect::<Vec<_>>(),
+            "dependencies": deps,
+            "dev_dependencies": dev_deps,
+        });
+        println!("{}", serde_json::to_string_pretty(&val).unwrap_or_default());
+        return Ok(());
+    }
+
+    println!("Package:      {}", manifest.package.name.spelling());
+    println!("Namespace:    {}", manifest.package.namespace.as_str());
+    println!("Version:      {}", manifest.package.version);
+    println!("Root:         {}", project.root_dir.display());
+    println!("Manifest:     {}", project.manifest_path.display());
+
+    if let Some(lib_root) = &manifest.lib {
+        println!("Library:      {} (root = {})", manifest.package.name.spelling(), lib_root.as_str());
+    }
+    for bin in &manifest.bins {
+        println!("Binary:       {} ({})", bin.name, bin.entry);
+    }
+    for test in &manifest.tests {
+        println!("Test:         {} ({})", test.name, test.entry);
+    }
+
+    if !manifest.dependencies.is_empty() {
+        println!("Dependencies:");
+        for (alias, spec) in &manifest.dependencies {
+            match spec {
+                phalcom_modules::manifest::DependencySpec::Path { path } => {
+                    println!("  {} = {{ path = \"{}\" }}", alias.as_str(), path.display());
+                }
+                phalcom_modules::manifest::DependencySpec::Registry { package, requirement } => {
+                    println!("  {} = \"{} {}\"", alias.as_str(), package.as_str(), requirement);
+                }
+            }
+        }
+    }
+    if !manifest.dev_dependencies.is_empty() {
+        println!("Dev Dependencies:");
+        for (alias, spec) in &manifest.dev_dependencies {
+            match spec {
+                phalcom_modules::manifest::DependencySpec::Path { path } => {
+                    println!("  {} = {{ path = \"{}\" }}", alias.as_str(), path.display());
+                }
+                phalcom_modules::manifest::DependencySpec::Registry { package, requirement } => {
+                    println!("  {} = \"{} {}\"", alias.as_str(), package.as_str(), requirement);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::discovery::locate_project;
+    use crate::resolve::resolve_project_graph;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+
+    let packages_json: Vec<serde_json::Value>;
+    let resolve_json: Option<serde_json::Value>;
+
+    if args.no_deps {
+        let manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+            path: project.manifest_path.clone(),
+            error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        })?;
+        packages_json = vec![package_to_metadata_json(&manifest, &project.root_dir, &project.manifest_path)];
+        resolve_json = None;
+    } else {
+        let resolve_opts = crate::resolve::ResolveOptions {
+            read_only: true,
+            ..Default::default()
+        };
+        let graph = resolve_project_graph(&project.manifest_path, &resolve_opts).map_err(|e| match e {
+            crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+            other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+        })?;
+
+        packages_json = graph
+            .nodes
+            .iter()
+            .map(|node| package_to_metadata_json(&node.manifest, &node.root_dir, &node.root_dir.join(crate::discovery::MANIFEST_NAME)))
+            .collect();
+
+        let mut nodes_json = Vec::new();
+        for node in &graph.nodes {
+            let deps: Vec<_> = node
+                .dependencies
+                .iter()
+                .map(|(alias, idx)| {
+                    serde_json::json!({
+                        "name": graph.nodes[*idx].manifest.package.name.spelling(),
+                        "alias": alias.as_str(),
+                    })
+                })
+                .collect();
+            nodes_json.push(serde_json::json!({
+                "id": node.manifest.package.name.spelling(),
+                "dependencies": deps,
+            }));
+        }
+        resolve_json = Some(serde_json::json!({ "nodes": nodes_json, "root": graph.nodes[graph.root()].manifest.package.name.spelling() }));
+    }
+
+    let out = serde_json::json!({
+        "packages": packages_json,
+        "workspace_members": [project.manifest_path.display().to_string()],
+        "resolve": resolve_json,
+        "target_directory": project.root_dir.join(".telos").join("build"),
+        "version": args.format_version,
+    });
+
+    println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+    Ok(())
+}
+
+fn package_to_metadata_json(manifest: &phalcom_modules::manifest::Manifest, _root_dir: &Path, manifest_path: &Path) -> serde_json::Value {
+    let mut targets = Vec::new();
+    if let Some(lib_root) = &manifest.lib {
+        targets.push(serde_json::json!({
+            "name": manifest.package.name.spelling(),
+            "kind": ["lib"],
+            "root": lib_root.as_str(),
+        }));
+    }
+    for bin in &manifest.bins {
+        targets.push(serde_json::json!({
+            "name": bin.name,
+            "kind": ["bin"],
+            "entry": bin.entry.to_string(),
+        }));
+    }
+    for test in &manifest.tests {
+        targets.push(serde_json::json!({
+            "name": test.name,
+            "kind": ["test"],
+            "entry": test.entry.to_string(),
+        }));
+    }
+
+    serde_json::json!({
+        "name": manifest.package.name.spelling(),
+        "version": manifest.package.version.to_string(),
+        "id": format!("{} {}", manifest.package.name.spelling(), manifest.package.version),
+        "manifest_path": manifest_path.display().to_string(),
+        "targets": targets,
+    })
 }
 
 fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
@@ -526,6 +1975,32 @@ impl Session {
     fn open(common: &Common) -> Result<Self, ArchonError> {
         let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
         let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
+
+        if common.locked || common.offline || common.registry.is_some() || std::env::var_os("ARCHON_REGISTRY").is_some() {
+            let reg_source: Option<std::sync::Arc<dyn crate::registry::RegistrySource>> = if let Some(reg_path) = &common.registry {
+                crate::registry::LocalRegistry::new(reg_path.clone())
+                    .ok()
+                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
+            } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+                crate::registry::LocalRegistry::new(PathBuf::from(reg_env))
+                    .ok()
+                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
+            } else {
+                None
+            };
+
+            let resolve_opts = crate::resolve::ResolveOptions {
+                locked: common.locked,
+                offline: common.offline,
+                registry: reg_source,
+                ..Default::default()
+            };
+            let _ = crate::resolve::resolve_project_graph(&manifest_path, &resolve_opts).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+        }
+
         let graph = ProjectGraph::load(&manifest_path)?;
         let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
         let toolchain = Toolchain::load(&toolchain_dir)?;
@@ -540,6 +2015,32 @@ impl Session {
     fn open_project(common: &ProjectCommon) -> Result<Self, ArchonError> {
         let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
         let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
+
+        if common.locked || common.offline || common.registry.is_some() || std::env::var_os("ARCHON_REGISTRY").is_some() {
+            let reg_source: Option<std::sync::Arc<dyn crate::registry::RegistrySource>> = if let Some(reg_path) = &common.registry {
+                crate::registry::LocalRegistry::new(reg_path.clone())
+                    .ok()
+                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
+            } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+                crate::registry::LocalRegistry::new(PathBuf::from(reg_env))
+                    .ok()
+                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
+            } else {
+                None
+            };
+
+            let resolve_opts = crate::resolve::ResolveOptions {
+                locked: common.locked,
+                offline: common.offline,
+                registry: reg_source,
+                ..Default::default()
+            };
+            let _ = crate::resolve::resolve_project_graph(&manifest_path, &resolve_opts).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+        }
+
         let graph = ProjectGraph::load(&manifest_path)?;
         let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
         let toolchain = Toolchain::load(&toolchain_dir)?;
@@ -983,7 +2484,8 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         let sink = HarnessSink::new(std::io::stdout());
         let handle = sink.handle();
         let run = run_program(&session.toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
-        let report = TargetReport::aggregate(&name, &handle.records(), args.filter.as_deref());
+        let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
+        let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
         for (case, message) in &report.failed {
             println!("  FAIL {case}: {message}");
         }

@@ -141,6 +141,32 @@ impl ProjectGraph {
         Ok(graph)
     }
 
+    /// Validates an in-memory candidate manifest for `root_dir` against the live dependency graph,
+    /// verifying that all path dependencies exist, expose a `[lib]`, and introduce no cycles.
+    pub fn validate_candidate(root_dir: &Path, candidate: Manifest, registry: Option<&dyn crate::registry::RegistrySource>) -> Result<(), BuildError> {
+        let canonical_root = root_dir.canonicalize().map_err(|error| BuildError::Read {
+            path: root_dir.to_path_buf(),
+            error: error.to_string(),
+        })?;
+        let mut graph = Self { nodes: Vec::new() };
+        let mut positions = BTreeMap::new();
+        let mut stack = vec![canonical_root.clone()];
+
+        let dependencies = graph.resolve_dependencies(&candidate, &canonical_root, &candidate.dependencies, &mut positions, &mut stack, registry)?;
+        let dev_dependencies = graph.resolve_dependencies(&candidate, &canonical_root, &candidate.dev_dependencies, &mut positions, &mut stack, registry)?;
+
+        stack.pop();
+        let position = graph.nodes.len();
+        graph.nodes.push(GraphNode {
+            root_dir: canonical_root.clone(),
+            manifest: candidate,
+            dependencies,
+            dev_dependencies,
+        });
+        positions.insert(canonical_root, position);
+        Ok(())
+    }
+
     fn visit(&mut self, manifest_path: &Path, positions: &mut BTreeMap<PathBuf, usize>, stack: &mut Vec<PathBuf>, is_root: bool) -> Result<usize, BuildError> {
         let canonical = manifest_path.canonicalize().map_err(|error| BuildError::Read {
             path: manifest_path.to_path_buf(),
@@ -168,9 +194,9 @@ impl ProjectGraph {
             error,
         })?;
         stack.push(root_dir.clone());
-        let dependencies = self.resolve_dependencies(&manifest, &root_dir, &manifest.dependencies, positions, stack)?;
+        let dependencies = self.resolve_dependencies(&manifest, &root_dir, &manifest.dependencies, positions, stack, None)?;
         let dev_dependencies = if is_root {
-            self.resolve_dependencies(&manifest, &root_dir, &manifest.dev_dependencies, positions, stack)?
+            self.resolve_dependencies(&manifest, &root_dir, &manifest.dev_dependencies, positions, stack, None)?
         } else {
             Vec::new()
         };
@@ -194,6 +220,7 @@ impl ProjectGraph {
         table: &BTreeMap<ModuleComponent, DependencySpec>,
         positions: &mut BTreeMap<PathBuf, usize>,
         stack: &mut Vec<PathBuf>,
+        registry: Option<&dyn crate::registry::RegistrySource>,
     ) -> Result<Vec<(ModuleComponent, usize)>, BuildError> {
         let mut resolved = Vec::new();
         for (alias, spec) in table {
@@ -209,12 +236,62 @@ impl ProjectGraph {
                     }
                     resolved.push((alias.clone(), position));
                 }
-                DependencySpec::Registry { package, .. } => {
-                    return Err(BuildError::RegistryUnavailable {
-                        package: manifest.package.name.to_string(),
-                        alias: alias.to_string(),
-                        registry_package: package.to_string(),
-                    });
+                DependencySpec::Registry { package, requirement } => {
+                    let root_pkg_dir = stack.first().cloned().unwrap_or_else(|| root_dir.to_path_buf());
+                    let cache_cand = root_pkg_dir.join(".telos").join("registry").join("src");
+                    let mut mat_dir = None;
+                    if cache_cand.is_dir() {
+                        if let Ok(reg_entries) = std::fs::read_dir(&cache_cand) {
+                            for reg_entry in reg_entries.flatten() {
+                                if let Ok(pkg_entries) = std::fs::read_dir(reg_entry.path()) {
+                                    for pkg_entry in pkg_entries.flatten() {
+                                        let name = pkg_entry.file_name().to_string_lossy().to_string();
+                                        if let Some(rest) = name.strip_prefix(&format!("{}-", package.as_str())) {
+                                            if let Ok(ver) = semver::Version::parse(rest) {
+                                                if requirement.matches(&ver) {
+                                                    mat_dir = Some(pkg_entry.path());
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some(dep_dir) = mat_dir {
+                        let position = self.visit(&dep_dir.join(crate::discovery::MANIFEST_NAME), positions, stack, false)?;
+                        if self.nodes[position].manifest.lib.is_none() {
+                            return Err(BuildError::DependencyWithoutLibrary {
+                                package: manifest.package.name.to_string(),
+                                alias: alias.to_string(),
+                            });
+                        }
+                        resolved.push((alias.clone(), position));
+                    } else {
+                        let reg_from_env = if registry.is_none() {
+                            std::env::var_os("ARCHON_REGISTRY")
+                                .map(PathBuf::from)
+                                .and_then(|p| crate::registry::LocalRegistry::new(p).ok())
+                        } else {
+                            None
+                        };
+                        let active_reg: Option<&dyn crate::registry::RegistrySource> =
+                            registry.or(reg_from_env.as_ref().map(|r| r as &dyn crate::registry::RegistrySource));
+                        if let Some(reg) = active_reg {
+                            if let Ok(entries) = reg.query_package(package) {
+                                if entries.iter().any(|e| !e.yanked && requirement.matches(&e.version)) {
+                                    continue;
+                                }
+                            }
+                        }
+                        return Err(BuildError::RegistryUnavailable {
+                            package: manifest.package.name.to_string(),
+                            alias: alias.to_string(),
+                            registry_package: package.to_string(),
+                        });
+                    }
                 }
             }
         }

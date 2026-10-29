@@ -93,7 +93,12 @@ pub fn inspect_semantic(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>
         let related_executable_prototypes = loader
             .executable()
             .ok()
-            .map(|exec| exec.prototypes.iter().filter(|p| p.name.contains(owner) || format!("{:?}", p.owner).contains(owner)).count())
+            .map(|exec| {
+                exec.prototypes
+                    .iter()
+                    .filter(|p| p.name.contains(owner) || format!("{:?}", p.owner).contains(owner))
+                    .count()
+            })
             .unwrap_or(0);
         let related_documentation_records = loader
             .presentation()
@@ -299,12 +304,7 @@ pub fn inspect_types(loader: &ArtifactLoader<'_>, focused_name: Option<&str>) ->
     });
 
     // Count generic declarations from structural contracts that have type parameters.
-    let generic_declarations = sw
-        .structural_contracts
-        .declaration_shells
-        .iter()
-        .filter(|s| !s.parameters.is_empty())
-        .count();
+    let generic_declarations = sw.structural_contracts.declaration_shells.iter().filter(|s| !s.parameters.is_empty()).count();
 
     Ok(TypesReport {
         nominal_types: sw.type_graph.types.len(),

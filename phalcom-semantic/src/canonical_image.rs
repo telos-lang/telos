@@ -1928,7 +1928,12 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
                 } else {
                     0
                 };
-                Some(fingerprint::hierarchy_edge_product_fingerprint(id, form, snapshot.hierarchy.superclass(id), None))
+                Some(fingerprint::hierarchy_edge_product_fingerprint(
+                    id,
+                    form,
+                    snapshot.hierarchy.superclass(id),
+                    None,
+                ))
             } else {
                 None
             }

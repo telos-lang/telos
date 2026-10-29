@@ -43,16 +43,17 @@ pub fn inspect_executable(loader: &ArtifactLoader<'_>, focused_callable: Option<
     let exec = loader.executable().map_err(|e| e.to_string())?;
 
     let focused = focused_callable.and_then(|c| {
-        exec.prototypes.iter().find(|p| p.name.contains(c) || format!("{:?}", p.owner).contains(c)).map(|p| {
-            FocusedExecutableCallableReport {
+        exec.prototypes
+            .iter()
+            .find(|p| p.name.contains(c) || format!("{:?}", p.owner).contains(c))
+            .map(|p| FocusedExecutableCallableReport {
                 callable: p.name.clone(),
                 parameters_count: p.arity as usize,
                 locals_count: p.max_slots as usize,
                 constants_count: p.constants.len(),
                 instructions_count: p.code.len(),
                 is_source_mapped: p.source.0 < exec.source_maps.len() as u32,
-            }
-        })
+            })
     });
 
     Ok(ExecutableReport {
@@ -167,7 +168,7 @@ pub fn inspect_disassemble(
                 constants: 0,
                 instructions_count: 0,
                 instructions: Vec::new(),
-            })
+            });
         }
     };
 

@@ -17,12 +17,50 @@ pub enum DiscoveryError {
     NotFound(PathBuf),
 }
 
+/// A located project and its context.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DiscoveredProject {
+    /// Root directory of the package (parent of `Archon.toml`).
+    pub root_dir: PathBuf,
+    /// Absolute or relative path to `Archon.toml`.
+    pub manifest_path: PathBuf,
+    /// Working directory from which the command was invoked.
+    pub invoked_dir: PathBuf,
+}
+
 /// The nearest `Archon.toml` at or above `start`, if any.
 pub fn discover(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
         .map(|directory| directory.join(MANIFEST_NAME))
         .find(|candidate| candidate.is_file())
+}
+
+/// Locates the project and its `Archon.toml` for a command.
+///
+/// An explicit path is authoritative: it is never replaced by an ancestor's
+/// manifest, and a missing file is an error rather than a prompt to search.
+///
+/// # Errors
+///
+/// Fails when the explicit path is not a file, or discovery finds nothing.
+pub fn locate_project(explicit: Option<&Path>, current_dir: &Path) -> Result<DiscoveredProject, DiscoveryError> {
+    let manifest_path = match explicit {
+        Some(path) => {
+            let candidate = if path.is_relative() { current_dir.join(path) } else { path.to_path_buf() };
+            if !candidate.is_file() {
+                return Err(DiscoveryError::ExplicitPathMissing(path.to_path_buf()));
+            }
+            candidate
+        }
+        None => discover(current_dir).ok_or_else(|| DiscoveryError::NotFound(current_dir.to_path_buf()))?,
+    };
+    let root_dir = manifest_path.parent().unwrap_or(Path::new("")).to_path_buf();
+    Ok(DiscoveredProject {
+        root_dir,
+        manifest_path,
+        invoked_dir: current_dir.to_path_buf(),
+    })
 }
 
 /// Resolves the manifest for a command.
@@ -34,11 +72,7 @@ pub fn discover(start: &Path) -> Option<PathBuf> {
 ///
 /// Fails when the explicit path is not a file, or discovery finds nothing.
 pub fn locate(explicit: Option<&Path>, current_dir: &Path) -> Result<PathBuf, DiscoveryError> {
-    match explicit {
-        Some(path) if path.is_file() => Ok(path.to_path_buf()),
-        Some(path) => Err(DiscoveryError::ExplicitPathMissing(path.to_path_buf())),
-        None => discover(current_dir).ok_or_else(|| DiscoveryError::NotFound(current_dir.to_path_buf())),
-    }
+    locate_project(explicit, current_dir).map(|proj| proj.manifest_path)
 }
 
 #[cfg(test)]
