@@ -75,10 +75,11 @@ pub use linker::{
     SymbolicImportBinding, SymbolicImportTable, SymbolicImportTarget, dependency_phase, module_path, resolution_key,
 };
 pub use manifest::{
-    DependencyEntry, DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestAuthority, ManifestError,
-    NullDependencyProvider, PackageName, ValidatedProjectManifest, World, manifest_authority_for,
+    ArchonDocument, DependencyEntry, DependencyKind, DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest,
+    ManifestAuthority, ManifestError, ManifestResolutionDescriptor, ManifestResolutionDigest, NormalizedRequirement, NormalizedRequirementSource,
+    NullDependencyProvider, PackageName, ValidatedProjectManifest, WorkspaceManifest, WorkspaceMemberPattern, World, manifest_authority_for,
 };
-pub use manifest_edit::{ManifestDocument, MutationOutcome};
+pub use manifest_edit::{ManifestDocument, MutationOutcome, WorkspaceManifestDocument};
 pub use metadata::{MetadataTarget, ModuleMetadata, ModuleMetadataAttribute};
 pub use package_info::{
     PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageOrigin, PackageRequirementDescriptor, ResolvedProjectDependencyDescriptor,

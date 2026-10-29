@@ -1,19 +1,21 @@
-//! Unified, pure dependency graph resolution combining manifests, lockfiles, and registries.
+//! Unified, deterministic 4-phase dependency graph resolution.
 //!
-//! Conforms to INV-R1, INV-R2, INV-R3, INV-R4, INV-C1, INV-P1.
-//!
-//! Dependency resolution computes an exact `ProjectGraph`, a candidate `Archon.lock`,
-//! and a `ResolutionChanges` delta. It never modifies `Archon.lock` or `Archon.toml` on disk.
+//! Conforms to WS-I7 through WS-I16:
+//! Phase A — Local Topology & Authority Seeding
+//! Phase B — Global Deterministic Backtracking Solver over ReleaseMetadataV1
+//! Phase C — Logical Graph Construction & Lock Projection
 
 use crate::build::BuildError;
 use crate::cache::{CacheError, PackageSourceCache};
-use crate::graph::{GraphNode, ProjectGraph, ResolvedPackageSource};
+use crate::graph::{NodeId, ProjectGraph, ResolvedEdge, ResolvedNode, ResolvedPackageGraph, ResolvedPackageSource, ReverseEdge};
 use crate::lockfile::{LockIndex, Lockfile, LockfileError};
-use crate::registry::{PackageRegistry, PackageReleaseCoordinate, RegistryError, RegistryId, RegistryManager, ReleaseMetadataV1, SourceDigest};
-use telos_modules::identity::ModuleComponent;
-use telos_modules::manifest::{DependencySpec, Manifest, PackageName};
-use std::collections::{BTreeSet, HashMap};
+use crate::registry::{PackageReleaseCoordinate, RegistryError, RegistryId, RegistryManager, ReleaseMetadataV1};
+use crate::workspace::{Workspace, WorkspaceMemberId};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use telos_modules::identity::ModuleComponent;
+use telos_modules::manifest::{DependencyKind, DependencySpec, Manifest, PackageName};
 use thiserror::Error;
 
 /// Policy controlling dependency resolution.
@@ -27,14 +29,16 @@ pub struct ResolvePolicy {
     pub unlock: BTreeSet<PackageName>,
 }
 
-/// Input request passed to the pure dependency resolver.
+/// Input request passed to the dependency resolver.
 pub struct ResolveRequest<'a> {
-    /// Canonical directory of the root package.
+    /// Canonical directory of the root package (or workspace root).
     pub root_dir: &'a Path,
     /// Path to the root `Archon.toml`.
     pub manifest_path: &'a Path,
-    /// The root manifest. Can be an in-memory candidate during `add` or `remove`.
+    /// The root manifest (standalone mode).
     pub root_manifest: &'a Manifest,
+    /// The workspace topology (workspace mode).
+    pub workspace: Option<&'a Workspace>,
     /// Current on-disk lockfile snapshot, if present.
     pub existing_lock: Option<&'a Lockfile>,
     /// Active resolution policy (`--locked`, `--offline`, `unlock`).
@@ -64,12 +68,54 @@ pub struct SelectedReleaseChange {
 /// Result of pure dependency resolution.
 #[derive(Clone, Debug)]
 pub struct ResolutionResult {
-    /// The resolved package graph, topologically ordered (dependencies first, root last).
+    /// Backwards-compatible project graph.
     pub graph: ProjectGraph,
-    /// The projected candidate lockfile, if the project has dependencies.
+    /// Canonical multi-root / standalone resolved package graph.
+    pub resolved_graph: Arc<ResolvedPackageGraph>,
+    /// Projected candidate lockfile.
+    pub candidate_lock: Option<Lockfile>,
+    /// Projected lockfile alias for backwards compatibility.
     pub lockfile: Option<Lockfile>,
     /// Summary of changes relative to the existing lockfile snapshot.
     pub changes: ResolutionChanges,
+}
+
+/// Provenance node key for tracking which entity introduced a dependency constraint.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ResolutionNodeKey {
+    WorkspaceMember(WorkspaceMemberId),
+    StandaloneRoot(PackageName),
+    PathPackage(PackageName),
+    RegistryRelease(PackageReleaseCoordinate),
+}
+
+/// Detailed provenance of a version requirement.
+#[derive(Clone, Debug)]
+pub struct RequirementOrigin {
+    pub dependent: ResolutionNodeKey,
+    pub dependent_display: String,
+    pub member: Option<WorkspaceMemberId>,
+    pub manifest_path: Option<PathBuf>,
+    pub span: Option<std::ops::Range<usize>>,
+    pub alias: ModuleComponent,
+    pub requirement: semver::VersionReq,
+    pub kind: DependencyKind,
+}
+
+/// Origin authority key for verifying that each package has a single distinct authority.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ResolutionSourceKey {
+    WorkspaceMember(WorkspaceMemberId),
+    StandaloneRoot(PathBuf),
+    Path(PathBuf),
+    Registry(RegistryId),
+}
+
+/// Authority bound to a package identity during resolution.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedPackageAuthority {
+    pub version: semver::Version,
+    pub source: ResolutionSourceKey,
 }
 
 /// Errors occurring during graph resolution.
@@ -85,7 +131,36 @@ pub enum ResolveError {
     OfflineMiss { package: String, version: String },
 
     #[error("incompatible version requirements for package `{package}`: {reasons}")]
-    VersionConflict { package: String, reasons: String },
+    VersionConflict {
+        package: String,
+        reasons: String,
+        origins: Vec<RequirementOrigin>,
+    },
+
+    #[error("authority conflict for package `{package}`: already provided by `{first_source}`, but also requested by `{second_source}`")]
+    AuthorityConflict {
+        package: String,
+        first_source: String,
+        second_source: String,
+    },
+
+    #[error("dependency graph contains a cycle: {}", .chain.join(" -> "))]
+    DependencyCycle { chain: Vec<String> },
+
+    #[error("package `{parent_package}` depends on `{dependency_alias}` at `{}`, but target package does not declare a library", .dependency_path.display())]
+    DependencyWithoutLibrary {
+        parent_package: String,
+        parent_manifest: PathBuf,
+        dependency_alias: String,
+        dependency_path: PathBuf,
+        span: Option<std::ops::Range<usize>>,
+    },
+
+    #[error("dependency path `{}` does not exist", .0.display())]
+    PathNotFound(PathBuf),
+
+    #[error("dependency path `{}` does not contain Archon.toml", .0.display())]
+    PathNotPackage(PathBuf),
 
     #[error("package `{0}` was not found in any configured registry")]
     PackageNotFound(String),
@@ -121,6 +196,11 @@ impl ResolveError {
             Self::LockfileOutdated => "ARCHON-LOCKFILE-OUTDATED",
             Self::OfflineMiss { .. } => "ARCHON-RESOLVE-OFFLINE-MISS",
             Self::VersionConflict { .. } => "ARCHON-RESOLVE-CONFLICT",
+            Self::AuthorityConflict { .. } => "ARCHON-WORKSPACE-AUTHORITY-CONFLICT",
+            Self::DependencyCycle { .. } => "ARCHON-DEP-CYCLE",
+            Self::DependencyWithoutLibrary { .. } => "ARCHON-DEP-NO-LIBRARY",
+            Self::PathNotFound(_) => "ARCHON-DEP-PATH-NOT-FOUND",
+            Self::PathNotPackage(_) => "ARCHON-DEP-PATH-NOT-PACKAGE",
             Self::PackageNotFound(_) => "ARCHON-DEP-NOT-FOUND",
             Self::RegistryUnavailable { .. } => "ARCHON-REGISTRY-UNAVAILABLE",
             Self::NonUtf8Path(_) => "ARCHON-DEP-PATH-NON-UTF8",
@@ -134,522 +214,753 @@ impl ResolveError {
     }
 }
 
-/// Resolves the exact dependency graph for a project without modifying disk state.
+/// Resolves the exact dependency graph for a standalone package or workspace.
 pub fn resolve_project_graph(request: &ResolveRequest<'_>) -> Result<ResolutionResult, ResolveError> {
-    let lock_index = LockIndex::build(request.existing_lock).map_err(|e| match e {
-        LockfileError::DuplicatePackage(p) => ResolveError::DuplicateLockedPackage(p),
-        other => ResolveError::Lockfile(other),
-    })?;
+    let lock_index = LockIndex::build(request.existing_lock)?;
 
-    let resolver = Resolver {
-        request,
-        nodes: Vec::new(),
-        positions: HashMap::new(),
-        package_versions: HashMap::new(),
-        visiting: Vec::new(),
-        lock_index,
-    };
+    // =========================================================================
+    // Phase A — Local Topology & Authority Seeding
+    // =========================================================================
+    let mut local_authorities: BTreeMap<PackageName, (NodeId, ResolvedPackageAuthority, PathBuf)> = BTreeMap::new();
+    let mut nodes: Vec<ResolvedNode> = Vec::new();
+    let mut by_package: BTreeMap<PackageName, NodeId> = BTreeMap::new();
+    let mut member_roots: BTreeMap<WorkspaceMemberId, NodeId> = BTreeMap::new();
+    let mut standalone_root: Option<NodeId> = None;
 
-    resolver.resolve()
-}
+    if let Some(ws) = request.workspace {
+        for member in ws.members.iter() {
+            let id = NodeId(nodes.len() as u32);
+            let auth = ResolvedPackageAuthority {
+                version: member.manifest.package.version.clone(),
+                source: ResolutionSourceKey::WorkspaceMember(member.id),
+            };
+            local_authorities.insert(member.manifest.package.name.clone(), (id, auth, member.canonical_root.clone()));
+            by_package.insert(member.manifest.package.name.clone(), id);
+            member_roots.insert(member.id, id);
 
-struct Resolver<'a> {
-    request: &'a ResolveRequest<'a>,
-    nodes: Vec<GraphNode>,
-    positions: HashMap<PathBuf, usize>,
-    package_versions: HashMap<PackageName, (semver::Version, PathBuf)>,
-    visiting: Vec<PathBuf>,
-    lock_index: LockIndex<'a>,
-}
-
-impl<'a> Resolver<'a> {
-    fn resolve(mut self) -> Result<ResolutionResult, ResolveError> {
-        self.visit_root()?;
-
-        let graph = ProjectGraph { nodes: self.nodes };
-
-        // Generate projected candidate lockfile
-        let candidate_lock = Lockfile::candidate_from_graph(&graph)?;
-
-        // If locked mode is enforced, verify exact adherence
-        if self.request.policy.locked {
-            if let Some(existing) = self.request.existing_lock {
-                existing.verify_exact_graph(&graph).map_err(|_| ResolveError::LockfileOutdated)?;
-            } else if candidate_lock.is_some() {
-                return Err(ResolveError::LockfileOutdated);
-            }
-        }
-
-        // Compute resolution changes
-        let changes = compute_changes(self.request.existing_lock, &candidate_lock);
-
-        Ok(ResolutionResult {
-            graph,
-            lockfile: candidate_lock,
-            changes,
-        })
-    }
-
-    fn visit_root(&mut self) -> Result<usize, ResolveError> {
-        let root_dir = self.request.root_dir.to_path_buf();
-        self.visiting.push(root_dir.clone());
-
-        let mut dependencies = Vec::new();
-        for (alias, spec) in &self.request.root_manifest.dependencies {
-            let dep_idx = self.resolve_edge(alias, spec, &root_dir)?;
-            dependencies.push((alias.clone(), dep_idx));
-        }
-
-        let mut dev_dependencies = Vec::new();
-        for (alias, spec) in &self.request.root_manifest.dev_dependencies {
-            let dep_idx = self.resolve_edge(alias, spec, &root_dir)?;
-            dev_dependencies.push((alias.clone(), dep_idx));
-        }
-
-        self.visiting.pop();
-
-        let pos = self.nodes.len();
-        self.nodes.push(GraphNode {
-            root_dir: root_dir.clone(),
-            manifest: self.request.root_manifest.clone(),
-            source: ResolvedPackageSource::Workspace,
-            dependencies,
-            dev_dependencies,
-        });
-        self.positions.insert(root_dir, pos);
-        Ok(pos)
-    }
-
-    fn resolve_edge(&mut self, alias: &ModuleComponent, spec: &DependencySpec, parent_root: &Path) -> Result<usize, ResolveError> {
-        match spec {
-            DependencySpec::Path { path } => self.resolve_path_edge(alias, path, parent_root),
-            DependencySpec::Registry { package, requirement } => self.resolve_registry_edge(alias, package, requirement),
-        }
-    }
-
-    fn resolve_path_edge(&mut self, alias: &ModuleComponent, rel_path: &Path, parent_root: &Path) -> Result<usize, ResolveError> {
-        let target_dir = if rel_path.is_absolute() {
-            rel_path.to_path_buf()
-        } else {
-            parent_root.join(rel_path)
-        };
-
-        let canonical_target = target_dir.canonicalize().map_err(|e| ResolveError::Manifest {
-            path: target_dir.clone(),
-            message: e.to_string(),
-        })?;
-
-        if let Some(pos) = self.positions.get(&canonical_target) {
-            return Ok(*pos);
-        }
-
-        // Cycle check
-        if let Some(start) = self.visiting.iter().position(|p| p == &canonical_target) {
-            let chain = self.visiting[start..]
-                .iter()
-                .map(|p| p.display().to_string())
-                .chain(std::iter::once(canonical_target.display().to_string()))
-                .collect::<Vec<_>>();
-            return Err(BuildError::Cycle(chain.join(" -> ")).into());
-        }
-
-        let manifest_path = canonical_target.join(crate::discovery::MANIFEST_NAME);
-        let manifest = Manifest::load_file(&manifest_path).map_err(|e| ResolveError::Manifest {
-            path: manifest_path.clone(),
-            message: e.to_string(),
-        })?;
-
-        if manifest.lib.is_none() {
-            return Err(BuildError::DependencyWithoutLibrary {
-                package: self.request.root_manifest.package.name.to_string(),
-                alias: alias.to_string(),
-            }
-            .into());
-        }
-
-        // Single-version rule check
-        let pkg_name = manifest.package.name.clone();
-        if let Some((existing_ver, existing_root)) = self.package_versions.get(&pkg_name) {
-            if existing_ver != &manifest.package.version || existing_root != &canonical_target {
-                return Err(ResolveError::VersionConflict {
-                    package: pkg_name.as_str().to_string(),
-                    reasons: format!(
-                        "resolved v{existing_ver} from `{}` and v{} from `{}`",
-                        existing_root.display(),
-                        manifest.package.version,
-                        canonical_target.display()
-                    ),
-                });
-            }
-        } else {
-            self.package_versions
-                .insert(pkg_name, (manifest.package.version.clone(), canonical_target.clone()));
-        }
-
-        // Lossless lock source computation
-        let lock_source = compute_lossless_relative_path(self.request.root_dir, &canonical_target)?;
-
-        self.visiting.push(canonical_target.clone());
-
-        let mut dependencies = Vec::new();
-        for (child_alias, child_spec) in &manifest.dependencies {
-            let dep_idx = self.resolve_edge(child_alias, child_spec, &canonical_target)?;
-            dependencies.push((child_alias.clone(), dep_idx));
-        }
-
-        self.visiting.pop();
-
-        let pos = self.nodes.len();
-        self.nodes.push(GraphNode {
-            root_dir: canonical_target.clone(),
-            manifest,
-            source: ResolvedPackageSource::Path {
-                canonical_root: canonical_target.clone(),
-                lock_source,
-            },
-            dependencies,
-            dev_dependencies: Vec::new(),
-        });
-        self.positions.insert(canonical_target, pos);
-        Ok(pos)
-    }
-
-    fn resolve_registry_edge(&mut self, alias: &ModuleComponent, package: &PackageName, requirement: &semver::VersionReq) -> Result<usize, ResolveError> {
-        let registry_id = RegistryId::local();
-        let maybe_registry = self.request.registries.get(&registry_id);
-        let is_unlocked = self.request.policy.unlock.contains(package);
-        let locked_entry = self.lock_index.get(package.as_str());
-
-        let mut cached_path: Option<PathBuf> = None;
-        let selected_release: ReleaseMetadataV1;
-
-        if !is_unlocked && let Some(locked) = locked_entry {
-            let locked_ver = semver::Version::parse(&locked.version).map_err(|e| ResolveError::Manifest {
-                path: self.request.manifest_path.to_path_buf(),
-                message: format!("invalid locked semver for `{}`: {e}", locked.name),
-            })?;
-
-            if requirement.matches(&locked_ver) {
-                let digest_opt = locked.digest().and_then(|d| SourceDigest::parse(d).ok());
-                if let Some(digest) = &digest_opt {
-                    let key = crate::cache::ReleaseCacheKey {
-                        registry: registry_id.clone(),
-                        package: package.clone(),
-                        version: locked_ver.clone(),
-                        source_digest: *digest,
-                    };
-                    if let Some(dir) = self.request.cache.probe(&key) {
-                        cached_path = Some(dir);
-                    }
-                }
-
-                if let Some(path) = cached_path {
-                    cached_path = Some(path);
-                    selected_release = ReleaseMetadataV1 {
-                        schema: 1,
-                        coordinate: PackageReleaseCoordinate {
-                            registry: registry_id.clone(),
-                            package: package.clone(),
-                            version: locked_ver.clone(),
-                        },
-                        namespace: package.identity().clone(),
-                        source_digest: digest_opt.unwrap_or_else(|| SourceDigest::compute(locked_ver.to_string().as_bytes())),
-                        dependencies: Vec::new(),
-                        yanked: false,
-                    };
-                } else if self.request.policy.offline {
-                    return Err(ResolveError::OfflineMiss {
-                        package: package.to_string(),
-                        version: locked_ver.to_string(),
-                    });
-                } else if let Some(registry) = maybe_registry {
-                    selected_release = registry.exact_release(package, &locked_ver)?;
-                } else {
-                    return Err(ResolveError::RegistryUnavailable {
-                        alias: alias.to_string(),
-                        registry: registry_id.to_string(),
-                    });
-                }
-            } else if self.request.policy.locked {
-                return Err(ResolveError::LockfileOutdated);
-            } else if self.request.policy.offline {
-                return Err(ResolveError::OfflineMiss {
-                    package: package.to_string(),
-                    version: requirement.to_string(),
-                });
-            } else if let Some(registry) = maybe_registry {
-                selected_release = self.solve_newest_release(package, requirement, registry.as_ref())?;
-            } else {
-                return Err(ResolveError::RegistryUnavailable {
-                    alias: alias.to_string(),
-                    registry: registry_id.to_string(),
-                });
-            }
-        } else if self.request.policy.locked {
-            return Err(ResolveError::LockfileOutdated);
-        } else if self.request.policy.offline {
-            if let Some((ver, digest, dir)) = self.request.cache.find_highest_cached(&registry_id, package, requirement) {
-                cached_path = Some(dir);
-                selected_release = ReleaseMetadataV1 {
-                    schema: 1,
-                    coordinate: PackageReleaseCoordinate {
-                        registry: registry_id.clone(),
-                        package: package.clone(),
-                        version: ver,
-                    },
-                    namespace: package.identity().clone(),
-                    source_digest: digest,
-                    dependencies: Vec::new(),
-                    yanked: false,
-                };
-            } else {
-                return Err(ResolveError::OfflineMiss {
-                    package: package.to_string(),
-                    version: requirement.to_string(),
-                });
-            }
-        } else if let Some(registry) = maybe_registry {
-            selected_release = self.solve_newest_release(package, requirement, registry.as_ref())?;
-        } else {
-            return Err(ResolveError::RegistryUnavailable {
-                alias: alias.to_string(),
-                registry: registry_id.to_string(),
+            nodes.push(ResolvedNode {
+                id,
+                name: member.manifest.package.name.clone(),
+                namespace: member.manifest.package.namespace.clone(),
+                version: member.manifest.package.version.clone(),
+                source: ResolvedPackageSource::WorkspaceMember {
+                    member: member.id,
+                    canonical_root: member.canonical_root.clone(),
+                },
+                manifest: Some(member.manifest.clone()),
+                physical_root: Some(member.canonical_root.clone()),
+                edges: Vec::new(),
+                reverse_edges: Vec::new(),
             });
         }
-
-        let materialized_dir = match cached_path {
-            Some(dir) => dir,
-            None => {
-                let registry = maybe_registry.ok_or_else(|| ResolveError::RegistryUnavailable {
-                    alias: alias.to_string(),
-                    registry: registry_id.to_string(),
-                })?;
-                self.request.cache.materialize(registry.as_ref(), &selected_release)?
-            }
+    } else {
+        let id = NodeId(0);
+        let canonical_root = request.root_dir.canonicalize().unwrap_or_else(|_| request.root_dir.to_path_buf());
+        let auth = ResolvedPackageAuthority {
+            version: request.root_manifest.package.version.clone(),
+            source: ResolutionSourceKey::StandaloneRoot(canonical_root.clone()),
         };
-        let canonical_root = materialized_dir.canonicalize().map_err(|e| ResolveError::Manifest {
-            path: materialized_dir.clone(),
-            message: e.to_string(),
-        })?;
+        local_authorities.insert(request.root_manifest.package.name.clone(), (id, auth, canonical_root.clone()));
+        by_package.insert(request.root_manifest.package.name.clone(), id);
+        standalone_root = Some(id);
 
-        if let Some(pos) = self.positions.get(&canonical_root) {
-            return Ok(*pos);
-        }
-
-        // Cycle check
-        if let Some(start) = self.visiting.iter().position(|p| p == &canonical_root) {
-            let chain = self.visiting[start..]
-                .iter()
-                .map(|p| p.display().to_string())
-                .chain(std::iter::once(canonical_root.display().to_string()))
-                .collect::<Vec<_>>();
-            return Err(BuildError::Cycle(chain.join(" -> ")).into());
-        }
-
-        let manifest_path = canonical_root.join(crate::discovery::MANIFEST_NAME);
-        let manifest = Manifest::load_file(&manifest_path).map_err(|e| ResolveError::Manifest {
-            path: manifest_path.clone(),
-            message: e.to_string(),
-        })?;
-
-        if manifest.lib.is_none() {
-            return Err(BuildError::DependencyWithoutLibrary {
-                package: self.request.root_manifest.package.name.to_string(),
-                alias: alias.to_string(),
-            }
-            .into());
-        }
-
-        // Single-version rule check
-        let pkg_name = manifest.package.name.clone();
-        if let Some((existing_ver, existing_root)) = self.package_versions.get(&pkg_name) {
-            if existing_ver != &manifest.package.version {
-                return Err(ResolveError::VersionConflict {
-                    package: pkg_name.as_str().to_string(),
-                    reasons: format!(
-                        "resolved v{existing_ver} from `{}` and v{} from `{}`",
-                        existing_root.display(),
-                        manifest.package.version,
-                        canonical_root.display()
-                    ),
-                });
-            }
-        } else {
-            self.package_versions
-                .insert(pkg_name, (manifest.package.version.clone(), canonical_root.clone()));
-        }
-
-        self.visiting.push(canonical_root.clone());
-
-        let mut dependencies = Vec::new();
-        for (child_alias, child_spec) in &manifest.dependencies {
-            let dep_idx = self.resolve_edge(child_alias, child_spec, &canonical_root)?;
-            dependencies.push((child_alias.clone(), dep_idx));
-        }
-
-        self.visiting.pop();
-
-        let pos = self.nodes.len();
-        self.nodes.push(GraphNode {
-            root_dir: canonical_root.clone(),
-            manifest,
-            source: ResolvedPackageSource::Registry {
-                registry: selected_release.coordinate.registry,
-                version: selected_release.coordinate.version,
-                source_digest: selected_release.source_digest,
-                materialized_root: canonical_root.clone(),
+        nodes.push(ResolvedNode {
+            id,
+            name: request.root_manifest.package.name.clone(),
+            namespace: request.root_manifest.package.namespace.clone(),
+            version: request.root_manifest.package.version.clone(),
+            source: ResolvedPackageSource::StandaloneRoot {
+                canonical_root: canonical_root.clone(),
             },
-            dependencies,
-            dev_dependencies: Vec::new(),
+            manifest: Some(request.root_manifest.clone()),
+            physical_root: Some(canonical_root),
+            edges: Vec::new(),
+            reverse_edges: Vec::new(),
         });
-        self.positions.insert(canonical_root, pos);
-        Ok(pos)
     }
 
-    fn solve_newest_release(
-        &self,
-        package: &PackageName,
-        requirement: &semver::VersionReq,
-        registry: &dyn PackageRegistry,
-    ) -> Result<ReleaseMetadataV1, ResolveError> {
-        if self.request.policy.offline {
-            if let Some((ver, digest, _)) = self.request.cache.find_highest_cached(registry.id(), package, requirement) {
-                return Ok(ReleaseMetadataV1 {
-                    schema: 1,
-                    coordinate: PackageReleaseCoordinate {
-                        registry: registry.id().clone(),
-                        package: package.clone(),
-                        version: ver,
-                    },
-                    namespace: package.identity().clone(),
-                    source_digest: digest,
-                    dependencies: Vec::new(),
-                    yanked: false,
-                });
-            } else {
-                return Err(ResolveError::OfflineMiss {
-                    package: package.as_str().to_string(),
-                    version: requirement.to_string(),
-                });
+    // Traverse local path edges
+    let mut explore_queue: Vec<NodeId> = (0..nodes.len()).map(|i| NodeId(i as u32)).collect();
+    let mut queue_idx = 0;
+
+    while queue_idx < explore_queue.len() {
+        let curr_id = explore_queue[queue_idx];
+        queue_idx += 1;
+
+        let curr_manifest = nodes[curr_id.index()].manifest.clone().unwrap();
+        let curr_root = nodes[curr_id.index()].physical_root.clone().unwrap();
+        let is_root_or_member = member_roots.values().any(|&id| id == curr_id) || standalone_root == Some(curr_id);
+
+        let mut deps_to_process = Vec::new();
+        for (alias, spanned_spec) in &curr_manifest.dependencies {
+            deps_to_process.push((alias.clone(), spanned_spec.clone(), false));
+        }
+        if is_root_or_member {
+            for (alias, spanned_spec) in &curr_manifest.dev_dependencies {
+                deps_to_process.push((alias.clone(), spanned_spec.clone(), true));
             }
         }
 
-        let releases = registry.query_releases(package)?;
-        let matched = releases
-            .into_iter()
-            .filter(|r| !r.yanked && requirement.matches(&r.coordinate.version))
-            .max_by(|a, b| a.coordinate.version.cmp(&b.coordinate.version));
+        for (alias, spec, is_dev) in deps_to_process {
+            if let DependencySpec::Path { path } = spec {
+                if path.as_os_str().is_empty() {
+                    return Err(ResolveError::PathNotFound(PathBuf::from("")));
+                }
+                let target_dir = curr_root.join(&path);
+                if !target_dir.is_dir() {
+                    return Err(ResolveError::PathNotFound(target_dir));
+                }
+                let dep_manifest_path = target_dir.join(crate::discovery::MANIFEST_NAME);
+                if !dep_manifest_path.is_file() {
+                    return Err(ResolveError::PathNotPackage(target_dir));
+                }
+                let canonical_target = target_dir.canonicalize()?;
 
-        matched.ok_or_else(|| {
-            ResolveError::Registry(RegistryError::VersionNotFound(
-                requirement.to_string(),
-                package.as_str().to_string(),
-                registry.id().to_string(),
-            ))
-        })
-    }
-}
+                let target_node_id = if let Some(ws) = request.workspace {
+                    if let Some(&member_id) = ws.by_root.get(&canonical_target) {
+                        member_roots[&member_id]
+                    } else {
+                        resolve_external_path_package(
+                            &canonical_target,
+                            &dep_manifest_path,
+                            &curr_manifest.package.name,
+                            &curr_root.join(crate::discovery::MANIFEST_NAME),
+                            &alias,
+                            &path,
+                            &mut local_authorities,
+                            &mut nodes,
+                            &mut by_package,
+                            &mut explore_queue,
+                        )?
+                    }
+                } else {
+                    if canonical_target == curr_root && standalone_root == Some(curr_id) {
+                        return Err(ResolveError::AuthorityConflict {
+                            package: curr_manifest.package.name.as_str().to_string(),
+                            first_source: "root package".into(),
+                            second_source: "path dependency".into(),
+                        });
+                    }
+                    resolve_external_path_package(
+                        &canonical_target,
+                        &dep_manifest_path,
+                        &curr_manifest.package.name,
+                        &curr_root.join(crate::discovery::MANIFEST_NAME),
+                        &alias,
+                        &path,
+                        &mut local_authorities,
+                        &mut nodes,
+                        &mut by_package,
+                        &mut explore_queue,
+                    )?
+                };
 
-fn compute_changes(existing: Option<&Lockfile>, candidate_lock: &Option<Lockfile>) -> ResolutionChanges {
-    let mut changes = ResolutionChanges::default();
-
-    let cand_packages = candidate_lock.as_ref().map(|l| l.packages.as_slice()).unwrap_or(&[]);
-    let exist_packages = existing.map(|l| l.packages.as_slice()).unwrap_or(&[]);
-
-    let mut exist_map: HashMap<&str, semver::Version> = HashMap::new();
-    for p in exist_packages {
-        if let Ok(v) = semver::Version::parse(&p.version) {
-            exist_map.insert(p.name.as_str(), v);
+                let kind = if is_dev {
+                    DependencyKind::Dev
+                } else {
+                    DependencyKind::Normal
+                };
+                nodes[curr_id.index()].edges.push(ResolvedEdge {
+                    alias,
+                    target: target_node_id,
+                    kind,
+                });
+            }
         }
     }
 
-    let mut seen_in_cand = BTreeSet::new();
-    for cand_pkg in cand_packages {
-        seen_in_cand.insert(cand_pkg.name.as_str());
-        if let Ok(cand_ver) = semver::Version::parse(&cand_pkg.version) {
-            let prev_ver = exist_map.get(cand_pkg.name.as_str()).cloned();
-            if prev_ver.as_ref() != Some(&cand_ver) {
-                changes.lockfile_changed = true;
-                if let Ok(pkg_name) = PackageName::parse(&cand_pkg.name) {
-                    changes.selected.push(SelectedReleaseChange {
-                        package: pkg_name,
-                        previous_version: prev_ver,
-                        selected_version: cand_ver,
+    // Cycle detection on DependencyKind::Normal edges only
+    check_normal_cycles(&nodes)?;
+
+    // =========================================================================
+    // Phase B — Global Deterministic Backtracking Solver over ReleaseMetadataV1
+    // =========================================================================
+    let mut active_origins: BTreeMap<PackageName, Vec<RequirementOrigin>> = BTreeMap::new();
+
+    for node in &nodes {
+        let manifest = node.manifest.as_ref().unwrap();
+        let is_root_or_member = member_roots.values().any(|&id| id == node.id) || standalone_root == Some(node.id);
+
+        for (alias, spec) in &manifest.dependencies {
+            if let DependencySpec::Registry { package, requirement } = spec {
+                if let Some((_, auth, _)) = local_authorities.get(package) {
+                    return Err(ResolveError::AuthorityConflict {
+                        package: package.as_str().to_string(),
+                        first_source: format!("{:?}", auth.source),
+                        second_source: format!("registry dependency `{package} = \"{requirement}\"` in `{}`", node.name),
+                    });
+                }
+
+                let origin = RequirementOrigin {
+                    dependent: match &node.source {
+                        ResolvedPackageSource::WorkspaceMember { member, .. } => ResolutionNodeKey::WorkspaceMember(*member),
+                        ResolvedPackageSource::StandaloneRoot { .. } => ResolutionNodeKey::StandaloneRoot(node.name.clone()),
+                        ResolvedPackageSource::Path { .. } => ResolutionNodeKey::PathPackage(node.name.clone()),
+                        _ => unreachable!(),
+                    },
+                    dependent_display: node.name.as_str().to_string(),
+                    member: if let ResolvedPackageSource::WorkspaceMember { member, .. } = node.source {
+                        Some(member)
+                    } else {
+                        None
+                    },
+                    manifest_path: node.physical_root.as_ref().map(|p| p.join(crate::discovery::MANIFEST_NAME)),
+                    span: None,
+                    alias: alias.clone(),
+                    requirement: requirement.clone(),
+                    kind: DependencyKind::Normal,
+                };
+                active_origins.entry(package.clone()).or_insert_with(Vec::new).push(origin);
+            }
+        }
+
+        if is_root_or_member {
+            for (alias, spec) in &manifest.dev_dependencies {
+                if let DependencySpec::Registry { package, requirement } = spec {
+                    if let Some((_, auth, _)) = local_authorities.get(package) {
+                        return Err(ResolveError::AuthorityConflict {
+                            package: package.as_str().to_string(),
+                            first_source: format!("{:?}", auth.source),
+                            second_source: format!("registry dev-dependency `{package} = \"{requirement}\"` in `{}`", node.name),
+                        });
+                    }
+
+                    let origin = RequirementOrigin {
+                        dependent: match &node.source {
+                            ResolvedPackageSource::WorkspaceMember { member, .. } => ResolutionNodeKey::WorkspaceMember(*member),
+                            ResolvedPackageSource::StandaloneRoot { .. } => ResolutionNodeKey::StandaloneRoot(node.name.clone()),
+                            _ => unreachable!(),
+                        },
+                        dependent_display: node.name.as_str().to_string(),
+                        member: if let ResolvedPackageSource::WorkspaceMember { member, .. } = node.source {
+                            Some(member)
+                        } else {
+                            None
+                        },
+                        manifest_path: node.physical_root.as_ref().map(|p| p.join(crate::discovery::MANIFEST_NAME)),
+                        span: None,
+                        alias: alias.clone(),
+                        requirement: requirement.clone(),
+                        kind: DependencyKind::Dev,
+                    };
+                    active_origins.entry(package.clone()).or_insert_with(Vec::new).push(origin);
+                }
+            }
+        }
+    }
+
+    let mut memoized_releases: HashMap<(RegistryId, PackageName), Vec<ReleaseMetadataV1>> = HashMap::new();
+    let mut selected: BTreeMap<PackageName, ReleaseMetadataV1> = BTreeMap::new();
+
+    solve_backtracking(
+        &mut selected,
+        &mut active_origins,
+        &local_authorities,
+        &lock_index,
+        request.policy,
+        request.registries,
+        request.cache,
+        &mut memoized_releases,
+    )?;
+
+    // =========================================================================
+    // Phase C — Logical Graph Construction & Lock Projection
+    // =========================================================================
+    for (pkg, release) in &selected {
+        let node_id = NodeId(nodes.len() as u32);
+        by_package.insert(pkg.clone(), node_id);
+        nodes.push(ResolvedNode {
+            id: node_id,
+            name: pkg.clone(),
+            namespace: release.namespace.clone(),
+            version: release.coordinate.version.clone(),
+            source: ResolvedPackageSource::Registry {
+                registry: release.coordinate.registry.clone(),
+                version: release.coordinate.version.clone(),
+                source_digest: release.source_digest,
+            },
+            manifest: None,
+            physical_root: None,
+            edges: Vec::new(),
+            reverse_edges: Vec::new(),
+        });
+    }
+
+    // Wire registry dependencies
+    for (pkg, release) in &selected {
+        let node_id = by_package[pkg];
+        for dep in &release.dependencies {
+            if !dep.is_dev {
+                let target_id = by_package[&dep.package];
+                nodes[node_id.index()].edges.push(ResolvedEdge {
+                    alias: dep.alias.clone(),
+                    target: target_id,
+                    kind: DependencyKind::Normal,
+                });
+            }
+        }
+    }
+
+    // Wire registry edges from local nodes
+    for node_idx in 0..nodes.len() {
+        if let Some(manifest) = nodes[node_idx].manifest.clone() {
+            let is_root_or_member = member_roots.values().any(|&id| id == NodeId(node_idx as u32)) || standalone_root == Some(NodeId(node_idx as u32));
+            for (alias, spec) in &manifest.dependencies {
+                if let DependencySpec::Registry { package, .. } = spec {
+                    let target_id = by_package[package];
+                    nodes[node_idx].edges.push(ResolvedEdge {
+                        alias: alias.clone(),
+                        target: target_id,
+                        kind: DependencyKind::Normal,
                     });
                 }
             }
-        }
-    }
-
-    for exist_pkg in exist_packages {
-        if !seen_in_cand.contains(exist_pkg.name.as_str()) {
-            changes.lockfile_changed = true;
-            if let Ok(pkg_name) = PackageName::parse(&exist_pkg.name) {
-                changes.removed.push(pkg_name);
+            if is_root_or_member {
+                for (alias, spec) in &manifest.dev_dependencies {
+                    if let DependencySpec::Registry { package, .. } = spec {
+                        let target_id = by_package[package];
+                        nodes[node_idx].edges.push(ResolvedEdge {
+                            alias: alias.clone(),
+                            target: target_id,
+                            kind: DependencyKind::Dev,
+                        });
+                    }
+                }
             }
         }
     }
 
-    changes
-}
+    // Wire reverse edges
+    for u in 0..nodes.len() {
+        let edges = nodes[u].edges.clone();
+        for edge in edges {
+            nodes[edge.target.index()].reverse_edges.push(ReverseEdge {
+                dependent: NodeId(u as u32),
+                alias: edge.alias,
+                kind: edge.kind,
+            });
+        }
+    }
 
-fn compute_lossless_relative_path(root: &Path, target: &Path) -> Result<String, ResolveError> {
-    // Losslessly compute relative path from root to target
-    let rel = match pathdiff::diff_paths(target, root) {
-        Some(p) => p,
-        None => target.to_path_buf(),
+    // Compute topological post-order over normal edges
+    let normal_topo_order = compute_normal_topo_order(&nodes);
+
+    let resolved_graph = ResolvedPackageGraph {
+        nodes,
+        member_roots,
+        standalone_root,
+        by_package,
+        normal_topo_order,
     };
-    let s = rel.to_str().ok_or_else(|| ResolveError::NonUtf8Path(rel.clone()))?;
-    Ok(s.replace('\\', "/"))
+
+    // Project candidate lockfile
+    let candidate_lock = if let Some(ws) = request.workspace {
+        Lockfile::candidate_for_workspace(ws, &resolved_graph)?
+    } else {
+        Lockfile::candidate_from_resolved_graph(&resolved_graph)?
+    };
+
+    // Enforce --locked if active
+    if request.policy.locked {
+        if let Some(existing) = request.existing_lock {
+            if let Some(ws) = request.workspace {
+                existing.verify_workspace_against_graph(&resolved_graph, ws)?;
+            } else {
+                existing.verify_exact_graph(&resolved_graph)?;
+            }
+        } else {
+            return Err(ResolveError::LockfileOutdated);
+        }
+    }
+
+    let project_graph = ProjectGraph::from_resolved(resolved_graph.clone());
+    let lockfile_changed = request.existing_lock != candidate_lock.as_ref();
+
+    Ok(ResolutionResult {
+        graph: project_graph,
+        resolved_graph: Arc::new(resolved_graph),
+        candidate_lock: candidate_lock.clone(),
+        lockfile: candidate_lock,
+        changes: ResolutionChanges {
+            lockfile_changed,
+            selected: Vec::new(),
+            removed: Vec::new(),
+        },
+    })
 }
 
-mod pathdiff {
-    use std::path::{Component, Path, PathBuf};
+fn resolve_external_path_package(
+    canonical_target: &Path,
+    dep_manifest_path: &Path,
+    parent_name: &PackageName,
+    parent_manifest: &Path,
+    alias: &ModuleComponent,
+    rel_path: &Path,
+    local_authorities: &mut BTreeMap<PackageName, (NodeId, ResolvedPackageAuthority, PathBuf)>,
+    nodes: &mut Vec<ResolvedNode>,
+    by_package: &mut BTreeMap<PackageName, NodeId>,
+    explore_queue: &mut Vec<NodeId>,
+) -> Result<NodeId, ResolveError> {
+    let dep_manifest = Manifest::load_file(dep_manifest_path).map_err(|e| ResolveError::Manifest {
+        path: dep_manifest_path.to_path_buf(),
+        message: e.to_string(),
+    })?;
 
-    pub fn diff_paths(path: &Path, base: &Path) -> Option<PathBuf> {
-        if path.is_absolute() != base.is_absolute() {
-            if path.is_absolute() { Some(PathBuf::from(path)) } else { None }
-        } else {
-            let mut ita = path.components();
-            let mut itb = base.components();
-            let mut comps: Vec<Component> = vec![];
-            loop {
-                match (ita.next(), itb.next()) {
-                    (None, None) => break,
-                    (Some(a), None) => {
-                        comps.push(a);
-                        comps.extend(ita.by_ref());
-                        break;
-                    }
-                    (None, _) => comps.push(Component::ParentDir),
-                    (Some(a), Some(b)) if comps.is_empty() && a == b => (),
-                    (Some(a), Some(Component::CurDir)) => comps.push(a),
-                    (Some(_), Some(Component::ParentDir)) => return None,
-                    (Some(a), Some(_)) => {
-                        comps.push(Component::ParentDir);
-                        for _ in itb {
-                            comps.push(Component::ParentDir);
+    if dep_manifest.lib.is_none() {
+        return Err(ResolveError::DependencyWithoutLibrary {
+            parent_package: parent_name.as_str().to_string(),
+            parent_manifest: parent_manifest.to_path_buf(),
+            dependency_alias: alias.to_string(),
+            dependency_path: canonical_target.to_path_buf(),
+            span: None,
+        });
+    }
+
+    if let Some((existing_id, existing_auth, existing_path)) = local_authorities.get(&dep_manifest.package.name) {
+        if existing_path != canonical_target {
+            return Err(ResolveError::AuthorityConflict {
+                package: dep_manifest.package.name.as_str().to_string(),
+                first_source: format!("{}", existing_path.display()),
+                second_source: format!("{}", canonical_target.display()),
+            });
+        }
+        if existing_auth.version != dep_manifest.package.version {
+            return Err(ResolveError::VersionConflict {
+                package: dep_manifest.package.name.as_str().to_string(),
+                reasons: format!(
+                    "conflicting versions for path package `{}`: `{}` vs `{}`",
+                    dep_manifest.package.name, existing_auth.version, dep_manifest.package.version
+                ),
+                origins: Vec::new(),
+            });
+        }
+        return Ok(*existing_id);
+    }
+
+    let new_id = NodeId(nodes.len() as u32);
+    let lock_source = rel_path.to_string_lossy().replace('\\', "/");
+    let res_digest = dep_manifest.resolution_digest();
+    let authority = ResolvedPackageAuthority {
+        version: dep_manifest.package.version.clone(),
+        source: ResolutionSourceKey::Path(canonical_target.to_path_buf()),
+    };
+
+    local_authorities.insert(dep_manifest.package.name.clone(), (new_id, authority, canonical_target.to_path_buf()));
+    by_package.insert(dep_manifest.package.name.clone(), new_id);
+
+    nodes.push(ResolvedNode {
+        id: new_id,
+        name: dep_manifest.package.name.clone(),
+        namespace: dep_manifest.package.namespace.clone(),
+        version: dep_manifest.package.version.clone(),
+        source: ResolvedPackageSource::Path {
+            canonical_root: canonical_target.to_path_buf(),
+            lock_source,
+            resolution_digest: res_digest,
+        },
+        manifest: Some(dep_manifest),
+        physical_root: Some(canonical_target.to_path_buf()),
+        edges: Vec::new(),
+        reverse_edges: Vec::new(),
+    });
+
+    explore_queue.push(new_id);
+    Ok(new_id)
+}
+
+fn check_normal_cycles(nodes: &[ResolvedNode]) -> Result<(), ResolveError> {
+    let mut state = vec![0u8; nodes.len()]; // 0: unvisited, 1: visiting, 2: visited
+    let mut parent = vec![None; nodes.len()];
+
+    for i in 0..nodes.len() {
+        if state[i] == 0 {
+            let mut stack = vec![(i, 0usize)];
+            state[i] = 1;
+
+            while let Some(&(u, edge_idx)) = stack.last() {
+                let normal_edges: Vec<NodeId> = nodes[u]
+                    .edges
+                    .iter()
+                    .filter(|e| e.kind == DependencyKind::Normal)
+                    .map(|e| e.target)
+                    .collect();
+
+                if edge_idx < normal_edges.len() {
+                    let v = normal_edges[edge_idx].index();
+                    stack.last_mut().unwrap().1 += 1;
+
+                    if state[v] == 1 {
+                        // Cycle detected
+                        let mut chain = vec![nodes[v].name.as_str().to_string()];
+                        let mut curr = u;
+                        while curr != v {
+                            chain.push(nodes[curr].name.as_str().to_string());
+                            if let Some(p) = parent[curr] {
+                                curr = p;
+                            } else {
+                                break;
+                            }
                         }
-                        comps.push(a);
-                        comps.extend(ita.by_ref());
+                        chain.push(nodes[v].name.as_str().to_string());
+                        chain.reverse();
+                        return Err(ResolveError::DependencyCycle { chain });
+                    } else if state[v] == 0 {
+                        state[v] = 1;
+                        parent[v] = Some(u);
+                        stack.push((v, 0));
+                    }
+                } else {
+                    state[u] = 2;
+                    stack.pop();
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn query_releases_memoized(
+    registries: &RegistryManager,
+    cache: &PackageSourceCache,
+    offline: bool,
+    pkg: &PackageName,
+    memo: &mut HashMap<(RegistryId, PackageName), Vec<ReleaseMetadataV1>>,
+) -> Result<Vec<ReleaseMetadataV1>, ResolveError> {
+    let reg_id = RegistryId::local();
+    let key = (reg_id.clone(), pkg.clone());
+    if let Some(cached) = memo.get(&key) {
+        return Ok(cached.clone());
+    }
+
+    let releases = if offline {
+        let cached = cache.list_cached_releases(&reg_id, pkg);
+        if cached.is_empty() {
+            return Err(ResolveError::OfflineMiss {
+                package: pkg.as_str().to_string(),
+                version: "any".into(),
+            });
+        }
+        cached
+    } else if let Some(reg) = registries.default_registry() {
+        match reg.query_releases(pkg) {
+            Ok(rels) => rels,
+            Err(RegistryError::PackageNotFound(_, _)) => {
+                let cached = cache.list_cached_releases(&reg_id, pkg);
+                if !cached.is_empty() {
+                    cached
+                } else {
+                    return Err(ResolveError::PackageNotFound(pkg.as_str().to_string()));
+                }
+            }
+            Err(e) => return Err(ResolveError::Registry(e)),
+        }
+    } else {
+        let cached = cache.list_cached_releases(&reg_id, pkg);
+        if !cached.is_empty() {
+            cached
+        } else {
+            return Err(ResolveError::PackageNotFound(pkg.as_str().to_string()));
+        }
+    };
+
+    memo.insert(key, releases.clone());
+    Ok(releases)
+}
+
+fn solve_backtracking(
+    selected: &mut BTreeMap<PackageName, ReleaseMetadataV1>,
+    active_origins: &mut BTreeMap<PackageName, Vec<RequirementOrigin>>,
+    local_authorities: &BTreeMap<PackageName, (NodeId, ResolvedPackageAuthority, PathBuf)>,
+    lock_index: &LockIndex<'_>,
+    policy: &ResolvePolicy,
+    registries: &RegistryManager,
+    cache: &PackageSourceCache,
+    memo: &mut HashMap<(RegistryId, PackageName), Vec<ReleaseMetadataV1>>,
+) -> Result<(), ResolveError> {
+    let next_pkg = active_origins.keys().find(|k| !selected.contains_key(*k)).cloned();
+    let Some(pkg) = next_pkg else {
+        return Ok(());
+    };
+
+    let all_candidates = query_releases_memoized(registries, cache, policy.offline, &pkg, memo)?;
+    let origins = active_origins[&pkg].clone();
+
+    // Filter compatible non-yanked releases satisfying all requirements
+    let mut compatible: Vec<ReleaseMetadataV1> = all_candidates
+        .into_iter()
+        .filter(|cand| {
+            if cand.yanked {
+                if let Some(locked) = lock_index.get(&pkg) {
+                    if locked.version == cand.coordinate.version.to_string() {
+                        return origins.iter().all(|o| o.requirement.matches(&cand.coordinate.version));
+                    }
+                }
+                return false;
+            }
+            origins.iter().all(|o| o.requirement.matches(&cand.coordinate.version))
+        })
+        .collect();
+
+    if policy.locked {
+        if let Some(locked) = lock_index.get(&pkg) {
+            let matches_locked = origins.iter().all(|o| {
+                semver::Version::parse(&locked.version)
+                    .map(|v| o.requirement.matches(&v))
+                    .unwrap_or(false)
+            });
+            if !matches_locked {
+                return Err(ResolveError::LockfileOutdated);
+            }
+            compatible.retain(|c| c.coordinate.version.to_string() == locked.version);
+            if compatible.is_empty() {
+                return Err(ResolveError::LockfileOutdated);
+            }
+        } else {
+            return Err(ResolveError::LockfileOutdated);
+        }
+    }
+
+    // Order candidates: locked version first if valid and not unlocked
+    let locked_cand = if !policy.unlock.contains(&pkg) {
+        lock_index.get(&pkg).and_then(|lp| {
+            compatible
+                .iter()
+                .position(|c| c.coordinate.version.to_string() == lp.version)
+                .map(|pos| compatible.remove(pos))
+        })
+    } else {
+        None
+    };
+
+    compatible.sort_by(|a, b| b.coordinate.version.cmp(&a.coordinate.version));
+    if let Some(locked) = locked_cand {
+        compatible.insert(0, locked);
+    }
+
+    if compatible.is_empty() {
+        let reasons: Vec<String> = origins
+            .iter()
+            .map(|o| format!("`{}` requires `{}`", o.dependent_display, o.requirement))
+            .collect();
+        return Err(ResolveError::VersionConflict {
+            package: pkg.as_str().to_string(),
+            reasons: reasons.join("; "),
+            origins: origins.clone(),
+        });
+    }
+
+    for candidate in compatible {
+        let mut conflicts = false;
+        for dep in &candidate.dependencies {
+            if !dep.is_dev {
+                if local_authorities.contains_key(&dep.package) {
+                    conflicts = true;
+                    break;
+                }
+                if let Some(already_sel) = selected.get(&dep.package) {
+                    if !dep.requirement.matches(&already_sel.coordinate.version) {
+                        conflicts = true;
                         break;
                     }
                 }
             }
-            Some(comps.iter().map(|c| c.as_os_str()).collect())
+        }
+        if conflicts {
+            continue;
+        }
+
+        selected.insert(pkg.clone(), candidate.clone());
+        let mut pushed = Vec::new();
+        for dep in &candidate.dependencies {
+            if !dep.is_dev {
+                let origin = RequirementOrigin {
+                    dependent: ResolutionNodeKey::RegistryRelease(candidate.coordinate.clone()),
+                    dependent_display: format!("{} {}", candidate.coordinate.package, candidate.coordinate.version),
+                    member: None,
+                    manifest_path: None,
+                    span: None,
+                    alias: dep.alias.clone(),
+                    requirement: dep.requirement.clone(),
+                    kind: DependencyKind::Normal,
+                };
+                active_origins.entry(dep.package.clone()).or_insert_with(Vec::new).push(origin);
+                pushed.push(dep.package.clone());
+            }
+        }
+
+        if solve_backtracking(
+            selected,
+            active_origins,
+            local_authorities,
+            lock_index,
+            policy,
+            registries,
+            cache,
+            memo,
+        )
+        .is_ok()
+        {
+            return Ok(());
+        }
+
+        selected.remove(&pkg);
+        for p in pushed {
+            if let Some(list) = active_origins.get_mut(&p) {
+                list.pop();
+                if list.is_empty() {
+                    active_origins.remove(&p);
+                }
+            }
         }
     }
+
+    let reasons: Vec<String> = origins
+        .iter()
+        .map(|o| format!("`{}` requires `{}`", o.dependent_display, o.requirement))
+        .collect();
+    Err(ResolveError::VersionConflict {
+        package: pkg.as_str().to_string(),
+        reasons: reasons.join("; "),
+        origins: origins.clone(),
+    })
+}
+
+fn compute_normal_topo_order(nodes: &[ResolvedNode]) -> Vec<NodeId> {
+    let mut visited = vec![false; nodes.len()];
+    let mut order = Vec::with_capacity(nodes.len());
+
+    fn dfs(u: usize, nodes: &[ResolvedNode], visited: &mut [bool], order: &mut Vec<NodeId>) {
+        visited[u] = true;
+        for edge in &nodes[u].edges {
+            if edge.kind == DependencyKind::Normal {
+                let v = edge.target.index();
+                if !visited[v] {
+                    dfs(v, nodes, visited, order);
+                }
+            }
+        }
+        order.push(NodeId(u as u32));
+    }
+
+    for i in 0..nodes.len() {
+        if !visited[i] {
+            dfs(i, nodes, &mut visited, &mut order);
+        }
+    }
+
+    order
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cache::{CacheMarker, PackageSourceCache, ReleaseCacheKey};
+    use crate::graph::GraphNode;
     use crate::lockfile::{LockedPackage, LockedRoot, Lockfile};
     use crate::registry::{RegistryId, SourceDigest};
-    use telos_core::toolchain::plan::PackageOrigin;
-    use telos_modules::manifest::PackageName;
     use std::fs;
+    use telos_core::toolchain::plan::PackageOrigin;
+    use telos_modules::manifest::{ManifestResolutionDigest, PackageName};
 
     fn populate_cached_release(cache: &PackageSourceCache, pkg_str: &str, ver_str: &str) -> SourceDigest {
         let digest = SourceDigest::compute(format!("{pkg_str} {ver_str}").as_bytes());
@@ -666,12 +977,14 @@ mod tests {
             format!("[package]\nname = \"{pkg_str}\"\nnamespace = \"{pkg_str}\"\nversion = \"{ver_str}\"\n\n[lib]\n"),
         )
         .unwrap();
+        let computed = SourceDigest::compute_dir(&dir).unwrap();
         let marker = CacheMarker {
             schema: 1,
             registry: "local".into(),
             package: pkg_str.into(),
             version: ver_str.into(),
             source_digest: digest.to_string(),
+            computed_digest: Some(computed.to_string()),
         };
         fs::write(dir.join(".archon-source.json"), serde_json::to_string(&marker).unwrap()).unwrap();
         digest
@@ -705,11 +1018,13 @@ foo = "^1"
 
         let lock = Lockfile {
             version: 1,
-            root: LockedRoot {
+            workspace: None,
+            members: Vec::new(),
+            root: Some(LockedRoot {
                 name: "app".into(),
                 namespace: "app".into(),
                 version: "0.1.0".into(),
-            },
+            }),
             packages: vec![LockedPackage {
                 name: "foo".into(),
                 namespace: "foo".into(),
@@ -717,6 +1032,7 @@ foo = "^1"
                 source: "registry+local".into(),
                 checksum: Some(digest_120.to_string()),
                 source_digest: Some(digest_120.to_string()),
+                resolution_digest: None,
                 dependencies: vec![],
             }],
         };
@@ -731,6 +1047,7 @@ foo = "^1"
             root_dir: &root,
             manifest_path: &manifest_path,
             root_manifest: &manifest,
+            workspace: None,
             existing_lock: Some(&lock),
             policy: &policy,
             registries: &registries,
@@ -739,7 +1056,7 @@ foo = "^1"
 
         let res = resolve_project_graph(&req).expect("resolve succeeds");
         assert_eq!(res.graph.nodes.len(), 2);
-        let foo_node = &res.graph.nodes[0];
+        let foo_node = &res.graph.nodes[1];
         assert_eq!(foo_node.manifest.package.name.as_str(), "foo");
         assert_eq!(foo_node.manifest.package.version, semver::Version::parse("1.2.0").unwrap());
         match &foo_node.source {
@@ -791,6 +1108,7 @@ bar = "^2.0"
             root_dir: &root,
             manifest_path: &manifest_path,
             root_manifest: &manifest,
+            workspace: None,
             existing_lock: None,
             policy: &policy,
             registries: &registries,
@@ -802,12 +1120,16 @@ bar = "^2.0"
 
         assert_eq!(build_res.graph.nodes.len(), tree_res.graph.nodes.len());
         assert_eq!(
-            build_res.graph.nodes[0].manifest.package.version,
-            tree_res.graph.nodes[0].manifest.package.version
+            build_res.graph.nodes[1].manifest.package.version,
+            tree_res.graph.nodes[1].manifest.package.version
         );
-        assert_eq!(build_res.graph.nodes[0].source, tree_res.graph.nodes[0].source);
-        match &build_res.graph.nodes[0].source {
-            ResolvedPackageSource::Registry { registry, source_digest, .. } => {
+        assert_eq!(build_res.graph.nodes[1].source, tree_res.graph.nodes[1].source);
+        match &build_res.graph.nodes[1].source {
+            ResolvedPackageSource::Registry {
+                registry,
+                source_digest,
+                ..
+            } => {
                 assert_eq!(registry.as_str(), "local");
                 assert_eq!(*source_digest, digest);
             }
@@ -879,6 +1201,7 @@ dep2 = { path = "../dep2" }
             root_dir: &root,
             manifest_path: &manifest_path,
             root_manifest: &manifest,
+            workspace: None,
             existing_lock: None,
             policy: &policy,
             registries: &registries,
@@ -887,12 +1210,10 @@ dep2 = { path = "../dep2" }
 
         let err = resolve_project_graph(&req).expect_err("conflict expected");
         match err {
-            ResolveError::VersionConflict { package, reasons } => {
+            ResolveError::AuthorityConflict { package, .. } => {
                 assert_eq!(package, "common");
-                assert!(reasons.contains("1.0.0"));
-                assert!(reasons.contains("2.0.0"));
             }
-            other => panic!("expected VersionConflict, got {other:?}"),
+            other => panic!("expected AuthorityConflict, got {other:?}"),
         }
     }
 
@@ -908,7 +1229,6 @@ dep2 = { path = "../dep2" }
                 registry: RegistryId::local(),
                 version: semver::Version::parse("1.0.0").unwrap(),
                 source_digest: digest,
-                materialized_root: temp.path().to_path_buf(),
             },
             dependencies: vec![],
             dev_dependencies: vec![],
@@ -934,6 +1254,7 @@ dep2 = { path = "../dep2" }
             source: ResolvedPackageSource::Path {
                 canonical_root: temp.path().to_path_buf(),
                 lock_source: "../local_lib".into(),
+                resolution_digest: ManifestResolutionDigest("blake3:00".into()),
             },
             dependencies: vec![],
             dev_dependencies: vec![],

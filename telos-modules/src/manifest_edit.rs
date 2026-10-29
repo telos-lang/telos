@@ -5,7 +5,8 @@
 //! with in-memory round-trip validation against [`Manifest::parse`].
 
 use crate::error::ProjectError;
-use crate::manifest::{Manifest, ManifestError};
+use crate::manifest::{Manifest, ManifestError, PackageName, WorkspaceManifest};
+use std::ops::Range;
 use std::path::Path;
 
 /// Outcome of mutating a manifest document.
@@ -337,6 +338,293 @@ fn find_new_table_insert_offset(source: &str, sections: &[DocSection], new_table
     source.len()
 }
 
+/// A parsed virtual workspace manifest document preserving comments and source formatting.
+#[derive(Clone, Debug)]
+pub struct WorkspaceManifestDocument {
+    source: String,
+    manifest: WorkspaceManifest,
+}
+
+impl WorkspaceManifestDocument {
+    /// Parses a virtual workspace manifest document from source text.
+    pub fn parse(text: &str) -> Result<Self, ManifestError> {
+        let manifest = WorkspaceManifest::parse(text)?;
+        Ok(Self {
+            source: text.to_string(),
+            manifest,
+        })
+    }
+
+    /// Loads and parses a virtual workspace manifest document from a file path.
+    pub fn from_path(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
+        let path = path.as_ref();
+        let text =
+            std::fs::read_to_string(path).map_err(|error| ProjectError::InvalidProjectManifest(format!("Failed to read {}: {error}", path.display())))?;
+        let manifest = WorkspaceManifest::parse(&text).map_err(|error| ProjectError::InvalidProjectManifest(format!("{}: {error}", path.display())))?;
+        Ok(Self { source: text, manifest })
+    }
+
+    /// The validated workspace manifest product.
+    pub fn manifest(&self) -> &WorkspaceManifest {
+        &self.manifest
+    }
+
+    /// The raw workspace manifest source text.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Adds a pattern to `[workspace].members` in alphabetical order if not already present.
+    pub fn add_member_pattern(&mut self, pattern: &str) -> Result<MutationOutcome, ManifestError> {
+        if self.manifest.members.iter().any(|m| m.as_str() == pattern) {
+            return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
+        }
+        let existing_spans: Vec<(&str, Range<usize>)> = self
+            .manifest
+            .members
+            .iter()
+            .filter_map(|m| m.span.clone().map(|s| (m.as_str(), s)))
+            .collect();
+        let updated = insert_into_workspace_array(&self.source, "members", pattern, &existing_spans)?;
+        let new_manifest = WorkspaceManifest::parse(&updated)?;
+        self.source = updated;
+        self.manifest = new_manifest;
+        Ok(MutationOutcome::Added {
+            key: "members".to_string(),
+            formatted_value: format!("\"{pattern}\""),
+        })
+    }
+
+    /// Removes an exact pattern from `[workspace].members` if present.
+    pub fn remove_member_pattern(&mut self, pattern: &str) -> Result<MutationOutcome, ManifestError> {
+        let Some(entry) = self.manifest.members.iter().find(|m| m.as_str() == pattern) else {
+            return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
+        };
+        let Some(span) = entry.span.clone() else {
+            return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
+        };
+        let updated = remove_from_workspace_array(&self.source, span);
+        let new_manifest = WorkspaceManifest::parse(&updated)?;
+        self.source = updated;
+        self.manifest = new_manifest;
+        Ok(MutationOutcome::Removed { key: pattern.to_string() })
+    }
+
+    /// Adds a pattern to `[workspace].exclude` in alphabetical order if not already present.
+    pub fn add_exclude_pattern(&mut self, pattern: &str) -> Result<MutationOutcome, ManifestError> {
+        if self.manifest.exclude.iter().any(|m| m.as_str() == pattern) {
+            return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
+        }
+        let existing_spans: Vec<(&str, Range<usize>)> = self
+            .manifest
+            .exclude
+            .iter()
+            .filter_map(|m| m.span.clone().map(|s| (m.as_str(), s)))
+            .collect();
+        let updated = insert_into_workspace_array(&self.source, "exclude", pattern, &existing_spans)?;
+        let new_manifest = WorkspaceManifest::parse(&updated)?;
+        self.source = updated;
+        self.manifest = new_manifest;
+        Ok(MutationOutcome::Added {
+            key: "exclude".to_string(),
+            formatted_value: format!("\"{pattern}\""),
+        })
+    }
+
+    /// Removes an exact pattern from `[workspace].exclude` if present.
+    pub fn remove_exclude_pattern(&mut self, pattern: &str) -> Result<MutationOutcome, ManifestError> {
+        let Some(entry) = self.manifest.exclude.iter().find(|m| m.as_str() == pattern) else {
+            return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
+        };
+        let Some(span) = entry.span.clone() else {
+            return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
+        };
+        let updated = remove_from_workspace_array(&self.source, span);
+        let new_manifest = WorkspaceManifest::parse(&updated)?;
+        self.source = updated;
+        self.manifest = new_manifest;
+        Ok(MutationOutcome::Removed { key: pattern.to_string() })
+    }
+
+    /// Removes a package identity from `[workspace].default-members` if present.
+    pub fn remove_default_member(&mut self, pkg_name: &PackageName) -> Result<MutationOutcome, ManifestError> {
+        let Some((_, Some(span))) = self.manifest.default_member_spans.iter().find(|(p, _)| p == pkg_name) else {
+            return Ok(MutationOutcome::Unchanged {
+                key: pkg_name.as_str().to_string(),
+            });
+        };
+        let updated = remove_from_workspace_array(&self.source, span.clone());
+        let new_manifest = WorkspaceManifest::parse(&updated)?;
+        self.source = updated;
+        self.manifest = new_manifest;
+        Ok(MutationOutcome::Removed {
+            key: pkg_name.as_str().to_string(),
+        })
+    }
+}
+
+impl std::fmt::Display for WorkspaceManifestDocument {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.source)
+    }
+}
+
+fn find_workspace_array_brackets(source: &str, key: &str) -> Option<(usize, usize)> {
+    let mut in_workspace = false;
+    let mut byte_offset = 0;
+
+    for line in source.split_inclusive('\n') {
+        let line_start = byte_offset;
+        byte_offset += line.len();
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && !trimmed.starts_with("[[") && trimmed.ends_with(']') {
+            let sec_name = trimmed[1..trimmed.len() - 1].trim();
+            in_workspace = sec_name == "workspace";
+            continue;
+        }
+        if !in_workspace || trimmed.starts_with('#') || trimmed.is_empty() {
+            continue;
+        }
+        if let Some(eq_idx) = line.find('=') {
+            let k = line[..eq_idx].trim().trim_matches('"').trim_matches('\'');
+            if k == key {
+                let after_eq = line_start + eq_idx + 1;
+                let rest = &source[after_eq..];
+                let open_rel = rest.find('[')?;
+                let open_idx = after_eq + open_rel;
+                let mut in_string = false;
+                let mut escape = false;
+                let mut in_comment = false;
+                for (i, ch) in source[open_idx + 1..].char_indices() {
+                    if in_comment {
+                        if ch == '\n' {
+                            in_comment = false;
+                        }
+                        continue;
+                    }
+                    if in_string {
+                        if escape {
+                            escape = false;
+                        } else if ch == '\\' {
+                            escape = true;
+                        } else if ch == '"' {
+                            in_string = false;
+                        }
+                        continue;
+                    }
+                    match ch {
+                        '"' => in_string = true,
+                        '#' => in_comment = true,
+                        ']' => return Some((open_idx, open_idx + 1 + i)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn insert_into_workspace_array(source: &str, key: &str, new_item: &str, existing_spans: &[(&str, Range<usize>)]) -> Result<String, ManifestError> {
+    if let Some((open_bracket, close_bracket)) = find_workspace_array_brackets(source, key) {
+        let inside = &source[open_bracket + 1..close_bracket];
+        let is_multiline = inside.contains('\n');
+        let mut updated = source.to_string();
+
+        if is_multiline {
+            if let Some((_, next_span)) = existing_spans.iter().find(|(val, _)| *val > new_item) {
+                let line_start = source[..next_span.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                let indent = &source[line_start..next_span.start];
+                let indent_spaces: String = indent.chars().take_while(|c| c.is_whitespace()).collect();
+                let indent_str = if indent_spaces.is_empty() { "    " } else { &indent_spaces };
+                updated.insert_str(line_start, &format!("{indent_str}\"{new_item}\",\n"));
+            } else if let Some((_, last_span)) = existing_spans.last() {
+                let line_start = source[..last_span.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                let indent: String = source[line_start..last_span.start].chars().take_while(|c| c.is_whitespace()).collect();
+                let indent_str = if indent.is_empty() { "    " } else { &indent };
+                let line_end = source[last_span.end..]
+                    .find('\n')
+                    .map(|i| last_span.end + i + 1)
+                    .unwrap_or(close_bracket);
+                let after_val = &source[last_span.end..line_end];
+                let code_before_comment = after_val.split('#').next().unwrap_or(after_val);
+                if !code_before_comment.contains(',') {
+                    updated.insert(last_span.end, ',');
+                    updated.insert_str(line_end + 1, &format!("{indent_str}\"{new_item}\",\n"));
+                } else {
+                    updated.insert_str(line_end, &format!("{indent_str}\"{new_item}\",\n"));
+                }
+            } else {
+                let close_line_start = source[..close_bracket].rfind('\n').map(|i| i + 1).unwrap_or(close_bracket);
+                updated.insert_str(close_line_start, &format!("    \"{new_item}\",\n"));
+            }
+        } else if existing_spans.is_empty() {
+            updated.replace_range(open_bracket + 1..close_bracket, &format!("\"{new_item}\""));
+        } else if let Some((_, next_span)) = existing_spans.iter().find(|(val, _)| *val > new_item) {
+            updated.insert_str(next_span.start, &format!("\"{new_item}\", "));
+        } else if let Some((_, last_span)) = existing_spans.last() {
+            let trailing = &source[last_span.end..close_bracket];
+            if trailing.contains(',') {
+                updated.insert_str(close_bracket, &format!(" \"{new_item}\""));
+            } else {
+                updated.insert_str(last_span.end, &format!(", \"{new_item}\""));
+            }
+        }
+        return Ok(updated);
+    }
+
+    // Key does not exist yet in [workspace]; append at the end of the file
+    let mut updated = source.to_string();
+    if !updated.ends_with('\n') {
+        updated.push('\n');
+    }
+    updated.push_str(&format!("\n{key} = [\n    \"{new_item}\",\n]\n"));
+    Ok(updated)
+}
+
+fn remove_from_workspace_array(source: &str, span: Range<usize>) -> String {
+    let line_start = source[..span.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let line_end = source[span.end..]
+        .find('\n')
+        .map(|i| span.end + i + 1)
+        .unwrap_or(source.len());
+    let before_on_line = source[line_start..span.start].trim();
+    let after_on_line = source[span.end..line_end].trim();
+    let after_without_comment = after_on_line.split('#').next().unwrap_or(after_on_line).trim();
+
+    let mut updated = source.to_string();
+    if before_on_line.is_empty() && (after_without_comment.is_empty() || after_without_comment == ",") {
+        updated.replace_range(line_start..line_end, "");
+        return updated;
+    }
+
+    // Inline array removal
+    let mut remove_start = span.start;
+    let mut remove_end = span.end;
+    let after_bytes = &source[span.end..line_end];
+    if let Some(comma_rel) = after_bytes.find(',') {
+        if after_bytes[..comma_rel].trim().is_empty() {
+            remove_end = span.end + comma_rel + 1;
+            while remove_end < line_end && source.as_bytes()[remove_end] == b' ' {
+                remove_end += 1;
+            }
+            updated.replace_range(remove_start..remove_end, "");
+            return updated;
+        }
+    }
+    let before_bytes = &source[line_start..span.start];
+    if let Some(comma_rel) = before_bytes.rfind(',') {
+        if before_bytes[comma_rel + 1..].trim().is_empty() {
+            remove_start = line_start + comma_rel;
+            while remove_start > line_start && source.as_bytes()[remove_start - 1] == b' ' {
+                remove_start -= 1;
+            }
+        }
+    }
+    updated.replace_range(remove_start..remove_end, "");
+    updated
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,5 +725,32 @@ collections = "^1.4.0"
         let rm_outcome = doc.remove_dependency("dependencies", "collections").expect("remove");
         assert_eq!(rm_outcome, MutationOutcome::Removed { key: "collections".into() });
         assert_eq!(doc.to_string().trim(), BASE_MANIFEST.trim());
+    }
+
+    #[test]
+    fn workspace_manifest_document_adds_and_removes_members_preserving_comments() {
+        let ws_text = r#"# Workspace root
+[workspace]
+members = [
+    "packages/parse",
+    "packages/uuid",
+]
+exclude = [
+    "packages/immer",
+]
+"#;
+        let mut doc = WorkspaceManifestDocument::parse(ws_text).expect("valid ws");
+        let add_out = doc.add_member_pattern("packages/slotmap").expect("add slotmap");
+        assert!(matches!(add_out, MutationOutcome::Added { .. }));
+        let s = doc.to_string();
+        assert!(s.starts_with("# Workspace root\n[workspace]"));
+        let p_parse = s.find("\"packages/parse\"").unwrap();
+        let p_slot = s.find("\"packages/slotmap\"").unwrap();
+        let p_uuid = s.find("\"packages/uuid\"").unwrap();
+        assert!(p_parse < p_slot && p_slot < p_uuid, "expected alphabetical insertion: {s}");
+
+        let rm_out = doc.remove_member_pattern("packages/slotmap").expect("remove slotmap");
+        assert_eq!(rm_out, MutationOutcome::Removed { key: "packages/slotmap".into() });
+        assert_eq!(doc.to_string(), ws_text);
     }
 }

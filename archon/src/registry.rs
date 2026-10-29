@@ -310,6 +310,13 @@ pub enum RegistryError {
     #[error("materialized package `{package}` manifest does not match release metadata: {message}")]
     ManifestMismatch { package: String, message: String },
 
+    #[error("incomplete release metadata for `{package} {version}`: {message}")]
+    IncompleteMetadata {
+        package: String,
+        version: String,
+        message: String,
+    },
+
     #[error("I/O error accessing registry: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -323,6 +330,7 @@ impl RegistryError {
             Self::ChecksumMismatch { .. } => "ARCHON-DEP-CHECKSUM-MISMATCH",
             Self::CorruptRelease { .. } => "ARCHON-REGISTRY-CORRUPT-RELEASE",
             Self::ManifestMismatch { .. } => "ARCHON-REGISTRY-CORRUPT-RELEASE",
+            Self::IncompleteMetadata { .. } => "ARCHON-REGISTRY-METADATA-INCOMPLETE",
             _ => "ARCHON-REGISTRY-ERROR",
         }
     }
@@ -368,6 +376,8 @@ struct RawIndexEntry {
     yanked: bool,
     #[serde(default)]
     deps: Vec<RawIndexDep>,
+    #[serde(default, rename = "incomplete-metadata")]
+    incomplete_metadata: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -403,6 +413,14 @@ impl PackageRegistry for LocalRegistry {
                     version: format!("line {}", line_idx + 1),
                     message: format!("malformed JSON in index: {e}"),
                 })?;
+
+                if raw.incomplete_metadata {
+                    return Err(RegistryError::IncompleteMetadata {
+                        package: package.as_str().to_string(),
+                        version: raw.vers,
+                        message: "registry index entry is marked as having incomplete dependency metadata".into(),
+                    });
+                }
 
                 let version = semver::Version::parse(&raw.vers).map_err(|e| RegistryError::CorruptRelease {
                     package: package.as_str().to_string(),
@@ -461,7 +479,7 @@ impl PackageRegistry for LocalRegistry {
             }
         }
 
-        // 2. Try releases/<pkg_ident>/ directory scan
+        // 2. Try releases/<pkg_ident>/ directory scan (deriving and validating complete metadata from Archon.toml)
         let releases_dir = self.root.join("releases").join(pkg_ident);
         if releases_dir.is_dir() {
             let mut releases = Vec::new();
@@ -475,8 +493,46 @@ impl PackageRegistry for LocalRegistry {
                         } else if rel_path.join("source").join(crate::discovery::MANIFEST_NAME).is_file() {
                             rel_path.join("source")
                         } else {
-                            rel_path.clone()
+                            return Err(RegistryError::IncompleteMetadata {
+                                package: package.as_str().to_string(),
+                                version: vers_str,
+                                message: "unindexed release directory lacks `Archon.toml` to derive dependency metadata".into(),
+                            });
                         };
+
+                        let manifest_path = source_dir.join(crate::discovery::MANIFEST_NAME);
+                        let manifest = crate::manifest::Manifest::load_file(&manifest_path).map_err(|e| RegistryError::IncompleteMetadata {
+                            package: package.as_str().to_string(),
+                            version: vers_str.clone(),
+                            message: format!("failed to parse `Archon.toml` for dependency metadata: {e}"),
+                        })?;
+
+                        let mut deps = Vec::new();
+                        for (alias, spec) in &manifest.dependencies {
+                            match spec {
+                                crate::manifest::DependencySpec::Registry {
+                                    package: dep_pkg,
+                                    requirement,
+                                } => {
+                                    deps.push(PublishedDependencyRequirement {
+                                        alias: alias.clone(),
+                                        package: dep_pkg.clone(),
+                                        requirement: requirement.clone(),
+                                        is_dev: false,
+                                    });
+                                }
+                                crate::manifest::DependencySpec::Path { path } => {
+                                    return Err(RegistryError::IncompleteMetadata {
+                                        package: package.as_str().to_string(),
+                                        version: vers_str,
+                                        message: format!(
+                                            "registry release declares unindexed local path dependency `{alias}` (`{}`)",
+                                            path.display()
+                                        ),
+                                    });
+                                }
+                            }
+                        }
 
                         let source_digest = SourceDigest::compute_dir(&source_dir).unwrap_or_else(|_| SourceDigest::compute(vers_str.as_bytes()));
                         releases.push(ReleaseMetadataV1 {
@@ -486,9 +542,9 @@ impl PackageRegistry for LocalRegistry {
                                 package: package.clone(),
                                 version,
                             },
-                            namespace: package.identity().clone(),
+                            namespace: manifest.package.namespace,
                             source_digest,
-                            dependencies: Vec::new(),
+                            dependencies: deps,
                             yanked: false,
                         });
                     }

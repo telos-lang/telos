@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits, generate_bundle};
+use telos_modules::PackageName;
 use thiserror::Error;
 
 /// Environment variable naming the toolchain directory.
@@ -145,6 +146,8 @@ pub enum Command {
     Doc(DocArgs),
     /// Remove the selected package's local build and incremental state.
     Clean(CleanArgs),
+    /// Manage multi-package workspaces.
+    Workspace(WorkspaceArgs),
 }
 
 /// Arguments for `archon new`.
@@ -258,6 +261,10 @@ pub struct AddArgs {
     #[arg(long)]
     pub offline: bool,
 
+    /// Specific workspace member package to modify.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+
     /// Suppress status output.
     #[arg(short = 'q', long)]
     pub quiet: bool,
@@ -281,6 +288,10 @@ pub struct RemoveArgs {
     /// Path to Archon.toml.
     #[arg(long, value_name = "FILE")]
     pub manifest_path: Option<PathBuf>,
+
+    /// Specific workspace member package to modify.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
 
     /// Suppress status output.
     #[arg(short = 'q', long)]
@@ -310,6 +321,18 @@ pub struct FetchArgs {
     #[arg(long, value_name = "DIR")]
     pub registry: Option<PathBuf>,
 
+    /// Specific workspace member package.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+
+    /// Apply to all packages in the workspace.
+    #[arg(long, conflicts_with = "package")]
+    pub workspace: bool,
+
+    /// Exclude packages from the workspace operation.
+    #[arg(long, value_name = "SPEC")]
+    pub exclude: Vec<String>,
+
     /// Suppress status output.
     #[arg(short = 'q', long)]
     pub quiet: bool,
@@ -330,9 +353,17 @@ pub struct UpdateArgs {
     #[arg(long, value_name = "FILE")]
     pub manifest_path: Option<PathBuf>,
 
-    /// Specific package to update.
+    /// Specific workspace member package to update dependencies for.
     #[arg(short = 'p', long, value_name = "SPEC")]
     pub package: Option<String>,
+
+    /// Update all packages in the workspace.
+    #[arg(long, conflicts_with = "package")]
+    pub workspace: bool,
+
+    /// Exclude packages from the workspace update.
+    #[arg(long, value_name = "SPEC")]
+    pub exclude: Vec<String>,
 
     /// Preview updates without writing Archon.lock.
     #[arg(long)]
@@ -361,6 +392,10 @@ pub struct TreeArgs {
     /// Path to Archon.toml.
     #[arg(long, value_name = "FILE")]
     pub manifest_path: Option<PathBuf>,
+
+    /// Specific workspace member package.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
 
     /// Maximum display depth of the dependency tree.
     #[arg(short = 'd', long, value_name = "NUM")]
@@ -394,6 +429,10 @@ pub struct InfoArgs {
     #[arg(long, value_name = "FILE")]
     pub manifest_path: Option<PathBuf>,
 
+    /// Specific workspace member package.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+
     /// Emit JSON representation.
     #[arg(long)]
     pub json: bool,
@@ -410,13 +449,25 @@ pub struct MetadataArgs {
     #[arg(long, value_name = "FILE")]
     pub manifest_path: Option<PathBuf>,
 
-    /// Format version (default: 1).
-    #[arg(long, default_value_t = 1)]
+    /// Format version (default: 2).
+    #[arg(long, default_value_t = 2)]
     pub format_version: u32,
 
     /// Do not include dependency graph information.
     #[arg(long)]
     pub no_deps: bool,
+
+    /// Specific workspace member package.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+
+    /// Inspect all packages in the workspace.
+    #[arg(long, conflicts_with = "package")]
+    pub workspace: bool,
+
+    /// Exclude packages from the workspace metadata.
+    #[arg(long, value_name = "SPEC")]
+    pub exclude: Vec<String>,
 }
 
 /// Project-selection options shared by commands which do not select an executable target.
@@ -440,6 +491,18 @@ pub struct ProjectCommon {
     /// Run without accessing network.
     #[arg(long, global = true)]
     pub offline: bool,
+    /// Specific workspace member package.
+    #[arg(short = 'p', long, value_name = "SPEC", global = true)]
+    pub package: Option<String>,
+    /// Apply to all packages in the workspace.
+    #[arg(long, conflicts_with = "package", global = true)]
+    pub workspace: bool,
+    /// Exclude packages from the workspace operation.
+    #[arg(long, value_name = "SPEC", global = true)]
+    pub exclude: Vec<String>,
+    /// Number of parallel jobs, defaults to # of logical CPUs.
+    #[arg(short = 'j', long, value_name = "N", global = true)]
+    pub jobs: Option<usize>,
 }
 
 /// Arguments of `archon doc`.
@@ -493,6 +556,22 @@ pub struct CleanArgs {
     /// Use this `Archon.toml` instead of discovering the nearest one.
     #[arg(long, value_name = "FILE")]
     pub manifest_path: Option<PathBuf>,
+
+    /// Specific workspace member package to clean.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+
+    /// Clean all packages in the workspace.
+    #[arg(long, conflicts_with = "package")]
+    pub workspace: bool,
+
+    /// Exclude packages from the workspace clean.
+    #[arg(long, value_name = "SPEC")]
+    pub exclude: Vec<String>,
+
+    /// Clean only root disposable workspace state.
+    #[arg(long)]
+    pub workspace_state: bool,
 }
 
 /// Options of `archon test`.
@@ -548,6 +627,124 @@ pub struct Common {
     /// Run without accessing network.
     #[arg(long)]
     pub offline: bool,
+    /// Specific workspace member package.
+    #[arg(short = 'p', long, value_name = "SPEC")]
+    pub package: Option<String>,
+    /// Apply to all packages in the workspace.
+    #[arg(long, conflicts_with = "package")]
+    pub workspace: bool,
+    /// Exclude packages from the workspace operation.
+    #[arg(long, value_name = "SPEC")]
+    pub exclude: Vec<String>,
+    /// Number of parallel jobs, defaults to # of logical CPUs.
+    #[arg(short = 'j', long, value_name = "N")]
+    pub jobs: Option<usize>,
+}
+
+/// Arguments for `archon workspace`.
+#[derive(Debug, Args)]
+pub struct WorkspaceArgs {
+    #[command(subcommand)]
+    pub command: WorkspaceSubcommand,
+}
+
+/// Workspace operations.
+#[derive(Debug, Subcommand)]
+pub enum WorkspaceSubcommand {
+    /// List all packages in the workspace.
+    List(WorkspaceListArgs),
+    /// Display workspace metadata and membership.
+    Info(WorkspaceInfoArgs),
+    /// Render the multi-root dependency graph.
+    Graph(WorkspaceGraphArgs),
+    /// Add a new member directory to the workspace.
+    Add(WorkspaceAddArgs),
+    /// Remove a member package from the workspace.
+    Remove(WorkspaceRemoveArgs),
+}
+
+/// Arguments for `archon workspace list`.
+#[derive(Debug, Args)]
+pub struct WorkspaceListArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Emit JSON representation.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `archon workspace info`.
+#[derive(Debug, Args)]
+pub struct WorkspaceInfoArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Emit JSON representation.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `archon workspace graph`.
+#[derive(Debug, Args)]
+pub struct WorkspaceGraphArgs {
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Emit JSON representation.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `archon workspace add`.
+#[derive(Debug, Args)]
+pub struct WorkspaceAddArgs {
+    /// Path to the package directory to add as a workspace member.
+    #[arg(value_name = "PATH")]
+    pub path: PathBuf,
+
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Require Archon.lock is up to date.
+    #[arg(long)]
+    pub locked: bool,
+
+    /// Emit JSON representation.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `archon workspace remove`.
+#[derive(Debug, Args)]
+pub struct WorkspaceRemoveArgs {
+    /// Name of the package to remove from the workspace.
+    #[arg(value_name = "PACKAGE")]
+    pub package: String,
+
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Require Archon.lock is up to date.
+    #[arg(long)]
+    pub locked: bool,
+
+    /// Emit JSON representation.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// Any failure of an Archon command.
@@ -613,6 +810,27 @@ impl ArchonError {
 impl From<crate::diagnostics::ArchonDiagnostic> for ArchonError {
     fn from(diag: crate::diagnostics::ArchonDiagnostic) -> Self {
         ArchonError::Custom(Box::new(diag))
+    }
+}
+
+impl From<crate::discovery::SelectionError> for ArchonError {
+    fn from(error: crate::discovery::SelectionError) -> Self {
+        ArchonError::Discovery(crate::discovery::DiscoveryError::Selection(error))
+    }
+}
+
+impl From<crate::workspace::WorkspaceError> for ArchonError {
+    fn from(error: crate::workspace::WorkspaceError) -> Self {
+        ArchonError::Discovery(crate::discovery::DiscoveryError::Workspace(error))
+    }
+}
+
+impl From<crate::resolve::ResolveError> for ArchonError {
+    fn from(error: crate::resolve::ResolveError) -> Self {
+        match error {
+            crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+            other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+        }
     }
 }
 
@@ -751,8 +969,26 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
                     }
                     d
                 }
+                DiscoveryError::InvalidManifestPath(_) => {
+                    ArchonDiagnostic::new("ARCHON-DISCOVERY-INVALID-MANIFEST-PATH", error.to_string())
+                }
                 DiscoveryError::NotFound(_) => ArchonDiagnostic::new("ARCHON-DISCOVERY-NOT-FOUND", error.to_string())
                     .with_help("run 'archon init' to initialize a package here, or pass '--manifest-path <path>'"),
+                DiscoveryError::Workspace(w) => w.to_diagnostic(),
+                DiscoveryError::Selection(crate::discovery::SelectionError::UnknownMember(pkg, sugg)) => {
+                    let mut d = ArchonDiagnostic::new("ARCHON-WORKSPACE-MEMBER-NOT-FOUND", format!("package `{pkg}` was not found in the workspace"));
+                    if let Some(s) = sugg {
+                        d = d.with_help(format!("did you mean `{s}`?"));
+                    }
+                    d
+                }
+                DiscoveryError::Selection(crate::discovery::SelectionError::PackageRequired) => {
+                    ArchonDiagnostic::new("ARCHON-WORKSPACE-PACKAGE-REQUIRED", error.to_string())
+                }
+                DiscoveryError::Selection(crate::discovery::SelectionError::ConflictingSelection) => {
+                    ArchonDiagnostic::new("ARCHON-CLI-CONFLICTING-ARGUMENTS", error.to_string())
+                }
+                other => ArchonDiagnostic::new(other.code(), other.to_string()),
             };
             diag.render(
                 matches!(options.format, telos_core::diagnostics::toolchain::DiagnosticFormat::Json),
@@ -930,6 +1166,7 @@ fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<(), ArchonE
         Command::Bench(common) => bench(&common),
         Command::Doc(args) => doc(&args),
         Command::Clean(args) => clean(&args),
+        Command::Workspace(args) => dispatch_workspace(args, options),
     }
 }
 
@@ -1063,6 +1300,252 @@ fn build_registry_manager(explicit_reg: Option<&Path>) -> Result<crate::registry
     Ok(manager)
 }
 
+fn dispatch_add_workspace(
+    workspace: &crate::workspace::Workspace,
+    context: &crate::discovery::InvocationContext,
+    args: AddArgs,
+) -> Result<(), ArchonError> {
+    use crate::dep_spec::{DependencyRequest, DependencySourceRequest, normalize_relative_dep_path};
+    use telos_modules::ManifestDocument;
+
+    let selected = crate::discovery::resolve_selection(context, args.package.as_deref(), false, &[], true)?;
+    let member_id = selected[0];
+    let member = &workspace.members[member_id.0 as usize];
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let orig_bytes = std::fs::read(&member.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: member.manifest_path.clone(),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    let orig_manifest_str = std::str::from_utf8(&orig_bytes).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let mut doc = ManifestDocument::parse(orig_manifest_str).map_err(|e| ArchonError::Manifest {
+        path: member.manifest_path.clone(),
+        error: e,
+    })?;
+
+    let reg_manager = build_registry_manager(args.registry.as_deref())?;
+
+    let mut requests = Vec::new();
+    if let Some(path) = &args.path {
+        let spec_name = args.specs.first().map(|s| s.as_str());
+        let req = DependencyRequest::parse(spec_name, Some(path), args.rename.as_deref(), args.dev)?;
+        requests.push(req);
+    } else {
+        if args.specs.is_empty() {
+            return Err(ArchonError::Run("expected at least one dependency specification to add".into()));
+        }
+        for spec in &args.specs {
+            let req = DependencyRequest::parse(Some(spec), None, args.rename.as_deref(), args.dev)?;
+            requests.push(req);
+        }
+    }
+
+    let mut added_reports = Vec::new();
+    for req in requests {
+        match req.source {
+            DependencySourceRequest::UnsupportedGit { raw } => {
+                return Err(crate::dep_spec::DepSpecError::UnsupportedGit(raw).into());
+            }
+            DependencySourceRequest::Path { raw_path } => {
+                let resolved_path = if raw_path.is_relative() {
+                    current_dir.join(&raw_path)
+                } else {
+                    raw_path.clone()
+                };
+
+                if !resolved_path.exists() {
+                    return Err(crate::dep_spec::DepSpecError::PathNotFound(resolved_path).into());
+                }
+                let target_manifest_path = resolved_path.join(crate::discovery::MANIFEST_NAME);
+                if !target_manifest_path.is_file() {
+                    return Err(crate::dep_spec::DepSpecError::PathNotPackage(resolved_path).into());
+                }
+
+                let target_canon = resolved_path
+                    .canonicalize()
+                    .map_err(|_| crate::dep_spec::DepSpecError::PathNotFound(resolved_path.clone()))?;
+                let root_canon = member.canonical_root.clone();
+                if target_canon == root_canon {
+                    return Err(crate::dep_spec::DepSpecError::SelfDependency.into());
+                }
+
+                let target_manifest = telos_modules::manifest::Manifest::load_file(&target_manifest_path).map_err(|e| ArchonError::Manifest {
+                    path: target_manifest_path.clone(),
+                    error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+                })?;
+                if target_manifest.lib.is_none() {
+                    return Err(crate::dep_spec::DepSpecError::NoLibraryTarget(resolved_path).into());
+                }
+
+                let alias_key = match req.alias_override {
+                    Some(key) => key.spelling.to_string(),
+                    None => target_manifest.package.name.spelling().to_string(),
+                };
+
+                let rel_path = normalize_relative_dep_path(&member.canonical_root, &resolved_path)?;
+                let formatted_value = format!("{{ path = \"{rel_path}\" }}");
+                let outcome = doc
+                    .upsert_dependency(req.section.table_name(), &alias_key, &formatted_value)
+                    .map_err(|e| ArchonError::Manifest {
+                        path: member.manifest_path.clone(),
+                        error: e,
+                    })?;
+                added_reports.push((alias_key, target_manifest.package.version.to_string(), rel_path, req.section, outcome));
+            }
+            DependencySourceRequest::Registry { package, requirement } => {
+                let is_renamed = req.alias_override.is_some();
+                let alias_key = match req.alias_override {
+                    Some(key) => key.spelling.to_string(),
+                    None => package.spelling().to_string(),
+                };
+                let (resolved_ver_str, req_str) = if !reg_manager.is_empty() {
+                    let reg = reg_manager.default_registry().ok_or_else(|| {
+                        ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-REGISTRY-UNAVAILABLE",
+                            "default registry is not configured",
+                        ))
+                    })?;
+                    let pkg_name = crate::registry::PackageName::new(package.as_str());
+                    let releases = reg.query_releases(&pkg_name).map_err(|e| match e {
+                        crate::registry::RegistryError::PackageNotFound(pkg, reg_id) => {
+                            let all_pkgs = reg.all_package_names().unwrap_or_default();
+                            let all_str: Vec<&str> = all_pkgs.iter().map(|p| p.as_str()).collect();
+                            let hint = crate::diagnostics::suggest_closest_name(&pkg, all_str);
+                            let mut diag = crate::diagnostics::ArchonDiagnostic::new(
+                                "ARCHON-DEP-NOT-FOUND",
+                                format!("package `{pkg}` was not found in registry `{reg_id}`"),
+                            )
+                            .with_package(doc.manifest().package.name.spelling())
+                            .with_manifest(&member.manifest_path);
+                            if current_dir.join(&pkg).join(crate::discovery::MANIFEST_NAME).is_file() {
+                                diag = diag.with_help(format!(
+                                    "a local package exists at './{pkg}'; run 'archon add ./{pkg}' to add it as a path dependency"
+                                ));
+                            } else if let Some(h) = hint {
+                                diag = diag.with_help(format!("did you mean `{h}`?"));
+                            }
+                            ArchonError::custom(diag)
+                        }
+                        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+                    })?;
+                    let matched = if let Some(req) = &requirement {
+                        releases
+                            .iter()
+                            .filter(|r| !r.yanked && req.matches(&r.coordinate.version))
+                            .max_by_key(|r| &r.coordinate.version)
+                    } else {
+                        releases.iter().filter(|r| !r.yanked).max_by_key(|r| &r.coordinate.version)
+                    };
+                    let chosen = matched.ok_or_else(|| {
+                        ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-DEP-VERSION-NOT-FOUND",
+                            format!(
+                                "no version matching `{}` found for package `{}`",
+                                requirement.as_ref().map(|r| r.to_string()).unwrap_or_default(),
+                                package
+                            ),
+                        ))
+                    })?;
+                    let r_str = match &requirement {
+                        Some(r) => r.to_string(),
+                        None => format!("^{}", chosen.coordinate.version),
+                    };
+                    (chosen.coordinate.version.to_string(), r_str)
+                } else {
+                    let pkg_str = package.spelling();
+                    if requirement.is_none() {
+                        let mut diag = crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-REGISTRY-UNAVAILABLE",
+                            format!("cannot select a version requirement for `{pkg_str}` because no registry is configured"),
+                        )
+                        .with_package(doc.manifest().package.name.spelling())
+                        .with_manifest(&member.manifest_path);
+                        if current_dir.join(pkg_str).join(crate::discovery::MANIFEST_NAME).is_file() {
+                            diag = diag.with_help(format!(
+                                "a local package exists at './{pkg_str}'; run 'archon add ./{pkg_str}' to add it as a path dependency"
+                            ));
+                        }
+                        return Err(ArchonError::custom(diag));
+                    }
+                    let r_str = requirement.as_ref().map(|r| r.to_string()).unwrap_or_else(|| "^1.0.0".to_string());
+                    (r_str.clone(), r_str)
+                };
+
+                let formatted_value = if is_renamed {
+                    format!("{{ package = \"{}\", version = \"{req_str}\" }}", package.spelling())
+                } else {
+                    format!("\"{req_str}\"")
+                };
+                let outcome = doc
+                    .upsert_dependency(req.section.table_name(), &alias_key, &formatted_value)
+                    .map_err(|e| ArchonError::Manifest {
+                        path: member.manifest_path.clone(),
+                        error: e,
+                    })?;
+                added_reports.push((alias_key, resolved_ver_str, req_str, req.section, outcome));
+            }
+        }
+    }
+
+    let mut updated_workspace = workspace.clone();
+    let updated_manifest = telos_modules::manifest::Manifest::parse(doc.source()).map_err(|e| ArchonError::Manifest {
+        path: member.manifest_path.clone(),
+        error: e,
+    })?;
+    updated_workspace.members[member_id.0 as usize].manifest = updated_manifest;
+
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+    let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+    let policy = crate::resolve::ResolvePolicy {
+        locked: false,
+        offline: args.offline,
+        unlock: std::collections::BTreeSet::new(),
+    };
+    let root_manifest_ref = &updated_workspace.members[0].manifest;
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &workspace.root_dir,
+        manifest_path: &workspace.manifest_path,
+        root_manifest: root_manifest_ref,
+        workspace: Some(&updated_workspace),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    tx.replace_file(member.manifest_path.clone(), doc.source().as_bytes().to_vec());
+    let lock_str = res.lockfile.as_ref().map(|l| l.render());
+    let lock_commit = match &lock_str {
+        Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+        None => crate::tx::LockfileCommit::Unchanged,
+    };
+    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), lock_commit);
+    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    if !args.quiet {
+        for (alias, ver, path_or_req, section, outcome) in added_reports {
+            match outcome {
+                telos_modules::MutationOutcome::Added { .. } | telos_modules::MutationOutcome::Updated { .. } => {
+                    println!("{:>12} {} v{} ({}) to {}", "Adding", alias, ver, path_or_req, section.table_name());
+                    println!("{:>12} Archon.toml", "Updated");
+                    println!("{:>12} Archon.lock", "Updated");
+                }
+                telos_modules::MutationOutcome::Unchanged { .. } => {
+                    println!("{:>12} {} is already declared in [{}]", "Note", alias, section.table_name());
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::dep_spec::{DependencyRequest, DependencySourceRequest, normalize_relative_dep_path};
     use crate::discovery::locate_project;
@@ -1076,6 +1559,11 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
     }
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    if let crate::discovery::InvocationContext::Workspace { ref workspace, .. } = context {
+        return dispatch_add_workspace(workspace, &context, args);
+    }
+
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
     let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
     let orig_manifest_str = std::str::from_utf8(&mutation.original().manifest_bytes).map_err(|e| ArchonError::Run(e.to_string()))?;
@@ -1266,6 +1754,7 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
         root_dir: &project.root_dir,
         manifest_path: &project.manifest_path,
         root_manifest: doc.manifest(),
+        workspace: None,
         existing_lock: existing_lock.as_ref(),
         policy: &policy,
         registries: &reg_manager,
@@ -1291,6 +1780,9 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
     };
     mutation.commit(manifest_commit, lock_commit).map_err(|e| ArchonError::Run(e.to_string()))?;
 
+    let all_nodes: Vec<crate::graph::NodeId> = (0..res.graph.nodes.len()).map(|i| crate::graph::NodeId(i as u32)).collect();
+    let _ = crate::realize::realize_nodes(&res.graph.resolved, &all_nodes, &reg_manager, &cache, args.offline)?;
+
     if !args.quiet {
         for (alias, ver, path_or_req, section, outcome) in added_reports {
             match outcome {
@@ -1310,6 +1802,178 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
     Ok(())
 }
 
+fn dispatch_remove_workspace(
+    workspace: &crate::workspace::Workspace,
+    context: &crate::discovery::InvocationContext,
+    args: RemoveArgs,
+) -> Result<(), ArchonError> {
+    use crate::diagnostics::{ArchonDiagnostic, suggest_closest_name};
+    use telos_modules::ManifestDocument;
+    use telos_modules::identity::ModuleComponent;
+
+    let selected = crate::discovery::resolve_selection(context, args.package.as_deref(), false, &[], true)?;
+    let member_id = selected[0];
+    let member = &workspace.members[member_id.0 as usize];
+
+    let orig_bytes = std::fs::read(&member.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: member.manifest_path.clone(),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    let orig_manifest_str = std::str::from_utf8(&orig_bytes).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let mut doc = ManifestDocument::parse(orig_manifest_str).map_err(|e| ArchonError::Manifest {
+        path: member.manifest_path.clone(),
+        error: e,
+    })?;
+
+    let mut removed_entries = Vec::new();
+    for dep in &args.dependencies {
+        let component = ModuleComponent::from_physical(dep).map_err(|e| ArchonError::Manifest {
+            path: member.manifest_path.clone(),
+            error: telos_modules::manifest::ManifestError::Syntax(format!("`{dep}` is not a valid dependency name: {e}")),
+        })?;
+
+        let in_prod = doc.manifest().dependencies.contains_key(&component);
+        let in_dev = doc.manifest().dev_dependencies.contains_key(&component);
+
+        if args.dev {
+            if !in_dev {
+                if in_prod {
+                    return Err(ArchonError::custom(
+                        ArchonDiagnostic::new(
+                            "ARCHON-DEP-NOT-DECLARED",
+                            format!("dependency `{dep}` is declared in [dependencies], not [dev-dependencies]"),
+                        )
+                        .with_package(doc.manifest().package.name.spelling())
+                        .with_manifest(&member.manifest_path)
+                        .with_help(format!("run 'archon remove {dep}' without '--dev'")),
+                    ));
+                }
+                let all_names: Vec<&str> = doc.manifest().dev_dependency_entries().iter().map(|e| e.raw_key.as_ref()).collect();
+                let hint = suggest_closest_name(dep, all_names);
+                let mut diag = ArchonDiagnostic::new(
+                    "ARCHON-DEP-NOT-DECLARED",
+                    format!("dependency `{dep}` is not declared in [dev-dependencies] in `{}`", doc.manifest().package.name),
+                )
+                .with_package(doc.manifest().package.name.spelling())
+                .with_manifest(&member.manifest_path);
+                if let Some(h) = hint {
+                    diag = diag.with_help(format!("did you mean `{h}`?"));
+                }
+                return Err(ArchonError::custom(diag));
+            }
+            let raw_key = doc
+                .manifest()
+                .dev_dependency_entries()
+                .iter()
+                .find(|e| e.binding == component)
+                .map(|e| e.raw_key.to_string())
+                .unwrap_or_else(|| dep.clone());
+
+            doc.remove_dependency("dev-dependencies", &raw_key).map_err(|e| ArchonError::Manifest {
+                path: member.manifest_path.clone(),
+                error: e,
+            })?;
+            removed_entries.push((raw_key, "dev-dependencies"));
+        } else if in_prod {
+            let raw_key = doc
+                .manifest()
+                .dependency_entries()
+                .iter()
+                .find(|e| e.binding == component)
+                .map(|e| e.raw_key.to_string())
+                .unwrap_or_else(|| dep.clone());
+
+            doc.remove_dependency("dependencies", &raw_key).map_err(|e| ArchonError::Manifest {
+                path: member.manifest_path.clone(),
+                error: e,
+            })?;
+            removed_entries.push((raw_key, "dependencies"));
+        } else {
+            if in_dev {
+                return Err(ArchonError::custom(
+                    ArchonDiagnostic::new(
+                        "ARCHON-DEP-NOT-DECLARED",
+                        format!("dependency `{dep}` is declared in [dev-dependencies], not [dependencies]"),
+                    )
+                    .with_package(doc.manifest().package.name.spelling())
+                    .with_manifest(&member.manifest_path)
+                    .with_help(format!("run 'archon remove {dep} --dev' to remove it from development dependencies")),
+                ));
+            }
+
+            let all_names: Vec<&str> = doc
+                .manifest()
+                .dependency_entries()
+                .iter()
+                .chain(doc.manifest().dev_dependency_entries().iter())
+                .map(|e| e.raw_key.as_ref())
+                .collect();
+            let hint = suggest_closest_name(dep, all_names);
+            let mut diag = ArchonDiagnostic::new(
+                "ARCHON-DEP-NOT-DECLARED",
+                format!("dependency `{dep}` is not declared in `{}`", doc.manifest().package.name),
+            )
+            .with_package(doc.manifest().package.name.spelling())
+            .with_manifest(&member.manifest_path);
+            if let Some(h) = hint {
+                diag = diag.with_help(format!("did you mean `{h}`?"));
+            }
+            return Err(ArchonError::custom(diag));
+        }
+    }
+
+    let mut updated_workspace = workspace.clone();
+    let updated_manifest = telos_modules::manifest::Manifest::parse(doc.source()).map_err(|e| ArchonError::Manifest {
+        path: member.manifest_path.clone(),
+        error: e,
+    })?;
+    updated_workspace.members[member_id.0 as usize].manifest = updated_manifest;
+
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+    let reg_manager = build_registry_manager(None)?;
+    let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+    let policy = crate::resolve::ResolvePolicy {
+        locked: false,
+        offline: false,
+        unlock: std::collections::BTreeSet::new(),
+    };
+    let root_manifest_ref = &updated_workspace.members[0].manifest;
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &workspace.root_dir,
+        manifest_path: &workspace.manifest_path,
+        root_manifest: root_manifest_ref,
+        workspace: Some(&updated_workspace),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    tx.replace_file(member.manifest_path.clone(), doc.source().as_bytes().to_vec());
+    let lock_str = res.lockfile.as_ref().map(|l| l.render());
+    let lock_commit = match &lock_str {
+        Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+        None => crate::tx::LockfileCommit::Unchanged,
+    };
+    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), lock_commit);
+    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    if !args.quiet {
+        for (dep, sec) in removed_entries {
+            println!("{:>12} {} from {}", "Removing", dep, sec);
+            println!("{:>12} Archon.toml", "Updated");
+            println!("{:>12} Archon.lock", "Updated");
+        }
+    }
+    Ok(())
+}
+
 fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::diagnostics::{ArchonDiagnostic, suggest_closest_name};
     use crate::discovery::locate_project;
@@ -1317,6 +1981,11 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
     use telos_modules::identity::ModuleComponent;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    if let crate::discovery::InvocationContext::Workspace { ref workspace, .. } = context {
+        return dispatch_remove_workspace(workspace, &context, args);
+    }
+
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
     let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
     let orig_manifest_str = std::str::from_utf8(&mutation.original().manifest_bytes).map_err(|e| ArchonError::Run(e.to_string()))?;
@@ -1414,6 +2083,7 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
                     root_dir: &project.root_dir,
                     manifest_path: &project.manifest_path,
                     root_manifest: doc.manifest(),
+                    workspace: None,
                     existing_lock: existing_lock.as_ref(),
                     policy: &policy,
                     registries: &reg_manager,
@@ -1476,6 +2146,7 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
         root_dir: &project.root_dir,
         manifest_path: &project.manifest_path,
         root_manifest: doc.manifest(),
+        workspace: None,
         existing_lock: existing_lock.as_ref(),
         policy: &policy,
         registries: &reg_manager,
@@ -1513,183 +2184,394 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
 }
 
 fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
-    use crate::discovery::locate_project;
-
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
-    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let reg_manager = build_registry_manager(args.registry.as_deref())?;
-    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
 
-    let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
-        path: project.manifest_path.clone(),
-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-    })?;
-    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
-        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+    match context {
+        crate::discovery::InvocationContext::Standalone(ref project) => {
+            let reg_manager = build_registry_manager(args.registry.as_deref())?;
+            let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let policy = crate::resolve::ResolvePolicy {
-        locked: args.locked,
-        offline: args.offline,
-        unlock: std::collections::BTreeSet::new(),
-    };
-    let resolve_req = crate::resolve::ResolveRequest {
-        root_dir: &project.root_dir,
-        manifest_path: &project.manifest_path,
-        root_manifest: &root_manifest,
-        existing_lock: existing_lock.as_ref(),
-        policy: &policy,
-        registries: &reg_manager,
-        cache: &cache,
-    };
-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-    })?;
+            let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+                path: project.manifest_path.clone(),
+                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+            })?;
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
+                .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
 
-    if !args.locked && res.changes.lockfile_changed {
-        if let Some(candidate_lock) = &res.lockfile {
-            let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
-            let s = candidate_lock.render();
-            mutation
-                .commit(crate::tx::ManifestCommit::Unchanged, crate::tx::LockfileCommit::Modified(s.as_bytes()))
-                .map_err(|e| ArchonError::Run(e.to_string()))?;
-        }
-    }
+            let policy = crate::resolve::ResolvePolicy {
+                locked: args.locked,
+                offline: args.offline,
+                unlock: std::collections::BTreeSet::new(),
+            };
+            let resolve_req = crate::resolve::ResolveRequest {
+                root_dir: &project.root_dir,
+                manifest_path: &project.manifest_path,
+                root_manifest: &root_manifest,
+                workspace: None,
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
 
-    if !args.quiet {
-        let count = res.graph.nodes.len().saturating_sub(1);
-        println!("{:>12} {} package(s)", "Fetched", count);
-    }
-    Ok(())
-}
-
-fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
-    use crate::discovery::locate_project;
-
-    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
-    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let reg_manager = build_registry_manager(args.registry.as_deref())?;
-    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
-
-    let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
-        path: project.manifest_path.clone(),
-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-    })?;
-    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
-        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
-
-    let mut unlock = std::collections::BTreeSet::new();
-    let mut target_names = args.dependencies.clone();
-    if let Some(pkg) = &args.package {
-        target_names.push(pkg.clone());
-    }
-
-    if target_names.is_empty() {
-        if let Some(lock) = &existing_lock {
-            for pkg in &lock.packages {
-                if pkg.source.starts_with("registry") {
-                    unlock.insert(crate::registry::PackageName::new(&pkg.name));
+            if !args.locked && res.changes.lockfile_changed {
+                if let Some(candidate_lock) = &res.lockfile {
+                    let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+                    let s = candidate_lock.render();
+                    mutation
+                        .commit(crate::tx::ManifestCommit::Unchanged, crate::tx::LockfileCommit::Modified(s.as_bytes()))
+                        .map_err(|e| ArchonError::Run(e.to_string()))?;
                 }
             }
-        }
-        for (_alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
-            if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
-                unlock.insert(crate::registry::PackageName::new(package.as_str()));
+
+            let all_nodes: Vec<crate::graph::NodeId> = (0..res.graph.nodes.len()).map(|i| crate::graph::NodeId(i as u32)).collect();
+            let _ = crate::realize::realize_nodes(&res.graph.resolved, &all_nodes, &reg_manager, &cache, args.offline)?;
+
+            if !args.quiet {
+                let count = res.graph.nodes.len().saturating_sub(1);
+                println!("{:>12} {} package(s)", "Fetched", count);
             }
+            Ok(())
         }
-    } else {
-        for name in &target_names {
-            let mut matched = false;
-            for (alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
-                if alias.as_str() == name {
-                    if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
-                        unlock.insert(crate::registry::PackageName::new(package.as_str()));
-                        matched = true;
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let selected_member_ids = crate::discovery::resolve_selection(
+                &context,
+                args.package.as_deref(),
+                args.workspace,
+                &args.exclude,
+                false,
+            )?;
+            let reg_manager = build_registry_manager(args.registry.as_deref())?;
+            let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
+                .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+
+            let policy = crate::resolve::ResolvePolicy {
+                locked: args.locked,
+                offline: args.offline,
+                unlock: std::collections::BTreeSet::new(),
+            };
+            let root_manifest_ref = &workspace.members[0].manifest;
+            let resolve_req = crate::resolve::ResolveRequest {
+                root_dir: &workspace.root_dir,
+                manifest_path: &workspace.manifest_path,
+                root_manifest: root_manifest_ref,
+                workspace: Some(workspace),
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+
+            if !args.locked && res.changes.lockfile_changed {
+                if let Some(candidate_lock) = &res.lockfile {
+                    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+                    let s = candidate_lock.render();
+                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+                }
+            }
+
+            let mut nodes_to_realize = Vec::new();
+            for &m_id in &selected_member_ids {
+                let node_id = res.graph.resolved.member_roots[&m_id];
+                for id in res.graph.resolved.dev_overlay_closure(node_id) {
+                    if !nodes_to_realize.contains(&id) {
+                        nodes_to_realize.push(id);
                     }
                 }
             }
-            if !matched {
-                unlock.insert(crate::registry::PackageName::new(name));
+            let _ = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, args.offline)?;
+
+            if !args.quiet {
+                let count = res.graph.nodes.len().saturating_sub(workspace.members.len());
+                println!("{:>12} {} package(s)", "Fetched", count);
             }
+            Ok(())
         }
     }
+}
 
-    let policy = crate::resolve::ResolvePolicy {
-        locked: false,
-        offline: args.offline,
-        unlock,
-    };
-    let resolve_req = crate::resolve::ResolveRequest {
-        root_dir: &project.root_dir,
-        manifest_path: &project.manifest_path,
-        root_manifest: &root_manifest,
-        existing_lock: existing_lock.as_ref(),
-        policy: &policy,
-        registries: &reg_manager,
-        cache: &cache,
-    };
-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-    })?;
+fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
 
-    if !args.dry_run {
-        let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
-        let lock_str = res.lockfile.as_ref().map(|l| l.render());
-        let lock_commit = match &lock_str {
-            Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
-            None => {
-                if existing_lock.is_some() {
-                    crate::tx::LockfileCommit::Remove
-                } else {
-                    crate::tx::LockfileCommit::Unchanged
+    match context {
+        crate::discovery::InvocationContext::Standalone(ref project) => {
+            let reg_manager = build_registry_manager(args.registry.as_deref())?;
+            let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+
+            let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+                path: project.manifest_path.clone(),
+                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+            })?;
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
+                .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+
+            let mut unlock = std::collections::BTreeSet::new();
+            let mut target_names = args.dependencies.clone();
+            if let Some(pkg) = &args.package {
+                target_names.push(pkg.clone());
+            }
+
+            if target_names.is_empty() {
+                if let Some(lock) = &existing_lock {
+                    for pkg in &lock.packages {
+                        if pkg.source.starts_with("registry") {
+                            unlock.insert(crate::registry::PackageName::new(&pkg.name));
+                        }
+                    }
+                }
+                for (_alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
+                    if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                        unlock.insert(crate::registry::PackageName::new(package.as_str()));
+                    }
+                }
+            } else {
+                for name in &target_names {
+                    let mut matched = false;
+                    for (alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
+                        if alias.as_str() == name {
+                            if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                                unlock.insert(crate::registry::PackageName::new(package.as_str()));
+                                matched = true;
+                            }
+                        }
+                    }
+                    if !matched {
+                        unlock.insert(crate::registry::PackageName::new(name));
+                    }
                 }
             }
-        };
-        mutation
-            .commit(crate::tx::ManifestCommit::Unchanged, lock_commit)
-            .map_err(|e| ArchonError::Run(e.to_string()))?;
-    }
 
-    if !args.quiet {
-        let count = res.graph.nodes.len().saturating_sub(1);
-        println!("{:>12} lockfile for {} package(s)", "Updated", count);
+            let policy = crate::resolve::ResolvePolicy {
+                locked: false,
+                offline: args.offline,
+                unlock,
+            };
+            let resolve_req = crate::resolve::ResolveRequest {
+                root_dir: &project.root_dir,
+                manifest_path: &project.manifest_path,
+                root_manifest: &root_manifest,
+                workspace: None,
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+
+            if !args.dry_run {
+                let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+                let lock_str = res.lockfile.as_ref().map(|l| l.render());
+                let lock_commit = match &lock_str {
+                    Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+                    None => {
+                        if existing_lock.is_some() {
+                            crate::tx::LockfileCommit::Remove
+                        } else {
+                            crate::tx::LockfileCommit::Unchanged
+                        }
+                    }
+                };
+                mutation
+                    .commit(crate::tx::ManifestCommit::Unchanged, lock_commit)
+                    .map_err(|e| ArchonError::Run(e.to_string()))?;
+            }
+
+            if !args.quiet {
+                let count = res.graph.nodes.len().saturating_sub(1);
+                println!("{:>12} lockfile for {} package(s)", "Updated", count);
+            }
+            Ok(())
+        }
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let selected_member_ids = crate::discovery::resolve_selection(
+                &context,
+                args.package.as_deref(),
+                args.workspace,
+                &args.exclude,
+                false,
+            )?;
+            let reg_manager = build_registry_manager(args.registry.as_deref())?;
+            let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
+                .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+
+            let mut unlock = std::collections::BTreeSet::new();
+            let target_names = args.dependencies.clone();
+
+            if target_names.is_empty() {
+                if let Some(lock) = &existing_lock {
+                    for pkg in &lock.packages {
+                        if pkg.source.starts_with("registry") {
+                            unlock.insert(crate::registry::PackageName::new(&pkg.name));
+                        }
+                    }
+                }
+                for m in &workspace.members {
+                    for (_alias, spec) in m.manifest.dependencies.iter().chain(m.manifest.dev_dependencies.iter()) {
+                        if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                            unlock.insert(crate::registry::PackageName::new(package.as_str()));
+                        }
+                    }
+                }
+            } else {
+                for name in &target_names {
+                    let mut matched = false;
+                    for m in &workspace.members {
+                        for (alias, spec) in m.manifest.dependencies.iter().chain(m.manifest.dev_dependencies.iter()) {
+                            if alias.as_str() == name {
+                                if let telos_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                                    unlock.insert(crate::registry::PackageName::new(package.as_str()));
+                                    matched = true;
+                                }
+                            }
+                        }
+                    }
+                    if !matched {
+                        unlock.insert(crate::registry::PackageName::new(name));
+                    }
+                }
+            }
+
+            let policy = crate::resolve::ResolvePolicy {
+                locked: false,
+                offline: args.offline,
+                unlock,
+            };
+            let root_manifest_ref = &workspace.members[0].manifest;
+            let resolve_req = crate::resolve::ResolveRequest {
+                root_dir: &workspace.root_dir,
+                manifest_path: &workspace.manifest_path,
+                root_manifest: root_manifest_ref,
+                workspace: Some(workspace),
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+
+            if !args.dry_run && res.changes.lockfile_changed {
+                if let Some(candidate_lock) = &res.lockfile {
+                    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+                    let s = candidate_lock.render();
+                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+                }
+            }
+
+            if !args.dry_run {
+                let mut nodes_to_realize = Vec::new();
+                for &m_id in &selected_member_ids {
+                    let node_id = res.graph.resolved.member_roots[&m_id];
+                    for id in res.graph.resolved.dev_overlay_closure(node_id) {
+                        if !nodes_to_realize.contains(&id) {
+                            nodes_to_realize.push(id);
+                        }
+                    }
+                }
+                let _ = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, args.offline)?;
+            }
+
+            if !args.quiet {
+                if args.dry_run {
+                    println!("Dry run: lockfile would be updated");
+                } else {
+                    println!("{:>12} dependencies", "Updated");
+                }
+            }
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
-    use crate::discovery::locate_project;
-
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
-    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
     let reg_manager = build_registry_manager(args.registry.as_deref())?;
-    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
-        path: project.manifest_path.clone(),
-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-    })?;
-    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
-    let policy = crate::resolve::ResolvePolicy {
-        locked: false,
-        offline: false,
-        unlock: std::collections::BTreeSet::new(),
+    let (graph, root_manifest_path) = match context {
+        crate::discovery::InvocationContext::Standalone(ref project) => {
+            let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+            let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+                path: project.manifest_path.clone(),
+                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+            })?;
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
+            let policy = crate::resolve::ResolvePolicy {
+                locked: false,
+                offline: false,
+                unlock: std::collections::BTreeSet::new(),
+            };
+            let resolve_req = crate::resolve::ResolveRequest {
+                root_dir: &project.root_dir,
+                manifest_path: &project.manifest_path,
+                root_manifest: &root_manifest,
+                workspace: None,
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+            (res.graph, project.manifest_path.clone())
+        }
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let selected_member_ids = crate::discovery::resolve_selection(
+                &context,
+                args.package.as_deref(),
+                false,
+                &[],
+                true,
+            )?;
+            let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir).ok().flatten();
+            let policy = crate::resolve::ResolvePolicy {
+                locked: false,
+                offline: false,
+                unlock: std::collections::BTreeSet::new(),
+            };
+            let root_manifest_ref = &workspace.members[0].manifest;
+            let resolve_req = crate::resolve::ResolveRequest {
+                root_dir: &workspace.root_dir,
+                manifest_path: &workspace.manifest_path,
+                root_manifest: root_manifest_ref,
+                workspace: Some(workspace),
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+            let selected_id = selected_member_ids[0];
+            let root_node_id = res.graph.resolved.member_roots[&selected_id];
+            let member = &workspace.members[selected_id.0 as usize];
+            (res.graph.with_root(root_node_id.index()), member.manifest_path.clone())
+        }
     };
-    let resolve_req = crate::resolve::ResolveRequest {
-        root_dir: &project.root_dir,
-        manifest_path: &project.manifest_path,
-        root_manifest: &root_manifest,
-        existing_lock: existing_lock.as_ref(),
-        policy: &policy,
-        registries: &reg_manager,
-        cache: &cache,
-    };
-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-    })?;
-    let graph = res.graph;
     let root_idx = graph.root();
     let root_node = &graph.nodes[root_idx];
 
@@ -1712,7 +2594,7 @@ fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), Arc
                 ArchonError::custom(
                     crate::diagnostics::ArchonDiagnostic::new("ARCHON-DEP-NOT-FOUND", format!("package `{target_pkg}` was not found in the dependency graph"))
                         .with_package(root_node.manifest.package.name.spelling())
-                        .with_manifest(&project.manifest_path),
+                        .with_manifest(&root_manifest_path),
                 )
             })?;
         let target_node = &graph.nodes[target_idx];
@@ -1888,15 +2770,32 @@ fn render_inverted_tree_text(
 }
 
 fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
-    use crate::discovery::locate_project;
     use telos_modules::manifest::Manifest;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
-    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let manifest = Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
-        path: project.manifest_path.clone(),
-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-    })?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+
+    let (manifest, manifest_path, root_dir) = match context {
+        crate::discovery::InvocationContext::Standalone(ref project) => {
+            let manifest = Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+                path: project.manifest_path.clone(),
+                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+            })?;
+            (manifest, project.manifest_path.clone(), project.root_dir.clone())
+        }
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let selected_member_ids = crate::discovery::resolve_selection(
+                &context,
+                args.package.as_deref(),
+                false,
+                &[],
+                true,
+            )?;
+            let selected_id = selected_member_ids[0];
+            let member = &workspace.members[selected_id.0 as usize];
+            (member.manifest.clone(), member.manifest_path.clone(), member.canonical_root.clone())
+        }
+    };
 
     if args.json || args.format.as_deref() == Some("json") {
         let deps: Vec<_> = manifest
@@ -1913,8 +2812,8 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
             "name": manifest.package.name.spelling(),
             "namespace": manifest.package.namespace.as_str(),
             "version": manifest.package.version.to_string(),
-            "manifest_path": project.manifest_path,
-            "root_dir": project.root_dir,
+            "manifest_path": manifest_path,
+            "root_dir": root_dir,
             "has_lib": manifest.lib.is_some(),
             "binaries": manifest.bins.iter().map(|b| &b.name).collect::<Vec<_>>(),
             "dependencies": deps,
@@ -1927,8 +2826,8 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
     println!("Package:      {}", manifest.package.name.spelling());
     println!("Namespace:    {}", manifest.package.namespace.as_str());
     println!("Version:      {}", manifest.package.version);
-    println!("Root:         {}", project.root_dir.display());
-    println!("Manifest:     {}", project.manifest_path.display());
+    println!("Root:         {}", root_dir.display());
+    println!("Manifest:     {}", manifest_path.display());
 
     if let Some(lib_root) = &manifest.lib {
         println!("Library:      {} (root = {})", manifest.package.name.spelling(), lib_root.as_str());
@@ -1971,84 +2870,569 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
 }
 
 fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
-    use crate::discovery::locate_project;
-
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
-    let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
 
-    let packages_json: Vec<serde_json::Value>;
-    let resolve_json: Option<serde_json::Value>;
+    match context {
+        crate::discovery::InvocationContext::Standalone(project) => {
+            let packages_json: Vec<serde_json::Value>;
+            let resolve_json: Option<serde_json::Value>;
 
-    if args.no_deps {
-        let manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
-            path: project.manifest_path.clone(),
-            error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-        })?;
-        packages_json = vec![package_to_metadata_json(&manifest, &project.root_dir, &project.manifest_path)];
-        resolve_json = None;
-    } else {
-        let reg_manager = build_registry_manager(None)?;
-        let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
-        let root_manifest = telos_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
-            path: project.manifest_path.clone(),
-            error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-        })?;
-        let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
-        let policy = crate::resolve::ResolvePolicy {
-            locked: false,
-            offline: false,
-            unlock: std::collections::BTreeSet::new(),
-        };
-        let resolve_req = crate::resolve::ResolveRequest {
-            root_dir: &project.root_dir,
-            manifest_path: &project.manifest_path,
-            root_manifest: &root_manifest,
-            existing_lock: existing_lock.as_ref(),
-            policy: &policy,
-            registries: &reg_manager,
-            cache: &cache,
-        };
-        let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
-            crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-            other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-        })?;
-        let graph = res.graph;
+            if args.no_deps {
+                packages_json = vec![package_to_metadata_json(&project.manifest, &project.root_dir, &project.manifest_path)];
+                resolve_json = None;
+            } else {
+                let reg_manager = build_registry_manager(None)?;
+                let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+                let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
+                let policy = crate::resolve::ResolvePolicy {
+                    locked: false,
+                    offline: false,
+                    unlock: std::collections::BTreeSet::new(),
+                };
+                let resolve_req = crate::resolve::ResolveRequest {
+                    root_dir: &project.root_dir,
+                    manifest_path: &project.manifest_path,
+                    root_manifest: &project.manifest,
+                    workspace: None,
+                    existing_lock: existing_lock.as_ref(),
+                    policy: &policy,
+                    registries: &reg_manager,
+                    cache: &cache,
+                };
+                let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                    crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                    other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+                })?;
+                let graph = res.graph;
 
-        packages_json = graph
-            .nodes
+                packages_json = graph
+                    .nodes
+                    .iter()
+                    .map(|node| package_to_metadata_json(&node.manifest, &node.root_dir, &node.root_dir.join(crate::discovery::MANIFEST_NAME)))
+                    .collect();
+
+                let mut nodes_json = Vec::new();
+                for node in &graph.nodes {
+                    let deps: Vec<_> = node
+                        .dependencies
+                        .iter()
+                        .map(|(alias, idx)| {
+                            serde_json::json!({
+                                "name": graph.nodes[*idx].manifest.package.name.spelling(),
+                                "alias": alias.as_str(),
+                            })
+                        })
+                        .collect();
+                    nodes_json.push(serde_json::json!({
+                        "id": node.manifest.package.name.spelling(),
+                        "dependencies": deps,
+                    }));
+                }
+                resolve_json = Some(serde_json::json!({ "nodes": nodes_json, "root": graph.nodes[graph.root()].manifest.package.name.spelling() }));
+            }
+
+            let out = serde_json::json!({
+                "packages": packages_json,
+                "workspace_root": serde_json::Value::Null,
+                "workspace_manifest": serde_json::Value::Null,
+                "selected_members": Vec::<String>::new(),
+                "workspace_members": Vec::<serde_json::Value>::new(),
+                "resolve": resolve_json,
+                "target_directory": project.root_dir.join(".telos").join("build"),
+                "version": args.format_version,
+            });
+
+            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+            Ok(())
+        }
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let selected_members = crate::discovery::resolve_selection(
+                &context,
+                args.package.as_deref(),
+                args.workspace,
+                &args.exclude,
+                false,
+            )?;
+            let selected_names: Vec<String> = selected_members
+                .iter()
+                .map(|&id| workspace.members[id.0 as usize].manifest.package.name.as_str().to_string())
+                .collect();
+
+            let workspace_members_json: Vec<_> = workspace
+                .members
+                .iter()
+                .map(|m| {
+                    serde_json::json!({
+                        "name": m.manifest.package.name.as_str(),
+                        "manifest_path": m.manifest_path.display().to_string(),
+                    })
+                })
+                .collect();
+
+            let packages_json: Vec<serde_json::Value>;
+            let resolve_json: Option<serde_json::Value>;
+
+            if args.no_deps {
+                packages_json = workspace
+                    .members
+                    .iter()
+                    .map(|m| package_to_metadata_json(&m.manifest, &m.canonical_root, &m.manifest_path))
+                    .collect();
+                resolve_json = None;
+            } else {
+                let reg_manager = build_registry_manager(None)?;
+                let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+                let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir).ok().flatten();
+                let policy = crate::resolve::ResolvePolicy {
+                    locked: false,
+                    offline: false,
+                    unlock: std::collections::BTreeSet::new(),
+                };
+                let root_manifest_ref = &workspace.members[0].manifest;
+                let req = crate::resolve::ResolveRequest {
+                    root_dir: &workspace.root_dir,
+                    manifest_path: &workspace.manifest_path,
+                    root_manifest: root_manifest_ref,
+                    workspace: Some(&workspace),
+                    existing_lock: existing_lock.as_ref(),
+                    policy: &policy,
+                    registries: &reg_manager,
+                    cache: &cache,
+                };
+                let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+                    crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                    other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+                })?;
+                let graph = res.graph;
+
+                packages_json = graph
+                    .nodes
+                    .iter()
+                    .map(|node| package_to_metadata_json(&node.manifest, &node.root_dir, &node.root_dir.join(crate::discovery::MANIFEST_NAME)))
+                    .collect();
+
+                let mut nodes_json = Vec::new();
+                for node in &graph.nodes {
+                    let deps: Vec<_> = node
+                        .dependencies
+                        .iter()
+                        .map(|(alias, idx)| {
+                            serde_json::json!({
+                                "name": graph.nodes[*idx].manifest.package.name.spelling(),
+                                "alias": alias.as_str(),
+                            })
+                        })
+                        .collect();
+                    nodes_json.push(serde_json::json!({
+                        "id": node.manifest.package.name.spelling(),
+                        "dependencies": deps,
+                    }));
+                }
+
+                let mut roots_json = serde_json::Map::new();
+                for (m_id, node_id) in &graph.resolved.member_roots {
+                    let m_name = workspace.members[m_id.0 as usize].manifest.package.name.as_str();
+                    roots_json.insert(m_name.to_string(), serde_json::json!(node_id.0));
+                }
+
+                resolve_json = Some(serde_json::json!({
+                    "nodes": nodes_json,
+                    "root": graph.nodes[graph.root()].manifest.package.name.spelling(),
+                    "roots": roots_json,
+                }));
+            }
+
+            let out = serde_json::json!({
+                "version": args.format_version,
+                "workspace_root": workspace.root_dir.display().to_string(),
+                "workspace_manifest": workspace.manifest_path.display().to_string(),
+                "selected_members": selected_names,
+                "workspace_members": workspace_members_json,
+                "packages": packages_json,
+                "resolve": resolve_json,
+                "target_directory": workspace.root_dir.join(".telos").join("build"),
+            });
+
+            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+            Ok(())
+        }
+    }
+}
+
+fn dispatch_workspace(args: WorkspaceArgs, options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    match args.command {
+        WorkspaceSubcommand::List(list_args) => dispatch_workspace_list(list_args, options),
+        WorkspaceSubcommand::Info(info_args) => dispatch_workspace_info(info_args, options),
+        WorkspaceSubcommand::Graph(graph_args) => dispatch_workspace_graph(graph_args, options),
+        WorkspaceSubcommand::Add(add_args) => dispatch_workspace_add(add_args, options),
+        WorkspaceSubcommand::Remove(rm_args) => dispatch_workspace_remove(rm_args, options),
+    }
+}
+
+fn dispatch_workspace_list(args: WorkspaceListArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    let workspace = match context {
+        crate::discovery::InvocationContext::Workspace { workspace, .. } => workspace,
+        crate::discovery::InvocationContext::Standalone(pkg) => {
+            return Err(ArchonError::Run(format!("package at `{}` is not part of a workspace", pkg.root_dir.display())));
+        }
+    };
+
+    if args.json {
+        let members: Vec<_> = workspace
+            .members
             .iter()
-            .map(|node| package_to_metadata_json(&node.manifest, &node.root_dir, &node.root_dir.join(crate::discovery::MANIFEST_NAME)))
+            .map(|m| {
+                serde_json::json!({
+                    "name": m.manifest.package.name.as_str(),
+                    "version": m.manifest.package.version.to_string(),
+                    "path": m.relative_root.display().to_string(),
+                })
+            })
             .collect();
+        println!("{}", serde_json::to_string_pretty(&members).unwrap_or_default());
+    } else {
+        println!("{:<20} {:<10} {}", "PACKAGE", "VERSION", "PATH");
+        for m in &workspace.members {
+            println!("{:<20} {:<10} {}", m.manifest.package.name.as_str(), m.manifest.package.version, m.relative_root.display());
+        }
+    }
+    Ok(())
+}
 
+fn dispatch_workspace_info(args: WorkspaceInfoArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    let workspace = match context {
+        crate::discovery::InvocationContext::Workspace { workspace, .. } => workspace,
+        crate::discovery::InvocationContext::Standalone(pkg) => {
+            return Err(ArchonError::Run(format!("package at `{}` is not part of a workspace", pkg.root_dir.display())));
+        }
+    };
+
+    if args.json {
+        let members: Vec<_> = workspace
+            .members
+            .iter()
+            .map(|m| {
+                serde_json::json!({
+                    "name": m.manifest.package.name.as_str(),
+                    "version": m.manifest.package.version.to_string(),
+                    "path": m.relative_root.display().to_string(),
+                })
+            })
+            .collect();
+        let default_members: Vec<_> = workspace.manifest.default_members.iter().map(|p| p.as_str()).collect();
+        let exclude: Vec<_> = workspace.manifest.exclude.iter().map(|p| p.as_str()).collect();
+        let json = serde_json::json!({
+            "root": workspace.root_dir.display().to_string(),
+            "manifest_path": workspace.manifest_path.display().to_string(),
+            "members_count": workspace.members.len(),
+            "members": members,
+            "default_members": default_members,
+            "exclude": exclude,
+        });
+        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+    } else {
+        println!("Workspace root: {}", workspace.root_dir.display());
+        println!("Manifest:       {}", workspace.manifest_path.display());
+        println!("Members ({}):", workspace.members.len());
+        for m in &workspace.members {
+            println!("  - {:<18} v{} ({})", m.manifest.package.name.as_str(), m.manifest.package.version, m.relative_root.display());
+        }
+    }
+    Ok(())
+}
+
+fn dispatch_workspace_graph(args: WorkspaceGraphArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    let workspace = match context {
+        crate::discovery::InvocationContext::Workspace { workspace, .. } => workspace,
+        crate::discovery::InvocationContext::Standalone(pkg) => {
+            return Err(ArchonError::Run(format!("package at `{}` is not part of a workspace", pkg.root_dir.display())));
+        }
+    };
+
+    let reg_manager = build_registry_manager(None)?;
+    let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir).ok().flatten();
+    let policy = crate::resolve::ResolvePolicy {
+        locked: false,
+        offline: false,
+        unlock: std::collections::BTreeSet::new(),
+    };
+    let root_manifest_ref = &workspace.members[0].manifest;
+    let req = crate::resolve::ResolveRequest {
+        root_dir: &workspace.root_dir,
+        manifest_path: &workspace.manifest_path,
+        root_manifest: root_manifest_ref,
+        workspace: Some(&workspace),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    if args.json {
         let mut nodes_json = Vec::new();
-        for node in &graph.nodes {
+        for node in &res.graph.nodes {
             let deps: Vec<_> = node
                 .dependencies
                 .iter()
                 .map(|(alias, idx)| {
                     serde_json::json!({
-                        "name": graph.nodes[*idx].manifest.package.name.spelling(),
+                        "name": res.graph.nodes[*idx].manifest.package.name.spelling(),
                         "alias": alias.as_str(),
                     })
                 })
                 .collect();
             nodes_json.push(serde_json::json!({
                 "id": node.manifest.package.name.spelling(),
+                "version": node.manifest.package.version.to_string(),
                 "dependencies": deps,
             }));
         }
-        resolve_json = Some(serde_json::json!({ "nodes": nodes_json, "root": graph.nodes[graph.root()].manifest.package.name.spelling() }));
+        let roots: Vec<_> = (0..workspace.members.len())
+            .map(|index| {
+                let root = res.graph.resolved.member_roots[&crate::workspace::WorkspaceMemberId(index as u32)];
+                res.graph.nodes[root.index()].manifest.package.name.spelling().to_string()
+            })
+            .collect();
+        let json = serde_json::json!({
+            "nodes": nodes_json,
+            "roots": roots,
+        });
+        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+    } else {
+        println!("Workspace dependency graph ({} nodes):", res.graph.nodes.len());
+        for node in &res.graph.nodes {
+            println!("  {} v{}", node.manifest.package.name, node.manifest.package.version);
+            for (alias, idx) in &node.dependencies {
+                let dep_node = &res.graph.nodes[*idx];
+                println!("    -> {} (as `{}`)", dep_node.manifest.package.name, alias);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn dispatch_workspace_add(args: WorkspaceAddArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::dep_spec::normalize_relative_dep_path;
+    use telos_modules::WorkspaceManifestDocument;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    let workspace = match context {
+        crate::discovery::InvocationContext::Workspace { workspace, .. } => workspace,
+        crate::discovery::InvocationContext::Standalone(pkg) => {
+            return Err(ArchonError::Run(format!("package at `{}` is not part of a workspace", pkg.root_dir.display())));
+        }
+    };
+
+    let cand_dir = if args.path.is_relative() {
+        current_dir.join(&args.path)
+    } else {
+        args.path.clone()
+    };
+    let cand_canon = cand_dir.canonicalize().map_err(|_| crate::dep_spec::DepSpecError::PathNotFound(cand_dir.clone()))?;
+    let cand_manifest_path = cand_canon.join(crate::discovery::MANIFEST_NAME);
+    if !cand_manifest_path.is_file() {
+        return Err(crate::dep_spec::DepSpecError::PathNotPackage(cand_canon).into());
+    }
+    let cand_manifest = Manifest::load_file(&cand_manifest_path).map_err(|e| ArchonError::Manifest {
+        path: cand_manifest_path.clone(),
+        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    if cand_manifest.lib.is_none() {
+        return Err(crate::dep_spec::DepSpecError::NoLibraryTarget(cand_canon).into());
     }
 
-    let out = serde_json::json!({
-        "packages": packages_json,
-        "workspace_members": [project.manifest_path.display().to_string()],
-        "resolve": resolve_json,
-        "target_directory": project.root_dir.join(".telos").join("build"),
-        "version": args.format_version,
-    });
+    let rel_path = normalize_relative_dep_path(&workspace.root_dir, &cand_canon)?;
+    let mut doc = WorkspaceManifestDocument::from_path(&workspace.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let _ = doc.remove_exclude_pattern(&rel_path);
+    let _ = doc.add_member_pattern(&rel_path);
 
-    println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+    let original_bytes = std::fs::read(&workspace.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+    std::fs::write(&workspace.manifest_path, doc.source().as_bytes()).map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let updated_workspace = match crate::workspace::WorkspaceLoader::load_from_root(&workspace.root_dir) {
+        Ok(ws) => ws,
+        Err(err) => {
+            let _ = std::fs::write(&workspace.manifest_path, &original_bytes);
+            return Err(err.into());
+        }
+    };
+
+    let reg_manager = build_registry_manager(None)?;
+    let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir).ok().flatten();
+    let policy = crate::resolve::ResolvePolicy {
+        locked: args.locked,
+        offline: args.offline,
+        unlock: std::collections::BTreeSet::new(),
+    };
+    let req = crate::resolve::ResolveRequest {
+        root_dir: &workspace.root_dir,
+        manifest_path: &workspace.manifest_path,
+        root_manifest: &updated_workspace.members[0].manifest,
+        workspace: Some(&updated_workspace),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = match crate::resolve::resolve_project_graph(&req) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = std::fs::write(&workspace.manifest_path, &original_bytes);
+            return match e {
+                crate::resolve::ResolveError::Build(b) => Err(ArchonError::Build(b)),
+                other => Err(ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string()))),
+            };
+        }
+    };
+
+    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    tx.replace_file(workspace.manifest_path.clone(), doc.source().as_bytes().to_vec());
+    let lock_bytes = res.lockfile.as_ref().map(|l| l.render());
+    let lock_commit = match &lock_bytes {
+        Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+        None => crate::tx::LockfileCommit::Unchanged,
+    };
+    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), lock_commit);
+    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let all_nodes: Vec<crate::graph::NodeId> = (0..res.graph.nodes.len()).map(|i| crate::graph::NodeId(i as u32)).collect();
+    let _ = crate::realize::realize_nodes(&res.graph.resolved, &all_nodes, &reg_manager, &cache, args.offline)?;
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "package": cand_manifest.package.name.as_str(),
+                "path": rel_path,
+                "status": "added",
+            })
+        );
+    } else {
+        println!("{:>12} member `{}` at `{}`", "Added", cand_manifest.package.name, rel_path);
+    }
+    Ok(())
+}
+
+fn dispatch_workspace_remove(args: WorkspaceRemoveArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
+    use crate::dep_spec::normalize_relative_dep_path;
+    use telos_modules::WorkspaceManifestDocument;
+
+    let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.manifest_path.as_deref())?;
+    let workspace = match context {
+        crate::discovery::InvocationContext::Workspace { workspace, .. } => workspace,
+        crate::discovery::InvocationContext::Standalone(pkg) => {
+            return Err(ArchonError::Run(format!("package at `{}` is not part of a workspace", pkg.root_dir.display())));
+        }
+    };
+
+    let name = PackageName::parse(&args.package).map_err(|_| {
+        let candidates = workspace.by_name.keys().map(|p| p.as_str());
+        let sugg = crate::diagnostics::suggest_closest_name(&args.package, candidates);
+        DiscoveryError::Selection(crate::discovery::SelectionError::UnknownMember(args.package.clone(), sugg))
+    })?;
+    let m_id = workspace.by_name.get(&name).copied().ok_or_else(|| {
+        let candidates = workspace.by_name.keys().map(|p| p.as_str());
+        let sugg = crate::diagnostics::suggest_closest_name(&args.package, candidates);
+        DiscoveryError::Selection(crate::discovery::SelectionError::UnknownMember(args.package.clone(), sugg))
+    })?;
+
+    let member = &workspace.members[m_id.0 as usize];
+    let rel_path = normalize_relative_dep_path(&workspace.root_dir, &member.canonical_root)?;
+    let mut doc = WorkspaceManifestDocument::from_path(&workspace.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let exact_match = doc.manifest().members.iter().any(|m| m.as_str() == rel_path);
+    if exact_match {
+        let _ = doc.remove_member_pattern(&rel_path);
+    } else {
+        let _ = doc.add_exclude_pattern(&rel_path);
+    }
+    let _ = doc.remove_default_member(&name);
+
+    let original_bytes = std::fs::read(&workspace.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+    std::fs::write(&workspace.manifest_path, doc.source().as_bytes()).map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let updated_workspace = match crate::workspace::WorkspaceLoader::load_from_root(&workspace.root_dir) {
+        Ok(ws) => ws,
+        Err(err) => {
+            let _ = std::fs::write(&workspace.manifest_path, &original_bytes);
+            return Err(err.into());
+        }
+    };
+
+    let reg_manager = build_registry_manager(None)?;
+    let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir).ok().flatten();
+    let policy = crate::resolve::ResolvePolicy {
+        locked: args.locked,
+        offline: args.offline,
+        unlock: std::collections::BTreeSet::new(),
+    };
+    let root_manifest_ref = if !updated_workspace.members.is_empty() {
+        &updated_workspace.members[0].manifest
+    } else {
+        &member.manifest
+    };
+    let req = crate::resolve::ResolveRequest {
+        root_dir: &workspace.root_dir,
+        manifest_path: &workspace.manifest_path,
+        root_manifest: root_manifest_ref,
+        workspace: Some(&updated_workspace),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = match crate::resolve::resolve_project_graph(&req) {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = std::fs::write(&workspace.manifest_path, &original_bytes);
+            return match e {
+                crate::resolve::ResolveError::Build(b) => Err(ArchonError::Build(b)),
+                other => Err(ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string()))),
+            };
+        }
+    };
+
+    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    tx.replace_file(workspace.manifest_path.clone(), doc.source().as_bytes().to_vec());
+    let lock_bytes = res.lockfile.as_ref().map(|l| l.render());
+    let lock_commit = match &lock_bytes {
+        Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+        None => crate::tx::LockfileCommit::Unchanged,
+    };
+    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), lock_commit);
+    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+
+    let all_nodes: Vec<crate::graph::NodeId> = (0..res.graph.nodes.len()).map(|i| crate::graph::NodeId(i as u32)).collect();
+    let _ = crate::realize::realize_nodes(&res.graph.resolved, &all_nodes, &reg_manager, &cache, args.offline)?;
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "package": name.as_str(),
+                "path": rel_path,
+                "status": "removed",
+            })
+        );
+    } else {
+        println!("{:>12} member `{}` from workspace", "Removed", name);
+    }
     Ok(())
 }
 
@@ -2085,24 +3469,71 @@ fn package_to_metadata_json(manifest: &telos_modules::manifest::Manifest, _root_
     })
 }
 
-fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
-    let current = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-    let manifest = discovery::locate(args.manifest_path.as_deref(), &current)?;
-    let manifest = manifest.canonicalize().map_err(|error| ArchonError::Clean { path: manifest, error })?;
-    let state = manifest.parent().expect("a manifest file has a parent").join(".telos");
-    match std::fs::symlink_metadata(&state) {
+fn remove_path_if_exists(state: &Path) -> Result<(), ArchonError> {
+    match std::fs::symlink_metadata(state) {
         Ok(metadata) => {
             let removed = if metadata.is_dir() && !metadata.file_type().is_symlink() {
-                std::fs::remove_dir_all(&state)
+                std::fs::remove_dir_all(state)
             } else {
-                std::fs::remove_file(&state)
+                std::fs::remove_file(state)
             };
-            removed.map_err(|error| ArchonError::Clean { path: state.clone(), error })?;
+            removed.map_err(|error| ArchonError::Clean { path: state.to_path_buf(), error })?;
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(ArchonError::Clean { path: state, error }),
+        Err(error) => return Err(ArchonError::Clean { path: state.to_path_buf(), error }),
     }
-    println!("cleaned {}", state.display());
+    Ok(())
+}
+
+fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
+    let current = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+    let context = crate::discovery::discover_context(&current, args.manifest_path.as_deref())?;
+    match context {
+        crate::discovery::InvocationContext::Standalone(ref pkg) => {
+            let state = pkg.root_dir.join(".telos");
+            remove_path_if_exists(&state)?;
+            println!("cleaned {}", state.display());
+        }
+        crate::discovery::InvocationContext::Workspace { ref workspace, ref selected_member, .. } => {
+            let _ = crate::tx::AuthorityTransaction::recover_pending(&workspace.root_dir);
+            if args.workspace_state {
+                let ws_telos = workspace.root_dir.join(".telos");
+                for sub in &["build-state", "receipts", "explain"] {
+                    let sub_path = ws_telos.join(sub);
+                    remove_path_if_exists(&sub_path)?;
+                }
+                println!("cleaned workspace state at {}", ws_telos.display());
+            } else if args.workspace {
+                let selected = crate::discovery::resolve_selection(&context, None, true, &args.exclude, false)?;
+                for m_id in selected {
+                    let m = &workspace.members[m_id.0 as usize];
+                    let state = m.canonical_root.join(".telos");
+                    remove_path_if_exists(&state)?;
+                    println!("cleaned {}", state.display());
+                }
+                let ws_telos = workspace.root_dir.join(".telos");
+                for sub in &["build-state", "receipts", "explain"] {
+                    let sub_path = ws_telos.join(sub);
+                    remove_path_if_exists(&sub_path)?;
+                }
+            } else if let Some(pkg_name) = &args.package {
+                let selected = crate::discovery::resolve_selection(&context, Some(pkg_name), false, &args.exclude, false)?;
+                for m_id in selected {
+                    let m = &workspace.members[m_id.0 as usize];
+                    let state = m.canonical_root.join(".telos");
+                    remove_path_if_exists(&state)?;
+                    println!("cleaned {}", state.display());
+                }
+            } else if let Some(id) = selected_member {
+                let m = &workspace.members[id.0 as usize];
+                let state = m.canonical_root.join(".telos");
+                remove_path_if_exists(&state)?;
+                println!("cleaned {}", state.display());
+            } else {
+                return Err(crate::discovery::SelectionError::PackageRequired.into());
+            }
+        }
+    }
     Ok(())
 }
 
@@ -2156,6 +3587,7 @@ fn open_session_with_details(
         root_dir: &root_dir,
         manifest_path: &manifest_path,
         root_manifest: &root_manifest,
+        workspace: None,
         existing_lock: existing_lock.as_ref(),
         policy: &policy,
         registries: &reg_manager,
@@ -2577,110 +4009,367 @@ fn run_program(toolchain: &Toolchain, artifact: &std::path::Path, dependencies: 
 }
 
 fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
-    let session = Session::open(common)?;
-    let manifest = session.manifest();
-    let root_manifest = session.graph.nodes[session.graph.root()].root_dir.join(discovery::MANIFEST_NAME);
-    if is_canonical_universe_manifest(&root_manifest) {
-        match action {
-            BuildAction::Check => {
-                telos_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
-                println!("checked {} {}: no errors", manifest.package.name, manifest.package.version);
+    let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref())?;
+
+    match context {
+        crate::discovery::InvocationContext::Standalone(_) => {
+            let session = Session::open(common)?;
+            let manifest = session.manifest();
+            let root_manifest = session.graph.nodes[session.graph.root()].root_dir.join(discovery::MANIFEST_NAME);
+            if is_canonical_universe_manifest(&root_manifest) {
+                match action {
+                    BuildAction::Check => {
+                        telos_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
+                        println!("checked {} {}: no errors", manifest.package.name, manifest.package.version);
+                        return Ok(());
+                    }
+                    BuildAction::Build => {
+                        let artifact = build_canonical_universe_artifact(&session)?;
+                        println!("built {} {} -> {}", manifest.package.name, manifest.package.version, artifact.display());
+                        return Ok(());
+                    }
+                    BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
+                }
+            }
+            let target = match explicit_target(manifest, common)? {
+                Some(target) => target,
+                None => match action {
+                    BuildAction::Run => target::select_run_target(manifest, common.bin.as_deref())?,
+                    _ => target::select_build_target(manifest, common.bin.as_deref())?,
+                },
+            };
+            let mut builder = session.builder();
+            let outcome = builder.run(&RootRequest { action, target })?;
+            let name = &manifest.package.name;
+            match (action, &outcome.artifact) {
+                (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
+                (BuildAction::Run, Some(artifact)) => run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?,
+                (_, Some(artifact)) => println!("built {name} {} -> {}", manifest.package.version, artifact.display()),
+                (_, None) => {}
+            }
+            Ok(())
+        }
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let is_single = matches!(action, BuildAction::Run);
+            let selected_member_ids = crate::discovery::resolve_selection(
+                &context,
+                common.package.as_deref(),
+                common.workspace,
+                &common.exclude,
+                is_single,
+            )?;
+            if selected_member_ids.is_empty() {
                 return Ok(());
             }
-            BuildAction::Build => {
-                let artifact = build_canonical_universe_artifact(&session)?;
-                println!("built {} {} -> {}", manifest.package.name, manifest.package.version, artifact.display());
-                return Ok(());
+
+            let reg_manager = build_registry_manager(common.registry.as_deref())?;
+            let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
+                .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+            let policy = crate::resolve::ResolvePolicy {
+                locked: common.locked,
+                offline: common.offline,
+                unlock: std::collections::BTreeSet::new(),
+            };
+            let root_manifest_ref = &workspace.members[0].manifest;
+            let req = crate::resolve::ResolveRequest {
+                root_dir: &workspace.root_dir,
+                manifest_path: &workspace.manifest_path,
+                root_manifest: root_manifest_ref,
+                workspace: Some(workspace),
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+
+            if !common.locked && res.changes.lockfile_changed {
+                if let Some(candidate_lock) = &res.lockfile {
+                    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+                    let s = candidate_lock.render();
+                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+                }
             }
-            BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
+
+            let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
+            let toolchain = Toolchain::load(&toolchain_dir)?;
+
+            let op_mode = match action {
+                BuildAction::Check => crate::scheduler::WorkspaceOperation::Check,
+                BuildAction::Test => crate::scheduler::WorkspaceOperation::Test,
+                BuildAction::Bench => crate::scheduler::WorkspaceOperation::Bench,
+                _ => crate::scheduler::WorkspaceOperation::Build,
+            };
+            let required_libs = crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(&res.graph.resolved, &selected_member_ids, op_mode);
+            let mut nodes_to_realize = required_libs.clone();
+            for &m_id in &selected_member_ids {
+                let node_id = res.graph.resolved.member_roots[&m_id];
+                if !nodes_to_realize.contains(&node_id) {
+                    nodes_to_realize.push(node_id);
+                }
+            }
+            let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline)?;
+            // Check needs the same frozen dependencies as build; compiling them
+            // here, once, keeps a library shared by several members from being
+            // frozen again for each of them.
+            let jobs = common.jobs.unwrap_or(0);
+            let output_dir = common.target_dir.clone().unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
+            let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
+            let built_libs = scheduler.compile_libraries(&required_libs)?;
+            for (node_id, built_pkg) in &built_libs {
+                let lib = &res.graph.nodes[node_id.index()].manifest.package;
+                println!("compiled {} {} -> {}", lib.name, lib.version, built_pkg.artifact.display());
+            }
+
+            for &m_id in &selected_member_ids {
+                let node_id = res.graph.resolved.member_roots[&m_id];
+                let member_graph = res.graph.clone().with_root(node_id.index());
+                let member = &workspace.members[m_id.0 as usize];
+                let member_output_dir = common.target_dir.clone().unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
+                let mut builder = Builder::new(&toolchain, &member_graph, member_output_dir);
+                for (dep_node_id, built_pkg) in &built_libs {
+                    builder.inject_built_package(dep_node_id.index(), built_pkg.clone());
+                }
+                let target = match explicit_target(&member.manifest, common)? {
+                    Some(target) => target,
+                    None => match action {
+                        BuildAction::Run => target::select_run_target(&member.manifest, common.bin.as_deref())?,
+                        _ => target::select_build_target(&member.manifest, common.bin.as_deref())?,
+                    },
+                };
+                let outcome = builder.run(&RootRequest { action, target })?;
+                let name = &member.manifest.package.name;
+                match (action, &outcome.artifact) {
+                    (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
+                    (BuildAction::Run, Some(artifact)) => run_program(&toolchain, artifact, &outcome.dependency_artifacts, None)?,
+                    (_, Some(artifact)) => println!("built {name} {} -> {}", member.manifest.package.version, artifact.display()),
+                    (_, None) => {}
+                }
+            }
+            Ok(())
         }
     }
-    let target = match explicit_target(manifest, common)? {
-        Some(target) => target,
-        None => match action {
-            BuildAction::Run => target::select_run_target(manifest, common.bin.as_deref())?,
-            _ => target::select_build_target(manifest, common.bin.as_deref())?,
-        },
-    };
-    let mut builder = session.builder();
-    let outcome = builder.run(&RootRequest { action, target })?;
-    let name = &manifest.package.name;
-    match (action, &outcome.artifact) {
-        (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
-        (BuildAction::Run, Some(artifact)) => run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?,
-        (_, Some(artifact)) => println!("built {name} {} -> {}", manifest.package.version, artifact.display()),
-        (_, None) => {}
-    }
-    Ok(())
 }
 
 /// `archon test`: builds each selected test overlay, runs it under the harness, and aggregates the reported cases.
 fn test(args: &TestArgs) -> Result<(), ArchonError> {
-    let session = Session::open(&args.common)?;
-    let manifest = session.manifest();
-    let targets = match &args.common.test {
-        Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
-        None => manifest
-            .tests
-            .iter()
-            .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
-            .collect::<Result<Vec<_>, _>>()?,
-    };
-    if targets.is_empty() {
-        println!("no test targets in {}", manifest.package.name);
-        return Ok(());
-    }
-    let mut builder = session.builder();
-    let (mut failed, mut crashed, mut passed) = (0, 0, 0);
-    for target in targets {
-        let name = target.id.name.clone();
-        let action = if args.no_run { BuildAction::Build } else { BuildAction::Test };
-        let outcome = builder.run(&RootRequest { action, target })?;
-        let Some(artifact) = outcome.artifact else { continue };
-        if args.no_run {
-            println!("built test `{name}` -> {}", artifact.display());
-            continue;
-        }
-        println!("running test target `{name}`");
-        let sink = HarnessSink::new(std::io::stdout());
-        let handle = sink.handle();
-        let run = run_program(&session.toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
-        let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
-        let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
-        for (case, message) in &report.failed {
-            println!("  FAIL {case}: {message}");
-        }
-        for (case, reason) in &report.skipped {
-            println!("  skip {case}: {reason}");
-        }
-        match run {
-            Err(error) => {
-                crashed += 1;
-                println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+    let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+    let context = crate::discovery::discover_context(&current_dir, args.common.manifest_path.as_deref())?;
+
+    match context {
+        crate::discovery::InvocationContext::Standalone(_) => {
+            let session = Session::open(&args.common)?;
+            let manifest = session.manifest();
+            let targets = match &args.common.test {
+                Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
+                None => manifest
+                    .tests
+                    .iter()
+                    .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
+                    .collect::<Result<Vec<_>, _>>()?,
+            };
+            if targets.is_empty() {
+                println!("no test targets in {}", manifest.package.name);
+                return Ok(());
             }
-            Ok(()) if handle.records().is_empty() => {
-                crashed += 1;
-                println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
+            let mut builder = session.builder();
+            let (mut failed, mut crashed, mut passed) = (0, 0, 0);
+            for target in targets {
+                let name = target.id.name.clone();
+                let action = if args.no_run { BuildAction::Build } else { BuildAction::Test };
+                let outcome = builder.run(&RootRequest { action, target })?;
+                let Some(artifact) = outcome.artifact else { continue };
+                if args.no_run {
+                    println!("built test `{name}` -> {}", artifact.display());
+                    continue;
+                }
+                println!("running test target `{name}`");
+                let sink = HarnessSink::new(std::io::stdout());
+                let handle = sink.handle();
+                let run = run_program(&session.toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
+                let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
+                let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
+                for (case, message) in &report.failed {
+                    println!("  FAIL {case}: {message}");
+                }
+                for (case, reason) in &report.skipped {
+                    println!("  skip {case}: {reason}");
+                }
+                match run {
+                    Err(error) => {
+                        crashed += 1;
+                        println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+                    }
+                    Ok(()) if handle.records().is_empty() => {
+                        crashed += 1;
+                        println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
+                    }
+                    Ok(()) => {}
+                }
+                println!(
+                    "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
+                    report.passed,
+                    report.failed.len(),
+                    report.skipped.len(),
+                    report.filtered
+                );
+                passed += report.passed;
+                failed += report.failed.len();
             }
-            Ok(()) => {}
+            if failed > 0 || crashed > 0 {
+                return Err(ArchonError::TestsFailed { failed, crashed });
+            }
+            if !args.no_run {
+                println!("test result: ok. {passed} passed");
+            }
+            Ok(())
         }
-        println!(
-            "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
-            report.passed,
-            report.failed.len(),
-            report.skipped.len(),
-            report.filtered
-        );
-        passed += report.passed;
-        failed += report.failed.len();
+        crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
+            let selected_member_ids = crate::discovery::resolve_selection(
+                &context,
+                args.common.package.as_deref(),
+                args.common.workspace,
+                &args.common.exclude,
+                false,
+            )?;
+            if selected_member_ids.is_empty() {
+                return Ok(());
+            }
+
+            let reg_manager = build_registry_manager(args.common.registry.as_deref())?;
+            let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
+            let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
+                .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+            let policy = crate::resolve::ResolvePolicy {
+                locked: args.common.locked,
+                offline: args.common.offline,
+                unlock: std::collections::BTreeSet::new(),
+            };
+            let root_manifest_ref = &workspace.members[0].manifest;
+            let req = crate::resolve::ResolveRequest {
+                root_dir: &workspace.root_dir,
+                manifest_path: &workspace.manifest_path,
+                root_manifest: root_manifest_ref,
+                workspace: Some(workspace),
+                existing_lock: existing_lock.as_ref(),
+                policy: &policy,
+                registries: &reg_manager,
+                cache: &cache,
+            };
+            let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })?;
+
+            if !args.common.locked && res.changes.lockfile_changed {
+                if let Some(candidate_lock) = &res.lockfile {
+                    let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+                    let s = candidate_lock.render();
+                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
+                }
+            }
+
+            let toolchain_dir = Toolchain::select(args.common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
+            let toolchain = Toolchain::load(&toolchain_dir)?;
+
+            let required_libs = crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(&res.graph.resolved, &selected_member_ids, crate::scheduler::WorkspaceOperation::Test);
+            let mut nodes_to_realize = required_libs.clone();
+            for &m_id in &selected_member_ids {
+                let node_id = res.graph.resolved.member_roots[&m_id];
+                if !nodes_to_realize.contains(&node_id) {
+                    nodes_to_realize.push(node_id);
+                }
+            }
+            let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, args.common.offline)?;
+            let jobs = args.common.jobs.unwrap_or(0);
+            let output_dir = args.common.target_dir.clone().unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
+            let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
+            let built_libs = scheduler.compile_libraries(&required_libs)?;
+
+            let (mut failed, mut crashed, mut passed) = (0, 0, 0);
+
+            for &m_id in &selected_member_ids {
+                let node_id = res.graph.resolved.member_roots[&m_id];
+                let member_graph = res.graph.clone().with_root(node_id.index());
+                let member = &workspace.members[m_id.0 as usize];
+                let member_output_dir = args.common.target_dir.clone().unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
+                let mut builder = Builder::new(&toolchain, &member_graph, member_output_dir);
+                for (dep_node_id, built_pkg) in &built_libs {
+                    builder.inject_built_package(dep_node_id.index(), built_pkg.clone());
+                }
+
+                let targets = match &args.common.test {
+                    Some(name) => vec![target::select_named_target(&member.manifest, TargetKind::Test, name)?],
+                    None => member.manifest
+                        .tests
+                        .iter()
+                        .map(|declared| target::select_named_target(&member.manifest, TargetKind::Test, &declared.name))
+                        .collect::<Result<Vec<_>, _>>()?,
+                };
+                if targets.is_empty() {
+                    println!("no test targets in {}", member.manifest.package.name);
+                    continue;
+                }
+                for target in targets {
+                    let name = target.id.name.clone();
+                    let action = if args.no_run { BuildAction::Build } else { BuildAction::Test };
+                    let outcome = builder.run(&RootRequest { action, target })?;
+                    let Some(artifact) = outcome.artifact else { continue };
+                    if args.no_run {
+                        println!("built test `{name}` -> {}", artifact.display());
+                        continue;
+                    }
+                    println!("running test target `{name}`");
+                    let sink = HarnessSink::new(std::io::stdout());
+                    let handle = sink.handle();
+                    let run = run_program(&toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
+                    let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
+                    let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
+                    for (case, message) in &report.failed {
+                        println!("  FAIL {case}: {message}");
+                    }
+                    for (case, reason) in &report.skipped {
+                        println!("  skip {case}: {reason}");
+                    }
+                    match run {
+                        Err(error) => {
+                            crashed += 1;
+                            println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+                        }
+                        Ok(()) if handle.records().is_empty() => {
+                            crashed += 1;
+                            println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
+                        }
+                        Ok(()) => {}
+                    }
+                    println!(
+                        "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
+                        report.passed,
+                        report.failed.len(),
+                        report.skipped.len(),
+                        report.filtered
+                    );
+                    passed += report.passed;
+                    failed += report.failed.len();
+                }
+            }
+
+            if failed > 0 || crashed > 0 {
+                return Err(ArchonError::TestsFailed { failed, crashed });
+            }
+            if !args.no_run {
+                println!("test result: ok. {passed} passed");
+            }
+            Ok(())
+        }
     }
-    if failed > 0 || crashed > 0 {
-        return Err(ArchonError::TestsFailed { failed, crashed });
-    }
-    if !args.no_run {
-        println!("test result: ok. {passed} passed");
-    }
-    Ok(())
 }
 
 /// `archon bench`: builds and runs each selected benchmark target; output goes straight through.
