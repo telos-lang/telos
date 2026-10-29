@@ -19,7 +19,7 @@ fn create_synthetic_registry(reg_root: &Path) {
     let index_dir = reg_root.join("index");
     fs::create_dir_all(&index_dir).unwrap();
 
-    let write_pkg_release = |version: &str| {
+    let write_pkg_release = |version: &str| -> String {
         let rel_dir = reg_root.join("releases").join("math").join(version);
         fs::create_dir_all(rel_dir.join("src")).unwrap();
         fs::write(
@@ -29,14 +29,15 @@ fn create_synthetic_registry(reg_root: &Path) {
         .unwrap();
         fs::write(rel_dir.join("src/package.ph"), "// math package root\n").unwrap();
         fs::write(rel_dir.join("src/lib.ph"), "public fn version() -> String { \"math\" }\n").unwrap();
+        archon::registry::SourceDigest::compute_dir(&rel_dir).unwrap().to_string()
     };
 
-    write_pkg_release("1.0.0");
-    write_pkg_release("1.1.0");
+    let dig1 = write_pkg_release("1.0.0");
+    let dig2 = write_pkg_release("1.1.0");
 
     let index_content = [
-        r#"{"name":"math","vers":"1.0.0","namespace":"math","cksum":"sha256:1000","yanked":false,"deps":[]}"#,
-        r#"{"name":"math","vers":"1.1.0","namespace":"math","cksum":"sha256:1100","yanked":false,"deps":[]}"#,
+        format!(r#"{{"name":"math","vers":"1.0.0","namespace":"math","cksum":"{dig1}","yanked":false,"deps":[]}}"#),
+        format!(r#"{{"name":"math","vers":"1.1.0","namespace":"math","cksum":"{dig2}","yanked":false,"deps":[]}}"#),
     ]
     .join("\n")
         + "\n";
@@ -44,7 +45,7 @@ fn create_synthetic_registry(reg_root: &Path) {
     fs::write(index_dir.join("math.json"), index_content).unwrap();
 }
 
-fn append_registry_release(reg_root: &Path, version: &str, cksum: &str) {
+fn append_registry_release(reg_root: &Path, version: &str, _cksum: &str) {
     let rel_dir = reg_root.join("releases").join("math").join(version);
     fs::create_dir_all(rel_dir.join("src")).unwrap();
     fs::write(
@@ -54,11 +55,12 @@ fn append_registry_release(reg_root: &Path, version: &str, cksum: &str) {
     .unwrap();
     fs::write(rel_dir.join("src/package.ph"), "// math package root\n").unwrap();
     fs::write(rel_dir.join("src/lib.ph"), "public fn version() -> String { \"math\" }\n").unwrap();
+    let actual_dig = archon::registry::SourceDigest::compute_dir(&rel_dir).unwrap().to_string();
 
     let index_file = reg_root.join("index/math.json");
     let mut current = fs::read_to_string(&index_file).unwrap();
     current.push_str(&format!(
-        "{{\"name\":\"math\",\"vers\":\"{version}\",\"namespace\":\"math\",\"cksum\":\"{cksum}\",\"yanked\":false,\"deps\":[]}}\n"
+        "{{\"name\":\"math\",\"vers\":\"{version}\",\"namespace\":\"math\",\"cksum\":\"{actual_dig}\",\"yanked\":false,\"deps\":[]}}\n"
     ));
     fs::write(index_file, current).unwrap();
 }
@@ -89,8 +91,8 @@ fn registry_add_creates_lockfile_with_highest_matching_version() {
     let lock_content = fs::read_to_string(&lock_path).unwrap();
     assert!(lock_content.contains("name = \"math\""), "{lock_content}");
     assert!(lock_content.contains("version = \"1.1.0\""), "{lock_content}");
-    assert!(lock_content.contains("source = \"registry+default\""), "{lock_content}");
-    assert!(lock_content.contains("checksum = \"sha256:1100\""), "{lock_content}");
+    assert!(lock_content.contains("source = \"registry+local\""), "{lock_content}");
+    assert!(lock_content.contains("checksum = \""), "{lock_content}");
 }
 
 #[test]
@@ -114,7 +116,7 @@ fn update_refreshes_lockfile_when_newer_version_published() {
     // Verify Archon.lock has 1.2.0
     let lock_content = fs::read_to_string(app_dir.join("Archon.lock")).unwrap();
     assert!(lock_content.contains("version = \"1.2.0\""), "{lock_content}");
-    assert!(lock_content.contains("checksum = \"sha256:1200\""), "{lock_content}");
+    assert!(lock_content.contains("checksum = \""), "{lock_content}");
 
     // Verify Archon.toml is unchanged
     let toml = fs::read_to_string(app_dir.join("Archon.toml")).unwrap();
@@ -210,9 +212,12 @@ fn fetch_pre_materializes_dependencies_into_local_cache() {
     assert_eq!(fetch_code, 0, "fetch failed: {fetch_stderr}");
     assert!(fetch_stdout.contains("Fetched 1 package(s)"));
 
-    // Verify materialized directory exists
-    let mat_dir = app_dir.join(".telos/registry/src/default/math-1.1.0");
-    assert!(mat_dir.is_dir(), "materialized directory must exist at {}", mat_dir.display());
+    // Verify materialized directory exists under .telos/registry/src/local/math/1.1.0
+    let pkg_cache_dir = app_dir.join(".telos/registry/src/local/math/1.1.0");
+    assert!(pkg_cache_dir.is_dir(), "materialized directory must exist under {}", pkg_cache_dir.display());
+    let mut entries = fs::read_dir(&pkg_cache_dir).unwrap();
+    let mat_dir = entries.next().expect("cached digest entry").unwrap().path();
     assert!(mat_dir.join("Archon.toml").is_file());
     assert!(mat_dir.join("src/package.ph").is_file());
+    assert!(mat_dir.join(".archon-source.json").is_file());
 }

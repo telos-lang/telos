@@ -1,7 +1,8 @@
 //! The `archon` command line.
 
-use crate::build::{BuildError, Builder, ProjectGraph, RootRequest};
+use crate::build::{BuildError, Builder, RootRequest};
 use crate::discovery::{self, DiscoveryError};
+use crate::graph::ProjectGraph;
 use crate::harness::{HarnessSink, TargetReport};
 use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
@@ -793,6 +794,7 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
                 }
                 ScaffoldError::Io(io_err) => ArchonDiagnostic::new("ARCHON-MANIFEST-IO", format!("I/O error during scaffolding: {io_err}")),
                 ScaffoldError::InvalidManifest(msg) => ArchonDiagnostic::new("ARCHON-MANIFEST-INVALID", format!("generated manifest is invalid: {msg}")),
+                ScaffoldError::GitInitFailed(msg) => ArchonDiagnostic::new("ARCHON-INIT-GIT", format!("failed to initialize git repository: {msg}")),
             };
             diag.render(
                 matches!(options.format, phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json),
@@ -940,7 +942,13 @@ fn dispatch_new(args: NewArgs, options: &DiagnosticOptions) -> Result<(), Archon
     } else {
         None
     };
-    let git = if args.no_git { GitMode::Disable } else { GitMode::Auto };
+    let git = if args.no_git {
+        GitMode::Disable
+    } else if args.git {
+        GitMode::Force
+    } else {
+        GitMode::Auto
+    };
     let scaffold_opts = ScaffoldOptions {
         path: args.path,
         mode: ScaffoldMode::New,
@@ -993,7 +1001,13 @@ fn dispatch_init(args: InitArgs, options: &DiagnosticOptions) -> Result<(), Arch
     } else {
         None
     };
-    let git = if args.no_git { GitMode::Disable } else { GitMode::Auto };
+    let git = if args.no_git {
+        GitMode::Disable
+    } else if args.git {
+        GitMode::Force
+    } else {
+        GitMode::Auto
+    };
     let scaffold_opts = ScaffoldOptions {
         path: args.path,
         mode: ScaffoldMode::Init,
@@ -1037,32 +1051,40 @@ fn dispatch_init(args: InitArgs, options: &DiagnosticOptions) -> Result<(), Arch
     Ok(())
 }
 
+fn build_registry_manager(explicit_reg: Option<&Path>) -> Result<crate::registry::RegistryManager, ArchonError> {
+    let mut manager = crate::registry::RegistryManager::empty();
+    if let Some(reg_path) = explicit_reg {
+        let local = crate::registry::LocalRegistry::new(reg_path.to_path_buf()).map_err(|e| ArchonError::Run(e.to_string()))?;
+        manager.register(std::sync::Arc::new(local));
+    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
+        let local = crate::registry::LocalRegistry::new(PathBuf::from(reg_env)).map_err(|e| ArchonError::Run(e.to_string()))?;
+        manager.register(std::sync::Arc::new(local));
+    }
+    Ok(manager)
+}
+
 fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::dep_spec::{DependencyRequest, DependencySourceRequest, normalize_relative_dep_path};
     use crate::discovery::locate_project;
-    use crate::registry::{LocalRegistry, RegistrySource};
-    use crate::tx::{PackageLock, atomic_write};
     use phalcom_modules::ManifestDocument;
+
+    if args.rename.is_some() && (args.specs.len() > 1 || (args.specs.is_empty() && args.path.is_none())) {
+        return Err(ArchonError::Run("--rename requires exactly one dependency request".into()));
+    }
+    if args.path.is_some() && args.specs.len() > 1 {
+        return Err(ArchonError::Run("--path accepts zero or one positional alias, not multiple specs".into()));
+    }
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
-    let mut doc = ManifestDocument::from_path(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+    let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let orig_manifest_str = std::str::from_utf8(&mutation.original().manifest_bytes).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let mut doc = ManifestDocument::parse(orig_manifest_str).map_err(|e| ArchonError::Manifest {
         path: project.manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: e,
     })?;
 
-    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
-        LocalRegistry::new(reg_path.clone())
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-        LocalRegistry::new(PathBuf::from(reg_env))
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else {
-        None
-    };
+    let reg_manager = build_registry_manager(args.registry.as_deref())?;
 
     let mut requests = Vec::new();
     if let Some(path) = &args.path {
@@ -1143,8 +1165,15 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
                     None => package.spelling().to_string(),
                 };
 
-                let (resolved_ver_str, req_str) = if let Some(reg) = &reg_source {
-                    let entries = reg.query_package(&package).map_err(|e| match e {
+                let (resolved_ver_str, req_str) = if !reg_manager.is_empty() {
+                    let reg = reg_manager.default_registry().ok_or_else(|| {
+                        ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-REGISTRY-UNAVAILABLE",
+                            "default registry is not configured",
+                        ))
+                    })?;
+                    let pkg_name = crate::registry::PackageName::new(package.as_str());
+                    let releases = reg.query_releases(&pkg_name).map_err(|e| match e {
                         crate::registry::RegistryError::PackageNotFound(pkg, reg_id) => {
                             let all_pkgs = reg.all_package_names().unwrap_or_default();
                             let all_str: Vec<&str> = all_pkgs.iter().map(|p| p.as_str()).collect();
@@ -1167,9 +1196,12 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
                         other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
                     })?;
                     let matched = if let Some(req) = &requirement {
-                        entries.iter().filter(|e| !e.yanked && req.matches(&e.version)).max_by_key(|e| &e.version)
+                        releases
+                            .iter()
+                            .filter(|r| !r.yanked && req.matches(&r.coordinate.version))
+                            .max_by_key(|r| &r.coordinate.version)
                     } else {
-                        entries.iter().filter(|e| !e.yanked).max_by_key(|e| &e.version)
+                        releases.iter().filter(|r| !r.yanked).max_by_key(|r| &r.coordinate.version)
                     };
                     let chosen = matched.ok_or_else(|| {
                         ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(
@@ -1183,21 +1215,23 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
                     })?;
                     let r_str = match &requirement {
                         Some(r) => r.to_string(),
-                        None => format!("^{}", chosen.version),
+                        None => format!("^{}", chosen.coordinate.version),
                     };
-                    (chosen.version.to_string(), r_str)
+                    (chosen.coordinate.version.to_string(), r_str)
                 } else {
-                    if requirement.is_none() && project.invoked_dir.join(package.spelling()).join(crate::discovery::MANIFEST_NAME).is_file() {
-                        let pkg = package.spelling();
-                        let diag = crate::diagnostics::ArchonDiagnostic::new(
-                            "ARCHON-DEP-NOT-FOUND",
-                            format!("package `{pkg}` was not found in any configured registry"),
+                    let pkg_str = package.spelling();
+                    if requirement.is_none() {
+                        let mut diag = crate::diagnostics::ArchonDiagnostic::new(
+                            "ARCHON-REGISTRY-UNAVAILABLE",
+                            format!("cannot select a version requirement for `{pkg_str}` because no registry is configured"),
                         )
                         .with_package(doc.manifest().package.name.spelling())
-                        .with_manifest(&project.manifest_path)
-                        .with_help(format!(
-                            "a local package exists at './{pkg}'; run 'archon add ./{pkg}' to add it as a path dependency"
-                        ));
+                        .with_manifest(&project.manifest_path);
+                        if project.invoked_dir.join(pkg_str).join(crate::discovery::MANIFEST_NAME).is_file() {
+                            diag = diag.with_help(format!(
+                                "a local package exists at './{pkg_str}'; run 'archon add ./{pkg_str}' to add it as a path dependency"
+                            ));
+                        }
                         return Err(ArchonError::custom(diag));
                     }
                     let r_str = requirement.as_ref().map(|r| r.to_string()).unwrap_or_else(|| "^1.0.0".to_string());
@@ -1220,30 +1254,42 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
         }
     }
 
-    // Validate candidate manifest in memory
-    ProjectGraph::validate_candidate(&project.root_dir, doc.manifest().clone(), reg_source.as_deref())?;
-
-    let original_bytes = std::fs::read(&project.manifest_path).ok();
-
-    // Commit changes atomically
-    atomic_write(&project.manifest_path, doc.source().as_bytes()).map_err(|e| ArchonError::Run(format!("failed to write manifest: {e}")))?;
-
-    // Synchronize lockfile
-    let resolve_opts = crate::resolve::ResolveOptions {
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+    let policy = crate::resolve::ResolvePolicy {
         locked: false,
         offline: args.offline,
-        registry: reg_source,
-        ..Default::default()
+        unlock: std::collections::BTreeSet::new(),
     };
-    if let Err(e) = crate::resolve::resolve_project_graph(&project.manifest_path, &resolve_opts) {
-        if let Some(orig) = original_bytes {
-            let _ = atomic_write(&project.manifest_path, &orig);
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &project.root_dir,
+        manifest_path: &project.manifest_path,
+        root_manifest: doc.manifest(),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    let doc_source = doc.source().as_bytes();
+    let manifest_commit = crate::tx::ManifestCommit::Modified(doc_source);
+    let lock_str = res.lockfile.as_ref().map(|l| l.render());
+    let lock_commit = match &lock_str {
+        Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+        None => {
+            if existing_lock.is_some() {
+                crate::tx::LockfileCommit::Remove
+            } else {
+                crate::tx::LockfileCommit::Unchanged
+            }
         }
-        return Err(match e {
-            crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-            other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-        });
-    }
+    };
+    mutation.commit(manifest_commit, lock_commit).map_err(|e| ArchonError::Run(e.to_string()))?;
 
     if !args.quiet {
         for (alias, ver, path_or_req, section, outcome) in added_reports {
@@ -1267,16 +1313,16 @@ fn dispatch_add(args: AddArgs, _options: &DiagnosticOptions) -> Result<(), Archo
 fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::diagnostics::{ArchonDiagnostic, suggest_closest_name};
     use crate::discovery::locate_project;
-    use crate::tx::{PackageLock, atomic_write};
     use phalcom_modules::ManifestDocument;
     use phalcom_modules::identity::ModuleComponent;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
-    let mut doc = ManifestDocument::from_path(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+    let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let orig_manifest_str = std::str::from_utf8(&mutation.original().manifest_bytes).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let mut doc = ManifestDocument::parse(orig_manifest_str).map_err(|e| ArchonError::Manifest {
         path: project.manifest_path.clone(),
-        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        error: e,
     })?;
 
     let mut removed_entries = Vec::new();
@@ -1356,8 +1402,26 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
                 })?;
                 removed_entries.push((dep.clone(), "dev-dependencies (from dev-dependencies)"));
             } else {
-                if let Ok(graph) = ProjectGraph::load(&project.manifest_path) {
-                    let is_transitive = graph
+                let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
+                let reg_manager = build_registry_manager(None)?;
+                let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+                let policy = crate::resolve::ResolvePolicy {
+                    locked: false,
+                    offline: false,
+                    unlock: std::collections::BTreeSet::new(),
+                };
+                let req = crate::resolve::ResolveRequest {
+                    root_dir: &project.root_dir,
+                    manifest_path: &project.manifest_path,
+                    root_manifest: doc.manifest(),
+                    existing_lock: existing_lock.as_ref(),
+                    policy: &policy,
+                    registries: &reg_manager,
+                    cache: &cache,
+                };
+                if let Ok(res) = crate::resolve::resolve_project_graph(&req) {
+                    let is_transitive = res
+                        .graph
                         .nodes
                         .iter()
                         .any(|node| node.manifest.package.name.identity() == &component && node.root_dir != project.root_dir);
@@ -1399,15 +1463,43 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
         }
     }
 
-    atomic_write(&project.manifest_path, doc.source().as_bytes()).map_err(|e| ArchonError::Run(format!("failed to write manifest: {e}")))?;
-
-    // Synchronize and prune lockfile
-    let resolve_opts = crate::resolve::ResolveOptions {
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+    let reg_manager = build_registry_manager(None)?;
+    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+    let policy = crate::resolve::ResolvePolicy {
         locked: false,
         offline: false,
-        ..Default::default()
+        unlock: std::collections::BTreeSet::new(),
     };
-    let _ = crate::resolve::resolve_project_graph(&project.manifest_path, &resolve_opts);
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &project.root_dir,
+        manifest_path: &project.manifest_path,
+        root_manifest: doc.manifest(),
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    let doc_source = doc.source().as_bytes();
+    let manifest_commit = crate::tx::ManifestCommit::Modified(doc_source);
+    let lock_str = res.lockfile.as_ref().map(|l| l.render());
+    let lock_commit = match &lock_str {
+        Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+        None => {
+            if existing_lock.is_some() {
+                crate::tx::LockfileCommit::Remove
+            } else {
+                crate::tx::LockfileCommit::Unchanged
+            }
+        }
+    };
+    mutation.commit(manifest_commit, lock_commit).map_err(|e| ArchonError::Run(e.to_string()))?;
 
     if !args.quiet {
         for (dep, sec) in removed_entries {
@@ -1422,40 +1514,50 @@ fn dispatch_remove(args: RemoveArgs, _options: &DiagnosticOptions) -> Result<(),
 
 fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::discovery::locate_project;
-    use crate::registry::{LocalRegistry, RegistrySource};
-    use crate::resolve::{ResolveOptions, resolve_project_graph};
-    use crate::tx::PackageLock;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let reg_manager = build_registry_manager(args.registry.as_deref())?;
+    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
-        LocalRegistry::new(reg_path.clone())
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-        LocalRegistry::new(PathBuf::from(reg_env))
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else {
-        None
-    };
+    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: project.manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
 
-    let resolve_opts = ResolveOptions {
+    let policy = crate::resolve::ResolvePolicy {
         locked: args.locked,
         offline: args.offline,
-        registry: reg_source,
-        ..Default::default()
+        unlock: std::collections::BTreeSet::new(),
     };
-
-    let graph = resolve_project_graph(&project.manifest_path, &resolve_opts).map_err(|e| match e {
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &project.root_dir,
+        manifest_path: &project.manifest_path,
+        root_manifest: &root_manifest,
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
         crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
         other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
     })?;
 
+    if !args.locked && res.changes.lockfile_changed {
+        if let Some(candidate_lock) = &res.lockfile {
+            let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+            let s = candidate_lock.render();
+            mutation
+                .commit(crate::tx::ManifestCommit::Unchanged, crate::tx::LockfileCommit::Modified(s.as_bytes()))
+                .map_err(|e| ArchonError::Run(e.to_string()))?;
+        }
+    }
+
     if !args.quiet {
-        let count = graph.nodes.len().saturating_sub(1);
+        let count = res.graph.nodes.len().saturating_sub(1);
         println!("{:>12} {} package(s)", "Fetched", count);
     }
     Ok(())
@@ -1463,68 +1565,94 @@ fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), A
 
 fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::discovery::locate_project;
-    use crate::registry::{LocalRegistry, RegistrySource};
-    use crate::resolve::{ResolveOptions, resolve_project_graph};
-    use crate::tx::PackageLock;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
-    let _lock = PackageLock::acquire(&project.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
+    let reg_manager = build_registry_manager(args.registry.as_deref())?;
+    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let original_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
-    let mut target_pkgs: Vec<&str> = args.dependencies.iter().map(|s| s.as_str()).collect();
+    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: project.manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+
+    let mut unlock = std::collections::BTreeSet::new();
+    let mut target_names = args.dependencies.clone();
     if let Some(pkg) = &args.package {
-        target_pkgs.push(pkg.as_str());
+        target_names.push(pkg.clone());
     }
 
-    if !target_pkgs.is_empty() {
-        if let Some(mut lock) = original_lock.clone() {
-            lock.packages.retain(|p| !target_pkgs.contains(&p.name.as_str()));
-            let _ = lock.save_to_dir(&project.root_dir);
+    if target_names.is_empty() {
+        if let Some(lock) = &existing_lock {
+            for pkg in &lock.packages {
+                if pkg.source.starts_with("registry") {
+                    unlock.insert(crate::registry::PackageName::new(&pkg.name));
+                }
+            }
+        }
+        for (_alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
+            if let phalcom_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                unlock.insert(crate::registry::PackageName::new(package.as_str()));
+            }
         }
     } else {
-        let _ = crate::lockfile::remove_lockfile(&project.root_dir);
+        for name in &target_names {
+            let mut matched = false;
+            for (alias, spec) in root_manifest.dependencies.iter().chain(root_manifest.dev_dependencies.iter()) {
+                if alias.as_str() == name {
+                    if let phalcom_modules::manifest::DependencySpec::Registry { package, .. } = spec {
+                        unlock.insert(crate::registry::PackageName::new(package.as_str()));
+                        matched = true;
+                    }
+                }
+            }
+            if !matched {
+                unlock.insert(crate::registry::PackageName::new(name));
+            }
+        }
     }
 
-    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
-        LocalRegistry::new(reg_path.clone())
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-        LocalRegistry::new(PathBuf::from(reg_env))
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else {
-        None
-    };
-
-    let resolve_opts = ResolveOptions {
+    let policy = crate::resolve::ResolvePolicy {
         locked: false,
         offline: args.offline,
-        read_only: args.dry_run,
-        registry: reg_source,
-        ..Default::default()
+        unlock,
     };
-
-    let res = resolve_project_graph(&project.manifest_path, &resolve_opts);
-    if args.dry_run {
-        match original_lock {
-            Some(orig) => {
-                let _ = orig.save_to_dir(&project.root_dir);
-            }
-            None => {
-                let _ = crate::lockfile::remove_lockfile(&project.root_dir);
-            }
-        }
-    }
-
-    let graph = res.map_err(|e| match e {
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &project.root_dir,
+        manifest_path: &project.manifest_path,
+        root_manifest: &root_manifest,
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
         crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
         other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
     })?;
 
+    if !args.dry_run {
+        let mutation = crate::tx::ProjectMutation::begin(&project.root_dir, &project.manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+        let lock_str = res.lockfile.as_ref().map(|l| l.render());
+        let lock_commit = match &lock_str {
+            Some(s) => crate::tx::LockfileCommit::Modified(s.as_bytes()),
+            None => {
+                if existing_lock.is_some() {
+                    crate::tx::LockfileCommit::Remove
+                } else {
+                    crate::tx::LockfileCommit::Unchanged
+                }
+            }
+        };
+        mutation
+            .commit(crate::tx::ManifestCommit::Unchanged, lock_commit)
+            .map_err(|e| ArchonError::Run(e.to_string()))?;
+    }
+
     if !args.quiet {
-        let count = graph.nodes.len().saturating_sub(1);
+        let count = res.graph.nodes.len().saturating_sub(1);
         println!("{:>12} lockfile for {} package(s)", "Updated", count);
     }
     Ok(())
@@ -1532,37 +1660,36 @@ fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(),
 
 fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::discovery::locate_project;
-    use crate::registry::{LocalRegistry, RegistrySource};
-    use crate::resolve::resolve_project_graph;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
+    let reg_manager = build_registry_manager(args.registry.as_deref())?;
+    let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
 
-    let reg_source: Option<std::sync::Arc<dyn RegistrySource>> = if let Some(reg_path) = &args.registry {
-        LocalRegistry::new(reg_path.clone())
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-        LocalRegistry::new(PathBuf::from(reg_env))
-            .ok()
-            .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn RegistrySource>)
-    } else {
-        None
-    };
-
-    let resolve_opts = crate::resolve::ResolveOptions {
+    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+        path: project.manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
+    let policy = crate::resolve::ResolvePolicy {
         locked: false,
         offline: false,
-        read_only: true,
-        registry: reg_source,
-        ..Default::default()
+        unlock: std::collections::BTreeSet::new(),
     };
-
-    let graph = resolve_project_graph(&project.manifest_path, &resolve_opts).map_err(|e| match e {
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &project.root_dir,
+        manifest_path: &project.manifest_path,
+        root_manifest: &root_manifest,
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
         crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
         other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
     })?;
-
+    let graph = res.graph;
     let root_idx = graph.root();
     let root_node = &graph.nodes[root_idx];
 
@@ -1595,9 +1722,10 @@ fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), Arc
             target_node.manifest.package.version,
             target_node.root_dir.display()
         );
+        let graph_index = graph.index();
         let mut visited = std::collections::HashSet::new();
         visited.insert(target_idx);
-        render_inverted_tree_text(&graph, target_idx, "", 1, args.depth, args.no_dev, args.duplicates, &mut visited);
+        render_inverted_tree_text(&graph, &graph_index, target_idx, "", 1, args.depth, args.no_dev, args.duplicates, &mut visited);
         return Ok(());
     }
 
@@ -1699,6 +1827,7 @@ fn render_tree_text(
 #[allow(clippy::too_many_arguments)]
 fn render_inverted_tree_text(
     graph: &ProjectGraph,
+    index: &crate::graph::GraphIndex,
     node_idx: usize,
     prefix: &str,
     current_depth: usize,
@@ -1713,14 +1842,12 @@ fn render_inverted_tree_text(
         }
     }
 
-    let mut parents = Vec::new();
-    for (parent_idx, parent_node) in graph.nodes.iter().enumerate() {
-        if parent_node.dependencies.iter().any(|(_, c)| *c == node_idx) {
-            parents.push((parent_idx, "normal"));
-        } else if !no_dev && parent_node.dev_dependencies.iter().any(|(_, c)| *c == node_idx) {
-            parents.push((parent_idx, "dev"));
-        }
-    }
+    let edges = if node_idx < index.parents.len() { &index.parents[node_idx] } else { &[][..] };
+    let parents: Vec<_> = edges
+        .iter()
+        .filter(|e| !e.is_dev || !no_dev)
+        .map(|e| (e.parent, if e.is_dev { "dev" } else { "normal" }))
+        .collect();
 
     let total = parents.len();
     for (i, (parent_idx, kind)) in parents.into_iter().enumerate() {
@@ -1745,7 +1872,17 @@ fn render_inverted_tree_text(
 
         if !is_dup || show_duplicates {
             visited.insert(parent_idx);
-            render_inverted_tree_text(graph, parent_idx, &next_prefix, current_depth + 1, max_depth, no_dev, show_duplicates, visited);
+            render_inverted_tree_text(
+                graph,
+                index,
+                parent_idx,
+                &next_prefix,
+                current_depth + 1,
+                max_depth,
+                no_dev,
+                show_duplicates,
+                visited,
+            );
         }
     }
 }
@@ -1835,7 +1972,6 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
 
 fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result<(), ArchonError> {
     use crate::discovery::locate_project;
-    use crate::resolve::resolve_project_graph;
 
     let current_dir = std::env::current_dir().map_err(|e| ArchonError::Run(e.to_string()))?;
     let project = locate_project(args.manifest_path.as_deref(), &current_dir)?;
@@ -1851,14 +1987,32 @@ fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result
         packages_json = vec![package_to_metadata_json(&manifest, &project.root_dir, &project.manifest_path)];
         resolve_json = None;
     } else {
-        let resolve_opts = crate::resolve::ResolveOptions {
-            read_only: true,
-            ..Default::default()
+        let reg_manager = build_registry_manager(None)?;
+        let cache = crate::cache::PackageSourceCache::new(project.root_dir.join(".telos"));
+        let root_manifest = phalcom_modules::manifest::Manifest::load_file(&project.manifest_path).map_err(|e| ArchonError::Manifest {
+            path: project.manifest_path.clone(),
+            error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+        })?;
+        let existing_lock = crate::lockfile::Lockfile::load_from_dir(&project.root_dir).ok().flatten();
+        let policy = crate::resolve::ResolvePolicy {
+            locked: false,
+            offline: false,
+            unlock: std::collections::BTreeSet::new(),
         };
-        let graph = resolve_project_graph(&project.manifest_path, &resolve_opts).map_err(|e| match e {
+        let resolve_req = crate::resolve::ResolveRequest {
+            root_dir: &project.root_dir,
+            manifest_path: &project.manifest_path,
+            root_manifest: &root_manifest,
+            existing_lock: existing_lock.as_ref(),
+            policy: &policy,
+            registries: &reg_manager,
+            cache: &cache,
+        };
+        let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
             crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
             other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
         })?;
+        let graph = res.graph;
 
         packages_json = graph
             .nodes
@@ -1971,85 +2125,92 @@ struct Session {
     output_dir: PathBuf,
 }
 
+fn open_session_with_details(
+    manifest_path_opt: Option<&Path>,
+    toolchain_opt: Option<&Path>,
+    target_dir_opt: Option<&Path>,
+    registry_opt: Option<&Path>,
+    locked: bool,
+    offline: bool,
+) -> Result<Session, ArchonError> {
+    let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+    let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
+    let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+
+    let root_manifest = phalcom_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
+        path: manifest_path.clone(),
+        error: phalcom_modules::manifest::ManifestError::Syntax(e.to_string()),
+    })?;
+    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&root_dir)
+        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+
+    let reg_manager = build_registry_manager(registry_opt)?;
+    let cache = crate::cache::PackageSourceCache::new(root_dir.join(".telos"));
+
+    let policy = crate::resolve::ResolvePolicy {
+        locked,
+        offline,
+        unlock: std::collections::BTreeSet::new(),
+    };
+    let resolve_req = crate::resolve::ResolveRequest {
+        root_dir: &root_dir,
+        manifest_path: &manifest_path,
+        root_manifest: &root_manifest,
+        existing_lock: existing_lock.as_ref(),
+        policy: &policy,
+        registries: &reg_manager,
+        cache: &cache,
+    };
+    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+    })?;
+
+    if !locked && res.changes.lockfile_changed {
+        if let Some(candidate_lock) = &res.lockfile {
+            let mutation = crate::tx::ProjectMutation::begin(&root_dir, &manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
+            let s = candidate_lock.render();
+            mutation
+                .commit(crate::tx::ManifestCommit::Unchanged, crate::tx::LockfileCommit::Modified(s.as_bytes()))
+                .map_err(|e| ArchonError::Run(e.to_string()))?;
+        }
+    }
+
+    let toolchain_dir = Toolchain::select(toolchain_opt, std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
+    let toolchain = Toolchain::load(&toolchain_dir)?;
+    let root = &res.graph.nodes[res.graph.root()];
+    let output_dir = target_dir_opt
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
+
+    Ok(Session {
+        graph: res.graph,
+        toolchain,
+        output_dir,
+    })
+}
+
 impl Session {
     fn open(common: &Common) -> Result<Self, ArchonError> {
-        let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-        let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
-
-        if common.locked || common.offline || common.registry.is_some() || std::env::var_os("ARCHON_REGISTRY").is_some() {
-            let reg_source: Option<std::sync::Arc<dyn crate::registry::RegistrySource>> = if let Some(reg_path) = &common.registry {
-                crate::registry::LocalRegistry::new(reg_path.clone())
-                    .ok()
-                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
-            } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-                crate::registry::LocalRegistry::new(PathBuf::from(reg_env))
-                    .ok()
-                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
-            } else {
-                None
-            };
-
-            let resolve_opts = crate::resolve::ResolveOptions {
-                locked: common.locked,
-                offline: common.offline,
-                registry: reg_source,
-                ..Default::default()
-            };
-            let _ = crate::resolve::resolve_project_graph(&manifest_path, &resolve_opts).map_err(|e| match e {
-                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-            })?;
-        }
-
-        let graph = ProjectGraph::load(&manifest_path)?;
-        let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
-        let toolchain = Toolchain::load(&toolchain_dir)?;
-        let root = &graph.nodes[graph.root()];
-        let output_dir = common
-            .target_dir
-            .clone()
-            .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
-        Ok(Self { graph, toolchain, output_dir })
+        open_session_with_details(
+            common.manifest_path.as_deref(),
+            common.toolchain.as_deref(),
+            common.target_dir.as_deref(),
+            common.registry.as_deref(),
+            common.locked,
+            common.offline,
+        )
     }
 
     fn open_project(common: &ProjectCommon) -> Result<Self, ArchonError> {
-        let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-        let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
-
-        if common.locked || common.offline || common.registry.is_some() || std::env::var_os("ARCHON_REGISTRY").is_some() {
-            let reg_source: Option<std::sync::Arc<dyn crate::registry::RegistrySource>> = if let Some(reg_path) = &common.registry {
-                crate::registry::LocalRegistry::new(reg_path.clone())
-                    .ok()
-                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
-            } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-                crate::registry::LocalRegistry::new(PathBuf::from(reg_env))
-                    .ok()
-                    .map(|r| std::sync::Arc::new(r) as std::sync::Arc<dyn crate::registry::RegistrySource>)
-            } else {
-                None
-            };
-
-            let resolve_opts = crate::resolve::ResolveOptions {
-                locked: common.locked,
-                offline: common.offline,
-                registry: reg_source,
-                ..Default::default()
-            };
-            let _ = crate::resolve::resolve_project_graph(&manifest_path, &resolve_opts).map_err(|e| match e {
-                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-            })?;
-        }
-
-        let graph = ProjectGraph::load(&manifest_path)?;
-        let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
-        let toolchain = Toolchain::load(&toolchain_dir)?;
-        let root = &graph.nodes[graph.root()];
-        let output_dir = common
-            .target_dir
-            .clone()
-            .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
-        Ok(Self { graph, toolchain, output_dir })
+        open_session_with_details(
+            common.manifest_path.as_deref(),
+            common.toolchain.as_deref(),
+            common.target_dir.as_deref(),
+            common.registry.as_deref(),
+            common.locked,
+            common.offline,
+        )
     }
 
     fn manifest(&self) -> &Manifest {

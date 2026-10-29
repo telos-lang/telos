@@ -9,10 +9,12 @@
 //! the `telos` driver uses.
 
 pub mod build;
+pub mod cache;
 pub mod cli;
 pub mod dep_spec;
 pub mod diagnostics;
 pub mod discovery;
+pub mod graph;
 pub mod harness;
 pub mod lockfile;
 pub mod manifest;

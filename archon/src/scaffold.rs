@@ -1,4 +1,6 @@
 //! Project and package scaffolding for `archon new` and `archon init`.
+//!
+//! Conforms to INV-S1, Patch P2.14, and Patch P2.15.
 
 use phalcom_modules::identity::ModuleComponent;
 use phalcom_modules::manifest::{MANIFEST_FILE_NAME, Manifest, PackageName};
@@ -38,6 +40,7 @@ impl fmt::Display for PackageTemplateKind {
 pub enum GitMode {
     #[default]
     Auto,
+    Force,
     Disable,
 }
 
@@ -87,6 +90,9 @@ pub enum ScaffoldError {
     #[error("`{0}` is a reserved import root (reserved: core, universe, std)")]
     ReservedNamespace(String),
 
+    #[error("git initialization failed: {0}")]
+    GitInitFailed(String),
+
     #[error("I/O error during scaffolding: {0}")]
     Io(#[from] std::io::Error),
 
@@ -103,6 +109,7 @@ impl ScaffoldError {
             Self::InvalidName(..) => "ARCHON-MANIFEST-INVALID-NAME",
             Self::InvalidNamespace(..) => "ARCHON-MANIFEST-INVALID-NAME",
             Self::ReservedNamespace(_) => "ARCHON-MANIFEST-RESERVED-NAMESPACE",
+            Self::GitInitFailed(_) => "ARCHON-GIT-INIT-FAILED",
             Self::Io(_) => "ARCHON-MANIFEST-IO",
             Self::InvalidManifest(_) => "ARCHON-MANIFEST-INVALID",
         }
@@ -122,7 +129,6 @@ pub fn scaffold_package(options: &ScaffoldOptions) -> Result<ScaffoldReport, Sca
         Some(n) => n.clone(),
         None => {
             let file_name = options.path.file_name().and_then(|n| n.to_str()).unwrap_or("package");
-            // If path is "." or empty, use directory name
             if file_name == "." || file_name.is_empty() {
                 target_dir.file_name().and_then(|n| n.to_str()).unwrap_or("package").to_string()
             } else {
@@ -180,11 +186,32 @@ fn scaffold_new(target_dir: &Path, options: &ScaffoldOptions, name: &str, namesp
     let parent = target_dir.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
 
+    // Exclusive staging directory allocation (retry on collision)
     static STAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nonce = STAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let staging_name = format!(".archon-new.{}.{nonce}", std::process::id());
-    let staging_dir = parent.join(staging_name);
-    fs::create_dir_all(&staging_dir)?;
+    let mut staging_dir = None;
+    for _ in 0..10 {
+        let nonce = STAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(
+            ".archon-new.{}.{}.{}",
+            std::process::id(),
+            nonce,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        if fs::create_dir(&candidate).is_ok() {
+            staging_dir = Some(candidate);
+            break;
+        }
+    }
+
+    let staging_dir = staging_dir.ok_or_else(|| {
+        ScaffoldError::Io(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "failed to allocate exclusive staging directory",
+        ))
+    })?;
 
     let mut created_files = Vec::new();
     let res = (|| -> Result<(), ScaffoldError> {
@@ -200,7 +227,6 @@ fn scaffold_new(target_dir: &Path, options: &ScaffoldOptions, name: &str, namesp
     }
 
     if existing_empty_dir {
-        // Move files from staging_dir into existing target_dir
         for file in &created_files {
             let src = staging_dir.join(file);
             let dst = target_dir.join(file);
@@ -214,7 +240,7 @@ fn scaffold_new(target_dir: &Path, options: &ScaffoldOptions, name: &str, namesp
         fs::rename(&staging_dir, target_dir)?;
     }
 
-    maybe_init_git(target_dir, options.git);
+    maybe_init_git(target_dir, options.git)?;
 
     Ok(ScaffoldReport {
         mode: ScaffoldMode::New,
@@ -241,14 +267,16 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
         });
     }
 
+    let src_dir = target_dir.join("src");
+    let has_existing_sources = src_dir.is_dir() && has_user_ph_files(&src_dir);
+
     // Infer template if omitted
     let template = match options.template {
         Some(t) => t,
         None => {
-            let src_dir = target_dir.join("src");
             if src_dir.join("main.ph").exists() {
                 PackageTemplateKind::Bin
-            } else if src_dir.join("lib.ph").exists() || (src_dir.is_dir() && has_user_ph_files(&src_dir)) {
+            } else if src_dir.join("lib.ph").exists() || has_existing_sources {
                 PackageTemplateKind::Lib
             } else {
                 PackageTemplateKind::Bin
@@ -256,81 +284,120 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
         }
     };
 
+    // Transactional init: keep track of newly created files to rollback on failure
     let mut created_files = Vec::new();
+    let mut newly_created_paths = Vec::new();
 
-    // 1. Archon.toml
-    let manifest_content = generate_manifest_content(template, name, namespace);
-    fs::write(&manifest_path, &manifest_content)?;
-    created_files.push(MANIFEST_FILE_NAME.to_string());
+    let res = (|| -> Result<(), ScaffoldError> {
+        // 1. Archon.toml
+        let manifest_content = generate_manifest_content(template, name, namespace);
+        fs::write(&manifest_path, &manifest_content)?;
+        created_files.push(MANIFEST_FILE_NAME.to_string());
+        newly_created_paths.push(manifest_path.clone());
 
-    // 2. src/package.ph
-    let src_dir = target_dir.join("src");
-    fs::create_dir_all(&src_dir)?;
+        // Validate generated manifest immediately
+        Manifest::parse(&manifest_content).map_err(|e| ScaffoldError::InvalidManifest(e.to_string()))?;
 
-    // 3. Entry module
-    match template {
-        PackageTemplateKind::Bin => {
-            let main_ph = src_dir.join("main.ph");
-            if !main_ph.exists() && !has_user_ph_files(&src_dir) {
-                fs::write(&main_ph, "System.print(\"Hello, world!\")\n")?;
-                created_files.push("src/main.ph".to_string());
+        // 2. src/ directory
+        if !src_dir.exists() {
+            fs::create_dir_all(&src_dir)?;
+            newly_created_paths.push(src_dir.clone());
+        }
+
+        // 3. package.ph
+        let pkg_ph = src_dir.join("package.ph");
+        if !pkg_ph.exists() {
+            let expose_str = exposed_modules_in_dir(&src_dir, template);
+            fs::write(&pkg_ph, format!("// {namespace} package root\n{expose_str}"))?;
+            created_files.push("src/package.ph".to_string());
+            newly_created_paths.push(pkg_ph);
+        }
+
+        // 4. Entry module
+        match template {
+            PackageTemplateKind::Bin => {
+                let main_ph = src_dir.join("main.ph");
+                // If explicit --bin or no existing sources, ensure main.ph exists
+                if !main_ph.exists() {
+                    fs::write(&main_ph, "System.print(\"Hello, world!\")\n")?;
+                    created_files.push("src/main.ph".to_string());
+                    newly_created_paths.push(main_ph);
+                }
+            }
+            PackageTemplateKind::Lib => {
+                let lib_ph = src_dir.join("lib.ph");
+                let mut created_lib = false;
+                if !lib_ph.exists() && !has_existing_sources {
+                    fs::write(&lib_ph, "const VERSION: String = \"0.1.0\"\n\nexport VERSION\n")?;
+                    created_files.push("src/lib.ph".to_string());
+                    newly_created_paths.push(lib_ph);
+                    created_lib = true;
+                }
+
+                let tests_dir = target_dir.join("tests");
+                if !tests_dir.exists() {
+                    fs::create_dir_all(&tests_dir)?;
+                    newly_created_paths.push(tests_dir.clone());
+                }
+
+                let tests_pkg_ph = tests_dir.join("package.ph");
+                if !tests_pkg_ph.exists() {
+                    fs::write(&tests_pkg_ph, format!("// {namespace}_tests world root\nexpose .smoke\n"))?;
+                    created_files.push("tests/package.ph".to_string());
+                    newly_created_paths.push(tests_pkg_ph);
+                }
+
+                let smoke_ph = tests_dir.join("smoke.ph");
+                if !smoke_ph.exists() {
+                    let smoke_content = if created_lib {
+                        // Fresh library: smoke test tests generated lib.VERSION
+                        format!(
+                            "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  System.print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  System.print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
+                        )
+                    } else {
+                        // Existing-source library: do not assume a nonexistent .lib.VERSION
+                        "System.print(\"##archon-test\\tpass\\tsmoke\\tpackage\\t\")\n".to_string()
+                    };
+                    fs::write(&smoke_ph, smoke_content)?;
+                    created_files.push("tests/smoke.ph".to_string());
+                    newly_created_paths.push(smoke_ph);
+                }
             }
         }
-        PackageTemplateKind::Lib => {
-            let lib_ph = src_dir.join("lib.ph");
-            if !lib_ph.exists() && !has_user_ph_files(&src_dir) {
-                fs::write(&lib_ph, "const VERSION: String = \"0.1.0\"\n\nexport VERSION\n")?;
-                created_files.push("src/lib.ph".to_string());
-            }
 
-            let tests_dir = target_dir.join("tests");
-            fs::create_dir_all(&tests_dir)?;
-            let tests_pkg_ph = tests_dir.join("package.ph");
-            if !tests_pkg_ph.exists() {
-                fs::write(&tests_pkg_ph, format!("// {namespace}_tests world root\nexpose .smoke\n"))?;
-                created_files.push("tests/package.ph".to_string());
+        // 5. .gitignore
+        let gitignore_path = target_dir.join(".gitignore");
+        if gitignore_path.exists() {
+            let existing = fs::read_to_string(&gitignore_path)?;
+            if !existing.lines().any(|l| l.trim() == "/.telos/" || l.trim() == ".telos") {
+                let mut updated = existing;
+                if !updated.ends_with('\n') && !updated.is_empty() {
+                    updated.push('\n');
+                }
+                updated.push_str("/.telos/\n");
+                fs::write(&gitignore_path, updated)?;
             }
-            let smoke_ph = tests_dir.join("smoke.ph");
-            if !smoke_ph.exists() {
-                fs::write(
-                    &smoke_ph,
-                    format!(
-                        "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  System.print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  System.print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
-                    ),
-                )?;
-                created_files.push("tests/smoke.ph".to_string());
+        } else {
+            fs::write(&gitignore_path, "/.telos/\n")?;
+            created_files.push(".gitignore".to_string());
+            newly_created_paths.push(gitignore_path);
+        }
+
+        maybe_init_git(target_dir, options.git)?;
+        Ok(())
+    })();
+
+    if let Err(e) = res {
+        // Rollback newly created files in reverse order
+        for path in newly_created_paths.into_iter().rev() {
+            if path.is_file() {
+                let _ = fs::remove_file(&path);
+            } else if path.is_dir() {
+                let _ = fs::remove_dir(&path);
             }
         }
+        return Err(e);
     }
-
-    let package_ph = src_dir.join("package.ph");
-    if !package_ph.exists() {
-        let exposed = exposed_modules_in_dir(&src_dir, template);
-        fs::write(&package_ph, format!("// {namespace} package root\n{exposed}"))?;
-        created_files.push("src/package.ph".to_string());
-    }
-
-    // 4. .gitignore
-    let gitignore_path = target_dir.join(".gitignore");
-    if !gitignore_path.exists() {
-        fs::write(&gitignore_path, "/.telos/\n")?;
-        created_files.push(".gitignore".to_string());
-    } else {
-        let existing = fs::read_to_string(&gitignore_path).unwrap_or_default();
-        if !existing.contains("/.telos") && !existing.contains(".telos/") {
-            let mut updated = existing;
-            if !updated.ends_with('\n') {
-                updated.push('\n');
-            }
-            updated.push_str("/.telos/\n");
-            fs::write(&gitignore_path, updated)?;
-        }
-    }
-
-    // Validate
-    Manifest::parse(&manifest_content).map_err(|e| ScaffoldError::InvalidManifest(e.to_string()))?;
-
-    maybe_init_git(target_dir, options.git);
 
     Ok(ScaffoldReport {
         mode: ScaffoldMode::Init,
@@ -345,8 +412,8 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
 
 fn write_scaffold_files(root: &Path, template: PackageTemplateKind, name: &str, namespace: &str, created: &mut Vec<String>) -> Result<(), ScaffoldError> {
     // 1. Archon.toml
-    let manifest_path = root.join(MANIFEST_FILE_NAME);
     let manifest_content = generate_manifest_content(template, name, namespace);
+    let manifest_path = root.join(MANIFEST_FILE_NAME);
     fs::write(manifest_path, manifest_content)?;
     created.push(MANIFEST_FILE_NAME.to_string());
 
@@ -470,13 +537,27 @@ fn has_user_ph_files(dir: &Path) -> bool {
     false
 }
 
-fn maybe_init_git(root: &Path, git: GitMode) {
-    if git == GitMode::Disable {
-        return;
-    }
-    // Check if already inside a git repository
-    let is_inside_git = root.ancestors().any(|d| d.join(".git").exists());
-    if !is_inside_git {
-        let _ = std::process::Command::new("git").arg("init").arg("--quiet").arg(root).output();
+fn maybe_init_git(root: &Path, git: GitMode) -> Result<(), ScaffoldError> {
+    match git {
+        GitMode::Disable => Ok(()),
+        GitMode::Force => {
+            let output = std::process::Command::new("git")
+                .arg("init")
+                .arg("--quiet")
+                .arg(root)
+                .output()
+                .map_err(|e| ScaffoldError::GitInitFailed(e.to_string()))?;
+            if !output.status.success() {
+                return Err(ScaffoldError::GitInitFailed(String::from_utf8_lossy(&output.stderr).to_string()));
+            }
+            Ok(())
+        }
+        GitMode::Auto => {
+            let is_inside_git = root.ancestors().any(|d| d.join(".git").exists());
+            if !is_inside_git {
+                let _ = std::process::Command::new("git").arg("init").arg("--quiet").arg(root).output();
+            }
+            Ok(())
+        }
     }
 }

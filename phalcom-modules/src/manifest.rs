@@ -248,6 +248,14 @@ impl PackageName {
         })
     }
 
+    /// Convenience constructor for valid package name spellings.
+    pub fn new(spelling: &str) -> Self {
+        Self::parse(spelling).unwrap_or_else(|_| Self {
+            spelling: spelling.into(),
+            identity: ModuleComponent::from_physical(spelling).unwrap_or_else(|_| ModuleComponent::from_identifier("pkg").unwrap()),
+        })
+    }
+
     /// The name as written.
     pub fn spelling(&self) -> &str {
         &self.spelling
@@ -293,6 +301,19 @@ impl Ord for PackageName {
 impl fmt::Display for PackageName {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.spelling)
+    }
+}
+
+impl serde::Serialize for PackageName {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.spelling)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PackageName {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        Self::parse(&s).map_err(serde::de::Error::custom)
     }
 }
 

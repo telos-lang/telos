@@ -92,7 +92,9 @@ checksum = "e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487"
 name = "archon"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "clap",
+ "fs2",
  "phalcom-common",
  "phalcom-compiler-artifact",
  "phalcom-core",
@@ -1686,6 +1688,10 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+dependencies = [
+ "serde",
+ "serde_core",
+]
 
 [[package]]
 name = "serde"
