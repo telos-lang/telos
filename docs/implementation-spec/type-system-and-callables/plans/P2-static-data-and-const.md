@@ -16,16 +16,17 @@
 
 Phase 2b: a data construction is a static value exactly when its constructor is static-eligible and every argument is static. `type data` disappears into `data`. The type store holds no static terms: static values live in the static-value store, and types refer to them by id.
 
-Phase 7: static evaluation can call Telos-bodied callables under one checked contract. Eligibility is inferred inside a package and declared (`const`) across packages. `const native` operations run one shared kernel at compile time and at runtime. Declared `const` bodies are published as static IR in `.telosc`, and their hashes enter the public API fingerprint.
+Phase 7: static evaluation can call Telos-bodied callables under one checked contract. Eligibility is inferred inside a package and declared (`const`) across packages. `const native` operations run shared lower-level primitive kernels at compile time and at runtime. Declared `const` bodies are published as static IR in `.telosc`; semantic body hashes enter the public API fingerprint, while source provenance is carried separately.
 
 ## 2. Scope
 
 **Owns**
 
-- `telos-semantic`: `TypeData`/`StaticArgument`/`KindData::StaticDomain` cleanup; `TypeData::Exact`; static membership of values; data construction in the evaluator; materialization of static data; the eligibility query; static calls, closures, raise, memo, budget memory meter; the `const native` registry and shared kernels; static-call residuals; the `type.value-function` lint.
+- `telos-semantic`: `TypeData`/`StaticArgument`/`KindData::StaticDomain` cleanup; `TypeData::Exact`; static membership of values; data construction in the evaluator; materialization of static data; the eligibility query; static calls, closures, raise, memo, budget memory meter; the `const native` authorization registry and semantic adapter; static-call residuals; the `type.value-function` lint.
 - `telos-ast`: retirement of `type data`; the `const` declaration modifier; generic value arguments that are calls or qualified data constructions.
 - `telos-type-meta` and `telos-compiler-artifact`: metadata and graph codecs without static terms; the `STATIC_BODIES` section; static-use records.
-- `telos-core`: runtime natives of the admitted operations call the shared kernels; materialization of static data and `Option` values; runtime overlay arguments.
+- `telos-core`: runtime native adapters of the admitted operations call the shared lower-level kernels; materialization of static data and `Option` values; runtime overlay arguments.
+- `telos-const-kernel` (or an existing equivalent lower-level crate): deterministic pure primitive kernels shared by the semantic evaluator and VM adapters; it has no dependency on semantic/session/runtime identity or values.
 - Universe: `const native` on admitted operations; rewrite of `type data` users; `numerics.special` stays non-`const`.
 
 **Does not own**
@@ -108,16 +109,34 @@ Exact(StaticValueId),
 `TypeStore` loses `static_domains`, `static_domain_to_id`, `static_constructors`, `static_constructor_to_id`, `const_int_domain`, their frozen-prefix fields, `StaticDomainId`, `AlgebraicStaticConstructorId`, `AlgebraicStaticConstructorData`, `AlgebraicStaticTerm`, `StaticDomainData`, and `StaticDataFormationError`. It gains:
 
 ```rust
-/// Lineage of the paired static-value store, fixed on first value argument.
-static_lineage: Option<StaticValueStoreId>,
+/// Construction-time identity of the semantic type/static-value store pair.
+pair_id: SemanticStorePairId,
 
 /// Converts a static value reference into a type argument; rejects a foreign lineage.
-pub fn value_argument(&mut self, value: StaticValueRef) -> Result<StaticArgument, LineageError>;
+pub fn value_argument(&mut self, values: &StaticValueStore, value: StaticValueRef) -> Result<StaticArgument, StorePairError>;
 /// `exact(v)`.
-pub fn exact(&mut self, value: StaticValueRef) -> Result<TypeId, LineageError>;
+pub fn exact(&mut self, values: &StaticValueStore, value: StaticValueRef) -> Result<TypeId, StorePairError>;
 ```
 
-The frozen prefix carries `static_lineage`. Relocation at artifact load already rebuilds the type and static graphs together; the importer assigns the fresh value store's lineage before relocating type nodes.
+`SemanticStorePairId` is opaque and process-local. Create it when the paired semantic
+stores are constructed and store it immutably in both `TypeStore` and
+`StaticValueStore`. Keep `StaticValueStoreId` and `StaticValueRef { store, value }` for
+concrete static-value ownership; the pair id is a separate compatibility check. Validate
+in this order before inserting any id: (1) the reference's store id matches `values.id()`,
+(2) `self.pair_id()` equals `values.pair_id()`, then (3) accept the value id. A paired
+snapshot façade may own these checks. Independent standalone constructors, if retained for
+tests, require explicit pairing and cannot become compatible through first use. Clones
+that preserve lineage copy the pair id; independent worlds receive a fresh one. Frozen
+prefix/snapshot forks preserve it only with the same lineage. Artifact relocation creates
+a fresh pair and imports both graphs together. Pair ids are never serialized or included
+in stable fingerprints.
+
+The semantic snapshot/image constructor should allocate one fresh pair id and construct
+both stores with it, for example through `SemanticStores::new()` or
+`TypeStore::new_in_pair(pair)` / `StaticValueStore::new_in_pair(pair)`. Lower-level
+standalone constructors may remain for utilities only when the pairing is explicit; an
+ordinary semantic path must not allow unrelated stores to become compatible by whichever
+store is passed first.
 
 `StaticValueData` loses `StaticTerm(TypeId)`. `Type(TypeId)` accepts every type-level entity whose kind is a real kind (`Type`, `Row`, `Arrow`, `Bound`, `Parameter`), so `List` as a static value is `Type(id of List)` with classifier `TypeForm<Type -> Type>`. Packs of type-level entities keep P1's `TypePack(TypeId)`. The errors `NonProperType` and `ProperTypeAsStaticTerm` are deleted; a `PackRepr`-kinded id passed to `Type` is `StaticValueStoreError::PackRepresentationAsType`.
 
@@ -285,7 +304,16 @@ impl ConstNativeRegistry {
 }
 ```
 
-`const_native/kernel.rs` holds one pure function per operation, over `IntRef<'_> { Small(i64), Big(&BigInt) }`, `f64`, and `&[u8]`, returning `IntValue { Small(i64), Big(BigInt) }` and so on. Each function is `#[inline]`, allocation-free on the small-integer path, and used by both callers:
+The `telos-semantic/src/const_native/` module owns the canonical `ConstNativeRegistry`,
+`ConstNativeOperation`, source-declaration validation, and the static-evaluator adapter.
+Deterministic primitive implementations live in a lower shared crate
+(`telos-const-kernel`, unless implementation audit finds an existing better owner) that
+both semantic and core depend on. This crate has no dependency on `telos-semantic`,
+`telos-core`, `CallableId`, query/session infrastructure, runtime `Value`/`ObjRef`, or
+static-value/type identities. It holds pure functions over neutral inputs such as
+`IntRef<'_> { Small(i64), Big(&BigInt) }`, `f64`, and `&[u8]`, returning
+`IntValue { Small(i64), Big(BigInt) }` and equivalent values. These are called by both
+adapters:
 
 - the static evaluator converts `StaticInt` to `IntRef` and back;
 - the runtime natives in `telos-core/src/primitive/{int.rs,number.rs,float.rs,boolean.rs,string.rs,symbol.rs,bytes.rs}` convert `Value` (`Int` immediate or `LargeInt`) to `IntRef` and normalize the result with `normalize_bigint`.
@@ -300,7 +328,10 @@ Universe build validation (`telos-core/src/modules/canonical_universe.rs` build 
 
 ### 5.10 Static IR in `.telosc` (phase 7)
 
-New section `STATIC_BODIES` (tag 8, schema 1, flag REQUIRED when present), `telos-compiler-artifact/src/static_bodies.rs`:
+New `STATIC_BODIES` section in `telos-compiler-artifact/src/static_bodies.rs`. At
+implementation landing, inspect the live section registry and choose an unused tag and
+schema version; do not reserve a fixed number in this plan. The section is REQUIRED when
+present.
 
 ```text
 StaticBodiesV1
@@ -308,13 +339,25 @@ StaticBodiesV1
   internal: [StaticBodyEntryV1]   // undeclared eligible callables used statically by another module of the package
 StaticBodyEntryV1
   owner:    StableCallableRef
-  program:  CanonicalStaticProgram (operational codec, artifact-local ordinals qualified by owner)
-  hash:     [u8; 32]  BLAKE3 over domain "telos.telosc.v1.static-body" + program bytes
+  semantic: SemanticStaticProgramV1 (canonical executable meaning)
+  source_map: optional StaticSourceMapV1 (diagnostic provenance)
+  semantic_hash: [u8; 32] BLAKE3("telos.telosc.v1.static-body.semantic" + canonical semantic encoding)
 ```
 
-- The public API fingerprint (module interface fingerprint, `telos-semantic/src/db/fingerprint.rs`) hashes each public entry's `hash` in owner order. Internal entries are excluded.
+`CanonicalStaticProgram` carries or links a semantic program and a separate source map.
+The semantic program includes all executable operations and stable referenced identities;
+deterministic local ordinals derive from canonical traversal, not allocation order. The
+source map carries ranges, URIs, AST/session IDs used for diagnostics, call sites, and
+presentation data. The semantic hash excludes source ranges/paths/line/column, comments,
+whitespace, diagnostics and note ordering, source-map entries, AST identity, session
+arena IDs, raw `CallableId`/`DeclarationId`, raw `TypeId`/`StaticValueId`/
+`StaticValueStoreId`/`SemanticStorePairId`, and query execution order. Encode references
+through stable identities, stable fingerprints, or canonical artifact references. The
+hash includes every semantic input that can change execution or static results.
+
+- The public API fingerprint (module interface fingerprint, `telos-semantic/src/db/fingerprint.rs`) hashes each public entry's `semantic_hash` in owner order. Internal entries are excluded. Source-only movement or formatting therefore does not invalidate static dependencies.
 - Internal entries are decoded only when the loading module's `ModuleId.project` equals the artifact's project; otherwise the reader skips the lane without decoding.
-- `SEMANTIC_WORLD` gains, per module, `static_uses: [(StableCallableRef, [u8; 32])]` — the bodies its static results consumed. The loader verifies each against the loaded `STATIC_BODIES`; a mismatch rejects the artifact with both hashes. The incremental database invalidates a dependent only when a recorded hash changes.
+- `SEMANTIC_WORLD` gains, per module, `static_uses: [(StableCallableRef, [u8; 32])]` — semantic body hashes consumed by static results. The loader verifies each against the loaded `STATIC_BODIES`; a mismatch rejects the artifact with both hashes. The incremental database invalidates a dependent only when a semantic hash changes.
 
 ### 5.11 Performance and memory budget
 
@@ -335,12 +378,12 @@ StaticBodyEntryV1
 #### T1. Close the P2 specification gaps
 
 - **Goal.** Resolve SG-P2-1 … SG-P2-5 (§11) by amending the owning specifications; rerun `registry`.
-- **Files.** `docs/specs/static-evaluation.md` (diagnostic list for `static.*` and `const.*`, `static.non-static-construction`; generic value-argument forms), `docs/specs/typing/type/type.data.md` (`data.retired-type-data`), `docs/specs/compiler-artifacts/telosc.md` (tag 8 row and section layout), `docs/specs/vm/bytecodes.md` (none for P2).
+- **Files.** `docs/specs/static-evaluation.md` (diagnostic list for `static.*` and `const.*`, `static.non-static-construction`; generic value-argument forms), `docs/specs/typing/type/type.data.md` (`data.retired-type-data`), `docs/specs/compiler-artifacts/telosc.md` (static-body semantic hash and source-map separation; choose an unused section tag/schema version at implementation landing), `docs/specs/vm/bytecodes.md` (none for P2).
 
 #### T2. Static values leave the type store
 
 - **Files and anchors.** `types/store.rs:186`, `:207`–`:340`, `:356`–`:385`, `:470`–`:560` (deletions and additions of §5.1), `:1054`, `:1241`, `:1278`, `:2313`–`:2327` (producers and formatting of the deleted nodes); `types/kind.rs:25` (delete `StaticDomain`) and its 40 uses in 19 files; `types/fits.rs` (delete `legacy_term_classifier`, call `static_value_in_type`); new `static_value/membership.rs`; `static_value/store.rs:263` (delete `StaticTerm`; widen `Type`), `:298` (errors); `static_domain.rs` (no `StaticDomain` kinds); every producer of `ConstInt` (integer static arguments become `StaticArgument::Value(Int)`) and of `StaticData` (become `Data`/`Variant` values).
-- **Tests.** `size_of::<StaticArgument>() == 8`; `Vector<Float, 3>` and `Vector<Float, 3>` intern to one `TypeId`; a foreign-lineage value is rejected; `exact(3) <: Int`; `static_value_in_type` table tests for every rule of §5.1; T0250–T0258 and T0261 named tests.
+- **Tests.** `size_of::<StaticArgument>() == 8`; `Vector<Float, 3>` and `Vector<Float, 3>` intern to one `TypeId`; mismatched concrete store IDs and semantic pair IDs are rejected before graph mutation; independent worlds receive fresh pair IDs, while lineage-preserving clones retain them; `exact(3) <: Int`; `static_value_in_type` table tests for every rule of §5.1; T0250–T0258 and T0261 named tests.
 - **Rustdoc.** All new items; deleted items' docs go with them.
 
 #### T3. Retire `type data`
@@ -384,9 +427,9 @@ StaticBodyEntryV1
 - **Diagnostics added.** `static.escaping-closure`.
 - **Tests.** `const a = applyTwice(|n| n * 3, 2)` is 18; a non-static closure argument reports the call chain; a closure-returning call is rejected; `throw ArgumentError.new("x")` in a static path renders constructor and message; `Layout::RowMajor.stride(rows: 4, columns: 8)` is 8 (data method); a class-side `@class const` call on a static class value.
 
-#### T10. `const native` registry, kernels, and Universe declarations
+#### T10. `const native` registry, shared kernels, and Universe declarations
 
-- **Files and anchors.** Replace `telos-semantic/src/static_intrinsic.rs` with `const_native/{mod.rs, kernel.rs}`; `telos-core/src/primitive/{int.rs, number.rs, float.rs, boolean.rs, string.rs, symbol.rs, bytes.rs}` (call the kernels); `telos-core/src/modules/canonical_universe.rs` (build validation); `telos-native-surface` regeneration (`native-surface` gate).
+- **Files and anchors.** Replace `telos-semantic/src/static_intrinsic.rs` with `telos-semantic/src/const_native/{mod.rs, adapter.rs}` for the registry and evaluator adapter; add `telos-const-kernel` (or reuse a clearly suitable existing lower-level crate) and wire workspace dependencies; update `telos-core/src/primitive/{int.rs, number.rs, float.rs, boolean.rs, string.rs, symbol.rs, bytes.rs}` to call the shared kernels; update `telos-core/src/modules/canonical_universe.rs` build validation; regenerate `telos-native-surface` (`native-surface` gate). Keep `ConstNativeOperation` and `CallableId` authorization in `telos-semantic`. P4 type-value operations continue to use the shared type algebra in `telos-type-meta`, not the primitive-kernel crate.
 - **Universe files.** `packages/universe/src/scalar/int.telos`, `scalar/float.telos`, `scalar/number.telos` (the `Number` operator declarations), `scalar/bool.telos`, `scalar/string.telos`, `scalar/symbol.telos`, `collections/bytes.telos`: add `const` to each admitted `native` declaration (`native` → `const native`). The declarations are listed at task start with `rg -n 'native ' packages/universe/src/scalar packages/universe/src/collections/bytes.telos` and filtered to the operations of the `ConstNativeOperation` enum.
 - **Tests.** Build validation fails on a `const native` with no entry and on an entry with no declaration (two unit tests with a synthetic catalog).
 
@@ -398,8 +441,8 @@ StaticBodyEntryV1
 
 #### T12. Static IR publication
 
-- **Files and anchors.** New `telos-compiler-artifact/src/static_bodies.rs`; `section.rs:8`–`:52` (tag 8); `container.rs:200` (schema acceptance); `payload.rs` (writer); `limits.rs` (`max_static_body_nodes`); `telos-semantic/src/artifact/` (export and import of entries and `static_uses`); `db/fingerprint.rs` (public API fingerprint input).
-- **Tests.** A declared `const` body edit changes the public API fingerprint; an internal helper edit does not; a dependent in another package recorded the hash and is invalidated by the edit; a tampered hash is rejected by the loader; a module of another project cannot decode the internal lane.
+- **Files and anchors.** New `telos-compiler-artifact/src/static_bodies.rs`; inspect the live section registry and assign an unused section tag/schema at landing; `container.rs` (schema acceptance); `payload.rs` (writer); `limits.rs` (`max_static_body_nodes`); `telos-semantic/src/artifact/` (export and import of semantic programs, optional diagnostic source maps, and `static_uses`); `db/fingerprint.rs` (public API semantic-hash input).
+- **Tests.** A semantic body edit changes its semantic hash and the public API fingerprint; source-only movement, comments, or formatting leave the semantic hash unchanged; an internal helper edit does not change the public API fingerprint; a dependent in another package records the semantic hash and is invalidated by its change; tampered hashes are rejected by the loader; stable identity encoding is independent of raw arena IDs; a module of another project cannot decode the internal lane.
 
 #### T13. Lint `type.value-function`
 
@@ -446,7 +489,7 @@ Registry laws by name in tests: T0250–T0264, T0864–T0875.
 |---|---|---|
 | Phase 2b (T5) | type nodes without static terms; `Exact`; value arguments; `StaticValueData` without `StaticTerm` | type metadata, type graph, static-value graph, `SEMANTIC_WORLD` section: next free numbers (AD-8) |
 | Phase 7 (T8) | new operational nodes | operational codec version inside the static-value graph: bumped |
-| Phase 7 (T12) | `STATIC_BODIES` section; `static_uses` in `SEMANTIC_WORLD` | new section tag 8 schema 1; `SEMANTIC_WORLD` section bumped |
+| Phase 7 (T12) | `STATIC_BODIES` section; `static_uses` in `SEMANTIC_WORLD` | choose an unused section tag/schema at landing after inspecting the live artifact registry; bump the `SEMANTIC_WORLD` section schema |
 
 ## 9. Dependencies
 
@@ -464,7 +507,7 @@ Splitting option: `const` methods on `data` need T7–T10 but not P3 or P5. If a
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| Two-way references between type and value stores break relocation | medium | AD-2 lineage check; the importer assigns lineage first; T6 artifact round trip |
+| Two-way references between type and value stores break relocation | medium | construction-time `SemanticStorePairId`; import both graphs into a fresh pair; T6 artifact round trip |
 | Executing IR instead of AST loses diagnostics precision | medium | `OperationalNode` keeps source ranges for each call, construction, and throw (as `CanonicalCheckedStaticApplication.source_range` does today) |
 | Kernel adoption slows runtime arithmetic | medium | `i64` fast path inline; G9 bench gate |
 | Budget meter differs between cold and warm | low | charges are shape-derived and memo entries store cost; G7 |
@@ -478,12 +521,12 @@ Splitting option: `const` methods on `data` need T7–T10 but not P3 or P5. If a
 | SG-P2-1 | No diagnostic code for a construction that is not static (non-static argument or ineligible constructor), named by TDR-0098 Consequences | SE adds `static.non-static-construction` | T4 |
 | SG-P2-2 | Catalog entries for `static.callee-not-const`, `static.escaping-closure`, `static.type-call-not-reduced`, `const.body-not-static`, `const.no-static-receiver`, `const.override-not-const`, `data.retired-type-data` | SE §20 gains a Diagnostics table; `type.data` notes `data.retired-type-data` | T3, T7–T11 |
 | SG-P2-3 | Generic value-argument forms (`Shape::Vector(3)`, `cells(…)`, parenthesized expressions) are not in any grammar | SE §19 states the three forms of §5.4 and classifier-directed elaboration of bare qualified paths | T4, T11 |
-| SG-P2-4 | `.telosc` names static bodies but no section tag, lanes, or static-use records | telosc.md adds tag 8 `STATIC_BODIES` with the §5.10 layout | T12 |
+| SG-P2-4 | `.telosc` names static bodies but no section tag, lanes, or static-use records | telosc.md specifies the semantic-body/source-map contract; choose an unused section tag and schema when T12 lands, and specify static-use records | T12 |
 | SG-P2-5 | Memory budget units are unspecified (SE §10 says only "counts memory") | SE §10 states that charges are derived from value shape (limbs, bytes, elements), not allocator behavior, so the meter is deterministic across hosts | T9 |
 
 ## 12. Rustdoc obligations
 
-New modules `static_value/membership.rs`, `static_eval/lower.rs`, `static_eval/call_graph.rs`, `const_native/mod.rs`, `const_native/kernel.rs`, `telos-compiler-artifact/src/static_bodies.rs` start with `//!` and `#![deny(missing_docs)]`. Every new public item, field, and variant in `store.rs`, `static_value/store.rs`, `static_definition.rs`, `machine.rs` (public items only), `outcome.rs`, `db/key.rs`, `ast.rs`, and the metadata crates has `///` docs naming its specification section. Each kernel function documents its exact semantics (rounding, NaN, overflow promotion) because CONST-AGREEMENT depends on it.
+New modules `static_value/membership.rs`, `static_eval/lower.rs`, `static_eval/call_graph.rs`, `const_native/mod.rs`, `const_native/adapter.rs`, `telos-const-kernel`, and `telos-compiler-artifact/src/static_bodies.rs` start with `//!` and `#![deny(missing_docs)]`. Every new public item, field, and variant in `store.rs`, `static_value/store.rs`, `static_definition.rs`, `machine.rs` (public items only), `outcome.rs`, `db/key.rs`, `ast.rs`, and the metadata crates has `///` docs naming its specification section. Each lower-kernel function documents its exact semantics (rounding, NaN, overflow promotion) because CONST-AGREEMENT depends on it.
 
 ## 13. Deferred
 

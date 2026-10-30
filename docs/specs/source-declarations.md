@@ -35,6 +35,12 @@ not this modifier ([Bindings and Fields](bindings-and-fields.md)). `primitive` r
 `native`. The normalized products remain orthogonal after parsing, but
 noncanonical source permutations are rejected.
 
+The modifier slots remain distinct: visibility states access authority, `const` states the
+static-call contract, the implementation modifier states provenance, and the declaration
+keyword selects the category. A declaration category admits only the implementation kinds
+listed by its own grammar. In particular, module functions admit `native` and `intrinsic`
+but not `foreign`; see [Module Functions](callables/functions.md).
+
 ```telos
 native class Buffer {
   private mut _storage: Bytes
@@ -132,6 +138,12 @@ source body. The host subsystem depends on the declaration category, and the
 source/native descriptor must agree on the declaration's identity,
 signature/domain, visibility, and owner provenance. It does not itself grant
 access, install a primitive, or change a selector.
+
+This provenance is independent of lowering and optimization. A Telos body that forwards
+to a native-backed callable remains Telos implementation kind after direct binding,
+devirtualization, inlining, or tail-call elimination. Conversely, a bodyless `native`
+declaration remains native because the canonical native substrate supplies that callable's
+implementation.
 
 `foreign` is a distinct implementation category reserved for the bounded
 foreign-declaration scaffold. It is not routed through the native descriptor

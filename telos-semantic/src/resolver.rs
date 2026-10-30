@@ -379,7 +379,8 @@ impl TypeResolver for LinkedTypeResolver {
             // explicitly admitted by prelude policy and points at their real
             // source-owned DeclarationId.
             if let Some(decl) = self.prelude_types.get(root) {
-                if self.known_declarations.contains(decl) {
+                let builtin_classifier = crate::typing_builtins::TypingBuiltins::shared().is_some_and(|builtins| builtins.classify(decl).is_some());
+                if self.known_declarations.contains(decl) || builtin_classifier {
                     return Some(decl.clone());
                 }
             }

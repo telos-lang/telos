@@ -185,6 +185,12 @@ impl<T: Type> CompletePack<T> {
 }
 ```
 
+These member names are canonical. `View`, `PositionalEntries`, and `LabeledEntries`
+are the public structural Pack operations. `Positionals`, `Labeled`, `Item`,
+`TypePackView`, and historical TypePack-specific member names are not aliases for these
+operations. Concrete structural types such as `Tuple` may define their own domain-native
+members with different names where specified below.
+
 ## 3. Tuple and Record
 
 ```telos
@@ -252,6 +258,10 @@ At<I>       : Type
 Map<F>      : Type
 ```
 
+`Tuple::Positionals` and `Tuple::Labeled` are concrete Tuple-family projections. They do
+not rename or replace the generic Pack capability members
+`CompletePack<T>::PositionalEntries` and `CompletePack<T>::LabeledEntries`.
+
 For `At<I>`, integer indexing uses 0-based indexing for `I >= 0` and end-relative
 indexing `N + I` for `I < 0`. Type subscript is the same operation: `T[I] ≡ T::At<I>`.
 
@@ -280,6 +290,13 @@ Record row tails have four categories:
 
 Captured row tails preserve correlated row identity. Anonymous remainders (`...`, `**: T`)
 introduce no row variable or solver identity.
+
+Record row terms are not the public reflection surface of a Record specialization. A
+concrete or symbolic Record participates in the compiler-derived `Product` and
+`UnorderedProduct` capabilities. Its public structural description is obtained through
+`Product::Shape` and `UnorderedProduct::UnorderedShape`, whose values use `ProductShape`,
+`UnorderedShape`, `FixedFields`, `FieldInfo`, and `UnorderedTail`. No inherent
+`Record::Fields` member is required to expose the compiler's row term.
 
 ### 3.5 Record subtyping and compatibility
 

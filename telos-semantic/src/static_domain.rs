@@ -88,11 +88,42 @@ pub fn resolve_static_domain(
     syntax: &StaticDomainSyntax,
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> StaticDomainResolution {
-    if let Some(kind) = resolve_form_as_kind(store, declarations, resolver, site, &syntax.form) {
+    use crate::types::classifier::{ClassifierContext, ClassifierPosition, elaborate_classifier};
+    use telos_ast::ast::ClassifierSyntax;
+
+    // Plain forms keep the established resolution; arrows and groups are classifier expressions.
+    if let (ClassifierSyntax::Arrow { .. } | ClassifierSyntax::Grouped { .. }, Some(builtins)) =
+        (&syntax.classifier, crate::typing_builtins::TypingBuiltins::shared())
+    {
+        let mut cx = ClassifierContext {
+            store,
+            declarations,
+            resolver,
+            builtins: &builtins,
+            site,
+            telescope: &[],
+            position: ClassifierPosition::TypeResult,
+            diagnostics,
+        };
+        return elaborate_classifier(&mut cx, &syntax.classifier).map_ready(|classifier| cx.store.split_classifier(classifier));
+    }
+    resolve_static_form(store, declarations, resolver, site, &syntax.form, diagnostics)
+}
+
+/// Resolves a non-arrow type form in classifier position into a [`StaticValueDomain`].
+pub(crate) fn resolve_static_form(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    form: &TypeAnnotation,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> StaticDomainResolution {
+    if let Some(kind) = resolve_form_as_kind(store, declarations, resolver, site, form) {
         return TypeFormationOutcome::Ready(StaticValueDomain::Kind(kind));
     }
 
-    let form_res = resolve_type_form(store, declarations, resolver, site, &syntax.form, diagnostics);
+    let form_res = resolve_type_form(store, declarations, resolver, site, form, diagnostics);
     match form_res {
         TypeFormResolution::Ready(ty) => {
             let kind = store.kind_of(ty);

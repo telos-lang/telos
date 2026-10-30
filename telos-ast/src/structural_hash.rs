@@ -848,51 +848,40 @@ impl StructuralHash for VarianceSyntax {
     }
 }
 
-#[allow(deprecated)]
-impl StructuralHash for KindSyntax {
+impl StructuralHash for ClassifierParameterSyntax {
     fn hash_structure(&self, state: &mut impl Hasher) {
-        "KindSyntax".hash_structure(state);
+        "ClassifierParameterSyntax".hash_structure(state);
+        self.mode.hash_structure(state);
+        self.classifier.hash_structure(state);
+    }
+}
+
+impl StructuralHash for ClassifierSyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "ClassifierSyntax".hash_structure(state);
         match self {
-            Self::Type(_) => {
+            Self::Arrow { parameters, result, range: _ } => {
                 0u16.hash_structure(state);
-            }
-            Self::RecordRow(_) => {
-                1u16.hash_structure(state);
-            }
-            Self::RecordFields(_) => {
-                2u16.hash_structure(state);
-            }
-            Self::TypePack(_) => {
-                3u16.hash_structure(state);
-            }
-            Self::LabeledTypePack(_) => {
-                4u16.hash_structure(state);
-            }
-            Self::CompleteTypePack(_) => {
-                5u16.hash_structure(state);
-            }
-            Self::StaticDomain { form, range: _ } => {
-                6u16.hash_structure(state);
-                form.hash_structure(state);
-            }
-            Self::Arrow { parameter, result, range: _ } => {
-                7u16.hash_structure(state);
-                parameter.hash_structure(state);
+                parameters.hash_structure(state);
                 result.hash_structure(state);
             }
             Self::Grouped { inner, range: _ } => {
-                8u16.hash_structure(state);
+                1u16.hash_structure(state);
                 inner.hash_structure(state);
             }
+            Self::Form(form) => {
+                2u16.hash_structure(state);
+                form.hash_structure(state);
+            }
             Self::Invalid { message, range: _ } => {
-                9u16.hash_structure(state);
+                3u16.hash_structure(state);
                 message.hash_structure(state);
             }
         }
     }
 }
 
-structure!(StaticDomainSyntax { form ; range });
+structure!(StaticDomainSyntax { form, classifier ; range });
 structure!(GenericParameterSyntax { mode, variance, name, kind ; mode_range, name_range, range });
 structure!(TraitRequirementSyntax { trait_type, associated_specializations ; range });
 structure!(AssociatedSpecializationSyntax { name, value ; name_range, range });

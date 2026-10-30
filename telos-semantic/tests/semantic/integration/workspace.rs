@@ -120,7 +120,7 @@ fn invalid_generic_kind_does_not_publish_ready_declaration_header() {
     };
     assert!(matches!(
         class_def.generic_parameters[0].kind,
-        Some(telos_ast::ast::KindSyntax::Invalid { .. })
+        Some(telos_ast::ast::ClassifierSyntax::Invalid { .. })
     ));
     let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     assert!(

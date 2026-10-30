@@ -4,7 +4,11 @@
 **Implements:** [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md)  
 **Normative owners:** [Type-Level and Static Domains](../../specs/type-level-domains.md), [`type.kind`](../../specs/typing/type/type.kind.md) (T0050–T0069), [Generic Constraints §5](../../specs/generic-constraints.md)
 
-## 1. Current state
+## 1. Initial implementation audit
+
+This table records the repository state when this draft was written. It is a historical
+baseline, not a claim about the current checkout; use the P1 plan and
+[implementation state](implementation-state.md) for the live implementation status.
 
 | Concern | Today | Location |
 |---|---|---|
@@ -62,7 +66,11 @@ pub enum StaticValueDomain {
 
 ### 2.1 `TypeForm<k>`
 
-`TypeForm<k>` is an applied intrinsic type whose argument is a static `Kind` value. Because `Kind` values are data values (TDR-0098), `TypeForm<Kind::Type>` is an ordinary applied type node with a static data argument, interned like any other application. Membership is `kind(a) == k` (T0062).
+For every canonical `Kind` value `k`, `TypeForm<k>` is one canonical semantic proper type.
+The semantic store's dedicated `TypeData::TypeForm(KindId)` node is its sole
+representation; generic application must normalize through the canonical constructor and
+must not create a second identity. Membership is `kind(a) == k` (T0062). Runtime
+reification remains governed by the runtime type-value plan.
 
 ## 3. Classifier elaboration
 
@@ -78,19 +86,19 @@ pub enum ClassifierSyntax {
     Grouped(Box<ClassifierSyntax>),
     /// `*D`, `**D`, `***D` inside arrow parameter lists.
     Prefixed { mode: BinderModeSyntax, element: Box<ClassifierSyntax> },
-    /// Any other static expression: `Type`, `Int`, `Kind`, `K`, `TypeForm<K>`, …
-    Expr(ClassifierExpr),
+    /// Any other admitted static/type-level expression.
+    StaticForm(StaticFormSyntax),
     Invalid(SourceRange),
 }
 ```
 
-The parser enters classifier mode after `:` on a generic binder, after `where X:`, and in a `type` declaration's result annotation. In that mode `->` builds `ClassifierSyntax::Arrow`. Everywhere else the existing `parse_callable_type` behavior is kept. `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `PositionalTypePack`, and `RecordFields` parse as ordinary identifiers; Universe and corpus uses are rewritten in the migration commit of §7.
+The parser enters classifier mode after `:` on a generic binder, after `where X:`, and in a `type` declaration's result annotation. In that mode `->` builds `ClassifierSyntax::Arrow`. Everywhere else the existing `parse_callable_type` behavior is kept. `StaticFormSyntax` may temporarily reuse `TypeAnnotation` parser structures, but semantic elaboration evaluates the admitted static form and selects `TypeForm<k>`, a proper Type value, or an error by result category. `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `PositionalTypePack`, and `RecordFields` parse as ordinary identifiers; Universe and corpus uses are rewritten in the migration commit of §7.
 
 ### 3.2 Elaboration
 
 ```text
 elaborate(classifier, scope) -> TypeId
-    Arrow       => TypeForm<Arrow(params.map(elaborate), elaborate(result))>
+    Arrow       => intern Kind::Arrow(params.map(elaborate), elaborate(result)); TypeForm<that canonical kind>
     Prefixed    => only valid as an arrow parameter; sets BinderMode
     Expr(e)     => v = static_eval(e, scope)
                    match static_type(v):
@@ -127,12 +135,12 @@ Delete the string matches at `annotation.rs:1237/1256/2724/2736` and `static_dom
 
 | File | Change |
 |---|---|
-| `collections/tuple.telos` | drop the three `intrinsic type data` pack declarations; drop the `CompleteTypePack` bound on `TupleIterator` and its conformances; `impl<***Es> Tuple<***Es>` with `Positionals: PositionalPack<Type>`, `Labeled: LabeledPack<Type>`, `Entries: CompletePack<Type>`; `impl PositionalPack<Type> { intrinsic type Map<F: Type -> Type>: PositionalPack<Type> }` |
-| `collections/pack.telos` | `PositionalTypePackView = PositionalPackView<Type>`, `LabeledTypePackView = LabeledPackView<Type>`; `impl<***Es> Pack<***Es>` |
-| `collections/record.telos` | drop `RecordFields`; `impl<**Fs> Record<**Fs>` |
+| `collections/tuple.telos` | drop historical pack-domain declarations and `CompleteTypePack` bounds; keep Tuple's own `Positionals`, `Labeled`, `Entries`, `At`, and `Map`; preserve only Pack members explicitly named by the normative specs, including the existing `PositionalPack<Type>::Map` declaration |
+| `collections/pack.telos` | declare canonical generic `PositionalPack<T>::View`, `LabeledPack<T>::View`, `CompletePack<T>::PositionalEntries`, and `CompletePack<T>::LabeledEntries`; do not add TypePack-specific aliases or CompletePack `Positionals`/`Labeled` aliases |
+| `collections/record.telos` | drop `RecordFields` and public `Record::Fields`; retain internal `Kind::Row(Type)` / `RecordRowId` formation; expose structural reflection through Product, UnorderedProduct, and UnorderedShape |
 | `reflection/structural.telos` | import `Type` from `universe.typing` |
 | `reflection/typing/kind.telos` | delete (replaced by `universe.typing.domain`) |
-| new `typing/domain.telos`, `typing/type.telos`, `typing/boundary.telos`, `typing/shape.telos` | [Universe §10.3](../../specs/universe.md) |
+| `typing/domain.telos`, current `typing/types.telos`, `typing/boundary.telos`, and the planned `typing/shape.telos` | [Universe §10.3](../../specs/universe.md); follow live source/catalog layout rather than assuming a singular `type.telos` path |
 
 ## 8. Tests
 

@@ -62,7 +62,12 @@ Make the compiler's classification of static entities match the specification:
 | Result classifier is the arrow's result component; default `Type` | TLD §12 | T5, T6 |
 | Retired spellings with fix-its (`domain.retired-pack-kind`, `domain.retired-row-kind`) | TDR-0095 §7 | T4, T10 |
 
-## 4. Current state (verified 2026-10-30)
+## 4. Initial repository audit (superseded by the live implementation)
+
+The table below records the baseline observed when this plan was drafted. It is retained
+as migration context, not as a description of the current checkout. The live baseline
+verified at `34271d9db016` on 2026-10-30 is summarized after the table; refresh individual
+anchors before execution.
 
 | Concern | Anchor | Fact |
 |---|---|---|
@@ -80,12 +85,30 @@ Make the compiler's classification of static entities match the specification:
 | Pack nodes | `store.rs:233`–`:241`, `:1636`–`:2017` | `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `TypePackConcat`, `LabeledTypePackConcat` interned with the pack kinds; concat normalization and lane projection operate on them |
 | Pack member owners | `store.rs:31`, `:2889` | type-member ids for pack members are built with owner declaration `CompleteTypePack` |
 | Static packs | [`telos-semantic/src/static_value/store.rs:162`](../../../../telos-semantic/src/static_value/store.rs) | `StaticPackBacking { positionals: Box<[StaticValueRef]>, labels, labeled_values }`; no type-pack fast path |
-| Metadata | [`telos-type-meta/src/kind.rs:24`](../../../../telos-type-meta/src/kind.rs); [`telos-type-meta/src/type_node.rs:261`](../../../../telos-type-meta/src/type_node.rs) | `KindNode` mirrors `KindData`; `TypeNodeEntry { kind, form, structural_fingerprint }`; `TYPE_METADATA_SCHEMA_VERSION = 14` ([`header.rs:19`](../../../../telos-type-meta/src/header.rs)) |
+| Metadata | [`telos-type-meta/src/kind.rs:24`](../../../../telos-type-meta/src/kind.rs); [`telos-type-meta/src/type_node.rs:261`](../../../../telos-type-meta/src/type_node.rs) | `KindNode` mirrors `KindData`; `TypeNodeEntry { kind, form, structural_fingerprint }`; `TYPE_METADATA_SCHEMA_VERSION = 15` ([`header.rs:19`](../../../../telos-type-meta/src/header.rs)) |
 | Semantic graph codec | [`telos-compiler-artifact/src/semantic/type_store.rs:7`](../../../../telos-compiler-artifact/src/semantic/type_store.rs); [`telos-semantic/src/types/artifact.rs`](../../../../telos-semantic/src/types/artifact.rs) | `TYPE_GRAPH_SCHEMA_V1`; `SEMANTIC_WORLD_SCHEMA_V4` section |
 | Presentation | [`telos-semantic/src/api_surface.rs:1175`](../../../../telos-semantic/src/api_surface.rs)–`:1181`; `store.rs:982`–`:986`; [`telos-semantic/src/api_surface/signature_presenter.rs:210`](../../../../telos-semantic/src/api_surface/signature_presenter.rs); [`telos-core/src/typing/inspect.rs:716`](../../../../telos-core/src/typing/inspect.rs)–`:732` | kinds printed with retired names |
 | Prelude | [`telos-semantic/src/prelude.rs`](../../../../telos-semantic/src/prelude.rs); `telos-native-meta/src/universe.rs` (`UNIVERSE_BINDINGS`) | prelude membership is the `prelude` flag on `UNIVERSE_BINDINGS` rows, resolved through the source declaration catalog |
 | Universe facades | [`packages/universe/src/collections/tuple.telos:8`](../../../../packages/universe/src/collections/tuple.telos)–`:41`, `:243`, `:269`, `:273`; [`collections/pack.telos:6`](../../../../packages/universe/src/collections/pack.telos), `:25`–`:34`; [`collections/record.telos:6`](../../../../packages/universe/src/collections/record.telos)–`:74`; [`reflection/typing/kind.telos`](../../../../packages/universe/src/reflection/typing/kind.telos) | pack and row kinds declared as `intrinsic type data`; `class Type is AtomicKind` |
 | Retired spellings elsewhere | `examples/telos-typing/**`, `examples/telos-parser/src/parser/types.telos`, `examples/telos_parser.telos`, `benchmarks/perf003/fixtures/feature-dense/shapes.telos`, `telos-core/tests/core/typing_integration/sources/rows/{core,structural_protocols,patterns}.telos`, `telos-core/tests/integration/server/**`, `telos-lsp/tests/fixtures/semantic/{type_kind_completion,collection_syntax_completion}.telos`; 99 Rust files mention the retired names | migration set for T10 |
+
+Live snapshot at `34271d9db016` (`feat: implement type domains and typing builtins`):
+`KindData` and `TypeData::TypeForm(KindId)` are present, as are the `type_form` and
+`split_classifier` APIs. This is partial P1 work, not completion of T2/T3: the canonical
+Universe source still does not provide the final `Type = TypeForm<Kind::Type>` alias,
+and the committed `TypingBuiltins::from_catalog` implementation still constructs module
+paths and names before calling `DeclarationId::new`. The target contract requires the
+source catalog to expose key-to-declaration associations and `TypingBuiltins` to consume
+them. Existing Universe paths include `packages/universe/src/typing/types.telos` (plural),
+`domain.telos`, and `boundary.telos`; use the actual catalog/source layout rather than
+the earlier proposed `type.telos` path.
+
+The inspected artifact values are `TYPE_METADATA_SCHEMA_VERSION = 15`; type graph V1 and
+V2 are accepted with V2 written; semantic-world V4 and V5 are accepted; module-world V5
+exists; executable schema V1 is current. The portable executable instruction index 129
+is already `TypeTestClasses`. Allocate future schema/opcode values only after inspecting
+the live registry at landing. These values supersede numerical assumptions in the old
+baseline rows and earlier plan text.
 
 ## 5. Target architecture
 
@@ -134,6 +157,30 @@ pub enum BinderMode { Single, Positional, Labeled, Complete, Fields }
 pub enum PackLane { Positional, Labeled, Complete }
 ```
 
+Each interned kind has immutable derived structural properties: whether it contains a
+`Bound`, whether it contains a body-scope `Parameter`, and the maximum referenced bound
+level. Keep classifier/type dependency properties separate when needed; a kind summary
+does not recursively absorb arbitrary `TypeId` structure. These summaries are computed
+from canonical structure, do not participate in equality, interning keys, or stable
+fingerprints, and are not serialized initially. Abstraction and substitution use O(1)
+fast paths when the relevant flag is absent. `max_bound_level` may aid validation but
+never replaces positional `DOM-BOUND-CLOSED` checks. T11/T12 tests compare cached values
+with a slow recursive reference and show non-dependent operations avoid graph walks.
+
+```rust
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KindProperties {
+    pub contains_bound: bool,
+    pub contains_parameter: bool,
+    pub max_bound_level: Option<u32>,
+}
+```
+
+The concrete layout may be bit-packed. For classifier/type terms, add a separate derived
+summary (for example `TypeDependencyProperties`) when their `TypeForm`/`BoundType`
+children affect abstraction or substitution; do not give `KindProperties` mixed
+ownership of arbitrary type graphs.
+
 Fixed ids, interned in `TypeStore::new` in this order so frozen prefixes keep them stable:
 
 | Constant | Meaning | Old constant (renamed in T2) |
@@ -146,7 +193,13 @@ Fixed ids, interned in `TypeStore::new` in this order so frozen prefixes keep th
 
 `Row { field: Type }` and the three `PackRepr` kinds mention the classifier `Type`, which is a `TypeId`. Construction order: intern `KindData::Type` (id 0); intern `TypeData::TypeForm(KindId::TYPE)` with kind `TYPE` and store it in the new field `TypeStore::type_classifier_id`; then intern ids 1–4. `FrozenTypeStorePrefix` gains `type_classifier_id`. The 440 uses of the old constants change by mechanical rename only; the C3 pack algorithms keep their node shapes and complexity.
 
-`PackRepr` is the representation the specification permits in §14: the classifier of the static value is `PositionalPack<element>` (and the other lanes), never the kind. No query exposes `PackRepr` as a `Kind` value (§5.4).
+`PackRepr` is an implementation-only representation kind: the classifier of the static
+value is `PositionalPack<element>` (and the other lanes), never the kind. It must not
+appear in user-facing diagnostics, reflection `Kind` values, API signatures, generated
+Telos source, or language-level artifact presentation. Public presentation translates it
+to the corresponding Pack classifier/value semantics. `RecordRowId` is likewise an
+internal row-formation/solver representation, not a reflection value or member result.
+Keep source-relevant Record/row syntax and `UnorderedShape` as the public vocabulary.
 
 ### 5.2 Type nodes
 
@@ -175,6 +228,16 @@ impl TypeStore {
 ```
 
 `split_classifier` is a single `match` on `TypeData`; it never interns and never canonicalizes. A symbolic classifier (a `Parameter`) returns `ValueType(t)`.
+
+`TypeData::TypeForm(KindId)` is the sole semantic-store representation of
+`TypeForm<k>`. Every construction route normalizes through `TypeStore::type_form(k)`;
+generic `Applied` construction must not create a second identity for the same form.
+`Type` is exactly `type_form(KindId::TYPE)`, not a separately allocated alias node.
+`split_classifier` recognizes only this canonical representation. The required gate is
+`P1-TYPEFORM-SINGLE-REP`: no checked graph contains both a dedicated node and an
+`Applied` node denoting the same `TypeForm<k>`. Source spelling, alias, AST identity,
+range, or the timing of kind reduction cannot affect that identity. In particular,
+`type_form(k1) == type_form(k2)` exactly when `k1` and `k2` are canonically equal.
 
 ### 5.3 `StaticValueDomain` becomes derived
 
@@ -213,8 +276,8 @@ pub enum ClassifierSyntax {
     Arrow { parameters: Vec<ClassifierParameterSyntax>, result: Box<ClassifierSyntax>, range: SourceRange },
     /// `( … )`.
     Grouped { inner: Box<ClassifierSyntax>, range: SourceRange },
-    /// Any other static expression in type-form syntax: `Type`, `Int`, `Kind`, `K`, `Direction`, `PositionalPack<Type>`.
-    Form(Box<TypeAnnotation>),
+    /// A non-arrow static/type-level expression admitted in classifier position.
+    StaticForm(StaticFormSyntax),
     /// Parse recovery.
     Invalid { message: String, range: SourceRange },
 }
@@ -228,7 +291,11 @@ pub struct ClassifierParameterSyntax {
 }
 ```
 
-`GenericParameterSyntax.kind` becomes `classifier: Option<ClassifierSyntax>`; `StaticDomainSyntax` and its `to_kind_syntax`/`annotation_to_kind` are deleted. Classifier mode is entered at exactly three places: after `:` on a generic binder, after `X:` in a `where` kind constraint, and in a `type` declaration's result annotation. In classifier mode `->` builds `ClassifierSyntax::Arrow`; elsewhere `parse_callable_type` is unchanged. `looks_like_kind_expression` (`parser.rs:6454`) is replaced by the position rule, so `type Positionals: PositionalPack<Type>` and `type [I: Int]: Type` parse without a name list.
+`StaticFormSyntax` may initially be a type alias or wrapper around the current
+`TypeAnnotation` parser representation. That is parser reuse only: classifier semantics
+are not limited to that AST category and are determined by evaluating the static form.
+
+`GenericParameterSyntax.kind` becomes `classifier: Option<ClassifierSyntax>`; `StaticDomainSyntax` and its `to_kind_syntax`/`annotation_to_kind` are deleted. Classifier mode is entered at exactly three places: after `:` on a generic binder, after `X:` in a `where` kind constraint, and in a `type` declaration's result annotation. In classifier mode `->` builds `ClassifierSyntax::Arrow`; elsewhere `parse_callable_type` is unchanged. `looks_like_kind_expression` (`parser.rs:6454`) is replaced by the position rule, so `type Positionals: PositionalPack<Type>` and `type [I: Int]: Type` parse without a name list. The parser syntax is a restricted admitted static/type-level expression grammar, not the semantic definition of a classifier expression.
 
 Elaboration lives in a new module `telos-semantic/src/types/classifier.rs` (`#![deny(missing_docs)]`) and replaces `resolve_static_domain` and `resolve_form_as_kind`:
 
@@ -254,20 +321,29 @@ Algorithm:
 ```text
 elaborate(Arrow(params, r)):
     ps = params.map(p => ParameterClassifier { mode: mode(p), element: elaborate(p.classifier) })
-    TypeForm(intern Arrow { parameters: ps, result: elaborate(r) })
+    result = elaborate(r)
+    kind = intern Arrow { parameters: ps, result }
+    store.type_form(kind)
 
 elaborate(Grouped(c)) = elaborate(c)
 
-elaborate(Form(f)):
+elaborate(StaticForm(f)):
     if f names a telescope binder b:
         b.classifier == Kind (TypingBuiltins.kind) => TypeForm(intern Parameter(b.id))      // phase 3
         b.classifier == Type                       => b.parameter type                       // T : Type, v : T  (phase 3)
         otherwise                                  => domain.non-first-order-classifier
-    t = resolve_type_form(f)                       // ordinary resolution, by identity
-    if t is the alias universe.typing.type.Type    => store.type_classifier()               // by identity (AD-3)
-    if kind_of(t) == TYPE                           => t                                     // e : Type
+    value = evaluate_static_classifier_form(f, current_static_environment)
+    if classifier(value) == Kind                    => store.type_form(value_to_kind(value))
+    if value is a proper Type value                 => canonical_type(value)
     otherwise                                       => domain.invalid-classifier
 ```
+
+For an arrow, each component is elaborated as a classifier before the canonical
+`Kind::Arrow` is interned and wrapped with `store.type_form`. Non-arrow forms are
+resolved/evaluated first; their result category selects `TypeForm<kind>` or the proper
+type value directly. This preserves dependent classifiers and aliases without making
+their source AST class an identity rule. `Type` resolves by canonical declaration
+identity and yields the same ID as `store.type_classifier()`.
 
 `e : Kind` with a concrete static `Kind` value (`<T: Kind::Type>`, `TypeForm<Kind::Arrow(…)>`) needs static data values and lands in phase 3 through `value_to_kind`. Phase 1 recognizes the two `e : Kind` shapes that need no static data: arrows written with `->`, and the identity of `Type`.
 
@@ -275,7 +351,7 @@ Checks after elaboration, in this order, each reporting at the classifier's rang
 
 1. **DOM-CANONICAL-BINDER.** In `Binder` position, a classifier whose declaration is `SubtypeOf`, `Testable`, `Meta`, or `AnyForm` (by `TypingBuiltins` identity), or an `exact(_)` type (P2), is `domain.refined-carrier-binder`. Fix-it: replace `<T: SubtypeOf<B>>` with `<T> where T <: B` (the edit is computed from the two ranges; no text matching).
 2. **No static inhabitants.** In `Binder` position, a classifier is `domain.no-static-inhabitants` when it is provably empty of static values: a nominal type whose declaration category is `class` (including `native class`, so `List<Int>` is rejected), a callable type, `Never`, or a union all of whose members are empty. The category comes from `DeclarationTypeTable`, never from the name.
-3. **Retired spellings.** When resolution of a `Form` fails and the unresolved name is one of the retired spellings, the diagnostic is `domain.retired-pack-kind` (`TypePack`, `LabeledTypePack`, `CompleteTypePack`, `PositionalTypePack`) or `domain.retired-row-kind` (`RecordFields`, `RecordRow`) with the fix-it of TDR-0095 §7. This is a hint on an already-failed lookup, not an identity rule: the names no longer resolve once T10 deletes their declarations.
+3. **Retired spellings.** When resolution of a `StaticForm` fails and the unresolved name is one of the retired spellings, the diagnostic is `domain.retired-pack-kind` (`TypePack`, `LabeledTypePack`, `CompleteTypePack`, `PositionalTypePack`) or `domain.retired-row-kind` (`RecordFields`, `RecordRow`) with the fix-it of TDR-0095 §7. This is a hint on an already-failed lookup, not an identity rule: the names no longer resolve once T10 deletes their declarations.
 
 An omitted classifier is `type_classifier()`. An omitted `type` result annotation is `type_classifier()` (TLD §12).
 
@@ -308,14 +384,25 @@ Application: `kind_of(F<A₁…Aₙ>)` is the arrow's result classifier converte
 | `*Fs: Type -> Type` | `PositionalPack<TypeForm<Type -> Type>>` | `TypePack` node, kind `PackRepr { Positional, TypeForm<Type -> Type> }` | `Positional` |
 | `**Ls: Type` | `LabeledPack<Type>` | `LabeledTypePack` node | `Labeled` |
 | `***Es` | `CompletePack<Type>` | `CompleteTypePack` node | `Complete` |
-| `**Fs` in `Record<…>` | `TypeForm<Row(Type)>` | `RecordRowId` (`StaticArgument::RecordRow`) | `Fields` |
+| `**Fs` in `Record<…>` | `TypeForm<Kind::Row(Type)>` | internal `RecordRowId` (`StaticArgument::RecordRow`) | `Fields` |
 | `*Ns: Int` | `PositionalPack<Int>` | static pack value (P2 phase 2b) | `Positional` |
 
 `TypeStore::type_pack` (`store.rs:1636`) relaxes `ElementNotProperType` to "elements share one type-level classifier", recorded in the `PackRepr` element; mixed classifiers are a formation error. Concat normalization (`store.rs:1829`–`:1921`) is unchanged.
 
 Static values: `StaticValueData` gains the variant `TypePack(TypeId)`: a static pack value whose elements are the type-level entities of one TypePack-family node. `for t in Ts`, rest slicing, `.size`, and the pack views read it through a `StaticPackView` enum (`Values(StaticPackId) | Types(TypeId)`) so neither representation is copied into the other. Memory: a pack of n types costs one `TypeId` in the value store instead of n `StaticValueRef`s (16 bytes each).
 
-Pack type members (`Positionals`, `Labeled`, `Entries`, `Map`): the owner declaration of their `TypeMemberDeclarationId` moves from the retired `CompleteTypePack`/`TypePack` declarations (`store.rs:31`, `:2889`) to the `impl` blocks on `PositionalPack<Type>`, `LabeledPack<Type>`, and `CompletePack<Type>` in `collections/tuple.telos`, selected by the argument's `PackRepr` lane.
+Public Pack members use the canonical generic declaration owners: `PositionalPack<T>::View`,
+`LabeledPack<T>::View`, `CompletePack<T>::PositionalEntries`, and
+`CompletePack<T>::LabeledEntries`. These are declaration identities parameterized by
+their generic owner; an optimized `T = Type` reduction may use `PackRepr` but must not
+specialize the public member identity. Concrete Tuple members remain distinct:
+`Positionals`, `Labeled`, `Entries`, `At`, and `Map`. Preserve Pack `Map` only where the
+current normative specification explicitly defines it; currently `universe.md` defines
+`PositionalPack<Type>::Map`, which remains that exact operation. Do not add
+`LabeledPack::Map` or `CompletePack::Map` by analogy. Internal TypePack-family nodes and
+`RecordRowId` do not define public member owners. Record has no public `Fields` member;
+formation remains backed by `Kind::Row(Type)` / `RecordRowId`, and public reflection uses
+the Product/UnorderedProduct/UnorderedShape surface.
 
 ### 5.8 Canonical builtin identity
 
@@ -340,7 +427,15 @@ impl TypingBuiltins {
 }
 ```
 
-The table is built once per canonical image next to `PreludeTypeMap` (the same `OnceLock` pattern as `CANONICAL_UNIVERSE_PRELUDE` in `prelude.rs`) and carried by `DeclarationTypeTable`. Each identity is `DeclarationId::new(ModuleId::universe(path), name)` for the modules of §6 T3. `classify` is a `match` over 14 fields; it allocates nothing.
+The table is built once per canonical image next to `PreludeTypeMap` and carried by
+`DeclarationTypeTable` as an immutable derived convenience table. Resolve every field
+through the canonical Universe declaration catalog and its `UniverseKey`/declaration
+association. Do not reconstruct module paths or declaration names in `TypingBuiltins`.
+The catalog remains the single authority for source declaration identity; `UniverseKey`
+is an association key, while semantic identity remains `DeclarationId`. Prelude,
+`TypingBuiltins`, native/runtime associations, and tooling consume the same catalog
+records. Recognition compares resolved declaration identities only, preserving ordinary
+lexical shadowing. `classify` may be a `match` over 14 fields and allocates nothing.
 
 The annotation resolver resolves `Never`, `Dynamic`, `Any`, and `Type` as ordinary references, then calls `classify`: `never` gives `store.never()`, `dynamic` gives the checking boundary (`TypeFormResolution::Dynamic`), `any` gives `store.any()`, and `type_alias` gives `store.type_classifier()`.
 
@@ -385,7 +480,7 @@ pub enum KindNode {
 pub struct ParameterNode { pub mode: BinderModeRef, pub element: TypeNodeId }
 ```
 
-`TypeNode` gains `TypeForm(KindNodeId)` and (phase 3) `BoundType(u32)`. `KindData::Parameter` is never exported: the exporter abstracts first, and validation (`validate.rs`) rejects any kind graph whose arrow mentions a level outside DOM-BOUND-CLOSED, and any `PackRepr` inside an arrow parameter or result (a parameter classifier is a pack *type*, `Pack<*: T>`, never a representation kind). Fingerprints (`stable_hash.rs`) hash `ParameterNode` as `(mode tag, element fingerprint)`; the fingerprint of an arrow is order-sensitive over parameters. Runtime readers (`typing/inspect.rs:716`–`:732`, `typing/overlay.rs` `RuntimeOverlayKindNode`) gain the new rows; `RuntimeOverlayKindNode::Arrow` takes `ParameterNode`-shaped parameters.
+`TypeNode` gains `TypeForm(KindNodeId)` and (phase 3) `BoundType(u32)`. `KindData::Parameter` is never exported: the exporter abstracts first, and validation (`validate.rs`) rejects any kind graph whose arrow mentions a level outside DOM-BOUND-CLOSED, and any `PackRepr` inside an arrow parameter or result (a parameter classifier is a pack *type*, `Pack<*: T>`, never a representation kind). Artifact import must preserve the one-representation invariant: a legacy or noncanonical `Applied(TypeForm, [k])` form is rejected as an invalid graph or normalized through `TypeStore::type_form(k)` before publication; it can never remain a second semantic identity. Fingerprints (`stable_hash.rs`) hash `ParameterNode` as `(mode tag, element fingerprint)`; the fingerprint of an arrow is order-sensitive over parameters. Runtime readers (`typing/inspect.rs:716`–`:732`, `typing/overlay.rs` `RuntimeOverlayKindNode`) gain the new rows; `RuntimeOverlayKindNode::Arrow` takes `ParameterNode`-shaped parameters.
 
 ### 5.11 Performance and memory budget
 
@@ -404,25 +499,25 @@ Universe build time is the compile-time guard: G2 measures it.
 
 Each task lists its files and anchors, the Universe files it touches, the migration commit if it removes an old spelling, the tests it adds, its rustdoc obligations, and the gaps that block it.
 
-### T1. Close the P1 specification gaps (before any code)
+### T1. Keep the P1 specifications and registry aligned
 
-- **Goal.** Resolve SG-P1-1 … SG-P1-4 (§11) by amending the specifications, then rerun the registry validator.
-- **Files.** `docs/specs/universe.md` §10.3 (`const Dynamic`); `docs/specs/type-level-domains.md` §6 (classifier grammar), §10; `docs/specs/generic-constraints.md` §4 (`KindConstraint := GenericParameter ":" Classifier`); `docs/specs/structural-products.md` or `docs/specs/universe.md` §10.2 (`Record::Fields` member); the diagnostics catalog entries in `telos-semantic/src/diagnostic.rs` are code, added in T4/T5.
-- **Done when.** Each gap row in the state file §6 is marked resolved with the spec commit; `registry` passes.
+- **Goal.** Preserve the normative resolutions of SG-P1-1 … SG-P1-4 (§11) and keep the type/kind law registry aligned when implementation lands.
+- **Files.** The normative owners now define `Dynamic`'s binding, classifier expression grammar and diagnostics, and Record reflection without a public `Fields` member. Do not reintroduce the resolved proposals below. Run the `registry` gate at the applicable implementation/stabilization checkpoint.
+- **Done when.** The resolved gap rows remain linked to their normative owners and the registry gate passes at an implementation checkpoint. The specification-only amendment integration did not run that gate.
 
 ### T2. Kind data model and the `TypeForm` node
 
 - **Files and anchors.** `telos-semantic/src/types/kind.rs:6` (rewrite `KindData`, add `ParameterClassifier`, `BinderMode`, `PackLane`); `types/id.rs` (`impl KindId` constants, rename `RECORD_ROW`→`ROW_OF_TYPE`, `TYPE_PACK`→`POSITIONAL_TYPE_PACK`); `types/store.rs:207` (add `TypeData::TypeForm`), `:470` (`TypeStore` field `type_classifier_id`), `:520` (`TypeStore::new` construction order), `:356` (`FrozenTypeStorePrefix.type_classifier_id`), `:982` (`format_kind`), `store.rs` `arrow_kind` (signature takes `Box<[ParameterClassifier]>` and a result `TypeId`); `static_domain.rs:14` (`StaticValueDomain::validate`); add `TypeStore::{type_classifier, type_form, split_classifier, classifier_of_kind}`.
 - **Mechanical rename.** The 440 uses of the renamed constants in 52 files; no logic change in that commit.
 - **Universe files.** None.
-- **Tests.** Unit tests in `store.rs`: `type_classifier` has kind `TYPE` (T0063); `split_classifier(type_form(k)) == Kind(k)` for `TYPE`, an arrow, and a `Parameter` kind; `split_classifier(Int) == ValueType(Int)`; `type_form` interns once (same id twice); frozen-prefix round trip keeps ids 0–4 and `type_classifier_id`.
+- **Tests.** Unit tests in `store.rs`: `type_classifier` has kind `TYPE` (T0063); `split_classifier(type_form(k)) == Kind(k)` for `TYPE`, an arrow, and a `Parameter` kind; `split_classifier(Int) == ValueType(Int)`; equivalent kind aliases yield the same `type_form` ID; every classifier of an entity of kind `k` uses that same ID; no generic `Applied` node can denote another `TypeForm`; frozen-prefix and artifact round trips preserve identity; `type_form` interns once; frozen-prefix round trip keeps ids 0–4 and `type_classifier_id`.
 - **Rustdoc.** Every new variant, field, constant, and method.
 - **Blocked by.** —
 
 ### T3. Canonical builtin identity and the `universe.typing` declarations
 
-- **Files and anchors.** New `telos-semantic/src/typing_builtins.rs`; `types/store.rs:207` (`TypeData::Any`, fixed id, `TypeStore::any()`), `:2278` (`union` collapses to `Any`), `types/relation.rs` (top rule beside the existing `Never` rule in `check_subtype_bounded`, `:309`); `telos-semantic/src/prelude.rs` (build `TypingBuiltins` beside `PreludeTypeMap`); `declarations.rs` (`DeclarationTypeTable` carries `Arc<TypingBuiltins>`; delete the name match at `:906`–`:909`); `types/annotation.rs:1237`, `:1256`, `:2724`, `:2736` (replace spelling arms with `TypingBuiltins::classify`); `static_domain.rs:129`–`:133` (deleted with `resolve_form_as_kind` in T5); `telos-ast/src/parser.rs:3325`–`:3354` (stop producing `Never`/`Dynamic` nodes and rejecting `Any`; keep `Self`); `telos-ast/src/ast.rs` (delete `TypeAnnotationExpr::{Never, Dynamic}` and update their 26 uses); `telos-native-meta/src/universe.rs` (`UniverseKey` variants and prelude-flagged `UNIVERSE_BINDINGS` rows for `Type`, `Kind`, `Any`, `Never`, `Dynamic`); `telos-core/src/universe/mod.rs:260` (drop the `Type` row of `TypingClasses`); `telos-core/src/primitive/typing.rs:361`, `:782`, `:918`–`:1028` (use the `AtomicKind` row until P4 replaces kind reflection).
-- **Universe files.** New `packages/universe/src/typing/.telos` (module index exposing `.domain`, `.type`, `.boundary`); new `typing/domain.telos`:
+- **Files and anchors.** Existing `telos-semantic/src/typing_builtins.rs` (resolve every field through the canonical catalog/key association; remove local path/name reconstruction); `types/store.rs:207` (`TypeData::Any`, fixed id, `TypeStore::any()`), `:2278` (`union` collapses to `Any`), `types/relation.rs` (top rule beside the existing `Never` rule in `check_subtype_bounded`, `:309`); `telos-semantic/src/prelude.rs` (build `TypingBuiltins` beside `PreludeTypeMap`); `declarations.rs` (`DeclarationTypeTable` carries `Arc<TypingBuiltins>`; delete the name match at `:906`–`:909`); `types/annotation.rs:1237`, `:1256`, `:2724`, `:2736` (replace spelling arms with `TypingBuiltins::classify`); `static_domain.rs:129`–`:133` (deleted with `resolve_form_as_kind` in T5); `telos-ast/src/parser.rs:3325`–`:3354` (stop producing `Never`/`Dynamic` nodes and rejecting `Any`; keep `Self`); `telos-ast/src/ast.rs` (delete `TypeAnnotationExpr::{Never, Dynamic}` and update their 26 uses); `telos-native-meta/src/universe.rs` (`UniverseKey` variants and prelude-flagged `UNIVERSE_BINDINGS` rows for `Type`, `Kind`, `Any`, `Never`, `Dynamic`); `telos-core/src/universe/mod.rs:260` (drop the `Type` row of `TypingClasses`); `telos-core/src/primitive/typing.rs:361`, `:782`, `:918`–`:1028` (use the `AtomicKind` row until P4 replaces kind reflection).
+- **Universe files.** Update the live `packages/universe/src/typing/.telos` module index and declaration files (`typing/domain.telos`, the current `typing/types.telos`, and `typing/boundary.telos`); do not assume a singular `type.telos` file. Resolve the source declaration identities through the canonical catalog/UniverseKey associations instead of embedding the file/module paths in semantic code. Add the declarations:
 
   ```telos
   intrinsic data Kind { Type  Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)  Row(_ field: Type)  Bound(_ level: Int) }
@@ -431,22 +526,22 @@ Each task lists its files and anchors, the Universe files it touches, the migrat
   intrinsic type BoundType<L: Int>
   ```
 
-  new `typing/type.telos` (declarations only: `intrinsic type TypeForm<K: Kind>`, `intrinsic type AnyForm`, `type Type = TypeForm<Kind::Type>`, `intrinsic type SubtypeOf<B: Type>`, `intrinsic type Testable<B: Type>`, `intrinsic type Meta<C: Type>`, `intrinsic type Any`, `intrinsic type Never`); new `typing/boundary.telos` (`intrinsic data Boundary { Dynamic }`, `const Dynamic = Boundary::Dynamic`); `reflection/typing/kind.telos` (delete `class Type is AtomicKind` and its export); `reflection/typing/.telos` (doc comment).
+  `typing/types.telos` declares `intrinsic type TypeForm<K: Kind>`, `intrinsic type AnyForm`, the canonical alias `type Type = TypeForm<Kind::Type>`, `SubtypeOf<B: Type>`, `Testable<B: Type>`, `Meta<C: Type>`, `Any`, and `Never`; `typing/boundary.telos` declares `intrinsic data Boundary { Dynamic }` and `const Dynamic = Boundary::Dynamic`. Update `reflection/typing/kind.telos` to remove `class Type is AtomicKind` and its export; update `reflection/typing/.telos` with a doc comment.
   The `Kind` declaration mentions `PositionalPack` and `Type`, and `Type` mentions `Kind`: the Tier-0 knot. The declaration catalog records all three before any body is elaborated; the elaborator recognizes `Type` by identity (§5.5), so elaborating `Kind`'s fields never elaborates `Type`'s alias body, and `TypeForm<Kind::Type>` is never evaluated during bootstrap.
 - **Migration commit.** "typing: resolve builtin classifiers by canonical identity" removes the `Never`/`Dynamic` AST nodes and every spelling arm listed above.
-- **Tests.** `telos-semantic` unit: `TypingBuiltins::from_catalog` on the canonical catalog succeeds and every field resolves; a user module that declares its own `class Never` shadows the prelude lexically and resolves to the user declaration (Universe §19 "User homonym"); `Any` annotations now resolve. Corpus `lang compile-errors`: an unresolved `Dynamc` gets the unresolved-name diagnostic.
+- **Tests.** `telos-semantic` unit: `TypingBuiltins::from_catalog` resolves every required key to the exact catalog declaration ID; missing required entries fail canonical image construction; prelude and typing builtin identities agree; user homonyms such as `Never` and `Type` remain ordinary lexical declarations; `Dynamic` identity comes from its canonical catalog association. Corpus `lang compile-errors`: an unresolved `Dynamc` gets the unresolved-name diagnostic. G3 also searches for duplicated `DeclarationId::new(ModuleId::universe(...), name)` construction outside the canonical catalog and for semantic spelling checks.
 - **Rustdoc.** `TypingBuiltins`, its fields, `TypingBuiltin`, `TypingBuiltinsError`, new `UniverseKey` variants.
-- **Blocked by.** SG-P1-1.
+- **Blocked by.** — (SG-P1-1 is resolved in `universe.md`.)
 
 ### T4. Classifier syntax and classifier-mode parsing
 
 - **Files and anchors.** `telos-ast/src/ast.rs:1306`–`:1400` (replace `KindSyntax`, delete `StaticDomainSyntax`), `:1408` (`GenericParameterSyntax.classifier`); `telos-ast/src/parser.rs` `parse_kind_expression` (`:2969`), `kind_static_domain_form_ahead`, `looks_like_kind_expression` (`:6451`), the three classifier-position call sites (generic binder `:` , `where X:`, `type` result annotation), `parse_type_member_decl` (`:6460`); the 136 `KindSyntax` uses in 11 files (AST consumers in `telos-semantic`, `telos-lsp`, `telos-doc`).
-- **Behavior.** In classifier mode: `(` starts either a grouped classifier or an arrow parameter list (decided by a following `->` after the matching `)`), `*`/`**`/`***` are legal only inside an arrow parameter list, and `->` is right-associative (`Type -> Type -> Type` is `Type -> (Type -> Type)`).
+- **Behavior.** In classifier mode: `(` starts either a grouped classifier or an arrow parameter list (decided by a following `->` after the matching `)`), `*`/`**`/`***` are legal only inside an arrow parameter list, and `->` is right-associative (`Type -> Type -> Type` is `Type -> (Type -> Type)`). The catch-all syntax node is `StaticForm` and may temporarily wrap `TypeAnnotation`; that is parser representation only, since T5 evaluates the static form and selects `TypeForm<k>`, a proper Type value, or an error by result category.
 - **Diagnostics added to `DiagnosticCode`.** `domain.retired-pack-kind`, `domain.retired-row-kind` (emitted by T5's resolver hint).
 - **Universe files.** None (spellings are migrated in T10).
-- **Tests.** `telos-ast` integration: every row of the TLD §6 table parses to the expected `ClassifierSyntax`; `<F: (*Type) -> Type>`; `where F: Type -> Type`; `type IsSubtype<A: Type, B: Type>: Bool = …`; `(Int) -> Int` outside classifier mode is still a callable type; prefix outside an arrow parameter list is a syntax error.
+- **Tests.** `telos-ast` integration: every row of the TLD §6 table parses to the expected `ClassifierSyntax`; `<F: (*Type) -> Type>`; `where F: Type -> Type`; `type IsSubtype<A: Type, B: Type>: Bool = …`; `(Int) -> Int` outside classifier mode is still a callable type; prefix outside an arrow parameter list is a syntax error. Semantic tests cover equivalent aliases/static forms producing one canonical classifier.
 - **Rustdoc.** `ClassifierSyntax`, `ClassifierParameterSyntax`, every variant and field.
-- **Blocked by.** SG-P1-2.
+- **Blocked by.** — (SG-P1-2 is resolved in `type-level-domains.md` and `generic-constraints.md`.)
 
 ### T5. Classifier elaboration
 
@@ -455,7 +550,7 @@ Each task lists its files and anchors, the Universe files it touches, the migrat
 - **Phase-1 limit.** A classifier that names an earlier binder of the same list is reported as `domain.non-first-order-classifier` when that binder is not classified by `Kind` or `Type`, and with the existing unsupported-formation diagnostic otherwise, until T12.
 - **Tests.** `telos-semantic` unit tests for each row of the TLD §6 table; rejection of `<T: SubtypeOf<Number>>` with the exact fix-it edit; `<xs: List<Int>>` rejected; `<F: Type -> Type>` gives `TypeForm(Arrow([Single Type], Type))`; omitted classifier gives `Type`; `type Count<*P>: Int` result classifier `Int`.
 - **Rustdoc.** Module doc; `elaborate_classifier`, `ClassifierContext`, `ClassifierPosition`, `TelescopeBinder`.
-- **Blocked by.** SG-P1-3 (catalog entries).
+- **Blocked by.** — (SG-P1-3 is resolved in the Type-Level and Static Domains diagnostics table.)
 
 ### T6. Kind checking and argument fitting
 
@@ -467,7 +562,7 @@ Each task lists its files and anchors, the Universe files it touches, the migrat
 ### T7. Metadata, artifact codecs, and runtime kind readers (phase-1 schema bump)
 
 - **Files and anchors.** `telos-type-meta/src/kind.rs:24` (`KindNode`, `ParameterNode`), `type_node.rs:261` (`TypeNode::TypeForm`), `stable_hash.rs`, `encode.rs`, `budgeted.rs`, `validate.rs` (new rules of §5.10), `header.rs:19` (bump); `telos-semantic/src/types/artifact.rs` (`KindData` ↔ codec rows); `telos-semantic/src/metadata/` exporter; `telos-compiler-artifact/src/semantic/type_store.rs:7` (bump), `container.rs:200` (section schema acceptance); `telos-core/src/typing/inspect.rs:716`–`:732`; `telos-core/src/typing/overlay.rs` (`RuntimeOverlayKindNode`); `artifacts/universe.telosc` regenerated by `preflight`.
-- **Tests.** `telos-type-meta` round trip for every `KindNode` row; validation rejects `PackRepr` inside an arrow; fingerprint of `Arrow([Single Type], Type)` is stable across two encodings; readers reject the previous schema number.
+- **Tests.** `telos-type-meta` round trip for every `KindNode` row; validation rejects `PackRepr` inside an arrow and rejects/normalizes a noncanonical applied `TypeForm` encoding before publication; artifact round trip preserves one `TypeForm` identity; fingerprint of `Arrow([Single Type], Type)` is stable across two encodings; readers reject unsupported schema versions.
 - **Rustdoc.** New nodes, fields, and validation error variants.
 - **Blocked by.** —
 
@@ -481,23 +576,23 @@ Each task lists its files and anchors, the Universe files it touches, the migrat
 ### T9. Pack binders as values (phase 2a)
 
 - **Files and anchors.** `types/classifier.rs` (prefixed binder classifier of §5.7); `types/store.rs:1636` (`type_pack` element-classifier rule), `:31`, `:2889` (type-member owners); `static_value/store.rs:263` (`StaticValueData::TypePack`), new `StaticPackView`; `static_eval/machine.rs` (`StaticIterationCursor` and pack slicing read `StaticPackView`); `types/type_member.rs`, `types/projection.rs` (member lookup by `PackRepr` lane); `types/row.rs` (`Row { field }` classifier for `**Fs`).
-- **Tests.** Unit: classifier of each pack binder row (T0066); `for t in Ts` over a `TypePack` value allocates no per-element static value (assert the value store length is unchanged across the loop); `Ts::Map<Option>` resolves through the new owner.
+- **Tests.** Unit: classifier of each pack binder row (T0066); `for t in Ts` over a `TypePack` value allocates no per-element static value (assert the value store length is unchanged across the loop); `Ts::Map<Option>` resolves through the exact normative declaration owner; Pack view and complete-lane member identities use the generic canonical Pack declarations; internal `PackRepr` never prints as a public kind; Record types still form through internal row semantics, have no `Fields` member, and reflect through Product/UnorderedProduct/UnorderedShape.
 - **Rustdoc.** `StaticValueData::TypePack`, `StaticPackView` and its methods.
 - **Blocked by.** T10 must land in the same commit series (the facades and the semantic owners move together).
 
 ### T10. Universe facade rewrite and spelling migration (phase 2a)
 
-- **Universe files.** `collections/tuple.telos`: delete `:8`–`:12` (three `intrinsic type data` and `export CompleteTypePack`); `:15`–`:26` become `impl PositionalPack<Type> { intrinsic type Map<F: Type -> Type>: PositionalPack<Type> }`, `impl LabeledPack<Type> { intrinsic type Map<F: Type -> Type>: LabeledPack<Type> }`, `impl CompletePack<Type> { intrinsic type Positionals: PositionalPack<Type>  intrinsic type Labeled: LabeledPack<Type>  intrinsic type Map<F: Type -> Type>: CompletePack<Type> }`; `:31`–`:34` `impl<***Es> Tuple<***Es> { intrinsic type Positionals: PositionalPack<Type>  intrinsic type Labeled: LabeledPack<Type>  intrinsic type Entries: CompletePack<Type> … }`; `:41`, `:243`, `:269`, `:273` drop `: CompleteTypePack`. `collections/pack.telos`: delete `:6`; `:25`–`:26` become `PositionalPackView<Type>` / `LabeledPackView<Type>`; `:34` `impl<***Es> Pack<***Es>`. `collections/record.telos`: delete `:6`, `:11`, `:15`–`:16`; `:26`, `:73` `impl<**Fs> Record<**Fs>`; `:74` per SG-P1-4.
+- **Universe files.** `collections/pack.telos` owns the generic canonical declarations `PositionalPack<T>::View`, `LabeledPack<T>::View`, `CompletePack<T>::PositionalEntries`, and `CompletePack<T>::LabeledEntries`, with the normative view data shapes. Do not add `CompletePack::Positionals`/`Labeled`; do not introduce TypePack view aliases. Preserve a Pack `Map` only where an explicit normative declaration exists; the current `PositionalPack<Type>::Map` declaration in `universe.md` remains on that exact owner. `collections/tuple.telos` keeps its distinct `Tuple::Positionals`, `Labeled`, `Entries`, `At`, and `Map` members where normative. Remove the historical Pack domain declarations and bounds. `collections/record.telos` removes `RecordFields` and `Record::Fields`; Record formation still uses `Kind::Row(Type)` and internal `RecordRowId`, with public observation through Product/UnorderedProduct/UnorderedShape. Retired names are removed from remaining Universe, examples, corpus, and LSP fixtures.
 - **Other files.** Every `.telos` file in §4 "Retired spellings elsewhere"; Rust test sources among the 99 files that embed the retired names in Telos source strings.
 - **Migration commit.** "packs: retire TypePack, LabeledTypePack, CompleteTypePack, RecordFields". Negative fixtures that pin `domain.retired-pack-kind` and `domain.retired-row-kind` are added in the same commit under `telos-core/tests/fixtures/language/kinds/negative/`.
 - **Tests.** G4 and G5.
-- **Blocked by.** SG-P1-4.
+- **Blocked by.** — (SG-P1-4 is resolved by removal of the public `Record::Fields` member.)
 
 ### T11. Bound references and kind values (phase 3)
 
 - **Files and anchors.** `types/kind.rs` (`KindData::Bound`), `store.rs` (`TypeData::BoundType`, `abstract_kind`, `substitute_bound`, DOM-BOUND-CLOSED check in `arrow_kind`); new `types/kind_value.rs` (§5.4); `types/application.rs` (substitution on application, memoized); `telos-type-meta` `KindNode::Bound`, `TypeNode::BoundType`, validation of levels; schema bump.
 - **Diagnostics added.** `domain.unbound-reference`.
-- **Tests.** Unit: `kind(Proxy) == Arrow([Single Kind, Single TypeForm<Bound(0)>], Type)`; `kind(Apply)` as TLD §5.4; substitution of `Apply<Int, Bool, IsPositive, 3>`… gives result classifier `Bool`; a level ≥ parameter index is rejected at intern; `kind_to_value`/`value_to_kind` round trip over every closed kind of the Universe store (T0068).
+- **Tests.** Unit: `kind(Proxy) == Arrow([Single Kind, Single TypeForm<Bound(0)>], Type)`; `kind(Apply)` as TLD §5.4; substitution of `Apply<Int, Bool, IsPositive, 3>`… gives result classifier `Bool`; a level ≥ parameter index is rejected at intern; `kind_to_value`/`value_to_kind` round trip over every closed kind of the Universe store (T0068). Cached kind/type dependency summaries match a slow recursive reference; non-dependent abstraction/substitution returns the original interned ID without recursive descent; exact parameter-position validation still rejects invalid levels; `Parameter` kinds never reach metadata.
 - **Blocked by.** P2 T4 (static `Kind` data values).
 
 ### T12. Telescopes and kind inference (phase 3)
@@ -536,6 +631,14 @@ rg -n 's == "(Type|RecordFields|TypePack|LabeledTypePack|CompleteTypePack)"' tel
 ```
 
 ```bash
+rg -n 'DeclarationId::new\(ModuleId::universe|ModuleId::universe\([^)]*\).*"(Type|TypeForm|Kind|Any|Never|Dynamic|SubtypeOf|Testable|Meta)"' telos-semantic telos-core telos-native-meta telos-lsp
+```
+
+Classify every match: canonical catalog definitions and synthetic test fixtures are
+allowed; semantic builtin recognition, `TypingBuiltins` construction, and native/runtime
+association code must consume the catalog's key-to-declaration mapping.
+
+```bash
 rg -n 'class\(vm, "Type"\)' telos-core/src
 ```
 
@@ -545,13 +648,23 @@ G5 command:
 rg -n 'TypePack|LabeledTypePack|CompleteTypePack|RecordFields|PositionalTypePack' -g '*.telos' -g '!**/.telos/**' packages examples telos-core/tests telos-lsp/tests benchmarks
 ```
 
+The plan/specification source also has a migration guard for obsolete public declaration
+forms, not prose that states the removed member is absent:
+
+```bash
+rg -n 'CompletePack<.*intrinsic type (Positionals|Labeled)|intrinsic type Fields: *(RecordFields|TypeForm<Kind::Row)' packages/universe docs/specs docs/implementation-spec/type-system-and-callables
+```
+
+Expected output is empty except any historical records that are explicitly marked as
+superseded; the active plan and normative surface must contain no such proposal.
+
 Registry laws covered by name: T0050–T0063 (G1), T0064–T0065 (G1), T0200–T0205 for the new top type (G1), T0066 (G4), T0067–T0069 (G6). Each table-driven test names the law id in its test name (`t0065_no_subkinding`), so `cargo test -p telos-semantic t006` runs the kind laws.
 
 ## 8. Artifact and schema changes
 
 | Landing | Change | Schema |
 |---|---|---|
-| Phase 1 (T7) | `KindNode` reshaped; `TypeNode::TypeForm`; type graph `KindData` rows | `TYPE_METADATA_SCHEMA_VERSION` 14 → 15; `TYPE_GRAPH_SCHEMA` 1 → 2; `SEMANTIC_WORLD` section schema bumped (AD-8) |
+| Phase 1 (T7) | `KindNode` reshaped; `TypeNode::TypeForm`; type graph `KindData` rows | At landing, inspect accepted readers and live constants, then choose the next schema versions. At the checked baseline, metadata is 15, type graph V1/V2 is accepted with V2 written, and semantic-world V4/V5 is accepted; do not assume fixed numeric bumps. |
 | Phase 2a (T9) | `StaticValueData::TypePack` in the static-value graph codec (`telos-compiler-artifact/src/semantic/static_value.rs`) | static-value graph schema bumped; `SEMANTIC_WORLD` section schema bumped |
 | Phase 3 (T11) | `KindNode::Bound`, `TypeNode::BoundType` | type metadata, type graph, `SEMANTIC_WORLD` section bumped |
 
@@ -580,12 +693,12 @@ Registry laws covered by name: T0050–T0063 (G1), T0064–T0065 (G1), T0200–T
 
 ## 11. Specification gaps
 
-| Id | Gap | Proposed resolution (amend before the task) | Blocks |
+| Id | Gap | Resolution | Implementation task |
 |---|---|---|---|
-| SG-P1-1 | How the prelude exports `Dynamic` "as `Boundary::Dynamic`": export lists name declarations, not data cases | Universe §10.3 adds `const Dynamic = Boundary::Dynamic` to `universe.typing.boundary`, exported and prelude-flagged; type position recognizes the const by identity | T3 |
-| SG-P1-2 | No grammar production for classifier expressions; Generic Constraints §4 says `GenericParameter ":" Kind` | TLD §6 gains a `Classifier` production (§5.5 shape: `Classifier := ClassifierParams "->" Classifier \| ClassifierAtom`; `ClassifierParam := ["*" \| "**" \| "***"] Classifier`); GC §4 references it | T4 |
-| SG-P1-3 | Catalog entries for `domain.invalid-classifier`, `domain.refined-carrier-binder`, `domain.no-static-inhabitants`, `domain.non-first-order-classifier`, `domain.unbound-reference`, `domain.retired-pack-kind`, `domain.retired-row-kind`, `domain.retired-domain` | TLD gains a Diagnostics section listing each code with its condition, as Module Functions does | T4, T5, T11 |
-| SG-P1-4 | `Record`'s `intrinsic type Fields: RecordFields` member (`record.telos:74`) has no classifier under the new model, and Universe §10.2 omits it | Universe §10.2 states `intrinsic type Fields: TypeForm<Kind::Row(Type)>` (spelled after P2 phase 2b) or removes the member; the plan assumes "keep, spelled with the row classifier", and T10 uses a temporary `intrinsic` row classifier recognized by identity until P2 | T10 |
+| SG-P1-1 | How the prelude exports `Dynamic` "as `Boundary::Dynamic`": export lists name declarations, not data cases | **Resolved** in Universe §10.3: the canonical `Dynamic` binding is exported and prelude-flagged; type-position recognition uses identity. | T3 |
+| SG-P1-2 | No grammar production for classifier expressions; Generic Constraints §4 says `GenericParameter ":" Kind` | **Resolved** in TLD §6 and Generic Constraints §4: classifier positions accept classifier expressions with dedicated arrow syntax; parser representation remains distinct from semantic result category. | T4 |
+| SG-P1-3 | Catalog entries for `domain.invalid-classifier`, `domain.refined-carrier-binder`, `domain.no-static-inhabitants`, `domain.non-first-order-classifier`, `domain.unbound-reference`, `domain.retired-pack-kind`, `domain.retired-row-kind`, `domain.retired-domain` | **Resolved** in the Type-Level and Static Domains diagnostics table. | T4, T5, T11 |
+| SG-P1-4 | Historical `Record::Fields` exposes the retired RecordFields/row representation | **Resolved:** remove the public member. Record formation continues to use `Kind::Row(Type)` / internal `RecordRowId`; public structural reflection is Product / UnorderedProduct / UnorderedShape. | T10 |
 
 ## 12. Rustdoc obligations
 

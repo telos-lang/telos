@@ -47,6 +47,10 @@ Descriptors are observations of canonical semantic handles, not user-constructed
 
 A context is an explicit authority boundary. Query methods must check the capability required for the operation. `restrictTo(_)` is attenuating: the result context may retain only capabilities already held by the original context. A request expressed as a symbol or other ordinary source value is not, by itself, authority to inspect private declarations, invoke methods reflectively, inspect proofs, or validate arbitrary runtime values. Granting privileged capabilities remains subject to the runtime's trusted profile or host policy.
 
+Authority is checked at observation time. Cached descriptor state, cached type shapes,
+prior queries, or possession of a canonical runtime type handle do not carry forward the
+authority of the context that first computed them.
+
 The standard profile names have these authority ceilings:
 
 | Profile | Maximum standard capability set |
@@ -103,7 +107,7 @@ An absent fact is represented by an explicit unavailable or optional result acco
 
 Type-form relations use semantic identity and subtype semantics. Runtime descriptor object identity is not semantic type identity. Relation operations must distinguish a proved relation, a disproved relation, a dynamic boundary, and a blocked or otherwise unresolved query.
 
-Reflective membership must use the same value-membership kernel as compiled `is`, type patterns, `catch` handler matching, and `Testable.admits` (`telos-core` `typing::membership`, [type-tests.md](type-tests.md) §31). Reflection keeps its own capability check but must not re-implement membership.
+Reflective membership must use the same value-membership kernel as compiled `is`, type patterns, `catch` handler matching, and `Testable.admits` (`telos-core` `typing::membership`, [type-tests.md](type-tests.md) §37, `TT-ONE-MEMBERSHIP-KERNEL`). Reflection keeps its own capability check but must not re-implement membership.
 
 `matches` is a runtime observation against the supplied value and reified form. `validate` is an explicit, capability-checked operation that may perform bounded validation. Neither operation installs a permanent type token, changes the value's runtime class, or changes later dispatch. `construct` is explicit type-directed construction; it must preserve ordinary construction and access rules.
 
@@ -148,6 +152,13 @@ Static semantic queries and live runtime operations remain separate. Source decl
 Reflective member lookup does not grant invocation. Reflective invocation, where available, must use the same authorization relation as ordinary invocation. Private/protected language access is not implied by possession of a type descriptor or by the ability to query a public signature.
 
 Descriptor caching or object reuse is not observable semantic identity. Collection and recreation of a descriptor must preserve the represented semantic form, while runtime object identity may differ where the API does not promise canonical live-object reuse.
+
+Caches shared across contexts must be authority-neutral or keyed by every authority input
+that affects the result. A structural observation computed with full privilege must not
+be returned to a `RuntimeMinimal` or `RuntimePublic` caller without applying that caller's
+access filtering again. This rule covers shapes, private declaration details, signatures,
+source uses, proof information, and implementation provenance where those observations
+are capability-gated. It does not require separate semantic type identities per context.
 
 ## 7. Ownership boundary
 

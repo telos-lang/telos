@@ -175,7 +175,7 @@ fn intrinsic_type_member_declaration_parses_in_inherent_impl() {
     assert!(matches!(member.selector, telos_ast::ast::TypeMemberSelectorSyntax::Named { ref name, .. } if name == "Entries"));
     assert!(matches!(
         member.result,
-        telos_ast::ast::TypeMemberResultSyntax::Kind(telos_ast::ast::KindSyntax::CompleteTypePack(_))
+        telos_ast::ast::TypeMemberResultSyntax::Kind(ref kind) if kind.bare_name() == Some("CompleteTypePack")
     ));
 
     let conformance = "impl Marker for Tuple { intrinsic type Entries: CompleteTypePack }\n";

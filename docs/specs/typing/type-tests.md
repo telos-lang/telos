@@ -1,6 +1,6 @@
 # Telos — Type Tests and the `is` Operator
 
-- **Status:** Draft normative language specification — proposed for adoption
+- **Status:** Normative language specification
 - **Repository path:** `docs/specs/typing/type-tests.md`
 - **Semantic ownership:** source type-test syntax, semantic value-membership testing, runtime testability, type-test flow refinement, type-test diagnostics, and compiler/runtime coherence
 - **Scope:** `value is T`, `value is not T`, their static and runtime semantics, and the relationship between type testing, semantic types, runtime classes, reflection, and control-flow refinement
@@ -9,7 +9,7 @@
 
 ## Implementation status
 
-This section is informative. It records how far the reference implementation conforms; it does not weaken any normative rule below.
+This section is informative implementation tracking only. Deferred implementation does not weaken, postpone, or condition the normative semantics below.
 
 Implemented:
 
@@ -21,7 +21,7 @@ Implemented:
 - Flow refinement comes only from checker-certified type tests (§29). A method named `is` is ordinary dispatch.
 - Type-test results travel through the semantic artifact and the incremental fingerprint, so a module loaded from `.telosc` lowers like one compiled from source.
 
-Deferred; each currently fails with its own diagnostic rather than an unsound runtime plan:
+Not yet implemented; each currently fails closed with a dedicated diagnostic rather than producing an unsound runtime plan:
 
 - applied generics with runtime-dependent results (§10.2): `type-test.erased-specialization`;
 - symbolic parameters and projections (§11, §12): `type-test.missing-type-witness`;
@@ -406,9 +406,9 @@ Resolution of the right side is unambiguous because classes share the binding na
 
 - a right side that resolves to a static-evaluable expression is a static type form, subject to §4.2;
 - a right side that resolves to a runtime binding whose static type is `Testable<B>` is a runtime type value;
-- any other right side is `type-test.invalid-target`. In particular a value of plain type `Type`, `SubtypeOf<B>`, or `AnyForm` is not testable without `.testable`, and a `Boundary` value such as `Dynamic` is never a target.
+- any other right side is `type-test.invalid-target`. A runtime value of plain type `Type`, `SubtypeOf<B>`, or `AnyForm` is not implicitly testable; the program must first obtain `Testable<B>` evidence, for example through `.testable`, unless its static type already refines to `Testable<B>`. A `Boundary` value such as `Dynamic` is never a target.
 
-A runtime right side is evaluated after the left operand, exactly once. The test is total: `Testable<B>` carries complete membership evidence, so §1.1 is preserved. The positive branch refines the subject from its prior type `A` to `A & B`. The negative branch refines nothing, because the runtime target may denote a proper subtype of `B`. A runtime type value is never accepted in an annotation.
+A runtime right side is evaluated after the left operand, exactly once. The test is total: `Testable<B>` carries complete membership evidence, so §1.1 is preserved. Given a subject of static type `A`, the positive branch refines it to `A & B`. The negative branch generally remains `A`: the runtime value may denote a strict subtype of `B`, so failure proves only that the subject is outside that runtime-denoted type, not outside all of `B`. A runtime type value is never accepted in an annotation.
 
 ---
 
@@ -425,6 +425,11 @@ as the semantic proposition that runtime value `v` inhabits proper type `T`.
 It is the same underlying semantic membership relation used by static typing, pattern-space reasoning, exact-case semantics, and runtime reflection when those systems have sufficient information.
 
 `is` MUST NOT define a second relation that happens to resemble type membership.
+
+Static evaluation must agree with this relation, but it need not execute VM bytecode or a
+runtime plan interpreter. When operands are static, the evaluator may discharge
+membership through the canonical prover or type algebra. Runtime-executable plans must
+still be certified to produce the same semantic answer when executed.
 
 ### 5.1 Static subject type
 
@@ -735,6 +740,13 @@ then a runtime result of `true` is permitted only if the runtime test plan can e
 
 Checking only the runtime `List` class is insufficient.
 
+The specification does not prescribe where authoritative specialization evidence is
+stored. It may come from retained runtime type metadata, a generic environment, a
+specialized data header, structural metadata, or another canonical source, provided it
+denotes the same specialization as the static type system. If the evidence is absent, the
+test is unsupported; origin-class membership alone must not be widened into successful
+applied-generic membership or reported as ordinary non-membership.
+
 ### 10.3 Erasure failure
 
 If the relevant specialization is erased and no equivalent authoritative witness survives, a runtime-dependent test against the applied generic type is unsupported and MUST be rejected.
@@ -954,7 +966,8 @@ In the language contract defined here:
 value is Dynamic
 ```
 
-is invalid.
+is invalid. `Dynamic` is a `Boundary` value, not a proper `Type` value and not a
+`Testable` value, so it is never a legal membership target.
 
 Use `Any` for universal semantic membership. Use Dynamic APIs/boundaries for dynamic behavior.
 
@@ -1137,7 +1150,7 @@ If the signature is erased and the answer cannot be decided statically, the test
 
 ## 23. Exact singleton types
 
-Where the type system exposes an exact singleton proper type for a static value, membership means equality with that canonical semantic value under the exact-type specification.
+Where the type system exposes an exact singleton proper type for a static value, membership means equality with that canonical semantic value under the exact-type specification. Exact semantic membership is compiler/runtime semantic identity, not a call to user-overridable `==`; the runtime plan uses the canonical identity mechanism defined for that value family.
 
 Runtime testing is permitted only when exact-value identity can be checked using compiler/runtime-owned, side-effect-free semantics. User-overridable `==` MUST NOT become type-test authority merely because an exact type is involved.
 
@@ -1186,6 +1199,11 @@ False branch:
 ```
 
 These are semantic pattern-space operations.
+
+For a statically known target `T`, these rules use the semantic difference justified by
+the type algebra and pattern-space machinery. For a runtime target `t : Testable<B>`, only
+the positive refinement `A & B` is generally available; a failed test does not generally
+refine `A` because `t` may denote a strict subtype of `B`.
 
 The language does not require a public `\` type-difference operator.
 
@@ -1372,11 +1390,21 @@ match value {
 }
 ```
 
-The pattern binds `name` at the refined type. It uses the same certified plan as `is`, and its exhaustiveness and reachability come from the shared pattern-space algebra. The spelling avoids colliding with `label: pattern` in record and labeled-pack patterns. In static `match`, a constant type pattern compares type values by semantic identity, and a membership pattern such as `t is SubtypeOf<Number>` uses static membership.
+The right side follows the same static-versus-runtime target resolution as the `is`
+operator. A static type form must be a proper `Type`; a runtime-selected target must have
+static type `Testable<B>`. The pattern engine admits no broader reflective target
+category. The pattern binds `name` at the strongest statically justified refinement: for
+a static target `T`, the subject type intersects with `T`; for a runtime target
+`t : Testable<B>`, it intersects with `B`. The exact runtime-denoted subtype remains a
+runtime fact. The pattern uses the same certified plan as `is`, and its exhaustiveness
+and reachability come from the shared pattern-space algebra. The spelling avoids
+colliding with `label: pattern` in record and labeled-pack patterns. In static `match`, a
+constant type pattern compares type values by semantic identity, and a membership pattern
+such as `t is SubtypeOf<Number>` uses static membership.
 
 ### 28.2 Exception handlers
 
-`catch` and `on` handler selection uses the membership kernel against the handler's type ([TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md)). `Object.is(_)` keeps its ordinary method meaning but is never consulted for handler selection, and an override of it cannot change which handler runs.
+`catch` and `on` handler selection uses the membership kernel against the handler's type ([TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md)). Handler selection is semantic membership, not method dispatch. An ordinary method named `is(_)` or `is!(_)` is never consulted, and overriding either method cannot change which handler matches.
 
 ---
 
@@ -1579,6 +1607,10 @@ error[type-test.invalid-target-kind]: type test requires a proper Type
 ```
 
 This is an error.
+
+A runtime right side that is not statically `Testable<B>` is diagnosed as
+`type-test.invalid-target`. This is an error; the compiler must not turn an unsupported
+target into a Boolean result.
 
 ### 35.2 Unresolved subject type
 
@@ -1849,7 +1881,7 @@ Structural membership tests do not execute arbitrary user methods or getters to 
 
 ### TT-I21 — one kernel
 
-`is`, `is not`, `match` type patterns, `catch`/`on` handler selection, `Testable.admits`, reflective `matches`, and static `is` use one membership relation and one plan family.
+**`TT-ONE-MEMBERSHIP-KERNEL`** — Every executable membership surface uses the same certified semantic membership relation and, for runtime-dependent checks, the same plan family. For equivalent `(value, type)` inputs, compiled `is`/`is not`, type patterns, `catch`/`on` handler selection, `Testable.admits`, `Testable.narrow`, reflective membership after its capability check, and static evaluation where runtime evidence applies must agree. Static evaluation may discharge a static case through the canonical prover or type algebra; it need not instantiate or execute VM plans. No surface may redefine membership through selector dispatch, raw class equality, ad hoc payload inspection, or an independent descriptor algorithm.
 
 ### TT-I22 — testable runtime right side
 

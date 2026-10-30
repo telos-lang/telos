@@ -57,6 +57,11 @@ intrinsic type Never
 | `Any` | every value |
 | `Never` | no value |
 
+`Testable<B>` is evidence and a refinement on the represented type value. It confirms
+that the represented type denotes a subtype of `B` and has a complete, total runtime
+membership procedure. It is not a second semantic descriptor whose identity differs from
+the represented type. Acquiring or reusing a membership plan does not change type identity.
+
 The subtype lattice is compiler-derived and sealed:
 
 ```text
@@ -204,7 +209,10 @@ Rules:
    values already held reveals nothing and needs no capability.
 3. **Observation is gated.** `shape` on a type whose structure is not visible to the caller
    returns only what the caller's access permits. Inspecting private structure requires a
-   `TypingContext` grant ([Runtime Typing Reflection](runtime-reflection.md)).
+   `TypingContext` grant ([Runtime Typing Reflection](runtime-reflection.md)). Observation
+   authority is checked for each request. Interning, memoization, or an earlier observation
+   under stronger authority must not cause a later observation under weaker authority to
+   expose additional structure. Cached state is never itself authority.
 4. **`admits`, not `contains`.** `x in t` is collection containment and never a type test.
 5. **`display` is not identity.** Display strings never decide identity or relations.
 6. **Sealed selectors.** On `Behavior`, the protocol selectors `kind`, `shape`, `display`,
@@ -245,12 +253,28 @@ type-level entity or a static value follows from the origin's kind.
 `Argument::Dynamic` records a `Dynamic` generic argument. Kinds are reflected as `Kind`
 data values. A class object's shape is `Nominal` of its declaration.
 
+`TypeShape` is an authority-filtered observation of canonical type structure, not the
+canonical internal structure itself. Callers holding the same type value may receive
+different permitted observations when their reflection authority differs, while both
+observations still denote the same semantic type. An implementation may cache an internal
+canonical shape skeleton, but every public `TypeShape` result must be projected through
+the current caller or context authority.
+
+Possessing a reified type value proves only possession of that semantic type value. It
+does not grant private reflection authority over the declaration or structure from which
+the value was formed. Membership evidence carried by `Testable<B>` authorizes its
+certified membership operation; it does not authorize inspection of private structure.
+Thus `t.admits(v)` may be available while `t.shape` remains redacted.
+
 ## 8. Identity and hashing
 
 `==` on type values is semantic type identity (T1082), independent of representation.
 `hash` is derived from the canonical type fingerprint and is stable across runs and
 processes of one artifact set. A type value's object identity (`===`) is not semantic
 identity, except that a non-generic nominal type value *is* its class object.
+Type identity, hashing, kind, subtyping, equivalence, and membership are independent of
+the `TypingContext` used to observe the value. Authority controls which metadata may be
+returned; it does not create a different semantic type.
 
 ## 9. Materialization
 
@@ -296,4 +320,6 @@ The prelude exports `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Tes
 | **RT-TYPE-IDENTITY** | Runtime `==` on type values is semantic identity, independent of representation. |
 | **RT-TYPE-CLOSED** | Runtime type values contain no parameters, projections, or `Self`. |
 | **RT-ONE-ALGEBRA** | Runtime type construction and relations use the same normalizer as the compiler. |
+| **RT-OBSERVATION-AUTHORITY** | Caching or interning a type value cannot grant observation authority. Each authority-sensitive observation is filtered for the current caller/context; a result computed under stronger authority cannot be reused unfiltered under weaker authority. |
+| **RT-IDENTITY-AUTHORITY-INDEPENDENT** | Type identity, hashing, kind, subtype/equivalence, and membership do not depend on reflection authority; only protected observations do. |
 | **RT-NO-ANNOTATION** | Runtime type values never appear in annotations. |

@@ -122,6 +122,9 @@ Explicit kind constraints may also be written in `where`:
 where F: Type -> Type
 ```
 
+“Classifier expression” is the semantic/static-expression category defined by
+[Type-Level and Static Domains §6](type-level-domains.md#6-classifier-positions-and-elaboration); it is not restricted by definition to the compiler's current type-annotation AST representation.
+
 If a declaration form also admits a kind annotation directly on a generic binder, both spellings contribute to the same parameter-kind contract and must agree.
 
 `where` constrains already-bound or otherwise-resolvable names. It never

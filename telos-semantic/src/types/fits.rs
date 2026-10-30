@@ -1,0 +1,217 @@
+//! Argument fitting: `fits(a, T) iff a ∈ T` (Type-Level and Static Domains §9).
+//!
+//! A type-level argument fits a classifier when its kind equals the classifier's
+//! kind (no subkinding), when it is a pack of the matching lane and element
+//! classifier, or, for static value arguments, when the value's domain is a
+//! subtype of the classifier.
+
+#![deny(missing_docs)]
+
+use super::id::{KindId, StaticDomainId, TypeId};
+use super::kind::{KindApplicationError, KindData};
+use super::relation::{TypeHierarchy, is_subtype};
+use super::store::{StaticArgument, StaticDomainData, TypeStore};
+use crate::static_domain::StaticValueDomain;
+
+/// Outcome of fitting an argument against a classifier.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Fit {
+    /// The argument is a member of the classifier.
+    Yes,
+    /// The argument is provably not a member of the classifier.
+    No(FitFailure),
+    /// Membership depends on a symbolic argument; the obligation stays residual.
+    Unknown,
+}
+
+/// Why an argument does not fit its classifier.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FitFailure {
+    /// The classifier is `TypeForm<expected>` but the argument has kind `actual` (T0065).
+    KindMismatch {
+        /// Kind demanded by the classifier.
+        expected: KindId,
+        /// Kind of the supplied argument.
+        actual: KindId,
+    },
+    /// The classifier is a value type and the argument is not a member of it (T0064).
+    NotInClassifier {
+        /// Classifier the argument was checked against.
+        expected: TypeId,
+    },
+}
+
+impl FitFailure {
+    /// Converts this failure into the application error reported at argument `index`.
+    pub fn into_application_error(self, index: usize) -> KindApplicationError {
+        match self {
+            FitFailure::KindMismatch { expected, actual } => KindApplicationError::ArgumentKindMismatch { index, expected, actual },
+            FitFailure::NotInClassifier { expected } => KindApplicationError::ValueNotInClassifier { index, expected },
+        }
+    }
+}
+
+/// Decides whether `argument` is a member of `classifier`.
+pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argument: StaticArgument, classifier: TypeId) -> Fit {
+    match argument {
+        StaticArgument::DynamicType => Fit::Unknown,
+        StaticArgument::RecordRow(_) => match store.split_classifier(classifier) {
+            StaticValueDomain::Kind(expected) if expected == KindId::RECORD_ROW => Fit::Yes,
+            StaticValueDomain::Kind(expected) => Fit::No(FitFailure::KindMismatch {
+                expected,
+                actual: KindId::RECORD_ROW,
+            }),
+            StaticValueDomain::ValueType(expected) => Fit::No(FitFailure::NotInClassifier { expected }),
+        },
+        StaticArgument::Term(term) => term_fits(store, hierarchy, term, classifier),
+    }
+}
+
+fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId, classifier: TypeId) -> Fit {
+    let actual = store.kind_of(term);
+    let actual_data = store.get_kind(actual).clone();
+    if matches!(actual_data, KindData::Parameter(_) | KindData::Bound { .. }) {
+        return Fit::Unknown;
+    }
+    match store.split_classifier(classifier) {
+        StaticValueDomain::Kind(expected) => {
+            if expected == actual {
+                Fit::Yes
+            } else {
+                Fit::No(FitFailure::KindMismatch { expected, actual })
+            }
+        }
+        StaticValueDomain::ValueType(expected) => match actual_data {
+            KindData::PackRepr { .. } => {
+                if store.classifier_of_kind(actual) == expected {
+                    Fit::Yes
+                } else {
+                    Fit::No(FitFailure::NotInClassifier { expected })
+                }
+            }
+            KindData::StaticDomain(domain) => match legacy_term_classifier(store, domain) {
+                Some(domain_type) if is_subtype(store, hierarchy, domain_type, expected) => Fit::Yes,
+                Some(_) => Fit::No(FitFailure::NotInClassifier { expected }),
+                None => Fit::Unknown,
+            },
+            _ => Fit::No(FitFailure::NotInClassifier { expected }),
+        },
+    }
+}
+
+/// Phase-1 bridge from a legacy static domain to the proper type classifying its terms.
+///
+/// Associated domains have no canonical classifier yet and report `None`. P2 phase 2b deletes this.
+pub fn legacy_term_classifier(store: &mut TypeStore, domain: StaticDomainId) -> Option<TypeId> {
+    match store.static_domain(domain)?.clone() {
+        StaticDomainData::ConstInt => {
+            let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+            Some(store.nominal(int))
+        }
+        StaticDomainData::Nominal { declaration } => Some(store.nominal(declaration)),
+        StaticDomainData::Associated { .. } => None,
+    }
+}
+
+/// What a (possibly partial) application of a classifier arrow denotes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ApplicationClassifier {
+    /// The application is a type-level entity of this kind (or a residual arrow kind).
+    Kind(KindId),
+    /// The application denotes a static value of this classifier, e.g. `IsSubtype<A, B>` has `Bool`.
+    Value(TypeId),
+}
+
+/// Applies the arrow kind `callee` to `arguments`, fitting each argument against its parameter classifier.
+///
+/// Every parameter is treated as `Single` mode; pack-mode binders are fitted in phase 2a.
+/// `Fit::Unknown` arguments stay residual and do not fail the application.
+pub fn apply_to_arguments(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    callee: KindId,
+    arguments: &[StaticArgument],
+) -> Result<ApplicationClassifier, KindApplicationError> {
+    if arguments.is_empty() {
+        return Ok(ApplicationClassifier::Kind(callee));
+    }
+    let KindData::Arrow { parameters, result } = store.get_kind(callee).clone() else {
+        return Err(KindApplicationError::NotApplicable { kind: callee });
+    };
+    if arguments.len() > parameters.len() {
+        return Err(KindApplicationError::TooManyArguments {
+            supplied: arguments.len(),
+            accepted: parameters.len(),
+        });
+    }
+    for (index, (argument, parameter)) in arguments.iter().zip(parameters.iter()).enumerate() {
+        if let Fit::No(failure) = argument_fits(store, hierarchy, *argument, parameter.element) {
+            return Err(failure.into_application_error(index));
+        }
+    }
+    if arguments.len() < parameters.len() {
+        let remaining = parameters[arguments.len()..].to_vec().into_boxed_slice();
+        return Ok(ApplicationClassifier::Kind(store.arrow_kind(remaining, result)));
+    }
+    Ok(match store.split_classifier(result) {
+        StaticValueDomain::Kind(kind) => ApplicationClassifier::Kind(kind),
+        StaticValueDomain::ValueType(classifier) => ApplicationClassifier::Value(classifier),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::kind::ParameterClassifier;
+    use crate::types::relation::MapTypeHierarchy;
+
+    #[test]
+    fn type_kind_term_fits_type_classifier_and_rejects_value_classifier() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let unit = store.unit();
+        let type_classifier = store.type_classifier();
+        assert_eq!(argument_fits(&mut store, &hierarchy, StaticArgument::Term(unit), type_classifier), Fit::Yes);
+
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        assert_eq!(
+            argument_fits(&mut store, &hierarchy, StaticArgument::Term(unit), int),
+            Fit::No(FitFailure::NotInClassifier { expected: int })
+        );
+    }
+
+    #[test]
+    fn const_int_fits_int_through_the_legacy_bridge() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let three = store.const_int(3);
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let type_classifier = store.type_classifier();
+        assert_eq!(argument_fits(&mut store, &hierarchy, StaticArgument::Term(three), int), Fit::Yes);
+        let Fit::No(FitFailure::KindMismatch { expected, .. }) = argument_fits(&mut store, &hierarchy, StaticArgument::Term(three), type_classifier) else {
+            panic!("a static Int is not a type-level entity of kind Type");
+        };
+        assert_eq!(expected, KindId::TYPE);
+    }
+
+    #[test]
+    fn application_rejects_wrong_kind_and_wrong_value_and_types_the_result() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let type_classifier = store.type_classifier();
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        // Vector: (Type, Int) -> Type
+        let vector = store.arrow_kind(Box::new([ParameterClassifier::single(type_classifier), ParameterClassifier::single(int)]), type_classifier);
+        let unit = store.unit();
+        let three = store.const_int(3);
+
+        let applied = apply_to_arguments(&mut store, &hierarchy, vector, &[StaticArgument::Term(unit), StaticArgument::Term(three)]);
+        assert_eq!(applied, Ok(ApplicationClassifier::Kind(KindId::TYPE)));
+
+        let wrong_value = apply_to_arguments(&mut store, &hierarchy, vector, &[StaticArgument::Term(unit), StaticArgument::Term(unit)]);
+        assert_eq!(wrong_value, Err(KindApplicationError::ValueNotInClassifier { index: 1, expected: int }));
+
+        let wrong_kind = apply_to_arguments(&mut store, &hierarchy, vector, &[StaticArgument::Term(three), StaticArgument::Term(three)]);
+        assert!(matches!(wrong_kind, Err(KindApplicationError::ArgumentKindMismatch { index: 0, .. })));
+    }
+}

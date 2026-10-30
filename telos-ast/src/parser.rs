@@ -2001,9 +2001,9 @@ impl<'source> Parser<'source> {
                     kind: SyntaxErrorKind::Message("legacy kind ascription '::' is deprecated; use ':' for kind annotations".to_string()),
                     range: param_start..self.prev_end,
                 });
-                Some(self.parse_kind_expression()?)
+                Some(self.parse_classifier_expression()?)
             } else if self.eat(&Token::Colon) {
-                Some(self.parse_kind_expression()?)
+                Some(self.parse_classifier_expression()?)
             } else {
                 None
             };
@@ -2966,66 +2966,107 @@ impl<'source> Parser<'source> {
     }
 
     /// Parses a kind expression (Spec 04 §3.3): `Type`, `RecordFields`, `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `Kind -> Kind`, `(Kind)`.
-    pub fn parse_kind_expression(&mut self) -> ParserResult<KindSyntax> {
+    pub fn parse_classifier_expression(&mut self) -> ParserResult<ClassifierSyntax> {
         let start = self.cur_start();
-        let atom = if matches!(self.peek(), Token::LParen) && !self.kind_static_domain_form_ahead() && self.eat(&Token::LParen) {
-            let inner = self.parse_kind_expression()?;
+        if matches!(self.peek(), Token::LParen) && !self.kind_static_domain_form_ahead() {
+            if self.arrow_follows_matching_paren() {
+                self.advance(); // '('
+                let mut parameters = Vec::new();
+                loop {
+                    self.skip_newlines();
+                    if matches!(self.peek(), Token::RParen) {
+                        break;
+                    }
+                    let parameter_start = self.cur_start();
+                    let mode = match self.peek() {
+                        Token::Asterisk => Some(ExpansionMode::Positional),
+                        Token::DoubleAsterisk => Some(ExpansionMode::Labeled),
+                        Token::TripleAsterisk => Some(ExpansionMode::Complete),
+                        _ => None,
+                    };
+                    if mode.is_some() {
+                        self.advance();
+                    }
+                    let classifier = self.parse_classifier_expression()?;
+                    parameters.push(ClassifierParameterSyntax {
+                        mode,
+                        classifier,
+                        range: (parameter_start..self.prev_end).into(),
+                    });
+                    self.skip_newlines();
+                    if !self.eat(&Token::Comma) {
+                        break;
+                    }
+                }
+                self.skip_newlines();
+                self.expect(&Token::RParen, &["\")\""])?;
+                self.expect(&Token::Arrow, &["\"->\""])?;
+                self.skip_newlines();
+                let result = self.parse_classifier_expression()?;
+                return Ok(ClassifierSyntax::Arrow {
+                    parameters,
+                    result: Box::new(result),
+                    range: (start..self.prev_end).into(),
+                });
+            }
+            self.advance(); // '('
+            let inner = self.parse_classifier_expression()?;
             self.expect(&Token::RParen, &["\")\""])?;
-            let range = (start..self.prev_end).into();
-            KindSyntax::Grouped { inner: Box::new(inner), range }
-        } else if matches!(self.peek(), Token::Identifier(s) if s == "Type") {
-            self.advance();
-            let range = (start..self.prev_end).into();
-            KindSyntax::Type(range)
-        } else if matches!(self.peek(), Token::Identifier(s) if s == "RecordFields") {
-            self.advance();
-            let range = (start..self.prev_end).into();
-            KindSyntax::RecordFields(range)
-        } else if matches!(self.peek(), Token::Identifier(s) if s == "TypePack") {
-            self.advance();
-            let range = (start..self.prev_end).into();
-            KindSyntax::TypePack(range)
-        } else if matches!(self.peek(), Token::Identifier(s) if s == "LabeledTypePack") {
-            self.advance();
-            let range = (start..self.prev_end).into();
-            KindSyntax::LabeledTypePack(range)
-        } else if matches!(self.peek(), Token::Identifier(s) if s == "CompleteTypePack") {
-            self.advance();
-            let range = (start..self.prev_end).into();
-            KindSyntax::CompleteTypePack(range)
-        } else if matches!(self.peek(), Token::Identifier(_)) || matches!(self.peek(), Token::LParen) {
-            let form = self.parse_type_form()?;
-            let range = (start..self.prev_end).into();
-            KindSyntax::StaticDomain { form: Box::new(form), range }
-        } else {
-            let err = self.error_here(vec![
-                "\"Type\"".to_string(),
-                "\"RecordFields\"".to_string(),
-                "\"TypePack\"".to_string(),
-                "\"LabeledTypePack\"".to_string(),
-                "\"CompleteTypePack\"".to_string(),
-                "static domain name".to_string(),
-            ]);
-            self.advance();
-            let range = (start..self.prev_end).into();
-            return Ok(KindSyntax::Invalid {
-                message: format!("{:?}", err.kind),
-                range,
+            return Ok(ClassifierSyntax::Grouped {
+                inner: Box::new(inner),
+                range: (start..self.prev_end).into(),
             });
-        };
+        }
 
+        if !matches!(self.peek(), Token::Identifier(_) | Token::LParen) {
+            let err = self.error_here(vec!["classifier".to_string()]);
+            self.advance();
+            return Ok(ClassifierSyntax::Invalid {
+                message: format!("{:?}", err.kind),
+                range: (start..self.prev_end).into(),
+            });
+        }
+        let form = self.parse_type_form()?;
+        let atom = ClassifierSyntax::from_form(&form);
         if self.eat(&Token::Arrow) {
             self.skip_newlines();
-            let result = self.parse_kind_expression()?;
-            let range = (start..self.prev_end).into();
-            Ok(KindSyntax::Arrow {
-                parameter: Box::new(atom),
+            let result = self.parse_classifier_expression()?;
+            let range: SourceRange = (start..self.prev_end).into();
+            let parameter_range = atom.range();
+            Ok(ClassifierSyntax::Arrow {
+                parameters: vec![ClassifierParameterSyntax {
+                    mode: None,
+                    classifier: atom,
+                    range: parameter_range,
+                }],
                 result: Box::new(result),
                 range,
             })
         } else {
             Ok(atom)
         }
+    }
+
+    /// Reports whether the parenthesis at the cursor closes immediately before `->`.
+    fn arrow_follows_matching_paren(&self) -> bool {
+        let mut depth = 0usize;
+        for (offset, lexeme) in self.tokens.iter().enumerate().skip(self.pos) {
+            match &lexeme.token {
+                Token::LParen => depth += 1,
+                Token::RParen => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return self.tokens[offset + 1..]
+                            .iter()
+                            .find(|next| !matches!(next.token, Token::Newline))
+                            .is_some_and(|next| matches!(next.token, Token::Arrow));
+                    }
+                }
+                Token::Eof => return false,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// Distinguishes a parenthesized type-form owner such as `(Int, R)::State`
@@ -3127,9 +3168,9 @@ impl<'source> Parser<'source> {
                     kind: SyntaxErrorKind::Message("legacy kind ascription '::' is deprecated; use ':' for kind annotations".to_string()),
                     range: param_start..self.prev_end,
                 });
-                Some(self.parse_kind_expression()?)
+                Some(self.parse_classifier_expression()?)
             } else if self.eat(&Token::Colon) {
-                Some(self.parse_kind_expression()?)
+                Some(self.parse_classifier_expression()?)
             } else if self.eat(&Token::Subtype) {
                 let inline_bound_start = self.cur_start();
                 let _upper = self.parse_type_form()?;
@@ -3181,9 +3222,19 @@ impl<'source> Parser<'source> {
     /// Parses a static domain annotation carrier: `: StaticDomainSyntax`.
     pub fn parse_static_domain(&mut self) -> ParserResult<StaticDomainSyntax> {
         let start = self.cur_start();
+        // Read the source in classifier mode first, then re-read it as a type form so
+        // `form` keeps serving consumers that have not moved to classifiers yet.
+        let (resume_pos, resume_prev_end, error_count) = (self.pos, self.prev_end, self.errors.len());
+        let classifier = self.parse_classifier_expression()?;
+        let (end_pos, end_prev) = (self.pos, self.prev_end);
+        self.pos = resume_pos;
+        self.prev_end = resume_prev_end;
+        self.errors.truncate(error_count);
         let form = self.parse_type_form()?;
+        self.pos = end_pos.max(self.pos);
+        self.prev_end = end_prev.max(self.prev_end);
         let range = (start..self.prev_end).into();
-        Ok(StaticDomainSyntax { form, range })
+        Ok(StaticDomainSyntax { form, classifier, range })
     }
 
     /// Parses optional static parameters for a static definition: `<N: Int, T: Type>`.
@@ -3500,7 +3551,7 @@ impl<'source> Parser<'source> {
             if self.eat(&Token::Colon) {
                 if let TypeAnnotationExpr::Reference(ref sym_ref) = left.expr {
                     if sym_ref.members.is_empty() {
-                        let kind = self.parse_kind_expression()?;
+                        let kind = self.parse_classifier_expression()?;
                         let range = (c_start..self.prev_end).into();
                         constraints.push(GenericConstraintSyntax::KindFact {
                             subject: sym_ref.root.clone(),
@@ -6485,7 +6536,7 @@ impl<'source> Parser<'source> {
                     let domain = if self.eat(&Token::Colon) {
                         self.parse_type_member_parameter_domain()?
                     } else {
-                        TypeMemberParameterDomainSyntax::Kind(KindSyntax::Type(p_name_range))
+                        TypeMemberParameterDomainSyntax::Kind(ClassifierSyntax::named("Type", p_name_range))
                     };
                     let p_range = (param_start..self.prev_end).into();
                     params.push(TypeMemberParameterSyntax {
@@ -6532,7 +6583,7 @@ impl<'source> Parser<'source> {
     fn parse_type_member_parameter_domain(&mut self) -> ParserResult<TypeMemberParameterDomainSyntax> {
         self.skip_newlines();
         if self.looks_like_kind_expression() {
-            let kind = self.parse_kind_expression()?;
+            let kind = self.parse_classifier_expression()?;
             Ok(TypeMemberParameterDomainSyntax::Kind(kind))
         } else {
             let ty = self.parse_type_form()?;
@@ -6543,7 +6594,7 @@ impl<'source> Parser<'source> {
     fn parse_type_member_result(&mut self) -> ParserResult<TypeMemberResultSyntax> {
         self.skip_newlines();
         if self.looks_like_kind_expression() {
-            let kind = self.parse_kind_expression()?;
+            let kind = self.parse_classifier_expression()?;
             Ok(TypeMemberResultSyntax::Kind(kind))
         } else {
             let ty = self.parse_type_form()?;

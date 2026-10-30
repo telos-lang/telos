@@ -8,7 +8,7 @@ use crate::static_eval::{StaticEvalError, StaticEvalOutcome, StaticEvaluator};
 use crate::static_value::{StaticValueStore, StaticValueStoreError};
 use crate::types::store::TypeStore;
 use telos_ast::ast::{
-    AnonymousRecordRemainderSyntax, AnonymousRemainderSyntax, Expr, GenericArgumentSyntax, KindSyntax, RecordKeySyntax, TypeAnnotation, TypeAnnotationExpr,
+    AnonymousRecordRemainderSyntax, AnonymousRemainderSyntax, Expr, GenericArgumentSyntax, ClassifierSyntax, RecordKeySyntax, TypeAnnotation, TypeAnnotationExpr,
     TypeCallableItem, TypeMemberArgumentSyntax, TypeTupleItem,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -42,21 +42,17 @@ pub struct TypeRecordKeyExpressionSite<'a> {
 }
 
 pub fn type_record_key_expressions(annotation: &TypeAnnotation, first_ordinal: u32) -> Vec<TypeRecordKeyExpressionSite<'_>> {
-    fn visit_kind<'a>(kind: &'a KindSyntax, next: &mut u32, sites: &mut Vec<TypeRecordKeyExpressionSite<'a>>) {
+    fn visit_kind<'a>(kind: &'a ClassifierSyntax, next: &mut u32, sites: &mut Vec<TypeRecordKeyExpressionSite<'a>>) {
         match kind {
-            KindSyntax::StaticDomain { form, .. } => visit_annotation(form, next, sites),
-            KindSyntax::Arrow { parameter, result, .. } => {
-                visit_kind(parameter, next, sites);
+            ClassifierSyntax::Form(form) => visit_annotation(form, next, sites),
+            ClassifierSyntax::Arrow { parameters, result, .. } => {
+                for parameter in parameters {
+                    visit_kind(&parameter.classifier, next, sites);
+                }
                 visit_kind(result, next, sites);
             }
-            KindSyntax::Grouped { inner, .. } => visit_kind(inner, next, sites),
-            KindSyntax::Type(_)
-            | KindSyntax::RecordRow(_)
-            | KindSyntax::RecordFields(_)
-            | KindSyntax::TypePack(_)
-            | KindSyntax::LabeledTypePack(_)
-            | KindSyntax::CompleteTypePack(_)
-            | KindSyntax::Invalid { .. } => {}
+            ClassifierSyntax::Grouped { inner, .. } => visit_kind(inner, next, sites),
+            ClassifierSyntax::Invalid { .. } => {}
         }
     }
 

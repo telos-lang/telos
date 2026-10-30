@@ -19,7 +19,7 @@
 
 use telos_ast::{
     ast::{
-        AssociatedMemberSyntax, ClassMember, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, ImplementationKind, KindSyntax, MemberBody,
+        AssociatedMemberSyntax, ClassMember, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, ImplementationKind, ClassifierSyntax, MemberBody,
         MetadataLiteral, Pattern, RecordLiteralEntry, ReturnStatement, SetLiteralEntry, Statement, StaticDefinitionBody, SymbolLiteralKind, TypeAnnotationExpr,
         TypeCallableItem, TypeMemberArgumentSyntax, TypeMemberParameterDomainSyntax, TypeMemberResultSyntax, TypeMemberSelectorSyntax, TypeTupleItem,
         VarianceSyntax,
@@ -1585,7 +1585,7 @@ fn parse_static_alias_result_domain() {
     let p = parse_source("type DefaultShape: Shape = Shape\n", 0).expect("static alias result domain should parse");
     let Statement::TypeDefinition(alias) = &p.statements[0] else { panic!() };
     assert!(
-        matches!(alias.result_kind(), Some(KindSyntax::StaticDomain { ref form, .. }) if matches!(&form.expr, TypeAnnotationExpr::Reference(reference) if reference.leaf_name() == "Shape"))
+        matches!(alias.result_kind(), Some(ClassifierSyntax::Form(ref form)) if matches!(&form.expr, TypeAnnotationExpr::Reference(reference) if reference.leaf_name() == "Shape"))
     );
 }
 
@@ -1658,9 +1658,10 @@ fn parse_kind_expressions_and_higher_kinded_binders() {
     let param = &generic_params[0];
     assert_eq!(param.name, "F");
     match param.kind.as_ref().expect("kind") {
-        KindSyntax::Arrow { parameter, result, .. } => {
-            assert!(matches!(**parameter, KindSyntax::Type(_)));
-            assert!(matches!(**result, KindSyntax::Type(_)));
+        ClassifierSyntax::Arrow { parameters, result, .. } => {
+            assert_eq!(parameters.len(), 1);
+            assert_eq!(parameters[0].classifier.bare_name(), Some("Type"));
+            assert_eq!(result.bare_name(), Some("Type"));
         }
         other => panic!("expected Arrow kind, got {other:?}"),
     }
@@ -1676,10 +1677,10 @@ fn parse_expansion_binders_with_explicit_semantic_kinds_and_defaulted_modes() {
     assert_eq!(generic_params[0].mode, Some(ExpansionMode::Positional));
     assert_eq!(generic_params[1].mode, Some(ExpansionMode::Labeled));
     assert_eq!(generic_params[1].kind, None);
-    assert!(matches!(generic_params[2].kind.as_ref(), Some(KindSyntax::LabeledTypePack(_))));
-    assert!(matches!(generic_params[3].kind.as_ref(), Some(KindSyntax::RecordFields(_))));
+    assert!(generic_params[2].kind.as_ref().and_then(|kind| kind.bare_name()) == Some("LabeledTypePack"));
+    assert!(generic_params[3].kind.as_ref().and_then(|kind| kind.bare_name()) == Some("RecordFields"));
     assert_eq!(generic_params[4].mode, Some(ExpansionMode::Complete));
-    assert!(matches!(generic_params[4].kind.as_ref(), Some(KindSyntax::CompleteTypePack(_))));
+    assert!(generic_params[4].kind.as_ref().and_then(|kind| kind.bare_name()) == Some("CompleteTypePack"));
 }
 
 #[test]
@@ -1723,7 +1724,7 @@ fn parse_named_static_domain_binder_kind() {
     let p = parse_source("data Tensor<T: Type, S: Shape>()\n", 0).expect("named static-domain binder should parse");
     let Statement::Data(data) = &p.statements[0] else { panic!() };
     assert!(
-        matches!(data.generic_parameters[1].kind.as_ref(), Some(KindSyntax::StaticDomain { form, .. }) if matches!(&form.expr, TypeAnnotationExpr::Reference(reference) if reference.leaf_name() == "Shape"))
+        matches!(data.generic_parameters[1].kind.as_ref(), Some(ClassifierSyntax::Form(form)) if matches!(&form.expr, TypeAnnotationExpr::Reference(reference) if reference.leaf_name() == "Shape"))
     );
 }
 
@@ -1731,7 +1732,7 @@ fn parse_named_static_domain_binder_kind() {
 fn parse_associated_static_domain_kind_as_type_form() {
     let p = parse_source("data Holder<T: Container<Int>::State>()\n", 0).expect("associated static-domain kind should use an ordinary type form");
     let Statement::Data(data) = &p.statements[0] else { panic!() };
-    let Some(KindSyntax::StaticDomain { form, .. }) = data.generic_parameters[0].kind.as_ref() else {
+    let Some(ClassifierSyntax::Form(form)) = data.generic_parameters[0].kind.as_ref() else {
         panic!("expected a static-domain kind form");
     };
     assert!(matches!(form.expr, TypeAnnotationExpr::ExactEnumCase { ref variant_name, .. } if variant_name == "State"));
@@ -2319,8 +2320,8 @@ fn parses_type_pack_and_labeled_type_pack_kinds() {
     };
     let generic_params = alias.generic_parameters();
     assert_eq!(generic_params.len(), 2);
-    assert!(matches!(generic_params[0].kind.as_ref().unwrap(), KindSyntax::TypePack(_)));
-    assert!(matches!(generic_params[1].kind.as_ref().unwrap(), KindSyntax::LabeledTypePack(_)));
+    assert!(generic_params[0].kind.as_ref().unwrap().bare_name() == Some("TypePack"));
+    assert!(generic_params[1].kind.as_ref().unwrap().bare_name() == Some("LabeledTypePack"));
 }
 
 #[test]
@@ -2422,13 +2423,13 @@ intrinsic type MyType = Map<Symbol, UserInfo>
     assert_eq!(m0.implementation, ImplementationKind::Intrinsic);
     assert!(matches!(&m0.selector, TypeMemberSelectorSyntax::Named { name, .. } if name == "Positionals"));
     assert!(m0.parameters.is_empty());
-    assert!(matches!(&m0.result, TypeMemberResultSyntax::Kind(KindSyntax::TypePack(_))));
+    assert!(matches!(&m0.result, TypeMemberResultSyntax::Kind(kind) if kind.bare_name() == Some("TypePack")));
 
     let ClassMember::TypeMember(m1) = &class.members[1] else { panic!() };
     assert_eq!(m1.implementation, ImplementationKind::Intrinsic);
     assert!(matches!(&m1.selector, TypeMemberSelectorSyntax::Named { name, .. } if name == "Labeled"));
     assert!(m1.parameters.is_empty());
-    assert!(matches!(&m1.result, TypeMemberResultSyntax::Kind(KindSyntax::LabeledTypePack(_))));
+    assert!(matches!(&m1.result, TypeMemberResultSyntax::Kind(kind) if kind.bare_name() == Some("LabeledTypePack")));
 
     let ClassMember::TypeMember(m2) = &class.members[2] else { panic!() };
     assert_eq!(m2.implementation, ImplementationKind::Intrinsic);
@@ -2438,14 +2439,14 @@ intrinsic type MyType = Map<Symbol, UserInfo>
     assert!(
         matches!(&m2.parameters[0].domain, TypeMemberParameterDomainSyntax::ConstType(ty) if matches!(&ty.expr, TypeAnnotationExpr::Reference(r) if r.root == "Int"))
     );
-    assert!(matches!(&m2.result, TypeMemberResultSyntax::Kind(KindSyntax::Type(_))));
+    assert!(matches!(&m2.result, TypeMemberResultSyntax::Kind(kind) if kind.bare_name() == Some("Type")));
 
     let ClassMember::TypeMember(m3) = &class.members[3] else { panic!() };
     assert_eq!(m3.implementation, ImplementationKind::Intrinsic);
     assert!(matches!(&m3.selector, TypeMemberSelectorSyntax::Named { name, .. } if name == "Map"));
     assert_eq!(m3.parameters.len(), 1);
     assert_eq!(m3.parameters[0].name, "F");
-    assert!(matches!(&m3.result, TypeMemberResultSyntax::Kind(KindSyntax::Type(_))));
+    assert!(matches!(&m3.result, TypeMemberResultSyntax::Kind(kind) if kind.bare_name() == Some("Type")));
     assert!(m3.where_clause.is_some());
 
     let ClassMember::TypeMember(m4) = &class.members[4] else { panic!() };
@@ -2840,4 +2841,37 @@ fn explicit_is_method_call_stays_ordinary_dispatch() {
         } => assert_eq!(call.method, "is"),
         other => panic!("expected MethodCall, got {other:?}"),
     }
+}
+
+#[test]
+fn classifier_arrow_parameter_list_carries_pack_modes() {
+    let p = parse_source("data Holder<F: (*Type, Int) -> Type>()\n", 0).expect("classifier arrow with modes should parse");
+    let Statement::Data(data) = &p.statements[0] else { panic!() };
+    let generic_params = &data.generic_parameters;
+    let Some(ClassifierSyntax::Arrow { parameters, result, .. }) = generic_params[0].kind.as_ref() else {
+        panic!("expected a classifier arrow, got {:?}", generic_params[0].kind);
+    };
+    assert_eq!(parameters.len(), 2);
+    assert_eq!(parameters[0].mode, Some(ExpansionMode::Positional));
+    assert_eq!(parameters[0].classifier.bare_name(), Some("Type"));
+    assert_eq!(parameters[1].mode, None);
+    assert_eq!(parameters[1].classifier.bare_name(), Some("Int"));
+    assert_eq!(result.bare_name(), Some("Type"));
+}
+
+#[test]
+fn classifier_arrow_is_right_associative() {
+    let p = parse_source("data Holder<F: Type -> Type -> Type>()\n", 0).expect("curried classifier should parse");
+    let Statement::Data(data) = &p.statements[0] else { panic!() };
+    let generic_params = &data.generic_parameters;
+    let Some(ClassifierSyntax::Arrow { result, .. }) = generic_params[0].kind.as_ref() else {
+        panic!("expected a classifier arrow");
+    };
+    assert!(matches!(**result, ClassifierSyntax::Arrow { .. }));
+}
+
+#[test]
+fn classifier_pack_prefix_outside_arrow_parameters_is_invalid() {
+    let p = parse_source("data Holder<F: *Type>()\n", 0);
+    assert!(p.is_err() || p.is_ok_and(|program| matches!(&program.statements[0], Statement::Data(data) if matches!(data.generic_parameters[0].kind, Some(ClassifierSyntax::Invalid { .. })))));
 }

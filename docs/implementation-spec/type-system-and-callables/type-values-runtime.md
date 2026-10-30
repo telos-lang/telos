@@ -27,7 +27,8 @@ Findings:
 | type known at compile time (base pool) | `ValueTag::TypeForm` (14), payload = `CanonicalTypeId` (u64) | none after first intern |
 | type built at runtime (overlay) | heap `Object::Typing` with `TypingPayload::Overlay(RuntimeOverlayTypeId)`, hash-consed | one per distinct live form |
 
-`CanonicalTypeId` indexes a per-VM `TypeInternTable`:
+`CanonicalTypeId` indexes a per-VM `TypeInternTable`. Canonical type interning is
+authority-independent:
 
 ```rust
 struct TypeInternTable {
@@ -35,8 +36,20 @@ struct TypeInternTable {
     by_base: HashMap<(PoolId, TypeNodeIndex), CanonicalTypeId>,
     /// canonical fingerprint -> ids with that fingerprint (collision chain).
     by_fingerprint: HashMap<Fingerprint128, SmallVec<[CanonicalTypeId; 1]>>,
-    /// id -> entry (base ref, fingerprint, lazily attached plan and shape).
+    /// id -> entry (canonical form, fingerprint, authority-neutral lazy data).
     entries: Vec<TypeInternEntry>,
+}
+
+struct TypeInternEntry {
+    canonical: RuntimeTypeRef,
+    fingerprint: Fingerprint128,
+
+    // Safe to share across observation contexts:
+    kind: OnceCell<RuntimeKindRef>,
+    shape_skeleton: OnceCell<InternalTypeShape>,
+    membership_plan: OnceCell<Option<RuntimePlanId>>,
+
+    // Do not store an unqualified privileged public TypeShape here.
 }
 
 struct OverlayInternTable {
@@ -47,7 +60,7 @@ struct OverlayInternTable {
 
 GC soundness: immediates refer to metadata pools that live as long as their module, so the collector need not trace them ([TDR-0047](../../decisions/accepted/0047-non-moving-mark-sweep-collector.md)). Overlay forms are ordinary heap objects. The heap has no weak-reference machinery: `Heap::collect` ([`telos-core/src/heap/mod.rs:635`](../../../telos-core/src/heap/mod.rs)) retains marked slots of a generational `SlotMap`, so a swept `ObjRef` stops resolving. The overlay intern table is therefore not a root, and the VM prunes entries whose `ObjRef` no longer resolves right after each collection.
 
-Unloading: if modules can ever be unloaded, `TypeInternEntry` must pin its pool or be invalidated with it. Today's modules are never unloaded, so pinning by module lifetime is sufficient; record that as an invariant in the loader.
+Unloading: if modules can ever be unloaded, `TypeInternEntry` must pin its pool or be invalidated with it. Today's modules are never unloaded, so pinning by module lifetime is sufficient; record that as an invariant in the loader. An internal shape skeleton may retain non-public semantic structure, but trusted runtime code must project it through current observation authority before producing `TypeShape`. An alternative public-result cache must include every authority-relevant input in its key. `TypingContextId` is never part of canonical type identity.
 
 ## 3. Equality and hashing
 
@@ -66,7 +79,7 @@ hash(a) = low 64 bits of fp(a)
 1. Static evaluation produces `StaticValueData::Type(TypeId)`.
 2. The materialization descriptor emits `TypeConstant(RuntimeTypeRef::Base { pool, node })` into the chunk constant table.
 3. New bytecode `LoadTypeConst k`: on first execution, `intern(pool, node)` returns a `CanonicalTypeId` (or the class object for nominal forms), and the constant slot is patched in place (inline-cache style), so later executions are a plain constant load.
-4. `shape`, `display`, and reflective accessors build their payloads lazily by id and cache them in `TypeInternEntry`.
+4. `shape`, `display`, and reflective accessors build their payloads lazily from canonical data. `shape` caches only an authority-neutral skeleton in `TypeInternEntry` and projects it through current authority on every observation. Any cached public result must use an authority-complete key.
 
 Use-site laziness: in receiver position (`List<Int>.new()`) the compiler emits a send to the origin class, as today; `LoadTypeConst` is emitted only when a type expression escapes as a value. Check in lowering: a type expression whose consumer is a send receiver, an annotation, or an `is` right side with a static plan does not materialize.
 
@@ -80,7 +93,7 @@ All type-value natives are `native` methods on the `universe.typing` facades. Th
 | `TypeForm.shape` | one-level `TypeShape` builder over metadata nodes |
 | `Type.|`, `Type.&` | closed union/intersection normalizer ([TDR-0088](../../decisions/accepted/0088-native-type-operations-use-closed-compiler-normalization.md)) |
 | `Type.isSubtype(of:)`, `.isEquivalent(to:)` | closed-form subtype/equivalence decision |
-| `SubtypeOf<B>.testable` | testability classification; returns the interned plan wrapper as `Testable<B>`, or `None` |
+| `SubtypeOf<B>.testable` | testability classification; returns the same type value with `Testable<B>` evidence when a complete plan exists, or `None` |
 | `Testable.admits`, `.narrow` | the membership kernel ([Membership kernel](membership-kernel.md)) |
 | arrow `apply` | kind-checked application typed by the arrow result; `KindError` on mismatch |
 | `Meta.constructor` | declaration-level form of a class object; a generic origin's constructor value is a separate interned immediate |
@@ -92,8 +105,11 @@ Each of these natives also gets a `NativeIntrinsicId` and is declared `const nat
 ## 6. Capabilities
 
 - Construction from held type values (`|`, `&`, `apply`) needs no capability check.
-- `shape` checks visibility of the declaration it would reveal. Without the needed grant it returns `TypeShape::Nominal(declaration)`, never private fields.
+- `shape` checks visibility of each declaration or structural fact it would reveal. It returns only the observation permitted by the current context; an implementation must not expose a declaration identity or nested structure when that fact is not visible.
 - `CONSTRUCT_TYPE_FORMS` still gates `TypingContext` construction from declaration references or symbols.
+- A `Testable<B>` membership plan may be used without exposing its private structural inputs through `shape`.
+- `Testable<B>` is membership evidence for the same canonical type value, not a wrapper that changes semantic type identity; attaching or discovering a plan must preserve `==`, hashing, and kind.
+- Audit `display` separately: if it can reveal private declaration names, aliases, or source spelling, apply the same per-observation authority projection. Record the decision in P4.
 
 ## 7. Facade migration
 
@@ -108,7 +124,10 @@ Prelude exports: `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testab
 ## 8. Tests and benchmarks
 
 - Round trip: `const t = List<Int>`; `t == List<Int>`; `t.hash` stable across two VM runs; `t.kind == Kind::Type`.
+- Share one canonical type value across at least two authority contexts. Observe its private shape with stronger authority, then with `RuntimePublic`; the latter stays redacted. Run the reverse order too. Identity, hash, kind, and membership results remain the same in both orders.
+- A `Testable<B>` value can run its certified membership operation without revealing the private structure used by its plan.
 - Identity across representations: an immediate `List<Int>` equals an overlay `List.apply(Int)`.
 - `reify(Int) === Int` is preserved.
 - Allocation bench: a loop over a compile-time type value allocates nothing (`scripts/bench.sh vm` lane with an allocation counter).
+- Benchmark repeated public shape queries and alternating public/privileged queries. Canonical lookup stays O(1); the internal skeleton is built at most once, and authority changes do not cause unbounded allocation.
 - GC: overlays built in a loop are collected; their intern-table entries are swept.

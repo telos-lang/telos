@@ -1,4 +1,4 @@
-use telos_ast::ast::{KindSyntax, PathSegment, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr, TypeCallableParameter, TypeTupleElement};
+use telos_ast::ast::{ClassifierSyntax, PathSegment, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr, TypeCallableParameter, TypeTupleElement};
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
@@ -73,7 +73,7 @@ fn type_lambda(names: &[&str], body: TypeAnnotation) -> TypeAnnotation {
     }
 }
 
-fn typed_type_lambda(parameters: Vec<(&str, KindSyntax)>, body: TypeAnnotation) -> TypeAnnotation {
+fn typed_type_lambda(parameters: Vec<(&str, ClassifierSyntax)>, body: TypeAnnotation) -> TypeAnnotation {
     TypeAnnotation {
         expr: TypeAnnotationExpr::TypeLambda {
             parameters: parameters
@@ -92,10 +92,14 @@ fn typed_type_lambda(parameters: Vec<(&str, KindSyntax)>, body: TypeAnnotation) 
     }
 }
 
-fn unary_type_kind() -> KindSyntax {
-    KindSyntax::Arrow {
-        parameter: Box::new(KindSyntax::Type(RANGE)),
-        result: Box::new(KindSyntax::Type(RANGE)),
+fn unary_type_kind() -> ClassifierSyntax {
+    ClassifierSyntax::Arrow {
+        parameters: vec![telos_ast::ast::ClassifierParameterSyntax {
+            mode: None,
+            classifier: ClassifierSyntax::named("Type", RANGE),
+            range: RANGE,
+        }],
+        result: Box::new(ClassifierSyntax::named("Type", RANGE)),
         range: RANGE,
     }
 }
@@ -409,7 +413,7 @@ fn dynamic_type_formation_remains_explicit() {
 #[test]
 fn recovered_invalid_kind_never_becomes_type() {
     let mut env = setup();
-    let recovered = KindSyntax::Invalid {
+    let recovered = ClassifierSyntax::Invalid {
         message: "recovered kind syntax".into(),
         range: RANGE,
     };
@@ -1333,7 +1337,7 @@ fn free_capture_specialization_threads_nested_lambda_applications() {
 fn higher_kinded_type_lambda_applies_constructor_and_argument() {
     let mut env = setup();
     let lambda = typed_type_lambda(
-        vec![("F", unary_type_kind()), ("T", KindSyntax::Type(RANGE))],
+        vec![("F", unary_type_kind()), ("T", ClassifierSyntax::named("Type", RANGE))],
         application(reference("F"), vec![reference("T")]),
     );
     let mut diagnostics = Vec::new();
@@ -1585,7 +1589,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
     assert_eq!(env.store.type_parameter(signature.parameters[2]).kind, KindId::COMPLETE_TYPE_PACK);
 
     let mut explicit_labeled = params.clone();
-    explicit_labeled[1].kind = Some(KindSyntax::LabeledTypePack(RANGE));
+    explicit_labeled[1].kind = Some(ClassifierSyntax::named("LabeledTypePack", RANGE));
     let mut diagnostics = Vec::new();
     let TypeFormationOutcome::Ready(explicit_signature) = telos_semantic::types::annotation::resolve_generic_signature(
         &mut env.store,
@@ -1604,7 +1608,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
     assert_eq!(env.store.type_parameter(explicit_signature.parameters[1]).kind, KindId::LABELED_TYPE_PACK);
 
     let mut explicit_record_fields = params.clone();
-    explicit_record_fields[1].kind = Some(KindSyntax::RecordFields(RANGE));
+    explicit_record_fields[1].kind = Some(ClassifierSyntax::named("RecordFields", RANGE));
     let mut diagnostics = Vec::new();
     let TypeFormationOutcome::Ready(explicit_record_signature) = telos_semantic::types::annotation::resolve_generic_signature(
         &mut env.store,
@@ -1657,9 +1661,9 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
 fn explicit_pack_kinds_must_match_the_expansion_prefix() {
     let mut env = setup();
     let incompatible = [
-        (telos_ast::ast::ExpansionMode::Positional, KindSyntax::RecordFields(RANGE)),
-        (telos_ast::ast::ExpansionMode::Complete, KindSyntax::RecordFields(RANGE)),
-        (telos_ast::ast::ExpansionMode::Labeled, KindSyntax::TypePack(RANGE)),
+        (telos_ast::ast::ExpansionMode::Positional, ClassifierSyntax::named("RecordFields", RANGE)),
+        (telos_ast::ast::ExpansionMode::Complete, ClassifierSyntax::named("RecordFields", RANGE)),
+        (telos_ast::ast::ExpansionMode::Labeled, ClassifierSyntax::named("TypePack", RANGE)),
     ];
 
     for (index, (mode, kind)) in incompatible.into_iter().enumerate() {
@@ -2401,7 +2405,7 @@ fn scoped_type_lambda_record_fields_binders_remain_unsupported() {
         &env.declarations,
         &env.resolver,
         &env.site,
-        &typed_type_lambda(vec![("Fs", KindSyntax::RecordFields(RANGE))], reference("Fs")),
+        &typed_type_lambda(vec![("Fs", ClassifierSyntax::named("RecordFields", RANGE))], reference("Fs")),
         &mut diagnostics,
     );
     assert!(matches!(result, TypeFormResolution::Invalid(_)));
@@ -2494,7 +2498,7 @@ fn invalid_generic_kind_does_not_publish_signature() {
         variance: telos_ast::ast::VarianceSyntax::Invariant,
         name: "T".into(),
         name_range: RANGE,
-        kind: Some(KindSyntax::Invalid {
+        kind: Some(ClassifierSyntax::Invalid {
             message: "recovered kind".into(),
             range: RANGE,
         }),
@@ -2907,7 +2911,7 @@ fn pack_type_remainder_constraints_substitute_through_type_lambdas() {
         },
         range: RANGE,
     };
-    let lambda = typed_type_lambda(vec![("T", KindSyntax::Type(RANGE))], body);
+    let lambda = typed_type_lambda(vec![("T", ClassifierSyntax::named("Type", RANGE))], body);
     let mut diagnostics = Vec::new();
     let TypeFormResolution::Ready(lambda_ty) =
         telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &lambda, &mut diagnostics)
@@ -3019,4 +3023,56 @@ class C {
 "#,
     );
     f3.assert_no_error_diagnostics();
+}
+
+fn elaborate(env: &mut TestEnv, position: telos_semantic::types::classifier::ClassifierPosition, syntax: &ClassifierSyntax) -> (TypeFormationOutcome<TypeId>, Vec<telos_semantic::SemanticDiagnostic>) {
+    let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
+    let mut diagnostics = Vec::new();
+    let mut cx = telos_semantic::types::classifier::ClassifierContext {
+        store: &mut env.store,
+        declarations: &env.declarations,
+        resolver: &env.resolver,
+        builtins: &builtins,
+        site: &env.site,
+        telescope: &[],
+        position,
+        diagnostics: &mut diagnostics,
+    };
+    let outcome = telos_semantic::types::classifier::elaborate_classifier(&mut cx, syntax);
+    (outcome, diagnostics)
+}
+
+#[test]
+fn classifier_arrow_elaborates_to_type_form_of_the_canonical_arrow_kind() {
+    use telos_semantic::types::classifier::ClassifierPosition;
+    let mut env = setup();
+    let (outcome, diagnostics) = elaborate(&mut env, ClassifierPosition::Binder, &unary_type_kind());
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let TypeFormationOutcome::Ready(classifier) = outcome else { panic!("arrow classifier should be ready") };
+    let expected_kind = env.store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+    assert_eq!(env.store.get(classifier), &TypeData::TypeForm(expected_kind));
+    // Type resolves to the canonical Type classifier.
+    let (type_outcome, _) = elaborate(&mut env, ClassifierPosition::Binder, &ClassifierSyntax::named("Type", RANGE));
+    assert!(matches!(type_outcome, TypeFormationOutcome::Ready(ty) if ty == env.store.type_classifier()));
+}
+
+#[test]
+fn classifier_invalid_syntax_reports_domain_invalid_classifier() {
+    use telos_semantic::types::classifier::ClassifierPosition;
+    let mut env = setup();
+    let invalid = ClassifierSyntax::Invalid { message: "bad".into(), range: RANGE };
+    let (outcome, diagnostics) = elaborate(&mut env, ClassifierPosition::Binder, &invalid);
+    assert!(matches!(outcome, TypeFormationOutcome::Invalid(_)));
+    assert_eq!(diagnostics[0].code, DiagnosticCode::DomainInvalidClassifier);
+}
+
+#[test]
+fn classifier_never_binder_has_no_static_inhabitants() {
+    use telos_semantic::types::classifier::ClassifierPosition;
+    let mut env = setup();
+    let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
+    env.resolver.insert("Never", builtins.never.clone());
+    let (outcome, diagnostics) = elaborate(&mut env, ClassifierPosition::Binder, &ClassifierSyntax::named("Never", RANGE));
+    assert!(matches!(outcome, TypeFormationOutcome::Invalid(_)), "{outcome:?}");
+    assert!(diagnostics.iter().any(|d| d.code == DiagnosticCode::DomainNoStaticInhabitants), "{diagnostics:?}");
 }

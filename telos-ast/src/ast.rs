@@ -1098,7 +1098,7 @@ impl TypeMemberArgumentSyntax {
 /// The domain of a type member parameter (e.g. `Kind` or `ConstType`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeMemberParameterDomainSyntax {
-    Kind(KindSyntax),
+    Kind(ClassifierSyntax),
     ConstType(TypeAnnotation),
 }
 
@@ -1123,7 +1123,7 @@ pub struct TypeMemberParameterSyntax {
 /// The result domain / return type annotation of a type member declaration.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeMemberResultSyntax {
-    Kind(KindSyntax),
+    Kind(ClassifierSyntax),
     Type(TypeAnnotation),
 }
 
@@ -1298,105 +1298,130 @@ pub enum VarianceSyntax {
     Contravariant,
 }
 
+/// A classifier expression in classifier position (Type-Level and Static Domains §6).
 #[derive(Debug, Clone, PartialEq)]
-pub enum KindSyntax {
-    Type(SourceRange),
-    RecordRow(SourceRange),
-    RecordFields(SourceRange),
-    TypePack(SourceRange),
-    LabeledTypePack(SourceRange),
-    CompleteTypePack(SourceRange),
-    /// A type form whose canonical semantic kind must be a static domain.
-    StaticDomain {
-        form: Box<TypeAnnotation>,
-        range: SourceRange,
-    },
+pub enum ClassifierSyntax {
+    /// `(P₁, …, Pₙ) -> R` or `P -> R`.
     Arrow {
-        parameter: Box<KindSyntax>,
-        result: Box<KindSyntax>,
+        /// Arrow parameters in source order.
+        parameters: Vec<ClassifierParameterSyntax>,
+        /// Result classifier.
+        result: Box<ClassifierSyntax>,
+        /// Source range of the whole arrow.
         range: SourceRange,
     },
+    /// `( … )`.
     Grouped {
-        inner: Box<KindSyntax>,
+        /// Classifier between the parentheses.
+        inner: Box<ClassifierSyntax>,
+        /// Source range including the parentheses.
         range: SourceRange,
     },
+    /// Any other static expression in type-form syntax: `Type`, `Int`, `Kind`, `K`, `PositionalPack<Type>`.
+    Form(Box<TypeAnnotation>),
+    /// Parse recovery.
     Invalid {
+        /// Parser message describing the failure.
         message: String,
+        /// Source range of the rejected text.
         range: SourceRange,
     },
 }
 
-impl KindSyntax {
+impl ClassifierSyntax {
+    /// Source range of this classifier expression.
     pub fn range(&self) -> SourceRange {
         match self {
-            KindSyntax::Type(r) => *r,
-            KindSyntax::RecordRow(r) | KindSyntax::RecordFields(r) => *r,
-            KindSyntax::TypePack(r) => *r,
-            KindSyntax::LabeledTypePack(r) => *r,
-            KindSyntax::CompleteTypePack(r) => *r,
-            KindSyntax::StaticDomain { range, .. } => *range,
-            KindSyntax::Arrow { range, .. } => *range,
-            KindSyntax::Grouped { range, .. } => *range,
-            KindSyntax::Invalid { range, .. } => *range,
+            ClassifierSyntax::Arrow { range, .. } | ClassifierSyntax::Grouped { range, .. } | ClassifierSyntax::Invalid { range, .. } => *range,
+            ClassifierSyntax::Form(form) => form.range,
         }
     }
+
+    /// Reads a type form as a classifier: a single-parameter callable form is an arrow, anything else stays a form.
+    pub fn from_form(form: &TypeAnnotation) -> ClassifierSyntax {
+        match &form.expr {
+            TypeAnnotationExpr::Callable { parameters, result, .. } if parameters.len() == 1 => {
+                if let TypeCallableItem::Parameter(param) = &parameters[0] {
+                    let classifier = ClassifierSyntax::from_form(&param.ty);
+                    ClassifierSyntax::Arrow {
+                        parameters: vec![ClassifierParameterSyntax {
+                            mode: None,
+                            range: classifier.range(),
+                            classifier,
+                        }],
+                        result: Box::new(ClassifierSyntax::from_form(result)),
+                        range: form.range,
+                    }
+                } else {
+                    ClassifierSyntax::Form(Box::new(form.clone()))
+                }
+            }
+            _ => ClassifierSyntax::Form(Box::new(form.clone())),
+        }
+    }
+
+    /// A bare, unqualified reference classifier such as `Type`, spanning `range`.
+    pub fn named(name: &str, range: SourceRange) -> Self {
+        ClassifierSyntax::Form(Box::new(TypeAnnotation {
+            expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
+                root: name.to_string(),
+                root_range: range,
+                members: Vec::new(),
+                range,
+            }),
+            range,
+        }))
+    }
+
+    /// The type-form reference name when this is a bare, unqualified `Form(Reference)`.
+    pub fn bare_name(&self) -> Option<&str> {
+        match self {
+            ClassifierSyntax::Form(form) => match &form.expr {
+                TypeAnnotationExpr::Reference(reference) if reference.members.is_empty() => Some(reference.root.as_str()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+/// One parameter of a classifier arrow.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClassifierParameterSyntax {
+    /// `None`, `*`, `**`, or `***`.
+    pub mode: Option<ExpansionMode>,
+    /// Classifier of each element of this parameter.
+    pub classifier: ClassifierSyntax,
+    /// Source range of the parameter including its prefix.
+    pub range: SourceRange,
 }
 
 /// Neutral source carrier for a static domain (Kind or ValueType).
 #[derive(Debug, Clone, PartialEq)]
 pub struct StaticDomainSyntax {
     pub form: TypeAnnotation,
+    /// The same source read in classifier mode (arrows, pack-mode parameters).
+    pub classifier: ClassifierSyntax,
     pub range: SourceRange,
 }
 
 impl StaticDomainSyntax {
     pub fn new(form: TypeAnnotation, range: SourceRange) -> Self {
-        Self { form, range }
+        let classifier = ClassifierSyntax::from_form(&form);
+        Self { form, classifier, range }
     }
 
     pub fn range(&self) -> SourceRange {
         self.range
     }
 
-    pub fn to_kind_syntax(&self) -> KindSyntax {
-        Self::annotation_to_kind(&self.form)
+    /// Reinterprets the type-form carrier as a classifier expression.
+    pub fn to_classifier_syntax(&self) -> ClassifierSyntax {
+        self.classifier.clone()
     }
 
-    fn annotation_to_kind(form: &TypeAnnotation) -> KindSyntax {
-        match &form.expr {
-            TypeAnnotationExpr::Reference(sym) if sym.members.is_empty() => match sym.root.as_str() {
-                "Type" => KindSyntax::Type(form.range),
-                "TypePack" => KindSyntax::TypePack(form.range),
-                "LabeledTypePack" => KindSyntax::LabeledTypePack(form.range),
-                "RecordFields" => KindSyntax::RecordFields(form.range),
-                "CompleteTypePack" => KindSyntax::CompleteTypePack(form.range),
-                "RecordRow" => KindSyntax::RecordRow(form.range),
-                _ => KindSyntax::StaticDomain {
-                    form: Box::new(form.clone()),
-                    range: form.range,
-                },
-            },
-            TypeAnnotationExpr::Callable { parameters, result, .. } if parameters.len() == 1 => {
-                if let TypeCallableItem::Parameter(param) = &parameters[0] {
-                    let param_kind = Self::annotation_to_kind(&param.ty);
-                    let result_kind = Self::annotation_to_kind(result);
-                    KindSyntax::Arrow {
-                        parameter: Box::new(param_kind),
-                        result: Box::new(result_kind),
-                        range: form.range,
-                    }
-                } else {
-                    KindSyntax::StaticDomain {
-                        form: Box::new(form.clone()),
-                        range: form.range,
-                    }
-                }
-            }
-            _ => KindSyntax::StaticDomain {
-                form: Box::new(form.clone()),
-                range: form.range,
-            },
-        }
+    fn annotation_to_classifier(form: &TypeAnnotation) -> ClassifierSyntax {
+        ClassifierSyntax::from_form(form)
     }
 }
 
@@ -1407,7 +1432,7 @@ pub struct GenericParameterSyntax {
     pub variance: VarianceSyntax,
     pub name: String,
     pub name_range: SourceRange,
-    pub kind: Option<KindSyntax>,
+    pub kind: Option<ClassifierSyntax>,
     pub range: SourceRange,
 }
 
@@ -1446,7 +1471,7 @@ pub enum GenericConstraintSyntax {
     KindFact {
         subject: String,
         subject_range: SourceRange,
-        kind: KindSyntax,
+        kind: ClassifierSyntax,
         range: SourceRange,
     },
     Invalid {
@@ -1617,7 +1642,7 @@ pub enum RemainderLaneMode {
 pub struct TypeLambdaParameter {
     pub name: String,
     pub name_range: SourceRange,
-    pub kind: Option<KindSyntax>,
+    pub kind: Option<ClassifierSyntax>,
     pub range: SourceRange,
 }
 
@@ -1638,7 +1663,7 @@ impl StaticParameterSyntax {
     }
 
     pub fn to_generic_parameter(&self) -> GenericParameterSyntax {
-        let kind = self.domain.as_ref().map(|d| d.to_kind_syntax());
+        let kind = self.domain.as_ref().map(|d| d.to_classifier_syntax());
         GenericParameterSyntax {
             mode: self.mode,
             mode_range: self.mode_range,
@@ -1694,8 +1719,8 @@ impl TypeDefinitionDef {
         }
     }
 
-    pub fn result_kind(&self) -> Option<KindSyntax> {
-        self.result_domain.as_ref().map(|d| d.to_kind_syntax())
+    pub fn result_kind(&self) -> Option<ClassifierSyntax> {
+        self.result_domain.as_ref().map(|d| d.to_classifier_syntax())
     }
 }
 

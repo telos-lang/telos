@@ -379,6 +379,12 @@ implementation, `primitive`; [Source Declarations §1](source-declarations.md)).
 | trait requirement | deferred |
 | `native` method or function | `const native`, Universe only, with a registered static implementation (§16) |
 
+For module functions, `native` describes runtime implementation provenance and `const`
+describes the static-call contract. `const native fn` therefore requires both a canonical
+runtime native implementation and a registered static implementation that satisfies
+`SE-CONST-AGREEMENT`. A `native fn` without `const` is not statically callable merely
+because its runtime implementation is native.
+
 ```telos
 data Layout { RowMajor  ColumnMajor }
 

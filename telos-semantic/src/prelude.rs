@@ -266,9 +266,7 @@ impl PreludeTypeMap {
 
         if let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() {
             for (name, identity) in [("Any", &builtins.any), ("Never", &builtins.never), ("Dynamic", &builtins.dynamic)] {
-                if contains_decl(identity) {
-                    entries.insert(name.into(), identity.clone());
-                }
+                entries.insert(name.into(), identity.clone());
             }
         }
 

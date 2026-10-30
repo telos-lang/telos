@@ -15,6 +15,8 @@ identity, method generics, and method reflection.
 function_decl := { attribute } [ visibility ] [ "const" ] [ implementation ] "fn"
                  selector_signature [ generic_parameters ] [ "->" type ] [ where_clause ]
                  ( body | <none, for native/intrinsic> )
+
+implementation := "native" | "intrinsic"
 ```
 
 ```telos
@@ -42,6 +44,59 @@ private const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
 - Generic parameters and `where` clauses follow [Generic Constraints](../generic-constraints.md).
 - `native` and `intrinsic` functions are legal only in the canonical Universe project.
 - `const` is the static-call contract of [Static Evaluation §15](../static-evaluation.md).
+- `foreign fn` is not admitted by this declaration grammar. The existence of a global
+  `Foreign` implementation kind does not make it valid for every declaration category.
+
+## Function implementation kinds
+
+A module function has exactly one implementation kind. Implementation kind records
+declaration provenance; it does not change selector identity, holder, visibility, generic
+signature, or module-function status.
+
+| Source form | Implementation provenance | Body |
+|---|---|---|
+| `fn f(...) { ... }` | Telos | required |
+| `const fn f(...) { ... }` | Telos plus the public static-call contract | required |
+| `native fn f(...)` | Native | absent |
+| `const native fn f(...)` | Native plus a registered static implementation | absent |
+| `intrinsic fn f(...)` | Intrinsic | absent |
+
+A Telos function executes its checked Telos body. A `native fn` is implemented by a
+canonical host/runtime native binding associated with the function's exact declaration
+identity. An `intrinsic fn` is implemented directly by compiler or semantic intrinsic
+behavior; it is not a host-native runtime binding and is admitted only where an owning
+specification defines executable intrinsic function semantics.
+
+`native` and `intrinsic` are distinct implementation kinds, not optimization annotations.
+`native` denotes implementation provenance. It does not mean forwarding, aliasing,
+devirtualization, direct binding, inlining, or “implemented elsewhere in Telos.” A
+function whose behavior calls another Telos callable remains a Telos-bodied `fn`, even if
+the compiler can lower the call without dynamic dispatch or inline it away.
+
+Implementation kind determines body legality:
+
+- Telos functions require a body;
+- `native` and `intrinsic` functions have no Telos body;
+- a declaration with both a Telos body and `native` / `intrinsic` is invalid;
+- an ordinary `fn` without a body is invalid.
+
+The compiler diagnoses an invalid implementation/body combination at the declaration,
+before lowering. The diagnostic table below lists the canonical conditions.
+
+```telos
+fn erf(_ x: Float) -> Float {
+    SpecialKernel.erf(x)
+}
+```
+
+This is a Telos function. By contrast, `native fn erf(_ x: Float) -> Float` means that
+the canonical native registry supplies the implementation of `erf` itself. The
+declarations are not interchangeable merely because optimization can make the first as
+cheap as the second.
+
+This placement restriction is a placement and authority rule, not a claim that module
+functions cannot be native in principle. Third-party native extensions require a separate
+ABI, linking, trust, and package-distribution specification.
 
 ## The module class
 
@@ -67,7 +122,9 @@ math.telos   module value  m : Module⟨math⟩
 ## Identity
 
 A module function's holder is `Module⟨m⟩`, and its selector is computed exactly as for a
-method. Overloading is by selector only:
+method. Its canonical callable identity is the holder, exact selector, and dispatch side.
+Implementation provenance, `const`, generic signature, parameter types, and return type
+are metadata or contract; none is an overload dimension. Overloading is by selector only:
 
 ```telos
 fn clamp(_ value: Int, min: Int, max: Int) -> Int { … }   // clamp(_:min:max:)
@@ -78,6 +135,10 @@ fn clamp(_ value: Float, min: Float, max: Float) -> Float { … }
 
 A function family and a `let`, `const`, or class binding with the same base name in one
 module is `declaration.duplicate-name`.
+
+Two declarations in one module with the same exact selector conflict even if one is
+`native` and the other is Telos-bodied. Native implementation lookup is keyed by the
+canonical callable identity, never only by source spelling or base name.
 
 ## Activation
 
@@ -141,13 +202,19 @@ module in which the block is written, not the module that declares the target ty
 `m.class.methods` lists the module's functions as `Method` values whose holder is
 `Module⟨m⟩`. `Method.bind(m)` yields a callable `Function`. Reflection of a function exposes
 the same selector, parameter shape, generic signature, visibility, and `const` status as
-the declaration.
+the declaration. It reports implementation provenance separately from selector identity.
+The reported provenance comes from declaration metadata, not the final bytecode shape.
+Reflection of implementation provenance remains subject to the ordinary reflection
+authority rules for implementation metadata.
 
 ## Diagnostics
 
 | Code | Condition |
 |---|---|
 | `declaration.fn-not-top-level` | `fn` outside module top level |
+| `declaration.function-body-required` | Telos `fn` has no body |
+| `declaration.implementation-body-forbidden` | `native` or `intrinsic fn` has a Telos body |
+| `declaration.function-implementation-not-supported` | module-level intrinsic implementation has no owning executable semantics |
 | `declaration.duplicate-selector` | two functions with one exact selector in a module |
 | `declaration.duplicate-name` | a function family and another binding share a base name |
 | `call.no-implicit-receiver` | an unresolved bare call or `self`/`super` in a function body |
@@ -158,6 +225,22 @@ the declaration.
 **`FN-HOLDER`**
 
 > A module function's holder is the closed class of its module; its selector identity and generic contract follow the method rules.
+
+**`FN-IMPLEMENTATION-KIND`**
+
+> A module function has exactly one implementation kind. Telos, native, and intrinsic provenance does not alter holder or selector identity.
+
+**`FN-NATIVE-IDENTITY`**
+
+> Native implementation lookup uses the canonical callable identity of the module function, never only source spelling or base name.
+
+**`FN-CONST-ORTHOGONAL`**
+
+> `const` is the static-call contract and is orthogonal to implementation provenance. A native function is not statically callable unless it also satisfies the `const native` contract.
+
+**`FN-NATIVE-PROVENANCE`**
+
+> `native` means the callable's implementation is provided by the canonical native substrate. A Telos callable that forwards to another callable remains Telos implementation kind regardless of optimization.
 
 **`FN-NO-RECEIVER`**
 

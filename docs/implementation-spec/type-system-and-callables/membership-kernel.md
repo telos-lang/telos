@@ -34,7 +34,7 @@ pub enum TypeTestPlan {
 ```
 
 - Plans are built by the checker as part of certification and serialized in the semantic artifact, as type-test results already are.
-- At runtime, each interned type value (`TypeInternEntry`, [Type values at runtime](type-values-runtime.md)) lazily attaches its plan. `SubtypeOf<B>.testable` returns `Some` (a `Testable<B>`) exactly when a plan exists.
+- At runtime, each interned type value (`TypeInternEntry`, [Type values at runtime](type-values-runtime.md)) lazily attaches its plan. `SubtypeOf<B>.testable` returns `Some` (evidence of `Testable<B>`) exactly when a complete plan exists; evidence does not create a second wrapper type identity or grant private reflection authority.
 - `TypeFormOfKind` is evaluated by tag and class: `ValueTag::TypeForm` or an overlay descriptor whose kind matches, or a class object for `Kind::Type`. `v is Type` therefore costs one tag check plus one kind comparison.
 
 Kernel entry point:
@@ -49,33 +49,43 @@ pub(crate) fn value_in_plan(vm: &VM, value: Value, plan: &TypeTestPlan) -> bool;
 
 | Source | Bytecode |
 |---|---|
-| `x is T`, static plan reducible to class ancestry | `TypeTestClasses` (unchanged fast path) |
+| `x is T`, static plan reducible to class ancestry | compact ancestry specialization of the certified membership plan family; `TypeTestClasses` may remain as its optimized opcode |
 | `x is T`, other static plan | new `TypeTestPlan { plan: PlanConst, negated }` |
 | `x is t`, runtime `t : Testable<B>` | new `TypeTestValue { negated }`: pops `t` and the subject, interns `t` if needed, runs its plan |
 | `match` type pattern `n is T` | the same instructions inside the pattern decision tree |
 | `catch e is E` / `.on(E)` | handler matching calls `value_in_plan` with the handler type's plan |
 
-`TypeTestValue` evaluation order: the left operand first, then the right operand, each exactly once ([Type Tests §4.4](../../specs/typing/type-tests.md)). For `t` of static type `Meta<C>`, lowering can use `ClassAncestry` on the runtime class object directly, with no intern lookup.
+`TypeTestValue` evaluation order: the left operand first, then the right operand, each exactly once ([Type Tests §4.4](../../specs/typing/type-tests.md)). A runtime RHS is accepted only when its static type is `Testable<B>` or a semantic subtype such as `Meta<C>` that refines to `Testable<B>`; `Type`, `SubtypeOf<B>`, and `AnyForm` are not implicitly testable. A `Meta<C>` fast arm may avoid interning the runtime class object, but it implements the same certified membership relation.
 
 ## 4. Checker
 
-- Right-side resolution ([Type Tests §4.4](../../specs/typing/type-tests.md)): static-evaluable gives a static plan; a runtime binding whose type is a subtype of `Testable<B>` gives a runtime plan with refinement `B`; anything else is `type-test.invalid-target`.
-- Refinement: the positive branch refines a subject of type `A` to `A & B`, with `B` extracted from the right side's static type by projecting the `Testable` argument (through `Meta<C>` and `exact(T)` via the lattice in [Type Values §2](../../specs/typing/type-values.md)). A class object `k` tests `instances(k)`, so a generic origin's class object tests every application by class ancestry.
+- Right-side resolution ([Type Tests §4.4](../../specs/typing/type-tests.md)): a statically known proper type gives a static plan; a runtime binding whose type is `Testable<B>` or a subtype gives a runtime plan with refinement `B`; anything else is `type-test.invalid-target`. `Dynamic` is not a type or testable target.
+- Refinement: a successful runtime-target branch refines a subject of type `A` to `A & B`, with `B` projected from the `Testable` bound. The failed branch receives no general complement refinement because the runtime value may denote a strict subtype of `B`. Static targets may use all facts justified by the static type algebra and pattern-space/disjointness machinery. A class object `k` tests `instances(k)` through the same membership relation; origin-class membership alone does not certify an applied generic specialization.
 - Type patterns: extend the pattern resolver with a `TypeTest(plan, refinement)` pattern node. Exhaustiveness reuses the pattern-space algebra; a type pattern covers the pattern space of its target type.
-- Static `is`: the static evaluator calls the prover's membership on static values. For a type-value subject, `t is SubtypeOf<B>` maps to the existing `Subtype<t, B>` predicate with the same proof-state mapping.
+- Static `is`: the static evaluator discharges membership through the prover/type algebra on static values. It need not execute a VM plan interpreter, but its semantic answer must agree with runtime plan execution. For a type-value subject, `t is SubtypeOf<B>` maps to the existing `Subtype<t, B>` predicate with the same proof-state mapping.
 
 ## 5. `catch` migration
 
 1. Compute each handler's type plan at compile time; the handler table stores the plan constant.
-2. The control reducer (`control.rs:334`) evaluates `value_in_plan` synchronously instead of sending `is(_)`, so the `OnMatch` phase and its re-entry disappear. `Closure#on(_,_)` (`block.rs:340`) accepts any `Testable<Error>` value, not only a class.
+2. The control reducer (`control.rs:334`) evaluates `value_in_plan` synchronously instead of sending `is(_)` or `is!(_)`, so the `OnMatch` phase and its re-entry disappear. `Closure#on(_,_)` (`block.rs:340`) accepts any `Testable<Error>` value, not only a class. Handler selection never consults an ordinary `is(_)` override.
 3. Audit Universe and the corpus for overrides of `is(_)`. Each one either becomes a real subclass relationship or is documented as a behavior change.
 
 ## 6. Reflection
 
-`TypingContext.matches(v, d)` checks the capability, then calls `value_in_plan` with the plan of `d`. `Testable.admits` calls it without a capability check, since holding a `Testable` value is the authority.
+`TypingContext.matches(v, d)` checks the capability, then calls `value_in_plan` with the plan of `d`. `Testable.admits` calls it without a reflection capability because the value carries certified membership evidence; that evidence is not authority to inspect private structure through `shape`.
 
 ## 7. Tests
 
-- Conformance matrix rows in [Type Tests §38](../../specs/typing/type-tests.md), plus new rows for §4.4 (runtime right side), §28.1 (type patterns), and §28.2 (handlers).
-- Agreement: for a generated set of value/type pairs, `is`, `admits`, `matches`, the match type pattern, and handler selection return identical answers (TT-I21).
-- Override immunity: a class overriding `is(_)` does not change `is`, type-pattern, or handler results.
+- Conformance matrix rows in [Type Tests §38](../../specs/typing/type-tests.md), including runtime right sides, §28.1 type patterns, and §28.2 handlers.
+- Agreement: for a generated set of value/type pairs, `is`, `is not`, `admits`, `narrow`, `matches`, the match type pattern, static evaluation where applicable, and handler selection return identical answers under **TT-ONE-MEMBERSHIP-KERNEL**.
+- Override immunity: a class overriding `is(_)` or `is!(_)` does not change `is`, type-pattern, or handler results.
+- Applied generic without authoritative specialization evidence is unsupported (or reflection reports unavailable); it never falls back to origin-only success or false.
+- Exact value/case membership uses compiler/runtime semantic identity, never user-overridable `==`.
+- Run both cache-population orders for the same canonical type value under privileged and RuntimePublic contexts; weaker observations remain redacted, while identity, hash, and membership stay authority-independent.
+
+P5 has hard completion gates: G1 static-target `is` uses certified semantics; G2 runtime
+`Testable<B>` RHS; G3 type patterns use the same plan family; G4 handlers no longer send
+`is(_)`; G5 `Testable.admits`/`narrow` share the evaluator; G6 reflection delegates after
+capability checking; G7 applied generic evidence fails closed; G8 exact membership never
+calls user `==`; G9 overrides cannot affect semantic membership; G10 cross-surface
+agreement tests pass.

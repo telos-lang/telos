@@ -10897,62 +10897,54 @@ fn declaration_signature_source_fingerprints<'a>(
 }
 
 fn collect_kind_signature_header_dependencies(
-    syntax: &telos_ast::ast::KindSyntax,
+    syntax: &telos_ast::ast::ClassifierSyntax,
     module: &ModuleId,
     resolver: &dyn TypeResolver,
     headers: &BTreeSet<DeclarationId>,
     dependencies: &mut BTreeSet<DeclarationId>,
 ) {
     match syntax {
-        telos_ast::ast::KindSyntax::StaticDomain { form, .. } => {
+        telos_ast::ast::ClassifierSyntax::Form(form) => {
             let mut referenced = BTreeSet::new();
             collect_type_annotation_declarations(form, module, resolver, &mut referenced);
             dependencies.extend(referenced.into_iter().filter(|declaration| headers.contains(declaration)));
         }
-        telos_ast::ast::KindSyntax::Arrow { parameter, result, .. } => {
-            collect_kind_signature_header_dependencies(parameter, module, resolver, headers, dependencies);
+        telos_ast::ast::ClassifierSyntax::Arrow { parameters, result, .. } => {
+            for parameter in parameters {
+                collect_kind_signature_header_dependencies(&parameter.classifier, module, resolver, headers, dependencies);
+            }
             collect_kind_signature_header_dependencies(result, module, resolver, headers, dependencies);
         }
-        telos_ast::ast::KindSyntax::Grouped { inner, .. } => {
+        telos_ast::ast::ClassifierSyntax::Grouped { inner, .. } => {
             collect_kind_signature_header_dependencies(inner, module, resolver, headers, dependencies);
         }
-        telos_ast::ast::KindSyntax::Type(_)
-        | telos_ast::ast::KindSyntax::RecordRow(_)
-        | telos_ast::ast::KindSyntax::RecordFields(_)
-        | telos_ast::ast::KindSyntax::TypePack(_)
-        | telos_ast::ast::KindSyntax::LabeledTypePack(_)
-        | telos_ast::ast::KindSyntax::CompleteTypePack(_)
-        | telos_ast::ast::KindSyntax::Invalid { .. } => {}
+        telos_ast::ast::ClassifierSyntax::Invalid { .. } => {}
     }
 }
 
 fn collect_kind_signature_alias_dependencies(
-    syntax: &telos_ast::ast::KindSyntax,
+    syntax: &telos_ast::ast::ClassifierSyntax,
     module: &ModuleId,
     resolver: &dyn TypeResolver,
     aliases: &BTreeSet<DeclarationId>,
     dependencies: &mut BTreeSet<DeclarationId>,
 ) {
     match syntax {
-        telos_ast::ast::KindSyntax::StaticDomain { form, .. } => {
+        telos_ast::ast::ClassifierSyntax::Form(form) => {
             let mut referenced = BTreeSet::new();
             collect_type_annotation_declarations(form, module, resolver, &mut referenced);
             dependencies.extend(referenced.into_iter().filter(|declaration| aliases.contains(declaration)));
         }
-        telos_ast::ast::KindSyntax::Arrow { parameter, result, .. } => {
-            collect_kind_signature_alias_dependencies(parameter, module, resolver, aliases, dependencies);
+        telos_ast::ast::ClassifierSyntax::Arrow { parameters, result, .. } => {
+            for parameter in parameters {
+                collect_kind_signature_alias_dependencies(&parameter.classifier, module, resolver, aliases, dependencies);
+            }
             collect_kind_signature_alias_dependencies(result, module, resolver, aliases, dependencies);
         }
-        telos_ast::ast::KindSyntax::Grouped { inner, .. } => {
+        telos_ast::ast::ClassifierSyntax::Grouped { inner, .. } => {
             collect_kind_signature_alias_dependencies(inner, module, resolver, aliases, dependencies);
         }
-        telos_ast::ast::KindSyntax::Type(_)
-        | telos_ast::ast::KindSyntax::RecordRow(_)
-        | telos_ast::ast::KindSyntax::RecordFields(_)
-        | telos_ast::ast::KindSyntax::TypePack(_)
-        | telos_ast::ast::KindSyntax::LabeledTypePack(_)
-        | telos_ast::ast::KindSyntax::CompleteTypePack(_)
-        | telos_ast::ast::KindSyntax::Invalid { .. } => {}
+        telos_ast::ast::ClassifierSyntax::Invalid { .. } => {}
     }
 }
 

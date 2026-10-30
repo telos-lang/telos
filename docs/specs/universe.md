@@ -807,18 +807,34 @@ impl PositionalPack<Type> {
   intrinsic type Map<F: Type -> Type>: PositionalPack<Type>
 }
 
+impl<T: Type> PositionalPack<T> {
+  intrinsic type View: PositionalPackView<T>
+}
+
+impl<T: Type> LabeledPack<T> {
+  intrinsic type View: LabeledPackView<T>
+}
+
+impl<T: Type> CompletePack<T> {
+  intrinsic type PositionalEntries: PositionalPack<T>
+  intrinsic type LabeledEntries: LabeledPack<T>
+}
+
 impl<**Fs> Record<**Fs> {                       // **Fs ⦂ TypeForm<Row(Type)>
-  intrinsic type Fields: TypeForm<Kind::Row(Type)>
   intrinsic type Value: Type
   intrinsic type Map<F: Type -> Type>: Type
 }
-
-type PositionalTypePackView = PositionalPackView<Type>
-type LabeledTypePackView = LabeledPackView<Type>
 ```
 
-For unordered products, the public ontology uses `UnorderedShape`, `FieldKey`,
-and `UnorderedTail`.
+`View`, `PositionalEntries`, and `LabeledEntries` are the canonical structural Pack
+members. The `Map` declaration above remains the separately specified operation on
+`PositionalPack<Type>`. Tuple keeps its concrete `Positionals`, `Labeled`, `Entries`,
+`At`, and `Map` members; those names are not Pack aliases.
+
+Record has no inherent `Fields` type member for its internal row term. It receives the
+compiler-derived `Product` and `UnorderedProduct` capabilities, and public Record
+reflection uses `Product::Shape` / `UnorderedProduct::UnorderedShape` with `UnorderedShape`,
+`FieldKey`, `FieldInfo`, and `UnorderedTail`.
 
 Product/OrderedProduct/UnorderedProduct and Sum are compiler-derived sealed
 capabilities attached to canonical declarations. Ordinary user implementations cannot

@@ -304,6 +304,14 @@ UnorderedProduct   UnorderedShape
 Sum                Variants
 ```
 
+The names in this structural surface are canonical member identities. Historical
+TypePack spellings and the concrete Tuple-family names `Positionals` / `Labeled` do not
+create alternate Pack member declarations or aliases. Historical internal
+TypePack/RecordRow representations do not create independent public member domains. In
+particular, Record's internal row term is not exposed through an inherent `Record::Fields`
+type member; Record structure is reflected through the canonical `Product` /
+`UnorderedProduct` associated surface and `UnorderedShape`.
+
 A source declaration may provide a Universe/documentation/reflection anchor, but such an
 anchor does not create a competing semantic member database.
 

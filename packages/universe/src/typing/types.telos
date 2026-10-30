@@ -1,14 +1,16 @@
 //! Type-level classifier forms and the top and bottom types.
 
 /// The type of types whose kind is `K`.
-// `K: Kind` classifier lands with T5 (classifier elaboration); `Type` until then.
+///
+/// The `K: Kind` classifier lands with T5 (classifier elaboration).
 intrinsic data TypeForm<K>
 
 /// The type of every `TypeForm`.
 intrinsic data AnyForm
 
 /// The classifier of proper types.
-type Type = TypeForm<Kind::Type>
+// Becomes `type Type = TypeForm<Kind::Type>` once `Kind` values are statically buildable (P2 phase 2b).
+intrinsic data Type
 
 /// Types that are subtypes of `B`.
 intrinsic data SubtypeOf<B: Type>

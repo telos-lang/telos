@@ -26,7 +26,7 @@ use crate::scalar::StaticInt;
 use crate::traits::{AssociatedTypeRequirementId, TraitRef};
 use num_bigint::BigInt;
 use telos_ast::ast::{
-    ExpansionMode, Expr, GenericConstraintSyntax, GenericParameterSyntax, KindSyntax, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax, WhereClauseSyntax,
+    ExpansionMode, Expr, GenericConstraintSyntax, GenericParameterSyntax, ClassifierSyntax, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax, WhereClauseSyntax,
 };
 use std::collections::BTreeMap;
 
@@ -559,14 +559,12 @@ impl<T> TypeFormationOutcome<T> {
 }
 
 /// Resolves a kind syntax node to a canonical [`KindId`] without recovering invalid syntax.
-pub fn resolve_kind_syntax(store: &mut TypeStore, kind: &KindSyntax) -> KindResolution {
+pub fn resolve_kind_syntax(store: &mut TypeStore, kind: &ClassifierSyntax) -> KindResolution {
+    if let Some(resolved) = legacy_kind_spelling(kind.bare_name()) {
+        return KindResolution::Ready(resolved);
+    }
     match kind {
-        KindSyntax::Type(_) => KindResolution::Ready(KindId::TYPE),
-        KindSyntax::RecordRow(_) | KindSyntax::RecordFields(_) => KindResolution::Ready(KindId::RECORD_ROW),
-        KindSyntax::TypePack(_) => KindResolution::Ready(KindId::TYPE_PACK),
-        KindSyntax::LabeledTypePack(_) => KindResolution::Ready(KindId::LABELED_TYPE_PACK),
-        KindSyntax::CompleteTypePack(_) => KindResolution::Ready(KindId::COMPLETE_TYPE_PACK),
-        KindSyntax::StaticDomain { form, .. } => {
+        ClassifierSyntax::Form(form) => {
             // The canonical Universe bootstrap has no declaration resolver yet,
             // so intrinsic static domains must be recognized from their source
             // spelling at this boundary. Ordinary contextual resolution below
@@ -577,33 +575,36 @@ pub fn resolve_kind_syntax(store: &mut TypeStore, kind: &KindSyntax) -> KindReso
                 KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax)
             }
         }
-        KindSyntax::Grouped { inner, .. } => resolve_kind_syntax(store, inner),
-        KindSyntax::Arrow { parameter, result, .. } => {
-            let p_kind = match resolve_kind_syntax(store, parameter) {
-                KindResolution::Ready(kind) => kind,
-                KindResolution::Dynamic => return KindResolution::Dynamic,
-                KindResolution::Missing(reason) => return KindResolution::Missing(reason),
-                KindResolution::Unresolved(reason) => return KindResolution::Unresolved(reason),
-                KindResolution::Invalid(reason) => return KindResolution::Invalid(reason),
-                KindResolution::Blocked(reason) => return KindResolution::Blocked(reason),
-                KindResolution::Cancelled => return KindResolution::Cancelled,
-                KindResolution::BudgetExceeded(report) => return KindResolution::BudgetExceeded(report),
-                KindResolution::InternalFailure(failure) => return KindResolution::InternalFailure(failure),
-            };
-            let r_kind = match resolve_kind_syntax(store, result) {
-                KindResolution::Ready(kind) => kind,
-                KindResolution::Dynamic => return KindResolution::Dynamic,
-                KindResolution::Missing(reason) => return KindResolution::Missing(reason),
-                KindResolution::Unresolved(reason) => return KindResolution::Unresolved(reason),
-                KindResolution::Invalid(reason) => return KindResolution::Invalid(reason),
-                KindResolution::Blocked(reason) => return KindResolution::Blocked(reason),
-                KindResolution::Cancelled => return KindResolution::Cancelled,
-                KindResolution::BudgetExceeded(report) => return KindResolution::BudgetExceeded(report),
-                KindResolution::InternalFailure(failure) => return KindResolution::InternalFailure(failure),
-            };
-            KindResolution::Ready(store.arrow_kind_from_kinds(&[p_kind], r_kind))
+        ClassifierSyntax::Grouped { inner, .. } => resolve_kind_syntax(store, inner),
+        ClassifierSyntax::Arrow { parameters, result, .. } => {
+            let mut parameter_kinds = Vec::with_capacity(parameters.len());
+            for parameter in parameters {
+                if parameter.mode.is_some() {
+                    return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+                }
+                match resolve_kind_syntax(store, &parameter.classifier) {
+                    KindResolution::Ready(kind) => parameter_kinds.push(kind),
+                    other => return other,
+                }
+            }
+            match resolve_kind_syntax(store, result) {
+                KindResolution::Ready(result) => KindResolution::Ready(store.arrow_kind_from_kinds(&parameter_kinds, result)),
+                other => other,
+            }
         }
-        KindSyntax::Invalid { .. } => KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax),
+        ClassifierSyntax::Invalid { .. } => KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax),
+    }
+}
+
+/// Maps the retired built-in kind spellings to their canonical [`KindId`] until P1 phase 2 replaces them.
+fn legacy_kind_spelling(name: Option<&str>) -> Option<KindId> {
+    match name? {
+        "Type" => Some(KindId::TYPE),
+        "RecordRow" | "RecordFields" => Some(KindId::RECORD_ROW),
+        "TypePack" => Some(KindId::TYPE_PACK),
+        "LabeledTypePack" => Some(KindId::LABELED_TYPE_PACK),
+        "CompleteTypePack" => Some(KindId::COMPLETE_TYPE_PACK),
+        _ => None,
     }
 }
 
@@ -666,11 +667,14 @@ pub(crate) fn resolve_contextual_kind_syntax(
     declarations: Option<&DeclarationTypeTable>,
     resolver: Option<&dyn TypeResolver>,
     site: &TypeFormationSite,
-    kind: &KindSyntax,
+    kind: &ClassifierSyntax,
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> KindResolution {
+    if legacy_kind_spelling(kind.bare_name()).is_some() {
+        return resolve_kind_syntax(store, kind);
+    }
     match kind {
-        KindSyntax::StaticDomain { form, .. } => {
+        ClassifierSyntax::Form(form) => {
             let (Some(declarations), Some(resolver)) = (declarations, resolver) else {
                 return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
             };
@@ -700,12 +704,20 @@ pub(crate) fn resolve_contextual_kind_syntax(
                 KindResolution::Invalid(TypeFormationInvalid::ExpectedStaticDomain { actual: kind })
             }
         }
-        KindSyntax::Grouped { inner, .. } => resolve_contextual_kind_syntax(store, declarations, resolver, site, inner, diagnostics),
-        KindSyntax::Arrow { parameter, result, .. } => {
-            resolve_contextual_kind_syntax(store, declarations, resolver, site, parameter, diagnostics).and_then(|parameter| {
-                resolve_contextual_kind_syntax(store, declarations, resolver, site, result, diagnostics)
-                    .map_ready(|result| store.arrow_kind_from_kinds(&[parameter], result))
-            })
+        ClassifierSyntax::Grouped { inner, .. } => resolve_contextual_kind_syntax(store, declarations, resolver, site, inner, diagnostics),
+        ClassifierSyntax::Arrow { parameters, result, .. } => {
+            let mut parameter_kinds = Vec::with_capacity(parameters.len());
+            for parameter in parameters {
+                if parameter.mode.is_some() {
+                    return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+                }
+                match resolve_contextual_kind_syntax(store, declarations, resolver, site, &parameter.classifier, diagnostics) {
+                    KindResolution::Ready(kind) => parameter_kinds.push(kind),
+                    other => return other,
+                }
+            }
+            resolve_contextual_kind_syntax(store, declarations, resolver, site, result, diagnostics)
+                .map_ready(|result| store.arrow_kind_from_kinds(&parameter_kinds, result))
         }
         _ => resolve_kind_syntax(store, kind),
     }
@@ -4492,7 +4504,7 @@ pub fn resolve_generic_binder_header_with_context(
                 current_module.clone(),
                 DiagnosticCode::AnnotationUnsupported,
                 "generic parameter expansion mode is incompatible with its declared kind",
-                p.kind.as_ref().map_or(p.range, KindSyntax::range),
+                p.kind.as_ref().map_or(p.range, ClassifierSyntax::range),
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
         }

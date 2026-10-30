@@ -150,17 +150,30 @@ Source-built images may retain it without requiring it for formal authority.
 ### Static bodies for `const` callables
 
 A declared `const` callable ([Static Evaluation §15](../static-evaluation.md))
-publishes its checked body as **static IR**: the normalized semantic body over
-artifact-local ordinals qualified by the stable callable owner, with no raw
-syntax, evaluator frames, VM values, or process-local identities. The static
-IR's content hash is an input of the module's public API fingerprint, so a
-change to a published body invalidates exactly the dependents that recorded a
-static use of it. Undeclared callables that are statically eligible within
-their package may publish package-internal static IR, which is excluded from
-the public API fingerprint and visible only to modules of the same package.
-A dependent's semantic world records the published bodies its static results
-consumed. Readers reject a static use whose recorded body hash does not match
-the loaded artifact.
+publishes its checked body as **static IR**: the normalized semantic program
+over deterministic artifact-local ordinals qualified by the stable callable
+owner, with no raw syntax, evaluator frames, VM values, or process-local
+identities. Diagnostic provenance such as source ranges, paths, line/column
+locations, AST node IDs, and call-site presentation is carried in a separate
+optional source map; it is not part of semantic program equality or hashing.
+
+The semantic body hash commits to executable meaning and stable referenced
+identities only. It excludes source ranges and paths, comments, whitespace,
+diagnostic text/order, source-map entries, AST/session identity, query order, and
+raw arena/store IDs. Referenced callables, declarations, types, static values,
+and constructors use stable identity/fingerprint or canonical artifact-reference
+encodings. The hash includes every input that can change execution or a static
+result. A source-only move or formatting change therefore leaves the semantic
+body hash unchanged. The hash is an input of the module's public API
+fingerprint, so a semantic change to a published body invalidates exactly the
+dependents that recorded a static use of it.
+
+Undeclared callables that are statically eligible within their package may
+publish package-internal static IR, which is excluded from the public API
+fingerprint and visible only to modules of the same package. A dependent's
+semantic world records the stable owner and semantic body hash its static
+results consumed. Readers reject a static use whose recorded semantic hash does
+not match the loaded artifact.
 
 ## Executable image
 

@@ -1,0 +1,260 @@
+//! Classifier elaboration: source classifier expressions to classifier [`TypeId`]s (TDR-0101 §3).
+//!
+//! A classifier is a proper type. `Type -> Type` elaborates to `TypeForm<Arrow([Single Type], Type)>`,
+//! `Int` to the nominal `Int` type, and an omitted classifier to [`TypeStore::type_classifier`].
+//! Phase 1 elaborates the forms that need no static data values; `Kind`-valued expressions land
+//! with phase 3.
+
+#![deny(missing_docs)]
+
+use super::annotation::{TypeFormationInvalid, TypeFormationOutcome, TypeFormationSite, TypeResolver};
+use super::id::{KindId, TypeId, TypeParameterId};
+use super::kind::{BinderMode, KindData, ParameterClassifier};
+use super::store::{TypeData, TypeStore};
+use crate::declarations::DeclarationTypeTable;
+use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
+use crate::static_domain::{StaticValueDomain, resolve_static_form};
+use crate::typing_builtins::{TypingBuiltin, TypingBuiltins};
+use telos_ast::ast::{ClassifierSyntax, ExpansionMode};
+
+/// Syntactic position a classifier expression occupies; it selects which checks apply.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClassifierPosition {
+    /// After `:` on a generic binder.
+    Binder,
+    /// After `X:` in a `where` kind constraint.
+    WhereConstraint,
+    /// A `type` declaration's result annotation.
+    TypeResult,
+    /// A parameter of a classifier arrow.
+    ArrowParameter,
+    /// The result of a classifier arrow.
+    ArrowResult,
+}
+
+/// An earlier binder of the telescope being elaborated.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TelescopeBinder {
+    /// Source name of the binder.
+    pub name: String,
+    /// Classifier of the binder.
+    pub classifier: TypeId,
+    /// Parameter identity of the binder.
+    pub parameter: TypeParameterId,
+}
+
+/// Everything classifier elaboration reads and writes.
+pub struct ClassifierContext<'a> {
+    /// Type store receiving interned kinds and classifiers.
+    pub store: &'a mut TypeStore,
+    /// Declaration table used to resolve classifier names.
+    pub declarations: &'a DeclarationTypeTable,
+    /// Name resolver for the formation site.
+    pub resolver: &'a dyn TypeResolver,
+    /// Canonical builtin classifier identities.
+    pub builtins: &'a TypingBuiltins,
+    /// Module and owner context of the classifier.
+    pub site: &'a TypeFormationSite,
+    /// Earlier binders of the telescope, by name.
+    pub telescope: &'a [TelescopeBinder],
+    /// Position of the expression being elaborated.
+    pub position: ClassifierPosition,
+    /// Sink for diagnostics.
+    pub diagnostics: &'a mut Vec<SemanticDiagnostic>,
+}
+
+/// Re-types a non-`Ready` outcome; callers have already handled `Ready`.
+fn not_ready<T, U>(outcome: TypeFormationOutcome<T>) -> TypeFormationOutcome<U> {
+    outcome.map_ready(|_| unreachable!("ready outcomes are handled by the caller"))
+}
+
+fn binder_mode(mode: Option<ExpansionMode>) -> BinderMode {
+    match mode {
+        None => BinderMode::Single,
+        Some(ExpansionMode::Positional) => BinderMode::Positional,
+        Some(ExpansionMode::Labeled) => BinderMode::Labeled,
+        Some(ExpansionMode::Complete) => BinderMode::Complete,
+    }
+}
+
+/// Converts the legacy domain split into the classifier type it denotes.
+pub fn classifier_of_domain(store: &mut TypeStore, domain: StaticValueDomain) -> TypeId {
+    match domain {
+        StaticValueDomain::Kind(kind) => store.classifier_of_kind(kind),
+        StaticValueDomain::ValueType(ty) => ty,
+    }
+}
+
+/// Elaborates a classifier expression to a classifier `TypeId`.
+pub fn elaborate_classifier(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax) -> TypeFormationOutcome<TypeId> {
+    let outcome = match syntax {
+        ClassifierSyntax::Grouped { inner, .. } => elaborate_classifier(cx, inner),
+        ClassifierSyntax::Invalid { range, .. } => {
+            cx.diagnostics.push(SemanticDiagnostic::error_in(
+                cx.site.module.clone(),
+                DiagnosticCode::DomainInvalidClassifier,
+                "invalid classifier expression",
+                *range,
+            ));
+            TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax)
+        }
+        ClassifierSyntax::Arrow { parameters, result, .. } => elaborate_arrow(cx, parameters, result),
+        ClassifierSyntax::Form(form) => {
+            if let Some(binder_outcome) = elaborate_telescope_reference(cx, syntax) {
+                return binder_outcome;
+            }
+            match resolve_static_form(cx.store, cx.declarations, cx.resolver, cx.site, form, cx.diagnostics) {
+                TypeFormationOutcome::Ready(domain) => TypeFormationOutcome::Ready(classifier_of_domain(cx.store, domain)),
+                TypeFormationOutcome::Unresolved(reason) => {
+                    report_retired_spelling(cx, syntax);
+                    TypeFormationOutcome::Unresolved(reason)
+                }
+                other => not_ready(other),
+            }
+        }
+    };
+    match outcome {
+        TypeFormationOutcome::Ready(classifier) => check_classifier(cx, syntax, classifier),
+        other => other,
+    }
+}
+
+fn elaborate_arrow(
+    cx: &mut ClassifierContext<'_>,
+    parameters: &[telos_ast::ast::ClassifierParameterSyntax],
+    result: &ClassifierSyntax,
+) -> TypeFormationOutcome<TypeId> {
+    let outer = cx.position;
+    cx.position = ClassifierPosition::ArrowParameter;
+    let mut elaborated = Vec::with_capacity(parameters.len());
+    for parameter in parameters {
+        match elaborate_classifier(cx, &parameter.classifier) {
+            TypeFormationOutcome::Ready(element) => elaborated.push(ParameterClassifier {
+                mode: binder_mode(parameter.mode),
+                element,
+            }),
+            other => {
+                cx.position = outer;
+                return not_ready(other);
+            }
+        }
+    }
+    cx.position = ClassifierPosition::ArrowResult;
+    let result = elaborate_classifier(cx, result);
+    cx.position = outer;
+    result.map_ready(|result| {
+        let kind = cx.store.intern_kind(KindData::Arrow {
+            parameters: elaborated.into_boxed_slice(),
+            result,
+        });
+        cx.store.type_form(kind)
+    })
+}
+
+/// A bare name that matches an earlier binder classified by `Kind` denotes that binder's kind.
+fn elaborate_telescope_reference(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax) -> Option<TypeFormationOutcome<TypeId>> {
+    let name = syntax.bare_name()?;
+    let binder = cx.telescope.iter().rev().find(|binder| binder.name == name)?;
+    let classified_by_kind = matches!(
+        cx.store.get(binder.classifier),
+        TypeData::Nominal { declaration } if cx.builtins.classify(declaration) == Some(TypingBuiltin::Kind)
+    );
+    if classified_by_kind {
+        let kind = cx.store.intern_kind(KindData::Parameter(binder.parameter));
+        return Some(TypeFormationOutcome::Ready(cx.store.type_form(kind)));
+    }
+    cx.diagnostics.push(SemanticDiagnostic::error_in(
+        cx.site.module.clone(),
+        DiagnosticCode::DomainNonFirstOrderClassifier,
+        format!("classifier `{name}` names a binder that is not classified by `Kind`"),
+        syntax.range(),
+    ));
+    Some(TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax))
+}
+
+/// Adds the retired-spelling hint to an already failed lookup (not an identity rule).
+fn report_retired_spelling(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax) {
+    let Some(name) = syntax.bare_name() else { return };
+    let code = match name {
+        "TypePack" | "LabeledTypePack" | "CompleteTypePack" | "PositionalTypePack" => DiagnosticCode::DomainRetiredPackKind,
+        "RecordFields" | "RecordRow" => DiagnosticCode::DomainRetiredRowKind,
+        _ => return,
+    };
+    cx.diagnostics.push(
+        SemanticDiagnostic::error_in(
+            cx.site.module.clone(),
+            code,
+            format!("`{name}` is a retired kind spelling"),
+            syntax.range(),
+        )
+        .with_help("use a pack or row classifier such as `PositionalPack<Type>` or `Row<Type>`"),
+    );
+}
+
+/// Post-elaboration checks, in the order of the specification.
+fn check_classifier(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax, classifier: TypeId) -> TypeFormationOutcome<TypeId> {
+    if cx.position == ClassifierPosition::Binder {
+        if let Some(builtin) = refined_carrier(cx, classifier) {
+            cx.diagnostics.push(
+                SemanticDiagnostic::error_in(
+                    cx.site.module.clone(),
+                    DiagnosticCode::DomainRefinedCarrierBinder,
+                    format!("`{builtin:?}` refines a carrier and cannot classify a binder"),
+                    syntax.range(),
+                )
+                .with_help("declare the binder unclassified and move the bound to a `where` clause, e.g. `<T> where T <: B`"),
+            );
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+        }
+        if is_provably_empty(cx.store, cx.builtins, classifier) {
+            cx.diagnostics.push(SemanticDiagnostic::error_in(
+                cx.site.module.clone(),
+                DiagnosticCode::DomainNoStaticInhabitants,
+                "classifier has no static inhabitants",
+                syntax.range(),
+            ));
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+        }
+    }
+    TypeFormationOutcome::Ready(classifier)
+}
+
+/// DOM-CANONICAL-BINDER: `SubtypeOf`, `Testable`, `Meta` and `AnyForm` identify refined carriers.
+fn refined_carrier(cx: &ClassifierContext<'_>, classifier: TypeId) -> Option<TypingBuiltin> {
+    let origin = match cx.store.get(classifier) {
+        TypeData::Applied { origin, .. } => *origin,
+        _ => classifier,
+    };
+    let TypeData::Nominal { declaration } = cx.store.get(origin) else {
+        return None;
+    };
+    cx.builtins
+        .classify(declaration)
+        .filter(|builtin| matches!(builtin, TypingBuiltin::SubtypeOf | TypingBuiltin::Testable | TypingBuiltin::Meta | TypingBuiltin::AnyForm))
+}
+
+/// Whether `classifier` is provably empty of static values: `Never`, callables, or unions of those.
+///
+/// Class-category nominals are not detected yet; that needs the declaration category on
+/// `DeclarationTypeTable`.
+fn is_provably_empty(store: &TypeStore, builtins: &TypingBuiltins, classifier: TypeId) -> bool {
+    match store.get(classifier) {
+        TypeData::Never | TypeData::Callable(_) => true,
+        TypeData::Nominal { declaration } => builtins.classify(declaration) == Some(TypingBuiltin::Never),
+        TypeData::Union(members) => !members.is_empty() && members.iter().all(|member| is_provably_empty(store, builtins, *member)),
+        _ => false,
+    }
+}
+
+/// The classifier of an omitted binder or `type` result annotation (TLD §12).
+pub fn default_classifier(store: &TypeStore) -> TypeId {
+    store.type_classifier()
+}
+
+/// The kind a classifier denotes when it is `TypeForm<k>`.
+pub fn classifier_kind(store: &TypeStore, classifier: TypeId) -> Option<KindId> {
+    match store.get(classifier) {
+        TypeData::TypeForm(kind) => Some(*kind),
+        _ => None,
+    }
+}

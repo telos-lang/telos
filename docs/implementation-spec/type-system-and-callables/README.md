@@ -51,15 +51,15 @@ Kinds remain interned `KindId`s for speed: every type formation checks a kind. A
 
 ### AD-2. Type and static-value stores are paired siblings
 
-After P2, the `TypeStore` holds no static terms. A static value argument in a type (`Vector<Float, 3>`, `Matrix<Layout::RowMajor>`, `exact(v)`) is a `StaticValueId` into the paired `StaticValueStore`. A `TypeStore` records the lineage of its paired value store on first use and rejects an id from another lineage. Both stores hash-cons, so id equality is canonical identity within one lineage. Artifact loading relocates both graphs together, as it already does. A value argument is 4 bytes, so `StaticArgument` stays 8 bytes and `Copy`.
+After P2, the `TypeStore` holds no static terms. A static value argument in a type (`Vector<Float, 3>`, `Matrix<Layout::RowMajor>`, `exact(v)`) is a `StaticValueId` into the paired `StaticValueStore`. The stores receive one opaque process-local `SemanticStorePairId` when constructed as a pair; every cross-store operation validates both the concrete store identity and pair before accepting an id. Clones that preserve lineage copy the pair id, while independent worlds receive a fresh one. Artifact loading relocates both graphs into an explicitly created pair. Pair ids are neither serialized nor fingerprinted. Both stores hash-cons, so id equality is canonical identity within one lineage. A value argument is 4 bytes, so `StaticArgument` stays 8 bytes and `Copy`.
 
 ### AD-3. Builtin classifiers have one identity table
 
-`TypingBuiltins` holds the `DeclarationId` of every builtin classifier (`Any`, `Never`, `Type`, `Kind`, `Parameter`, `BinderMode`, `BoundType`, `TypeForm`, `AnyForm`, `SubtypeOf`, `Testable`, `Meta`, `Boundary`, `TypeShape`, `Argument`). It is built once from the canonical Universe declaration catalog, validated at Tier 0 (a missing declaration fails the Universe build), and passed by reference. Source names resolve through ordinary lexical and prelude lookup to a `DeclarationId`; only then is that id compared with the table. No parser, resolver, or runtime path compares spellings.
+`TypingBuiltins` holds the `DeclarationId` of every builtin classifier (`Any`, `Never`, `Type`, `Kind`, `Parameter`, `BinderMode`, `BoundType`, `TypeForm`, `AnyForm`, `SubtypeOf`, `Testable`, `Meta`, `Boundary`, `TypeShape`, `Argument`). It is built once from the canonical Universe declaration catalog through its canonical key/declaration associations, validated at Tier 0 (a missing declaration fails the Universe build), and passed by reference. It does not reconstruct module paths or names. `UniverseKey` is an association key, not semantic identity. Prelude, typing builtins, native/runtime associations, and tooling consume the same catalog records. Source names resolve through ordinary lexical and prelude lookup to a `DeclarationId`; only then is that id compared with the table. No parser, resolver, or runtime path compares spellings.
 
 ### AD-4. One type algebra, two node graphs
 
-Union and intersection normalization, the closed-form subtype and equivalence decision, testability classification, and kind-checked application are written once, in `telos-type-meta::algebra`, generic over a `TypeGraph` trait. The compiler's `TypeStore` (also used by the static evaluator) and the VM's `RuntimeTypeArena` implement the trait. `TypeStore::union`, the new `TypeStore::intersection`, and the closed-operand fast path of `types/relation.rs` delegate to the algebra. The open-type relation solver (inference variables, rows, evidence) stays in `telos-semantic` and calls the algebra for closed sub-problems. An agreement test runs both graphs over one generated corpus. Plan [P4](plans/P4-type-values.md) §5.3 owns the trait.
+Union and intersection normalization, the closed-form subtype and equivalence decision, testability classification, and kind-checked application are written once, in `telos-type-meta::algebra`, generic over a `TypeGraph` trait. The compiler's `TypeStore` (also used by the static evaluator) and the VM's `RuntimeTypeArena` implement the trait. `TypeStore::union`, the new `TypeStore::intersection`, and the closed-operand fast path of `types/relation.rs` delegate to the algebra. The open-type relation solver (inference variables, rows, evidence) stays in `telos-semantic` and calls the algebra for closed sub-problems. An agreement test runs both graphs over one generated corpus. Plan [P4](plans/P4-type-values.md) §5.3 owns the trait. Deterministic primitive kernels shared by `const native` static evaluation and VM adapters live below both in a small crate such as `telos-const-kernel`; the authorization registry and `CallableId` mapping remain in `telos-semantic`. Type algebra remains in `telos-type-meta`, not in the primitive kernel crate.
 
 ### AD-5. Type values: class objects, immediates, overlays
 
@@ -77,7 +77,7 @@ Every membership surface evaluates a `TypeTestPlan` through `typing::membership:
 
 ### AD-7. Bytecode budget
 
-`size_of::<Bytecode>() == 8` stays true. Today it is only documented (`chunk.rs:506`); the first landing that adds an opcode (P3 T6) adds `const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);` to `telos-core/src/bytecode.rs`. New opcodes take histogram indices from 129 upward in landing order and are appended to `BYTECODE_NAMES`: `CallFunction` (P3), `LoadTypeConst` (P4), `TypeTestPlan` and `TypeTestValue` (P5). Every new opcode gets a disassembler row, an artifact instruction codec row (`telos-core/src/artifact/instruction.rs`), an artifact validator rule (`telos-core/src/artifact/validate.rs`), and a [VM bytecode spec](../../specs/vm/bytecodes.md) row before it lands.
+`size_of::<Bytecode>() == 8` stays true. Today it is only documented (`chunk.rs:506`); the first landing that adds an opcode (P3 T6) adds `const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);` to `telos-core/src/bytecode.rs`. At each landing, inspect the live opcode enum, histogram, and artifact codec and allocate the next unused opcode index; do not reserve numeric indices in advance. Append the opcode to `BYTECODE_NAMES`. Planned opcodes are `CallFunction` (P3), `LoadTypeConst` (P4), `TypeTestPlan` and `TypeTestValue` (P5). Every new opcode gets a disassembler row, an artifact instruction codec row (`telos-core/src/artifact/instruction.rs`), an artifact validator rule (`telos-core/src/artifact/validate.rs`), and a [VM bytecode spec](../../specs/vm/bytecodes.md) row before it lands.
 
 ### AD-8. Artifact schemas move once per landing
 
@@ -87,11 +87,11 @@ Each landing that changes an encoded shape bumps exactly the schemas it changes 
 |---|---|---|
 | P1 phase 1 (kinds over classifiers) | `TYPE_METADATA_SCHEMA_VERSION` ([`telos-type-meta/src/header.rs:19`](../../../telos-type-meta/src/header.rs)); `TYPE_GRAPH_SCHEMA` ([`telos-compiler-artifact/src/semantic/type_store.rs:7`](../../../telos-compiler-artifact/src/semantic/type_store.rs)); `SEMANTIC_WORLD` section schema | next free number at landing |
 | P2 phase 2b (static values leave types) | type metadata; type graph; static-value graph; `SEMANTIC_WORLD` section | next free number |
-| P3 phase 2c (module functions) | `MODULE_WORLD` (`MODULE_WORLD_SCHEMA_V5` → V6); `EXECUTABLE` (`EXECUTABLE_SCHEMA_V1` → V2) | V6, V2 |
+| P3 phase 2c (module functions) | `MODULE_WORLD`; `EXECUTABLE` | choose the next schema version at landing after inspecting the live constants and accepted readers |
 | P1 phase 3 (bound references) | type metadata; type graph; `SEMANTIC_WORLD` section | next free number |
 | P4 phase 5 (type values) | `EXECUTABLE` (type constants, `LoadTypeConst`) | next free number |
 | P5 phase 6 (plans) | `SEMANTIC_WORLD` section (plan pool); `EXECUTABLE` (plan opcodes) | next free number |
-| P2 phase 7 (`const`) | new section `STATIC_BODIES` (tag 8); `SEMANTIC_WORLD` section (static-use records) | new section V1 |
+| P2 phase 7 (`const`) | new section `STATIC_BODIES`; `SEMANTIC_WORLD` section (static-use records) | choose an unused section tag and schema version at landing after inspecting the live artifact format |
 
 "Next free number" is assigned when the landing merges, because P1 and P3 can land in either order. The state file records the number actually used.
 

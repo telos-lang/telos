@@ -60,6 +60,13 @@ kind because it is compile-time". The **static domain** of a classifier `T`, wri
 `Values(T)` in prose and registry notation, is the set of static inhabitants of `T`; it
 is notation, not a constructor.
 
+`TypeForm` is canonical in its `Kind` argument. For every canonical `Kind` value `k`,
+exactly one semantic proper type `TypeForm<k>` exists. If `k₁ ≡ k₂` by canonical kind
+equality, then `TypeForm<k₁> ≡ TypeForm<k₂>`. An implementation must not assign distinct
+semantic type identities to alternative encodings of the same form. This is an identity
+rule, not a runtime allocation rule: a class object, interned immediate, cached
+descriptor, or other permitted representation may denote the same canonical proper type.
+
 The compiler's internal split between type-level entities and ordinary static values is
 derived from the classifier. It is not a source-level data type.
 
@@ -154,6 +161,12 @@ presence, and open tails are owned by the row solver ([`type.record-row`](typing
 Public unordered reflection uses `UnorderedShape`, `FieldKey`, `FieldInfo`, and
 `UnorderedTail` ([Structural Products](structural-products.md)).
 
+A row value classified by `TypeForm<Kind::Row(T)>` is a type-formation and solver term,
+not an automatically reified public structural-reflection object. A source declaration
+must not expose a compiler `RecordRow` representation merely to make row structure
+inspectable. Public inspection uses the `Product` / `UnorderedProduct` capability surface
+and `UnorderedShape`.
+
 Ordered labeled packs and Record rows remain distinct: label order is semantic in packs and
 not in rows.
 
@@ -185,7 +198,10 @@ anywhere else they are `domain.unbound-reference`.
 ## 6. Classifier positions and elaboration
 
 A **classifier position** is the right side of `:` on a generic binder, a `where X: …`
-kind constraint, or the result annotation of a `type` declaration.
+kind constraint, or the result annotation of a `type` declaration. Its operand is a
+**classifier expression**: a source expression from the admitted static/type-level
+expression grammar, evaluated in the current static environment. Its semantic result must
+be either a value classified by `Kind` or a proper `Type` value.
 
 The grammar of classifier expressions in classifier position is:
 
@@ -206,8 +222,15 @@ ExpansionMode
 
 ClassifierAtom
     := "(" Classifier ")"
-     | TypeAnnotationExpr
+     | ClassifierStaticForm
 ```
+
+This grammar describes admitted source syntax; it does not define classifier expressions
+as a synonym for the compiler's current `TypeAnnotation` AST node. The parser may reuse
+type-annotation machinery for a static form, but classifier elaboration follows the
+evaluated `Kind` or `Type` result. Aliases, qualified references, bound static parameters,
+and other admitted forms that reduce to the same canonical result elaborate to the same
+classifier.
 
 The compiler statically evaluates the classifier expression and lifts it by its static type:
 
@@ -217,9 +240,21 @@ elab(e) = TypeForm<e>   if e : Kind
           error         otherwise   (domain.invalid-classifier)
 ```
 
-In classifier position `->` builds `Kind::Arrow` over classifiers. Everywhere else it
-builds a callable type. A classifier with provably no static inhabitants, such as a class
-type (`<xs: List<Int>>`) or a callable type, is `domain.no-static-inhabitants`.
+In classifier position `->` builds `Kind::Arrow` over classifiers; it is not a runtime
+call to a `Kind::Arrow` constructor. Each parameter and result component is elaborated as
+a classifier before the canonical arrow kind is formed. Everywhere else `->` builds a
+callable type. A classifier with provably no static inhabitants, such as a class type
+(`<xs: List<Int>>`) or a callable type, is `domain.no-static-inhabitants`.
+
+```telos
+<K: Kind, T: K>                    // K evaluates to Kind; T's classifier is TypeForm<K>
+<T: Type, V: T>                    // T evaluates to Type; V's classifier is T
+<R: Kind::Row(Type)>               // kind-valued expression -> TypeForm<Kind::Row(Type)>
+<F: Type -> Type>                  // TypeForm<Kind::Arrow(...)>
+```
+
+If `Kind::Row(Type)` is not admitted by the current source grammar, it is semantic
+notation for this rule and does not add syntax by itself.
 
 | Surface | Canonical classifier |
 |---|---|
@@ -291,6 +326,10 @@ For an arrow-kinded classifier this is canonical kind equality, because `TypeFor
 invariant in its kind: `a ∈ TypeForm<k>` iff `kind(a) ≡ k`. There is no subkinding
 (DOM-NO-SUBKIND), and arrow kinds compare by canonical equality.
 
+Because `TypeForm` is canonical in `k`, equality and membership do not depend on how a
+classifier was constructed internally. There is no second applied-type identity for
+`TypeForm<k>`.
+
 A generic/static argument may be any semantically valid argument for its parameter's
 classifier: a type value, a primitive static value, a static data value, a pack value, a
 structural reflection value, `Boundary::Dynamic` where the parameter admits a dynamic
@@ -337,6 +376,8 @@ An omitted result annotation on a `type` declaration defaults to `Type`.
 | **DOM-CLASSIFY** | Every well-formed static entity has exactly one canonical classifier, a proper type. |
 | **DOM-REIFY** | `e ⦂ T` implies `reify(e) ∈ T`. |
 | **DOM-TYPE-FORM** | `a ⦂ TypeForm<k>` iff `a` is a type-level entity and `kind(a) ≡ k`. |
+| **DOM-TYPEFORM-UNIQUE** | For each canonical `Kind` value `k`, `TypeForm<k>` denotes exactly one canonical proper type; equivalent `Kind` values cannot produce distinct `TypeForm` identities. |
+| **DOM-CLASSIFIER-BY-VALUE** | Classifier elaboration is determined by the statically evaluated `Kind` or `Type` result, not by source spelling or one compiler AST representation. |
 | **DOM-BOUND-CLOSED** | `Kind::Bound` and `BoundType` occur only inside an arrow and refer to a lower parameter level; kind values are closed. |
 | **DOM-FIRST-ORDER** | Classifiers mention only binders classified by `Kind` or `Type`. |
 | **DOM-NO-SUBKIND** | Arrow-kinded classifiers accept by canonical kind equality only; arrows are invariant. |
@@ -344,7 +385,7 @@ An omitted result annotation on a `type` declaration defaults to `Type`.
 | **TL-PROPER-TYPE** | Proper types remain distinct from ordinary static values. |
 | **TL-STATIC-TYPED** | Compile-time values are classified by the proper type they inhabit; they are not kinds. |
 | **TL-TYPE-VALUE-SEPARATION** | A proper Pack type (`Pack<…>`, `PositionalPack<T>`) and a static pack value (`Pack(…)`) are distinct; packs of types are values, not kinds. |
-| **TL-ROW-PUBLIC** | Public unordered reflection uses the Product/UnorderedShape model. |
+| **TL-ROW-PUBLIC** | Public unordered reflection uses `Product` / `UnorderedProduct` / `UnorderedShape`; internal `RecordRow` representations and `TypeForm<Kind::Row(T)>` formation terms do not automatically become public reflection members. |
 | **TL-CANONICAL** | Canonical static/type identity is independent of source spelling and runtime object identity. |
 | **TL-RESULT-DOMAIN** | Static/type definitions and members preserve explicit non-`Type` result classifiers. |
 | **TL-SYMBOLIC-DOMAIN** | Residual symbolic terms retain their declared result classifier. |

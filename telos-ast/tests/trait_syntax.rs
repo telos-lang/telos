@@ -249,7 +249,7 @@ fn c6p2_where_clause_kind_fact_parses() {
     match &where_clause.constraints[0] {
         telos_ast::ast::GenericConstraintSyntax::KindFact { subject, kind, .. } => {
             assert_eq!(subject, "F");
-            assert!(matches!(kind, telos_ast::ast::KindSyntax::Arrow { .. }));
+            assert!(matches!(kind, telos_ast::ast::ClassifierSyntax::Arrow { .. }), "{kind:?}");
         }
         _ => panic!("expected KindFact"),
     }
