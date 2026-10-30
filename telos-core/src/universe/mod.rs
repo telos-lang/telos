@@ -257,7 +257,6 @@ impl TypingClasses {
         let kind = add("KindDescriptor", object, true, 0);
         let atomic = add("AtomicKind", kind, true, 0);
         let _function_kind = add("FunctionKind", kind, true, 0);
-        let _type = add("Type", atomic, true, 0);
 
         let descriptor = add("TypeDescriptor", object, true, 0);
         for name in [

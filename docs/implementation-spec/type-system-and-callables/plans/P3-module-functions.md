@@ -1115,52 +1115,54 @@ Audit GC tracing if the chosen class handle requires tracing.
 
 ## 10.2 Preserve Module versus Package classification
 
-The required runtime predicates are that a normal module remains `Module` and a package
-root remains `Package` (and therefore `Module`). The superclass that preserves both is a
-normative blocker: TDR-0099 says `Module⟨m⟩ is Module`, `functions.md` currently requires a
-direct `Module` superclass, and the canonical Universe source declares `Package is
-Module`. A package holder subclassing `Package` would preserve both predicates but not
-the direct-superclass wording. Do not implement the package-root superclass until the
-normative owner resolves this conflict. T5 is blocked on that decision; see the [inline
-consultation request](../implementation-state.md#open-consultation-request) for the
-evidence and decision requested.
-
-Current runtime classification distinguishes:
+The holder's direct superclass follows the canonical module kind:
 
 ```rust
-ModuleKind::Module  -> Module
-ModuleKind::Package -> Package
+ModuleKind::Module  -> Module class
+ModuleKind::Package -> Package class
 ```
 
-P3 must preserve this relationship when synthesizing behavior classes.
+This applies to every `ModuleKind::Package` module, including nested package roots. It
+does not depend on project-root status, filename, child modules, or `PackageInfo`. Since
+`Package` is a subclass of `Module`, both kinds of module holder remain subclasses of
+`Module`, and a package value remains a `Package`.
 
-Use:
+Use one canonical helper equivalent to:
+
+```rust
+fn module_behavior_superclass(vm: &VM, kind: ModuleKind) -> ClassId {
+    match kind {
+        ModuleKind::Module => vm.universe.classes.module_class,
+        ModuleKind::Package => vm.universe.classes.package_class,
+    }
+}
+```
+
+All module creation/materialization paths use this helper. Do not duplicate kind
+classification or infer the superclass from paths or source layout. The helper selects
+only the superclass; each canonical `ModuleId` still owns one synthetic holder identity
+under the module-behavior declaration role. Source kind is part of the compiled module
+interface/materialization contract. A kind change invalidates and rebuilds the holder and
+dependent caches; it is not a runtime superclass mutation.
+
+The module kind participates in the compiled module interface, artifact validation, and
+fingerprinting needed to rebuild the correct holder. The package holder inherits the
+existing package methods through `Package`, including `package`, `parentPackage`,
+`rootPackage`, `packageInfo`, `children`, and `isRoot`; module functions are declared
+directly on the synthetic holder. Runtime package identity and topology continue to come
+from trusted `ModuleObject` metadata, not calls to overridable selectors such as `package`
+or `name`.
+
+The ordinary metaclass rule is parallel to the instance-class rule:
 
 ```text
-normal module:
-    ModuleBehavior(m) is Module
-
-package module:
-    ModuleBehavior(m) is Package
+ModuleBehavior(ordinary).class inherits from Module.class
+ModuleBehavior(package).class inherits from Package.class
+Package.class inherits from Module.class
 ```
 
-Do not make package objects direct instances of a `Module` subclass that loses their `Package` ancestry.
-
-Consequently:
-
-```telos
-m is Module
-```
-
-remains true for both.
-
-For a package:
-
-```telos
-m is Package
-```
-
-must also remain true.
+Superclass relationships are inheritance relationships; they do not make the synthetic
+metaclass identical to a primordial metaclass.
 
 ---
 
@@ -1179,7 +1181,14 @@ from global class selection based on `ModuleKind` to:
 module.behavior_class
 ```
 
-The synthetic class's superclass encodes whether the object is a Module or Package.
+The synthetic class's direct superclass is selected by `ModuleKind` as specified in
+§10.2. Thus `m.class` is the synthetic holder for every module; `m is Module` is always
+true; and `m is Package` is true exactly for package-kind modules. Neither synthetic
+holder class is identical to the primordial `Module` or `Package` class.
+
+At compile/materialization time, resolve the existing canonical `ModuleKind` once and
+pass it through the superclass helper. Do not recalculate kind from filenames or package
+topology at each allocation site.
 
 This means:
 
@@ -1203,6 +1212,7 @@ allocate/register module shell
 
 Phase B
 allocate ModuleBehavior(m) and its metaclass
+select the direct superclass from ModuleKind through the canonical helper
 
 Phase C
 attach behavior_class to ModuleObject
@@ -1221,6 +1231,12 @@ publish linked reads/exports and execute normal module initialization
 ```
 
 This prevents guest code from observing a module before its behavior class exists.
+
+Primordial `Module`, `Package`, and their metaclasses must exist before allocating
+synthetic module holders. Route all module creation paths through the same helper,
+including `create_module_with_id`, Universe module-context allocation, builtin module
+materialization, and linked/compiled module materialization. Use staged allocation for
+cycles if required, but do not expose a partially initialized module to guest code.
 
 ---
 
@@ -1290,6 +1306,9 @@ Target order:
 5. ordinary doesNotUnderstand fallback
 ```
 
+An inaccessible selected Method is an access error, not a miss. It must not continue to
+module export fallback; preserve `DSP-ACCESS-NOT-MISS`.
+
 This is essential.
 
 A function send must not:
@@ -1331,19 +1350,35 @@ Cover:
 ```text
 module_value_has_synthetic_class
 package_value_has_package_subclass_behavior_class
+ordinary_module_holder_direct_superclass_is_module
+root_package_holder_direct_superclass_is_package
+nested_package_holder_direct_superclass_is_package
 module_is_module
 package_is_package_and_module
+ordinary_module_is_not_package
 module_function_installed_as_method
 qualified_call_hits_method
 qualified_call_does_not_probe_export_before_method
 module_nonfunction_export_fallback_still_works
 module_function_visibility_enforced
+package_inherited_getter_resolves
+package_module_function_resolves
+package_module_function_rejects_self_and_super
+qualified_package_function_call_uses_method_send
 closed_module_behavior_rejects_runtime_mutation
 repl_function_redefinition_visible
+repl_openness_independent_of_module_kind
 reflection_sees_module_function_method
+reflection_reports_canonical_synthetic_holder
+source_free_artifact_preserves_module_holder_ancestry
+module_kind_change_invalidates_holder_and_dependent_caches
 ```
 
 Add a targeted instrumentation test if practical proving qualified function sends do not execute the export-table path.
+
+Direct-superclass tests must inspect the optional superclass result and compare it with
+`Some(Module)` or `Some(Package)` for the corresponding primordial class. Do not compare
+an optional superclass result directly with a class object.
 
 ## Exit gate
 
@@ -1492,21 +1527,10 @@ Do not increase `Bytecode` size for P3.
 
 The module object is an implementation-level receiver required to reuse the Method runtime ABI.
 
-Do not implement direct calls by inserting the module receiver underneath already-evaluated arguments with an O(argc) stack memmove.
-
-Use one of these efficient shapes:
-
-```text
-A. compiler places hidden module receiver before evaluating arguments;
-   CallFunction consumes receiver + args;
-
-or
-
-B. exact-call activation accepts an out-of-band receiver and constructs
-   the frame without stack insertion.
-```
-
-Choose whichever fits existing `CallFrame` invariants with the smaller patch.
+`CallFunction` consumes only the explicit arguments described by its bytecode stack
+contract. Its validated target supplies the module value as the hidden Method receiver;
+activation accepts that receiver out of band and constructs the frame without stack
+insertion. The producer must not add a hidden receiver to the operand stack.
 
 Required performance property:
 
@@ -1516,7 +1540,7 @@ no selector lookup
 no method-table lookup
 no export lookup
 no Family creation
-no argument-vector copy solely for hidden receiver insertion
+no argument-vector copy solely to construct the activation frame
 ```
 
 ---

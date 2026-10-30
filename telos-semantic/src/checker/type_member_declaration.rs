@@ -4,7 +4,8 @@ use crate::db::product::TypeMemberDeclarationProduct;
 use crate::declarations::DeclarationTypeTable;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::{DeclarationId, DispatchSide, ModuleId};
-use crate::types::annotation::{KindResolution, TypeFormationSite, resolve_contextual_kind_syntax};
+use crate::types::annotation::{KindResolution, TypeFormationSite, resolve_contextual_kind_syntax, resolve_contextual_kind_syntax_at};
+use crate::types::classifier::ClassifierPosition;
 use crate::types::type_member::{
     IntrinsicTypeOperation, TypeMemberDeclarationId, TypeMemberDomain, TypeMemberParameter, TypeMemberSelector, TypeMemberSignature,
     lookup_intrinsic_type_operation,
@@ -61,7 +62,7 @@ pub fn build_type_member_declaration(
                 }
             }
             TypeMemberParameterDomainSyntax::ConstType(annotation) => {
-                let syntax = telos_ast::ast::StaticDomainSyntax::new(annotation.clone(), annotation.range);
+                let syntax = telos_ast::ast::ClassifierSyntax::Form(Box::new(annotation.clone()));
                 match crate::static_domain::resolve_static_domain(store, declarations, resolver, &site, &syntax, &mut diagnostics) {
                     crate::types::annotation::TypeFormationOutcome::Ready(domain) => {
                         let member_domain = match domain {
@@ -102,7 +103,15 @@ pub fn build_type_member_declaration(
 
     let result_domain = match &definition.result {
         TypeMemberResultSyntax::Kind(syntax) => {
-            match resolve_contextual_kind_syntax(store, Some(declarations), Some(resolver), &site, syntax, &mut diagnostics) {
+            match resolve_contextual_kind_syntax_at(
+                store,
+                Some(declarations),
+                Some(resolver),
+                &site,
+                syntax,
+                ClassifierPosition::TypeResult,
+                &mut diagnostics,
+            ) {
                 KindResolution::Ready(kind) => Some(TypeMemberDomain::Kind(kind)),
                 other => {
                     diagnostics.push(SemanticDiagnostic::error_in(
@@ -116,7 +125,7 @@ pub fn build_type_member_declaration(
             }
         }
         TypeMemberResultSyntax::Type(annotation) => {
-            let syntax = telos_ast::ast::StaticDomainSyntax::new(annotation.clone(), annotation.range);
+            let syntax = telos_ast::ast::ClassifierSyntax::Form(Box::new(annotation.clone()));
             match crate::static_domain::resolve_static_domain(store, declarations, resolver, &site, &syntax, &mut diagnostics) {
                 crate::types::annotation::TypeFormationOutcome::Ready(domain) => Some(TypeMemberDomain::from(domain)),
                 other => {

@@ -79,7 +79,7 @@ Phase 7: static evaluation can call Telos-bodied callables under one checked con
 | Runtime overlay | [`telos-core/src/typing/overlay.rs`](../../../../telos-core/src/typing/overlay.rs) (`RuntimeStaticArgument::Term`), [`typing/inspect.rs:239`](../../../../telos-core/src/typing/inspect.rs) | |
 | Lowering of constants | [`telos-core/src/modules/semantic_lowering.rs:1931`](../../../../telos-core/src/modules/semantic_lowering.rs) (`project_static_constants`) | materialization descriptors already exist |
 | Runtime `Int` | [`telos-core/src/value/mod.rs:32`](../../../../telos-core/src/value/mod.rs) (`normalize_bigint`), `heap/object.rs:188` (`LargeInt`) | unbounded, like `StaticInt`; agreement is achievable |
-| `Option` | [`packages/universe/src/option.telos:18`](../../../../packages/universe/src/option.telos) | `native data Option<T> { Some(_ value: T)  None }` (pre-check result: static-constructible through its case constructors) |
+| `Option` | [`packages/universe/src/option.telos:18`](../../../../packages/universe/src/option.telos) | `native data Option<T> { Some(_ value: T)  None }`; each construction is eligible only when its canonical constructor is static-eligible and all arguments are static; immediate runtime representation alone does not establish static eligibility |
 
 ## 5. Target architecture
 

@@ -3076,3 +3076,36 @@ fn classifier_never_binder_has_no_static_inhabitants() {
     assert!(matches!(outcome, TypeFormationOutcome::Invalid(_)), "{outcome:?}");
     assert!(diagnostics.iter().any(|d| d.code == DiagnosticCode::DomainNoStaticInhabitants), "{diagnostics:?}");
 }
+
+#[test]
+fn user_declared_never_is_an_ordinary_declaration_not_the_bottom_type() {
+    let mut env = setup();
+    let user_never = DeclarationId::new(env.module.clone(), "Never".into());
+    let form = env.store.nominal_form(user_never.clone(), KindId::TYPE);
+    env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
+        declaration: user_never.clone(),
+        form,
+        class_object_type: env.store.class_object_type(user_never.clone()),
+        kind: KindId::TYPE,
+        binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
+        generic_binder_header: None,
+        generic_signature: None,
+        supertype_template: None,
+    });
+    env.resolver.insert("Never", user_never.clone());
+
+    let (knowledge, diagnostics) = resolve(&mut env, &reference("Never"));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let ty = knowledge.ty().expect("a user declaration resolves to a type");
+    assert_ne!(ty, env.store.never());
+    assert!(matches!(env.store.get(ty), telos_semantic::types::store::TypeData::Nominal { declaration } if declaration == &user_never));
+}
+
+#[test]
+fn misspelled_dynamic_reports_an_unresolved_name() {
+    let mut env = setup();
+    let mut diagnostics = Vec::new();
+    let result = telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &reference("Dynamc"), &mut diagnostics);
+    assert!(matches!(result, TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name)) if name.as_ref() == "Dynamc"));
+    assert_eq!(diagnostics[0].code, DiagnosticCode::AnnotationUnresolved);
+}

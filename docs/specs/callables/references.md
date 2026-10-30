@@ -202,6 +202,29 @@ take a reference to Router.new()
 then send route(_) to that reference
 ```
 
+## Lexical module-function references
+
+When an unqualified callable reference resolves to a module function, it uses the
+lexically enclosing module value as its bound receiver:
+
+```telos
+const exactClamp = &clamp(_, min: _, max: _)
+const clampMethods = &clamp(...)
+const clampFamily = &clamp...
+```
+
+The reference preserves the ordinary exact-selector, selector-pattern, or whole-family
+specification written after `&`. It produces an ordinary bound `Family` as specified in
+[Families](families.md); it does not introduce a module-function-specific callable value.
+The module value is captured when the reference is constructed, as for any explicitly
+bound reference.
+
+Constructing the reference does not invoke `clamp`, perform a send to probe its current
+Method, or freeze a concrete Method. Family activation later uses the ordinary live
+bound-receiver rules. An ordinary unqualified call such as `clamp(value)` remains a
+function call and does not create a `Family`; the `&` is required to construct that
+capability.
+
 ## The final member is the reference target
 
 A reference expression may contain an arbitrarily rich receiver expression before its final member selector.

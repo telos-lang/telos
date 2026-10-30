@@ -358,7 +358,7 @@ fn descriptor_class_for_handle(vm: &VM, context: ObjRef, handle: RuntimeTypeRef)
 }
 
 fn reify_kind(vm: &mut VM, context: ObjRef, handle: RuntimeKindRef) -> PhResult<Value> {
-    let type_class = class(vm, "Type")?;
+    let type_class = class(vm, "AtomicKind")?;
     let function_kind_class = class(vm, "FunctionKind")?;
     crate::typing::reify::reify_kind_form(context, handle, &vm.typing_registry, &mut vm.heap, type_class, function_kind_class)
 }
@@ -779,7 +779,7 @@ fn behavior_kind(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Val
         })?;
     let parameter_count = behavior_generic_arity(vm, class_id);
     if parameter_count == 0 {
-        return Ok(Value::obj(class(vm, "Type")?));
+        return Ok(Value::obj(class(vm, "AtomicKind")?));
     }
 
     let context = alloc_context(vm, MetadataProfile::RuntimeMinimal)?.as_obj().expect("typing context object");
@@ -915,7 +915,7 @@ fn behavior_subtype(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<V
 // ---------------------------------------------------------------------------
 
 fn kind_display(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    if receiver.as_obj() == Some(class(vm, "Type")?) {
+    if receiver.as_obj() == Some(class(vm, "AtomicKind")?) {
         return Ok(vm.alloc_string_value("Type".to_string()));
     }
     let (context, handle) = context_kind_parts(receiver, vm)?;
@@ -930,7 +930,7 @@ fn kind_display(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Valu
 }
 
 fn kind_argument_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    if receiver.as_obj() == Some(class(vm, "Type")?) {
+    if receiver.as_obj() == Some(class(vm, "AtomicKind")?) {
         return Ok(Value::int(0));
     }
     let (context, handle) = context_kind_parts(receiver, vm)?;
@@ -944,7 +944,7 @@ fn kind_argument_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 }
 
 fn kind_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    if receiver.as_obj() == Some(class(vm, "Type")?) {
+    if receiver.as_obj() == Some(class(vm, "AtomicKind")?) {
         return Ok(Value::unit());
     }
     let (context, handle) = context_kind_parts(receiver, vm)?;
@@ -963,7 +963,7 @@ fn kind_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Va
 }
 
 fn kind_result(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    if receiver.as_obj() == Some(class(vm, "Type")?) {
+    if receiver.as_obj() == Some(class(vm, "AtomicKind")?) {
         return Ok(Value::none());
     }
     let (context, handle) = context_kind_parts(receiver, vm)?;
@@ -998,7 +998,7 @@ fn kind_argument_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<V
 }
 
 fn kind_equivalent(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let type_class = class(vm, "Type")?;
+    let type_class = class(vm, "AtomicKind")?;
     let left_is_type = receiver.as_obj() == Some(type_class);
     let right_is_type = args.first().and_then(Value::as_obj) == Some(type_class);
     if left_is_type || right_is_type {
@@ -1025,7 +1025,7 @@ fn kind_equivalent(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 // ---------------------------------------------------------------------------
 
 fn descriptor_kind(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Ok(Value::obj(class(vm, "Type")?))
+    Ok(Value::obj(class(vm, "AtomicKind")?))
 }
 
 fn descriptor_display(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {

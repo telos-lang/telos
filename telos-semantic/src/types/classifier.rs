@@ -246,6 +246,18 @@ fn is_provably_empty(store: &TypeStore, builtins: &TypingBuiltins, classifier: T
     }
 }
 
+/// Whether the bare spelling `Type` denotes the builtin classifier at `site`.
+///
+/// The name is resolved like any other: a declaration that resolves to something other than the
+/// canonical `Type` shadows the builtin. An unresolvable `Type` keeps the builtin meaning so
+/// resolvers without the prelude (bootstrap, universe sources) still elaborate.
+pub(crate) fn type_spelling_is_builtin(resolver: &dyn TypeResolver, site: &TypeFormationSite) -> bool {
+    match resolver.resolve_type_name(&site.module, "Type", &[]) {
+        Some(declaration) => TypingBuiltins::shared().is_some_and(|builtins| builtins.classify(&declaration) == Some(TypingBuiltin::TypeAlias)),
+        None => true,
+    }
+}
+
 /// The classifier of an omitted binder or `type` result annotation (TLD §12).
 pub fn default_classifier(store: &TypeStore) -> TypeId {
     store.type_classifier()

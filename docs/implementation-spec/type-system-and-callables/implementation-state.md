@@ -50,8 +50,8 @@ link when a plan is written. Each plan is built from the matching draft.
 |---|---|---|---|---|---|---|---|
 | `P1` | Classifiers, kinds, packs, telescopes, canonical builtins | 1, 2a, 3 | [domains-kinds-and-packs](domains-kinds-and-packs.md) | [P1](plans/P1-classifiers-kinds-and-packs.md) | IN_PROGRESS | PARTIAL | UNVERIFIED |
 | `P2` | Per-value static `data` and the `const` contract | 2b, 7 | [static-data-and-const-contract](static-data-and-const-contract.md) | [P2](plans/P2-static-data-and-const.md) | PROPOSED | NOT_STARTED | UNVERIFIED |
-| `P3` | Module functions | 2c | [module-functions](module-functions.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
-| `P4` | `universe.typing` facades and runtime type values | 4, 5 | [type-values-runtime](type-values-runtime.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
+| `P3` | Module functions | 2c | [module-functions](module-functions.md) | [P3](plans/P3-module-functions.md) | PROPOSED | NOT_STARTED | UNVERIFIED |
+| `P4` | `universe.typing` facades and runtime type values | 4, 5 | [type-values-runtime](type-values-runtime.md) | [P4](plans/P4-type-values.md) | PROPOSED | NOT_STARTED | UNVERIFIED |
 | `P5` | Membership kernel | 6 | [membership-kernel](membership-kernel.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
 
 ## 3. Phase ledger
@@ -102,24 +102,23 @@ Verify before the affected plan is written. Record the answer here.
 
 | Check | Affects | Result |
 |---|---|---|
-| `from … import` / `export (…)` grammar can import function families | P3 | open |
-| `Option` is class-based (TDR-0006/0077), so it is not assumed static data | P2 | open |
-| `Object.is(_)` overrides exist in Universe or the corpus (catch migration audit) | P5 | open |
-| Generic-argument positions already accept call expressions (`Vector<Float, cells(…)>`) | P2 | open |
+| `from … import` / `export (…)` grammar can import function families | P3 | RESOLVED — existing AST represents named import/export items and aliases; semantic function-family linking remains P3 work |
+| `Option` static-data assumption | P2 | RESOLVED — current `Option<T>` is `native data`; static eligibility is determined per constructor and arguments under TDR-0098 |
+| `Object.is(_)` overrides exist in Universe or the corpus (catch migration audit) | P5 | A known override exists in [`examples/symbolic/src/torture.telos`](../../../examples/symbolic/src/torture.telos); ordinary `.is(_)` remains a method, while `is` and `catch` use the membership kernel. P5 retains the final corpus regression audit |
+| Generic-argument positions already accept call expressions (`Vector<Float, cells(…)>`) | P2 | Confirmed gap — current parser lookahead admits literals, symbols, and negated numeric literals, not general calls; P2 owns the extension |
 | Universe facades using `CompleteTypePack`/`TypePack`/`RecordFields` (migration list) | P1 | implementation migration open; normative Pack/Record surface is now resolved in structural-products.md and type-members.md |
 
-## 6. Specification gaps blocking plans
+## 6. Specification gaps and tracked closure gates
 
 | Gap | Owner spec | Blocks |
 |---|---|---|
 | SG-P1-1 … SG-P1-4 | [P1 plan](plans/P1-classifiers-kinds-and-packs.md) §11 | normative gaps resolved 2026-10-30 in `universe.md`, `type-level-domains.md`, `generic-constraints.md`, `structural-products.md`, and `type-members.md`; registry gate remains unrun |
 | Conformance rows for type-tests §4.4, §28.1, §28.2; §35 diagnostics; cross-surface invariant | [Type Tests](../../specs/typing/type-tests.md) | normative closure applied 2026-10-30; P5 implementation and agreement gates remain |
-| `&clamp(…)` lexical function references bound to the module value | `callables/references.md`, `callables/families.md` | P3 |
-| Module-function holder in callable reflection | `callables/reflection.md` | P3 |
-| Bytecodes `LoadTypeConst`, `TypeTestPlan`, `TypeTestValue`, `CallFunction` | `vm/bytecodes.md` | P3, P4, P5 |
+| Kind-aware module-holder ancestry, lexical `&clamp(…)`, module-function reflection, qualified dispatch, and `CallFunction` validation | `callables/functions.md`, `references.md`, `families.md`, `reflection.md`, `dispatch.md`, `vm/bytecodes.md` | Normative closure applied; P3 implementation remains, including root/nested package ancestry and artifact round-trip tests. P3 T5 is unblocked. |
+| `LoadTypeConst`, `TypeTestPlan`, `TypeTestValue` bytecode contracts | `vm/bytecodes.md` | P4 and P5; `CallFunction` is specified for P3 |
 | `ValueTag::TypeForm` and intern tables | `vm/values-and-objects.md` | P4 |
-| Top-level `fn` and expression-position `module` in the grammar | lexical/grammar spec (owner to find) | P3 |
-| Catalog entries: `domain.*` (incl. `invalid-classifier`, `unbound-reference`), `static.*`, `const.*`, `call.*`, `declaration.fn-not-top-level`, `declaration.sealed-type-protocol`, `type-test.invalid-target` runtime cases | diagnostics catalog | all |
+| Top-level `fn` and expression-position `module` grammar | [Module Functions](../../specs/callables/functions.md) §§Declaration and Calls | Normative grammar already specified; parser implementation belongs to P3 |
+| Catalog entries: `domain.*` (including `invalid-classifier`, `unbound-reference`), `static.*`, `const.*`, `call.*`, `declaration.fn-not-top-level`, `declaration.sealed-type-protocol`, `type-test.invalid-target` runtime cases | diagnostics catalog | Catalog closure remains across P1–P5; track as implementation/documentation work, not an established semantic conflict |
 
 ## 7. Open questions (deferred by the decisions)
 
@@ -131,130 +130,116 @@ importing class-side selectors as bare names.
 
 ## 8. Working environment
 
-- The inspected branch is `main` at `34271d9db016` (`feat: implement type domains and
-  typing builtins`). P1 is in progress: `KindData`, `TypeData::TypeForm`, `type_form`,
-  and `split_classifier` exist, while P1 pack migration and later phases remain open.
+- Current branch and revision are `main` at `3217b23c7b41e365a434be9c623a1b9bcac50870`
+  (`feat: implement classifiers and argument fitting`). Earlier plan baselines at
+  `34271d9db016` remain historical audit points, not descriptions of the current tree.
+  P1 is in progress: `KindData`, `TypeData::TypeForm`, `type_form`, and
+  `split_classifier` exist, while P1 pack migration and later phases remain open.
 - The committed `TypingBuiltins::from_catalog` still reconstructs Universe module paths
   and declaration names before creating `DeclarationId`s. This does not satisfy the
   target canonical catalog/key association contract; resolve it in P1 T3 before claiming
   canonical identity work complete.
-- The current worktree already contains user-owned AST, semantic, and Universe source
-  edits. Preserve them; the specification-amendment task did not modify source files.
-- This task changed documentation only. `git diff --check` and focused searches are the
-  applicable checks; no Cargo tests or registry gate were run.
-- The P3 package-root behavior-class superclass remains an unresolved normative conflict:
-  TDR-0099 requires `Module⟨m⟩ is Module`, `functions.md` says direct subclass `Module`,
-  while P3 must preserve package values as `Package` and the Universe source declares
-  `Package is Module`. P3 T5 must wait for a normative decision before selecting the
-  package-root superclass.
+- The worktree contains unrelated in-progress AST and semantic source edits plus the
+  user-provided untracked P4 plan. Preserve them. This amendment pass changes planning and
+  specification documents only; it does not implement P3 or alter those source edits.
+- The P3 package-holder conflict is resolved normatively: `ModuleKind::Module` holders
+  directly inherit `Module`, and `ModuleKind::Package` holders directly inherit
+  `Package`. TDR-0099 remains unchanged because `Package` inherits `Module`. P3 T5 is
+  unblocked; root-package, nested-package, ordinary-module, membership, reflection, cache,
+  and artifact tests remain implementation gates.
+- P3 remains `PROPOSED` / `NOT_STARTED` / `UNVERIFIED`; no runtime implementation or
+  Cargo verification is claimed. This pass uses documentation checks only.
 - When implementation resumes, inspect current tool scripts and live schema/opcode
   registries before choosing commands or numeric versions.
 
-## Open consultation request
+## 9. Consultations and remaining architectural questions
 
-### Architectural consultation — P3 package-root behavior class
+### Resolved consultation — P3 package behavior-class ancestry
 
-#### 1. Identity
+**Status:** RESOLVED — the normative amendment and P3 T5 plan update are applied.
+
+**Decision:** The direct superclass of the canonical synthetic holder `Module⟨m⟩` is
+selected from `ModuleKind`: `ModuleKind::Module` maps to `Module`, and
+`ModuleKind::Package` maps to `Package`. The rule covers all package-kind modules,
+including nested package roots. Because `Package` inherits `Module`, every holder remains a
+subclass of `Module`; package holders also remain subclasses of `Package`.
+
+The holder and callable identities are unchanged. Module functions remain receiverless at
+the language level, with no source `self` or `super`. TDR-0099 is unchanged. The normative
+owner is [Module Functions](../../specs/callables/functions.md#the-module-class); P3 T5
+owns the implementation and conformance tests. T5 is unblocked, but no implementation or
+verification is claimed.
+
+### Inline consultation request — P4/P5 residual specification closure
+
+**Status:** DRAFTED — awaiting architectural review; not sent to another task.
+
+#### Identity and scope
 
 - Program: Type system and callables
-- Checkpoint: shared implementation state; no numbered checkpoint is recorded here
-- Plan/task: P3 module functions, T5 runtime behavior-class materialization
+- Work: P4 runtime type values and P5 membership kernel planning
 - Repository: `/Users/altunhasanli/telos-lang/telos`
-- Branch and revision: `main`, `34271d9db016436b3c311e56dee6b4d0f2866292`
+- Current workspace: `main` at `3217b23c7b41e365a434be9c623a1b9bcac50870`
+- This request does not reopen the resolved P3 package-holder decision or any accepted TDR.
 
-#### 2. Escalation trigger
+#### Required invariants
 
-RED trigger 16 applies: the accepted decision, normative callable specification, and
-implementation plan leave conflicting superclass requirements. Trigger 11 also applies:
-the plausible resolutions change observable package type membership in different ways.
+- P4 and P5 implement the normative type-value and membership semantics; implementation
+  representation must not create a second semantic authority or identity.
+- Reflection authority filters observations, not type identity, hashing, relations, or
+  membership.
+- Every `is`-like surface continues to use the single membership semantics owned by the
+  type-test specification.
 
-#### 3. Required invariants
+#### Remaining items to classify
 
-- A module function is held by one stable per-module behavior class and has no language-level
-  `self` or `super`.
-- Module values remain instances whose class carries their function methods.
-- `m is Module` remains true for module and package values.
-- Package values retain their `Package` classification if the behavior-class migration is
-  expected to preserve current package behavior.
+1. P4 T1 lists semantic closure work for `.type`, `exact(v)`, type values, `shape`,
+   `display`, and `Unit`. The current normative sources already define substantial parts
+   of these contracts; determine whether any listed item still presents a genuine
+   semantic ambiguity before P4 implementation.
+2. The P4 plan proposes a `ValueTag::TypeForm` representation and intern tables. Identify which
+   invariants need a normative VM contract and which are implementation-plan obligations
+   governed by the type-value and object specifications.
+3. P4/P5 work still tracks `LoadTypeConst`, `TypeTestPlan`, and `TypeTestValue` bytecode
+   contracts. `CallFunction` is now specified for P3. Determine the minimum required
+   semantics and validation rules for the remaining opcodes and their owning spec.
+4. Diagnostic catalog entries remain listed across P1–P5. Confirm which are semantic
+   specification closures and which are catalog/plumbing work.
 
-#### 4. Expected architecture
+#### Evidence already checked
 
-TDR-0099 requires `Module⟨m⟩ is Module`. The current `functions.md` wording makes every
-`Module⟨m⟩` a **direct** subclass of `Module`. P3 also requires package roots to remain
-`Package`, and the current Universe source declares `Package is Module`. The VM currently
-selects `Module` or `Package` from `ModuleKind`; P3 proposes replacing that selection with a
-per-module behavior-class handle.
+- [Type Values](../../specs/typing/type-values.md) §§3–8 defines class objects, closed
+  type values, the protocol, authority-filtered shape, and identity independently of
+  authority (`RT-OBSERVATION-AUTHORITY`, `RT-IDENTITY-AUTHORITY-INDEPENDENT`).
+- [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md) §§3, 6 requires
+  authority checks at observation time and authority-neutral or appropriately keyed
+  caches.
+- [Type Tests](../../specs/typing/type-tests.md) owns common runtime membership behavior.
+- [VM Bytecodes](../../specs/vm/bytecodes.md) now describes validated `CallFunction`
+  targets; remaining type-value and membership opcodes still need their own closure.
+- [Module Functions](../../specs/callables/functions.md) already specifies top-level
+  `fn` and the expression-position `module`; those are parser implementation work, not
+  open grammar questions.
 
-#### 5. Observed conflict
+#### Current hypothesis and alternatives
 
-A package behavior class that subclasses `Package` remains a `Module`, but is not a direct
-subclass of `Module`. A behavior class that directly subclasses `Module` does not inherit
-from `Package`. The specifications do not define a package-root exception to the direct
-superclass rule.
+The P3 issue was a genuine normative conflict and is closed. The remaining P4/P5 rows may
+be a mixture of already-resolved semantics, missing VM-internal contracts, and ordinary
+implementation/catalog work. One possibility is that no new language-semantic amendment
+is needed; another is that a specific bytecode or runtime representation rule remains
+underspecified and must be added before its plan proceeds.
 
-#### 6. Minimal reproduction
+#### Decision requested
 
-Not applicable. This is a specification conflict, not a runtime failure; resolving it by
-testing one implementation would prematurely choose the user-visible type semantics.
+For each of the four items above, classify it as (a) a normative conflict requiring an
+amendment, (b) a VM/internal specification gap, (c) a plan or implementation obligation,
+or (d) catalog/plumbing work. For any (a) or (b), state the narrow decision, owning
+specification, required invariant, and whether it blocks P4 or P5. If current normative
+sources already settle an item, identify the exact rule and close that tracker row without
+reopening P3 or the accepted decisions.
 
-#### 7. Relevant source path
-
-```text
-ModuleKind
-  -> current Value::class selects Module or Package
-  -> P3 behavior_class replaces that selection
-  -> synthetic superclass determines `is Module` / `is Package`
-```
-
-#### 8. Scoped change
-
-The amendment integration marked P3 T5 as blocked on this decision. No source code or
-accepted decision was changed to select a superclass.
-
-#### 9. Evidence
-
-- [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md#holder-a-closed-class-per-module) says `Module⟨m⟩ is Module`.
-- [Callable functions](../../specs/callables/functions.md#the-module-class) says each holder is a direct subclass of `Module`.
-- [Universe `Package` declaration](../../../packages/universe/src/reflection/package-object.telos#L11) declares `Package is Module`.
-- [VM object model](../../specs/vm/values-and-objects.md#48-heap-object-class-mapping) selects `Module` or `Package` according to `ModuleKind`.
-- [P3 plan](plans/P3-module-functions.md#102-preserve-module-versus-package-classification) requires package values to remain `Package` and `Module`.
-
-#### 10. Implementer's hypothesis
-
-Preserving package ancestry likely requires a package-root behavior class to subclass
-`Package`, which satisfies TDR-0099's `is Module` relation through inheritance. That would
-require narrowing or revising the direct-subclass rule in the normative callable
-specification. This is a hypothesis, not an adopted decision.
-
-#### 11. Alternative hypotheses
-
-- Keep every behavior class a direct subclass of `Module` and revise the P3 package
-  classification requirement or define another canonical way to preserve `Package`.
-- Permit a package-root behavior class to subclass `Package`, with a normative exception
-  to the direct-`Module` superclass rule.
-
-#### 12. Attempts already made
-
-No architecture experiment was made. The P3 plan and implementation draft now identify the
-conflict and stop T5 before superclass selection.
-
-#### 13. Why local authority is insufficient
-
-The choice affects public subtype membership, `Value::class`, dispatch inheritance, and
-the accepted TDR-0099 contract. The current implementation and plan cannot override the
-normative specification, and the specification does not define the package-root case.
-
-#### 14. Decision requested
-
-Choose the package-root behavior-class superclass and state whether the rule applies to
-only the root package or every runtime value classified as `ModuleKind::Package`. Identify
-the normative owner(s) to amend so P3 T5 can proceed without changing package membership
-silently.
-
-**Status:** Awaiting architectural clarification. P3 T5 remains stopped on this question.
-
-## 9. Update log
+## 10. Update log
 
 | Date | Change |
 |---|---|
-| 2026-10-30 | P1 remains IN_PROGRESS/PARTIAL/UNVERIFIED; type-system/callables specification integration is complete, while implementation and registry verification remain outstanding. |
+| 2026-10-30 | P1 remains IN_PROGRESS/PARTIAL/UNVERIFIED; integrated the P3 kind-aware holder decision, closed resolved P3 specification gaps, corrected pre-planning checks, and drafted a focused P4/P5 residual-closure consultation. P3 implementation and P1 registry verification remain outstanding. |

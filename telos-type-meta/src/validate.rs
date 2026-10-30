@@ -3,7 +3,7 @@ use crate::declaration::PublishedTypeSlot;
 use crate::generic::{GenericParameterModeRef, VarianceRef};
 use crate::header::{MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION, SEMANTIC_MODEL_VERSION, TYPE_METADATA_SCHEMA_VERSION, supports_type_metadata_schema};
 use crate::identity::StableStaticDomainDeclarationRef;
-use crate::kind::{KindNode, KindNodeId, StaticDomainRef};
+use crate::kind::{KindNode, KindNodeId, PackLaneRef, StaticDomainRef};
 use crate::scoped_type::{ScopedAnonymousRecordRemainderRef, ScopedAnonymousTupleRemainderRef, ScopedRecordRowTailRef, ScopedRecordTailRef, ScopedTypeNode};
 use crate::type_node::{AnonymousRecordRemainderRef, AnonymousTupleRemainderRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode};
 use thiserror::Error;
@@ -167,6 +167,45 @@ fn borrowed_static_domain_declaration<'a>(domain: &'a StaticDomainRef) -> Option
     }
 }
 
+/// Whether `node` is the record-row kind in either the legacy or the classifier schema.
+fn is_record_row_kind(node: &KindNode) -> bool {
+    matches!(node, KindNode::RecordRow | KindNode::Row { .. })
+}
+
+/// Whether a binder collecting arguments in `mode` may be classified by `node`.
+fn pack_mode_accepts_kind(mode: GenericParameterModeRef, node: &KindNode) -> bool {
+    match mode {
+        GenericParameterModeRef::Single => true,
+        GenericParameterModeRef::PositionalPack => matches!(
+            node,
+            KindNode::TypePack
+                | KindNode::PackRepr {
+                    lane: PackLaneRef::Positional,
+                    ..
+                }
+        ),
+        GenericParameterModeRef::LabeledPack => {
+            matches!(node, KindNode::LabeledTypePack)
+                || is_record_row_kind(node)
+                || matches!(
+                    node,
+                    KindNode::PackRepr {
+                        lane: PackLaneRef::Labeled,
+                        ..
+                    }
+                )
+        }
+        GenericParameterModeRef::CompletePack => matches!(
+            node,
+            KindNode::CompleteTypePack
+                | KindNode::PackRepr {
+                    lane: PackLaneRef::Complete,
+                    ..
+                }
+        ),
+    }
+}
+
 fn argument_kind_id(argument: &StaticArgumentRef, bundle: &SemanticMetadataBundle) -> Result<Option<KindNodeId>, MetadataValidationError> {
     match argument {
         StaticArgumentRef::Term(term) => {
@@ -181,7 +220,7 @@ fn argument_kind_id(argument: &StaticArgumentRef, bundle: &SemanticMetadataBundl
         StaticArgumentRef::RecordRow(_) => Ok(bundle
             .kinds
             .iter()
-            .position(|entry| matches!(entry.node, KindNode::RecordRow))
+            .position(|entry| is_record_row_kind(&entry.node))
             .map(|index| KindNodeId(index as u32))),
         StaticArgumentRef::GeneralRecordRow(_) => Err(MetadataValidationError::Malformed(
             "query-only RecordRow argument cannot be published in a versioned bundle".to_string(),
@@ -205,7 +244,7 @@ fn argument_matches_kind(
     })?;
     let actual = argument_kind_id(argument, bundle)?;
     match (argument, actual) {
-        (StaticArgumentRef::RecordRow(_), _) if matches!(expected_entry.node, KindNode::RecordRow) => Ok(Some(expected)),
+        (StaticArgumentRef::RecordRow(_), _) if is_record_row_kind(&expected_entry.node) => Ok(Some(expected)),
         (StaticArgumentRef::DynamicType, _) => Ok(Some(expected)),
         (_, Some(actual_id)) if actual_id == expected => Ok(Some(actual_id)),
         _ => Ok(None),
@@ -282,12 +321,19 @@ fn validate_application_kinds(
                     index: param.element.0,
                     total: bundle.types.len(),
                 })?;
+                let value_classifier = !matches!(elem_entry.form, TypeNode::TypeForm(_));
                 let expected = if let TypeNode::TypeForm(k) = elem_entry.form {
                     k
                 } else {
                     elem_entry.kind
                 };
-                if actual != expected {
+                // A static value argument fits a value-typed classifier such as `Int`; membership is a semantic check.
+                let static_value_argument = value_classifier
+                    && bundle
+                        .kinds
+                        .get(actual.0 as usize)
+                        .is_some_and(|entry| matches!(entry.node, KindNode::StaticDomain(_)));
+                if actual != expected && !static_value_argument {
                     return Err(MetadataValidationError::TypeApplicationArgumentKindMismatch {
                         node,
                         index,
@@ -344,12 +390,7 @@ fn validate_static_domain_catalog<'a>(
                 });
             }
             let kind = &bundle.kinds[parameter.kind.0 as usize].node;
-            let mode_valid = match parameter.mode {
-                GenericParameterModeRef::Single => true,
-                GenericParameterModeRef::PositionalPack => matches!(kind, KindNode::TypePack),
-                GenericParameterModeRef::LabeledPack => matches!(kind, KindNode::LabeledTypePack | KindNode::RecordRow),
-                GenericParameterModeRef::CompletePack => matches!(kind, KindNode::CompleteTypePack),
-            };
+            let mode_valid = pack_mode_accepts_kind(parameter.mode, kind);
             if !mode_valid {
                 return Err(MetadataValidationError::Malformed(
                     "static-domain owner parameter mode does not match its kind".to_string(),
@@ -516,7 +557,7 @@ fn validate_static_argument_row<'a>(
             owner: format!("{:?}", tail.owner),
             index: tail.index,
         })?;
-        if !matches!(bundle.kinds[parameter.kind.0 as usize].node, KindNode::RecordRow) {
+        if !is_record_row_kind(&bundle.kinds[parameter.kind.0 as usize].node) {
             return Err(MetadataValidationError::RecordTailKindMismatch { actual_kind: parameter.kind.0 });
         }
     }
@@ -739,12 +780,7 @@ fn validate_schema_v4_feature_floor(bundle: &SemanticMetadataBundle) -> Result<(
             }
             for (&kind_id, &mode) in lambda.parameter_kinds.iter().zip(modes.iter()) {
                 let kind_node = &bundle.kinds[kind_id.0 as usize].node;
-                let valid = match mode {
-                    GenericParameterModeRef::Single => true,
-                    GenericParameterModeRef::PositionalPack => matches!(kind_node, KindNode::TypePack),
-                    GenericParameterModeRef::LabeledPack => matches!(kind_node, KindNode::LabeledTypePack | KindNode::RecordRow),
-                    GenericParameterModeRef::CompletePack => matches!(kind_node, KindNode::CompleteTypePack),
-                };
+                let valid = pack_mode_accepts_kind(mode, kind_node);
                 if !valid {
                     return Err(MetadataValidationError::Malformed(
                         "schema v4 lambda parameter mode does not match parameter kind".to_string(),
@@ -772,12 +808,7 @@ fn validate_schema_v4_feature_floor(bundle: &SemanticMetadataBundle) -> Result<(
             }
             for (&kind_id, &mode) in parameter_kinds.iter().zip(modes.iter()) {
                 let kind_node = &bundle.kinds[kind_id.0 as usize].node;
-                let valid = match mode {
-                    GenericParameterModeRef::Single => true,
-                    GenericParameterModeRef::PositionalPack => matches!(kind_node, KindNode::TypePack),
-                    GenericParameterModeRef::LabeledPack => matches!(kind_node, KindNode::LabeledTypePack | KindNode::RecordRow),
-                    GenericParameterModeRef::CompletePack => matches!(kind_node, KindNode::CompleteTypePack),
-                };
+                let valid = pack_mode_accepts_kind(mode, kind_node);
                 if !valid {
                     return Err(MetadataValidationError::Malformed(
                         "schema v4 scoped lambda parameter mode does not match parameter kind".to_string(),
@@ -1078,12 +1109,7 @@ pub fn validate_metadata_bundle_with_budget(
             });
         }
         let kind = &bundle.kinds[param.kind.0 as usize].node;
-        let mode_is_valid = match param.mode {
-            GenericParameterModeRef::Single => true,
-            GenericParameterModeRef::PositionalPack => matches!(kind, KindNode::TypePack),
-            GenericParameterModeRef::LabeledPack => matches!(kind, KindNode::LabeledTypePack | KindNode::RecordRow),
-            GenericParameterModeRef::CompletePack => matches!(kind, KindNode::CompleteTypePack),
-        };
+        let mode_is_valid = pack_mode_accepts_kind(param.mode, kind);
         if param.mode != GenericParameterModeRef::Single {
             if !mode_is_valid {
                 return Err(MetadataValidationError::Malformed(
@@ -1388,7 +1414,7 @@ pub fn validate_metadata_bundle_with_budget(
                     }
                 })?;
                 let tail_kind_entry = &bundle.kinds[tail_param.kind.0 as usize];
-                if !matches!(tail_kind_entry.node, KindNode::RecordRow) {
+                if !is_record_row_kind(&tail_kind_entry.node) {
                     return Err(MetadataValidationError::RecordTailKindMismatch {
                         actual_kind: tail_param.kind.0,
                     });
@@ -1828,7 +1854,7 @@ pub fn validate_metadata_bundle_with_budget(
                                 });
                             }
                             let k_id = kinds[*index as usize];
-                            if k_id.0 as usize >= bundle.kinds.len() || !matches!(bundle.kinds[k_id.0 as usize].node, KindNode::RecordRow) {
+                            if k_id.0 as usize >= bundle.kinds.len() || !is_record_row_kind(&bundle.kinds[k_id.0 as usize].node) {
                                 return Err(MetadataValidationError::ScopedRecordTailKindMismatch {
                                     node: i as u32,
                                     depth: *depth,
@@ -1845,7 +1871,7 @@ pub fn validate_metadata_bundle_with_budget(
                             }
                         })?;
                         let tail_kind_entry = &bundle.kinds[tail_param.kind.0 as usize];
-                        if !matches!(tail_kind_entry.node, KindNode::RecordRow) {
+                        if !is_record_row_kind(&tail_kind_entry.node) {
                             return Err(MetadataValidationError::RecordTailKindMismatch {
                                 actual_kind: tail_param.kind.0,
                             });
@@ -1857,7 +1883,7 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             ScopedTypeNode::RecordRow(row) => {
-                if !matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::RecordRow) {
+                if !is_record_row_kind(&bundle.kinds[entry.kind.0 as usize].node) {
                     return Err(MetadataValidationError::Malformed(format!(
                         "scoped RecordRow node {i} must have kind RecordRow"
                     )));
@@ -1906,7 +1932,7 @@ pub fn validate_metadata_bundle_with_budget(
                                 });
                             }
                             let kind = kinds[*index as usize];
-                            if kind.0 as usize >= bundle.kinds.len() || !matches!(bundle.kinds[kind.0 as usize].node, KindNode::RecordRow) {
+                            if kind.0 as usize >= bundle.kinds.len() || !is_record_row_kind(&bundle.kinds[kind.0 as usize].node) {
                                 return Err(MetadataValidationError::ScopedRecordTailKindMismatch {
                                     node: i as u32,
                                     depth: *depth,
@@ -1922,7 +1948,7 @@ pub fn validate_metadata_bundle_with_budget(
                                 index: parameter.index,
                             }
                         })?;
-                        if !matches!(bundle.kinds[record_parameter.kind.0 as usize].node, KindNode::RecordRow) {
+                        if !is_record_row_kind(&bundle.kinds[record_parameter.kind.0 as usize].node) {
                             return Err(MetadataValidationError::RecordTailKindMismatch {
                                 actual_kind: record_parameter.kind.0,
                             });
@@ -1935,7 +1961,7 @@ pub fn validate_metadata_bundle_with_budget(
                                 total: bundle.types.len(),
                             });
                         };
-                        if !matches!(bundle.kinds[projected_type.kind.0 as usize].node, KindNode::RecordRow) {
+                        if !is_record_row_kind(&bundle.kinds[projected_type.kind.0 as usize].node) {
                             return Err(MetadataValidationError::Malformed(format!(
                                 "scoped RecordRow projection tail at node {i} must have kind RecordRow"
                             )));

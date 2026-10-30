@@ -462,7 +462,7 @@ fn spec03_reifies_applied_type_forms_and_returns_bounded_results() {
     let typing_class = vm.universe.typing_classes.get("Typing").expect("Typing class");
     let list_class = vm.universe.classes.list_class;
     let int_class = vm.universe.classes.int_class;
-    let type_class = vm.universe.typing_classes.get("Type").expect("Type class");
+    let type_class = vm.universe.typing_classes.get("AtomicKind").expect("AtomicKind class");
     let descriptor_class = vm.universe.typing_classes.get("AppliedType").expect("AppliedType class");
     let known_class = vm.universe.typing_classes.get("TypingKnown").expect("TypingKnown class");
     let satisfied_class = vm.universe.typing_classes.get("RelationSatisfied").expect("RelationSatisfied class");

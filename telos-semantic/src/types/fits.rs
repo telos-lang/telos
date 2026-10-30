@@ -8,10 +8,25 @@
 #![deny(missing_docs)]
 
 use super::id::{KindId, StaticDomainId, TypeId};
+use crate::identity::DeclarationId;
 use super::kind::{KindApplicationError, KindData};
 use super::relation::{TypeHierarchy, is_subtype};
 use super::store::{StaticArgument, StaticDomainData, TypeStore};
 use crate::static_domain::StaticValueDomain;
+
+/// A hierarchy with no class inheritance, for fits whose classifiers never involve classes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoHierarchy;
+
+impl TypeHierarchy for NoHierarchy {
+    fn superclass(&self, _declaration: &DeclarationId) -> Option<&DeclarationId> {
+        None
+    }
+
+    fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
+        sub == sup
+    }
+}
 
 /// Outcome of fitting an argument against a classifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,7 +69,14 @@ impl FitFailure {
 /// Decides whether `argument` is a member of `classifier`.
 pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argument: StaticArgument, classifier: TypeId) -> Fit {
     match argument {
-        StaticArgument::DynamicType => Fit::Unknown,
+        // A dynamic argument is a `Type`-kinded term: it fits `Type` as an open obligation and no other kind.
+        StaticArgument::DynamicType => match store.split_classifier(classifier) {
+            StaticValueDomain::Kind(expected) if expected != KindId::TYPE => Fit::No(FitFailure::KindMismatch {
+                expected,
+                actual: KindId::TYPE,
+            }),
+            _ => Fit::Unknown,
+        },
         StaticArgument::RecordRow(_) => match store.split_classifier(classifier) {
             StaticValueDomain::Kind(expected) if expected == KindId::RECORD_ROW => Fit::Yes,
             StaticValueDomain::Kind(expected) => Fit::No(FitFailure::KindMismatch {

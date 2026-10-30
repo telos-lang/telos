@@ -764,6 +764,21 @@ impl SourceScopeBuilder<'_> {
         }
     }
 
+    fn visit_classifier_projection_targets(&mut self, classifier: &telos_ast::ast::ClassifierSyntax) {
+        use telos_ast::ast::ClassifierSyntax;
+        match classifier {
+            ClassifierSyntax::Form(form) => self.visit_annotation_projection_targets(form),
+            ClassifierSyntax::Grouped { inner, .. } => self.visit_classifier_projection_targets(inner),
+            ClassifierSyntax::Arrow { parameters, result, .. } => {
+                for parameter in parameters {
+                    self.visit_classifier_projection_targets(&parameter.classifier);
+                }
+                self.visit_classifier_projection_targets(result);
+            }
+            ClassifierSyntax::Invalid { .. } => {}
+        }
+    }
+
     fn visit_annotation_projection_targets(&mut self, annotation: &TypeAnnotation) {
         match &annotation.expr {
             TypeAnnotationExpr::AssociatedTypeProjection { subject, name_range, .. } => {
@@ -1247,7 +1262,7 @@ impl SourceScopeBuilder<'_> {
                 );
                 self.index.register_target(site, SemanticTargetId::AssociatedType(requirement));
                 if let Some(result_domain) = &declaration_member.result_domain {
-                    self.visit_annotation_projection_targets(&result_domain.form);
+                    self.visit_classifier_projection_targets(result_domain);
                 }
                 continue;
             }

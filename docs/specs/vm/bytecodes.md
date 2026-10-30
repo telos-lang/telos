@@ -2,7 +2,7 @@
 
 **Status:** Draft 0.1 — normative VM instruction-set specification  
 **Specification layer:** Telos VM and Internals  
-**Implementation baseline:** `aureat/telos-lang`, `main`, repository state observed at commit `3d4d1a855337738eb86a056721e8c52f1cf3c18b`  
+**Implementation baseline:** `telos-lang/telos`, `main`, repository state observed at commit `3217b23c7b41e365a434be9c623a1b9bcac50870`
 **Primary implementation references:** `telos-core/src/bytecode.rs`, `telos-core/src/chunk.rs`, `telos-core/src/vm/dispatch.rs`
 
 ---
@@ -912,6 +912,47 @@ It MUST NOT become a general privilege-escalation path for arbitrary user-produc
 
 A conforming verifier or trusted-bytecode boundary SHOULD restrict this instruction to compiler-produced code.
 
+## 17.6 `CallFunction(target, arity)`
+
+Performs a direct call to one statically resolved module function. `target` denotes a
+validated linked callable target for one exact module-function Method; it does not denote
+a selector pattern or a `Family` value.
+
+Conceptual input:
+
+```text
+[..., arg0, ..., argN-1]
+```
+
+where `N = arity`. The target supplies the canonical module identity and exact callable
+identity. The VM resolves the module's synthetic behavior holder and the Method selected
+by that identity. It enters that Method directly, using the module value as the ordinary
+runtime Method receiver. The function body still has no language-level `self` or `super`.
+
+On normal return, the call input region is replaced by the result and execution resumes at
+the caller's already-advanced `ip`. Argument evaluation and its source order are governed
+by the source call semantics; the instruction does not re-evaluate arguments.
+
+`CallFunction` does not perform selector lookup, probe the module export table, consult a
+dispatch cache, allocate a `Family`, or invoke `doesNotUnderstand`. A qualified source
+call such as `module.f(...)` remains an ordinary send. The instruction is an executable
+optimization for a function target already established by semantic resolution; it does
+not define a second callable identity.
+
+### Target validation
+
+Before execution, the linked target MUST be validated to resolve to exactly one canonical
+module function and its exact Method on that module's synthetic behavior holder. The
+target MUST NOT resolve by base name alone or identify an arbitrary Method, class method,
+or selector-pattern Family. Its module identity, exact callable identity, and argument
+shape MUST agree with the linked interface and call site. An inaccessible or mismatched
+target is invalid bytecode/linked input; it MUST NOT be treated as an ordinary selector
+miss or routed through module export fallback.
+
+The portable semantic contract does not prescribe an operand-pool layout or numeric
+opcode index. A producer and loader may use any representation that validates these
+properties and preserves stable semantic identities across artifact loading.
+
 ---
 
 # 18. Callable references, families, and associated invocation
@@ -1682,6 +1723,7 @@ A bytecode unit is structurally valid only if:
 8. static arities and statically described payload counts agree with the corresponding semantic descriptors;
 9. compiler-owned construction protocols are balanced on every reachable path;
 10. protected internal instructions occur only where permitted by the trust model.
+11. every `CallFunction` target resolves to one validated exact module-function callable and matches its linked signature and call-site argument shape.
 
 ---
 
@@ -1694,6 +1736,7 @@ The following are examples of bytecode that may be structurally decodable but se
 - a `PackFillReservedLabel` with no outstanding reservation;
 - a `ReleaseScratchLocal` without a corresponding reservation;
 - a `FinalizeClass` when the stack does not contain the class-under-construction required by the protocol;
+- a `CallFunction` whose target is absent, ambiguous, inaccessible, not a module function, or inconsistent with the linked signature;
 - a branch into a successor whose expected stack shape is incompatible with the predecessor;
 - `InvokeCompilerInternal` in untrusted externally supplied bytecode.
 
@@ -1846,6 +1889,7 @@ SuperSend
 InvokeLocal
 InvokeConst
 InvokeCompilerInternal
+CallFunction
 InvokePack
 SuperSendPack
 InvokeSubscriptSetPack
@@ -2102,6 +2146,7 @@ A conforming producer:
 - emits valid branch targets;
 - respects local/upvalue limits;
 - emits semantic-pool entries of the required kind;
+- emits `CallFunction` only for a validated exact module-function target with a matching call shape;
 - respects builder and argument-pack protocols;
 - does not rely on stale cache state;
 - does not expose the private nil sentinel;
@@ -2121,6 +2166,7 @@ A conforming VM:
 - implements ordinary and non-local return correctly;
 - preserves source-level absence rules;
 - performs lookup and super lookup according to their respective contracts;
+- resolves `CallFunction` targets to canonical module Methods without selector or export fallback;
 - ensures cache use is semantically transparent;
 - preserves left-to-right source effects as encoded by the producer;
 - rejects or safely handles malformed untrusted bytecode;

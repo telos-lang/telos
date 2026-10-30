@@ -1069,7 +1069,7 @@ Current heap mappings include:
 | `Instance` | `InstanceObject.class` |
 | `Class` | `ClassObject.class` (the metaclass) |
 | `Method` | kernel Method class |
-| `Module` | Module or Package according to `ModuleKind` |
+| `Module` (P3 module-function model) | initialized behavior-class handle stored on `ModuleObject` |
 | `Str` | String |
 | `Closure` | Closure |
 | transitional `Block` | Closure |
@@ -1093,6 +1093,20 @@ Current heap mappings include:
 | `AdtCase` | registered variant behavior class |
 | `Data` | registered data behavior class |
 | `AssociatedFamily` | Family |
+
+After P3 module-function materialization, each module object stores the canonical
+compiler-generated behavior class for its `ModuleId`, and `Value::class` returns that
+handle. The holder's direct superclass is selected from its validated `ModuleKind`:
+`ModuleKind::Module` uses `Module`, and `ModuleKind::Package` uses `Package`. Since
+`Package` inherits `Module`, every module holder remains a `Module`; package holders also
+remain `Package` subclasses. This classification enables ordinary inherited Method
+lookup and does not introduce a package-specific callable category.
+
+The module kind and holder role determine materialization, not a serialized process-local
+`ClassId`. Artifact loading reconstructs the holder and superclass from validated module
+metadata. The behavior class and its metaclass must be initialized before the module is
+observable to guest code. Package identity and topology remain authoritative in
+`ModuleObject` metadata and must not be recovered by sending overridable package selectors.
 
 Internal-only `Upvalue`, `PackBuilder`, and `RecordLiteralBuilder` do not have a valid surface class path.
 

@@ -1,4 +1,4 @@
-use telos_ast::ast::{PathSegment, StaticDomainSyntax, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr};
+use telos_ast::ast::{PathSegment, ClassifierSyntax, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr};
 use telos_common::range::SourceRange;
 use telos_modules::identity::ModuleId;
 use telos_semantic::declarations::{DeclarationTypeTable, bootstrap_universe_declarations};
@@ -34,7 +34,7 @@ fn setup() -> TestEnv {
     }
 }
 
-fn domain_syntax(name: &str) -> StaticDomainSyntax {
+fn domain_syntax(name: &str) -> ClassifierSyntax {
     let form = TypeAnnotation {
         expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
             root: name.into(),
@@ -44,7 +44,7 @@ fn domain_syntax(name: &str) -> StaticDomainSyntax {
         }),
         range: RANGE,
     };
-    StaticDomainSyntax::new(form, RANGE)
+    ClassifierSyntax::Form(Box::new(form))
 }
 
 #[test]

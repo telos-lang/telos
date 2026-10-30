@@ -881,7 +881,6 @@ impl StructuralHash for ClassifierSyntax {
     }
 }
 
-structure!(StaticDomainSyntax { form, classifier ; range });
 structure!(GenericParameterSyntax { mode, variance, name, kind ; mode_range, name_range, range });
 structure!(TraitRequirementSyntax { trait_type, associated_specializations ; range });
 structure!(AssociatedSpecializationSyntax { name, value ; name_range, range });

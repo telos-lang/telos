@@ -91,6 +91,22 @@ understands
     ordinary structural dispatch capability
 ```
 
+## Module-function Methods
+
+Module functions participate in ordinary Method reflection. Their holder is the
+compiler-generated behavior class `Module⟨m⟩`, with its direct superclass selected by
+the module kind ([Module Functions](functions.md#the-module-class)). The module's
+`m.class.methods` view includes the Methods declared on that holder.
+
+`Method.bind(m)` uses ordinary Method binding with the module value `m` as the receiver.
+Binding does not introduce source-level `self` or `super` into the module-function body.
+The resulting callable follows the ordinary bound-Method contract in [Methods](methods.md)
+and [Bound Methods](bound-methods.md).
+
+Reflection reports the function's implementation provenance and `const` status as
+metadata. Those facts do not alter its holder, exact selector, or canonical callable
+identity.
+
 ## Behavior extraction with `>>`
 
 Behavior reflection may use:

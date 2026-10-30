@@ -4,6 +4,6 @@
 intrinsic data Boundary { Dynamic }
 
 /// The gradual boundary value `Dynamic`.
-const Dynamic = Boundary::Dynamic
+intrinsic data Dynamic
 
 export Boundary, Dynamic

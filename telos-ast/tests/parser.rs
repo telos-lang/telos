@@ -2571,24 +2571,24 @@ fn c4_static_definition_canonical_order_and_domains() {
     assert_eq!(def.parameters.len(), 1);
     assert_eq!(def.parameters[0].name, "N");
     let p_domain = def.parameters[0].domain.as_ref().unwrap();
-    assert!(matches!(&p_domain.form.expr, TypeAnnotationExpr::Reference(r) if r.root == "Int"));
+    assert!(p_domain.bare_name() == Some("Int"));
     let r_domain = def.result_domain.as_ref().unwrap();
-    assert!(matches!(&r_domain.form.expr, TypeAnnotationExpr::Reference(r) if r.root == "Bool"));
+    assert!(r_domain.bare_name() == Some("Bool"));
     assert!(matches!(&def.body, StaticDefinitionBody::Expression(e) if matches!(&**e, Expr::Binary(_))));
 
     // T: Type
     let p = parse_source("type Id<T: Type>: Type = T\n", 0).expect("Id should parse");
     let Statement::TypeDefinition(def) = &p.statements[0] else { panic!() };
     assert_eq!(def.name, "Id");
-    assert!(matches!(&def.parameters[0].domain.as_ref().unwrap().form.expr, TypeAnnotationExpr::Reference(r) if r.root == "Type"));
-    assert!(matches!(&def.result_domain.as_ref().unwrap().form.expr, TypeAnnotationExpr::Reference(r) if r.root == "Type"));
+    assert!(def.parameters[0].domain.as_ref().unwrap().bare_name() == Some("Type"));
+    assert!(def.result_domain.as_ref().unwrap().bare_name() == Some("Type"));
 
     // S: Shape
     let p = parse_source("type ShapeDef<S: Shape>: Shape = S\n", 0).expect("ShapeDef should parse");
     let Statement::TypeDefinition(def) = &p.statements[0] else { panic!() };
     assert_eq!(def.name, "ShapeDef");
-    assert!(matches!(&def.parameters[0].domain.as_ref().unwrap().form.expr, TypeAnnotationExpr::Reference(r) if r.root == "Shape"));
-    assert!(matches!(&def.result_domain.as_ref().unwrap().form.expr, TypeAnnotationExpr::Reference(r) if r.root == "Shape"));
+    assert!(def.parameters[0].domain.as_ref().unwrap().bare_name() == Some("Shape"));
+    assert!(def.result_domain.as_ref().unwrap().bare_name() == Some("Shape"));
 
     // Mixed domains
     let p = parse_source("type Mixed<N: Int, T: Type, S: Shape>: Bool = true\n", 0).expect("Mixed should parse");

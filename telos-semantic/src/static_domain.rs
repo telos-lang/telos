@@ -7,7 +7,7 @@ use crate::types::id::{KindId, ProperTypeId, TypeId};
 use crate::types::kind::KindData;
 use crate::types::store::TypeStore;
 use crate::types::type_member::TypeMemberDomain;
-use telos_ast::ast::{StaticDomainSyntax, TypeAnnotation, TypeAnnotationExpr, TypeCallableItem};
+use telos_ast::ast::{ClassifierSyntax, TypeAnnotation, TypeAnnotationExpr, TypeCallableItem};
 
 /// Semantic domain distinction for a static definition parameter or result.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -79,35 +79,35 @@ pub fn is_proper_type(store: &TypeStore, type_id: TypeId) -> bool {
 
 pub type StaticDomainResolution = TypeFormationOutcome<StaticValueDomain>;
 
-/// Resolves an AST [`StaticDomainSyntax`] into a [`StaticValueDomain`].
+/// Resolves an AST [`ClassifierSyntax`] in a static domain position into a [`StaticValueDomain`].
 pub fn resolve_static_domain(
     store: &mut TypeStore,
     declarations: &DeclarationTypeTable,
     resolver: &dyn TypeResolver,
     site: &TypeFormationSite,
-    syntax: &StaticDomainSyntax,
+    syntax: &ClassifierSyntax,
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> StaticDomainResolution {
     use crate::types::classifier::{ClassifierContext, ClassifierPosition, elaborate_classifier};
-    use telos_ast::ast::ClassifierSyntax;
 
-    // Plain forms keep the established resolution; arrows and groups are classifier expressions.
-    if let (ClassifierSyntax::Arrow { .. } | ClassifierSyntax::Grouped { .. }, Some(builtins)) =
-        (&syntax.classifier, crate::typing_builtins::TypingBuiltins::shared())
-    {
-        let mut cx = ClassifierContext {
-            store,
-            declarations,
-            resolver,
-            builtins: &builtins,
-            site,
-            telescope: &[],
-            position: ClassifierPosition::TypeResult,
-            diagnostics,
-        };
-        return elaborate_classifier(&mut cx, &syntax.classifier).map_ready(|classifier| cx.store.split_classifier(classifier));
+    // Plain forms keep the established resolution; everything else is a classifier expression.
+    if let ClassifierSyntax::Form(form) = syntax {
+        return resolve_static_form(store, declarations, resolver, site, form, diagnostics);
     }
-    resolve_static_form(store, declarations, resolver, site, &syntax.form, diagnostics)
+    let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() else {
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+    };
+    let mut cx = ClassifierContext {
+        store,
+        declarations,
+        resolver,
+        builtins: &builtins,
+        site,
+        telescope: &[],
+        position: ClassifierPosition::TypeResult,
+        diagnostics,
+    };
+    elaborate_classifier(&mut cx, syntax).map_ready(|classifier| cx.store.split_classifier(classifier))
 }
 
 /// Resolves a non-arrow type form in classifier position into a [`StaticValueDomain`].
@@ -157,7 +157,7 @@ fn resolve_form_as_kind(
         TypeAnnotationExpr::Reference(symbol) => {
             if symbol.members.is_empty() {
                 match symbol.root.as_str() {
-                    "Type" => return Some(KindId::TYPE),
+                    "Type" if crate::types::classifier::type_spelling_is_builtin(resolver, site) => return Some(KindId::TYPE),
                     "TypePack" => return Some(KindId::TYPE_PACK),
                     "RecordFields" | "RecordRow" => return Some(KindId::RECORD_ROW),
                     "LabeledTypePack" => return Some(KindId::LABELED_TYPE_PACK),

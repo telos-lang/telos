@@ -60,6 +60,24 @@ A lexical value binding therefore shadows an implicit receiver Method of the sam
 
 > Whether `name(...)` is value application or an implicit receiver send is determined by name resolution before callable dispatch begins.
 
+## Module-function dispatch and namespace fallback
+
+A qualified call such as `math.clamp(value)` is an ordinary send to the module value.
+Lookup begins at that value's compiler-generated behavior class `Module⟨math⟩` and follows
+the normal superclass chain. The source kind determines whether that holder directly
+inherits from `Module` or `Package` ([Module Functions](functions.md#the-module-class)).
+
+An exact accessible Method found on the module behavior hierarchy takes precedence over
+module export fallback. If lookup selects a Method that is inaccessible to the caller,
+dispatch raises an access error; it MUST NOT treat that selection as a miss or continue to
+the export table. This follows `DSP-ACCESS-NOT-MISS`.
+
+Module export fallback remains available for exposed values and child modules after
+behavior lookup has a genuine miss. It does not replace or intercept an actual module
+function Method. A statically resolved unqualified or imported function call may use a
+direct executable edge, but that optimization preserves the same selected module
+function, access result, and function body semantics.
+
 ## Evaluation order
 
 For an explicit receiver operation, the receiver expression is evaluated first. Operand expressions are then evaluated exactly once in source order.

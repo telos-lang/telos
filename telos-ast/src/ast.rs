@@ -603,7 +603,7 @@ pub struct TraitPropertyRequirement {
 pub struct AssociatedTypeDeclaration {
     pub name: String,
     pub name_range: SourceRange,
-    pub result_domain: Option<StaticDomainSyntax>,
+    pub result_domain: Option<ClassifierSyntax>,
     pub attributes: Vec<Attribute>,
     pub range: SourceRange,
 }
@@ -1396,35 +1396,6 @@ pub struct ClassifierParameterSyntax {
     pub range: SourceRange,
 }
 
-/// Neutral source carrier for a static domain (Kind or ValueType).
-#[derive(Debug, Clone, PartialEq)]
-pub struct StaticDomainSyntax {
-    pub form: TypeAnnotation,
-    /// The same source read in classifier mode (arrows, pack-mode parameters).
-    pub classifier: ClassifierSyntax,
-    pub range: SourceRange,
-}
-
-impl StaticDomainSyntax {
-    pub fn new(form: TypeAnnotation, range: SourceRange) -> Self {
-        let classifier = ClassifierSyntax::from_form(&form);
-        Self { form, classifier, range }
-    }
-
-    pub fn range(&self) -> SourceRange {
-        self.range
-    }
-
-    /// Reinterprets the type-form carrier as a classifier expression.
-    pub fn to_classifier_syntax(&self) -> ClassifierSyntax {
-        self.classifier.clone()
-    }
-
-    fn annotation_to_classifier(form: &TypeAnnotation) -> ClassifierSyntax {
-        ClassifierSyntax::from_form(form)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct GenericParameterSyntax {
     pub mode: Option<ExpansionMode>,
@@ -1653,7 +1624,7 @@ pub struct StaticParameterSyntax {
     pub variance: VarianceSyntax,
     pub name: String,
     pub name_range: SourceRange,
-    pub domain: Option<StaticDomainSyntax>,
+    pub domain: Option<ClassifierSyntax>,
     pub range: SourceRange,
 }
 
@@ -1663,7 +1634,7 @@ impl StaticParameterSyntax {
     }
 
     pub fn to_generic_parameter(&self) -> GenericParameterSyntax {
-        let kind = self.domain.as_ref().map(|d| d.to_classifier_syntax());
+        let kind = self.domain.clone();
         GenericParameterSyntax {
             mode: self.mode,
             mode_range: self.mode_range,
@@ -1696,7 +1667,7 @@ pub struct TypeDefinitionDef {
     pub name: String,
     pub name_range: SourceRange,
     pub parameters: Vec<StaticParameterSyntax>,
-    pub result_domain: Option<StaticDomainSyntax>,
+    pub result_domain: Option<ClassifierSyntax>,
     pub where_clause: Option<WhereClauseSyntax>,
     pub body: StaticDefinitionBody,
     pub implementation: ImplementationKind,
@@ -1720,7 +1691,7 @@ impl TypeDefinitionDef {
     }
 
     pub fn result_kind(&self) -> Option<ClassifierSyntax> {
-        self.result_domain.as_ref().map(|d| d.to_classifier_syntax())
+        self.result_domain.clone()
     }
 }
 

@@ -130,7 +130,7 @@ fn lang007_c4_p5_associated_type_declaration_with_result_domain() {
     assert_eq!(declaration.name, "Shape");
     assert!(declaration.result_domain.is_some());
     let domain = declaration.result_domain.as_ref().unwrap();
-    assert_eq!(&source[domain.range.start..domain.range.end], "ProductShape");
+    assert_eq!(&source[domain.range().start..domain.range().end], "ProductShape");
 
     let malformed = "trait Product { type Shape: }\n";
     assert!(parse_source(malformed, 0).is_err(), "malformed type Shape: is rejected");

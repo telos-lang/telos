@@ -3219,22 +3219,9 @@ impl<'source> Parser<'source> {
         Ok(params)
     }
 
-    /// Parses a static domain annotation carrier: `: StaticDomainSyntax`.
-    pub fn parse_static_domain(&mut self) -> ParserResult<StaticDomainSyntax> {
-        let start = self.cur_start();
-        // Read the source in classifier mode first, then re-read it as a type form so
-        // `form` keeps serving consumers that have not moved to classifiers yet.
-        let (resume_pos, resume_prev_end, error_count) = (self.pos, self.prev_end, self.errors.len());
-        let classifier = self.parse_classifier_expression()?;
-        let (end_pos, end_prev) = (self.pos, self.prev_end);
-        self.pos = resume_pos;
-        self.prev_end = resume_prev_end;
-        self.errors.truncate(error_count);
-        let form = self.parse_type_form()?;
-        self.pos = end_pos.max(self.pos);
-        self.prev_end = end_prev.max(self.prev_end);
-        let range = (start..self.prev_end).into();
-        Ok(StaticDomainSyntax { form, classifier, range })
+    /// Parses a static domain annotation carrier (`: Type`, `: Int`, `: (Type) -> Type`) as a classifier.
+    pub fn parse_static_domain(&mut self) -> ParserResult<ClassifierSyntax> {
+        self.parse_classifier_expression()
     }
 
     /// Parses optional static parameters for a static definition: `<N: Int, T: Type>`.

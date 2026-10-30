@@ -100,24 +100,47 @@ ABI, linking, trust, and package-distribution specification.
 
 ## The module class
 
-Each module value is the only instance of a compiler-made class `Module⟨m⟩`, a direct
-subclass of `Module`, with its own metaclass under the parallel metaclass rule. The module's
-functions are the instance methods of `Module⟨m⟩`.
+Every compiled module value is the sole instance of a compiler-generated behavior class
+`Module⟨m⟩`, where `m` is the canonical module identity. The class has its own metaclass
+under the parallel metaclass rule.
 
-```text
-math.telos   module value  m : Module⟨math⟩
-             Module⟨math⟩ is Module                  (compiler-made, closed)
-             Module⟨math⟩ class is Module class      (parallel metaclass rule)
-             methods: clamp(_:min:max:), max(_:_:), pi
-```
+The direct superclass of `Module⟨m⟩` is determined by the module's source kind:
 
-- `Module⟨m⟩` is closed: a file is a module and classes are closed. Its method set is fixed
-  when the module is compiled.
-- `m is Module` holds; `m.class` is `Module⟨m⟩`.
-- `Module#doesNotUnderstand` remains the fallback for members that are not functions
-  (module `let`/`const` values and classes).
-- A REPL module's class is open: redefining a function in a later cell replaces the method,
-  and calls are guarded by the override epoch so earlier cells observe the new definition.
+| Module kind | Direct superclass |
+|---|---|
+| Ordinary module (`ModuleKind::Module`) | `Module` |
+| Package module (`ModuleKind::Package`) | `Package` |
+
+`Package` is a subclass of `Module`. Consequently, every generated `Module⟨m⟩` is a
+subclass of `Module`. A generated holder for a package module is also a subclass of
+`Package`, preserving package membership and inherited package behavior.
+
+This rule applies to every package-kind module, including nested package roots. It is not
+restricted to the root package of a project. The source kind determines the holder's
+direct superclass, not its callable identity. The holder's canonical identity is derived
+from the canonical module identity and compiler-generated holder role.
+
+Module functions are instance Methods declared directly on `Module⟨m⟩`, regardless of
+module kind. Their activation has no language-level `self` or `super`.
+
+Ordinary compiled module behavior classes are closed. The REPL's module behavior class is
+open under the REPL redefinition rules; openness is independent of whether the module is
+a package.
+
+### Runtime classification
+
+For a module value `m`:
+
+- `m.class` is the compiler-generated `Module⟨m⟩`;
+- `m is Module` is always true;
+- `m is Package` is true exactly when the module has package kind;
+- `m.class === Module` and `m.class === Package` are false;
+- ordinary Method lookup follows the synthetic holder's superclass chain.
+
+The metaclass follows the parallel superclass rule: an ordinary module holder's
+metaclass inherits from `Module.class`, and a package holder's metaclass inherits from
+`Package.class`. Since `Package` is a subclass of `Module`, `Package.class` inherits from
+`Module.class`.
 
 ## Identity
 
@@ -225,6 +248,10 @@ authority rules for implementation metadata.
 **`FN-HOLDER`**
 
 > A module function's holder is the closed class of its module; its selector identity and generic contract follow the method rules.
+
+**`FN-MODULE-KIND-ANCESTRY`**
+
+> The canonical behavior holder of a module has direct superclass `Module` for an ordinary module and `Package` for a package module. All module behavior holders remain subclasses of `Module`; package behavior holders remain subclasses of `Package`. Source kind affects superclass selection, not canonical callable identity or module-function activation semantics.
 
 **`FN-IMPLEMENTATION-KIND`**
 

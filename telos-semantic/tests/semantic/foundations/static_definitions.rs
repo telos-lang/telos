@@ -1,5 +1,5 @@
 use telos_ast::ast::{
-    Expr, GenericConstraintSyntax, ImplementationKind, PathSegment, StaticDefinitionBody, StaticDomainSyntax, StaticParameterSyntax, StaticSymbolRef,
+    Expr, GenericConstraintSyntax, ImplementationKind, PathSegment, StaticDefinitionBody, ClassifierSyntax, StaticParameterSyntax, StaticSymbolRef,
     TypeAnnotation, TypeAnnotationExpr, TypeDefinitionDef, VarianceSyntax, WhereClauseSyntax,
 };
 use telos_common::range::SourceRange;
@@ -40,7 +40,7 @@ fn setup() -> TestEnv {
     }
 }
 
-fn domain_syntax(name: &str) -> StaticDomainSyntax {
+fn domain_syntax(name: &str) -> ClassifierSyntax {
     let form = TypeAnnotation {
         expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
             root: name.into(),
@@ -50,7 +50,7 @@ fn domain_syntax(name: &str) -> StaticDomainSyntax {
         }),
         range: RANGE,
     };
-    StaticDomainSyntax::new(form, RANGE)
+    ClassifierSyntax::Form(Box::new(form))
 }
 
 fn static_param(name: &str, domain: &str) -> StaticParameterSyntax {

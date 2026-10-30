@@ -22,7 +22,7 @@ Progress is tracked in one place: [implementation state](implementation-state.md
 | [plans/P2-static-data-and-const.md](plans/P2-static-data-and-const.md) | Per-value static `data`, static terms leave the type store, the `const` contract |
 | [plans/P3-module-functions.md](plans/P3-module-functions.md) | Top-level `fn`, the per-module closed class, resolution, `CallFunction`, imports and exports |
 | [plans/P4-type-values.md](plans/P4-type-values.md) | `universe.typing` facades, the shared type algebra, runtime type values |
-| [plans/P5-membership-kernel.md](plans/P5-membership-kernel.md) | `TypeTestPlan`, runtime right sides, type patterns, `catch` migration |
+| Plan not yet written; see [membership-kernel.md](membership-kernel.md) | `TypeTestPlan`, runtime right sides, type patterns, `catch` migration |
 | [domains-kinds-and-packs.md](domains-kinds-and-packs.md) | Draft input to P1 |
 | [static-data-and-const-contract.md](static-data-and-const-contract.md) | Draft input to P2 |
 | [module-functions.md](module-functions.md) | Draft input to P3 |

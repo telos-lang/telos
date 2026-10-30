@@ -67,6 +67,13 @@ Under `REF-RECEIVER-ONCE`, `router` has already been evaluated and retained when
 
 The Family retains the receiver and selector specification. It does not normally freeze a concrete target Method.
 
+When a callable reference resolves to a module function, the bound receiver is the
+lexically enclosing module value. The result is an ordinary bound Family containing that
+receiver and the requested selector specification. It uses the same live behavior lookup
+and access rules as other bound Families; module-function provenance does not add a Family
+variant or freeze a Method. The selected Method's body retains its declaration authority
+and lexical environment and has no language-level `self` or `super`.
+
 For example:
 
 ```telos

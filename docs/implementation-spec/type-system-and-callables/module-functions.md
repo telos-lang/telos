@@ -11,7 +11,7 @@
 | `fn` token | lexed as `Token::Fn`; used only in diagnostics that reject behavior members in `data` and enum bodies | [`telos-ast/src/lexer.rs:577`](../../../telos-ast/src/lexer.rs), [`parser.rs:5140`](../../../telos-ast/src/parser.rs), [`parser.rs:5389`](../../../telos-ast/src/parser.rs) |
 | Top-level statements | `Statement::{Class, Data, Trait, Impl, TypeDefinition, Let, …}` | [`telos-ast/src/ast.rs:28`](../../../telos-ast/src/ast.rs) |
 | Module object | `native primitive class Module is Object`; every send first tries the export table (`try_module_export_send_with_environment`), which decodes the selector string on each module send, before inline-cache and class lookup; `Module#doesNotUnderstand(_)` only forwards to `Object`; the checker types export sends as `Dynamic` | [`packages/universe/src/reflection/module.telos:15`](../../../packages/universe/src/reflection/module.telos), [`telos-core/src/vm/send.rs:1655`](../../../telos-core/src/vm/send.rs), [`telos-core/src/vm/dispatch.rs:1660`](../../../telos-core/src/vm/dispatch.rs), [`telos-core/src/primitive/module.rs:24`](../../../telos-core/src/primitive/module.rs) |
-| Module runtime class | every module value answers `vm.universe.classes.module_class` | [`telos-core/src/value/mod.rs:150`](../../../telos-core/src/value/mod.rs) |
+| Module runtime class | `Value::class` currently maps ordinary modules to `Module` and package modules to `Package`; P3 replaces that primordial selection with the module's initialized synthetic behavior-class handle | [`telos-core/src/value/mod.rs:150`](../../../telos-core/src/value/mod.rs) |
 | Current-module value | the `__module__` context intrinsic is materialized as a module binding | [`telos-core/src/modules/materialize.rs`](../../../telos-core/src/modules/materialize.rs) |
 | Unqualified calls | local binding, then implicit `self` dispatch | [`telos-semantic/src/checker/expression.rs:4738`](../../../telos-semantic/src/checker/expression.rs) (`synthesize_unqualified_call`) |
 | Module globals | `ModuleObject::globals` / `name_to_slot` | [`telos-core/src/chunk.rs:370`](../../../telos-core/src/chunk.rs) |
@@ -50,23 +50,24 @@ the optimized bytecode shape.
 
 ## 3. The module class
 
-- During module declaration collection, synthesize `ClassDecl` `Module⟨m⟩` (display name `Module⟨<module path>⟩`) as a direct subclass of `Module` for ordinary modules, with its metaclass under the parallel rule. Its stable identity is derived from the module identity, so it is stable across builds.
+- During module declaration collection, synthesize one `ClassDecl` `Module⟨m⟩` (display name `Module⟨<module path>⟩`) per canonical module identity. Its direct superclass is `Module` for `ModuleKind::Module` and `Package` for `ModuleKind::Package`; `Package` is a subclass of `Module`. This includes nested package roots. Its stable identity is derived from the module identity and synthetic declaration role, not the selected superclass.
 - Each `FunctionDef` becomes a `MethodDecl` held by `Module⟨m⟩`. The holder anchors access authority (module visibility), selector uniqueness, and reflection.
 - Callable identity is the module-function holder plus exact selector and dispatch side. It does not include implementation kind, generic signature, `const`, native/intrinsic provenance, or optimized lowering form. Implementation associations attach to this canonical `CallableId`; they are not keyed by base-name strings.
-- The module value is allocated as an instance of `Module⟨m⟩` instead of `Module`. `Module#doesNotUnderstand` stays the fallback for non-function members.
-- Closedness: the class is sealed at module compile time. Lowering may therefore bind calls statically. The REPL module's class is the exception: it is open, and its calls are compiled as sends guarded by the override epoch ([TDR-0016](../../decisions/accepted/0016-sacred-selector-inliner-and-override-guard.md), [TDR-0043](../../decisions/accepted/0043-runtime-decorator-interception-reuses-override-epoch-guard.md)).
+- The module value is allocated as an instance of `Module⟨m⟩`. `Module#doesNotUnderstand` stays the fallback for non-function members after behavior lookup genuinely misses; an inaccessible selected Method is an access error, not a miss.
+- Closedness: ordinary compiled module behavior classes are sealed after method installation. The REPL module's class is open under its redefinition rules; openness is independent of module kind. REPL calls are guarded by the override epoch ([TDR-0016](../../decisions/accepted/0016-sacred-selector-inliner-and-override-guard.md), [TDR-0043](../../decisions/accepted/0043-runtime-decorator-interception-reuses-override-epoch-guard.md)).
 
-The package-root holder superclass remains unresolved. TDR-0099 requires `Module⟨m⟩ is
-Module`, and this draft previously specified a direct `Module` superclass for every
-holder. The P3 plan also preserves `Package` behavior for package values, while the
-canonical Universe source declares `Package is Module`. A package holder subclassing
-`Package` would preserve both runtime predicates but would not be a direct subclass of
-`Module`. Resolve this in the normative callable/module specs before implementing the
-package-root superclass; P3 T5 must not choose one silently.
+The direct superclass is selected through one helper from canonical `ModuleKind`. Every
+module allocation and materialization path uses the same selection. A module-kind change
+invalidates and rebuilds the holder and dependent caches; it is not implemented as runtime
+superclass mutation. The runtime continues to use trusted `ModuleObject` metadata for
+package identity and topology rather than discovering them through overridable selectors.
 
 ## 4. Activation
 
-Function bodies are compiled as methods whose `self` slot is the module value but is not nameable. The checker rejects `self` and `super` in function bodies. Implicit-receiver sends are disabled (`call.no-implicit-receiver`). Closures inside capture the lexical environment only.
+Function bodies are compiled through ordinary Method activation with the module value as
+the hidden bound receiver. The checker rejects `self` and `super` in function bodies.
+Implicit-receiver sends are disabled (`call.no-implicit-receiver`). Closures inside
+capture the lexical environment only.
 
 ## 5. Resolution
 
@@ -101,19 +102,25 @@ The `module` expression: in expression position the parser produces `Expr::Curre
 
 | Call | Lowering |
 |---|---|
-| in-module or imported call, closed module | new `CallFunction { module: ModuleSlot, method: MethodIndex, argc }`: a direct call with the module value as hidden receiver; no lookup and no inline cache |
+| in-module or imported call, closed module | `CallFunction(target, arity)` to a validated linked module-function target; target supplies the module as hidden receiver, with no selector lookup or inline cache |
 | `math.clamp(…)` / `module.clamp(…)` | ordinary `Send` with inline cache; hits the real method on `Module⟨m⟩` |
 | REPL module call | `Send` guarded by the override epoch |
-| `&clamp(_, min: _, max: _)` | exact Family bound to the module value |
+| `&clamp(_, min: _, max: _)` | exact ordinary bound Family capturing the lexically enclosing module value |
 
-`CallFunction` reuses the method-frame layout. There is no `SendExact` opcode today; `CallFunction` activates the method directly, like the cache-hit path of `Invoke` (`call_method_with_selector_as_and_environments`), but with no receiver-class lookup, no inline cache, and no export-table probe.
+`CallFunction` reuses the method-frame layout and consumes explicit arguments only; its
+validated target supplies the module receiver out of band. There is no `SendExact` opcode
+today. `CallFunction` activates the selected method directly, like the cache-hit path of
+`Invoke` (`call_method_with_selector_as_and_environments`), but with no receiver-class
+lookup, no inline cache, and no export-table probe.
 
 ## 8. Reflection
 
-`m.class.methods` lists the functions. `Method.bind(m)` works unchanged. Callable
-reflection reports holder `Module⟨m⟩`, exact selector, `const` status, and implementation
-provenance (`Telos`, `Native`, or `Intrinsic`) as separate facts, subject to ordinary
-reflection authority. Optimization does not rewrite provenance.
+`m.class.methods` lists the functions. `Method.bind(m)` performs ordinary Method binding
+to the module value; it does not add source-level `self` or `super`. Callable reflection
+reports holder `Module⟨m⟩`, exact selector, `const` status, and implementation provenance
+(`Telos`, `Native`, or `Intrinsic`) as separate facts, subject to ordinary reflection
+authority. Provenance and `const` status are not identity dimensions, and optimization
+does not rewrite provenance.
 
 ## 9. Migration
 

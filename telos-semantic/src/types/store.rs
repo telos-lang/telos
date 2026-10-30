@@ -1674,17 +1674,11 @@ impl TypeStore {
         }
 
         let origin_kind = self.kind_of(origin);
-        let arg_kinds: Vec<KindId> = arguments
-            .iter()
-            .map(|argument| match argument {
-                StaticArgument::Term(argument) => self.kind_of(*argument),
-                StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
-                StaticArgument::DynamicType => KindId::TYPE,
-            })
-            .collect();
-
-        let residual_kind = match self.apply_kind(origin_kind, &arg_kinds) {
-            Ok(k) => k,
+        // Static values never inhabit class types, so class-hierarchy subtyping cannot affect a fit.
+        let residual_kind = match super::fits::apply_to_arguments(self, &super::fits::NoHierarchy, origin_kind, arguments) {
+            Ok(super::fits::ApplicationClassifier::Kind(k)) => k,
+            // A value-typed result still forms a `Type`-kinded application term until P2 gives values their own forms.
+            Ok(super::fits::ApplicationClassifier::Value(_)) => KindId::TYPE,
             Err(KindApplicationError::NotApplicable { kind }) => {
                 return Err(TypeApplicationError::NotAConstructor { origin, kind });
             }

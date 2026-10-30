@@ -40,7 +40,7 @@ The representation of those properties is implementation-private, but their sema
 
 ### Holder
 
-The holder is the class, metaclass, or other behavior that lexically owns the Method. For a module function, the holder is the module's compiler-made class `Module⟨m⟩` ([Module Functions](functions.md)); such a Method is activated without a receiver.
+The holder is the class, metaclass, or other behavior that lexically owns the Method. For a module function, the holder is the module's compiler-generated class `Module⟨m⟩` ([Module Functions](functions.md)). The module value is supplied as the ordinary bound receiver, for example by `Method.bind(m)`. The function body still has no language-level `self` or `super`.
 
 It anchors:
 

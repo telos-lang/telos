@@ -1,6 +1,7 @@
 //! Source type annotation resolution.
 
 use super::application::TypeApplicationError;
+use super::classifier::ClassifierPosition;
 use super::evidence::{DynamicReason, EvidenceOrigin, TypeKnowledge, UnknownReason};
 use super::id::{KindId, TypeId, TypeParameterId};
 use super::kind::{KindApplicationError, KindData};
@@ -670,8 +671,27 @@ pub(crate) fn resolve_contextual_kind_syntax(
     kind: &ClassifierSyntax,
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> KindResolution {
-    if legacy_kind_spelling(kind.bare_name()).is_some() {
+    resolve_contextual_kind_syntax_at(store, declarations, resolver, site, kind, ClassifierPosition::Binder, diagnostics)
+}
+
+/// Like [`resolve_contextual_kind_syntax`], for a classifier at an explicit syntactic position.
+pub(crate) fn resolve_contextual_kind_syntax_at(
+    store: &mut TypeStore,
+    declarations: Option<&DeclarationTypeTable>,
+    resolver: Option<&dyn TypeResolver>,
+    site: &TypeFormationSite,
+    kind: &ClassifierSyntax,
+    position: ClassifierPosition,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> KindResolution {
+    let shadowed_type = kind.bare_name() == Some("Type") && resolver.is_some_and(|resolver| !super::classifier::type_spelling_is_builtin(resolver, site));
+    if !shadowed_type && legacy_kind_spelling(kind.bare_name()).is_some() {
         return resolve_kind_syntax(store, kind);
+    }
+    if let (ClassifierSyntax::Arrow { .. } | ClassifierSyntax::Grouped { .. }, Some(declarations), Some(resolver), Some(builtins)) =
+        (kind, declarations, resolver, crate::typing_builtins::TypingBuiltins::shared())
+    {
+        return elaborate_binder_classifier(store, declarations, resolver, &builtins, site, kind, position, diagnostics);
     }
     match kind {
         ClassifierSyntax::Form(form) => {
@@ -720,6 +740,50 @@ pub(crate) fn resolve_contextual_kind_syntax(
                 .map_ready(|result| store.arrow_kind_from_kinds(&parameter_kinds, result))
         }
         _ => resolve_kind_syntax(store, kind),
+    }
+}
+
+/// Elaborates a classifier through the classifier elaborator and projects it to a kind.
+///
+/// A classifier that is not `TypeForm<k>` (an ordinary value type) is not a kind and keeps the
+/// established `ExpectedStaticDomain` rejection.
+#[allow(clippy::too_many_arguments)]
+fn elaborate_binder_classifier(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    builtins: &crate::typing_builtins::TypingBuiltins,
+    site: &TypeFormationSite,
+    syntax: &ClassifierSyntax,
+    position: ClassifierPosition,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> KindResolution {
+    use crate::static_domain::StaticValueDomain;
+    use crate::types::classifier::{ClassifierContext, elaborate_classifier};
+
+    let mut cx = ClassifierContext {
+        store,
+        declarations,
+        resolver,
+        builtins,
+        site,
+        telescope: &[],
+        position,
+        diagnostics,
+    };
+    match elaborate_classifier(&mut cx, syntax) {
+        TypeFormResolution::Ready(classifier) => match cx.store.split_classifier(classifier) {
+            StaticValueDomain::Kind(kind) => KindResolution::Ready(kind),
+            StaticValueDomain::ValueType(ty) => {
+                let actual = static_domain_kind_of_form(cx.store, ty);
+                if matches!(cx.store.get_kind(actual), KindData::StaticDomain(_)) {
+                    KindResolution::Ready(actual)
+                } else {
+                    KindResolution::Invalid(TypeFormationInvalid::ExpectedStaticDomain { actual })
+                }
+            }
+        },
+        other => other.map_ready(|_| unreachable!("ready outcomes are handled above")),
     }
 }
 
@@ -4417,7 +4481,8 @@ pub fn resolve_generic_binder_header_with_context(
     if let Some(clause) = where_clause {
         for c in &clause.constraints {
             if let GenericConstraintSyntax::KindFact { subject, kind, range, .. } = c {
-                let resolved_kind = resolve_contextual_kind_syntax(store, declarations, resolver, site, kind, diagnostics);
+                let resolved_kind =
+                    resolve_contextual_kind_syntax_at(store, declarations, resolver, site, kind, ClassifierPosition::WhereConstraint, diagnostics);
                 if let KindResolution::Invalid(reason) = &resolved_kind {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
