@@ -205,7 +205,7 @@ docs/spec/collections-next/argument-packs-and-expansion-spec.md
 docs/spec/collections/06-rest-spread-and-pack-operators.md
 docs/spec/collections/07-callable-domains.md
 
-docs/decisions/accepted/0083-type-level-domains-and-typed-compile-time-parameters.md
+docs/decisions/retired/type-level-domains-and-typed-compile-time-parameters.md
 docs/decisions/accepted/0084-canonical-type-level-terms-and-inference-lifetimes.md
 docs/decisions/accepted/0085-parameterized-type-members-and-symbolic-projections.md
 docs/decisions/accepted/0088-native-type-operations-use-closed-compiler-normalization.md

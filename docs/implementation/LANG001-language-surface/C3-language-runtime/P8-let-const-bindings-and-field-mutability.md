@@ -16,7 +16,7 @@ deferred_reason: null
 # LANG001.C3.P8 — let const bindings and field mutability
 
 Scope: **READY** (2026-07-15). Governed by
-[TDR-0052](../../../decisions/accepted/0052-let-const-bindings-and-field-mutability.md)
+[TDR-0052](../../../decisions/retired/let-const-bindings-and-field-mutability.md)
 (**Accepted**, supersedes ADR-0014). **Lands before [U-CTOR](../U-CTOR/plan.md)** —
 U-CTOR's `@class`-on-field work sits on the field grammar this unit rewrites.
 
@@ -48,7 +48,7 @@ codemod to understand two grammars.
 
 ## Spec anchor
 
-- **[TDR-0052](../../../decisions/accepted/0052-let-const-bindings-and-field-mutability.md)** — the whole unit.
+- **[TDR-0052](../../../decisions/retired/let-const-bindings-and-field-mutability.md)** — the whole unit.
 - [TDR — Variable bindings are `let` (immutable) and `var` (mutable)](../../../decisions/retired/let-and-var-bindings.md) — **superseded**; flip its status + `STATUS.md` in this unit ([[adr-status-two-way-sync]]).
 - [TDR-0006](../../../decisions/accepted/0006-option-as-abstract-with-some-none.md) — an uninitialized mutable binding reads `None`; carried over verbatim.
 - [TDR-0010](../../../decisions/accepted/0010-static-instance-slot-layout.md) — read-before-write; **orthogonal**, must keep passing.

@@ -4,11 +4,11 @@
 
 **Semantic owner:** the public runtime typing-reflection API and its authority boundary
 
-**Related specifications:** [Type Algebra reflection laws](type/type.reflection-pattern.md), [type-level domains](../type-level-domains.md), [type members](../type-members.md), [callable reflection](../callables/reflection.md), and [the Universe package](../universe.md)
+**Related specifications:** [Type Values](type-values.md), [Type Algebra reflection laws](type/type.reflection-pattern.md), [type-level domains](../type-level-domains.md), [type members](../type-members.md), [callable reflection](../callables/reflection.md), and [the Universe package](../universe.md)
 
 ## 1. Scope and authority
 
-This specification owns the runtime API exposed by `universe.reflection.typing`, including reified type and kind descriptors, metadata-query contexts, capability checks, and explicit query outcomes.
+This specification owns the runtime API exposed by `universe.reflection.typing`: metadata-query contexts, capability checks, declaration and signature metadata, and explicit query outcomes. Type values themselves, their protocol, and `TypeShape` are owned by [Type Values](type-values.md); kinds and domains are the intrinsic data of [Type-Level and Static Domains](../type-level-domains.md).
 
 It does not define the canonical type, kind, identity, subtype, conformance, or projection calculus. Those meanings are owned by the language specifications linked above. Runtime reflection projects those meanings; it is not a second semantic authority. The Type Algebra registry states cross-system coherence requirements and must agree with this API contract.
 
@@ -17,19 +17,19 @@ Reflection of a live value's runtime class, a compiler's static type judgment, a
 ```text
 value.class       live runtime class used for dispatch
 value : T         static semantic judgment
-TypeDescriptor    reified view of a semantic type form
+t : Type          reified type value of a semantic type form
 ```
 
 An implementation must not infer erased generic arguments from a runtime class, and reflection must not change allocation, dispatch, selector identity, or object identity.
 
 ## 2. Universe package and descriptor families
 
-The package is `universe.reflection.typing`. Its exported modules define these public descriptor families:
+The package is `universe.reflection.typing`. It consumes the type values of `universe.typing` and defines these public families:
 
 | Family | Public forms |
 |---|---|
-| Kinds | `KindDescriptor`, `AtomicKind`, `FunctionKind`, and the `Type` kind value |
-| Type forms | `TypeDescriptor`, `AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, and `SelfType` |
+| Kinds | `Kind`, `Parameter`, and `BinderMode` intrinsic data values and `BoundType` references (owned by `universe.typing.domain`) |
+| Type forms | type values of `TypeForm<K>` and `Type`, observed through `TypeShape` and `Argument` (owned by `universe.typing`) |
 | Generic declarations | `TypeParameter`, `GenericSignature`, and `GenericConstraint` |
 | Callable and field metadata | `CallableSignature`, `CallableParameter`, and `FieldSignature` |
 | Source type occurrences | `TypeUse` |
@@ -37,7 +37,7 @@ The package is `universe.reflection.typing`. Its exported modules define these p
 | Evidence and authority metadata | `RelationEvidence`, `RelationFailure`, `DynamicBoundary`, and `ReflectionCapability` |
 | Query entry point | `Typing` and `TypingContext` |
 
-A nominal type declaration is represented by its existing class object. Forms without a corresponding nominal class may have a synthetic `TypeDescriptor` subclass. Reifying a type form must preserve its canonical declaration and specialization identity; it must not create a new runtime class for a generic application.
+A nominal type declaration is represented by its existing class object. Other forms are type values whose physical representation is not observable ([Type Values §9](type-values.md)); `TypeDescriptor` is the internal runtime class of descriptors built at runtime and is not part of the public ontology. The former marker classes (`AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, `SelfType`) and kind classes (`KindDescriptor`, `AtomicKind`, `FunctionKind`) are retired in favor of `TypeShape` and `Kind` values. Reifying a type form must preserve its canonical declaration and specialization identity; it must not create a new runtime class for a generic application.
 
 Descriptors are observations of canonical semantic handles, not user-constructed numeric IDs. Where the API supports constructing a type form, it must validate the input forms and preserve the kind and domain rules owned by the type system.
 
@@ -55,6 +55,8 @@ The standard profile names have these authority ceilings:
 | `RuntimePublic` | `OBSERVE_PUBLIC_TYPES`, `OBSERVE_SIGNATURES`, `CONSTRUCT_TYPE_FORMS`, and bounded `EVALUATE_RELATIONS` |
 | `ToolingDebug` | `RuntimePublic` plus `OBSERVE_SOURCE_USES`; implementation-provenance or private information remains policy-controlled |
 | `Proof` | `ToolingDebug` plus `INSPECT_PROOFS`, subject to the proof trust policy |
+
+Constructing type forms from type values the caller already holds (`a | b`, `a & b`, `F.apply(t)`) is capability-free ([Type Values §6](type-values.md)). `CONSTRUCT_TYPE_FORMS` gates construction through a context from declaration references, symbols, or other metadata the caller does not already hold as type values.
 
 Runtime-value validation and reflective invocation require their own explicit grants. Profile names are not proof that every underlying metadata record is present. The capability vocabulary is:
 
@@ -91,8 +93,8 @@ Descriptor accessors are demand-oriented. For example, a caller can request an a
 
 The public descriptor families provide the following observation groups:
 
-- `KindDescriptor`: display form, argument count/index/sequence, result kind, and kind equivalence.
-- `TypeDescriptor`: kind and display form; remaining parameters; applied arguments and origin; callable parameters and return type; field keys/names/types; body where defined; equivalence and subtype queries; and validated application.
+- `Kind` values: ordinary data observation (`Kind::Arrow(parameters, result)` and so on); kind equivalence is data equality.
+- Type values: the protocol of [Type Values §6](type-values.md) (kind, domain, `shape`, display, relations, testability, application), plus context queries for remaining parameters, field signatures, and definition bodies where the context's capabilities permit.
 - `TypeParameter` and `GenericSignature`: owner, parameter order, kind/variance, and declared constraints.
 - `CallableSignature`, `CallableParameter`, and `FieldSignature`: callable/field type information and parameter labels as provided by their semantic signature.
 - `TypeUse`: the denoted/value type, written spelling, and any source/evidence/inference/constant facts available to the context.
@@ -101,7 +103,7 @@ An absent fact is represented by an explicit unavailable or optional result acco
 
 Type-form relations use semantic identity and subtype semantics. Runtime descriptor object identity is not semantic type identity. Relation operations must distinguish a proved relation, a disproved relation, a dynamic boundary, and a blocked or otherwise unresolved query.
 
-Reflective membership must use the same value-membership relation as compiled `is` (`telos-core` `typing::membership`, [type-tests.md](type-tests.md) §31). Reflection keeps its own capability check but must not re-implement membership.
+Reflective membership must use the same value-membership kernel as compiled `is`, type patterns, `catch` handler matching, and `Testable.admits` (`telos-core` `typing::membership`, [type-tests.md](type-tests.md) §31). Reflection keeps its own capability check but must not re-implement membership.
 
 `matches` is a runtime observation against the supplied value and reified form. `validate` is an explicit, capability-checked operation that may perform bounded validation. Neither operation installs a permanent type token, changes the value's runtime class, or changes later dispatch. `construct` is explicit type-directed construction; it must preserve ordinary construction and access rules.
 

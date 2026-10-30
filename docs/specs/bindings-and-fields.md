@@ -93,7 +93,7 @@ The language therefore does not require whole-program definite assignment.
 
 ## 4. Compile-time constants
 
-`const` is specified by [Static Evaluation](static-evaluation.md).
+`const` is specified by [Static Evaluation](static-evaluation.md). A `const` initializer may call static-eligible callables under the `const` contract of Static Evaluation §15; the `const` declaration modifier on callables is specified there and in [Source Declarations §1](source-declarations.md).
 
 A `const` initializer must be statically evaluable, and a closed constant must fully
 reduce before runtime lowering. Runtime code consumes/materializes the frozen result;

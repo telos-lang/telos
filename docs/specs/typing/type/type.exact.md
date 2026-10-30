@@ -235,7 +235,7 @@ Exact-value typing must not depend on whether the value arose from:
 - a literal,
 - constant folding,
 - type-level computation,
-- a closed `type data` constructor,
+- a static data construction,
 - reflection,
 - or canonicalization.
 

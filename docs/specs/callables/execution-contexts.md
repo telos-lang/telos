@@ -19,6 +19,10 @@ local return destination
 
 These properties must not be collapsed into one dynamic receiver concept. In particular, `self` is dynamic while `super` and lexical access authority originate from the defining callable context.
 
+## Module function activation context
+
+A module function ([Module Functions](functions.md)) is a Method held by its module's class but activated without a receiver. Its context has no dynamic `self` and no lexical `super` anchor; `self` and `super` are invalid in its body. Its lexical environment is the module's top-level scope, its callee access authority is the module, and `return` is local to the activation. Closures created inside it capture its lexical environment and never capture a receiver.
+
 ## Method activation context
 
 A Method activation receives `self` from the receiver on which that Method is activated.

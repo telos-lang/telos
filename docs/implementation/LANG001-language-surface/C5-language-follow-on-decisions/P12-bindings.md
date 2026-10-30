@@ -16,7 +16,7 @@ deferred_reason: null
 # LANG001.C5.P12 — bindings
 
 Companion to [`err-plan.md`](u30-bindings-plan.md). Governed by
-[TDR-0052](../../../decisions/accepted/0052-let-const-bindings-and-field-mutability.md)
+[TDR-0052](../../../decisions/retired/let-const-bindings-and-field-mutability.md)
 (**Accepted**, supersedes ADR-0014).
 
 > **ADR-0061 ruled 2026-07-19 — ratified, with its bare-`_` rejection scoped to field

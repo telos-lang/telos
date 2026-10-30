@@ -32,20 +32,24 @@ Generic law parameters are implicitly universally quantified over values/entitie
 - `A <: B` is the semantic subtype relation and is defined only for proper types of kind `Type`.
 - `staticEquivalent(a, b)` is identity in the static-value universe. It is distinct from overloadable runtime equality.
 - `valueEqual(a, b)` or `runtimeEqual(a, b)` denotes value-level equality when a law explicitly needs it. Neither relation defines type identity.
-- `kind(X)` classifies a static entity. Proper types have kind `Type`; admissible static values have the proper type they inhabit as their kind.
+- `kind(X)` classifies a type-level entity; proper types have kind `Type`. `classifier(X)` is the proper type that classifies any static entity: `TypeForm<k>` for a type-level entity of kind `k`, and `canonicalType(v)` for a static value `v`. `Values(T)` is notation for the static inhabitants of `T`.
 
-## Kind-domain model
+## Classifier model
 
-Telos uses a unified static classification model:
+Telos classifies every static entity by one canonical classifier, a proper type
+([TDR-0095](../../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md),
+[TDR-0101](../../../decisions/accepted/0101-classifiers-are-proper-types.md)):
 
 ```text
-kind(Int) == Type
-kind(20) == Int          // when 20 is admitted as a static value
-kind(Bool) == Type
-kind(true) == Bool
+classifier(Int)    == Type
+classifier(20)     == Int     // when 20 is admitted as a static value
+classifier(Bool)   == Type
+classifier(true)   == Bool
+classifier(Type)   == Type    // Type = TypeForm<Kind::Type> is a proper type
+classifier(List)   == TypeForm<Arrow([Single Type], Type)>
 ```
 
-Every proper type can therefore act as a kind domain for its admissible static inhabitants. `type data` builds on this directly: the declaration defines a proper type/static kind domain, and its cases are static values of that kind.
+A proper type is not a kind. Static `data` values are ordinary `data` values built statically ([TDR-0098](../../../decisions/accepted/0098-static-data-is-decided-per-value.md)). A static entity inhabits `TypeForm<k>` exactly when it is a type-level entity of kind `k` (T0062).
 
 ## Logical notation
 
@@ -92,11 +96,11 @@ The coherence validator for this corpus checks unique IDs, unique semantic paths
 | File | Range |
 |---|---:|
 | `type.identity.md` | `T0001–T0003` |
-| `type.kind.md` | `T0050–T0060` |
+| `type.kind.md` | `T0050–T0069` |
 | `type.subtype.md` | `T0100–T0106` |
 | `type.never.md` | `T0150–T0156` |
 | `type.any.md` | `T0200–T0205` |
-| `type.static-value.md` | `T0250–T0259` |
+| `type.static-value.md` | `T0250–T0264` |
 | `type.unit.md` | `T0300–T0307` |
 | `type.exact.md` | `T0350–T0363` |
 | `type.boolean.md` | `T0400–T0412` |
@@ -113,3 +117,4 @@ The coherence validator for this corpus checks unique IDs, unique semantic paths
 | `type.normalization.md` | `T0950–T0975` |
 | `type.inference-solver.md` | `T1000–T1036` |
 | `type.reflection-pattern.md` | `T1050–T1078` |
+| `type.type-value.md` | `T1080–T1094` |

@@ -82,7 +82,7 @@ impl User {
 The `impl` declaration is the member's source provenance; it is not a separate behavioral owner.
 
 An unguarded inherent implementation may also contribute an associated
-`type data` declaration when its target is a class or runtime `data` type. Such
+`data` declaration when its target is a class or `data` type. Such
 a declaration is semantically owned by the target declaration, and the
 implementation fragment is provenance only. For a runtime `data` target this
 is the source site for the associated declaration; it does not extend the
@@ -258,7 +258,7 @@ impl Expression::Literal(_) {
 Tuple and Record remain structural semantic types. Their behavior belongs to the canonical Universe declaration for the corresponding family, regardless of whether the target was written with the family application or directly as a structural type.
 
 ```telos
-impl<***Es: CompleteTypePack> Tuple<***Es> { ... }
+impl<***Es> Tuple<***Es> { ... }
 impl (Int, String) { ... }
 impl<T> (T, T) { ... }
 

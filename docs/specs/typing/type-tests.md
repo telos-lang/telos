@@ -28,9 +28,10 @@ Deferred; each currently fails with its own diagnostic rather than an unsound ru
 - tuple, record, and callable targets (§20–§22): `type-test.structural-test-unavailable`;
 - exact-case runtime tests and generic data cases (§18.2, §18.4): `type-test.runtime-test-unavailable`.
 
-Not yet migrated:
+Not yet migrated (normatively required by [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md)):
 
-- Exception `catch` matching still dispatches `is(_)` by selector.
+- Exception `catch` matching still dispatches `is(_)` by selector; §28.2 requires the membership kernel.
+- Runtime type-value right sides (§4.4) and `match` type patterns (§28.1) are not implemented.
 - Universe keeps `Object.is(_)` and `Object.is!(_)` as ordinary methods. Universe code that tested generic families or unannotated values now calls `.is(_)` explicitly, which has the old dispatch semantics and grants no refinement.
 
 ---
@@ -122,7 +123,7 @@ The following observations are distinct:
 ```text
 value.class       runtime dispatch class
 value : T         static/semantic type judgment
-TypeDescriptor    reified representation of a semantic type form
+t : Type          reified type value of a semantic type form ([Type Values](type-values.md))
 ```
 
 ### 2.1 Membership is not subtyping
@@ -212,7 +213,7 @@ value is Int | String
 value is not Animal
 ```
 
-A runtime variable containing a class object or `TypeDescriptor` is not, merely because of that runtime value, a valid `is` target. Runtime-selected descriptors belong to the reflection API.
+A runtime variable containing a type value is a valid `is` target only when its static type is `Testable<B>` (§4.4). A value of plain type `Type` is not a target until made testable through `.testable`.
 
 ### 3.2 Precedence
 
@@ -359,13 +360,20 @@ value is List<Int>
 
 is kind-correct.
 
-The kind value `Type` itself is not a proper type classifying ordinary runtime values. Therefore:
+`Type` is a proper type: `Type = TypeForm<Kind::Type>`, whose inhabitants are reified proper types ([Type Values](type-values.md)). `AnyForm` and `TypeForm<k>` are proper types too. Kind questions are therefore ordinary type tests:
 
 ```telos
-value is Type
+value is Type                       // is value a reified proper type?
+List is Type                        // statically true: a class object denotes its instances
+List.constructor is TypeForm<Type -> Type>   // statically true
+Kind::Type is Kind                  // statically true
 ```
 
-is invalid when `Type` denotes the kind domain rather than a separately declared proper type.
+A class name in value position is its class object, which denotes `instances(List)`; the
+constructor value is distinct ([Type Values §3.1](type-values.md)). As a right operand, the
+static spelling `List` names the constructor, so `value is List` stays the kind error above.
+
+The intrinsic data value `Kind::Type` is not a proper type, so `value is Kind::Type` is invalid (`type-test.invalid-target`).
 
 ### 4.3 Result type
 
@@ -377,6 +385,30 @@ A well-formed, supported type test has Boolean result contract:
 ```
 
 Evaluation may still fail to produce a Boolean if evaluation of `e` does not complete normally, for example because `e` throws or diverges.
+
+### 4.4 Runtime type-value right operand
+
+The right operand may instead be a runtime type value ([TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md), [TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md)). It is well-formed only when its static type is `Testable<B>` for some proper type `B`:
+
+```telos
+let c: Meta<Shape> = config.shapeClass   // Meta<Shape> <: Testable<Shape>
+if item is c {
+    item.draw()                  // positive branch: item : A & Shape, where item : A
+}
+
+let t: Type = registry.lookup(name)
+if let tt = t.testable {         // tt : Testable<Any>; on SubtypeOf<B>, Testable<B>
+    if value is tt { … }         // certified and total; refines to Any
+}
+```
+
+Resolution of the right side is unambiguous because classes share the binding namespace:
+
+- a right side that resolves to a static-evaluable expression is a static type form, subject to §4.2;
+- a right side that resolves to a runtime binding whose static type is `Testable<B>` is a runtime type value;
+- any other right side is `type-test.invalid-target`. In particular a value of plain type `Type`, `SubtypeOf<B>`, or `AnyForm` is not testable without `.testable`, and a `Boundary` value such as `Dynamic` is never a target.
+
+A runtime right side is evaluated after the left operand, exactly once. The test is total: `Testable<B>` carries complete membership evidence, so §1.1 is preserved. The positive branch refines the subject from its prior type `A` to `A & B`. The negative branch refines nothing, because the runtime target may denote a proper subtype of `B`. A runtime type value is never accepted in an annotation.
 
 ---
 
@@ -624,7 +656,7 @@ is known to denote a proper type. That declaration alone does not require the ru
 
 The language therefore does **not** require every generic parameter to carry a runtime witness by default.
 
-An implementation MAY pass or specialize such witnesses when needed, but the representation and calling convention are outside this specification.
+Generic code that needs a runtime test takes an explicit type-value parameter, as in `check(_ t: Testable<Number>, _ v: Any) -> Bool { v is t }` (§4.4, [Type Values §10](type-values.md)). An implementation MAY pass or specialize such witnesses when needed, but the representation and calling convention are outside this specification.
 
 ### 8.5 Evidence must be authoritative
 
@@ -1327,6 +1359,25 @@ Payload bindings require an explicit pattern or ordinary case-specific access de
 
 Pattern exhaustiveness MUST NOT be reimplemented separately inside `is` semantics.
 
+### 28.1 Type patterns
+
+`match` admits the type pattern `name is T`, where `T` is any right side accepted by §4.2 or §4.4:
+
+```telos
+match value {
+    n is Int    => n + 1
+    s is String => s.size
+    c is Circle => c.radius
+    _           => 0
+}
+```
+
+The pattern binds `name` at the refined type. It uses the same certified plan as `is`, and its exhaustiveness and reachability come from the shared pattern-space algebra. The spelling avoids colliding with `label: pattern` in record and labeled-pack patterns. In static `match`, a constant type pattern compares type values by semantic identity, and a membership pattern such as `t is SubtypeOf<Number>` uses static membership.
+
+### 28.2 Exception handlers
+
+`catch` and `on` handler selection uses the membership kernel against the handler's type ([TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md)). `Object.is(_)` keeps its ordinary method meaning but is never consulted for handler selection, and an override of it cannot change which handler runs.
+
 ---
 
 ## 29. Compiler-trusted authority
@@ -1417,15 +1468,15 @@ Instead, executable compilation of `is` MUST establish in advance that the chose
 
 ### 31.1 Descriptor identity is not semantic identity
 
-Two `TypeDescriptor` objects representing the same semantic type may be distinct runtime objects. Their object identity MUST NOT affect `is`.
+Two type-value objects representing the same semantic type may be distinct runtime objects. Their object identity MUST NOT affect `is`.
 
 ### 31.2 Reflection cannot recover erased facts by invention
 
 If reflection cannot recover erased generic arguments, ordinary `is` cannot treat the same missing evidence as known merely for convenience.
 
-### 31.3 Runtime-selected descriptors
+### 31.3 Runtime-selected types
 
-When the tested type itself is selected dynamically at runtime through a `TypeDescriptor` value, callers must use the reflection API or another explicitly dynamic type-testing API. The source `is` operator expects a type form with statically established semantic identity.
+When the tested type is selected at runtime, the source `is` operator accepts it as a right side of static type `Testable<B>` (§4.4). A value of type `SubtypeOf<B>` (including plain `Type`, which is `SubtypeOf<Any>`) becomes testable through `t.testable`, which returns `Option<Testable<B>>`. `t.admits(v)`, `t.narrow(v)`, and reflective `matches` answer the same question through the same kernel, without flow refinement.
 
 ---
 
@@ -1795,6 +1846,14 @@ A runtime case tag cannot prove a stronger generic/exact-case specialization tha
 ### TT-I20 — structural purity
 
 Structural membership tests do not execute arbitrary user methods or getters to discover shape/type membership.
+
+### TT-I21 — one kernel
+
+`is`, `is not`, `match` type patterns, `catch`/`on` handler selection, `Testable.admits`, reflective `matches`, and static `is` use one membership relation and one plan family.
+
+### TT-I22 — testable runtime right side
+
+A runtime right side is accepted only at static type `Testable<B>`; the test is total, and its positive branch refines a subject of type `A` to `A & B`.
 
 ---
 

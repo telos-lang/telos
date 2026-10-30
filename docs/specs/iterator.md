@@ -446,7 +446,7 @@ The standard iterable families use the following `Iterable::Item` bindings:
 | `List<T>` | `T` |
 | `Set<T>` | `T` |
 | `Map<K, V>` | `(key: K, value: V)` |
-| `Tuple<***Es: CompleteTypePack>` | `Tuple<***Es>::Element` |
+| `Tuple<***Es>` | `Tuple<***Es>::Element` |
 | `Bytes` | `Int` |
 | `Range` | `Number` |
 | `String.chars` and `Substring.chars` | `Char` |

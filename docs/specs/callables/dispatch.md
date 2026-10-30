@@ -28,9 +28,14 @@ helper(value)
 
 is resolved before dispatch decides whether value application or an implicit receiver send is intended.
 
-Resolution prefers a value binding in the applicable lexical/module environment. If a value binding resolves, the expression is value application and therefore uses the `call` protocol specified by [Callable Values and Function](callable-values.md).
+Resolution proceeds in this order ([Module Functions](functions.md)):
 
-If no value binding resolves and the surrounding context admits an implicit receiver, the expression is an ordinary Method send to that receiver.
+1. a lexical local value binding, by name: value application through the `call` protocol specified by [Callable Values and Function](callable-values.md);
+2. a module function of the lexically enclosing module with the call's exact selector: a statically bound function call;
+3. a module value binding (`let`/`const`), by name: value application;
+4. if the surrounding context admits an implicit receiver, an ordinary Method send to that receiver.
+
+Step 2 selects by exact selector rather than by name. When it matches and the enclosing class statically declares or inherits the same exact selector, the call is `call.ambiguous-implicit-receiver`.
 
 Thus:
 
@@ -49,7 +54,7 @@ class Example {
 }
 ```
 
-A lexical value binding therefore shadows an implicit receiver Method of the same source name.
+A lexical value binding therefore shadows an implicit receiver Method of the same source name. A module function shadows nothing by name; it competes only for its exact selector.
 
 **Invariant — `DSP-NAME-RESOLUTION-BEFORE-APPLICATION`**
 

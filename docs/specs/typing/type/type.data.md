@@ -1,14 +1,14 @@
 # Telos Type Algebra Registry — `type.data`
 
 **Status:** Normative specification  
-**Registry families:** `type.data`, `type.type-data`  
+**Registry family:** `type.data`  
 **Identifier range used here:** `T0850–T0875`
 
 ## Purpose
 
-This file defines the semantic laws of Telos `data` and `type data` declarations.
+This file defines the semantic laws of Telos `data` declarations.
 
-`data` introduces runtime value domains with nominal type identity and one or more constructors/variants. `type data` introduces proper types whose inhabitants exist in the static-value universe and therefore define user-authored kind domains. A `type data` case is a static value whose kind is its enclosing `type data` specialization; it is not itself automatically a proper type.
+`data` introduces value domains with nominal type identity and one or more constructors/variants. A data value is a **static value** when it is built statically from a static-eligible constructor with static arguments; the same declaration serves runtime and static code ([TDR-0098](../../../decisions/accepted/0098-static-data-is-decided-per-value.md)). Its static-value laws are T0864–T0875. A data case is a value, not a proper type; `exact(D::V)` is its singleton type when a type is needed.
 
 This specification focuses on constructor identity, variant membership, closed-domain decomposition, constructor disjointness, and generic specialization consistency.
 
@@ -22,19 +22,21 @@ data Option<T> {
     Some(T)
 }
 
-type data Direction {
+data Direction {
     North
     East
     South
     West
 }
+
+const heading = Direction::North        // a static value classified by Direction
 ```
 
 Notation used below:
 
 - `D::V` denotes a variant/constructor associated with data domain `D`.
 - For runtime `data`, `caseType(D::V)` denotes the variant type corresponding to a runtime constructor case.
-- For `type data`, an applied/nullary case is a static value of kind `D`; `exact(D::V)` denotes its singleton proper type when needed.
+- A statically built case is a static value classified by `D`; `exact(D::V)` denotes its singleton proper type when needed.
 - `closed(D)` means the domain is statically closed.
 - `variants(D)` denotes the declared case set.
 
@@ -150,100 +152,102 @@ GenericDataConstructorResult<D, V, A, x> {
 }
 
 @id(T0864)
-@name(type.type-data.kind)
-TypeDataKind<D> {
-    kind(D) == Type
-    kindDomain(D)
+@name(type.data.static.domain)
+StaticDataValueDomain<D, v> {
+    if staticValue(v) and v : D {
+        classifier(v) == D
+    }
 }
 
 @id(T0865)
-@name(type.type-data.closed-constructors)
-TypeDataConstructorFamilyClosed<D> {
+@name(type.data.static.closed-constructors)
+DataConstructorFamilyClosed<D> {
     closedConstructorFamily(D)
 }
 
 @id(T0866)
-@name(type.type-data.variant.kind)
-TypeDataVariantKind<D, V> {
+@name(type.data.static.nullary-variant)
+NullaryVariantIsStatic<D, V> {
     if V in nullaryVariants(D) {
         staticValue(D::V)
-        kind(D::V) == D
+        classifier(D::V) == D
     }
 }
 
 @id(T0867)
-@name(type.type-data.variant.exact-subtype)
-TypeDataVariantExactSubtype<D, V> {
+@name(type.data.static.variant.exact-subtype)
+NullaryVariantExactSubtype<D, V> {
     if V in nullaryVariants(D) {
         exact(D::V) <: D
     }
 }
 
 @id(T0868)
-@name(type.type-data.variant.distinct)
-TypeDataVariantsDistinct<D, V1, V2> {
+@name(type.data.static.variant.distinct)
+NullaryVariantsDistinct<D, V1, V2> {
     if V1 != V2 {
         not staticEquivalent(D::V1, D::V2)
     }
 }
 
 @id(T0869)
-@name(type.type-data.constructor.kind)
-TypeDataConstructorKind<D, V, K> {
-    if constructorInputKind(D::V) == K {
-        kind(D::V) == K -> D
-    }
+@name(type.data.static.constructor-not-type-function)
+DataConstructorIsNotATypeFunction<D, V> {
+    not typeLevel(D::V)
 }
 
 @id(T0870)
-@name(type.type-data.constructor.application-kind)
-TypeDataConstructorApplicationKind<D, V, a, K> {
-    if kind(D::V) == K -> D and kind(a) == K {
-        staticValue(D::V<a>)
-        kind(D::V<a>) == D
+@name(type.data.static.constructor-application)
+StaticConstructorApplication<D, V, a, A> {
+    if parameterType(D::V) == A
+        and staticEligibleConstructor(D::V)
+        and staticValue(a)
+        and a : A
+    {
+        staticValue(D::V(a))
+        classifier(D::V(a)) == D
     }
 }
 
 @id(T0871)
-@name(type.type-data.constructor.application-identity)
-TypeDataConstructorApplicationIdentity<D, V, a, b> {
+@name(type.data.static.constructor-application-identity)
+StaticConstructorApplicationIdentity<D, V, a, b> {
     if staticEquivalent(a, b) {
-        staticEquivalent(D::V<a>, D::V<b>)
+        staticEquivalent(D::V(a), D::V(b))
     }
 }
 
 @id(T0872)
-@name(type.type-data.constructor.injective)
-TypeDataConstructorInjective<D, V, a, b> {
-    if injective(D::V)
-        and staticEquivalent(D::V<a>, D::V<b>)
+@name(type.data.static.constructor-injective)
+StaticConstructorInjective<D, V, a, b> {
+    if transparentConstructor(D::V)
+        and staticEquivalent(D::V(a), D::V(b))
     {
         staticEquivalent(a, b)
     }
 }
 
 @id(T0873)
-@name(type.type-data.domain.exhaustive)
-TypeDataDomainExhaustive<D, x> {
-    if kind(x) == D {
+@name(type.data.static.exhaustive)
+StaticDataExhaustive<D, x> {
+    if staticValue(x) and x : D {
         exists V in constructors(D) where constructedBy(x, D::V)
     }
 }
 
 @id(T0874)
-@name(type.type-data.finite-nullary.decomposition)
-FiniteNullaryTypeDataDecomposition<D> {
-    if finiteNullaryStaticDomain(D) {
+@name(type.data.static.finite-nullary-decomposition)
+FiniteNullaryDataDecomposition<D> {
+    if finiteNullaryDomain(D) {
         D == union(exactValues(nullaryVariants(D)))
     }
 }
 
 @id(T0875)
-@name(type.data.runtime-type-data.static-boundary)
-RuntimeDataTypeDataBoundary<D, TD> {
-    if runtimeDomain(D) and staticOnlyDomain(TD) {
-        runtimeRepresentable(D)
-        not runtimeRepresentable(TD)
+@name(type.data.static.runtime-representation)
+StaticDataValuesMaterialize<D, v> {
+    if staticValue(v) and v : D {
+        runtimeRepresentable(v)
     }
 }
 ```
@@ -285,39 +289,37 @@ Generic data specializations preserve generic argument identity and constructor 
 **Kind:** Cross-family semantic laws  
 **Depends on:** T0800–T0824
 
-### T0864–T0868 — `type data` kind domains
+### T0864–T0868 — Static data values
 
-A `type data` declaration produces a proper type `D` that is also a kind domain for its static inhabitants. Nullary cases such as `Direction::North` are static values with `kind(Direction::North) == Direction`; they are not ordinary proper types merely because they occur at type level. Their singleton type is `exact(Direction::North)`.
-
-This makes the model uniform with literals: a static `20` may have kind `Int`, while `Bound<Int>::Included<20>` may have kind `Bound<Int>`.
+A statically built data value is classified by `D`. Every data declaration is closed by its constructor family. A nullary case such as `Direction::North` is a static value classified by `Direction`; it is not a proper type because it occurs at type level, and its singleton type is `exact(Direction::North)`. This is uniform with literals: a static `20` is classified by `Int`.
 
 **Kind:** Semantic static-domain laws  
 **Depends on:** `type.kind`, `type.static-value`, and `type.exact`
 
-### T0869–T0872 — Parameterized static constructors
+### T0869–T0872 — Static constructor application
 
-A parameterized `type data` constructor is a kind-level function. If `D::V` accepts an argument of kind `K`, then `kind(D::V) == K -> D`; applying it to a static argument of kind `K` yields a static value of kind `D`. Constructor injectivity is explicit rather than universal.
+A data constructor is a value-level constructor, not a kinded type function. Applying a static-eligible constructor to static arguments yields a static value classified by `D`. Application respects static equivalence, and transparent constructors are injective. Every data constructor is transparent.
 
 **Kind:** Static constructor laws  
-**Depends on:** `type.kind`, `type.static-value`, and constructor identity laws
+**Depends on:** T0864–T0868, `type.static-value`, and constructor identity laws
 
-### T0873 — `TypeDataDomainExhaustive`
+### T0873 — `StaticDataExhaustive`
 
-`type data` is closed by constructor family: every static inhabitant of `D` originates from one of its declared constructors. This does **not** imply that the domain is finite; constructors with payloads may induce infinitely many static values.
+Every static inhabitant of `D` originates from one of its declared constructors. This does **not** imply that the domain is finite; constructors with payloads may induce infinitely many static values.
 
 **Kind:** Static-domain closure law  
 **Depends on:** T0865–T0872
 
-### T0874 — `FiniteNullaryTypeDataDecomposition`
+### T0874 — `FiniteNullaryDataDecomposition`
 
-Only a finite nullary `type data` domain decomposes directly into a finite union of exact singleton types. Parameterized domains such as `Bound<Int>` are closed by constructors but are not assumed finite.
+Only a finite nullary data domain decomposes directly into a finite union of exact singleton types. Parameterized domains such as `Bound<Int>` are closed by constructors but are not assumed finite.
 
 **Kind:** Cross-family finite-domain law  
 **Depends on:** T0864–T0873 and `type.union`
 
-### T0875 — `RuntimeDataTypeDataBoundary`
+### T0875 — `StaticDataValuesMaterialize`
 
-A static-only `type data` domain need not have runtime representation. The boundary is representation availability, not semantic kind validity.
+Every static data value has a runtime representation: it materializes as an ordinary immutable data instance through the materialization path of [Static Evaluation §12](../../static-evaluation.md). There are no static-only data domains.
 
 **Kind:** Semantic/runtime boundary law  
 **Depends on:** T0850, T0864
@@ -333,4 +335,3 @@ A static-only `type data` domain need not have runtime representation. The bound
 - whether an individual static case may be used directly as a singleton kind without `exact(...)`
 - direct constructor-as-type shorthand
 - reflection over constructor metadata
-- runtime/static bridging rules

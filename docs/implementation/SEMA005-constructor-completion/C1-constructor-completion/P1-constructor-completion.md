@@ -410,7 +410,7 @@ confirm the suite reddens, restore ([[telos-golden-test-lanes]]).
 | **G/G2** | A `class` keyword-variable? | **Yes — dynamic ≡ `self.class`**, legal everywhere |
 | **H** | Does declaring `new(n)` drop the inherited `new()`? | **No** — `new()` is an ordinary inherited method; **tombstone + arity guard deleted** |
 | **H2** | May any class bare-allocate? | **Only `Object::Instance`-backed** — via a new `native_repr` flag |
-| **I/I2** | `let` on fields unenforced | **`let`/`const` rework → [TDR-0052](../../../decisions/accepted/0052-let-const-bindings-and-field-mutability.md), [U-BINDINGS](../../../forge/units/U-BINDINGS/u30-bindings-plan.md), lands first** |
+| **I/I2** | `let` on fields unenforced | **`let`/`const` rework → [TDR-0052](../../../decisions/retired/let-const-bindings-and-field-mutability.md), [U-BINDINGS](../../../forge/units/U-BINDINGS/u30-bindings-plan.md), lands first** |
 
 ### The A → F reversal, and why the measurement mattered twice
 

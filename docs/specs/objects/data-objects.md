@@ -20,10 +20,14 @@ declaration receives compiler-derived sealed `Product` plus
 The reflected payload shape does not replace this document's nominal data identity.
 
 The `data` body defines the complete representation-bearing component or case
-set; it does not contain associated `type data` declarations. A data-owned
-associated static domain is declared in an unguarded inherent `impl` in the
+set; it does not contain associated `data` declarations. A data-owned
+associated data declaration is written in an unguarded inherent `impl` in the
 owner's module. It remains semantically owned by the data declaration and does
-not add components, cases, runtime values, or constructor/invocation targets.
+not add components or cases to the owner.
+
+A data value is a static value when it is built statically from a static-eligible
+constructor with static arguments, and the same declaration serves runtime and
+static code ([TDR-0098](../../decisions/accepted/0098-static-data-is-decided-per-value.md)).
 See [Type-Level Domains](../type-level-domains.md) for static-domain semantics,
 [Type Members](../type-members.md) for identity and associated namespace rules,
 and [Implementation Declarations](impl.md) for placement.

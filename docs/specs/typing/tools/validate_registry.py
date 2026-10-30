@@ -128,12 +128,19 @@ require_match('Pack-native rest capture', arguments, r'Closure \*rest -> positio
 require_match('Pack-native rest capture', closures, r'Closure \*rest -> positional Pack')
 require_match('Pack() != Unit', arguments, r'Pack\(\) != Unit')
 require_match('Pack() != Unit', closures, r'Pack\(\) != Unit')
-require_match('variadic kind law uses the concrete lane domains', kind_registry, r'Concrete Telos variadic\s+lanes and their distinct kind domains are defined in')
+require_match('variadic kind law uses the concrete lane domains', kind_registry, r'Concrete Telos variadic\s+lanes and their binder domains are defined in')
 require_match(
-    'variadic kind law preserves lane-domain distinctions',
+    'pack binders capture pack values, not kinds',
     domains,
-    r'(?s)\*Ts\s*: TypePack.*\*\*Ls\s*: LabeledTypePack.*\*\*\*Es\s*: CompleteTypePack',
+    r'(?s)`\*Ts` / `\*Ts: Type` \| `Type` \| `PositionalPack<Type>`.*`\*\*\*Es` \| `Type` \| `CompletePack<Type>`',
 )
+require_match('type-form classifier law', kind_registry, r'(?s)@id\(T0062\).*a ⦂ TypeForm<k> iff \(typeLevel\(a\) and kind\(a\) == k\)')
+require_match('type-form classifier invariant', domains, r'\*\*DOM-TYPE-FORM\*\*')
+require_absent('no Domain wrapper or eta rule', domains, r'\*\*DOM-ETA\*\*|intrinsic data Domain\b')
+require_match('class objects denote their instances', 'typing/type-values.md', r'\(C any class, generic or not\)')
+require_absent('no generic metaclass kind claim', 'typing/type-values.md', r'Meta\(G\) <: TypeForm')
+require_absent('no kinded pack domains in the kind registry', kind_registry, r'uses\s+`TypePack`')
+require_match('runtime is right side must be Testable', 'typing/type-tests.md', r'Testable<B>')
 require_match('reflection conservatism law', reflection_registry, r'(?s)@id\(T1062\).*runtimeReflectionMustNotInventDefinitiveRelation')
 require_match(
     'runtime reflection preserves conservative unknown outcomes',
@@ -154,4 +161,4 @@ print(f'unique IDs: {len(set(ids))}')
 print(f'unique semantic paths: {len(set(names))}')
 print('dangling references: 0')
 print('forward/self explicit dependencies: 0')
-print('cross-spec canonical assertions: 13')
+print('cross-spec canonical assertions: 20')

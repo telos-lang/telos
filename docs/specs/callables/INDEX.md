@@ -15,6 +15,7 @@ The specifications describe observable language semantics. VM stack layout, byte
 | How is a message resolved and dispatched? | [Dispatch](dispatch.md) |
 | What does applying a value mean? What is `Function`? | [Callable Values and Function](callable-values.md) |
 | What is one exact reified behavior? | [Methods](methods.md) |
+| What is a top-level `fn`, and how are module functions held and called? | [Module Functions](functions.md) |
 | What is an exact Method paired with a receiver? | [Bound Methods](bound-methods.md) |
 | What does a Closure capture and how does it return? | [Closures](closures.md) |
 | What does `&` mean and what does a callable reference capture? | [References](references.md) |

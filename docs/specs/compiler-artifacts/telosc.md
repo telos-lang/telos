@@ -147,6 +147,21 @@ authority required by source-independent lowering.
 Optional presentation/source provenance is a separate tooling capability.
 Source-built images may retain it without requiring it for formal authority.
 
+### Static bodies for `const` callables
+
+A declared `const` callable ([Static Evaluation §15](../static-evaluation.md))
+publishes its checked body as **static IR**: the normalized semantic body over
+artifact-local ordinals qualified by the stable callable owner, with no raw
+syntax, evaluator frames, VM values, or process-local identities. The static
+IR's content hash is an input of the module's public API fingerprint, so a
+change to a published body invalidates exactly the dependents that recorded a
+static use of it. Undeclared callables that are statically eligible within
+their package may publish package-internal static IR, which is excluded from
+the public API fingerprint and visible only to modules of the same package.
+A dependent's semantic world records the published bodies its static results
+consumed. Readers reject a static use whose recorded body hash does not match
+the loaded artifact.
+
 ## Executable image
 
 EXECUTABLE has an independently versioned header: executable schema,

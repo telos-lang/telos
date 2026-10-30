@@ -10,7 +10,9 @@ This is Telos's single decision registry. A Telos Decision Record (TDR) records 
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The consolidation contains 92 accepted TDRs, 10 proposed records, and 9 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The registry contains 99 accepted TDRs, 10 proposed records, and 11 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+
+`accepted/` describes the current design. When a later decision supersedes an accepted record's central ruling, the record moves to `retired/` and keeps its former number as provenance (`Former number: TDR-NNNN`); accepted numbers are never reused, so the accepted sequence may have gaps. A record whose central ruling survives stays accepted; the amending record names it under `Amends`.
 
 A `*` date was inferred because the source lacked an explicit ratification date. A `†` date uses the explicit ratification date because it conflicts with the source's older `Date` field.
 
@@ -69,7 +71,6 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0049](./accepted/0049-index-operator-as-real-selector.md) | 2026-07-14 | `[]` Is a Real, Overridable Selector — No `at` Lowering | ADR-0060 | Accepted |
 | [TDR-0050](./accepted/0050-amend-floor-admit-string-byte-and-raw-write-primitives.md) | 2026-07-15† | Amend the floor: admit String byte/slice accessors + raw stdout write | ADR-0049 | Accepted |
 | [TDR-0051](./accepted/0051-constructors-are-ordinary-class-side-methods.md) | 2026-07-15 | Constructors are ordinary class-side methods: `@constructor`/`@class` decorators, `new_` allocator | ADR-0063 | Accepted |
-| [TDR-0052](./accepted/0052-let-const-bindings-and-field-mutability.md) | 2026-07-15 | `let`/`const` bindings; unkeyworded mutable fields | ADR-0064 | **Superseded by TDR-0090** |
 | [TDR-0053](./accepted/0053-classes-are-closed.md) | 2026-07-19 | Classes are closed: remove class reopening | PDR-0001 | Accepted |
 | [TDR-0054](./accepted/0054-class-declarations-join-the-binding-namespace.md) | 2026-07-19 | Class declarations join the binding namespace; the duplicate diagnostic carries both spans | PDR-0002 | Accepted |
 | [TDR-0055](./accepted/0055-no-user-visible-threads-fibers-and-isolates.md) | 2026-07-20 | No user-visible shared-memory threads: fibers now, isolates if ever | PDR-0003 | Accepted |
@@ -100,7 +101,6 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0080](./accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md) | 2026-09-12 | `data` is a nominal transparent immutable value product | PDR-0035 | Accepted |
 | [TDR-0081](./accepted/0081-tuple-and-record-are-transparent-structural-value-products.md) | 2026-09-13 | Tuple and Record Are Transparent Structural Value Products | PDR-0036 | Accepted |
 | [TDR-0082](./accepted/0082-declaration-modifiers-and-identity-based-access-domains.md) | 2026-09-18 | Declaration Modifiers and Identity-Based Access Domains | PDR-0037 | Accepted |
-| [TDR-0083](./accepted/0083-type-level-domains-and-typed-compile-time-parameters.md) | 2026-09-21 | Type-level structure has distinct domains; compile-time values are typed values, not kinds | - | Accepted |
 | [TDR-0084](./accepted/0084-canonical-type-level-terms-and-inference-lifetimes.md) | 2026-09-21 | Canonical type-level terms are stable kinded identities; inference variables are ephemeral | - | Accepted |
 | [TDR-0085](./accepted/0085-parameterized-type-members-and-symbolic-projections.md) | 2026-09-21 | Type members are parameterized, domain-aware projections with symbolic residuals | - | Accepted |
 | [TDR-0086](./accepted/0086-type-level-subscript-is-tuple-at.md) | 2026-09-21 | Tuple type subscript and `At<I>` are one compile-time member identity | - | Accepted |
@@ -112,6 +112,13 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0092](./accepted/0092-ordered-mutable-hash-collection-native-floor.md) | 2026-10-11 | Admit the ordered mutable hash collection native floor | COLL006.C1.P6 | Accepted |
 | [TDR-0093](./accepted/0093-persistent-hash-collection-native-floor.md) | 2026-10-11 | Admit the persistent hash collection native floor | COLL006.C1.P7 | Accepted |
 | [TDR-0094](./accepted/0094-primitive-is-a-declaration-classification.md) | 2026-10-11 | `primitive` is a declaration classification modifier | Source declarations | Accepted |
+| [TDR-0095](./accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md) | 2026-10-30 | `Domain` classifies static entities; kinds are intrinsic data; packs are values | Type-system design 2026-10 | Accepted |
+| [TDR-0096](./accepted/0096-types-are-lazily-reified-runtime-values.md) | 2026-10-30 | Types are lazily reified runtime values | Type-system design 2026-10 | Accepted |
+| [TDR-0097](./accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md) | 2026-10-30 | One membership kernel; `is` accepts `Testable` runtime type values | Type-system design 2026-10 | Accepted |
+| [TDR-0098](./accepted/0098-static-data-is-decided-per-value.md) | 2026-10-30 | Static `data` is decided per value; `type data` is retired | Type-system design 2026-10 | Accepted |
+| [TDR-0099](./accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md) | 2026-10-30 | Module functions: top-level `fn` declares receiverless methods of a closed per-module class | Callable design 2026-10 | Accepted |
+| [TDR-0100](./accepted/0100-const-is-the-static-call-contract.md) | 2026-10-30 | `const` is the static-call contract: inferred within a package, declared across packages | Callable design 2026-10 | Accepted |
+| [TDR-0101](./accepted/0101-classifiers-are-proper-types.md) | 2026-10-30 | Classifiers are proper types; class objects denote their instances | Type-system design 2026-10 | Accepted |
 
 ## Proposed registry
 
@@ -145,6 +152,8 @@ Retired records do not reserve or consume TDR numbers. They remain for historica
 | [TDR — Subscript Indexing Syntax Sugar over `at` Selectors](./retired/index-syntax-sugar-over-at-selectors.md) | 2026-07-14 | Subscript Indexing Syntax Sugar over `at` Selectors | ADR-0055 | Retired |
 | [TDR — Underscore prefixes are reserved: `_` fields, `_$` language internals, `__` reserved](./retired/underscore-prefix-reservation-fields-internals-reserved.md) | 2026-07-14 | Underscore prefixes are reserved: `_` fields, `_$` language internals, `__` reserved | ADR-0061 | Retired |
 | [TDR — Amend floor — admit `String` raw byte accessors + `System.rawWrite(_)`](./retired/amend-floor-admit-string-raw-byte-accessors-supersedes-0049-naming.md) | 2026-07-15 | Amend floor — admit `String` raw byte accessors + `System.rawWrite(_)` | ADR-0062 | Retired |
+| [TDR — `let`/`const` bindings; unkeyworded mutable fields](./retired/let-const-bindings-and-field-mutability.md) | 2026-10-30 | `let`/`const` bindings; unkeyworded mutable fields (former TDR-0052) | ADR-0064 | Superseded by TDR-0090 |
+| [TDR — Type-level structure has distinct domains; compile-time values are typed values, not kinds](./retired/type-level-domains-and-typed-compile-time-parameters.md) | 2026-10-30 | Type-level structure has distinct domains; compile-time values are typed values, not kinds (former TDR-0083) | - | Superseded by TDR-0095 |
 
 ## Preliminary revision flags
 

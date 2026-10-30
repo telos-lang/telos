@@ -2,13 +2,13 @@
 
 **Status:** Normative foundational specification  
 **Registry family:** `type.static-value`  
-**Identifier range used here:** `T0250–T0259`
+**Identifier range used here:** `T0250–T0264`
 
 ## Purpose
 
-This file defines the static-value universe used by exact types, static generic arguments, type-level computation, and `type data`.
+This file defines the static-value universe used by exact types, static generic arguments, type-level computation, static `data` values, and `const` calls ([TDR-0098](../../../decisions/accepted/0098-static-data-is-decided-per-value.md), [TDR-0100](../../../decisions/accepted/0100-const-is-the-static-call-contract.md)).
 
-A runtime value does not automatically become a type-level value. `staticValue(v)` means the compiler can represent `v` with stable semantic identity during type checking. Static values retain the proper type they inhabit as their kind. This gives Telos a coherent bridge between value-level domains and type-level computation without using arbitrary runtime equality as type identity.
+A runtime value does not automatically become a type-level value. `staticValue(v)` means the compiler can represent `v` with stable semantic identity during type checking. A static value is classified by the proper type it inhabits (its classifier); that proper type is not a kind. This gives Telos a coherent bridge between value-level domains and type-level computation without using arbitrary runtime equality as type identity.
 
 ## Laws
 
@@ -38,18 +38,18 @@ StaticEquivalenceTransitive<a, b, c> {
 }
 
 @id(T0253)
-@name(type.static-value.kind)
-StaticValueKind<v, A> {
-    if staticValue(v) and v : A {
-        kind(v) == A
+@name(type.static-value.domain)
+StaticValueDomain<v, A> {
+    if staticValue(v) and canonicalType(v) == A {
+        classifier(v) == A
     }
 }
 
 @id(T0254)
-@name(type.static-value.kind-compatible-equivalence)
-StaticEquivalenceKindCompatible<a, b> {
+@name(type.static-value.domain-compatible-equivalence)
+StaticEquivalenceDomainCompatible<a, b> {
     if staticEquivalent(a, b) {
-        kind(a) == kind(b)
+        classifier(a) == classifier(b)
     }
 }
 
@@ -92,6 +92,44 @@ RuntimeEqualityDoesNotDefineStaticIdentity<a, b> {
 RuntimeValueNotImplicitlyStatic<v> {
     runtimeValue(v) doesNotImply staticValue(v)
 }
+
+@id(T0260)
+@name(type.static-value.data.canonical-construction)
+StaticDataConstruction<D, C, ***As> {
+    if staticEligibleConstructor(D::C) and staticValues(***As) {
+        staticValue(D::C(***As))
+    }
+}
+
+@id(T0261)
+@name(type.static-value.no-identity)
+IdentityBearingValuesAreNotStatic<v> {
+    if identityBearing(v) {
+        not staticValue(v)
+    }
+}
+
+@id(T0262)
+@name(type.static-value.const-agreement)
+ConstCallAgreement<f, ***As, v> {
+    if constCall(f, ***As) and staticResult(f, ***As) == v {
+        staticEquivalent(runtimeResult(f, ***As), v)
+    }
+}
+
+@id(T0263)
+@name(type.static-value.const-determinism)
+ConstCallHistoryIndependent<f, ***As, h1, h2> {
+    staticOutcome(f, ***As, h1) == staticOutcome(f, ***As, h2)
+}
+
+@id(T0264)
+@name(type.static-value.residual-call-identity)
+ResidualCallIdentity<f, ***As, ***Bs> {
+    if staticEquivalent(***As, ***Bs) {
+        residualCall(f, ***As) == residualCall(f, ***Bs)
+    }
+}
 ```
 
 ## Notes
@@ -100,9 +138,9 @@ RuntimeValueNotImplicitlyStatic<v> {
 
 `staticEquivalent` is the identity relation used for compile-time values. It is an equivalence relation and is kind-compatible. It is deliberately distinct from an overloadable runtime `==` operation.
 
-### Static kinding
+### Static domains
 
-If a static value `v` inhabits proper type `A`, then `kind(v) == A`. Thus an exact integer literal can have kind `Int`, `true` can have kind `Bool`, and a `type data` case can have its user-defined static domain as its kind.
+A static value `v` built at proper type `A` is classified by `A`. Thus a static integer is classified by `Int`, `true` by `Bool`, and `Direction::North` by `Direction`. Acceptance by a wider classifier is membership: `42` fits `Number` because `42 ∈ Number`.
 
 ### Types as static values
 
@@ -112,10 +150,18 @@ Proper types are themselves static values of kind `Type`. This is the ordinary t
 
 Proper types are static values of kind `Type`, and their static equivalence is exactly semantic type identity. This lets generic substitution use one static-value equivalence relation across type and non-type static arguments without weakening type identity.
 
+### Static data (T0260–T0261)
+
+A data construction is a static value exactly when its constructor is static-eligible (the canonical compiler-derived constructor, or a user constructor whose body is static-eligible) and every argument is static. Identity-bearing values (class instances, mutable collections, closures that escape) are never static values, so a class type has no static inhabitants.
+
+### `const` calls (T0262–T0264)
+
+A `const` call that reduces statically to `v` returns a value static-equivalent to `v` when run at runtime (CONST-AGREEMENT). Static outcomes do not depend on memoization, cache state, or evaluation history (budget accounting included). A call that cannot reduce in a type position is an opaque residual identified by its callee and canonical arguments. See [Static Evaluation](../../static-evaluation.md).
+
 ## Explicitly deferred laws
 
 - serialization/reification requirements for static values
-- which runtime constants are promoted automatically
+- which runtime constants are promoted automatically (none, under T0259)
 - floating-point static identity details
 - compile-time object identity
 - singleton-kind surface syntax

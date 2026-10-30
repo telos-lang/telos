@@ -779,11 +779,6 @@ type PositionalPack<T: Type> = Pack<*: T>
 type LabeledPack<T: Type> = Pack<**: T>
 type CompletePack<T: Type> = Pack<***: T>
 
-intrinsic type data TypePack
-intrinsic type data LabeledTypePack
-intrinsic type data CompleteTypePack
-intrinsic type data RecordFields
-
 intrinsic data ProductShape { ... }
 intrinsic data OrderedShape(...)
 intrinsic data UnorderedShape(...)
@@ -791,12 +786,38 @@ intrinsic data Variant(...)
 type Variants = PositionalPack<Variant>
 ```
 
-Under `INC-P3-2`, C3 kinded domains `TypePack`, `LabeledTypePack`, and
-`CompleteTypePack` remain canonical compiler/static kinded domains exposed as
-intrinsic anchors. `Pack` is the first-class proper structural type, with
-proper specializations `PositionalPack<T>`, `LabeledPack<T>`, and
-`CompletePack<T>`. For unordered products, the public ontology uses
-`UnorderedShape`, `FieldKey`, and `UnorderedTail`.
+`Pack` is the first-class proper structural type, with proper specializations
+`PositionalPack<T>`, `LabeledPack<T>`, and `CompletePack<T>`. A pack of types is
+a static value of `PositionalPack<Type>`, `LabeledPack<Type>`, or
+`CompletePack<Type>`
+([TDR-0095](../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md)).
+Structural members bind their packs without bounds:
+
+```telos
+impl<***Es> Tuple<***Es> {
+  intrinsic type Positionals: PositionalPack<Type>
+  intrinsic type Labeled: LabeledPack<Type>
+  intrinsic type Entries: CompletePack<Type>
+  intrinsic type Element: Type
+  intrinsic type At<I: Int>: Type
+  intrinsic type Map<F: Type -> Type>: Type
+}
+
+impl PositionalPack<Type> {
+  intrinsic type Map<F: Type -> Type>: PositionalPack<Type>
+}
+
+impl<**Fs> Record<**Fs> {                       // **Fs ⦂ TypeForm<Row(Type)>
+  intrinsic type Value: Type
+  intrinsic type Map<F: Type -> Type>: Type
+}
+
+type PositionalTypePackView = PositionalPackView<Type>
+type LabeledTypePackView = LabeledPackView<Type>
+```
+
+For unordered products, the public ontology uses `UnorderedShape`, `FieldKey`,
+and `UnorderedTail`.
 
 Product/OrderedProduct/UnorderedProduct and Sum are compiler-derived sealed
 capabilities attached to canonical declarations. Ordinary user implementations cannot
@@ -808,6 +829,50 @@ The full semantic contracts are owned by
 [Structural Products](structural-products.md),
 [Structural Sums](structural-sums.md), and
 [Static Evaluation](static-evaluation.md).
+
+### 10.3 Foundational typing classifiers
+
+The classifiers of the type system are canonical Universe declarations in
+`universe.typing` (Tier 0/1), exported by the prelude:
+
+```telos
+// universe.typing.domain
+intrinsic data Kind {
+    Type
+    Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+    Row(_ field: Type)
+    Bound(_ level: Int)
+}
+intrinsic data Parameter(_ mode: BinderMode, _ element: Type)
+intrinsic data BinderMode { Single  Positional  Labeled  Complete  Fields }
+intrinsic type BoundType<L: Int>
+
+// universe.typing.type
+intrinsic type TypeForm<K: Kind>
+intrinsic type AnyForm
+type Type = TypeForm<Kind::Type>
+intrinsic type SubtypeOf<B: Type>
+intrinsic type Testable<B: Type>
+intrinsic type Meta<C: Type>
+intrinsic type Any
+intrinsic type Never
+
+// universe.typing.boundary
+intrinsic data Boundary { Dynamic }
+
+// universe.typing.shape
+intrinsic data TypeShape { ... }
+intrinsic data Argument { Static(_ value: Any)  Dynamic }
+```
+
+Their semantics are owned by [Type-Level and Static Domains](type-level-domains.md)
+and [Type Values](typing/type-values.md). They are identified by canonical
+declaration identity, never by spelling (§18). Classifiers are proper types
+([TDR-0101](../decisions/accepted/0101-classifiers-are-proper-types.md)).
+
+The `Module` class gains one compiler-made closed subclass per module,
+`Module⟨m⟩`, whose instance methods are the module's top-level `fn`
+declarations ([Module Functions](callables/functions.md)).
 
 ---
 
@@ -925,9 +990,11 @@ Result<Int, Error>
 
 are specializations of canonical Universe declarations.
 
-Runtime type descriptors may be lightweight and selectively reified, but their
-constructor/declaration identity remains canonical. Reification must never cause specializations to
-appear owned by a synthetic builtin namespace.
+Type values are lazily materialized and canonically interned per VM
+([Type Values](typing/type-values.md)): a non-generic nominal type is its class
+object, and other forms have representation-independent semantic identity.
+Their constructor/declaration identity remains canonical. Reification must never
+cause specializations to appear owned by a synthetic builtin namespace.
 
 ---
 
@@ -1060,8 +1127,9 @@ Universe may be divided into conceptual bootstrap/dependency tiers while remaini
 
 ### Tier 0 — primordial substrate
 
-Object/class/metaclass foundations, scalar foundations, and runtime-critical callable
-infrastructure.
+Object/class/metaclass foundations, scalar foundations, runtime-critical callable
+infrastructure, and the typing classifier knot (`Kind`, `TypeForm`, `Type`), whose
+identities the compiler seeds primordially.
 
 ### Tier 1 — foundational language library
 

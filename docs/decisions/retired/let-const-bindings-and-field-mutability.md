@@ -1,18 +1,20 @@
-# TDR-0052 — `let`/`const` bindings; unkeyworded mutable fields
+# TDR — `let`/`const` bindings; unkeyworded mutable fields
 
+- Former number: TDR-0052
 - Legacy record: `ADR-0064`
 - Ratified: 2026-07-15
+- Retired: 2026-10-30 (superseded since 2026-10-04; moved out of `accepted/` so that directory describes the current design)
 
-- Status: **Superseded by [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md)**
+- Status: **Superseded by [TDR-0090](../accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md)**
 - Date: 2026-07-15
 - **Supersedes [TDR — Variable bindings are `let` (immutable) and `var` (mutable)](../retired/let-and-var-bindings.md)** (*let and var bindings*).
   ADR-0014's *semantics* survive unchanged; only the spellings move, plus one new rule
   for fields.
-- Related: [TDR-0051](./0051-constructors-are-ordinary-class-side-methods.md)
+- Related: [TDR-0051](../accepted/0051-constructors-are-ordinary-class-side-methods.md)
   (`@class`/`@constructor`; its field grammar defers to this ADR — **U-BINDINGS lands
-  first**) · [TDR-0010](./0010-static-instance-slot-layout.md) (instance slot layout;
-  read-before-write) · [TDR-0015](./0015-class-side-stored-static-fields.md) (class-side
-  storage) · [TDR-0006](./0006-option-as-abstract-with-some-none.md) (an unset binding
+  first**) · [TDR-0010](../accepted/0010-static-instance-slot-layout.md) (instance slot layout;
+  read-before-write) · [TDR-0015](../accepted/0015-class-side-stored-static-fields.md) (class-side
+  storage) · [TDR-0006](../accepted/0006-option-as-abstract-with-some-none.md) (an unset binding
   reads `None`)
 
 > **Current-status note (LANG007.C4):** This record is historical. Its

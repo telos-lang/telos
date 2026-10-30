@@ -13,7 +13,7 @@
   at all today. Both spans still live in the error value and both locations still reach the user,
   now via the message text. See the amendment note under Decision 2.
 - Related: `../forge/units/U-BINDINGS/u30-bindings-spec.md` (L-3/L-5, §12C),
-  [TDR-0052](./0052-let-const-bindings-and-field-mutability.md),
+  [TDR-0052](../retired/let-const-bindings-and-field-mutability.md),
   [`U-CLASSCLOSE`](../forge/units/U-CLASSCLOSE/plan.md)
 
 ## Context

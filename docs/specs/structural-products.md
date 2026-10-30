@@ -115,11 +115,13 @@ There is a vital semantic distinction between expansion and remainder declaratio
 
 Anonymous remainder syntax is not accepted by ordinary generic constructors.
 
-Under `INC-P3-2`, C3 kinded domains (`TypePack`, `LabeledTypePack`, `CompleteTypePack`)
-remain compiler/static kinded domains established by C3 and exposed through intrinsic
-facades. Proper first-class Pack aliases (`PositionalPack<T>`, `LabeledPack<T>`,
-`CompletePack<T>`) are proper Pack specializations and are not competing spellings for
-the kinded domains.
+Proper first-class Pack aliases (`PositionalPack<T>`, `LabeledPack<T>`,
+`CompletePack<T>`) are proper Pack specializations. A pack of types is a static value of
+`PositionalPack<Type>`, `LabeledPack<Type>`, or `CompletePack<Type>`; there are no
+separate kinded pack domains
+([TDR-0095](../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md)).
+The proper type `Pack<Int, String>` and the static value `Pack(Int, String)` remain
+distinct.
 
 ### 2.2 Pack performance contract
 
@@ -224,7 +226,7 @@ A Tuple type consists of two independent structural lanes:
 Tuple(P, L, Rem_P, Rem_L)
 ```
 
-where `P : TypePack`, `L : LabeledTypePack`, `Rem_P` is the positional remainder state,
+where `P ⦂ PositionalPack<Type>`, `L ⦂ LabeledPack<Type>`, `Rem_P` is the positional remainder state,
 and `Rem_L` is the labeled remainder state. Positional entries must precede labeled
 entries.
 
@@ -244,8 +246,8 @@ Tuple unconstrained remainder `(...)` is shorthand for `(*: ..., **: ...)`.
 Tuple-family type members are domain-native operations:
 
 ```text
-Positionals : TypePack
-Labeled     : LabeledTypePack
+Positionals : PositionalPack<Type>
+Labeled     : LabeledPack<Type>
 At<I>       : Type
 Map<F>      : Type
 ```
@@ -572,22 +574,18 @@ data Type.
 Type-containing structures compare/hash Type values through canonical semantic Type
 identity/equality; they never recursively expand Type reflection to compare them.
 
-## 9. Public-ontology cutover and `INC-P3-2` reconciliation
+## 9. Public ontology
 
-C4 establishes the Pack/Product model as the canonical public structural language.
-
-Under `INC-P3-2`:
-- `TypePack`, `LabeledTypePack`, and `CompleteTypePack` remain canonical compiler/static
-  kinded domains established by C3. They are published as intrinsic Universe anchors and
-  are not replaced or shadowed by proper Pack types.
+The Pack/Product model is the canonical public structural language
+([TDR-0095](../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md)):
 - `Pack` is the first-class proper structural value and type introduced by C4.P3.
 - `PositionalPack<T>`, `LabeledPack<T>`, and `CompletePack<T>` are proper first-class
   Pack specializations (`Pack<*: T>`, `Pack<**: T>`, `Pack<***: T>`).
-- Internal `TypePack` machinery is not replaced or retired merely because first-class
-  `Pack` now exists.
+- Packs of types are static values of `PositionalPack<Type>`, `LabeledPack<Type>`, and
+  `CompletePack<Type>`; the compiler may keep TypePack nodes as the optimized
+  representation of those values.
 - For unordered products, the public ontology uses `UnorderedShape`, `FieldKey`,
-  `FieldInfo`, and `UnorderedTail` instead of the internal `RecordFields` / `RecordRow`
-  implementation terminology.
+  `FieldInfo`, and `UnorderedTail`.
 
 ## 10. Invariants
 

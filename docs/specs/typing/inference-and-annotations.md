@@ -109,6 +109,7 @@ The inferred `total: Int` is a **persistent binding contract**. Later assignment
 | --- | --- | --- | --- |
 | Ordinary named instance method | **Required** | **Required** | None merely because body evidence exists. |
 | Named class-side/static method | **Required** | **Required** | Same as instance methods. |
+| Module function (`fn`) | **Required** | **Required** | Same as instance methods; `const` does not relax signature requirements. |
 | Private named method | **Required** | **Required** | Visibility does not relax signature requirements. |
 | Named recursive/mutually recursive method | **Required** | **Required** | Signature formed before body checking. |
 | Getter with no ordinary parameters | N/A | **Required** | May inherit a uniquely identified requirement contract. |

@@ -55,9 +55,10 @@ type members, but the semantic requirements are fixed:
 - omitted result-domain syntax defaults to `Type` only where the owning
   declaration form specifies that default.
 
-An associated algebraic static domain is declared with `type data` and is a
+An associated data domain is declared with a nested `data` declaration and is a
 distinct declaration category, not a type-member projection. It contributes a
-domain denotation and static case terms to the owner's associated namespace.
+nominal data type and its cases to the owner's associated namespace
+([TDR-0098](../decisions/accepted/0098-static-data-is-decided-per-value.md)).
 The owner forms and placement rules are defined by
 [Type-Level Domains](type-level-domains.md),
 [Data Objects](objects/data-objects.md), and
@@ -67,7 +68,7 @@ The source form on a class is:
 
 ```telos
 class Parser {
-    type data State {
+    data State {
         Start
         Done
     }
@@ -82,7 +83,7 @@ representation body:
 data Packet(bytes: ByteArray)
 
 impl Packet {
-    type data State {
+    data State {
         Unread
         Parsed
     }
@@ -99,12 +100,13 @@ declarations for one owner. A conformance `impl`, guarded inherent `impl`, or
 partial-target inherent `impl` cannot introduce one. Associated namespace
 collisions with other member categories follow the single owner-level lookup
 and collision rules; source order does not select a winner.
-Associated `type data` declarations have no member-local generic parameters;
+Associated `data` declarations have no member-local generic parameters;
 their only specialization is by the canonical generic environment of the
 nominal owner.
 
-Associated static cases belong to the associated domain. They are static terms,
-not runtime values, methods, or invocation targets.
+Associated cases belong to the associated data type. A case built statically is a
+static value; at runtime it is an ordinary immutable data instance. Cases are not
+methods or invocation targets.
 
 The compiler-intrinsic structural declaration surface is defined by
 [Structural Products](structural-products.md). Representative members include:

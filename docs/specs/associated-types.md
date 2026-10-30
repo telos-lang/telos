@@ -7,8 +7,8 @@
   bindings, projections, and normalization
 
 Trait-associated types are evidence-bound declarations owned by a trait. The
-separate `type data` form declares a compiler-known static domain, and an
-inherent associated `type data` remains owned by its nominal target. These
+separate associated `data` form declares a nominal data domain, and an
+inherent associated `data` declaration remains owned by its nominal target. These
 domains do not create trait conformance evidence. See
 [Type-Level Domains](type-level-domains.md) for static-domain ownership and
 application rules.
@@ -1157,7 +1157,7 @@ compiler/domain-native members such as structural `At<I>` and `Map<F>`.
 ### 20.3 Non-`Type` and higher-kinded result domains
 
 An associated declaration may have an explicit result domain where its owning
-grammar permits it. A result such as `PositionalTypePack` or `ProductShape` is a static result
+grammar permits it. A result such as `PositionalPack<Type>` or `ProductShape` is a static result
 rather than an ordinary proper
 runtime-Type result, and a
 higher-kinded result is not implicitly saturated. The declaration's domain is

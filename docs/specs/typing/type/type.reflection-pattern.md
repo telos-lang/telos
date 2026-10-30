@@ -375,14 +375,14 @@ Matching both Boolean exact values exhausts `Bool`.
 
 ### T1073 / T1074 — Closed data domains
 
-Finite closed runtime `data` domains and finite nullary `type data` domains support exact exhaustiveness. A parameterized `type data` declaration is closed by constructor family but is not assumed to have finitely many values.
+Finite closed `data` domains, including finite nullary data domains matched statically, support exact exhaustiveness. A parameterized data declaration is closed by constructor family but is not assumed to have finitely many values.
 
 **Kind:** Cross-family pattern laws  
 **Depends on:** T0850–T0875
 
 ### T1075 — `TypeDataExactCasePatternSpace`
 
-A nullary `type data` case pattern covers the exact singleton type of that static value. This keeps static-domain matching on the same exact-type algebra as literal patterns.
+A nullary data case pattern over a static value covers the exact singleton type of that value. This keeps static-domain matching on the same exact-type algebra as literal patterns.
 
 **Kind:** Cross-family pattern law  
 **Depends on:** `type.data` and `type.exact`

@@ -1,233 +1,335 @@
 # Type-Level and Static Domains
 
 **Status:** Normative  
-**Semantic ownership:** proper Types, static value domains, kinded pack domains,
-generic/static parameter domains, parameter-pack domain interpretation, static data
-domains, and canonical type/static terms.
+**Semantic ownership:** classifiers of static entities, the `Kind` language, arrow
+parameters and binder modes, bound telescope references, classifier elaboration,
+generic/static parameter classifiers and telescopes, pack binder classifiers, static
+arguments, canonical type/static terms, and the `Dynamic` boundary term.
+
+**Decisions:** [TDR-0095](../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md),
+[TDR-0096](../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md),
+[TDR-0098](../decisions/accepted/0098-static-data-is-decided-per-value.md),
+[TDR-0101](../decisions/accepted/0101-classifiers-are-proper-types.md).
 
 Structural Pack/Product formation and remainder details are owned by
 [Structural Products](structural-products.md). Executable static computation is owned by
-[Static Evaluation](static-evaluation.md).
+[Static Evaluation](static-evaluation.md). Reified type values are owned by
+[Type Values](typing/type-values.md).
 
-## 1. Domain judgments
+## 1. Classifiers are proper types
 
-Telos distinguishes proper runtime Types, compile-time/static value domains, and
-compiler kinded domains.
+Telos distinguishes:
 
-Conceptually:
+- **values**: runtime or static values, including reified types such as `Int` and
+  `List<Int>`;
+- **type-level entities**: proper types (`Int`, `Any`, `Never`, `Int | String`), type
+  functions (`List`, `IsSubtype`), and rows;
+- **classifiers**: the proper types that classify static entities.
 
-```text
-Type
-StaticDomain(D)
-ordinary static value Type/domain
-Kinded pack domains: TypePack, LabeledTypePack, CompleteTypePack
-```
-
-Examples:
+A classifier is a proper type. The judgment `e ⦂ T` reads "`e` is a static inhabitant
+of `T`":
 
 ```text
-Int                         : Type
-Tuple<Int, String>          : Type
-Pack<Int, String>           : PositionalPack<Type>
-Shape::Scalar               : StaticDomain(Shape)
-#name                       : Symbol
-42                          : Int
-*Ts                         : TypePack
-**Ls                        : LabeledTypePack
-***Es                       : CompleteTypePack
+e ⦂ T   iff   static(e) and e ∈ T
 ```
 
-A static value's domain is not automatically a kind. Compile-time values remain typed
-semantic values.
+Type-level entities are the static inhabitants of `TypeForm<k>`
+([Type Values](typing/type-values.md)). Examples:
 
-## 2. Proper Types
+```text
+42                    ⦂ Int
+Direction::North      ⦂ Direction
+#name                 ⦂ Symbol
+Int                   ⦂ Type                      (Type = TypeForm<Kind::Type>)
+Type                  ⦂ Type
+Kind::Type            ⦂ Kind
+List                  ⦂ TypeForm<Arrow([Single Type], Type)>
+Pack(Int, String)     ⦂ PositionalPack<Type>
+```
 
-A **proper Type** is a runtime/value type accepted wherever the language requires a
-`Type`.
+Every well-formed static entity has exactly one canonical classifier (DOM-CLASSIFY):
 
-Nominal classes/data types, structural Tuple/Record types, callable types, unions, and
-other ordinary type forms remain governed by their owning specifications.
+```text
+classifier(e) = TypeForm<kind(e)>    if e is a type-level entity
+                canonicalType(e)     otherwise
+```
 
-A reflected or static Type value is represented canonically by the semantic type
-system; it is not a runtime metaobject merely because static Telos can manipulate it.
+`canonicalType(v)` is the nominal or structural proper type a static value is built at,
+not its exact singleton. A proper type is not a kind, and a static value is never "a
+kind because it is compile-time". The **static domain** of a classifier `T`, written
+`Values(T)` in prose and registry notation, is the set of static inhabitants of `T`; it
+is notation, not a constructor.
 
-## 3. Static data domains
+The compiler's internal split between type-level entities and ordinary static values is
+derived from the classifier. It is not a source-level data type.
 
-An intrinsic or source-defined static-data declaration owns a nominal static domain.
-Its cases/constructors produce canonical semantic terms in that domain.
+## 2. Universe declarations
+
+The kind language is intrinsic data declared by `universe.typing.domain`:
 
 ```telos
-intrinsic type data Example {
-    A
-    B(_ value: Int)
+intrinsic data Kind {
+    Type
+    Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+    Row(_ field: Type)
+    Bound(_ level: Int)      // an earlier Arrow parameter classified by Kind
+}
+
+intrinsic data Parameter(_ mode: BinderMode, _ element: Type)
+
+intrinsic data BinderMode {
+    Single       // T
+    Positional   // *Ts
+    Labeled      // **Ls in ordered Pack/Tuple grammar
+    Complete     // ***Es
+    Fields       // **Fs in Record grammar
+}
+
+intrinsic type BoundType<L: Int>   // an earlier Arrow parameter classified by Type
+
+intrinsic data Boundary { Dynamic }
+```
+
+The declarations form a mutually recursive Tier-0 knot (`Kind`, `Type`, `TypeForm`).
+The compiler seeds their identities primordially; reflection holds references and never
+unrolls the knot ([Static Evaluation §11](static-evaluation.md)).
+
+## 3. Reification and `Type : Type`
+
+```text
+DOM-REIFY   e ⦂ T   ⟹   reify(e) ∈ T
+```
+
+A proper type reifies to a value of `Type`, a type function of kind `k` to a value of
+`TypeForm<k>`, and a static value of classifier `T` to a value of `T`.
+
+`Type`, `Kind`, and `Any` are proper types; in particular `Type ⦂ Type`. Nothing stands
+above them. Telos claims neither normalization nor logical consistency for static
+computation; a computation that exploits `Type : Type` to diverge ends as
+`BudgetExceeded` ([Static Evaluation §10](static-evaluation.md)).
+
+## 4. Canonical binders
+
+Every data constructor is transparent, including the intrinsic `Kind` constructors.
+
+A classifier strictly below some `TypeForm<k>` (`SubtypeOf<B>`, `Testable<B>`,
+`exact(_)`) is rejected in binder-classifier position (`domain.refined-carrier-binder`),
+with a fix-it to the canonical `where` form, so one generic contract never has two
+canonical signatures:
+
+```telos
+<T: SubtypeOf<Number>>          // error: domain.refined-carrier-binder
+<T> where T <: Number           // canonical
+```
+
+## 5. Kinds
+
+### 5.1 Proper types
+
+`Kind::Type` classifies proper types, which classify runtime values. Nominal classes and
+data types, structural Tuple/Record types, callable types, unions, intersections, exact
+types, `Any`, `Never`, and the type-value types are proper types.
+
+### 5.2 Arrows over classifiers
+
+Arrow parameters and results are classifiers, so value parameters and non-`Type` results
+are ordinary arrow components:
+
+```text
+kind(Option)    = Arrow([Single Type], Type)
+kind(Vector)    = Arrow([Single Type, Single Int], Type)
+kind(IsSubtype) = Arrow([Single Type, Single Type], Bool)
+kind(Tuple)     = Arrow([Complete Type], Type)
+kind(Record)    = Arrow([Fields Type], Type)
+```
+
+A type constructor is not a proper type until fully applied. `Map<F>` takes `F` of kind
+`Type -> Type`. The classifier of `F<A₁, …, Aₙ>` is the arrow's result after the
+substitution of §5.4.
+
+### 5.3 Rows
+
+`Kind::Row(_ field: Type)` classifies unordered Record field rows. Row polymorphism,
+presence, and open tails are owned by the row solver ([`type.record-row`](typing/type/type.record-row.md)).
+Public unordered reflection uses `UnorderedShape`, `FieldKey`, `FieldInfo`, and
+`UnorderedTail` ([Structural Products](structural-products.md)).
+
+Ordered labeled packs and Record rows remain distinct: label order is semantic in packs and
+not in rows.
+
+### 5.4 Bound telescope references
+
+A kind-polymorphic or dependent declaration has an arrow whose later parameters mention
+earlier ones. Two closed reference forms express this:
+
+- `Kind::Bound(level)` stands for an earlier parameter whose classifier is `Kind`;
+- `BoundType<level>` stands for an earlier parameter whose classifier is `Type`.
+
+Levels count from the first parameter of the declaration's outermost arrow. Nested
+parameter arrows never bind, because higher-rank kinds are excluded (§8). A parameter
+may mention only lower levels; the result may mention any level. A bound reference is
+closed, so a kind value containing one is a closed runtime value (DOM-BOUND-CLOSED).
+
+```text
+kind(Proxy) = Arrow([Single Kind, Single TypeForm<Kind::Bound(0)>], Type)
+kind(Const) = Arrow([Single Kind, Single Type, Single TypeForm<Kind::Bound(0)>], Type)
+kind(Apply) = Arrow([Single Type, Single Type,
+                     Single TypeForm<Arrow([Single BoundType<0>], BoundType<1>)>,
+                     Single BoundType<0>], BoundType<1>)
+```
+
+Application substitutes the supplied arguments for the bound levels, in parameter order.
+`Kind::Bound` and `BoundType` are legal only inside an arrow's parameters and result;
+anywhere else they are `domain.unbound-reference`.
+
+## 6. Classifier positions and elaboration
+
+A **classifier position** is the right side of `:` on a generic binder, a `where X: …`
+kind constraint, or the result annotation of a `type` declaration. The compiler statically
+evaluates the classifier expression and lifts it by its static type:
+
+```text
+elab(e) = TypeForm<e>   if e : Kind
+          e             if e : Type
+          error         otherwise   (domain.invalid-classifier)
+```
+
+In classifier position `->` builds `Kind::Arrow` over classifiers. Everywhere else it
+builds a callable type. A classifier with provably no static inhabitants, such as a class
+type (`<xs: List<Int>>`) or a callable type, is `domain.no-static-inhabitants`.
+
+| Surface | Canonical classifier |
+|---|---|
+| `<T>`, `<T: Type>` | `Type` |
+| `<N: Int>` | `Int` |
+| `<d: Direction>` | `Direction` |
+| `<F: Type -> Type>` | `TypeForm<Arrow([Single Type], Type)>` |
+| `<F: (Type, Int) -> Type>` | `TypeForm<Arrow([Single Type, Single Int], Type)>` |
+| `<F: (*Type) -> Type>` | `TypeForm<Arrow([Positional Type], Type)>` |
+| `<K: Kind, T: K>` | `Kind`, then `TypeForm<K>` |
+| `<T: Type, v: T>` | `Type`, then `T` |
+
+Binder `:` states a classifier. It never states trait conformance, which is `|=`
+([Generic Constraints](generic-constraints.md)).
+
+## 7. Pack binders
+
+A prefixed binder captures a static pack **value**. Its classifier is the element
+classifier:
+
+| Binder | Element classifier | Binder classifier |
+|---|---|---|
+| `*Ts` / `*Ts: Type` | `Type` | `PositionalPack<Type>` |
+| `*Ns: Int` | `Int` | `PositionalPack<Int>` |
+| `*Fs: Type -> Type` | `TypeForm<Type -> Type>` | `PositionalPack<TypeForm<Type -> Type>>` |
+| `**Ls: Type` (ordered) | `Type` | `LabeledPack<Type>` |
+| `***Es` | `Type` | `CompletePack<Type>` |
+| `**Fs` in `Record<…>` | `Type` | `TypeForm<Row(Type)>` |
+
+In general `*Ts: e` gives `Ts ⦂ PositionalPack<elab(e)>`, and likewise for the labeled
+and complete lanes.
+
+`BinderMode` records how application arguments are collected. `F<*Ts>` collects variadic
+arguments; `F<P>` passes one argument that happens to be a pack value. In Record contexts,
+`Record<**Fs>` denotes unordered field structure, not an ordered labeled pack.
+
+The proper type `Pack<Int, String>` (whose inhabitants are value packs) is distinct from
+the static value `Pack(Int, String)`, whose classifier is `PositionalPack<Type>`.
+
+## 8. Telescopes and kind polymorphism
+
+A generic binder list is a **telescope** `⟨x₁ ⦂ T₁, …, xₙ ⦂ Tₙ⟩`. Each `Tᵢ` must
+elaborate, in the scope of `x₁ … xᵢ₋₁`, to a well-formed classifier. A later classifier
+may mention only binders classified by `Kind` or `Type` (DOM-FIRST-ORDER); these are
+exactly the references `Kind::Bound` and `BoundType` represent (§5.4).
+
+```telos
+type Const<K: Kind, A: Type, B: K>: Type = A
+type Apply<D: Type, R: Type, F: (D) -> R, X: D>: R = F<X>
+data Proxy<K: Kind, T: K>
+
+type Arity<K: Kind>: Int = match K {
+    Kind::Arrow(parameters, _) => parameters.size
+    _ => 0
 }
 ```
 
-Such terms may participate in static values, generic/static arguments, associated
-static results, reflection, residual computation, and metadata when permitted by the
-owning declaration.
+Kind polymorphism is explicit and rank-1. An unannotated binder defaults to `Type`; there
+is no implicit kind generalization. Kind inference is first-order unification over
+canonical `Kind` data terms and classifier types.
 
-Distinct static-data declarations have distinct semantic domains even when their source
-payload shapes coincide.
-
-## 4. Kinded domains and first-class Pack types
-
-Under `INC-P3-2`, Telos maintains a strict distinction between C3 kinded domains and
-C4 first-class Pack types. They are not competing spellings or aliases for the same
-thing.
-
-### 4.1 Kinded pack domains
-
-The kinded/static pack domains established by C3 remain canonical:
+## 9. Argument checking
 
 ```text
-TypePack          ordered sequence of proper type forms
-LabeledTypePack   ordered sequence of (Symbol, proper type) pairs
-CompleteTypePack  ordered complete two-lane sequence of proper type forms
+fits(a, T)  iff  a ∈ T      (static membership)
 ```
 
-Universe publishes intrinsic `type data` anchors for `TypePack`, `LabeledTypePack`, and
-`CompleteTypePack`. These expose the existing compiler-owned domains for kind
-classification; they do not create runtime classes or forgeable user types.
+For an arrow-kinded classifier this is canonical kind equality, because `TypeForm` is
+invariant in its kind: `a ∈ TypeForm<k>` iff `kind(a) ≡ k`. There is no subkinding
+(DOM-NO-SUBKIND), and arrow kinds compare by canonical equality.
 
-Internal `TypePack` machinery, canonical compositions (`TypePackConcat`), and kinded
-binders remain intact and are not replaced merely because first-class `Pack` exists.
+A generic/static argument may be any semantically valid argument for its parameter's
+classifier: a type value, a primitive static value, a static data value, a pack value, a
+structural reflection value, `Boundary::Dynamic` where the parameter admits a dynamic
+argument, or a normalized symbolic residual where the generic computation permits it. A
+value is not accepted because a different classifier has an isomorphic representation.
 
-### 4.2 Proper first-class Pack types
+## 10. The `Dynamic` boundary
 
-`Pack` is the first-class proper structural value and type introduced by `LANG007.C4.P3`.
-Its specialized proper aliases are:
+`Dynamic` is the prelude export of `Boundary::Dynamic`. Type-position grammar admits it as
+a checking boundary, and generic application admits it as an argument
+(`Argument::Dynamic`). It is never a `Type` value; `let t = Dynamic` binds a `Boundary`
+value, and `x is t` is then ill-typed.
+
+## 11. Canonical identity
+
+Builtin classifiers (`Any`, `Never`, `Type`, `Kind`, `Dynamic`) resolve through ordinary
+linked lookup of their canonical Universe declarations, never by spelling
+([Universe §18](universe.md)).
+
+Canonical semantic identities never rely on AST pointer identity, runtime object
+identity, VM Symbol numeric IDs, arena allocation order in exported metadata, or
+pretty-printed source text.
+
+## 12. Symbolic terms and result classifiers
+
+A static expression may remain symbolic when generic/static parameters prevent reduction.
+Symbolic terms use the normalized residual model of [Static Evaluation](static-evaluation.md)
+and retain their declared result classifier.
+
+A `type` declaration's result classifier is the result component of its arrow kind:
 
 ```telos
-type PositionalPack<T: Type> =
-    Pack<*: T>
-
-type LabeledPack<T: Type> =
-    Pack<**: T>
-
-type CompletePack<T: Type> =
-    Pack<***: T>
+type IsSubtype<A: Type, B: Type>: Bool = Subtype<A, B>
+type Count<*P>: Int { … }
+type ShapeOf<T: Product>: ProductShape = …
 ```
 
-These are proper `Type` specializations parameterized by element type `T`. They are not
-aliases for `TypePack`, `LabeledTypePack`, or `CompleteTypePack`.
+An omitted result annotation on a `type` declaration defaults to `Type`.
 
-Pack formation, remainder syntax (`Pack<*: T>`, `Pack<*: ...>`), O(1) rest slicing,
-and one-step view decomposition are owned by [Structural Products](structural-products.md).
-
-### 4.3 Unordered product domain
-
-For unordered reflection, the public ontology uses `UnorderedShape`, `FieldKey`,
-`FieldInfo`, and `UnorderedTail`. Internal `RecordRow` representations remain compiler
-mechanisms and do not define a separate competing source-visible ontology.
-
-## 5. Generic/static parameter domains
-
-Generic parameters may bind proper Types, static values, or kinded pack domains.
-
-Examples:
-
-```telos
-<T: Type>
-<N: Int>
-<K: FieldKey>
-<*Ts: TypePack>
-<**Ls: LabeledTypePack>
-<***Es: CompleteTypePack>
-```
-
-Expansion prefixes and semantic kinds are separate concepts:
-- `*Ts` defaults to `TypePack`;
-- `**Fs` defaults to `RecordFields` in Record contexts or `LabeledTypePack` in Tuple/Pack contexts;
-- `***Es` defaults to `CompleteTypePack`.
-
-In ordered-Pack/static-computation parameter positions, the expansion binders preserve
-Pack lane semantics:
-
-```telos
-<*Ts>      // positional lane capture
-<**Ls>     // labeled lane capture
-<***Es>    // complete Pack capture
-```
-
-In Record contexts, `Record<**Fs>` denotes unordered field structure, not an ordered
-labeled Pack. Contextual structural meaning is owned by
-[Structural Products](structural-products.md).
-
-## 6. Generic/static arguments
-
-A generic/static argument may be any semantically valid argument for its declared
-parameter domain, including:
-
-- a proper Type value;
-- a primitive static value;
-- a static-data term;
-- a Pack static value;
-- a structural reflection value;
-- a normalized symbolic residual where the surrounding generic computation permits it.
-
-Argument checking is domain-aware. A value belonging to one static domain is not
-accepted merely because another domain has an isomorphic representation.
-
-## 7. Canonical identity
-
-Canonical semantic identities are stable within the compiler's semantic model.
-
-Stable identity never relies on:
-
-- AST pointer identity;
-- runtime object identity;
-- VM Symbol numeric IDs;
-- arena allocation order in exported metadata;
-- pretty-printed source text.
-
-Metadata uses stable semantic references and content encodings appropriate to each domain.
-
-## 8. Symbolic terms
-
-A static expression may remain symbolic when generic/static parameters prevent
-reduction.
-
-Symbolic terms are represented by the normalized semantic residual model specified by
-[Static Evaluation](static-evaluation.md).
-
-A symbolic term retains its declared result domain and is not converted to an invented
-fallback value.
-
-## 9. Result domains
-
-Parameterized `type` declarations and type/static members may return any supported
-static result domain, not only `Type`.
-
-Examples:
-
-```telos
-type IsSubtype<A: Type, B: Type>: Bool = ...
-type Count<*P>: Int { ... }
-type ShapeOf<T: Product>: ProductShape = ...
-```
-
-An omitted result annotation on an ordinary type definition defaults to `Type`.
-
-Associated and static member specifications must preserve their general result
-domain rather than collapsing every result to a kind-only form.
-
-## 10. Invariants
+## 13. Invariants
 
 | Invariant | Rule |
 | --- | --- |
-| **TL-PROPER-TYPE** | Proper runtime Types remain distinct from ordinary static values. |
-| **TL-STATIC-TYPED** | Compile-time values have semantic Types/domains; they are not “kinds because they are compile time”. |
-| **TL-DOMAIN-SEPARATION** | Kinded domains (`TypePack`, `LabeledTypePack`, `CompleteTypePack`) and proper Pack types (`Pack`, `PositionalPack<T>`, `LabeledPack<T>`, `CompletePack<T>`) are distinct; neither is an alias for the other. |
-| **TL-ROW-PUBLIC** | Public unordered reflection uses the Product/UnorderedShape model, not RecordRow/RecordFields implementation names. |
+| **DOM-CLASSIFY** | Every well-formed static entity has exactly one canonical classifier, a proper type. |
+| **DOM-REIFY** | `e ⦂ T` implies `reify(e) ∈ T`. |
+| **DOM-TYPE-FORM** | `a ⦂ TypeForm<k>` iff `a` is a type-level entity and `kind(a) ≡ k`. |
+| **DOM-BOUND-CLOSED** | `Kind::Bound` and `BoundType` occur only inside an arrow and refer to a lower parameter level; kind values are closed. |
+| **DOM-FIRST-ORDER** | Classifiers mention only binders classified by `Kind` or `Type`. |
+| **DOM-NO-SUBKIND** | Arrow-kinded classifiers accept by canonical kind equality only; arrows are invariant. |
+| **DOM-CANONICAL-BINDER** | Classifiers strictly below a `TypeForm<k>` are rejected in binder-classifier position. |
+| **TL-PROPER-TYPE** | Proper types remain distinct from ordinary static values. |
+| **TL-STATIC-TYPED** | Compile-time values are classified by the proper type they inhabit; they are not kinds. |
+| **TL-TYPE-VALUE-SEPARATION** | A proper Pack type (`Pack<…>`, `PositionalPack<T>`) and a static pack value (`Pack(…)`) are distinct; packs of types are values, not kinds. |
+| **TL-ROW-PUBLIC** | Public unordered reflection uses the Product/UnorderedShape model. |
 | **TL-CANONICAL** | Canonical static/type identity is independent of source spelling and runtime object identity. |
-| **TL-RESULT-DOMAIN** | Static/type definitions and members preserve explicit non-Type result domains. |
-| **TL-SYMBOLIC-DOMAIN** | Residual symbolic terms retain their declared result domain. |
+| **TL-RESULT-DOMAIN** | Static/type definitions and members preserve explicit non-`Type` result classifiers. |
+| **TL-SYMBOLIC-DOMAIN** | Residual symbolic terms retain their declared result classifier. |
 
-## 11. Boundaries
+## 14. Boundaries
 
 This specification does not prescribe TypeStore node layout, interning tables, solver
-algorithms, metadata pool layout, or VM representation.
-
-Those implementation choices may retain optimized historical TypePack and RecordRow
-nodes provided all source-visible semantics conform to the ratified model.
+algorithms, metadata pool layout, or VM representation. Implementations may keep
+optimized TypePack and RecordRow nodes as representations of static pack values and rows,
+and may keep an internal type-level-entity/static-value split, provided every
+source-visible semantic conforms to this model.

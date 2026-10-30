@@ -5,7 +5,7 @@
 - Date: 2026-09-21
 - Supersedes: none
 - Amends: none
-- Depends on: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md), [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0086](./0086-type-level-subscript-is-tuple-at.md)
+- Depends on: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md), [TDR-0083](../retired/type-level-domains-and-typed-compile-time-parameters.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0086](./0086-type-level-subscript-is-tuple-at.md)
 - Related: LANG007; Tuple/Record structural typing; higher-kinded type application
 - Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 

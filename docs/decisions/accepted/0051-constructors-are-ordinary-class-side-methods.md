@@ -21,7 +21,7 @@
     `new_`'s naming rationale is corrected: it follows the existing house convention,
     not a novel one.
   - **§10 — the `class` keyword-variable is added** (DEC-CTOR-G/G2).
-  - **Field grammar moves to [TDR-0052](./0052-let-const-bindings-and-field-mutability.md)**
+  - **Field grammar moves to [TDR-0052](../retired/let-const-bindings-and-field-mutability.md)**
     (`let`/`const`, superseding ADR-0014). U-BINDINGS lands **before** U-CTOR.
 - Rulings folded in: **DEC-CTOR-A2** — per-class class-field storage is
   working-as-designed; fixture it · **DEC-CTOR-C** — the §5 desugar is

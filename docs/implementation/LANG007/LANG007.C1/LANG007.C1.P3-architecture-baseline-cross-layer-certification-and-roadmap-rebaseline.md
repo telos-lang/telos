@@ -219,7 +219,7 @@ docs/implementation/LANG007/LANG007.C1/LANG007.C1.P2-handoff.md
 ```text
 docs/decisions/accepted/0081-tuple-and-record-are-transparent-structural-value-products.md
 docs/decisions/accepted/0082-declaration-modifiers-and-identity-based-access-domains.md
-docs/decisions/accepted/0083-type-level-domains-and-typed-compile-time-parameters.md
+docs/decisions/retired/type-level-domains-and-typed-compile-time-parameters.md
 docs/decisions/accepted/0084-canonical-type-level-terms-and-inference-lifetimes.md
 docs/decisions/accepted/0085-parameterized-type-members-and-symbolic-projections.md
 docs/decisions/accepted/0086-type-level-subscript-is-tuple-at.md

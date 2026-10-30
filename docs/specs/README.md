@@ -24,10 +24,11 @@ Language specifications define source-visible and semantic behavior independent 
 They include:
 
 - [`bindings-and-fields.md`](bindings-and-fields.md) — runtime binding phase/mutability, uninitialized mutable storage, local initialization proof, and field initialization/mutability;
-- [`static-evaluation.md`](static-evaluation.md) — compile-time constants, executable static `type` definitions, static control, residualization, proof predicates, budgets, and materialization;
+- [`static-evaluation.md`](static-evaluation.md) — compile-time constants, executable static `type` definitions, static control, static calls and the `const` contract, residualization, proof predicates, budgets, and materialization;
 - [`sequence-literals.md`](sequence-literals.md) — homogeneous bracket syntax, collection-family selection, contextual inference, and runtime/static defaults;
 - [`collection-families.md`](collection-families.md) — mutable hash-keyed collection semantics, including `MutableBag`, `IndexedDict`, and `OrderedSet`;
-- [`type-level-domains.md`](type-level-domains.md) — proper Types, static value domains, kinded pack domains, Pack-based Type collections, generic/static parameter domains, and canonical static terms;
+- [`type-level-domains.md`](type-level-domains.md) — classifiers as proper types, the `Kind` language, bound telescope references, classifier elaboration, pack binder classifiers, telescopes and kind polymorphism, and canonical static terms;
+- [`typing/type-values.md`](typing/type-values.md) — reified type values, `TypeForm`/`Type`/`SubtypeOf`/`Testable`, the type-value protocol, and `TypeShape`;
 - [`type-members.md`](type-members.md) — type-member declarations, ownership, identity, lookup, application, result domains, and projection normalization;
 - [`structural-products.md`](structural-products.md) — Pack/Product/OrderedProduct/UnorderedProduct semantics, ordered/unordered shapes, FieldKey, tails, lookup, and structural iteration (companion: [`tuple-and-record-typing.md`](tuple-and-record-typing.md));
 - [`structural-sums.md`](structural-sums.md) — Sum/Variant/Variants reflection, variant families, specialization, and GADT reflection boundary;
@@ -36,7 +37,7 @@ They include:
 - [`associated-types.md`](associated-types.md) — trait-owned associated declarations, conformance bindings, and the trait specialization of general type members;
 - [`objects/`](objects/) — values, classes and instance fields, runtime algebraic data, traits, and implementation declarations;
 - [`objects/characters.md`](objects/characters.md) — Unicode-scalar `Char` values, character literals, exactness, and scalar classifications;
-- [`callables/`](callables/) — selectors, arguments, methods, callable values, closures, references, families, dispatch, execution context, binding, and callable reflection.
+- [`callables/`](callables/) — selectors, arguments, methods, module functions, callable values, closures, references, families, dispatch, execution context, binding, and callable reflection.
 - [`collections/`](collections/) — source-visible collection contracts and explicitly marked proposed targets for new types; structural Tuple and Record semantics remain owned by [`structural-products.md`](structural-products.md) and [`tuple-and-record-typing.md`](tuple-and-record-typing.md).
 - [`numerics/`](numerics/) — the optional `numerics` package and its special-function, statistics, probability, Bayesian, and Monte Carlo APIs.
 - [`numeric-math.md`](numeric-math.md) and [`numeric-capabilities.md`](numeric-capabilities.md) — the canonical `universe.math` surface and reusable arithmetic capabilities.
@@ -125,7 +126,8 @@ An accepted decision or implementation checkpoint that changes current language 
 | Runtime binding/field mutability and initialization | [`bindings-and-fields.md`](bindings-and-fields.md) |
 | Static evaluation, constants, static `type` computation, residualization, proof predicates | [`static-evaluation.md`](static-evaluation.md) |
 | Homogeneous sequence literal syntax, contextual family selection, and runtime/static defaults | [`sequence-literals.md`](sequence-literals.md) |
-| Proper Types, static value domains, Pack-based Type collections, compile-time parameter domains | [`type-level-domains.md`](type-level-domains.md) |
+| Domains, kinds, carriers, pack binder domains, compile-time parameter domains, kind polymorphism | [`type-level-domains.md`](type-level-domains.md) |
+| Reified type values and their protocol | [`typing/type-values.md`](typing/type-values.md) |
 | Type-member declarations, ownership, identity, lookup, application, and projection normalization | [`type-members.md`](type-members.md) |
 | Pack/Product structural typing, ordered/unordered shapes, FieldKey, tails, lookup, iteration | [`structural-products.md`](structural-products.md) — semantic authority (syntax/examples companion: [`tuple-and-record-typing.md`](tuple-and-record-typing.md); formal registry: [`typing/type/`](typing/type/), which must agree) |
 | Sum/Variant/Variants structural reflection | [`structural-sums.md`](structural-sums.md) |
@@ -166,6 +168,7 @@ An accepted decision or implementation checkpoint that changes current language 
 | Selector identity | [`callables/selectors.md`](callables/selectors.md) |
 | Argument/parameter shape, rest, and spread | [`callables/arguments.md`](callables/arguments.md) |
 | Exact reified methods | [`callables/methods.md`](callables/methods.md) |
+| Top-level `fn` module functions | [`callables/functions.md`](callables/functions.md) |
 | Complete callable values and `Function` semantics | [`callables/callable-values.md`](callables/callable-values.md) |
 | Closures | [`callables/closures.md`](callables/closures.md) |
 | Callable-reference expressions | [`callables/references.md`](callables/references.md) |

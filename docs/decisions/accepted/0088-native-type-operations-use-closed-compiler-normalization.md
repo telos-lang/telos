@@ -5,7 +5,7 @@
 - Date: 2026-09-21
 - Supersedes: none
 - Amends: [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) for native type-member implementation origin
-- Depends on: [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0086](./0086-type-level-subscript-is-tuple-at.md), [TDR-0087](./0087-structural-map-is-shape-preserving.md)
+- Depends on: [TDR-0083](../retired/type-level-domains-and-typed-compile-time-parameters.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0086](./0086-type-level-subscript-is-tuple-at.md), [TDR-0087](./0087-structural-map-is-shape-preserving.md)
 - Related: LANG007; compiler semantic normalization; Universe intrinsic metadata
 - Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 

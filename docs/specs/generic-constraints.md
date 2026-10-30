@@ -15,14 +15,14 @@ This specification defines constraint syntax and semantics. Solver algorithms, e
 
 ## 1. Language model
 
-Telos has **no source-level free functions**. Generic executable behavior is method-based.
+Generic executable behavior is method-based. Top-level `fn` declarations are module functions: receiverless methods held by the module's class ([Module Functions](callables/functions.md), [TDR-0099](../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md)). They follow the method rules for generic contracts.
 
 `where` clauses may occur on declaration forms that admit generic contracts, including:
 
 - classes, data declarations, enums, and traits;
 - inherent and conformance `impl` declarations;
 - type aliases;
-- methods and other generic behavior members;
+- methods, module functions, and other generic behavior members;
 - variant constructors where the ADT/GADT grammar permits constructor-specific constraints.
 
 Example:
@@ -192,10 +192,12 @@ unannotated associated declaration therefore still requires a proper type.
 
 ## 5. Parameter-domain constraints
 
-On a generic binder, `:` classifies a generic parameter by domain. A kind
-expression names a kinded domain, and a proper type may name a compile-time
-value domain. In a `where` clause, the initial constraint grammar retains only
-kind constraints over an already-bound parameter:
+On a generic binder, `:` states a generic parameter's classifier, a proper type. The
+classifier expression is statically evaluated and elaborated: a kind expression `k`
+gives `TypeForm<k>`, and a proper type `T` gives `T`
+([Type-Level and Static Domains §6](type-level-domains.md)). In a `where` clause, the
+initial constraint grammar retains only kind constraints over an already-bound
+parameter:
 
 ```telos
 where F: Type -> Type
@@ -208,7 +210,7 @@ parameter is instead declared on its binder:
 <I: Int>
 ```
 
-means that `I` is a static value in the `Int` domain, not that `Int` becomes a kind. `Int` remains a proper
+means that `I` is a static value classified by `Int`, not that `Int` becomes a kind. `Int` remains a proper
 type of kind `Type`. This specification does not introduce `where I: Int` as
 a redundant restatement. Neither form states trait conformance.
 
@@ -220,8 +222,8 @@ where
 
 contains two independent propositions.
 
-An ordinary generic parameter defaults to the proper `Type` domain unless an explicit
-annotation or expansion prefix supplies another static parameter domain.
+An ordinary generic parameter defaults to the classifier `Type` unless an explicit
+annotation or expansion prefix supplies another classifier.
 
 For static algorithms over ordered Packs, expansion binders capture the corresponding
 Pack lane:
@@ -232,21 +234,25 @@ Pack lane:
 ***Es    -> complete Pack capture
 ```
 
-The resulting public Type-valued families are `PositionalPack<Type>`,
-`LabeledPack<Type>`, and `CompletePack<Type>`; they are proper Pack specializations
-rather than independent TypePack kinds. The canonical aliases and their element-type
-parameterization are owned by [Type-Level Domains](type-level-domains.md).
+Each binder captures a static pack value: `*Ts` is classified by `PositionalPack<Type>`,
+`**Ls` by `LabeledPack<Type>`, and `***Es` by `CompletePack<Type>`. A classifier on a
+prefixed binder names the element classifier, so `<*Ns: Int>` is classified by
+`PositionalPack<Int>`. Packs of types are values, not kinds. Binder classifiers are
+owned by [Type-Level Domains §7](type-level-domains.md).
 
 Expansion punctuation is also used by structural owner grammars. A Record field/tail
 form such as `Record<**Fs>` is interpreted by the Record/unordered-product grammar and
 does not become an ordered LabeledPack merely because it uses `**`.
 
-The parameter's checked semantic domain therefore comes from the declaration/form that
-owns the binder, not from punctuation alone. Unordered row correlation and public
-reflection use the UnorderedShape/tail model from
-[Structural Products](structural-products.md). `RecordFields` remains the
-context-specific kinded binder domain for Record field expansions; it is not the public
-unordered-reflection ontology.
+The parameter's checked classifier therefore comes from the declaration/form that
+owns the binder, not from punctuation alone. A Record field binder `**Fs` is classified
+by `TypeForm<Row(Type)>`. Unordered row correlation and public reflection use the
+UnorderedShape/tail model from [Structural Products](structural-products.md).
+
+Kind polymorphism uses ordinary binders: `<K: Kind, T: K>` and `<T: Type, x: T>` are
+telescopes in which later classifiers mention earlier binders classified by `Kind` or
+`Type` ([Type-Level Domains §8](type-level-domains.md)). Refined carriers such as
+`<T: SubtypeOf<B>>` are rejected in favor of `<T> where T <: B`.
 
 A `where` kind constraint directly constrains a generic parameter. Compound type expressions are kind-checked through ordinary type formation.
 
@@ -790,7 +796,6 @@ is invalid specialization syntax; use `Item = User`.
 
 This specification does not define:
 
-- source-level free functions;
 - supertraits;
 - trait objects or existential trait types;
 - general intersection types or a general type-level meaning for `+`;
@@ -858,7 +863,7 @@ Lower <: T <: Upper
 
 The governing invariants are:
 
-1. Generic executable behavior is method-based; generic constraints do not imply free functions.
+1. Generic executable behavior is method-based; module functions are methods held by the module's class.
 2. `where` states proof-bearing propositions over already-bound type-level entities.
 3. Conformance is nominal and evidence-based.
 4. Assumed generic evidence and exact concrete evidence are distinct.

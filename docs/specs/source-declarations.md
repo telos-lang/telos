@@ -9,18 +9,29 @@ for legacy implementation namespaces.
 The language reserves these declaration keywords:
 
 ```text
-native foreign intrinsic private protected module package internal primitive
+native foreign intrinsic private protected module package internal primitive const
 ```
 
 There is no `public` keyword. A declaration without a visibility modifier is
 `Public`.
 
-At most one visibility modifier, at most one implementation modifier, and one
-`primitive` classification modifier may precede a declaration. `native`,
-`foreign`, and `intrinsic` are mutually exclusive implementation modifiers.
-The authored order is canonical: visibility precedes implementation, and
-`primitive` follows implementation (e.g. `internal native primitive`, not
-`native internal primitive` or `primitive native`). `primitive` requires
+At most one visibility modifier, at most one `const` evaluation modifier, at
+most one implementation modifier, and one `primitive` classification modifier
+may precede a declaration. `native`, `foreign`, and `intrinsic` are mutually
+exclusive implementation modifiers. The authored order is canonical: visibility,
+then `const`, then implementation, then `primitive` (e.g. `internal native
+primitive`, `private const fn`, `const native primitive`; not
+`native internal primitive`, `native const`, or `primitive native`).
+
+`const` on a callable declaration (a module function, a method of `data` or an
+enum, or a class-side method) is the static-call contract of
+[Static Evaluation §15](static-evaluation.md): the callable may run in static
+evaluation, its body is checked against the static subset at the definition,
+and the body is published to dependents. `const native` is legal only in the
+canonical Universe project and only for an operation with a registered static
+implementation. `const` on a class instance method is
+`const.no-static-receiver`. A `const` binding (`const x = e`) is a binding form,
+not this modifier ([Bindings and Fields](bindings-and-fields.md)). `primitive` requires
 `native`. The normalized products remain orthogonal after parsing, but
 noncanonical source permutations are rejected.
 

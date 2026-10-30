@@ -3,7 +3,7 @@
 - Legacy record: `ADR-0014`
 - Retired: 2026-07-11
 
-- Status: **Superseded by [TDR-0052](../accepted/0052-let-const-bindings-and-field-mutability.md)** (2026-07-15)
+- Status: **Superseded by [TDR-0052](../retired/let-const-bindings-and-field-mutability.md)** (2026-07-15)
 
 > **Superseded on spelling, not semantics.** ADR-0064 renames `var` → `let` and
 > `let` → `const`; every rule below carries over unchanged, including "an uninitialized

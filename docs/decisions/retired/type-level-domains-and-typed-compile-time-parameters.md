@@ -1,11 +1,19 @@
-# TDR-0083 — Type-level structure has distinct domains; compile-time values are typed values, not kinds
+# TDR — Type-level structure has distinct domains; compile-time values are typed values, not kinds
 
+- Former number: TDR-0083
 - Ratified: 2026-09-21
-- Status: Accepted
+- Retired: 2026-10-30
+- Status: **Superseded by [TDR-0095](../accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md)**
+
+> **Retired.** TDR-0095 replaces the kind universe of §1 (`TypePack` and
+> `LabeledTypePack` are no longer kinds; packs are values) and restates the
+> `Kind(κ) | Const(τ)` split of §6 as the intrinsic `Domain` data
+> (`Kind(k) | Values(T)`). The rulings of §4, §5, §7, §8, and §9 carry forward
+> unchanged into TDR-0095 §12. This record is kept as archive.
 - Date: 2026-09-21
 - Supersedes: none
 - Amends: none
-- Depends on: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md)
+- Depends on: [TDR-0081](../accepted/0081-tuple-and-record-are-transparent-structural-value-products.md)
 - Related: LANG007; `docs/specs/generic-constraints.md`; `docs/specs/associated-types.md`; `docs/specs/structural-products.md`; `docs/specs/type-level-domains.md`
 - Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 

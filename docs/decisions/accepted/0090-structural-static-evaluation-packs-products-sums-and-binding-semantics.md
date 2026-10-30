@@ -3,7 +3,7 @@
 - Status: **Accepted** (amended by INC-P3-2)
 - Ratified: 2026-10-04
 - Checkpoint: `LANG007.C4`
-- Supersedes the current binding/field semantics of [TDR-0052](./0052-let-const-bindings-and-field-mutability.md).
+- Supersedes the current binding/field semantics of [TDR-0052](../retired/let-const-bindings-and-field-mutability.md).
 - Extends the structural type-level work of TDR-0083 through TDR-0088.
 - Related specifications:
   - [Bindings and Fields](../../specs/bindings-and-fields.md)

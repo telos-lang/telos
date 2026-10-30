@@ -2,8 +2,13 @@
 
 **Status:** Normative  
 **Semantic ownership:** compile-time constants, executable static `type` definitions,
-static values, control flow, proof predicates, recursion, residualization, budgets,
-materialization, and cross-module static semantics.
+static values, control flow, proof predicates, static calls and the `const` contract,
+static eligibility, recursion, residualization, budgets, materialization, and
+cross-module static semantics.
+
+**Decisions:** [TDR-0090](../decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md),
+[TDR-0098](../decisions/accepted/0098-static-data-is-decided-per-value.md),
+[TDR-0100](../decisions/accepted/0100-const-is-the-static-call-contract.md).
 
 ## 1. Core law
 
@@ -11,7 +16,9 @@ Static evaluation is an alternate semantic evaluation strategy for a defined sub
 ordinary Telos constructs.
 
 It is not bytecode execution, a compile-time VM, arbitrary runtime method dispatch, or
-arbitrary native execution.
+arbitrary native execution. It may run Telos-bodied callables whose bodies are
+static-eligible (§15), resolved exactly, and `const native` operations with a registered
+static implementation; nothing else executes.
 
 ## 2. Static contexts
 
@@ -45,7 +52,9 @@ The default result domain of a `type` declaration is `Type`; explicit static res
 domains such as `Bool`, `Int`, `ProductShape`, or `Variants` are permitted when
 defined by the type/static-domain system.
 
-C4 does not define const functions or const methods.
+Static calls to module functions and methods are governed by the `const` contract (§15).
+A `type` declaration is a kinded type-level function; a `const fn` is a value-level
+callable (§19).
 
 ## 3. Static values
 
@@ -58,15 +67,19 @@ Int
 Float
 String
 Symbol
-Type
-static-domain terms
+Type and other type values (TypeForm<K>)
+Kind, Parameter, BinderMode, Boundary, TypeShape, and Argument values
 Pack
 Tuple
 Record
-transparent data values
-Sum values
+data and Sum values built from static-eligible constructors with static arguments
 closed homogeneous Array and Vector sequence values
 ```
+
+A data construction is static exactly when its constructor is static-eligible and every
+argument is static ([TDR-0098](../decisions/accepted/0098-static-data-is-decided-per-value.md)).
+Identity-bearing values (class instances, mutable collections, escaping closures) are
+never static values.
 
 Static values are semantic values, not VM objects. They never depend on runtime heap
 identity, arena offsets, or process-local symbol IDs.
@@ -105,7 +118,12 @@ Subject to static eligibility, static evaluation supports ordinary Telos forms i
 - `return`, `break`, and `continue`;
 - destructuring and structural reflection;
 - parameterized and recursive `type` application;
-- compiler relation/proof predicates.
+- compiler relation/proof predicates;
+- static `is`, `is not`, and `match` type patterns ([Type Tests](typing/type-tests.md));
+- reflective accessors on static type values (`kind`, `shape`, `constructor`) and type-value
+  construction (`|`, `&`, application);
+- static calls to static-eligible callables (§15);
+- non-escaping closure literals passed as arguments to static calls (§17).
 
 Untaken branches are not evaluated.
 
@@ -122,15 +140,15 @@ flow after semantic analysis.
 
 ## 5. Forbidden effects
 
-Static evaluation does not execute arbitrary runtime functions or methods and cannot
-observe:
+Static evaluation executes only the static calls admitted by §15 and cannot observe:
 
 - I/O, filesystem, network, or process state;
 - clock or randomness;
 - runtime mutable global state;
 - runtime object identity;
 - fibers, scheduler, threads, or similar execution state;
-- arbitrary native calls.
+- natives other than `const native` operations;
+- module runtime bindings (`let`, `let mut`) or class instances.
 
 Unsupported runtime behavior in an untaken branch does not invalidate a computation
 whose selected branch is otherwise statically valid.
@@ -200,10 +218,12 @@ Static recursion uses explicit evaluator frames, not unbounded host-language rec
 The memo/cycle key is:
 
 ```text
-stable static-definition identity
-+ canonical static arguments
+stable static-definition or callable identity
++ canonical static arguments (receiver included)
 + relevant specialization/proof environment
 ```
+
+Static calls may be memoized by that key. Memoization never changes outcomes (§10).
 
 Exact repetition of an in-progress key is a cycle. Changing-argument recursion is
 permitted until it reaches a base case or budget.
@@ -219,6 +239,12 @@ construction, and residual growth is bounded and cooperatively cancellable.
 
 Budget and cancellation terminal states are not silently converted into valid semantic
 results.
+
+The budget counts memory as well as steps, because arbitrary-precision integers and large
+packs are legal static values. A memoized result is charged as if it had been computed, so
+cache state never changes whether a computation exceeds its budget, and cold and
+incremental builds agree. The budget is the only resource bound on compile-time execution
+of dependency code: the static subset has no effects.
 
 ## 11. Reflection recursion safety
 
@@ -259,6 +285,13 @@ Exported reusable static definitions expose checked semantic definition informat
 stable normalized residual semantics only as needed for specialization. Metadata never
 serializes evaluator frames, AST pointers, VM object references, or session-local IDs.
 
+A declared `const` callable publishes its checked body as static IR in its artifact, and
+the body's hash is an input of the public API fingerprint. Static calls between modules of
+one package use a static-code section internal to the package, which is not public API.
+A dependent records which published bodies its static results consumed, so it is
+invalidated only when one of those bodies changes
+([`.telosc`](compiler-artifacts/telosc.md)).
+
 Cold and incremental evaluation must agree.
 
 
@@ -295,3 +328,151 @@ a concrete Record type based on stale information.
 
 Cold analysis and incremental analysis of the same source must agree on reduced
 keys, resulting Record types, diagnostics, and downstream semantic results.
+
+## 15. Static calls and the `const` contract
+
+### 15.1 Static eligibility
+
+A callable is **static-eligible** when its body is in the static subset on every path:
+§4's forms, calls to static-eligible callables, non-escaping closure literals, and static
+`is` and type patterns. A path that ends in `throw` is allowed (§18). The subset excludes
+class instantiation, field mutation, escaping closures, capture of `let mut` by a closure,
+sends on `Dynamic`, dispatch that cannot be resolved exactly, natives that are not
+`const native`, `try`/`catch`, fibers and `yield`/`await`, and reads of module runtime
+bindings.
+
+### 15.2 Exact resolution
+
+A call is a static call only when its target resolves statically and exactly:
+
+| Receiver | Resolution |
+|---|---|
+| module function | the function itself (bound statically, [Module Functions](callables/functions.md)) |
+| static `data` or enum value | the data type is closed and final, so the method is exact |
+| static class value (class-side method) | exact in the metaclass tower for that class value |
+| symbolic receiver in generic code | residual until specialization, then resolved exactly |
+| class instance, `Dynamic` | never static |
+
+### 15.3 Inferred within a package, declared across packages
+
+An undeclared callable's eligibility is inferred lazily on its first static use and
+memoized by stable callable identity. Mutual recursion takes the greatest fixpoint over the
+strongly connected component of the static call graph.
+
+A static call whose callee belongs to another package requires the callee to be declared
+`const`. Otherwise the call is `static.callee-not-const`, with a fix-it that adds `const`
+when the callee is editable. Inside one package, inference applies across modules.
+
+### 15.4 Declared `const`
+
+`const` is a declaration modifier in the evaluation slot (visibility, `const`,
+implementation, `primitive`; [Source Declarations §1](source-declarations.md)). A declared
+`const` body is checked at the definition against §15.1; a failure is
+`const.body-not-static`, naming the blocking construct.
+
+| Target | Rule |
+|---|---|
+| module function | `const fn` |
+| instance method of `data` or an enum | legal |
+| class-side method (`@class const`) | legal; an override of a `const` class-side method must be `const` (`const.override-not-const`) |
+| instance method of a class | `const.no-static-receiver` |
+| trait requirement | deferred |
+| `native` method or function | `const native`, Universe only, with a registered static implementation (§16) |
+
+```telos
+data Layout { RowMajor  ColumnMajor }
+
+impl Layout {
+    const stride(rows: Int, columns: Int) -> Int {
+        match self {
+            Layout::RowMajor => columns
+            Layout::ColumnMajor => rows
+        }
+    }
+}
+
+const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
+
+const total = cells(rows: 16, columns: 4)      // static: 64
+```
+
+### 15.5 Runtime calls
+
+A `const` callable is an ordinary runtime callable. A runtime call whose arguments are
+static may be folded only as an unobservable optimization; the result remains a runtime
+value (T0259). `const x = f(…)` demands a static result.
+
+## 16. Compile-time and runtime agreement
+
+If a `const` call reduces statically to `v`, the same call at runtime returns a value
+static-equivalent to `v` (CONST-AGREEMENT, T0262).
+
+`const native` is therefore admitted only for operations with bit-exact specified
+semantics:
+
+- arbitrary-precision `Int` operations;
+- correctly rounded IEEE `Float` operations (`+`, `-`, `*`, `/`, `sqrt`, comparisons),
+  with no fused-multiply-add contraction and no observable NaN payloads;
+- byte-level `String`, `Symbol`, and `Bytes` operations;
+- type-value construction and relations from the shared type algebra.
+
+A transcendental `Float` function is `const native` only when one implementation is used
+by both the static evaluator and the runtime. Host natives are never executed at compile
+time.
+
+## 17. Function arguments
+
+A static-eligible callable may call its function-typed parameters. In a static call, each
+function argument must be a non-escaping closure literal or an `&` reference to a
+static-eligible callable. It is evaluated where it is applied. An argument that cannot run
+statically ends the evaluation as `Invalid`, and the diagnostic shows the call chain.
+Returning a closure from a static call is forbidden.
+
+```telos
+const fn applyTwice(_ transform: (Int) -> Int, _ value: Int) -> Int {
+    transform(transform(value))
+}
+
+const a = applyTwice(|n| n * 3, 2)            // static: 18
+```
+
+## 18. Static raise
+
+Reaching `throw e` during static evaluation ends the computation with outcome
+`Invalid(StaticRaise)`. The error value is not constructed. The diagnostic renders the
+raised constructor's shape and any arguments that are static values.
+
+## 19. Static calls in type positions; `type` versus `const fn`
+
+A static call may appear where a static expression is admitted, including generic
+arguments:
+
+```telos
+class Grid<R: Int, C: Int> {
+    cellsBuffer -> Vector<Float, cells(rows: R, columns: C)> { … }
+}
+```
+
+- A call returning a value that cannot reduce because its arguments are symbolic is an
+  **opaque residual** identified by its callee and canonical arguments (T0264). It is
+  unfolded only once its arguments are concrete; it is never unfolded symbolically.
+- A call returning `Type` in a type position must reduce fully. Generic code that needs a
+  computed type over symbolic arguments uses a `type` declaration.
+
+A `type` declaration is a kinded type-level function: applied with `<>`, valid as a kinded
+argument such as `Map<F>`, and normalized as a type term. A `const fn` is a value-level
+callable with no kind: applied with `()`, also callable at runtime, and not a valid
+argument for a `TypeForm<…>` parameter. A `type` body may call `const fn`. The lint
+`type.value-function` suggests `const fn` for a `type` none of whose parameters or result
+is classified by a `TypeForm<_>`, and which is never used at type level.
+
+## 20. Invariants
+
+| Invariant | Rule |
+|---|---|
+| **SE-RESOLVED-CALL** | A static call requires exact static resolution and a static-eligible target. |
+| **SE-CONST-BOUNDARY** | A static call into another package requires a declared `const` callee. |
+| **SE-CONST-AGREEMENT** | Static and runtime results of a `const` call agree. |
+| **SE-NO-HOST-NATIVES** | Only `const native` operations with a registered static implementation run at compile time. |
+| **SE-DETERMINISTIC-BUDGET** | Memoization and cache state never change outcomes or budget results. |
+| **SE-OPAQUE-RESIDUAL** | Unreduced value-returning calls in type positions are opaque residuals; `Type`-returning ones must reduce. |

@@ -5,7 +5,7 @@
 - Date: 2026-09-21
 - Supersedes: none
 - Amends: none
-- Depends on: [TDR-0083](./0083-type-level-domains-and-typed-compile-time-parameters.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md)
+- Depends on: [TDR-0083](../retired/type-level-domains-and-typed-compile-time-parameters.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md)
 - Related: LANG007; associated types; `docs/specs/type-members.md`; `docs/specs/associated-types.md`
 - Repository evidence revision: `aureat/telos-lang@5b63ade8073d13d6b528af4774181665c30cbd47`
 
