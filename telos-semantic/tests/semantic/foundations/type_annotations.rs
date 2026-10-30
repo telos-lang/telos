@@ -108,6 +108,10 @@ fn setup() -> TestEnv {
     for name in ["Int", "String", "Bool", "List", "Map", "Object", "Tuple", "Pack"] {
         resolver.insert(name, DeclarationId::new(module.clone(), name.into()));
     }
+    let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
+    resolver.insert("Any", builtins.any.clone());
+    resolver.insert("Never", builtins.never.clone());
+    resolver.insert("Dynamic", builtins.dynamic.clone());
     TestEnv {
         store,
         declarations,
@@ -393,7 +397,7 @@ fn dynamic_type_formation_remains_explicit() {
         &env.resolver,
         &env.site,
         &TypeAnnotation {
-            expr: TypeAnnotationExpr::Dynamic { range: RANGE },
+            expr: reference("Dynamic").expr,
             range: RANGE,
         },
         &mut diagnostics,
@@ -429,7 +433,7 @@ fn lowers_primitive_and_self_type_annotations() {
 
     // Never
     let never_ann = TypeAnnotation {
-        expr: TypeAnnotationExpr::Never { range: RANGE },
+        expr: reference("Never").expr,
         range: RANGE,
     };
     let (never_res, _) = resolve(&mut env, &never_ann);
@@ -2716,7 +2720,7 @@ fn cv10_list_dynamic_formation_preserves_outer_applied_type_and_differs_from_any
     let mut diagnostics = Vec::new();
 
     let dynamic_annotation = TypeAnnotation {
-        expr: TypeAnnotationExpr::Dynamic { range: RANGE },
+        expr: reference("Dynamic").expr,
         range: RANGE,
     };
     let list_dynamic_expr = application(reference("List"), vec![dynamic_annotation.clone()]);
@@ -2779,7 +2783,7 @@ fn cv11_dynamic_argument_rejected_for_non_type_kind_parameter() {
     env.resolver.insert("RowFamily", row_family_decl);
 
     let dynamic_annotation = TypeAnnotation {
-        expr: TypeAnnotationExpr::Dynamic { range: RANGE },
+        expr: reference("Dynamic").expr,
         range: RANGE,
     };
     let invalid_application = application(reference("RowFamily"), vec![dynamic_annotation]);

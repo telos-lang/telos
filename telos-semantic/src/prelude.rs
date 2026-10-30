@@ -107,6 +107,18 @@ impl PreludeTypeMap {
         entries.insert("Subtype".into(), DeclarationId::new(proof_module.clone(), "Subtype".into()));
         entries.insert("Conforms".into(), DeclarationId::new(proof_module, "Conforms".into()));
 
+        // Builtin classifiers resolve as ordinary prelude references; the annotation
+        // resolver recognizes them by canonical identity (`TypingBuiltins::classify`).
+        if let Ok(builtins) = crate::typing_builtins::TypingBuiltins::canonical(&catalog) {
+            for (name, identity) in [
+                ("Any", &builtins.any),
+                ("Never", &builtins.never),
+                ("Dynamic", &builtins.dynamic),
+            ] {
+                entries.insert(name.into(), identity.clone());
+            }
+        }
+
         Self { entries }
     }
 
@@ -249,6 +261,14 @@ impl PreludeTypeMap {
             }
             if present {
                 entries.insert((*name).into(), decl.clone());
+            }
+        }
+
+        if let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() {
+            for (name, identity) in [("Any", &builtins.any), ("Never", &builtins.never), ("Dynamic", &builtins.dynamic)] {
+                if contains_decl(identity) {
+                    entries.insert(name.into(), identity.clone());
+                }
             }
         }
 

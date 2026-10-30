@@ -261,6 +261,7 @@ pub struct PackTypeRef {
 pub enum TypeNode {
     Never,
     Unit,
+    Any,
     ConstInt(StaticInt),
     StaticData(StaticDataRef),
     Nominal {
@@ -270,6 +271,8 @@ pub enum TypeNode {
         origin: TypeNodeId,
         arguments: Box<[StaticArgumentRef]>,
     },
+    TypeForm(crate::kind::KindNodeId),
+    BoundType(u32),
     Union(Box<[TypeNodeId]>),
     Tuple(Box<[TupleElementRef]>),
     Record(Box<[RecordFieldRef]>),

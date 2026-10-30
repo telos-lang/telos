@@ -200,7 +200,7 @@ impl NominalDeclarationHeader {
                 .iter()
                 .map(|&parameter| store.type_parameter(parameter).kind)
                 .collect::<Vec<_>>();
-            store.arrow_kind(parameter_kinds.into_boxed_slice(), result_kind)
+            store.arrow_kind_from_kinds(&parameter_kinds, result_kind)
         });
         let kind = if generic_signature.is_some() { kind } else { result_kind };
         let form = store.nominal_form(declaration.clone(), kind);
@@ -694,7 +694,7 @@ pub fn lower_kind_spec(store: &mut TypeStore, spec: &KindSpec) -> KindId {
         KindSpec::Arrow { parameters, result } => {
             let param_kinds: Vec<KindId> = parameters.iter().map(|p| lower_kind_spec(store, p)).collect();
             let res_kind = lower_kind_spec(store, result);
-            store.arrow_kind(param_kinds.into_boxed_slice(), res_kind)
+            store.arrow_kind_from_kinds(&param_kinds, res_kind)
         }
     }
 }
@@ -751,7 +751,7 @@ fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore
     let (form, kind, generic_signature) = if parameter_ids.is_empty() {
         (store.nominal_type(declaration.clone()), KindId::TYPE, None)
     } else {
-        let kind = store.arrow_kind(parameter_kinds.into_boxed_slice(), KindId::TYPE);
+        let kind = store.arrow_kind_from_kinds(&parameter_kinds, KindId::TYPE);
         let form = store.nominal_form(declaration.clone(), kind);
         let signature = GenericSignature::new(TypeParameterOwner::Declaration(declaration.clone()), parameter_ids.into_boxed_slice())
             .with_parameter_modes(parameter_modes.into_boxed_slice());

@@ -238,7 +238,7 @@ impl Fixture {
 
     pub fn assert_unary_constructor_kind(&self, kind: KindId) {
         match self.analysis.snapshot.store.get_kind(kind) {
-            KindData::Arrow { parameters, result } if parameters.as_ref() == [KindId::TYPE] && *result == KindId::TYPE => {}
+            KindData::Arrow { parameters, result } if parameters.len() == 1 && parameters[0].element == self.analysis.snapshot.store.type_classifier() && *result == self.analysis.snapshot.store.type_classifier() => {}
             other => panic!(
                 "expected unary constructor kind Type -> Type, got {other:?} ({})",
                 self.analysis.snapshot.store.format_kind(kind)

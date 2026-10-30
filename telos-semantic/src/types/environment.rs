@@ -482,7 +482,7 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
             store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
         }
         TypeData::ConstInt(_) => ty,
-        TypeData::Never | TypeData::Unit | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } => ty,
+        TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
     }
 }
 

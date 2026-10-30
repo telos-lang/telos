@@ -289,11 +289,26 @@ impl Comparison<'_> {
             let form = match kind {
                 RuntimeKindRef::Base { pool, node } => {
                     let mut form = self.registry.get_pool(pool)?.bundle.kinds.get(node.0 as usize)?.node.clone();
-                    if let KindNode::Arrow { parameters, result } = &mut form {
-                        for kind in parameters.iter_mut().chain(std::iter::once(result)) {
-                            children.push(RuntimeKindRef::Base { pool, node: *kind });
-                            *kind = KindNodeId(children.len() as u32 - 1);
+                    let mut remap = |node: &mut TypeNodeId| {
+                        types.push(RuntimeTypeRef::Base { pool, node: *node });
+                        *node = TypeNodeId(types.len() as u32 - 1);
+                    };
+                    match &mut form {
+                        KindNode::Arrow { parameters, result } => {
+                            for parameter in parameters.iter_mut() {
+                                remap(&mut parameter.element);
+                            }
+                            remap(result);
                         }
+                        KindNode::Row { field } => remap(field),
+                        KindNode::PackRepr { element, .. } => remap(element),
+                        KindNode::LegacyArrow { parameters, result } => {
+                            for kind in parameters.iter_mut().chain(std::iter::once(result)) {
+                                children.push(RuntimeKindRef::Base { pool, node: *kind });
+                                *kind = KindNodeId(children.len() as u32 - 1);
+                            }
+                        }
+                        _ => {}
                     }
                     if let KindNode::StaticDomain(telos_type_meta::kind::StaticDomainRef::Associated { owner_environment, .. }) = &mut form {
                         map_static_arguments(owner_environment, &mut |node| {
@@ -308,7 +323,7 @@ impl Comparison<'_> {
                     crate::typing::overlay::RuntimeOverlayKindNode::Arrow { parameters, result } => {
                         children.extend(parameters.iter().copied());
                         children.push(**result);
-                        KindNode::Arrow {
+                        KindNode::LegacyArrow {
                             parameters: (0..parameters.len()).map(|index| KindNodeId(index as u32)).collect(),
                             result: KindNodeId(parameters.len() as u32),
                         }
@@ -404,6 +419,9 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
     use telos_type_meta::type_node::{AnonymousRecordRemainderRef as RecordRest, AnonymousTupleRemainderRef as TupleRest};
     match form {
         TypeNode::Never
+        | TypeNode::Any
+        | TypeNode::TypeForm(_)
+        | TypeNode::BoundType(_)
         | TypeNode::Unit
         | TypeNode::ConstInt(_)
         | TypeNode::Nominal { .. }

@@ -86,11 +86,21 @@ impl From<ProperTypeId> for TypeId {
 pub struct KindId(pub u32);
 
 impl KindId {
+    /// `Kind::Type`: proper types.
     pub const TYPE: Self = Self(0);
-    pub const RECORD_ROW: Self = Self(1);
-    pub const TYPE_PACK: Self = Self(2);
+    /// `Kind::Row(field)` where field is `Type`: Record field rows whose values are proper types.
+    pub const ROW_OF_TYPE: Self = Self(1);
+    /// `Kind::PackRepr { lane: Positional, element: Type }`.
+    pub const POSITIONAL_TYPE_PACK: Self = Self(2);
+    /// `Kind::PackRepr { lane: Labeled, element: Type }`.
     pub const LABELED_TYPE_PACK: Self = Self(3);
+    /// `Kind::PackRepr { lane: Complete, element: Type }`.
     pub const COMPLETE_TYPE_PACK: Self = Self(4);
+
+    /// Legacy alias for [`Self::ROW_OF_TYPE`].
+    pub const RECORD_ROW: Self = Self::ROW_OF_TYPE;
+    /// Legacy alias for [`Self::POSITIONAL_TYPE_PACK`].
+    pub const TYPE_PACK: Self = Self::POSITIONAL_TYPE_PACK;
 
     #[inline]
     pub fn index(self) -> usize {

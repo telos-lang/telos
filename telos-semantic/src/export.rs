@@ -89,21 +89,31 @@ pub enum SemanticExportError {
 pub fn export_kind(store: &TypeStore, kind: KindId) -> CompiledKindRef {
     match store.get_kind(kind) {
         KindData::Type => CompiledKindRef::Type,
-        KindData::RecordRow => CompiledKindRef::RecordRow,
-        KindData::TypePack => CompiledKindRef::TypePack,
-        KindData::LabeledTypePack => CompiledKindRef::LabeledTypePack,
-        KindData::CompleteTypePack => CompiledKindRef::CompleteTypePack,
+        KindData::Row { .. } => CompiledKindRef::RecordRow,
+        KindData::PackRepr { lane, .. } => match lane {
+            crate::types::kind::PackLane::Positional => CompiledKindRef::TypePack,
+            crate::types::kind::PackLane::Labeled => CompiledKindRef::LabeledTypePack,
+            crate::types::kind::PackLane::Complete => CompiledKindRef::CompleteTypePack,
+        },
         KindData::Arrow { parameters, result } => {
-            let p_kinds: Vec<CompiledKindRef> = parameters.iter().map(|&p| export_kind(store, p)).collect();
-            let r_kind = export_kind(store, *result);
+            let p_kinds: Vec<CompiledKindRef> = parameters
+                .iter()
+                .map(|p| match store.get(p.element) {
+                    TypeData::TypeForm(k) => export_kind(store, *k),
+                    _ => CompiledKindRef::Type,
+                })
+                .collect();
+            let r_kind = match store.get(*result) {
+                TypeData::TypeForm(k) => export_kind(store, *k),
+                _ => CompiledKindRef::Type,
+            };
             CompiledKindRef::Arrow {
                 parameters: p_kinds.into_boxed_slice(),
                 result: Box::new(r_kind),
             }
         }
-        // Static domains are nominal classifiers with no runtime inhabitants.
-        // Their exported kind is Type so consumers can treat them as proper types
-        // while the declaration reference carries stable static-domain identity.
+        KindData::Bound { .. } => CompiledKindRef::Type,
+        KindData::Parameter(_) => CompiledKindRef::Type,
         KindData::StaticDomain(_) => CompiledKindRef::Type,
     }
 }
@@ -113,6 +123,7 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
     match store.get(form) {
         TypeData::Never => Ok(CompiledTypeRef::Never),
         TypeData::Unit => Ok(CompiledTypeRef::Unit),
+        TypeData::Any => Err(SemanticExportError::NonExportableTypeForm { form }),
         TypeData::Nominal { declaration } => Ok(CompiledTypeRef::Nominal(declaration.clone())),
         TypeData::Applied { origin, arguments } => {
             let orig = export_type_form(store, *origin)?;
@@ -189,6 +200,8 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
         | TypeData::TypeMemberProjection(_)
         | TypeData::ConstInt(_)
         | TypeData::StaticData(_)
-        | TypeData::StaticDomainForm { .. } => Err(SemanticExportError::NonExportableTypeForm { form }),
+        | TypeData::StaticDomainForm { .. }
+        | TypeData::TypeForm(_)
+        | TypeData::BoundType(_) => Err(SemanticExportError::NonExportableTypeForm { form }),
     }
 }

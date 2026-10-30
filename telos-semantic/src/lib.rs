@@ -65,6 +65,7 @@ pub mod scope;
 pub mod semantic_shard;
 pub mod session;
 pub mod signature;
+pub mod typing_builtins;
 pub mod snapshot;
 pub mod source;
 pub mod source_index;

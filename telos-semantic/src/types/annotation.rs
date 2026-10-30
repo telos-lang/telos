@@ -601,7 +601,7 @@ pub fn resolve_kind_syntax(store: &mut TypeStore, kind: &KindSyntax) -> KindReso
                 KindResolution::BudgetExceeded(report) => return KindResolution::BudgetExceeded(report),
                 KindResolution::InternalFailure(failure) => return KindResolution::InternalFailure(failure),
             };
-            KindResolution::Ready(store.arrow_kind(Box::new([p_kind]), r_kind))
+            KindResolution::Ready(store.arrow_kind_from_kinds(&[p_kind], r_kind))
         }
         KindSyntax::Invalid { .. } => KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax),
     }
@@ -704,7 +704,7 @@ pub(crate) fn resolve_contextual_kind_syntax(
         KindSyntax::Arrow { parameter, result, .. } => {
             resolve_contextual_kind_syntax(store, declarations, resolver, site, parameter, diagnostics).and_then(|parameter| {
                 resolve_contextual_kind_syntax(store, declarations, resolver, site, result, diagnostics)
-                    .map_ready(|result| store.arrow_kind(Box::new([parameter]), result))
+                    .map_ready(|result| store.arrow_kind_from_kinds(&[parameter], result))
             })
         }
         _ => resolve_kind_syntax(store, kind),
@@ -1011,6 +1011,7 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
                 Err(KindApplicationError::NotApplicable { .. }) => KindResolution::Invalid(TypeFormationInvalid::NotAConstructor),
                 Err(KindApplicationError::TooManyArguments { .. }) => KindResolution::Invalid(TypeFormationInvalid::TooManyTypeArguments),
                 Err(KindApplicationError::ArgumentKindMismatch { .. }) => KindResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
+                Err(KindApplicationError::ValueNotInClassifier { .. }) => KindResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
             }
         }
         ScopedTypeData::Union(_)
@@ -1036,7 +1037,7 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
             if lambda.parameter_kinds.is_empty() {
                 KindResolution::Ready(lambda.result_kind)
             } else {
-                KindResolution::Ready(store.arrow_kind(lambda.parameter_kinds, lambda.result_kind))
+                KindResolution::Ready(store.arrow_kind_from_kinds(&lambda.parameter_kinds, lambda.result_kind))
             }
         }
     }
@@ -1182,11 +1183,6 @@ fn lower_scoped_type_form(
             let unit = store.unit();
             TypeFormationOutcome::Ready(intern_scoped_free(store, unit))
         }
-        TypeAnnotationExpr::Never { .. } => {
-            let never = store.never();
-            TypeFormationOutcome::Ready(intern_scoped_free(store, never))
-        }
-        TypeAnnotationExpr::Dynamic { .. } => TypeFormationOutcome::Dynamic,
         TypeAnnotationExpr::SelfType { .. } => {
             let form = resolve_type_form(store, declarations, resolver, site, annotation, diagnostics);
             form.map_ready(|ty| intern_scoped_free(store, ty))
@@ -1234,10 +1230,6 @@ fn lower_scoped_type_form(
                     };
                 }
                 match name {
-                    "Never" => {
-                        let never = store.never();
-                        return TypeFormationOutcome::Ready(intern_scoped_free(store, never));
-                    }
                     // `Some` and `None` are the runtime behavior classes of
                     // the canonical Option variants. They are not ordinary
                     // prelude value bindings, but remain valid nominal type
@@ -1253,13 +1245,27 @@ fn lower_scoped_type_form(
                             return TypeFormationOutcome::Ready(intern_scoped_free(store, form));
                         }
                     }
-                    "Dynamic" => return TypeFormationOutcome::Dynamic,
                     _ => {}
                 }
             }
 
             let members: Vec<String> = sym_ref.members.iter().map(|member| member.name.clone()).collect();
             if let Some(declaration) = resolver.resolve_type_name(current_module, &sym_ref.root, &members) {
+                if let Some(builtin) = crate::typing_builtins::TypingBuiltins::shared().and_then(|builtins| builtins.classify(&declaration)) {
+                    use crate::typing_builtins::TypingBuiltin;
+                    match builtin {
+                        TypingBuiltin::Never => {
+                            let never = store.never();
+                            return TypeFormationOutcome::Ready(intern_scoped_free(store, never));
+                        }
+                        TypingBuiltin::Any => {
+                            let any = store.any();
+                            return TypeFormationOutcome::Ready(intern_scoped_free(store, any));
+                        }
+                        TypingBuiltin::Dynamic => return TypeFormationOutcome::Dynamic,
+                        _ => {}
+                    }
+                }
                 let runtime_form = declarations
                     .intrinsic_runtime_owner(&declaration)
                     .and_then(|_| declarations.runtime_form(store, &declaration));
@@ -1531,6 +1537,7 @@ fn lower_scoped_type_form(
                     Err(KindApplicationError::NotApplicable { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::NotAConstructor),
                     Err(KindApplicationError::TooManyArguments { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TooManyTypeArguments),
                     Err(KindApplicationError::ArgumentKindMismatch { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
+                    Err(KindApplicationError::ValueNotInClassifier { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
                 };
             }
             if let Some(contract) = scoped_generic_application_contract(store, declarations, scoped_origin)
@@ -1699,6 +1706,7 @@ fn lower_scoped_type_form(
                     Err(KindApplicationError::NotApplicable { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::NotAConstructor),
                     Err(KindApplicationError::TooManyArguments { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TooManyTypeArguments),
                     Err(KindApplicationError::ArgumentKindMismatch { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
+                    Err(KindApplicationError::ValueNotInClassifier { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
                 };
             }
             let mut scoped_arguments = Vec::with_capacity(arguments.len());
@@ -1741,6 +1749,7 @@ fn lower_scoped_type_form(
                 Err(KindApplicationError::NotApplicable { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::NotAConstructor),
                 Err(KindApplicationError::TooManyArguments { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TooManyTypeArguments),
                 Err(KindApplicationError::ArgumentKindMismatch { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
+                Err(KindApplicationError::ValueNotInClassifier { .. }) => TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
             }
         }
         TypeAnnotationExpr::Tuple { elements, .. } => {
@@ -2673,8 +2682,6 @@ pub fn resolve_type_form(
     }
     match &annotation.expr {
         TypeAnnotationExpr::Unit { .. } => TypeFormResolution::Ready(store.unit()),
-        TypeAnnotationExpr::Dynamic { .. } => TypeFormResolution::Dynamic,
-        TypeAnnotationExpr::Never { .. } => TypeFormResolution::Ready(store.never()),
         TypeAnnotationExpr::SelfType { range } => {
             if let Some(self_type) = site.self_type_override {
                 TypeFormResolution::Ready(self_type)
@@ -2721,7 +2728,6 @@ pub fn resolve_type_form(
                     };
                 }
                 match name {
-                    "Never" => return TypeFormResolution::Ready(store.never()),
                     "Some" | "None" => {
                         let key = if name == "Some" {
                             telos_native_meta::UniverseKey::Some
@@ -2733,13 +2739,21 @@ pub fn resolve_type_form(
                             return TypeFormResolution::Ready(form);
                         }
                     }
-                    "Dynamic" => return TypeFormResolution::Dynamic,
                     _ => {}
                 }
             }
 
             let members: Vec<String> = sym_ref.members.iter().map(|m| m.name.clone()).collect();
             if let Some(decl) = resolver.resolve_type_name(current_module, &sym_ref.root, &members) {
+                if let Some(builtin) = crate::typing_builtins::TypingBuiltins::shared().and_then(|builtins| builtins.classify(&decl)) {
+                    use crate::typing_builtins::TypingBuiltin;
+                    match builtin {
+                        TypingBuiltin::Never => return TypeFormResolution::Ready(store.never()),
+                        TypingBuiltin::Any => return TypeFormResolution::Ready(store.any()),
+                        TypingBuiltin::Dynamic => return TypeFormResolution::Dynamic,
+                        _ => {}
+                    }
+                }
                 if let Some(form) = declarations.form(&decl).or_else(|| resolver.resolve_alias_form(&decl)) {
                     TypeFormResolution::Ready(form)
                 } else {
@@ -3269,7 +3283,7 @@ pub fn resolve_type_form(
                 let arg_res = match arg {
                     telos_ast::ast::GenericArgumentSyntax::Single(arg) => resolve_type_form(store, declarations, resolver, site, arg, diagnostics),
                     telos_ast::ast::GenericArgumentSyntax::Value(expression) => {
-                        let Some(expected_kind) = parameter_kinds.get(index).copied() else {
+                        let Some(param) = parameter_kinds.get(index).copied() else {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::ApplicationTooManyArguments,
@@ -3277,6 +3291,10 @@ pub fn resolve_type_form(
                                 arg.range(),
                             ));
                             return TypeFormResolution::Invalid(TypeFormationInvalid::TooManyTypeArguments);
+                        };
+                        let expected_kind = match store.get(param.element) {
+                            TypeData::TypeForm(k) => *k,
+                            _ => KindId::TYPE,
                         };
                         resolve_static_generic_value(store, expected_kind, expression, arg.range(), diagnostics, current_module)
                     }
@@ -4128,7 +4146,7 @@ fn resolve_type_member_projection(
     );
     let at_operation = matches!(intrinsic, Some(IntrinsicTypeOperation::TupleAt));
     let valid_arguments = if map_operation {
-        let expected_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let expected_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.kind_of(*argument) == expected_kind)
     } else if at_operation {
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if matches!(store.get(*argument), TypeData::ConstInt(_)))

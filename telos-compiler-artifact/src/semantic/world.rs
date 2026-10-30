@@ -3234,6 +3234,7 @@ impl SemanticWorldValidationView<'_> {
 }
 
 pub const SEMANTIC_WORLD_SCHEMA_V4: u32 = 4;
+pub const SEMANTIC_WORLD_SCHEMA_V5: u32 = 5;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3293,7 +3294,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V4);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V5);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3303,7 +3304,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V4);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V5);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3325,7 +3326,7 @@ impl SemanticWorldV4 {
                     "unsupported semantic world schema: schema V3 is superseded by V4 for current-main authority".into(),
                 )));
             }
-            if schema != SEMANTIC_WORLD_SCHEMA_V4 {
+            if schema != SEMANTIC_WORLD_SCHEMA_V4 && schema != SEMANTIC_WORLD_SCHEMA_V5 {
                 return Err(invalid("unsupported semantic world schema"));
             }
             let world = Self::read(&mut input)?;

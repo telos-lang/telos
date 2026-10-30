@@ -808,6 +808,7 @@ impl PositionalPack<Type> {
 }
 
 impl<**Fs> Record<**Fs> {                       // **Fs ⦂ TypeForm<Row(Type)>
+  intrinsic type Fields: TypeForm<Kind::Row(Type)>
   intrinsic type Value: Type
   intrinsic type Map<F: Type -> Type>: Type
 }
@@ -859,6 +860,7 @@ intrinsic type Never
 
 // universe.typing.boundary
 intrinsic data Boundary { Dynamic }
+const Dynamic = Boundary::Dynamic
 
 // universe.typing.shape
 intrinsic data TypeShape { ... }

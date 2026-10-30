@@ -2157,25 +2157,15 @@ fn static_constant_expected_type_fingerprint_survives_allocation_shift() {
 fn declaration_shell_and_inherent_body_context_survive_allocation_shifts() {
     use telos_semantic::db::fingerprint::{RawSlots, declaration_shell_fingerprint_with_digest, inherent_body_context_fingerprint};
     use telos_semantic::impls::InherentBodyContext;
-    use telos_semantic::types::kind::KindData;
 
     let mut store_plain = TypeStore::new();
     let int_plain = store_plain.nominal_type(declaration("Int"));
-    let arrow_plain = store_plain.intern_kind(KindData::Arrow {
-        parameters: Box::new([KindId::TYPE]),
-        result: KindId::TYPE,
-    });
+    let arrow_plain = store_plain.arrow_kind(&[KindId::TYPE], KindId::TYPE);
 
     let mut store_shifted = TypeStore::new();
     // Shift kinds: allocate an unrelated arrow first
-    let _unrelated_kind = store_shifted.intern_kind(KindData::Arrow {
-        parameters: Box::new([KindId::TYPE_PACK]),
-        result: KindId::TYPE_PACK,
-    });
-    let arrow_shifted = store_shifted.intern_kind(KindData::Arrow {
-        parameters: Box::new([KindId::TYPE]),
-        result: KindId::TYPE,
-    });
+    let _unrelated_kind = store_shifted.arrow_kind(&[KindId::TYPE_PACK], KindId::TYPE_PACK);
+    let arrow_shifted = store_shifted.arrow_kind(&[KindId::TYPE], KindId::TYPE);
 
     // Shift types: allocate an unrelated nominal first
     let _unrelated_type = store_shifted.nominal_type(declaration("Unrelated"));

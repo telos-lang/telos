@@ -8011,7 +8011,7 @@ mod tests {
         };
         let mut store = TypeStore::new();
         let receiver_type = store.nominal_type(owner.clone());
-        let constructor_kind = store.arrow_kind(vec![crate::types::id::KindId::TYPE].into_boxed_slice(), crate::types::id::KindId::TYPE);
+        let constructor_kind = store.arrow_kind_from_kinds(&[crate::types::id::KindId::TYPE], crate::types::id::KindId::TYPE);
         let receiver_form = store.nominal_form(owner.clone(), constructor_kind);
         let receiver_application = store
             .apply_static_form(receiver_form, &[crate::types::store::StaticArgument::Term(receiver_type)])

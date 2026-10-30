@@ -7,7 +7,7 @@ use crate::scalar::StaticInt;
 use crate::traits::{AssociatedTypeRequirementId, TraitRef};
 use crate::types::family::{FamilyMemberType, FamilyMemberTypeKind, FamilyOperationShape};
 use crate::types::id::{KindId, RecordRowId, StaticDomainId, TypeId, TypeLambdaId, TypeParameterId, VariantTypeId};
-use crate::types::kind::KindData;
+use crate::types::kind::{BinderMode, KindData, PackLane, ParameterClassifier};
 use crate::types::parameter::{GenericParameterMode, SelfRole, SelfTypeTerm, TypeParameterData, TypeParameterOwner};
 use crate::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail, StructuralMemberPresence};
 use crate::types::store::{
@@ -25,8 +25,8 @@ use telos_ast::ast::RestMode;
 use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
 use telos_compiler_artifact::semantic::type_store as wire;
 use telos_compiler_artifact::semantic::type_store::{
-    ArtifactKindId, ArtifactRecordRowId, ArtifactScopedTypeId, ArtifactTypeId, ArtifactTypeParameterId, FamilyMemberKindV1, FieldKeyV1, KindV1, PackLaneV1,
-    ParameterModeV1, PresenceV1, ProjectionSubjectV1, RowTailV1, ScopedRemainderV1, ScopedRowTailV1, ScopedTypeV1, SelectorKindV1, SelectorSlotV1,
+    ArtifactKindId, ArtifactRecordRowId, ArtifactScopedTypeId, ArtifactTypeId, ArtifactTypeParameterId, BinderModeV1, FamilyMemberKindV1, FieldKeyV1, KindV1, PackLaneV1,
+    ParameterClassifierV1, ParameterModeV1, PresenceV1, ProjectionSubjectV1, RowTailV1, ScopedRemainderV1, ScopedRowTailV1, ScopedTypeV1, SelectorKindV1, SelectorSlotV1,
     StaticArgumentV1, StaticDomainV1, TypeMemberArgumentV1, TypeMemberSelectorV1, TypeV1, VarianceV1,
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
@@ -294,6 +294,7 @@ impl<'a> TypeGraphImporter<'a> {
             let data = match &entry.form {
                 TypeV1::Never => TypeData::Never,
                 TypeV1::Unit => TypeData::Unit,
+                TypeV1::Any => TypeData::Any,
                 TypeV1::ClassObject { declaration } => TypeData::ClassObject {
                     declaration: self.declaration(declaration)?,
                 },
@@ -479,6 +480,8 @@ impl<'a> TypeGraphImporter<'a> {
                         arguments: converted.into_boxed_slice(),
                     })
                 }
+                TypeV1::TypeForm { kind } => TypeData::TypeForm(self.kind_id(*kind)?),
+                TypeV1::BoundType { level } => TypeData::BoundType(*level),
             };
             self.validate_and_intern_type(data, kind)
         })();
@@ -500,6 +503,7 @@ impl<'a> TypeGraphImporter<'a> {
         let id = match data {
             TypeData::Never => self.store.never(),
             TypeData::Unit => self.store.unit(),
+            TypeData::Any => self.store.any(),
             TypeData::ClassObject { declaration } => {
                 if declared_kind != KindId::TYPE {
                     return Err(referential("class-object form has a non-Type kind"));
@@ -653,6 +657,18 @@ impl<'a> TypeGraphImporter<'a> {
                 }
                 result
             }
+            TypeData::TypeForm(kind) => {
+                if declared_kind != KindId::TYPE {
+                    return Err(referential("TypeForm has a non-Type kind"));
+                }
+                self.store.type_form(kind)
+            }
+            TypeData::BoundType(level) => {
+                if declared_kind != KindId::TYPE {
+                    return Err(referential("BoundType has a non-Type kind"));
+                }
+                self.store.intern_with_kind(TypeData::BoundType(level), declared_kind)
+            }
         };
         if self.store.kind_of(id) != declared_kind {
             return Err(referential("reconstructed type form does not match its declared kind"));
@@ -674,13 +690,42 @@ impl<'a> TypeGraphImporter<'a> {
         let result: Result<KindId, ArtifactError> = (|| {
             let data = match form {
                 KindV1::Type => KindData::Type,
-                KindV1::RecordRow => KindData::RecordRow,
-                KindV1::TypePack => KindData::TypePack,
-                KindV1::LabeledTypePack => KindData::LabeledTypePack,
-                KindV1::CompleteTypePack => KindData::CompleteTypePack,
-                KindV1::Arrow { parameters, result } => KindData::Arrow {
-                    parameters: self.resolve_kinds(parameters)?.into_boxed_slice(),
-                    result: self.kind_id(*result)?,
+                KindV1::RecordRow => KindData::Row { field: self.store.type_classifier() },
+                KindV1::TypePack => KindData::PackRepr { lane: PackLane::Positional, element: self.store.type_classifier() },
+                KindV1::LabeledTypePack => KindData::PackRepr { lane: PackLane::Labeled, element: self.store.type_classifier() },
+                KindV1::CompleteTypePack => KindData::PackRepr { lane: PackLane::Complete, element: self.store.type_classifier() },
+                KindV1::Row { field } => KindData::Row { field: self.type_id(*field)? },
+                KindV1::Arrow { parameters, result } => {
+                    let params = parameters
+                        .iter()
+                        .map(|p| {
+                            Ok(ParameterClassifier {
+                                mode: match p.mode {
+                                    BinderModeV1::Single => BinderMode::Single,
+                                    BinderModeV1::Positional => BinderMode::Positional,
+                                    BinderModeV1::Labeled => BinderMode::Labeled,
+                                    BinderModeV1::Complete => BinderMode::Complete,
+                                    BinderModeV1::Fields => BinderMode::Fields,
+                                },
+                                element: self.type_id(p.element)?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, ArtifactError>>()?
+                        .into_boxed_slice();
+                    KindData::Arrow {
+                        parameters: params,
+                        result: self.type_id(*result)?,
+                    }
+                }
+                KindV1::LegacyArrow { .. } => return Err(ValidationError::ReferentialIntegrity("legacy arrow kind in artifact".into()).into()),
+                KindV1::Bound { level } => KindData::Bound { level: *level },
+                KindV1::PackRepr { lane, element } => KindData::PackRepr {
+                    lane: match lane {
+                        PackLaneV1::Positionals => PackLane::Positional,
+                        PackLaneV1::Labeled => PackLane::Labeled,
+                        PackLaneV1::Complete => PackLane::Complete,
+                    },
+                    element: self.type_id(*element)?,
                 },
                 KindV1::StaticDomain { domain } => KindData::StaticDomain(self.resolve_static_domain(domain.0 as usize)?),
             };
@@ -1346,7 +1391,9 @@ mod tests {
             vec![
                 TypeEntryV1 {
                     kind: ArtifactKindId(1),
-                    form: TypeV1::Unit,
+                    form: TypeV1::TypeForm {
+                        kind: ArtifactKindId(1),
+                    },
                 },
                 TypeEntryV1 {
                     kind: ArtifactKindId(0),
@@ -1370,8 +1417,11 @@ mod tests {
             ],
             vec![
                 KindV1::Arrow {
-                    parameters: vec![ArtifactKindId(1)],
-                    result: ArtifactKindId(1),
+                    parameters: vec![ParameterClassifierV1 {
+                        mode: BinderModeV1::Single,
+                        element: ArtifactTypeId(0),
+                    }],
+                    result: ArtifactTypeId(0),
                 },
                 KindV1::Type,
             ],

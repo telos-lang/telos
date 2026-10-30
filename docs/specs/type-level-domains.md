@@ -185,8 +185,31 @@ anywhere else they are `domain.unbound-reference`.
 ## 6. Classifier positions and elaboration
 
 A **classifier position** is the right side of `:` on a generic binder, a `where X: …`
-kind constraint, or the result annotation of a `type` declaration. The compiler statically
-evaluates the classifier expression and lifts it by its static type:
+kind constraint, or the result annotation of a `type` declaration.
+
+The grammar of classifier expressions in classifier position is:
+
+```text
+Classifier
+    := ClassifierParams "->" Classifier
+     | ClassifierAtom
+
+ClassifierParams
+    := "(" [ClassifierParam ("," ClassifierParam)* [","]] ")"
+     | ClassifierParam
+
+ClassifierParam
+    := [ExpansionMode] Classifier
+
+ExpansionMode
+    := "*" | "**" | "***"
+
+ClassifierAtom
+    := "(" Classifier ")"
+     | TypeAnnotationExpr
+```
+
+The compiler statically evaluates the classifier expression and lifts it by its static type:
 
 ```text
 elab(e) = TypeForm<e>   if e : Kind
@@ -276,7 +299,7 @@ value is not accepted because a different classifier has an isomorphic represent
 
 ## 10. The `Dynamic` boundary
 
-`Dynamic` is the prelude export of `Boundary::Dynamic`. Type-position grammar admits it as
+`Dynamic` is the prelude export of `Boundary::Dynamic` (via `const Dynamic = Boundary::Dynamic` in `universe.typing.boundary`). Type-position grammar admits it as
 a checking boundary, and generic application admits it as an argument
 (`Argument::Dynamic`). It is never a `Type` value; `let t = Dynamic` binds a `Boundary`
 value, and `x is t` is then ill-typed.
@@ -333,3 +356,16 @@ algorithms, metadata pool layout, or VM representation. Implementations may keep
 optimized TypePack and RecordRow nodes as representations of static pack values and rows,
 and may keep an internal type-level-entity/static-value split, provided every
 source-visible semantic conforms to this model.
+
+## Diagnostics
+
+| Code | Condition |
+|---|---|
+| `domain.invalid-classifier` | Static expression in classifier position is not a classifier (`Kind` or `Type`) |
+| `domain.refined-carrier-binder` | Classifier strictly below a `TypeForm<k>` in binder position (DOM-CANONICAL-BINDER) |
+| `domain.no-static-inhabitants` | Classifier with provably no static inhabitants in binder position |
+| `domain.non-first-order-classifier` | Classifier mentions a binder not classified by `Kind` or `Type` (DOM-FIRST-ORDER) |
+| `domain.unbound-reference` | `Kind::Bound` or `BoundType` outside an arrow kind |
+| `domain.retired-pack-kind` | Resolved name matches retired pack kind spelling (`TypePack`, `LabeledTypePack`, `CompleteTypePack`, `PositionalTypePack`) |
+| `domain.retired-row-kind` | Resolved name matches retired row kind spelling (`RecordFields`, `RecordRow`) |
+| `domain.retired-domain` | Resolved name matches retired `Domain` spelling |

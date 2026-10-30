@@ -425,7 +425,7 @@ fn resolve_missing_nominal_binder_headers(
                 let Some(header) = predeclare_nominal_binder_header(store, declarations, resolver, module_id, &declaration, parameters, where_clause) else {
                     continue;
                 };
-                let kind = store.arrow_kind(header.parameter_kinds.clone(), result_kind);
+                let kind = store.arrow_kind_from_kinds(&header.parameter_kinds, result_kind);
                 info.kind = kind;
                 info.form = store.nominal_form(declaration, kind);
                 info.generic_binder_header = Some(header);
@@ -2761,7 +2761,7 @@ impl SemanticWorkspaceSession {
                     // become resolvable after an alias/member dependency.
                     continue;
                 };
-                let kind = Arc::make_mut(&mut self.store).arrow_kind(header.parameter_kinds.clone(), result_kind);
+                let kind = Arc::make_mut(&mut self.store).arrow_kind_from_kinds(&header.parameter_kinds, result_kind);
                 info.kind = kind;
                 info.form = Arc::make_mut(&mut self.store).nominal_form(declaration, kind);
                 info.generic_binder_header = Some(header);
@@ -9999,8 +9999,6 @@ fn collect_alias_dependencies(
             }
         }
         TypeAnnotationExpr::Unit { .. }
-        | TypeAnnotationExpr::Dynamic { .. }
-        | TypeAnnotationExpr::Never { .. }
         | TypeAnnotationExpr::SelfType { .. }
         | TypeAnnotationExpr::Invalid { .. } => {}
     }
@@ -10133,8 +10131,6 @@ fn collect_associated_projection_targets(
         }
         TypeAnnotationExpr::Reference(_)
         | TypeAnnotationExpr::Unit { .. }
-        | TypeAnnotationExpr::Dynamic { .. }
-        | TypeAnnotationExpr::Never { .. }
         | TypeAnnotationExpr::SelfType { .. }
         | TypeAnnotationExpr::Invalid { .. } => {}
     }
@@ -10306,8 +10302,6 @@ fn collect_type_annotation_declarations(
             }
         }
         TypeAnnotationExpr::Unit { .. }
-        | TypeAnnotationExpr::Dynamic { .. }
-        | TypeAnnotationExpr::Never { .. }
         | TypeAnnotationExpr::SelfType { .. }
         | TypeAnnotationExpr::Invalid { .. } => {}
     }
@@ -10676,8 +10670,6 @@ fn collect_static_case_signature_dependencies(
         }
         TypeAnnotationExpr::Reference(_)
         | TypeAnnotationExpr::Unit { .. }
-        | TypeAnnotationExpr::Dynamic { .. }
-        | TypeAnnotationExpr::Never { .. }
         | TypeAnnotationExpr::SelfType { .. }
         | TypeAnnotationExpr::Invalid { .. } => {}
     }
@@ -11080,8 +11072,6 @@ fn collect_source_member_projection_dependencies(
         }
         TypeAnnotationExpr::Reference(_)
         | TypeAnnotationExpr::Unit { .. }
-        | TypeAnnotationExpr::Dynamic { .. }
-        | TypeAnnotationExpr::Never { .. }
         | TypeAnnotationExpr::SelfType { .. }
         | TypeAnnotationExpr::Invalid { .. } => {}
     }

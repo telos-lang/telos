@@ -2888,7 +2888,7 @@ fn synthesize_set_literal(ctx: &mut CheckingContext<'_>, set: &telos_ast::ast::S
     let set_decl = ctx.core_ids.set.clone();
     let expected_elem = expected.collection_element_type(ctx.store, &set_decl);
     let set_form = {
-        let kind = ctx.store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+        let kind = ctx.store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         Some(ctx.store.nominal_form(set_decl.clone(), kind))
     };
     let mut contributions = Vec::new();
@@ -2986,7 +2986,7 @@ fn synthesize_map_literal(ctx: &mut CheckingContext<'_>, map: &telos_ast::ast::M
     };
 
     let map_form = {
-        let kind = ctx.store.arrow_kind(vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+        let kind = ctx.store.arrow_kind_from_kinds(&[KindId::TYPE, KindId::TYPE], KindId::TYPE);
         Some(ctx.store.nominal_form(map_decl.clone(), kind))
     };
     let mut operands = Vec::new();

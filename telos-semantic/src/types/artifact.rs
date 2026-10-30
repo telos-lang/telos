@@ -1,5 +1,6 @@
 //! Portable type-graph projection and relocation at the TypeStore ownership boundary.
 use super::*;
+use crate::types::kind::{BinderMode, PackLane, ParameterClassifier};
 use crate::field_key::FieldKey;
 use crate::identity::{AssociatedStaticDomainDeclarationId, CallableId, CallableOwnerId};
 use crate::metadata::stable_identity::{
@@ -487,6 +488,7 @@ impl<'identity> ExportIds<'identity> {
         Ok(match value {
             TypeData::Never => TypeV1::Never,
             TypeData::Unit => TypeV1::Unit,
+            TypeData::Any => TypeV1::Any,
             TypeData::ClassObject { declaration } => TypeV1::ClassObject {
                 declaration: declaration_out(declaration, &self.identity)?,
             },
@@ -625,6 +627,8 @@ impl<'identity> ExportIds<'identity> {
                 constructor: self.constructor(value.constructor)?,
                 arguments: self.args(&value.arguments)?,
             },
+            TypeData::TypeForm(kind) => TypeV1::TypeForm { kind: self.kind(*kind)? },
+            TypeData::BoundType(level) => TypeV1::BoundType { level: *level },
         })
     }
     fn scoped_form(&self, value: &ScopedTypeData) -> Result<ScopedTypeV1, ArtifactError> {
@@ -935,7 +939,8 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         let result = (|| {
             self.visit_kind(self.store.kind_of(value))?;
             match self.store.get(value).clone() {
-                TypeData::Never | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) => {}
+                TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::BoundType(_) => {}
+                TypeData::TypeForm(kind) => self.visit_kind(kind)?,
                 TypeData::StaticDomainForm { domain } => self.visit_domain(domain)?,
                 TypeData::Applied { origin, arguments } => {
                     self.visit_type(origin)?;
@@ -1037,13 +1042,17 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         }
         let result = (|| {
             match self.store.get_kind(value).clone() {
-                KindData::Type | KindData::RecordRow | KindData::TypePack | KindData::LabeledTypePack | KindData::CompleteTypePack => {}
+                KindData::Type => {}
+                KindData::Row { field } => self.visit_type(field)?,
                 KindData::Arrow { parameters, result } => {
-                    for parameter in parameters.iter().copied() {
-                        self.visit_kind(parameter)?;
+                    for parameter in parameters.iter() {
+                        self.visit_type(parameter.element)?;
                     }
-                    self.visit_kind(result)?;
+                    self.visit_type(result)?;
                 }
+                KindData::Bound { .. } => {}
+                KindData::Parameter(p) => self.visit_parameter(p)?,
+                KindData::PackRepr { element, .. } => self.visit_type(element)?,
                 KindData::StaticDomain(value) => self.visit_domain(value)?,
             }
             Ok(())
@@ -1479,13 +1488,38 @@ impl TypeStore {
                 let value = self.get_kind(*id);
                 Ok(match value {
                     KindData::Type => KindV1::Type,
-                    KindData::RecordRow => KindV1::RecordRow,
-                    KindData::TypePack => KindV1::TypePack,
-                    KindData::LabeledTypePack => KindV1::LabeledTypePack,
-                    KindData::CompleteTypePack => KindV1::CompleteTypePack,
+                    KindData::Row { field } => KindV1::Row { field: ids.ty(*field)? },
                     KindData::Arrow { parameters, result } => KindV1::Arrow {
-                        parameters: parameters.iter().map(|kind| ids.kind(*kind)).collect::<Result<_, _>>()?,
-                        result: ids.kind(*result)?,
+                        parameters: parameters
+                            .iter()
+                            .map(|p| {
+                                Ok(ParameterClassifierV1 {
+                                    mode: match p.mode {
+                                        BinderMode::Single => BinderModeV1::Single,
+                                        BinderMode::Positional => BinderModeV1::Positional,
+                                        BinderMode::Labeled => BinderModeV1::Labeled,
+                                        BinderMode::Complete => BinderModeV1::Complete,
+                                        BinderMode::Fields => BinderModeV1::Fields,
+                                    },
+                                    element: ids.ty(p.element)?,
+                                })
+                            })
+                            .collect::<Result<Vec<ParameterClassifierV1>, ArtifactError>>()?,
+                        result: ids.ty(*result)?,
+                    },
+                    KindData::Bound { level } => KindV1::Bound { level: *level },
+                    KindData::Parameter(_) => {
+                        return Err(ValidationError::ReferentialIntegrity(
+                            "cannot persist internal Parameter kind to compiler artifact".to_string(),
+                        ).into());
+                    }
+                    KindData::PackRepr { lane, element } => KindV1::PackRepr {
+                        lane: match lane {
+                            PackLane::Positional => PackLaneV1::Positionals,
+                            PackLane::Labeled => PackLaneV1::Labeled,
+                            PackLane::Complete => PackLaneV1::Complete,
+                        },
+                        element: ids.ty(*element)?,
                     },
                     KindData::StaticDomain(domain) => KindV1::StaticDomain { domain: ids.domain(*domain)? },
                 })
@@ -2092,19 +2126,46 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
     fn build_kind(&mut self, id: ArtifactKindId) -> Result<KindId, ArtifactError> {
         let data = match &self.graph.kinds[id.0 as usize] {
             KindV1::Type => KindData::Type,
-            KindV1::RecordRow => KindData::RecordRow,
-            KindV1::TypePack => KindData::TypePack,
-            KindV1::LabeledTypePack => KindData::LabeledTypePack,
-            KindV1::CompleteTypePack => KindData::CompleteTypePack,
+            KindV1::RecordRow => KindData::Row { field: TypeId(0) },
+            KindV1::TypePack => KindData::PackRepr { lane: PackLane::Positional, element: TypeId(0) },
+            KindV1::LabeledTypePack => KindData::PackRepr { lane: PackLane::Labeled, element: TypeId(0) },
+            KindV1::CompleteTypePack => KindData::PackRepr { lane: PackLane::Complete, element: TypeId(0) },
+            KindV1::Row { field } => KindData::Row { field: self.ty(*field)? },
             KindV1::Arrow { parameters, result } => {
                 if parameters.is_empty() {
                     return Err(invalid("empty kind arrow"));
                 }
+                let params = parameters
+                    .iter()
+                    .map(|p| {
+                        Ok(ParameterClassifier {
+                            mode: match p.mode {
+                                BinderModeV1::Single => BinderMode::Single,
+                                BinderModeV1::Positional => BinderMode::Positional,
+                                BinderModeV1::Labeled => BinderMode::Labeled,
+                                BinderModeV1::Complete => BinderMode::Complete,
+                                BinderModeV1::Fields => BinderMode::Fields,
+                            },
+                            element: self.ty(p.element)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, ArtifactError>>()?
+                    .into_boxed_slice();
                 KindData::Arrow {
-                    parameters: self.kind_list(parameters)?,
-                    result: self.kind(*result)?,
+                    parameters: params,
+                    result: self.ty(*result)?,
                 }
             }
+            KindV1::LegacyArrow { .. } => return Err(invalid("legacy arrow kind in artifact")),
+            KindV1::Bound { level } => KindData::Bound { level: *level },
+            KindV1::PackRepr { lane, element } => KindData::PackRepr {
+                lane: match lane {
+                    PackLaneV1::Positionals => PackLane::Positional,
+                    PackLaneV1::Labeled => PackLane::Labeled,
+                    PackLaneV1::Complete => PackLane::Complete,
+                },
+                element: self.ty(*element)?,
+            },
             KindV1::StaticDomain { domain } => KindData::StaticDomain(self.domain(*domain)?),
         };
         Ok(self.finish_kind(id, data))
@@ -2228,6 +2289,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         let data = match &entry.form {
             TypeV1::Never => TypeData::Never,
             TypeV1::Unit => TypeData::Unit,
+            TypeV1::Any => TypeData::Any,
             TypeV1::ClassObject { declaration } => TypeData::ClassObject {
                 declaration: declaration_in_with_allocation_budget(declaration, self.allocations, self.owner_catalog)?,
             },
@@ -2386,6 +2448,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 constructor: self.constructor(*constructor)?,
                 arguments: self.args(arguments)?,
             }),
+            TypeV1::TypeForm { kind } => TypeData::TypeForm(self.kind(*kind)?),
+            TypeV1::BoundType { level } => TypeData::BoundType(*level),
         };
         self.validate_type(&data, kind)?;
         Ok(self.finish_type(id, data, kind))
@@ -3018,13 +3082,8 @@ impl TypeStore {
         }
         let kind_to_id = allocations.boxed_slice(kind_to_id_vec).map_err(ArtifactError::Allocation)?;
 
-        if kinds.get(KindId::TYPE.index()) != Some(&KindData::Type)
-            || kinds.get(KindId::RECORD_ROW.index()) != Some(&KindData::RecordRow)
-            || kinds.get(KindId::TYPE_PACK.index()) != Some(&KindData::TypePack)
-            || kinds.get(KindId::LABELED_TYPE_PACK.index()) != Some(&KindData::LabeledTypePack)
-            || kinds.get(KindId::COMPLETE_TYPE_PACK.index()) != Some(&KindData::CompleteTypePack)
-        {
-            return Err(invalid("canonical type graph omits required primitive kinds"));
+        if kinds.get(KindId::TYPE.index()) != Some(&KindData::Type) {
+            return Err(invalid("canonical type graph omits required Type kind"));
         }
 
         // Types and Type Kinds
@@ -3064,6 +3123,27 @@ impl TypeStore {
             .position(|t| *t == TypeData::Unit)
             .map(|i| TypeId(i as u32))
             .ok_or_else(|| invalid("canonical type graph omits Unit primitive"))?;
+
+        let any_id = types
+            .iter()
+            .position(|t| *t == TypeData::Any)
+            .map(|i| TypeId(i as u32))
+            .ok_or_else(|| invalid("canonical type graph omits Any primitive"))?;
+
+        let type_classifier_id = types
+            .iter()
+            .enumerate()
+            .find(|(i, t)| matches!(t, TypeData::TypeForm(k) if *k == KindId::TYPE) && type_kinds[*i] == KindId::TYPE)
+            .map(|(i, _)| TypeId(i as u32))
+            .ok_or_else(|| invalid("canonical type graph omits Type classifier primitive"))?;
+
+        if kinds.get(KindId::ROW_OF_TYPE.index()) != Some(&KindData::Row { field: type_classifier_id })
+            || kinds.get(KindId::POSITIONAL_TYPE_PACK.index()) != Some(&KindData::PackRepr { lane: PackLane::Positional, element: type_classifier_id })
+            || kinds.get(KindId::LABELED_TYPE_PACK.index()) != Some(&KindData::PackRepr { lane: PackLane::Labeled, element: type_classifier_id })
+            || kinds.get(KindId::COMPLETE_TYPE_PACK.index()) != Some(&KindData::PackRepr { lane: PackLane::Complete, element: type_classifier_id })
+        {
+            return Err(invalid("canonical type graph omits required primitive kinds"));
+        }
 
         // Static domains
         let mut domains_vec = allocations.vector(graph.static_domains.len()).map_err(ArtifactError::Allocation)?;
@@ -3244,8 +3324,10 @@ impl TypeStore {
             static_constructors,
             static_constructor_to_id,
             const_int_domain,
+            type_classifier_id,
             never_id,
             unit_id,
+            any_id,
         };
         let prefix_arc = allocations.arc(prefix).map_err(ArtifactError::Allocation)?;
         let store = TypeStore::from_frozen(prefix_arc);

@@ -180,7 +180,14 @@ fn elaborate_annotation_inner(
                 let param_kind = generic_sig
                     .as_ref()
                     .and_then(|sig| sig.parameter_kinds.get(idx).copied())
-                    .or_else(|| arrow_param_kinds.as_ref().and_then(|p| p.get(idx).copied()))
+                    .or_else(|| {
+                        arrow_param_kinds.as_ref().and_then(|p| {
+                            p.get(idx).map(|param| match ctx.store.get(param.element) {
+                                crate::types::store::TypeData::TypeForm(k) => *k,
+                                _ => KindId::TYPE,
+                            })
+                        })
+                    })
                     .ok_or_else(|| {
                         vec![SemanticDiagnostic::error_in(
                             ctx.current_module.clone(),

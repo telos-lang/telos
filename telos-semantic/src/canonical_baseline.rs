@@ -236,7 +236,7 @@ impl CanonicalUniverseSemanticBaseline {
                     let (form, kind, generic_signature) = if parameter_ids.is_empty() {
                         (store.nominal_form(decl_id.clone(), result_kind), result_kind, None)
                     } else {
-                        let kind = store.arrow_kind(parameter_kinds.clone().into_boxed_slice(), result_kind);
+                        let kind = store.arrow_kind_from_kinds(&parameter_kinds, result_kind);
                         let form = store.nominal_form(decl_id.clone(), kind);
                         let signature =
                             crate::types::parameter::GenericSignature::new(TypeParameterOwner::Declaration(decl_id.clone()), parameter_ids.into_boxed_slice())

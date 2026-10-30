@@ -135,7 +135,7 @@ Line breaks are non-semantic.
 
 ## 4. Grammar
 
-The exact grammars of `TypeExpression`, `TypeLevelExpression`, `ProperTypeExpression`, `TraitReference`, and `Kind` are owned by their respective specifications.
+The exact grammars of `TypeExpression`, `TypeLevelExpression`, `ProperTypeExpression`, `TraitReference`, and `Classifier` are owned by their respective specifications ([Type-Level and Static Domains](type-level-domains.md) §6).
 
 ```text
 WhereClause
@@ -148,7 +148,7 @@ Constraint
      | SubtypeChain
 
 KindConstraint
-    := GenericParameter ":" Kind
+    := GenericParameter ":" Classifier
 
 ConformanceConstraint
     := TypeLevelExpression "|=" TraitRequirementList

@@ -348,7 +348,7 @@ impl TypeLambdaArena {
         if lambda.parameter_kinds.is_empty() {
             lambda.result_kind
         } else {
-            store.arrow_kind(lambda.parameter_kinds.clone(), lambda.result_kind)
+            store.arrow_kind_from_kinds(&lambda.parameter_kinds, lambda.result_kind)
         }
     }
 
@@ -1003,7 +1003,7 @@ impl TypeLambdaArena {
                 let kind = if parameter_kinds.is_empty() {
                     nested.result_kind
                 } else {
-                    store.arrow_kind(parameter_kinds, nested.result_kind)
+                    store.arrow_kind_from_kinds(&parameter_kinds, nested.result_kind)
                 };
                 Ok(store.intern_with_kind(TypeData::Lambda(new_lid), kind))
             }

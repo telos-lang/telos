@@ -627,12 +627,6 @@ impl StructuralHash for TypeAnnotationExpr {
             Self::Unit { range: _ } => {
                 6u16.hash_structure(state);
             }
-            Self::Dynamic { range: _ } => {
-                7u16.hash_structure(state);
-            }
-            Self::Never { range: _ } => {
-                8u16.hash_structure(state);
-            }
             Self::SelfType { range: _ } => {
                 9u16.hash_structure(state);
             }

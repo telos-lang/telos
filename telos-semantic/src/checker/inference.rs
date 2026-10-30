@@ -2283,6 +2283,17 @@ impl InferenceSession {
         if store.apply_kind(view.origin_kind, &actual_kinds).ok()? != KindId::TYPE {
             return None;
         }
+        let param_kinds: Box<[KindId]> = parameters
+            .iter()
+            .map(|p| match store.get(p.element) {
+                TypeData::TypeForm(k) => *k,
+                _ => KindId::TYPE,
+            })
+            .collect();
+        let res_kind = match store.get(result) {
+            TypeData::TypeForm(k) => *k,
+            _ => KindId::TYPE,
+        };
         let arena = store.arena_mut();
         let scoped_origin = arena.intern_scoped(ScopedTypeData::Free(view.origin));
         let mut scoped_arguments = Vec::with_capacity(view.arguments.len());
@@ -2300,7 +2311,7 @@ impl InferenceSession {
             origin: scoped_origin,
             arguments: scoped_arguments.into_boxed_slice(),
         });
-        let lambda_id = arena.intern_lambda(parameters, scoped_body, result, None);
+        let lambda_id = arena.intern_lambda(param_kinds, scoped_body, res_kind, None);
         let lambda = store.type_lambda(lambda_id);
         (store.kind_of(lambda) == variable_kind).then_some(lambda)
     }

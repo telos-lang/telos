@@ -38,7 +38,7 @@ use crate::types::id::{AlgebraicStaticConstructorId, KindId, RecordRowId, Scoped
 
 use crate::static_domain::StaticValueDomain;
 use crate::types::constraint::TypeConstraint;
-use crate::types::kind::KindData;
+use crate::types::kind::{KindData, PackLane};
 use crate::types::outcome::{BlockReason, BudgetReport, DynamicBoundaryObligation};
 use crate::types::parameter::{GenericBinderHeader, GenericConstraint, GenericSignature, TypeParameterData, TypeTerm};
 use crate::types::rigid::{LocalConstraint, LocalType};
@@ -238,6 +238,7 @@ impl<'store> PortableIdentity<'store> {
         match data {
             TypeData::Never => 0u8.hash(&mut hasher),
             TypeData::Unit => 1u8.hash(&mut hasher),
+            TypeData::Any => 33u8.hash(&mut hasher),
             TypeData::ClassObject { declaration } => {
                 2u8.hash(&mut hasher);
                 declaration.hash(&mut hasher);
@@ -360,6 +361,14 @@ impl<'store> PortableIdentity<'store> {
             TypeData::StaticData(term) => {
                 27u8.hash(&mut hasher);
                 self.algebraic_static_term(term).hash(&mut hasher);
+            }
+            TypeData::TypeForm(kind) => {
+                28u8.hash(&mut hasher);
+                self.kind(*kind).hash(&mut hasher);
+            }
+            TypeData::BoundType(level) => {
+                29u8.hash(&mut hasher);
+                level.hash(&mut hasher);
             }
         }
         hasher.finish()
@@ -559,18 +568,40 @@ impl<'store> PortableIdentity<'store> {
         let mut hasher = StableHasher::new();
         match self.store.get_kind(id) {
             KindData::Type => 0u8.hash(&mut hasher),
-            KindData::RecordRow => 1u8.hash(&mut hasher),
-            KindData::TypePack => 2u8.hash(&mut hasher),
-            KindData::LabeledTypePack => 3u8.hash(&mut hasher),
-            KindData::CompleteTypePack => 4u8.hash(&mut hasher),
+            KindData::Row { field } => {
+                1u8.hash(&mut hasher);
+                self.ty(*field).hash(&mut hasher);
+            }
+            KindData::PackRepr { lane, element } => {
+                let tag = match lane {
+                    PackLane::Positional => 2u8,
+                    PackLane::Labeled => 3u8,
+                    PackLane::Complete => 4u8,
+                };
+                tag.hash(&mut hasher);
+                self.ty(*element).hash(&mut hasher);
+            }
             KindData::Arrow { parameters, result } => {
                 5u8.hash(&mut hasher);
-                sequence(parameters.iter().map(|parameter| self.kind(*parameter))).hash(&mut hasher);
-                self.kind(*result).hash(&mut hasher);
+                sequence(parameters.iter().map(|p| {
+                    let mut p_hasher = StableHasher::new();
+                    (p.mode as u8).hash(&mut p_hasher);
+                    self.ty(p.element).hash(&mut p_hasher);
+                    p_hasher.finish()
+                })).hash(&mut hasher);
+                self.ty(*result).hash(&mut hasher);
             }
             KindData::StaticDomain(domain) => {
                 6u8.hash(&mut hasher);
                 self.static_domain(*domain).hash(&mut hasher);
+            }
+            KindData::Bound { level } => {
+                7u8.hash(&mut hasher);
+                level.hash(&mut hasher);
+            }
+            KindData::Parameter(p) => {
+                8u8.hash(&mut hasher);
+                p.index().hash(&mut hasher);
             }
         }
         hasher.finish()

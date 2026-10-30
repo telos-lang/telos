@@ -684,7 +684,7 @@ mod tests {
             let declaration = crate::core_surface::universe_declaration(key);
             let semantic_form = declarations.form(&declaration).expect("intrinsic semantic family");
             let runtime_form = declarations.runtime_form(&mut store, &declaration).expect("runtime owner projection");
-            assert_eq!(store.kind_of(semantic_form), store.arrow_kind(Box::new([parameter_kind]), KindId::TYPE));
+            assert_eq!(store.kind_of(semantic_form), store.arrow_kind_from_kinds(&[parameter_kind], KindId::TYPE));
             assert_eq!(
                 declarations.form(&declaration),
                 Some(semantic_form),

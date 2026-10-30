@@ -237,41 +237,94 @@ fn validate_application_kinds(
         index: callee_kind.0,
         total: bundle.kinds.len(),
     })?;
-    let KindNode::Arrow { parameters, result } = &callee.node else {
-        return Err(MetadataValidationError::TypeApplicationArityMismatch {
-            node,
-            maximum: 0,
-            actual: actual_kinds.len(),
-        });
-    };
-    if actual_kinds.len() > parameters.len() {
-        return Err(MetadataValidationError::TypeApplicationArityMismatch {
-            node,
-            maximum: parameters.len(),
-            actual: actual_kinds.len(),
-        });
-    }
-    for (index, (&actual, &expected)) in actual_kinds.iter().zip(parameters.iter()).enumerate() {
-        if actual != expected {
-            return Err(MetadataValidationError::TypeApplicationArgumentKindMismatch {
+    match &callee.node {
+        KindNode::LegacyArrow { parameters, result } => {
+            if actual_kinds.len() > parameters.len() {
+                return Err(MetadataValidationError::TypeApplicationArityMismatch {
+                    node,
+                    maximum: parameters.len(),
+                    actual: actual_kinds.len(),
+                });
+            }
+            for (index, (&actual, &expected)) in actual_kinds.iter().zip(parameters.iter()).enumerate() {
+                if actual != expected {
+                    return Err(MetadataValidationError::TypeApplicationArgumentKindMismatch {
+                        node,
+                        index,
+                        expected_kind: expected.0,
+                        actual_kind: actual.0,
+                    });
+                }
+            }
+            let actual_result = bundle.kinds.get(result_kind.0 as usize).ok_or(MetadataValidationError::InvalidKindIndex {
+                index: result_kind.0,
+                total: bundle.kinds.len(),
+            })?;
+            let matches = if actual_kinds.len() == parameters.len() {
+                bundle.kinds.get(result.0 as usize).is_some_and(|entry| entry.node == actual_result.node)
+            } else {
+                matches!(&actual_result.node, KindNode::LegacyArrow { parameters: tail, result: r } if tail.as_ref() == &parameters[actual_kinds.len()..] && r == result)
+            };
+            if !matches {
+                return Err(MetadataValidationError::TypeApplicationResultKindMismatch { node });
+            }
+        }
+        KindNode::Arrow { parameters, result } => {
+            if actual_kinds.len() > parameters.len() {
+                return Err(MetadataValidationError::TypeApplicationArityMismatch {
+                    node,
+                    maximum: parameters.len(),
+                    actual: actual_kinds.len(),
+                });
+            }
+            for (index, (&actual, param)) in actual_kinds.iter().zip(parameters.iter()).enumerate() {
+                let elem_entry = bundle.types.get(param.element.0 as usize).ok_or(MetadataValidationError::InvalidKindIndex {
+                    index: param.element.0,
+                    total: bundle.types.len(),
+                })?;
+                let expected = if let TypeNode::TypeForm(k) = elem_entry.form {
+                    k
+                } else {
+                    elem_entry.kind
+                };
+                if actual != expected {
+                    return Err(MetadataValidationError::TypeApplicationArgumentKindMismatch {
+                        node,
+                        index,
+                        expected_kind: expected.0,
+                        actual_kind: actual.0,
+                    });
+                }
+            }
+            let actual_result = bundle.kinds.get(result_kind.0 as usize).ok_or(MetadataValidationError::InvalidKindIndex {
+                index: result_kind.0,
+                total: bundle.kinds.len(),
+            })?;
+            let res_entry = bundle.types.get(result.0 as usize).ok_or(MetadataValidationError::InvalidKindIndex {
+                index: result.0,
+                total: bundle.types.len(),
+            })?;
+            let res_expected_kind = if let TypeNode::TypeForm(k) = res_entry.form {
+                k
+            } else {
+                res_entry.kind
+            };
+            let matches = if actual_kinds.len() == parameters.len() {
+                bundle.kinds.get(res_expected_kind.0 as usize).is_some_and(|entry| entry.node == actual_result.node)
+            } else {
+                matches!(&actual_result.node, KindNode::Arrow { parameters: tail, result: r } if tail.as_ref() == &parameters[actual_kinds.len()..] && r == result)
+            };
+            if !matches {
+                return Err(MetadataValidationError::TypeApplicationResultKindMismatch { node });
+            }
+        }
+        _ => {
+            return Err(MetadataValidationError::TypeApplicationArityMismatch {
                 node,
-                index,
-                expected_kind: expected.0,
-                actual_kind: actual.0,
+                maximum: 0,
+                actual: actual_kinds.len(),
             });
         }
-    }
-    let actual_result = bundle.kinds.get(result_kind.0 as usize).ok_or(MetadataValidationError::InvalidKindIndex {
-        index: result_kind.0,
-        total: bundle.kinds.len(),
-    })?;
-    let matches = if actual_kinds.len() == parameters.len() {
-        bundle.kinds.get(result.0 as usize).is_some_and(|entry| entry.node == actual_result.node)
-    } else {
-        matches!(&actual_result.node, KindNode::Arrow { parameters: tail, result: r } if tail.as_ref() == &parameters[actual_kinds.len()..] && r == result)
-    };
-    if !matches {
-        return Err(MetadataValidationError::TypeApplicationResultKindMismatch { node });
     }
     Ok(())
 }
@@ -824,7 +877,7 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=14 => validate_schema_v5_feature_floor(bundle)?,
+        8..=15 => validate_schema_v5_feature_floor(bundle)?,
         _ => unreachable!("version range checked above"),
     }
 
@@ -920,8 +973,64 @@ pub fn validate_metadata_bundle_with_budget(
     // Validate kinds graph (strictly topologically sorted)
     for (i, entry) in bundle.kinds.iter().enumerate() {
         match &entry.node {
-            KindNode::Type | KindNode::RecordRow | KindNode::TypePack | KindNode::LabeledTypePack | KindNode::CompleteTypePack | KindNode::StaticDomain(_) => {}
+            KindNode::Type | KindNode::RecordRow | KindNode::TypePack | KindNode::LabeledTypePack | KindNode::CompleteTypePack | KindNode::StaticDomain(_) | KindNode::Bound { .. } => {}
+            KindNode::Row { field } => {
+                if field.0 as usize >= bundle.types.len() {
+                    return Err(MetadataValidationError::Malformed("invalid TypeNodeId in Row".to_string()));
+                }
+            }
+            KindNode::PackRepr { lane: _, element } => {
+                if element.0 as usize >= bundle.types.len() {
+                    return Err(MetadataValidationError::Malformed("invalid TypeNodeId in PackRepr".to_string()));
+                }
+            }
             KindNode::Arrow { parameters, result } => {
+                for (param_idx, p) in parameters.iter().enumerate() {
+                    if p.element.0 as usize >= bundle.types.len() {
+                        return Err(MetadataValidationError::Malformed("invalid TypeNodeId in Arrow parameter".to_string()));
+                    }
+                    let elem_entry = &bundle.types[p.element.0 as usize];
+                    if let TypeNode::TypeForm(k) = elem_entry.form {
+                        if k.0 as usize >= bundle.kinds.len() {
+                            return Err(MetadataValidationError::InvalidKindIndex { index: k.0, total: bundle.kinds.len() });
+                        }
+                        if matches!(bundle.kinds[k.0 as usize].node, KindNode::PackRepr { .. }) {
+                            return Err(MetadataValidationError::Malformed("PackRepr is not allowed inside an arrow parameter".to_string()));
+                        }
+                        if let KindNode::Bound { level } = bundle.kinds[k.0 as usize].node {
+                            if level >= param_idx as u32 {
+                                return Err(MetadataValidationError::Malformed(format!("DOM-BOUND-CLOSED violation: Bound({level}) in parameter {param_idx}")));
+                            }
+                        }
+                    } else if let TypeNode::BoundType(level) = elem_entry.form {
+                        if level >= param_idx as u32 {
+                            return Err(MetadataValidationError::Malformed(format!("DOM-BOUND-CLOSED violation: BoundType({level}) in parameter {param_idx}")));
+                        }
+                    }
+                }
+                if result.0 as usize >= bundle.types.len() {
+                    return Err(MetadataValidationError::Malformed("invalid TypeNodeId in Arrow result".to_string()));
+                }
+                let res_entry = &bundle.types[result.0 as usize];
+                if let TypeNode::TypeForm(k) = res_entry.form {
+                    if k.0 as usize >= bundle.kinds.len() {
+                        return Err(MetadataValidationError::InvalidKindIndex { index: k.0, total: bundle.kinds.len() });
+                    }
+                    if matches!(bundle.kinds[k.0 as usize].node, KindNode::PackRepr { .. }) {
+                        return Err(MetadataValidationError::Malformed("PackRepr is not allowed inside an arrow result".to_string()));
+                    }
+                    if let KindNode::Bound { level } = bundle.kinds[k.0 as usize].node {
+                        if level >= parameters.len() as u32 {
+                            return Err(MetadataValidationError::Malformed(format!("DOM-BOUND-CLOSED violation: Bound({level}) in result")));
+                        }
+                    }
+                } else if let TypeNode::BoundType(level) = res_entry.form {
+                    if level >= parameters.len() as u32 {
+                        return Err(MetadataValidationError::Malformed(format!("DOM-BOUND-CLOSED violation: BoundType({level}) in result")));
+                    }
+                }
+            }
+            KindNode::LegacyArrow { parameters, result } => {
                 for &p in parameters.iter() {
                     if p.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: p.0 });
@@ -1018,7 +1127,22 @@ pub fn validate_metadata_bundle_with_budget(
             });
         }
         match &entry.form {
-            TypeNode::Never | TypeNode::Unit | TypeNode::Nominal { .. } | TypeNode::Parameter(_) | TypeNode::SelfType(_) => {}
+            TypeNode::Never | TypeNode::Unit | TypeNode::Nominal { .. } | TypeNode::Parameter(_) | TypeNode::SelfType(_) | TypeNode::BoundType(_) => {}
+            TypeNode::Any => {
+                if bundle.header.schema_version < 15 {
+                    return Err(MetadataValidationError::Malformed(
+                        "TypeNode::Any requires schema 15+".to_string(),
+                    ));
+                }
+            }
+            TypeNode::TypeForm(kind) => {
+                if kind.0 as usize >= bundle.kinds.len() {
+                    return Err(MetadataValidationError::InvalidKindIndex {
+                        index: kind.0,
+                        total: bundle.kinds.len(),
+                    });
+                }
+            }
             TypeNode::ConstInt(_) => {
                 if !matches!(
                     &bundle.kinds[entry.kind.0 as usize].node,

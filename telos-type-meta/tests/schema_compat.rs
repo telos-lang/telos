@@ -179,14 +179,14 @@ fn scoped_record_row_bundle(version: u32) -> SemanticMetadataBundle {
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
-            node: KindNode::Arrow {
+            node: KindNode::LegacyArrow {
                 parameters: Box::new([KindNodeId(0), KindNodeId(1)]),
                 result: KindNodeId(1),
             },
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
-            node: KindNode::Arrow {
+            node: KindNode::LegacyArrow {
                 parameters: Box::new([KindNodeId(1)]),
                 result: KindNodeId(1),
             },
@@ -296,7 +296,7 @@ fn schema_v9_scoped_record_rows_round_trip_all_tail_forms_and_v8_remains_compati
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
-            node: KindNode::Arrow {
+            node: KindNode::LegacyArrow {
                 parameters: Box::new([KindNodeId(1)]),
                 result: KindNodeId(0),
             },
@@ -1732,5 +1732,93 @@ fn test_static_value_validation_attacks() {
     assert!(matches!(
         validate_metadata_bundle(&bundle, &ValidationLimits::default()),
         Err(MetadataValidationError::Malformed(msg)) if msg.contains("fingerprint mismatch")
+    ));
+}
+
+#[test]
+fn schema_v15_kinds_and_type_forms_roundtrip_and_validate() {
+    use telos_type_meta::kind::{BinderModeRef, KindNode, KindNodeEntry, KindNodeId, PackLaneRef, ParameterNode};
+    use telos_type_meta::type_node::{TypeNode, TypeNodeEntry, TypeNodeId};
+
+    let limits = ValidationLimits::default();
+    let mut bundle = sample_bundle(15, false);
+
+    // Kinds:
+    // 0: Type
+    // 1: Row { field: TypeNodeId(0) }
+    // 2: PackRepr { lane: Positional, element: TypeNodeId(0) }
+    // 3: Bound { level: 0 }
+    // 4: Arrow { parameters: [Single Type], result: Type }
+    bundle.types = Box::new([
+        TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::TypeForm(KindNodeId(0)),
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::TypeForm(KindNodeId(2)),
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+    ]);
+
+    bundle.kinds = Box::new([
+        KindNodeEntry {
+            node: KindNode::Type,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::Row { field: TypeNodeId(0) },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr { lane: PackLaneRef::Positional, element: TypeNodeId(0) },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::Bound { level: 0 },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::Arrow {
+                parameters: Box::new([ParameterNode {
+                    mode: BinderModeRef::Single,
+                    element: TypeNodeId(0),
+                }]),
+                result: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+    ]);
+
+    assert!(validate_metadata_bundle(&bundle, &limits).is_ok());
+
+    // Validation rejects PackRepr inside arrow parameter
+    let mut bad_bundle = bundle.clone();
+    bad_bundle.types[1].form = TypeNode::TypeForm(KindNodeId(1));
+    bad_bundle.kinds = Box::new([
+        KindNodeEntry {
+            node: KindNode::Type,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr { lane: PackLaneRef::Positional, element: TypeNodeId(0) },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::Arrow {
+                parameters: Box::new([ParameterNode {
+                    mode: BinderModeRef::Single,
+                    element: TypeNodeId(1), // TypeForm of PackRepr (KindNodeId(1))
+                }]),
+                result: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+    ]);
+    let err = validate_metadata_bundle(&bad_bundle, &limits).unwrap_err();
+    assert!(matches!(
+        err,
+        MetadataValidationError::Malformed(msg) if msg.contains("PackRepr is not allowed inside an arrow parameter")
     ));
 }

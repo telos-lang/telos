@@ -4,7 +4,6 @@ use telos_semantic::core_surface::universe_declaration;
 use telos_semantic::declarations::bootstrap_universe_declarations;
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::types::id::KindId;
-use telos_semantic::types::kind::KindData;
 use telos_semantic::types::parameter::TypeParameterOwner;
 use telos_semantic::types::store::TypeStore;
 
@@ -29,40 +28,16 @@ fn declaration_kinds_and_forms_are_correct() {
     assert!(store.is_proper_type(int_form));
 
     let list_kind = table.kind(&list_decl).unwrap();
-    assert_eq!(
-        store.get_kind(list_kind),
-        &KindData::Arrow {
-            parameters: vec![KindId::TYPE].into_boxed_slice(),
-            result: KindId::TYPE,
-        }
-    );
+    assert_eq!(list_kind, store.arrow_kind(&[KindId::TYPE], KindId::TYPE));
 
     let set_kind = table.kind(&set_decl).unwrap();
-    assert_eq!(
-        store.get_kind(set_kind),
-        &KindData::Arrow {
-            parameters: vec![KindId::TYPE].into_boxed_slice(),
-            result: KindId::TYPE,
-        }
-    );
+    assert_eq!(set_kind, store.arrow_kind(&[KindId::TYPE], KindId::TYPE));
 
     let map_kind = table.kind(&map_decl).unwrap();
-    assert_eq!(
-        store.get_kind(map_kind),
-        &KindData::Arrow {
-            parameters: vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(),
-            result: KindId::TYPE,
-        }
-    );
+    assert_eq!(map_kind, store.arrow_kind(&[KindId::TYPE, KindId::TYPE], KindId::TYPE));
 
     let opt_kind = table.kind(&opt_decl).unwrap();
-    assert_eq!(
-        store.get_kind(opt_kind),
-        &KindData::Arrow {
-            parameters: vec![KindId::TYPE].into_boxed_slice(),
-            result: KindId::TYPE,
-        }
-    );
+    assert_eq!(opt_kind, store.arrow_kind(&[KindId::TYPE], KindId::TYPE));
 
     let int_class_obj = table.class_object_type(&int_decl).unwrap();
     assert_ne!(int_class_obj, int_form);

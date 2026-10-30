@@ -30,6 +30,7 @@ expose .crypto
 expose .process
 expose .net
 expose .testing
+expose .typing
 
 import .object
 import .scalar

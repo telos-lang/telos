@@ -261,11 +261,14 @@ impl<'a> StableRowLackCollector<'a> {
             TypeData::Lambda(lambda) => self.visit_lambda(lambda),
             TypeData::Never
             | TypeData::Unit
+            | TypeData::Any
             | TypeData::ClassObject { .. }
             | TypeData::Nominal { .. }
             | TypeData::Parameter(_)
             | TypeData::SelfType(_)
-            | TypeData::ConstInt(_) => {}
+            | TypeData::ConstInt(_)
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => {}
         }
     }
 

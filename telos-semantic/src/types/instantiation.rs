@@ -373,9 +373,12 @@ fn materialize_type_inner(
         | TypeData::SelfType(_)
         | TypeData::Never
         | TypeData::Unit
+        | TypeData::Any
         | TypeData::Nominal { .. }
         | TypeData::StaticDomainForm { .. }
-        | TypeData::ClassObject { .. } => Ok(ty),
+        | TypeData::ClassObject { .. }
+        | TypeData::TypeForm(_)
+        | TypeData::BoundType(_) => Ok(ty),
     }
 }
 

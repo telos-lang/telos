@@ -218,7 +218,7 @@ impl IntrinsicTypeOperation {
 
     /// Returns the declared parameter and result kinds implemented by this evaluator.
     pub fn signature_kinds(self, store: &mut TypeStore) -> (Box<[KindId]>, KindId) {
-        let type_to_type = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+        let type_to_type = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         match self {
             Self::TuplePositionals => (Box::new([]), KindId::TYPE_PACK),
             Self::TupleLabeled => (Box::new([]), KindId::LABELED_TYPE_PACK),

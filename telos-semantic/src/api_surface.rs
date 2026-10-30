@@ -41,7 +41,7 @@ use crate::signature::CallableParameterSemantic;
 use crate::snapshot::SemanticSnapshot;
 use crate::types::evidence::TypeKnowledge;
 use crate::types::id::{KindId, TypeId};
-use crate::types::kind::KindData;
+use crate::types::kind::{BinderMode, KindData, PackLane};
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
 use crate::types::store::{TypeData, TypeStore};
 
@@ -565,6 +565,11 @@ fn type_signature_tokens(
             "Unit",
             Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Unit)),
         )],
+        TypeData::Any => vec![signature_token(
+            ApiTokenKind::Type,
+            "Any",
+            None,
+        )],
         TypeData::Nominal { declaration } => vec![signature_token(
             ApiTokenKind::Type,
             declaration.name.as_ref(),
@@ -908,6 +913,21 @@ fn type_signature_tokens(
             token.semantic_identity = Some(presentation_static_data_key(term, store, identity_context, snapshot));
             vec![token]
         }
+        TypeData::TypeForm(kind) => {
+            if *kind == KindId::TYPE {
+                vec![signature_token(
+                    ApiTokenKind::Type,
+                    "Type",
+                    Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Type)),
+                )]
+            } else {
+                let mut tokens = vec![signature_token(ApiTokenKind::Type, "TypeForm", None), punctuation("<")];
+                tokens.extend(format_kind_signature_tokens(*kind, store, identity_context));
+                tokens.push(punctuation(">"));
+                tokens
+            }
+        }
+        TypeData::BoundType(level) => vec![signature_token(ApiTokenKind::Type, format!("BoundType({level})"), None)],
     }
 }
 
@@ -1148,12 +1168,20 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore, identi
 
 fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_context: &StableIdentityContext<'_>) -> Vec<ApiSignatureTokenDraft> {
     match store.get_kind(kind) {
+        KindData::Type => vec![signature_token(
+            ApiTokenKind::Type,
+            "Type",
+            Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Type)),
+        )],
+        KindData::Row { field } => {
+            let mut tokens = vec![signature_token(ApiTokenKind::Type, "Row", None), signature_token(ApiTokenKind::Punctuation, "(", None)];
+            tokens.extend(type_signature_tokens(*field, store, identity_context, None));
+            tokens.push(signature_token(ApiTokenKind::Punctuation, ")", None));
+            tokens
+        }
         KindData::Arrow { parameters, result } => {
             let mut tokens = Vec::new();
-            let parenthesize = parameters.len() != 1
-                || parameters
-                    .first()
-                    .is_some_and(|parameter| matches!(store.get_kind(*parameter), KindData::Arrow { .. }));
+            let parenthesize = parameters.len() != 1;
             if parenthesize {
                 tokens.push(signature_token(ApiTokenKind::Punctuation, "(", None));
             }
@@ -1161,24 +1189,35 @@ fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_contex
                 if index > 0 {
                     tokens.push(signature_token(ApiTokenKind::Punctuation, ", ", None));
                 }
-                tokens.extend(format_kind_signature_tokens(*parameter, store, identity_context));
+                match parameter.mode {
+                    BinderMode::Single => {}
+                    BinderMode::Positional => tokens.push(signature_token(ApiTokenKind::Punctuation, "*", None)),
+                    BinderMode::Labeled => tokens.push(signature_token(ApiTokenKind::Punctuation, "**", None)),
+                    BinderMode::Complete => tokens.push(signature_token(ApiTokenKind::Punctuation, "***", None)),
+                    BinderMode::Fields => tokens.push(signature_token(ApiTokenKind::Keyword, "fields ", None)),
+                }
+                tokens.extend(type_signature_tokens(parameter.element, store, identity_context, None));
             }
             if parenthesize {
                 tokens.push(signature_token(ApiTokenKind::Punctuation, ")", None));
             }
             tokens.push(signature_token(ApiTokenKind::Punctuation, " -> ", None));
-            tokens.extend(format_kind_signature_tokens(*result, store, identity_context));
+            tokens.extend(type_signature_tokens(*result, store, identity_context, None));
             tokens
         }
-        KindData::Type => vec![signature_token(
-            ApiTokenKind::Type,
-            "Type",
-            Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Type)),
-        )],
-        KindData::RecordRow => vec![signature_token(ApiTokenKind::Type, "RecordRow", None)],
-        KindData::TypePack => vec![signature_token(ApiTokenKind::Type, "TypePack", None)],
-        KindData::LabeledTypePack => vec![signature_token(ApiTokenKind::Type, "LabeledTypePack", None)],
-        KindData::CompleteTypePack => vec![signature_token(ApiTokenKind::Type, "CompleteTypePack", None)],
+        KindData::Bound { level } => vec![signature_token(ApiTokenKind::Type, format!("Bound({level})"), None)],
+        KindData::Parameter(param) => vec![signature_token(ApiTokenKind::Type, format!("Parameter({param:?})"), None)],
+        KindData::PackRepr { lane, element } => {
+            let lane_name = match lane {
+                PackLane::Positional => "PositionalPack",
+                PackLane::Labeled => "LabeledPack",
+                PackLane::Complete => "CompletePack",
+            };
+            let mut tokens = vec![signature_token(ApiTokenKind::Type, lane_name, None), signature_token(ApiTokenKind::Punctuation, "<", None)];
+            tokens.extend(type_signature_tokens(*element, store, identity_context, None));
+            tokens.push(signature_token(ApiTokenKind::Punctuation, ">", None));
+            tokens
+        }
         KindData::StaticDomain(domain) => {
             let (name, target) = match store.static_domain(*domain) {
                 Some(crate::types::store::StaticDomainData::ConstInt) => ("ConstInt".to_owned(), None),

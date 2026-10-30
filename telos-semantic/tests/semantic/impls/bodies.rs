@@ -121,7 +121,7 @@ impl ImplParameterGraph<'_> {
             }
             TypeData::StaticDomainForm { domain } => self.contains_domain(*domain),
             TypeData::StaticData(term) => self.contains_domain(term.domain) || term.arguments.iter().any(|argument| self.contains_argument(*argument)),
-            TypeData::Never | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) => false,
+            TypeData::Never | TypeData::Any | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
         }
     }
 

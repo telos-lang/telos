@@ -90,8 +90,8 @@ fn build_test_bundle() -> SemanticMetadataBundle {
         },
         KindNodeEntry {
             node: KindNode::Arrow {
-                parameters: vec![KindNodeId(1)].into_boxed_slice(),
-                result: KindNodeId(0),
+                parameters: Box::new([]),
+                result: telos_type_meta::type_node::TypeNodeId(0),
             },
             structural_fingerprint: Fingerprint128::ZERO,
         },

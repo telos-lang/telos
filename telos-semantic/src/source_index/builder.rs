@@ -622,8 +622,6 @@ impl TypeReferenceTargetCollector<'_> {
                 }
             }
             TypeAnnotationExpr::Unit { .. }
-            | TypeAnnotationExpr::Dynamic { .. }
-            | TypeAnnotationExpr::Never { .. }
             | TypeAnnotationExpr::SelfType { .. }
             | TypeAnnotationExpr::Invalid { .. } => {}
         }
@@ -885,8 +883,6 @@ impl SourceScopeBuilder<'_> {
             }
             TypeAnnotationExpr::Reference(_)
             | TypeAnnotationExpr::Unit { .. }
-            | TypeAnnotationExpr::Dynamic { .. }
-            | TypeAnnotationExpr::Never { .. }
             | TypeAnnotationExpr::SelfType { .. }
             | TypeAnnotationExpr::Invalid { .. } => {}
         }

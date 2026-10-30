@@ -5,7 +5,8 @@ use super::family::{FamilyMemberType, FamilyMemberTypeKind, FamilyType, FamilyTy
 use super::id::{
     AlgebraicStaticConstructorId, KindId, ProperTypeId, RecordRowId, StaticDomainId, TypeId, TypeLambdaId, TypeParameterId, TypeStoreId, VariantTypeId,
 };
-use super::kind::{KindApplicationError, KindData};
+use super::kind::{BinderMode, KindApplicationError, KindData, PackLane, ParameterClassifier};
+use crate::static_domain::StaticValueDomain;
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::{SelfTypeTerm, TypeParameterData, TypeParameterOwner};
 pub use super::row::{AnonymousRecordRemainder, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence};
@@ -209,6 +210,13 @@ pub enum TypeData {
     Never,
     /// Canonical unit type (inhabited by single unit value).
     Unit,
+    /// Canonical top type (inhabited by all proper values).
+    Any,
+    /// `TypeForm<k>` for a concrete or body-scope kind `k`. The proper type `Type` is
+    /// `TypeForm(KindId::TYPE)`. Never formed as an `Applied` node (AD-1).
+    TypeForm(KindId),
+    /// `BoundType<level>`: an earlier arrow parameter classified by `Type`. Phase 3.
+    BoundType(u32),
     /// Proper static value type of a runtime class object (internal semantic representation).
     ClassObject { declaration: DeclarationId },
     /// Canonical nominal class declaration type or constructor form.
@@ -374,8 +382,10 @@ pub struct FrozenTypeStorePrefix {
     pub static_constructors: Box<[AlgebraicStaticConstructorData]>,
     pub static_constructor_to_id: Box<[AlgebraicStaticConstructorId]>,
     pub const_int_domain: StaticDomainId,
+    pub type_classifier_id: TypeId,
     pub never_id: TypeId,
     pub unit_id: TypeId,
+    pub any_id: TypeId,
 }
 
 impl FrozenTypeStorePrefix {
@@ -460,9 +470,10 @@ pub struct TypeStore {
     static_constructors: Vector<AlgebraicStaticConstructorData>,
     static_constructor_to_id: PersistentHashMapOverlay<AlgebraicStaticConstructorData, AlgebraicStaticConstructorId>,
     const_int_domain: StaticDomainId,
-
+    type_classifier_id: TypeId,
     never_id: TypeId,
     unit_id: TypeId,
+    any_id: TypeId,
     #[cfg(feature = "perf-observability")]
     forked_from_baseline: bool,
 }
@@ -482,6 +493,108 @@ enum TypeStoreMutationCategory {
 impl Default for TypeStore {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Conversion trait for parameter collections passed to `TypeStore::arrow_kind`.
+pub trait IntoParameterClassifiers {
+    /// Converts `self` into boxed parameter classifiers using the provided store.
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]>;
+}
+
+impl IntoParameterClassifiers for Box<[ParameterClassifier]> {
+    fn into_parameter_classifiers(self, _store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self
+    }
+}
+
+impl IntoParameterClassifiers for Box<[KindId]> {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.iter()
+            .map(|&kind| {
+                let classifier = store.classifier_of_kind(kind);
+                ParameterClassifier::single(classifier)
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    }
+}
+
+impl IntoParameterClassifiers for &[KindId] {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.iter()
+            .map(|&kind| {
+                let classifier = store.classifier_of_kind(kind);
+                ParameterClassifier::single(classifier)
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    }
+}
+
+impl<const N: usize> IntoParameterClassifiers for [KindId; N] {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.iter()
+            .map(|&kind| {
+                let classifier = store.classifier_of_kind(kind);
+                ParameterClassifier::single(classifier)
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    }
+}
+
+impl<const N: usize> IntoParameterClassifiers for &[KindId; N] {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.as_slice().into_parameter_classifiers(store)
+    }
+}
+
+impl<const N: usize> IntoParameterClassifiers for Box<[KindId; N]> {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.iter()
+            .map(|&kind| {
+                let classifier = store.classifier_of_kind(kind);
+                ParameterClassifier::single(classifier)
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    }
+}
+
+impl<const N: usize> IntoParameterClassifiers for Box<[ParameterClassifier; N]> {
+    fn into_parameter_classifiers(self, _store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.to_vec().into_boxed_slice()
+    }
+}
+
+impl IntoParameterClassifiers for Vec<KindId> {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.into_boxed_slice().into_parameter_classifiers(store)
+    }
+}
+
+impl IntoParameterClassifiers for Vec<ParameterClassifier> {
+    fn into_parameter_classifiers(self, _store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.into_boxed_slice()
+    }
+}
+
+/// Conversion trait for the result classifier passed to `TypeStore::arrow_kind`.
+pub trait IntoClassifier {
+    /// Converts `self` into a result classifier `TypeId` using the provided store.
+    fn into_classifier(self, store: &mut TypeStore) -> TypeId;
+}
+
+impl IntoClassifier for TypeId {
+    fn into_classifier(self, _store: &mut TypeStore) -> TypeId {
+        self
+    }
+}
+
+impl IntoClassifier for KindId {
+    fn into_classifier(self, store: &mut TypeStore) -> TypeId {
+        store.classifier_of_kind(self)
     }
 }
 
@@ -514,8 +627,10 @@ impl TypeStore {
             static_constructors: Vector::new(),
             static_constructor_to_id: PersistentHashMapOverlay::default(),
             const_int_domain: StaticDomainId::from_index(0),
+            type_classifier_id: TypeId::DUMMY,
             never_id: TypeId::DUMMY,
             unit_id: TypeId::DUMMY,
+            any_id: TypeId::DUMMY,
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
         };
@@ -523,19 +638,42 @@ impl TypeStore {
         // Kind::Type is KindId(0)
         let type_kind = store.intern_kind(KindData::Type);
         assert_eq!(type_kind, KindId::TYPE);
-        let record_row_kind = store.intern_kind(KindData::RecordRow);
-        assert_eq!(record_row_kind, KindId::RECORD_ROW);
-        let type_pack_kind = store.intern_kind(KindData::TypePack);
-        assert_eq!(type_pack_kind, KindId::TYPE_PACK);
-        let labeled_type_pack_kind = store.intern_kind(KindData::LabeledTypePack);
+
+        // Type is TypeForm(KindId::TYPE) with kind KindId::TYPE (id 0)
+        let type_classifier = store.intern_with_kind(TypeData::TypeForm(KindId::TYPE), KindId::TYPE);
+        assert_eq!(type_classifier, TypeId(0));
+        store.type_classifier_id = type_classifier;
+
+        // Row of Type is KindId(1)
+        let row_kind = store.intern_kind(KindData::Row { field: type_classifier });
+        assert_eq!(row_kind, KindId::ROW_OF_TYPE);
+
+        // PositionalTypePack is KindId(2)
+        let type_pack_kind = store.intern_kind(KindData::PackRepr {
+            lane: PackLane::Positional,
+            element: type_classifier,
+        });
+        assert_eq!(type_pack_kind, KindId::POSITIONAL_TYPE_PACK);
+
+        // LabeledTypePack is KindId(3)
+        let labeled_type_pack_kind = store.intern_kind(KindData::PackRepr {
+            lane: PackLane::Labeled,
+            element: type_classifier,
+        });
         assert_eq!(labeled_type_pack_kind, KindId::LABELED_TYPE_PACK);
-        let complete_type_pack_kind = store.intern_kind(KindData::CompleteTypePack);
+
+        // CompleteTypePack is KindId(4)
+        let complete_type_pack_kind = store.intern_kind(KindData::PackRepr {
+            lane: PackLane::Complete,
+            element: type_classifier,
+        });
         assert_eq!(complete_type_pack_kind, KindId::COMPLETE_TYPE_PACK);
 
         store.const_int_domain = store.intern_static_domain(StaticDomainData::ConstInt);
 
         store.never_id = store.intern_with_kind(TypeData::Never, KindId::TYPE);
         store.unit_id = store.intern_with_kind(TypeData::Unit, KindId::TYPE);
+        store.any_id = store.intern_with_kind(TypeData::Any, KindId::TYPE);
 
         store
     }
@@ -563,8 +701,10 @@ impl TypeStore {
             static_constructors: Vector::new(),
             static_constructor_to_id: PersistentHashMapOverlay::default(),
             const_int_domain: prefix.const_int_domain,
+            type_classifier_id: prefix.type_classifier_id,
             never_id: prefix.never_id,
             unit_id: prefix.unit_id,
+            any_id: prefix.any_id,
             frozen: Some(prefix),
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
@@ -821,7 +961,7 @@ impl TypeStore {
         let kind = if lambda.parameter_kinds.is_empty() {
             lambda.result_kind
         } else {
-            self.arrow_kind(lambda.parameter_kinds, lambda.result_kind)
+            self.arrow_kind_from_kinds(&lambda.parameter_kinds, lambda.result_kind)
         };
         self.intern_with_kind(TypeData::Lambda(lambda_id), kind)
     }
@@ -948,6 +1088,51 @@ impl TypeStore {
         if let Some(frozen) = &self.frozen { frozen.unit_id } else { self.unit_id }
     }
 
+    /// Canonical top type (inhabited by all proper values).
+    #[inline]
+    pub fn any(&self) -> TypeId {
+        if let Some(frozen) = &self.frozen { frozen.any_id } else { self.any_id }
+    }
+
+    /// The proper type classifier `Type = TypeForm<Kind::Type>`.
+    #[inline]
+    pub fn type_classifier(&self) -> TypeId {
+        if let Some(frozen) = &self.frozen {
+            frozen.type_classifier_id
+        } else {
+            self.type_classifier_id
+        }
+    }
+
+    /// `TypeForm<k>`; interns once per kind.
+    pub fn type_form(&mut self, kind: KindId) -> TypeId {
+        self.intern_with_kind(TypeData::TypeForm(kind), KindId::TYPE)
+    }
+
+    /// Derived internal split (TDR-0101 §1): `Kind(k)` exactly for `TypeForm(k)`, else `ValueType(classifier)`.
+    pub fn split_classifier(&self, classifier: TypeId) -> StaticValueDomain {
+        match self.get(classifier) {
+            TypeData::TypeForm(kind) => StaticValueDomain::Kind(*kind),
+            _ => StaticValueDomain::ValueType(classifier),
+        }
+    }
+
+    /// Classifier of an entity of kind `k`: `TypeForm<k>`; for `PackRepr`, the open pack classifier.
+    pub fn classifier_of_kind(&mut self, kind: KindId) -> TypeId {
+        match self.get_kind(kind).clone() {
+            KindData::PackRepr { lane, element } => {
+                let elem_classifier = element;
+                let (pos_rem, lab_rem) = match lane {
+                    PackLane::Positional => (AnonymousTupleRemainder::Typed(elem_classifier), AnonymousTupleRemainder::None),
+                    PackLane::Labeled => (AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(elem_classifier)),
+                    PackLane::Complete => (AnonymousTupleRemainder::Typed(elem_classifier), AnonymousTupleRemainder::Typed(elem_classifier)),
+                };
+                self.open_pack(Box::new([]), pos_rem, lab_rem).expect("valid open pack classifier")
+            }
+            _ => self.type_form(kind),
+        }
+    }
+
     pub fn intern_kind(&mut self, data: KindData) -> KindId {
         if let Some(&id) = self.kind_to_id.get(&data) {
             return id;
@@ -980,37 +1165,54 @@ impl TypeStore {
     pub fn format_kind(&self, id: KindId) -> String {
         match self.get_kind(id) {
             KindData::Type => "Type".to_string(),
-            KindData::RecordRow => "RecordFields".to_string(),
-            KindData::TypePack => "TypePack".to_string(),
-            KindData::LabeledTypePack => "LabeledTypePack".to_string(),
-            KindData::CompleteTypePack => "CompleteTypePack".to_string(),
+            KindData::Row { field } => format!("Row({})", self.format_type(*field)),
             KindData::Arrow { parameters, result } => {
-                let parameters = parameters.iter().map(|&parameter| self.format_kind(parameter)).collect::<Vec<_>>().join(", ");
-                format!("({parameters}) -> {}", self.format_kind(*result))
+                let params = parameters
+                    .iter()
+                    .map(|p| match p.mode {
+                        BinderMode::Single => self.format_type(p.element),
+                        BinderMode::Positional => format!("*{}", self.format_type(p.element)),
+                        BinderMode::Labeled => format!("**{}", self.format_type(p.element)),
+                        BinderMode::Complete => format!("***{}", self.format_type(p.element)),
+                        BinderMode::Fields => format!("fields {}", self.format_type(p.element)),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("({params}) -> {}", self.format_type(*result))
+            }
+            KindData::Bound { level } => format!("Bound({level})"),
+            KindData::Parameter(param) => format!("Parameter({param:?})"),
+            KindData::PackRepr { lane, element } => {
+                let lane_name = match lane {
+                    PackLane::Positional => "PositionalPack",
+                    PackLane::Labeled => "LabeledPack",
+                    PackLane::Complete => "CompletePack",
+                };
+                format!("{lane_name}<{}>", self.format_type(*element))
             }
             KindData::StaticDomain(_) => "StaticDomain".to_string(),
         }
     }
 
-    pub fn arrow_kind(&mut self, parameters: Box<[KindId]>, result: KindId) -> KindId {
-        if parameters.is_empty() {
-            return result;
+    /// Forms a canonical arrow kind over parameter classifiers and a result classifier.
+    pub fn arrow_kind<P: IntoParameterClassifiers, R: IntoClassifier>(&mut self, parameters: P, result: R) -> KindId {
+        let params = parameters.into_parameter_classifiers(self);
+        let res = result.into_classifier(self);
+        if params.is_empty() {
+            return match self.get(res) {
+                TypeData::TypeForm(k) => *k,
+                _ => self.kind_of(res),
+            };
         }
-        let (params, final_result) = match self.get_kind(result).clone() {
-            KindData::Arrow {
-                parameters: sub_params,
-                result: sub_res,
-            } => {
-                let mut combined = parameters.to_vec();
-                combined.extend_from_slice(&sub_params);
-                (combined.into_boxed_slice(), sub_res)
-            }
-            _ => (parameters, result),
-        };
         self.intern_kind(KindData::Arrow {
             parameters: params,
-            result: final_result,
+            result: res,
         })
+    }
+
+    /// Helper for constructing arrow kinds from kind IDs (where parameters are Single-mode TypeForms).
+    pub fn arrow_kind_from_kinds(&mut self, parameters: &[KindId], result: KindId) -> KindId {
+        self.arrow_kind(parameters, result)
     }
 
     pub fn apply_kind(&mut self, callee: KindId, arguments: &[KindId]) -> Result<KindId, KindApplicationError> {
@@ -1020,9 +1222,6 @@ impl TypeStore {
 
         let callee_data = self.get_kind(callee).clone();
         match callee_data {
-            KindData::Type | KindData::RecordRow | KindData::TypePack | KindData::LabeledTypePack | KindData::CompleteTypePack | KindData::StaticDomain(_) => {
-                Err(KindApplicationError::NotApplicable { kind: callee })
-            }
             KindData::Arrow { parameters, result } => {
                 if arguments.len() > parameters.len() {
                     return Err(KindApplicationError::TooManyArguments {
@@ -1030,22 +1229,30 @@ impl TypeStore {
                         accepted: parameters.len(),
                     });
                 }
-                for (i, (&arg, &param)) in arguments.iter().zip(parameters.iter()).enumerate() {
-                    if arg != param {
+                for (i, (&arg, param)) in arguments.iter().zip(parameters.iter()).enumerate() {
+                    let expected_kind = match self.get(param.element) {
+                        TypeData::TypeForm(k) => *k,
+                        _ => KindId::TYPE,
+                    };
+                    if arg != expected_kind {
                         return Err(KindApplicationError::ArgumentKindMismatch {
                             index: i,
-                            expected: param,
+                            expected: expected_kind,
                             actual: arg,
                         });
                     }
                 }
                 if arguments.len() == parameters.len() {
-                    Ok(result)
+                    match self.get(result) {
+                        TypeData::TypeForm(k) => Ok(*k),
+                        _ => Ok(KindId::TYPE),
+                    }
                 } else {
                     let remaining = parameters[arguments.len()..].to_vec().into_boxed_slice();
                     Ok(self.arrow_kind(remaining, result))
                 }
             }
+            _ => Err(KindApplicationError::NotApplicable { kind: callee }),
         }
     }
 
@@ -1437,7 +1644,7 @@ impl TypeStore {
                     let kind = if residual.parameter_kinds.is_empty() {
                         residual.result_kind
                     } else {
-                        self.arrow_kind(residual.parameter_kinds, residual.result_kind)
+                        self.arrow_kind_from_kinds(&residual.parameter_kinds, residual.result_kind)
                     };
                     return Ok(self.intern_with_kind(TypeData::Lambda(res_id), kind));
                 }
@@ -1486,6 +1693,13 @@ impl TypeStore {
             }
             Err(KindApplicationError::ArgumentKindMismatch { index, expected, actual }) => {
                 return Err(TypeApplicationError::ArgumentKindMismatch { index, expected, actual });
+            }
+            Err(KindApplicationError::ValueNotInClassifier { index, .. }) => {
+                return Err(TypeApplicationError::ArgumentKindMismatch {
+                    index,
+                    expected: KindId::TYPE,
+                    actual: KindId::TYPE,
+                });
             }
         };
 
@@ -2286,13 +2500,18 @@ impl TypeStore {
         flattened.sort_unstable_by_key(|t| t.0);
         flattened.dedup();
 
+        // Any absorbs all proper types in a union: Any | T -> Any (T0203)
+        if flattened.iter().any(|&t| t == self.any()) {
+            return self.any();
+        }
+
         // Remove Never if other types present
         if flattened.len() > 1 {
-            flattened.retain(|&t| t != self.never_id);
+            flattened.retain(|&t| t != self.never());
         }
 
         match flattened.len() {
-            0 => self.never_id,
+            0 => self.never(),
             1 => flattened[0],
             _ => self.intern_with_kind(TypeData::Union(flattened.into_boxed_slice()), KindId::TYPE),
         }
@@ -2312,6 +2531,15 @@ impl TypeStore {
         match self.get(ty) {
             TypeData::Never => "Never".to_string(),
             TypeData::Unit => "Unit".to_string(),
+            TypeData::Any => "Any".to_string(),
+            TypeData::TypeForm(kind) => {
+                if *kind == KindId::TYPE {
+                    "Type".to_string()
+                } else {
+                    format!("TypeForm<{}>", self.format_kind(*kind))
+                }
+            }
+            TypeData::BoundType(level) => format!("BoundType({level})"),
             TypeData::ConstInt(value) => format!("{value}#const"),
             TypeData::StaticData(term) => format!("StaticData({:?}, {:?})", term.domain, term.constructor),
             TypeData::ClassObject { declaration } => format!("class {}", declaration.name),
@@ -3111,7 +3339,7 @@ mod tests {
         assert_eq!(declaration.name.as_ref(), "State");
 
         let owner = test_decl("RowOwner");
-        let kind = store.arrow_kind(vec![KindId::TYPE, KindId::RECORD_ROW].into_boxed_slice(), KindId::TYPE);
+        let kind = store.arrow_kind_from_kinds(&[KindId::TYPE, KindId::ROW_OF_TYPE], KindId::TYPE);
         let form = store.nominal_form(owner.clone(), kind);
         let row = store.record_row_checked(Vec::new(), RecordRowTail::Closed).expect("closed row");
         let applied = store
@@ -3121,6 +3349,46 @@ mod tests {
             store.applied_nominal_static_parts(applied),
             Some((owner, vec![StaticArgument::Term(int), StaticArgument::RecordRow(row)]))
         );
+    }
+
+    #[test]
+    fn type_classifiers_and_type_forms_roundtrip_and_split() {
+        let mut store = TypeStore::new();
+        let type_classifier = store.type_classifier();
+        assert_eq!(store.kind_of(type_classifier), KindId::TYPE);
+        assert_eq!(type_classifier, TypeId(0));
+
+        // split_classifier(type_form(k)) == Kind(k) for TYPE
+        assert_eq!(store.split_classifier(type_classifier), crate::static_domain::StaticValueDomain::Kind(KindId::TYPE));
+
+        // split_classifier for arrow
+        let arrow_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+        let arrow_form = store.type_form(arrow_kind);
+        assert_eq!(store.split_classifier(arrow_form), crate::static_domain::StaticValueDomain::Kind(arrow_kind));
+
+        // split_classifier for Parameter kind
+        let param_id = store.intern_type_parameter(crate::types::parameter::TypeParameterData {
+            owner: crate::types::parameter::TypeParameterOwner::Declaration(test_decl("Owner")),
+            index: 0,
+            name: "K".into(),
+            kind: KindId::TYPE,
+            variance: crate::types::Variance::Invariant,
+            mode: crate::types::parameter::GenericParameterMode::Single,
+            source: None,
+        });
+        let param_kind = store.intern_kind(KindData::Parameter(param_id));
+        let param_form = store.type_form(param_kind);
+        assert_eq!(store.split_classifier(param_form), crate::static_domain::StaticValueDomain::Kind(param_kind));
+
+        // split_classifier(Int) == ValueType(Int)
+        let int = store.nominal_type(test_decl("Int"));
+        assert_eq!(store.split_classifier(int), crate::static_domain::StaticValueDomain::ValueType(int));
+
+        // type_form interns once
+        let form1 = store.type_form(KindId::TYPE);
+        let form2 = store.type_form(KindId::TYPE);
+        assert_eq!(form1, form2);
+        assert_eq!(form1, type_classifier);
     }
 }
 

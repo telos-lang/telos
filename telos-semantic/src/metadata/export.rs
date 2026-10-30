@@ -13,7 +13,7 @@ use crate::ordered_map::OrderedMap;
 use crate::signature::{CallableSignatureTable, FieldSignatureTable};
 use crate::type_alias::TypeAliasTable;
 use crate::types::id::{AlgebraicStaticConstructorId, KindId, RecordRowId, ScopedTypeId, StaticDomainId, TypeId, TypeParameterId};
-use crate::types::kind::KindData;
+use crate::types::kind::{BinderMode, KindData, PackLane};
 use crate::types::parameter::{
     GenericConstraint, GenericParameterMode, GenericSignature, GenericSignaturePublicationError, SelfRole, TypeParameterOwner, TypeTerm,
 };
@@ -63,6 +63,8 @@ pub enum MetadataExportError {
     InvalidGenericSignature(GenericSignaturePublicationError),
     #[error("non-exportable internal form: {0:?}")]
     NonExportableForm(TypeId),
+    #[error("cannot export internal kind: {0:?}")]
+    NonExportableKind(KindId),
     #[error("non-exportable open RecordRow projection: {0:?}")]
     NonExportableRecordRowProjection(RecordRowId),
     #[error("legacy metadata cannot represent a {0:?} Record field key")]
@@ -401,7 +403,12 @@ impl<'a> MetadataExporter<'a> {
         loop {
             match self.store.get_kind(current) {
                 KindData::StaticDomain(_) => return AlgebraicPhaseRef::TypeOnly,
-                KindData::Arrow { result, .. } => current = *result,
+                KindData::Arrow { result, .. } => {
+                    match self.store.get(*result) {
+                        TypeData::TypeForm(k) => current = *k,
+                        _ => return AlgebraicPhaseRef::Runtime,
+                    }
+                }
                 _ => return AlgebraicPhaseRef::Runtime,
             }
         }
@@ -884,17 +891,46 @@ impl<'a> MetadataExporter<'a> {
 
         let node = match data {
             KindData::Type => KindNode::Type,
-            KindData::RecordRow => KindNode::RecordRow,
-            KindData::TypePack => KindNode::TypePack,
-            KindData::LabeledTypePack => KindNode::LabeledTypePack,
-            KindData::CompleteTypePack => KindNode::CompleteTypePack,
+            KindData::Row { field } => {
+                let field_node = self.export_type_form(field)?;
+                KindNode::Row { field: field_node }
+            }
             KindData::Arrow { ref parameters, result } => {
-                let p_nodes = parameters.iter().map(|&p| self.export_kind(p)).collect::<Result<Vec<_>, _>>()?;
-                let r_node = self.export_kind(result)?;
+                let p_nodes = parameters
+                    .iter()
+                    .map(|p| {
+                        let el_node = self.export_type_form(p.element)?;
+                        let mode = match p.mode {
+                            BinderMode::Single => telos_type_meta::kind::BinderModeRef::Single,
+                            BinderMode::Positional => telos_type_meta::kind::BinderModeRef::Positional,
+                            BinderMode::Labeled => telos_type_meta::kind::BinderModeRef::Labeled,
+                            BinderMode::Complete => telos_type_meta::kind::BinderModeRef::Complete,
+                            BinderMode::Fields => telos_type_meta::kind::BinderModeRef::Fields,
+                        };
+                        Ok(telos_type_meta::kind::ParameterNode {
+                            mode,
+                            element: el_node,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
+                let r_node = self.export_type_form(result)?;
                 KindNode::Arrow {
                     parameters: p_nodes.into_boxed_slice(),
                     result: r_node,
                 }
+            }
+            KindData::Bound { level } => KindNode::Bound { level },
+            KindData::Parameter(_) => {
+                return Err(MetadataExportError::NonExportableKind(kind));
+            }
+            KindData::PackRepr { lane, element } => {
+                let lane = match lane {
+                    PackLane::Positional => telos_type_meta::kind::PackLaneRef::Positional,
+                    PackLane::Labeled => telos_type_meta::kind::PackLaneRef::Labeled,
+                    PackLane::Complete => telos_type_meta::kind::PackLaneRef::Complete,
+                };
+                let el_node = self.export_type_form(element)?;
+                KindNode::PackRepr { lane, element: el_node }
             }
             KindData::StaticDomain(domain) => KindNode::StaticDomain(self.export_static_domain(domain)?),
         };
@@ -907,10 +943,19 @@ impl<'a> MetadataExporter<'a> {
         let mut fp_b = FingerprintBuilder::new();
         match &node {
             KindNode::Type => fp_b.write_u8(1),
-            KindNode::RecordRow => fp_b.write_u8(3),
-            KindNode::TypePack => fp_b.write_u8(4),
-            KindNode::LabeledTypePack => fp_b.write_u8(5),
-            KindNode::CompleteTypePack => fp_b.write_u8(6),
+            KindNode::Row { field } => {
+                fp_b.write_u8(3);
+                fp_b.write_fingerprint(self.types[field.0 as usize].structural_fingerprint);
+            }
+            KindNode::PackRepr { lane, element } => {
+                let tag = match lane {
+                    telos_type_meta::kind::PackLaneRef::Positional => 4,
+                    telos_type_meta::kind::PackLaneRef::Labeled => 5,
+                    telos_type_meta::kind::PackLaneRef::Complete => 6,
+                };
+                fp_b.write_u8(tag);
+                fp_b.write_fingerprint(self.types[element.0 as usize].structural_fingerprint);
+            }
             KindNode::StaticDomain(domain) => {
                 fp_b.write_u8(7);
                 self.write_static_domain_fingerprint(&mut fp_b, domain);
@@ -918,11 +963,35 @@ impl<'a> MetadataExporter<'a> {
             KindNode::Arrow { parameters, result } => {
                 fp_b.write_u8(2);
                 fp_b.write_u32(parameters.len() as u32);
+                for p in parameters.iter() {
+                    let mode_tag = match p.mode {
+                        telos_type_meta::kind::BinderModeRef::Single => 0,
+                        telos_type_meta::kind::BinderModeRef::Positional => 1,
+                        telos_type_meta::kind::BinderModeRef::Labeled => 2,
+                        telos_type_meta::kind::BinderModeRef::Complete => 3,
+                        telos_type_meta::kind::BinderModeRef::Fields => 4,
+                    };
+                    fp_b.write_u8(mode_tag);
+                    fp_b.write_fingerprint(self.types[p.element.0 as usize].structural_fingerprint);
+                }
+                fp_b.write_fingerprint(self.types[result.0 as usize].structural_fingerprint);
+            }
+            KindNode::Bound { level } => {
+                fp_b.write_u8(8);
+                fp_b.write_u32(*level);
+            }
+            KindNode::LegacyArrow { parameters, result } => {
+                fp_b.write_u8(2);
+                fp_b.write_u32(parameters.len() as u32);
                 for &p in parameters.iter() {
                     fp_b.write_fingerprint(self.kinds[p.0 as usize].structural_fingerprint);
                 }
                 fp_b.write_fingerprint(self.kinds[result.0 as usize].structural_fingerprint);
             }
+            KindNode::RecordRow => fp_b.write_u8(3),
+            KindNode::TypePack => fp_b.write_u8(4),
+            KindNode::LabeledTypePack => fp_b.write_u8(5),
+            KindNode::CompleteTypePack => fp_b.write_u8(6),
         }
         let structural_fingerprint = fp_b.finish();
 
@@ -933,18 +1002,7 @@ impl<'a> MetadataExporter<'a> {
         Ok(id)
     }
 
-    fn intern_exported_arrow_kind(&mut self, mut parameters: Vec<KindNodeId>, mut result: KindNodeId) -> KindNodeId {
-        if parameters.is_empty() {
-            return result;
-        }
-        if let KindNode::Arrow {
-            parameters: nested,
-            result: nested_result,
-        } = self.kinds[result.0 as usize].node.clone()
-        {
-            parameters.extend(nested.iter().copied());
-            result = nested_result;
-        }
+    fn intern_exported_arrow_kind(&mut self, parameters: Vec<telos_type_meta::kind::ParameterNode>, result: TypeNodeId) -> KindNodeId {
         let node = KindNode::Arrow {
             parameters: parameters.into_boxed_slice(),
             result,
@@ -956,10 +1014,18 @@ impl<'a> MetadataExporter<'a> {
         fingerprint.write_u8(2);
         if let KindNode::Arrow { parameters, result } = &node {
             fingerprint.write_u32(parameters.len() as u32);
-            for &parameter in parameters.iter() {
-                fingerprint.write_fingerprint(self.kinds[parameter.0 as usize].structural_fingerprint);
+            for parameter in parameters.iter() {
+                let mode_tag = match parameter.mode {
+                    telos_type_meta::kind::BinderModeRef::Single => 0,
+                    telos_type_meta::kind::BinderModeRef::Positional => 1,
+                    telos_type_meta::kind::BinderModeRef::Labeled => 2,
+                    telos_type_meta::kind::BinderModeRef::Complete => 3,
+                    telos_type_meta::kind::BinderModeRef::Fields => 4,
+                };
+                fingerprint.write_u8(mode_tag);
+                fingerprint.write_fingerprint(self.types[parameter.element.0 as usize].structural_fingerprint);
             }
-            fingerprint.write_fingerprint(self.kinds[result.0 as usize].structural_fingerprint);
+            fingerprint.write_fingerprint(self.types[result.0 as usize].structural_fingerprint);
         }
         let id = KindNodeId(self.kinds.len() as u32);
         self.kinds.push(KindNodeEntry {
@@ -968,6 +1034,37 @@ impl<'a> MetadataExporter<'a> {
         });
         self.kind_node_map.insert(node, id);
         id
+    }
+
+    /// Interns or retrieves a `TypeNode::TypeForm` entry for an exported kind.
+    pub fn intern_type_form_for_kind(&mut self, kind_node: KindNodeId) -> Result<TypeNodeId, MetadataExportError> {
+        let form = TypeNode::TypeForm(kind_node);
+        if let Some(&id) = self.type_map.get(&form) {
+            return Ok(id);
+        }
+        let mut fp_b = FingerprintBuilder::new();
+        fp_b.write_u8(29);
+        fp_b.write_fingerprint(self.kinds[kind_node.0 as usize].structural_fingerprint);
+        let structural_fingerprint = fp_b.finish();
+        let kind_id = self.export_kind(KindId::TYPE)?;
+        let id = TypeNodeId(self.types.len() as u32);
+        self.types.push(TypeNodeEntry {
+            kind: kind_id,
+            form: form.clone(),
+            structural_fingerprint,
+        });
+        self.type_map.insert(form, id);
+        Ok(id)
+    }
+
+    fn export_classifier_for_kind(&mut self, kind: KindId) -> Result<TypeNodeId, MetadataExportError> {
+        match self.store.get_kind(kind).clone() {
+            KindData::PackRepr { element, .. } => self.export_type_form(element),
+            _ => {
+                let kind_node = self.export_kind(kind)?;
+                self.intern_type_form_for_kind(kind_node)
+            }
+        }
     }
 
     fn apply_exported_kind(&mut self, callee: KindNodeId, arguments: &[KindNodeId]) -> Result<KindNodeId, MetadataExportError> {
@@ -981,11 +1078,20 @@ impl<'a> MetadataExporter<'a> {
         if arguments.len() > parameters.len() {
             return Err(MetadataExportError::InvalidKindApplication("too many arguments"));
         }
-        if arguments.iter().zip(parameters.iter()).any(|(actual, expected)| actual != expected) {
-            return Err(MetadataExportError::InvalidKindApplication("argument kind mismatch"));
+        for (arg, param) in arguments.iter().zip(parameters.iter()) {
+            let expected_kind = match &self.types[param.element.0 as usize].form {
+                TypeNode::TypeForm(k) => *k,
+                _ => KindNodeId(0),
+            };
+            if *arg != expected_kind {
+                return Err(MetadataExportError::InvalidKindApplication("argument kind mismatch"));
+            }
         }
         if arguments.len() == parameters.len() {
-            Ok(result)
+            match &self.types[result.0 as usize].form {
+                TypeNode::TypeForm(k) => Ok(*k),
+                _ => Ok(KindNodeId(0)),
+            }
         } else {
             Ok(self.intern_exported_arrow_kind(parameters[arguments.len()..].to_vec(), result))
         }
@@ -1301,7 +1407,19 @@ impl<'a> MetadataExporter<'a> {
                 let mut nested_binders = binder_kinds.to_vec();
                 nested_binders.push(lam_data.parameter_kinds.clone());
                 let body = self.export_scoped_type_with_binders(lam_data.body, &nested_binders)?;
-                computed_kind = Some(self.intern_exported_arrow_kind(p_kinds.clone(), self.scoped_types[body.0 as usize].kind));
+                let p_param_nodes = lam_data
+                    .parameter_kinds
+                    .iter()
+                    .map(|&pk| {
+                        let classifier_node = self.export_classifier_for_kind(pk)?;
+                        Ok(telos_type_meta::kind::ParameterNode {
+                            mode: telos_type_meta::kind::BinderModeRef::Single,
+                            element: classifier_node,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
+                let res_classifier_node = self.export_classifier_for_kind(lam_data.result_kind)?;
+                computed_kind = Some(self.intern_exported_arrow_kind(p_param_nodes, res_classifier_node));
                 ScopedTypeNode::Lambda {
                     parameter_kinds: p_kinds.into_boxed_slice(),
                     parameter_modes: Some(p_modes.into_boxed_slice()),
@@ -1670,6 +1788,7 @@ impl<'a> MetadataExporter<'a> {
         let form = match data {
             TypeData::Never => TypeNode::Never,
             TypeData::Unit => TypeNode::Unit,
+            TypeData::Any => TypeNode::Any,
             TypeData::Nominal { declaration } => TypeNode::Nominal {
                 declaration: self.stable_declaration(&declaration),
             },
@@ -1975,6 +2094,11 @@ impl<'a> MetadataExporter<'a> {
                     labeled: lab,
                 }
             }
+            TypeData::TypeForm(kind) => {
+                let kind_node = self.export_kind(kind)?;
+                TypeNode::TypeForm(kind_node)
+            }
+            TypeData::BoundType(level) => TypeNode::BoundType(level),
             TypeData::ClassObject { .. } | TypeData::Family(_) | TypeData::StaticDomainForm { .. } => return Err(MetadataExportError::NonExportableForm(ty)),
         };
 
@@ -1986,6 +2110,7 @@ impl<'a> MetadataExporter<'a> {
         match &form {
             TypeNode::Never => fp_b.write_u8(1),
             TypeNode::Unit => fp_b.write_u8(2),
+            TypeNode::Any => fp_b.write_u8(26),
             TypeNode::ConstInt(value) => {
                 fp_b.write_u8(22);
                 fp_b.write_str(&value.to_string());
@@ -2303,6 +2428,14 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u8(27);
                 fp_b.write_fingerprint(self.types[positionals.0 as usize].structural_fingerprint);
                 fp_b.write_fingerprint(self.types[labeled.0 as usize].structural_fingerprint);
+            }
+            TypeNode::TypeForm(kind_node) => {
+                fp_b.write_u8(29);
+                fp_b.write_fingerprint(self.kinds[kind_node.0 as usize].structural_fingerprint);
+            }
+            TypeNode::BoundType(level) => {
+                fp_b.write_u8(30);
+                fp_b.write_u32(*level);
             }
         }
         let structural_fingerprint = fp_b.finish();

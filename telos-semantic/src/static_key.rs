@@ -185,8 +185,6 @@ pub fn type_record_key_expressions(annotation: &TypeAnnotation, first_ordinal: u
             }
             TypeAnnotationExpr::Reference(_)
             | TypeAnnotationExpr::Unit { .. }
-            | TypeAnnotationExpr::Dynamic { .. }
-            | TypeAnnotationExpr::Never { .. }
             | TypeAnnotationExpr::SelfType { .. }
             | TypeAnnotationExpr::Invalid { .. } => {}
         }

@@ -1528,7 +1528,7 @@ mod refinement_tests {
         let mut store = TypeStore::new();
         let a = parameter(&mut store, "Owner", 0);
         let b = parameter(&mut store, "Owner", 1);
-        let constructor_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let constructor_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         let constructor = store.nominal_form(declaration("Container"), constructor_kind);
         let left = store.apply_type_form(constructor, &[a]).expect("Container<A>");
         let right = store.apply_type_form(constructor, &[b]).expect("Container<B>");

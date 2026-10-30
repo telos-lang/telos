@@ -5,6 +5,7 @@ use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::*;
 
 pub const TYPE_GRAPH_SCHEMA_V1: u32 = 1;
+pub const TYPE_GRAPH_SCHEMA_V2: u32 = 2;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -171,7 +172,22 @@ record!(
 tagged!(#[derive(serde::Serialize)] StaticArgumentV1 { 0 => Term { term: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId }, 2 => DynamicType });
 tagged!(#[derive(serde::Serialize)] StaticDomainV1 { 0 => ConstInt, 1 => Nominal { declaration: StableDeclarationRef }, 2 => Associated { declaration: StableAssociatedStaticDomainDeclarationRef, arguments: Vec<StaticArgumentV1> } });
 record!(#[derive(serde::Serialize)] StaticConstructorV1 { domain: ArtifactStaticDomainId, declaration: StableDeclarationRef, case_name: String, parameter_kinds: Vec<ArtifactKindId> });
-tagged!(#[derive(serde::Serialize)] KindV1 limit max_kind_nodes { 0 => Type, 1 => RecordRow, 2 => TypePack, 3 => LabeledTypePack, 4 => CompleteTypePack, 5 => Arrow { parameters: Vec<ArtifactKindId>, result: ArtifactKindId }, 6 => StaticDomain { domain: ArtifactStaticDomainId } });
+tagged!(#[derive(serde::Serialize)] PackLaneV1 { 0 => Positionals, 1 => Labeled, 2 => Complete });
+tagged!(#[derive(serde::Serialize)] BinderModeV1 { 0 => Single, 1 => Positional, 2 => Labeled, 3 => Complete, 4 => Fields });
+record!(#[derive(serde::Serialize)] ParameterClassifierV1 { mode: BinderModeV1, element: ArtifactTypeId });
+tagged!(#[derive(serde::Serialize)] KindV1 limit max_kind_nodes {
+    0 => Type,
+    1 => Row { field: ArtifactTypeId },
+    2 => Arrow { parameters: Vec<ParameterClassifierV1>, result: ArtifactTypeId },
+    3 => Bound { level: u32 },
+    4 => PackRepr { lane: PackLaneV1, element: ArtifactTypeId },
+    5 => StaticDomain { domain: ArtifactStaticDomainId },
+    6 => RecordRow,
+    7 => TypePack,
+    8 => LabeledTypePack,
+    9 => CompleteTypePack,
+    10 => LegacyArrow { parameters: Vec<ArtifactKindId>, result: ArtifactKindId }
+});
 tagged!(#[derive(serde::Serialize)] PresenceV1 { 0 => Required, 1 => Optional });
 tagged!(#[derive(serde::Serialize)] FieldKeyV1 { 0 => Symbol { value: String }, 1 => String { value: String }, 2 => Int { decimal: String }, 3 => Bool { value: bool } });
 record!(
@@ -237,6 +253,8 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     22 => Lambda { lambda: ArtifactTypeLambdaId }, 23 => SelfType { self_type: SelfTypeV1 }, 24 => AssociatedProjection { projection: AssociatedProjectionV1 },
     25 => TypeMemberProjection { projection: TypeProjectionV1 }, 26 => ConstInt { decimal: String },
     27 => StaticData { domain: ArtifactStaticDomainId, constructor: ArtifactStaticConstructorId, arguments: Vec<StaticArgumentV1> },
+    28 => TypeForm { kind: ArtifactKindId }, 29 => BoundType { level: u32 },
+    30 => Any,
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -261,7 +279,6 @@ record!(
         ty: ArtifactScopedTypeId
     }
 );
-tagged!(#[derive(serde::Serialize)] PackLaneV1 { 0 => Positionals, 1 => Labeled, 2 => Complete });
 tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     0 => Bound { depth: u32, index: u32 }, 1 => Free { ty: ArtifactTypeId },
     2 => Applied { origin: ArtifactScopedTypeId, arguments: Vec<ArtifactScopedTypeId> }, 3 => Union { members: Vec<ArtifactScopedTypeId> },
@@ -283,7 +300,7 @@ record!(#[derive(serde::Serialize)] TypeGraphV1 {
 impl TypeGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V1);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V2);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -291,7 +308,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V1);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V2);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -333,7 +350,8 @@ impl TypeGraphV1 {
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
             };
-            if input.reader.read_u32()? != TYPE_GRAPH_SCHEMA_V1 {
+            let schema = input.reader.read_u32()?;
+            if schema != TYPE_GRAPH_SCHEMA_V1 && schema != TYPE_GRAPH_SCHEMA_V2 {
                 return Err(invalid("unsupported type graph schema"));
             }
             let graph = Self::read(&mut input)?;
@@ -417,7 +435,15 @@ impl TypeGraphV1 {
         for (ordinal, kind) in self.kinds.iter().enumerate() {
             source = Some(("kinds", ordinal));
             match kind {
+                KindV1::Row { field } => index!(field, types),
+                KindV1::PackRepr { element, .. } => index!(element, types),
                 KindV1::Arrow { parameters, result } => {
+                    for p in parameters {
+                        index!(&p.element, types);
+                    }
+                    index!(result, types);
+                }
+                KindV1::LegacyArrow { parameters, result } => {
                     for id in parameters {
                         index!(id, kinds);
                     }
@@ -474,7 +500,8 @@ impl TypeGraphV1 {
             source = Some(("types", ordinal));
             index!(entry.kind, kinds);
             match &entry.form {
-                TypeV1::Never | TypeV1::Unit | TypeV1::ClassObject { .. } | TypeV1::Nominal { .. } | TypeV1::SelfType { .. } | TypeV1::ConstInt { .. } => {}
+                TypeV1::Never | TypeV1::Unit | TypeV1::Any | TypeV1::ClassObject { .. } | TypeV1::Nominal { .. } | TypeV1::SelfType { .. } | TypeV1::ConstInt { .. } | TypeV1::BoundType { .. } => {}
+                TypeV1::TypeForm { kind } => index!(kind, kinds),
                 TypeV1::StaticDomainForm { domain } => index!(domain, static_domains),
                 TypeV1::Applied { origin, arguments } => {
                     index!(origin, types);
@@ -952,12 +979,12 @@ mod tests {
         assert!(bad_kind.validate_indices().is_err());
 
         let mut kind_graph = with_nominal.clone();
-        kind_graph.kinds[1] = KindV1::Arrow {
+        kind_graph.kinds[1] = KindV1::LegacyArrow {
             parameters: vec![ArtifactKindId(0)],
             result: ArtifactKindId(0),
         };
         assert!(TypeGraphV1::decode(&kind_graph.encode().unwrap(), &limits).is_ok());
-        kind_graph.kinds[1] = KindV1::Arrow {
+        kind_graph.kinds[1] = KindV1::LegacyArrow {
             parameters: vec![ArtifactKindId(1)],
             result: ArtifactKindId(0),
         };

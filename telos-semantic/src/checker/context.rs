@@ -3091,7 +3091,12 @@ impl<'a> CheckingContext<'a> {
         loop {
             match self.store.get_kind(kind) {
                 crate::types::kind::KindData::StaticDomain(_) => return true,
-                crate::types::kind::KindData::Arrow { result, .. } => kind = *result,
+                crate::types::kind::KindData::Arrow { result, .. } => {
+                    match self.store.get(*result) {
+                        crate::types::store::TypeData::TypeForm(k) => kind = *k,
+                        _ => return false,
+                    }
+                }
                 _ => return false,
             }
         }

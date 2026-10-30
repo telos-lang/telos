@@ -866,11 +866,14 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
             TypeData::ConstInt(_) => ty,
             TypeData::Never
             | TypeData::Unit
+            | TypeData::Any
             | TypeData::ClassObject { .. }
             | TypeData::Nominal { .. }
             | TypeData::StaticDomainForm { .. }
             | TypeData::Lambda(_)
-            | TypeData::SelfType(_) => ty,
+            | TypeData::SelfType(_)
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => ty,
         };
         states.insert(ty, VisitState::Resolved(normalized));
         normalized
@@ -987,12 +990,15 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
         TypeData::ConstInt(_) => {}
         TypeData::Never
         | TypeData::Unit
+        | TypeData::Any
         | TypeData::ClassObject { .. }
         | TypeData::Nominal { .. }
         | TypeData::Family(_)
         | TypeData::Lambda(_)
         | TypeData::SelfType(_)
-        | TypeData::StaticDomainForm { .. } => {}
+        | TypeData::StaticDomainForm { .. }
+        | TypeData::TypeForm(_)
+        | TypeData::BoundType(_) => {}
     }
 }
 

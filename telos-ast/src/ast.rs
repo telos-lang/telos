@@ -1023,10 +1023,6 @@ pub enum TypeAnnotationExpr {
     },
     /// Unit type `()`.
     Unit { range: SourceRange },
-    /// Dynamic boundary type `Dynamic`.
-    Dynamic { range: SourceRange },
-    /// Bottom type `Never`.
-    Never { range: SourceRange },
     /// Owner-relative type `Self`.
     SelfType { range: SourceRange },
     /// Contextual associated-type projection (e.g. `Self::Item`).

@@ -418,7 +418,7 @@ impl TypeSubstitution {
                     let kind = if lambda.parameter_kinds.is_empty() {
                         lambda.result_kind
                     } else {
-                        store.arrow_kind(lambda.parameter_kinds, lambda.result_kind)
+                        store.arrow_kind_from_kinds(&lambda.parameter_kinds, lambda.result_kind)
                     };
                     store.intern_with_kind(TypeData::Lambda(specialized), kind)
                 }
@@ -495,7 +495,7 @@ impl TypeSubstitution {
                 store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
             }
             TypeData::ConstInt(_) => ty,
-            TypeData::Never | TypeData::Unit | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } => ty,
+            TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
         }
     }
 }
@@ -834,9 +834,12 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
         | TypeData::Lambda(_)
         | TypeData::Never
         | TypeData::Unit
+        | TypeData::Any
         | TypeData::Nominal { .. }
         | TypeData::StaticDomainForm { .. }
-        | TypeData::ClassObject { .. } => ty,
+        | TypeData::ClassObject { .. }
+        | TypeData::TypeForm(_)
+        | TypeData::BoundType(_) => ty,
     }
 }
 

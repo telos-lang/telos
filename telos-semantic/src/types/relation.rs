@@ -552,6 +552,14 @@ fn check_subtype_impl(
         return RelationOutcome::proven(());
     }
 
+    if sup == store.any() {
+        return RelationOutcome::proven(());
+    }
+
+    if sub == store.any() {
+        return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    }
+
     if !visited.insert((sub, sup)) {
         return RelationOutcome::Refuted(RelationFailure::CycleDetected { sub, sup });
     }

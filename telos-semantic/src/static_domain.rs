@@ -46,7 +46,7 @@ impl StaticValueDomain {
     /// Validates whether this domain represents a valid kind or a valid proper value type.
     pub fn validate(&self, store: &TypeStore) -> bool {
         match self {
-            Self::Kind(_) => true,
+            Self::Kind(k) => !matches!(store.get_kind(*k), KindData::Parameter(_) | KindData::PackRepr { .. }),
             Self::ValueType(ty) => store.kind_of(*ty) == KindId::TYPE,
         }
     }
@@ -154,7 +154,7 @@ fn resolve_form_as_kind(
                 }
             }
             let rk = resolve_form_as_kind(store, declarations, resolver, site, result)?;
-            Some(store.arrow_kind(param_kinds.into_boxed_slice(), rk))
+            Some(store.arrow_kind_from_kinds(&param_kinds, rk))
         }
         _ => None,
     }

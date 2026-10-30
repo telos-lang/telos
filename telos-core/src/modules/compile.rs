@@ -259,19 +259,24 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
         if !self.seen_kinds.insert(kind) {
             return;
         }
-        let arrow = match self.store.get_kind(kind) {
-            KindData::Arrow { parameters, result } => Some((parameters.to_vec(), *result)),
-            KindData::StaticDomain(domain) => {
-                self.add_static_domain(*domain);
-                None
+        match self.store.get_kind(kind) {
+            KindData::Arrow { parameters, result } => {
+                let (parameters, result) = (parameters.to_vec(), *result);
+                for parameter in parameters {
+                    self.add_type(parameter.element);
+                }
+                self.add_type(result);
             }
-            KindData::Type | KindData::RecordRow | KindData::TypePack | KindData::LabeledTypePack | KindData::CompleteTypePack => None,
-        };
-        if let Some((parameters, result)) = arrow {
-            for parameter in parameters {
-                self.add_kind(parameter);
+            KindData::Row { field } => {
+                let field = *field;
+                self.add_type(field);
             }
-            self.add_kind(result);
+            KindData::PackRepr { element, .. } => {
+                let element = *element;
+                self.add_type(element);
+            }
+            KindData::StaticDomain(domain) => self.add_static_domain(*domain),
+            KindData::Type | KindData::Bound { .. } | KindData::Parameter(_) => {}
         }
     }
 
@@ -324,6 +329,8 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
             return;
         }
         match self.store.get(ty) {
+            TypeData::Any | TypeData::BoundType(_) => {}
+            TypeData::TypeForm(kind) => self.add_kind(*kind),
             TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => self.add_declaration(declaration),
             TypeData::StaticDomainForm { domain } => self.add_static_domain(*domain),
             TypeData::Applied { origin, arguments } => {

@@ -283,6 +283,9 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
         RuntimeTypeRef::Base { pool, node } => match registry.get_pool(pool).and_then(|pool| pool.bundle.types.get(node.0 as usize)) {
             Some(entry) => match &entry.form {
                 TypeNode::Never => "Never".to_string(),
+                TypeNode::Any => "Any".to_string(),
+                TypeNode::TypeForm(_) => "TypeForm".to_string(),
+                TypeNode::BoundType(level) => format!("BoundType({level})"),
                 TypeNode::Unit => "()".to_string(),
                 TypeNode::ConstInt(value) => value.to_string(),
                 TypeNode::StaticData(data) => format!("StaticData::{}", data.constructor.case_name),
@@ -684,11 +687,25 @@ pub fn kind_children(context: &TypingContextData, registry: &RuntimeTypingRegist
             | telos_type_meta::kind::KindNode::TypePack
             | telos_type_meta::kind::KindNode::LabeledTypePack
             | telos_type_meta::kind::KindNode::CompleteTypePack
+            | telos_type_meta::kind::KindNode::Row { .. }
+            | telos_type_meta::kind::KindNode::Bound { .. }
+            | telos_type_meta::kind::KindNode::PackRepr { .. }
             | telos_type_meta::kind::KindNode::StaticDomain(_) => Some(Vec::new()),
             telos_type_meta::kind::KindNode::Arrow { parameters, .. } => {
+                Some(parameters.iter().filter_map(|parameter| base_type_as_kind(registry, pool, parameter.element)).collect())
+            }
+            telos_type_meta::kind::KindNode::LegacyArrow { parameters, .. } => {
                 Some(parameters.iter().map(|node| RuntimeKindRef::Base { pool, node: *node }).collect())
             }
         },
+    }
+}
+
+/// Reads a base type node as a kind when it is `TypeForm<k>`.
+fn base_type_as_kind(registry: &RuntimeTypingRegistry, pool: crate::typing::handle::MetadataPoolId, node: telos_type_meta::type_node::TypeNodeId) -> Option<RuntimeKindRef> {
+    match &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form {
+        TypeNode::TypeForm(kind) => Some(RuntimeKindRef::Base { pool, node: *kind }),
+        _ => None,
     }
 }
 
@@ -704,8 +721,12 @@ pub fn kind_result(context: &TypingContextData, registry: &RuntimeTypingRegistry
             | telos_type_meta::kind::KindNode::TypePack
             | telos_type_meta::kind::KindNode::LabeledTypePack
             | telos_type_meta::kind::KindNode::CompleteTypePack
+            | telos_type_meta::kind::KindNode::Row { .. }
+            | telos_type_meta::kind::KindNode::Bound { .. }
+            | telos_type_meta::kind::KindNode::PackRepr { .. }
             | telos_type_meta::kind::KindNode::StaticDomain(_) => None,
-            telos_type_meta::kind::KindNode::Arrow { result, .. } => Some(RuntimeKindRef::Base { pool, node: *result }),
+            telos_type_meta::kind::KindNode::Arrow { result, .. } => base_type_as_kind(registry, pool, *result),
+            telos_type_meta::kind::KindNode::LegacyArrow { result, .. } => Some(RuntimeKindRef::Base { pool, node: *result }),
         },
     }
 }
@@ -731,8 +752,23 @@ pub fn kind_display(context: &TypingContextData, registry: &RuntimeTypingRegistr
                 telos_type_meta::kind::KindNode::TypePack => "TypePack".to_string(),
                 telos_type_meta::kind::KindNode::LabeledTypePack => "LabeledTypePack".to_string(),
                 telos_type_meta::kind::KindNode::CompleteTypePack => "CompleteTypePack".to_string(),
+                telos_type_meta::kind::KindNode::Row { .. } => "Row".to_string(),
+                telos_type_meta::kind::KindNode::Bound { level } => format!("Bound({level})"),
+                telos_type_meta::kind::KindNode::PackRepr { .. } => "PackRepr".to_string(),
                 telos_type_meta::kind::KindNode::StaticDomain(_) => "StaticDomain".to_string(),
                 telos_type_meta::kind::KindNode::Arrow { parameters, result } => {
+                    let parameters = parameters
+                        .iter()
+                        .map(|parameter| {
+                            base_type_as_kind(registry, pool, parameter.element)
+                                .map_or_else(|| "<type>".to_string(), |kind| kind_display(context, registry, kind))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let result = base_type_as_kind(registry, pool, *result).map_or_else(|| "<type>".to_string(), |kind| kind_display(context, registry, kind));
+                    format!("{parameters} -> {result}")
+                }
+                telos_type_meta::kind::KindNode::LegacyArrow { parameters, result } => {
                     let parameters = parameters
                         .iter()
                         .map(|node| kind_display(context, registry, RuntimeKindRef::Base { pool, node: *node }))

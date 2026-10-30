@@ -48,7 +48,7 @@ link when a plan is written. Each plan is built from the matching draft.
 
 | Plan | Scope | Phases | Draft | Plan file | Status | Completion | Verification |
 |---|---|---|---|---|---|---|---|
-| `P1` | Classifiers, kinds, packs, telescopes, canonical builtins | 1, 2a, 3 | [domains-kinds-and-packs](domains-kinds-and-packs.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
+| `P1` | Classifiers, kinds, packs, telescopes, canonical builtins | 1, 2a, 3 | [domains-kinds-and-packs](domains-kinds-and-packs.md) | [P1](plans/P1-classifiers-kinds-and-packs.md) | IN_PROGRESS | PARTIAL | UNVERIFIED |
 | `P2` | Per-value static `data` and the `const` contract | 2b, 7 | [static-data-and-const-contract](static-data-and-const-contract.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
 | `P3` | Module functions | 2c | [module-functions](module-functions.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
 | `P4` | `universe.typing` facades and runtime type values | 4, 5 | [type-values-runtime](type-values-runtime.md) | — | PROPOSED | NOT_STARTED | UNVERIFIED |
@@ -60,7 +60,7 @@ Order and gates come from the [phase plan](README.md#phase-plan).
 
 | Phase | Plan | Depends on | State | Evidence |
 |---|---|---|---|---|
-| 1 Kind core over classifier types; elaboration; canonical builtins | P1 | — | NOT_STARTED | — |
+| 1 Kind core over classifier types; elaboration; canonical builtins | P1 | — | IN_PROGRESS | — |
 | 2a Pack binders as values; facade rewrite | P1 | 1 | NOT_STARTED | — |
 | 2b Per-value static `data`; static terms leave the type store | P2 | 1 | NOT_STARTED | — |
 | 2c Module functions | P3 | — | NOT_STARTED | — |
@@ -101,6 +101,7 @@ Verify before the affected plan is written. Record the answer here.
 
 | Gap | Owner spec | Blocks |
 |---|---|---|
+| SG-P1-1 … SG-P1-4 | [P1 plan](plans/P1-classifiers-kinds-and-packs.md) §11 | resolved 2026-10-30 in `universe.md`, `type-level-domains.md`, `generic-constraints.md` |
 | Conformance rows for type-tests §4.4, §28.1, §28.2; §35 diagnostic entries; §40 deferred list | [Type Tests](../../specs/typing/type-tests.md) | P5 |
 | `&clamp(…)` lexical function references bound to the module value | `callables/references.md`, `callables/families.md` | P3 |
 | Module-function holder in callable reflection | `callables/reflection.md` | P3 |

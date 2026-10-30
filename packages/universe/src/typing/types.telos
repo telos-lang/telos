@@ -1,0 +1,28 @@
+//! Type-level classifier forms and the top and bottom types.
+
+/// The type of types whose kind is `K`.
+// `K: Kind` classifier lands with T5 (classifier elaboration); `Type` until then.
+intrinsic data TypeForm<K>
+
+/// The type of every `TypeForm`.
+intrinsic data AnyForm
+
+/// The classifier of proper types.
+type Type = TypeForm<Kind::Type>
+
+/// Types that are subtypes of `B`.
+intrinsic data SubtypeOf<B: Type>
+
+/// Types testable against `B`.
+intrinsic data Testable<B: Type>
+
+/// The metatype of `C`.
+intrinsic data Meta<C: Type>
+
+/// The top type.
+intrinsic data Any
+
+/// The bottom type.
+intrinsic data Never
+
+export TypeForm, AnyForm, Type, SubtypeOf, Testable, Meta, Any, Never

@@ -3220,7 +3220,7 @@ mod tests {
 
         let type_form = store.nominal_type(declaration("TypeFormRoot"));
         let static_term = store.const_int(17);
-        let kind = store.arrow_kind(vec![KindId::RECORD_ROW].into_boxed_slice(), KindId::TYPE);
+        let kind = store.arrow_kind_from_kinds(&[KindId::ROW_OF_TYPE], KindId::TYPE);
         let domain = store.nominal_static_domain(declaration("StaticDomainRoot"));
 
         let associated_owner = declaration("AssociatedOwnerRoot");
@@ -3234,7 +3234,7 @@ mod tests {
 
         let receiver_type = store.nominal_type(declaration("BehaviorReceiverRoot"));
         let application_argument = store.nominal_type(declaration("BehaviorApplicationArgument"));
-        let constructor_kind = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+        let constructor_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         let receiver_form = store.nominal_form(declaration("BehaviorApplicationRoot"), constructor_kind);
         let receiver_application = store.apply_static_form(receiver_form, &[StaticArgument::Term(application_argument)]).unwrap();
         let behavioral = BehavioralFamilyDenotation {

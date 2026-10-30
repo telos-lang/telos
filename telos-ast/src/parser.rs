@@ -3322,18 +3322,6 @@ impl<'source> Parser<'source> {
                 let range = (start..self.prev_end).into();
                 if members.is_empty() {
                     match name.as_str() {
-                        "Never" => {
-                            return Ok(TypeAnnotation {
-                                expr: TypeAnnotationExpr::Never { range },
-                                range,
-                            });
-                        }
-                        "Dynamic" => {
-                            return Ok(TypeAnnotation {
-                                expr: TypeAnnotationExpr::Dynamic { range },
-                                range,
-                            });
-                        }
                         "Self" => {
                             return Ok(TypeAnnotation {
                                 expr: TypeAnnotationExpr::SelfType { range },
@@ -3343,12 +3331,6 @@ impl<'source> Parser<'source> {
                         "Unknown" => {
                             self.errors.push(SyntaxError {
                                 kind: SyntaxErrorKind::Message("Unknown is an analysis state, not a source type; use Dynamic or omit annotation".to_string()),
-                                range: start..self.prev_end,
-                            });
-                        }
-                        "Any" => {
-                            self.errors.push(SyntaxError {
-                                kind: SyntaxErrorKind::Message("Any is reserved and not yet enabled as a source type".to_string()),
                                 range: start..self.prev_end,
                             });
                         }
