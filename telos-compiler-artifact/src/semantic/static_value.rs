@@ -14,7 +14,7 @@ pub const STATIC_VALUE_GRAPH_SCHEMA_V1: u32 = 1;
 
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
         pub struct $name(pub u32);
         impl Wire for $name {
             fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> { self.0.write(out) }
@@ -36,41 +36,41 @@ graph_id!(
     ArtifactStaticPackId,
 );
 
-tagged!(SequenceFamilyV1 { 0 => Array, 1 => Vector });
-record!(StaticSequenceV1 {
+tagged!(#[derive(serde::Serialize)] SequenceFamilyV1 { 0 => Array, 1 => Vector });
+record!(#[derive(serde::Serialize)] StaticSequenceV1 {
     family: SequenceFamilyV1,
     result_type: ArtifactTypeId,
     elements: Vec<ArtifactStaticValueId>,
 });
-record!(StaticRecordFieldV1 {
+record!(#[derive(serde::Serialize)] StaticRecordFieldV1 {
     key: FieldKeyV1,
     value: ArtifactStaticValueId,
 });
-record!(StaticDataComponentV1 {
+record!(#[derive(serde::Serialize)] StaticDataComponentV1 {
     index: u32,
     value: ArtifactStaticValueId,
 });
-record!(StaticDataValueV1 {
+record!(#[derive(serde::Serialize)] StaticDataValueV1 {
     owner: StableDeclarationRef,
     constructor_owner: StableDeclarationRef,
     result_type: ArtifactTypeId,
     components: Vec<StaticDataComponentV1>,
 });
-record!(StaticVariantFieldV1 {
+record!(#[derive(serde::Serialize)] StaticVariantFieldV1 {
     index: u32,
     value: ArtifactStaticValueId,
 });
-record!(StaticVariantValueV1 {
+record!(#[derive(serde::Serialize)] StaticVariantValueV1 {
     variant: StableVariantRef,
     result_type: ArtifactTypeId,
     fields: Vec<StaticVariantFieldV1>,
 });
-record!(StaticPackBackingV1 {
+record!(#[derive(serde::Serialize)] StaticPackBackingV1 {
     positionals: Vec<ArtifactStaticValueId>,
     labels: Vec<ArtifactStaticSymbolId>,
     labeled_values: Vec<ArtifactStaticValueId>,
 });
-record!(StaticPackSliceV1 {
+record!(#[derive(serde::Serialize)] StaticPackSliceV1 {
     backing: ArtifactStaticPackBackingId,
     positional_start: u32,
     positional_len: u32,
@@ -78,7 +78,7 @@ record!(StaticPackSliceV1 {
     labeled_len: u32,
 });
 
-tagged!(StaticValueV1 limit max_static_values {
+tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
     0 => Unit,
     1 => Bool { value: bool },
     2 => Char { scalar: u32 },
@@ -96,7 +96,7 @@ tagged!(StaticValueV1 limit max_static_values {
     14 => Pack { id: ArtifactStaticPackId },
 });
 
-record!(StaticValueGraphV1 {
+record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
     values: Vec<StaticValueV1>,
     strings: Vec<String>,
     symbols: Vec<String>,
@@ -377,6 +377,62 @@ impl StaticValueGraphV1 {
         Ok(())
     }
 
+    /// Visits each value's direct value and type edges, looking through the
+    /// one-hop tuple, sequence, record, data, variant, and pack tables.
+    ///
+    /// A type graph that embeds its paired values uses these edges to reject
+    /// cycles that pass through a value (P2 §5.1).
+    pub fn visit_value_edges(&self, mut edge: impl FnMut(usize, StaticValueEdge) -> Result<(), ArtifactError>) -> Result<(), ArtifactError> {
+        fn row<'rows, T>(rows: &'rows [T], index: u32, family: &str) -> Result<&'rows T, ArtifactError> {
+            rows.get(index as usize).ok_or_else(|| malformed(format!("invalid {family} reference {index}")))
+        }
+        for (ordinal, value) in self.values.iter().enumerate() {
+            let mut children = |values: &mut dyn Iterator<Item = ArtifactStaticValueId>| -> Result<(), ArtifactError> {
+                for child in values {
+                    edge(ordinal, StaticValueEdge::Value(child))?;
+                }
+                Ok(())
+            };
+            match value {
+                StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } => edge(ordinal, StaticValueEdge::Type(*ty))?,
+                StaticValueV1::Tuple { id } => children(&mut row(&self.tuples, id.0, "tuple")?.iter().copied())?,
+                StaticValueV1::Sequence { id } => {
+                    let sequence = row(&self.sequences, id.0, "sequence")?;
+                    children(&mut sequence.elements.iter().copied())?;
+                    edge(ordinal, StaticValueEdge::Type(sequence.result_type))?;
+                }
+                StaticValueV1::Record { id } => children(&mut row(&self.records, id.0, "record")?.iter().map(|field| field.value))?,
+                StaticValueV1::Data { id } => {
+                    let data = row(&self.data_values, id.0, "data")?;
+                    children(&mut data.components.iter().map(|component| component.value))?;
+                    edge(ordinal, StaticValueEdge::Type(data.result_type))?;
+                }
+                StaticValueV1::Variant { id } => {
+                    let variant = row(&self.variant_values, id.0, "variant")?;
+                    children(&mut variant.fields.iter().map(|field| field.value))?;
+                    edge(ordinal, StaticValueEdge::Type(variant.result_type))?;
+                }
+                StaticValueV1::Pack { id } => {
+                    let slice = row(&self.packs, id.0, "pack")?;
+                    let backing = row(&self.pack_backings, slice.backing.0, "pack backing")?;
+                    check_range(slice.positional_start, slice.positional_len, backing.positionals.len())?;
+                    check_range(slice.labeled_start, slice.labeled_len, backing.labeled_values.len())?;
+                    let positionals = &backing.positionals[slice.positional_start as usize..][..slice.positional_len as usize];
+                    let labeled = &backing.labeled_values[slice.labeled_start as usize..][..slice.labeled_len as usize];
+                    children(&mut positionals.iter().chain(labeled).copied())?;
+                }
+                StaticValueV1::Unit
+                | StaticValueV1::Bool { .. }
+                | StaticValueV1::Char { .. }
+                | StaticValueV1::Int { .. }
+                | StaticValueV1::Float { .. }
+                | StaticValueV1::String { .. }
+                | StaticValueV1::Symbol { .. } => {}
+            }
+        }
+        Ok(())
+    }
+
     fn check_children(&self, children: &[ArtifactStaticValueId], budget: &mut GraphBudget<'_>) -> Result<(), ArtifactError> {
         budget.collection::<ArtifactStaticValueId>(children.len(), budget.limits.max_semantic_entries_per_family)?;
         for child in children {
@@ -414,6 +470,15 @@ impl StaticValueGraphV1 {
             StaticChildren::Backing(backing.positionals.iter().chain(backing.labeled_values.iter()))
         }
     }
+}
+
+/// One direct edge of a static value, as visited by [`StaticValueGraphV1::visit_value_edges`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StaticValueEdge {
+    /// A child value of the same graph.
+    Value(ArtifactStaticValueId),
+    /// A type of the enclosing type graph.
+    Type(ArtifactTypeId),
 }
 
 enum StaticChildren<'a> {

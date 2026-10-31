@@ -1296,6 +1296,7 @@ fn presentation_type_graph_roots_are_bound_to_retained_owners() {
         scoped: vec![],
         lambdas: vec![],
         variance_overrides: vec![],
+        values: Default::default(),
     });
     section.type_roots.push(SignatureTypeRootV1 {
         owner: owner.clone(),

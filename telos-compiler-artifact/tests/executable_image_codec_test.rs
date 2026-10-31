@@ -379,7 +379,7 @@ fn staged_executable_section_is_optional_until_validation_authorizes_it() {
     );
     builder.add_section(
         SectionKind::SemanticWorld,
-        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V4,
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V6,
         SectionFlags::REQUIRED,
         Vec::new(),
     );

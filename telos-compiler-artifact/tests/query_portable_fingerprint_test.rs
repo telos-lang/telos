@@ -23,6 +23,7 @@ fn world_with_data(owner: StableDeclarationRef) -> SemanticWorldV3 {
             scoped: vec![],
             lambdas: vec![],
             variance_overrides: vec![],
+            values: Default::default(),
         },
         structural_contracts: StructuralPrimaryContractsV1 {
             declaration_shells: vec![],

@@ -147,6 +147,7 @@ fn world(enum_requirements: Vec<EnumRequirementOwnerV1>) -> SemanticWorldV3 {
             scoped: vec![],
             lambdas: vec![],
             variance_overrides: vec![],
+            values: Default::default(),
         },
         structural_contracts,
         static_values: StaticValueGraphV1 {

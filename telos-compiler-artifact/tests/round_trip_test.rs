@@ -165,6 +165,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
         scoped: vec![],
         lambdas: vec![],
         variance_overrides: vec![],
+        values: Default::default(),
     };
 
     let static_values = StaticValueGraphV1 {

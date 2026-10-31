@@ -21,7 +21,7 @@ use telos_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV2;
 use telos_compiler_artifact::semantic::static_value::StaticValueGraphV1;
 use telos_compiler_artifact::semantic::type_store::TypeGraphV1;
 use telos_compiler_artifact::semantic::world::{
-    ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, SEMANTIC_WORLD_SCHEMA_V4, SemanticWorldV4,
+    ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, SEMANTIC_WORLD_SCHEMA_V6, SemanticWorldV4,
 };
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -172,6 +172,7 @@ fn sample_payload() -> CompilerArtifactPayload {
             scoped: vec![],
             lambdas: vec![],
             variance_overrides: vec![],
+            values: Default::default(),
         },
         structural_contracts: StructuralPrimaryContractsV2 {
             declaration_shells: vec![],
@@ -591,7 +592,7 @@ fn legacy_module_schema_rejected() {
     let mut builder = TeloscContainerBuilder::new(sample_payload().header);
     // Add legacy module world schema V1
     builder.add_section(SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V1, SectionFlags::REQUIRED, vec![0u8; 16]);
-    builder.add_section(SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V4, SectionFlags::REQUIRED, vec![0u8; 16]);
+    builder.add_section(SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V6, SectionFlags::REQUIRED, vec![0u8; 16]);
     builder.add_section(SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V4, SectionFlags::REQUIRED, vec![0u8; 16]);
     builder.add_section(SectionKind::Metadata, 1, SectionFlags::REQUIRED, vec![0u8; 16]);
     let bytes = builder.build().unwrap();
@@ -638,7 +639,7 @@ fn legacy_query_schema_rejected() {
     );
     builder.add_section(
         SectionKind::SemanticWorld,
-        SEMANTIC_WORLD_SCHEMA_V4,
+        SEMANTIC_WORLD_SCHEMA_V6,
         SectionFlags::REQUIRED,
         sample_payload().semantic_world.encode().unwrap(),
     );

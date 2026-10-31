@@ -1,11 +1,14 @@
 //! Portable canonical type graph. All graph ID families are distinct types.
 use crate::module_world::{Decode, Wire, invalid, record, tagged};
+use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueEdge, StaticValueGraphV1};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::*;
 
 pub const TYPE_GRAPH_SCHEMA_V1: u32 = 1;
 pub const TYPE_GRAPH_SCHEMA_V2: u32 = 2;
+/// Type graphs that embed their paired static values (P2 T5): value arguments and `exact(v)`.
+pub const TYPE_GRAPH_SCHEMA_V3: u32 = 3;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -169,7 +172,7 @@ record!(
         variance: VarianceV1
     }
 );
-tagged!(#[derive(serde::Serialize)] StaticArgumentV1 { 0 => Term { term: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId }, 2 => DynamicType });
+tagged!(#[derive(serde::Serialize)] StaticArgumentV1 { 0 => Term { term: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId }, 2 => DynamicType, 3 => Value { value: ArtifactStaticValueId } });
 tagged!(#[derive(serde::Serialize)] StaticDomainV1 { 0 => ConstInt, 1 => Nominal { declaration: StableDeclarationRef }, 2 => Associated { declaration: StableAssociatedStaticDomainDeclarationRef, arguments: Vec<StaticArgumentV1> } });
 record!(#[derive(serde::Serialize)] StaticConstructorV1 { domain: ArtifactStaticDomainId, declaration: StableDeclarationRef, case_name: String, parameter_kinds: Vec<ArtifactKindId> });
 tagged!(#[derive(serde::Serialize)] PackLaneV1 { 0 => Positionals, 1 => Labeled, 2 => Complete });
@@ -254,7 +257,7 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     25 => TypeMemberProjection { projection: TypeProjectionV1 }, 26 => ConstInt { decimal: String },
     27 => StaticData { domain: ArtifactStaticDomainId, constructor: ArtifactStaticConstructorId, arguments: Vec<StaticArgumentV1> },
     28 => TypeForm { kind: ArtifactKindId }, 29 => BoundType { level: u32 },
-    30 => Any,
+    30 => Any, 31 => Exact { value: ArtifactStaticValueId },
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -296,11 +299,12 @@ record!(#[derive(serde::Serialize)] TypeGraphV1 {
     types: Vec<TypeEntryV1>, kinds: Vec<KindV1>, parameters: Vec<ParameterV1>, current_parameters: Vec<ArtifactTypeParameterId>, rows: Vec<RowV1>, families: Vec<FamilyV1>,
     variants: Vec<StableVariantRef>, static_domains: Vec<StaticDomainV1>, static_constructors: Vec<StaticConstructorV1>,
     scoped: Vec<ScopedTypeV1>, lambdas: Vec<LambdaV1>, variance_overrides: Vec<VarianceOverrideV1>,
+    values: StaticValueGraphV1,
 });
 impl TypeGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V2);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V3);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -308,7 +312,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V2);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V3);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -351,7 +355,8 @@ impl TypeGraphV1 {
                 depth: 0,
             };
             let schema = input.reader.read_u32()?;
-            if schema != TYPE_GRAPH_SCHEMA_V1 && schema != TYPE_GRAPH_SCHEMA_V2 {
+            // V1 and V2 graphs have no paired value section; their layout cannot be read as V3.
+            if schema != TYPE_GRAPH_SCHEMA_V3 {
                 return Err(invalid("unsupported type graph schema"));
             }
             let graph = Self::read(&mut input)?;
@@ -375,6 +380,7 @@ impl TypeGraphV1 {
         {
             return Err(invalid("type graph node budget exceeded"));
         }
+        self.values.validate(limits)?;
         Ok(())
     }
 
@@ -392,6 +398,16 @@ impl TypeGraphV1 {
                 }
                 if let Some((family, ordinal)) = source {
                     edge(family, ordinal, stringify!($field), ($id).0 as usize)?;
+                }
+            }};
+        }
+        macro_rules! value {
+            ($id:expr) => {{
+                if ($id).0 as usize >= self.values.values.len() {
+                    return Err(invalid("invalid type graph values index"));
+                }
+                if let Some((family, ordinal)) = source {
+                    edge(family, ordinal, "values", ($id).0 as usize)?;
                 }
             }};
         }
@@ -416,6 +432,7 @@ impl TypeGraphV1 {
                         StaticArgumentV1::Term { term } => index!(term, types),
                         StaticArgumentV1::RecordRow { row } => index!(row, rows),
                         StaticArgumentV1::DynamicType => {}
+                        StaticArgumentV1::Value { value } => value!(value),
                     }
                 }
             };
@@ -502,6 +519,7 @@ impl TypeGraphV1 {
             match &entry.form {
                 TypeV1::Never | TypeV1::Unit | TypeV1::Any | TypeV1::ClassObject { .. } | TypeV1::Nominal { .. } | TypeV1::SelfType { .. } | TypeV1::ConstInt { .. } | TypeV1::BoundType { .. } => {}
                 TypeV1::TypeForm { kind } => index!(kind, kinds),
+                TypeV1::Exact { value } => value!(value),
                 TypeV1::StaticDomainForm { domain } => index!(domain, static_domains),
                 TypeV1::Applied { origin, arguments } => {
                     index!(origin, types);
@@ -654,6 +672,13 @@ impl TypeGraphV1 {
                 ScopedTypeV1::Lambda { lambda } => index!(lambda, lambdas),
             }
         }
+        // Paired values may mention types, so their edges join the type graph's cycle check.
+        let (value_count, type_count) = (self.values.values.len(), self.types.len());
+        self.values.visit_value_edges(|ordinal, target| match target {
+            StaticValueEdge::Value(child) if (child.0 as usize) < value_count => edge("values", ordinal, "values", child.0 as usize),
+            StaticValueEdge::Type(ty) if (ty.0 as usize) < type_count => edge("values", ordinal, "types", ty.0 as usize),
+            _ => Err(invalid("invalid type graph paired value edge")),
+        })?;
         Ok(())
     }
 
@@ -670,8 +695,9 @@ impl TypeGraphV1 {
             ("static_constructors", self.static_constructors.len()),
             ("scoped", self.scoped.len()),
             ("lambdas", self.lambdas.len()),
+            ("values", self.values.values.len()),
         ];
-        let mut offsets = [0usize; 10];
+        let mut offsets = [0usize; 11];
         let mut count = 0usize;
         for (index, (_, size)) in families.iter().enumerate() {
             offsets[index] = count;
@@ -914,6 +940,7 @@ mod tests {
             scoped: Vec::new(),
             lambdas: Vec::new(),
             variance_overrides: Vec::new(),
+            values: Default::default(),
         };
         let bytes = graph.encode().unwrap();
         let limits = ValidationLimits::default();
