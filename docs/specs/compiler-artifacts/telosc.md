@@ -183,6 +183,24 @@ The native digest covers canonical primitive identities/signatures and the
 explicit native runtime ABI version. The default Universe profile is Debug.
 Machine-native instructions are outside this contract.
 
+Executable schema 1 defines the closed constant-recipe vocabulary through tag
+21. Schema 2 adds tag 22, `DetachedMethodRef { callable: StableCallableRef }`;
+the rest of the image layout and the portable-bytecode ABI are unchanged.
+Current writers emit schema 2, and readers continue to accept schema 1 images.
+A schema 1 image containing tag 22 is invalid, and unknown constant tags fail
+decoding.
+
+Locally owned detached methods remain embedded as `Method` recipes, with local
+detached-method rows pointing to those recipes. A foreign detached-method
+reference may appear only in a dependent image. Its dependency must be loaded
+first and provide the same callable in its canonical detached-method table.
+Materialization resolves the stable identity through the existing runtime
+registry and reuses that exact method object; a missing target or a target that
+is not a method fails closed. A foreign detached-method reference does not
+transfer implementation ownership to the referencing artifact. The dependency
+artifact remains responsible for the method implementation. This change does
+not alter the bytecode ABI.
+
 The build adapter reuses the existing emitter in an isolated VM and captures
 code before initializer execution. Portable prototypes describe all importable
 Universe modules, module initializers, nested callables, explicit opcode tags,

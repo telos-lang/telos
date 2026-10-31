@@ -1,7 +1,7 @@
 //! Relocation of a validated portable executable into one fresh VM heap.
 
-use crate::callable::{Callable, UpvalueDescriptor};
 use crate::bytecode::Bytecode;
+use crate::callable::{Callable, UpvalueDescriptor};
 use crate::chunk::Chunk;
 use crate::error::{PhError, PhResult, RuntimeError, VmBootstrapError};
 use crate::heap::{ClosureObject, Object};
@@ -9,20 +9,66 @@ use crate::method::{MemberVisibility, MethodKind, MethodObject, RestLayout, Rest
 use crate::parameters::{ParameterShape, RestKind};
 use crate::value::{Value, normalize_bigint};
 use crate::vm::{ClassKey, ClassLayout, NativeInstallMode, VM};
+use std::rc::Rc;
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::executable::constant::{
     ConstantRecipeV1, MethodBodyV1, MethodRecipeV1, MethodSignatureKindV1, MethodSignatureV1, RestModeV1, StableClassRefV1, VisibilityV1,
 };
 use telos_compiler_artifact::executable::module::PortableClassAllocationV1;
 use telos_compiler_artifact::executable::prototype::{ConstantId, PrototypeId, RestKindV1, UpvalueCaptureV1};
-use telos_type_meta::identity::StableDispatchSide;
-use std::rc::Rc;
-use std::sync::Arc;
+use telos_type_meta::identity::{StableCallableRef, StableDispatchSide};
 
 use super::validate::ValidatedExecutableImage;
 
 fn internal(message: impl Into<String>) -> PhError {
     RuntimeError::Internal(message.into()).into()
+}
+
+/// Failures while resolving a foreign method reference through an installed
+/// dependency's canonical callable registry.
+#[derive(Debug, thiserror::Error, Eq, PartialEq)]
+enum DetachedMethodResolutionError {
+    /// The reference uses an identity that cannot be converted to runtime identity.
+    #[error("artifact.invalid-detached-method-reference {callable:?}: {reason}")]
+    InvalidIdentity { callable: StableCallableRef, reason: String },
+    /// The dependency has not installed the canonical callable target.
+    #[error("artifact.missing-detached-method-target: dependency callable {callable:?} is not installed")]
+    MissingTarget { callable: StableCallableRef },
+    /// The registry contains a stale heap handle for the canonical callable.
+    #[error("artifact.stale-detached-method-target: dependency callable {callable:?} has a stale object handle")]
+    StaleTarget { callable: StableCallableRef },
+    /// The registry maps the callable to an object outside the method category.
+    #[error("artifact.detached-method-target-category-mismatch: dependency callable {callable:?} is not a method object")]
+    TargetCategoryMismatch { callable: StableCallableRef },
+}
+
+/// Resolves a portable foreign-method reference through the canonical
+/// dependency registry. It never constructs a replacement method object.
+///
+/// # Errors
+///
+/// Returns a typed failure when the stable identity cannot be resolved, the
+/// dependency method is absent, or its registered object is not a method.
+fn resolve_detached_method(vm: &VM, stable: &StableCallableRef) -> Result<crate::heap::ObjRef, DetachedMethodResolutionError> {
+    let callable =
+        telos_semantic::metadata::stable_identity::from_stable_callable(stable).map_err(|reason| DetachedMethodResolutionError::InvalidIdentity {
+            callable: stable.clone(),
+            reason,
+        })?;
+    let method = vm
+        .detached_method_objects
+        .get(&callable)
+        .copied()
+        .ok_or_else(|| DetachedMethodResolutionError::MissingTarget { callable: stable.clone() })?;
+    let object = vm
+        .heap
+        .try_get(method)
+        .ok_or_else(|| DetachedMethodResolutionError::StaleTarget { callable: stable.clone() })?;
+    if !matches!(object, Object::Method(_)) {
+        return Err(DetachedMethodResolutionError::TargetCategoryMismatch { callable: stable.clone() });
+    }
+    Ok(method)
 }
 
 pub(crate) fn bootstrap_vm(artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact) -> Result<VM, VmBootstrapError> {
@@ -67,21 +113,10 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
     let projects = image.modules().linked().universe.as_ref();
     let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects);
     for id in image.linked().modules.keys() {
-        let runtime_data_type_roots = crate::modules::semantic_lowering::runtime_data_type_roots_from_metadata(
-            id,
-            snapshot,
-            &identity,
-            &artifact.metadata,
-        )
-        .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact Data type-root projection failed for {id}: {error}")))?;
-        let static_constants = crate::modules::semantic_lowering::project_static_constants(
-            id,
-            snapshot,
-            projects,
-            &runtime_data_type_roots,
-            true,
-        )
-        .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact static-constant projection failed for {id}: {error}")))?;
+        let runtime_data_type_roots = crate::modules::semantic_lowering::runtime_data_type_roots_from_metadata(id, snapshot, &identity, &artifact.metadata)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact Data type-root projection failed for {id}: {error}")))?;
+        let static_constants = crate::modules::semantic_lowering::project_static_constants(id, snapshot, projects, &runtime_data_type_roots, true)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact static-constant projection failed for {id}: {error}")))?;
         let object = vm
             .module_registry
             .get(id)
@@ -559,6 +594,9 @@ impl<'a> ExecutableMaterializer<'a> {
                 Value::obj(self.materialize_closure(prototype, module, lexical_class, super_anchor)?)
             }
             ConstantRecipeV1::Method { recipe } => Value::obj(self.materialize_method(recipe)?),
+            ConstantRecipeV1::DetachedMethodRef { callable } => {
+                Value::obj(resolve_detached_method(self.vm, &callable).map_err(|error| internal(error.to_string()))?)
+            }
             ConstantRecipeV1::SelectorPattern { pattern } => Value::obj(self.vm.alloc_selector_pattern(portable_selector_pattern(pattern)?)),
             ConstantRecipeV1::Vector { elements } => {
                 let values = elements.into_iter().map(|id| self.materialize_constant(id)).collect::<PhResult<Vec<_>>>()?;
@@ -704,6 +742,111 @@ impl<'a> ExecutableMaterializer<'a> {
     }
 }
 
+#[cfg(test)]
+mod detached_method_reference_tests {
+    use super::resolve_detached_method;
+    use crate::heap::{ObjRef, Object};
+    use crate::method::{MethodKind, MethodObject, Signature, SignatureKind};
+    use crate::vm::VM;
+    use slotmap::Key;
+    use telos_semantic::metadata::stable_identity::from_stable_callable;
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+
+    fn callable() -> StableCallableRef {
+        StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+                module: StableModuleRef {
+                    project: StableProjectRef::Builtin {
+                        namespace: "universe".into(),
+                        version: "0.1.0".into(),
+                    },
+                    path: Box::new(["dependency".into()]),
+                },
+                path: Box::new(["Provider".into()]),
+            }),
+            side: StableDispatchSide::Instance,
+            selector: "read".into(),
+        }
+    }
+
+    #[test]
+    fn reference_resolution_preserves_registered_identity_and_gc_rooting() {
+        let mut vm = VM::new_native();
+        let stable = callable();
+        let runtime = from_stable_callable(&stable).expect("stable callable is canonical");
+        let selector = vm.interner.intern("read");
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Closure(ObjRef::null()),
+        ))));
+        vm.detached_method_objects.insert(runtime, method);
+
+        let materialized = resolve_detached_method(&vm, &stable).expect("materialize canonical method reference");
+        assert_eq!(materialized, method);
+        vm.force_gc();
+
+        let resolved_after_gc = resolve_detached_method(&vm, &stable).expect("resolve canonical method after GC");
+        assert_eq!(resolved_after_gc, method);
+        assert_eq!(resolved_after_gc, materialized, "GC preserves the dependency method object handle");
+    }
+
+    #[test]
+    fn reference_resolution_fails_closed_for_missing_or_wrong_category_targets() {
+        let mut vm = VM::new_native();
+        let stable = callable();
+        let missing = resolve_detached_method(&vm, &stable).expect_err("missing dependency target must fail");
+        assert!(matches!(&missing, super::DetachedMethodResolutionError::MissingTarget { .. }));
+        assert!(missing.to_string().contains("artifact.missing-detached-method-target"));
+
+        let runtime = from_stable_callable(&stable).expect("stable callable is canonical");
+        vm.detached_method_objects.insert(runtime.clone(), ObjRef::null());
+        let stale = resolve_detached_method(&vm, &stable).expect_err("stale dependency object handle must fail without panicking");
+        assert!(matches!(&stale, super::DetachedMethodResolutionError::StaleTarget { .. }));
+
+        let wrong_category = vm.alloc_string_value("not a method".to_owned()).as_obj().expect("allocated string object");
+        vm.detached_method_objects.insert(runtime, wrong_category);
+        let mismatch = resolve_detached_method(&vm, &stable).expect_err("wrong target category must fail");
+        assert!(matches!(&mismatch, super::DetachedMethodResolutionError::TargetCategoryMismatch { .. }));
+        assert!(mismatch.to_string().contains("artifact.detached-method-target-category-mismatch"));
+    }
+
+    #[test]
+    fn reference_resolution_rejects_unbound_stable_owner_identity() {
+        use telos_type_meta::fingerprint::Fingerprint128;
+
+        let vm = VM::new_native();
+        let mut stable = callable();
+        let telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) = &mut stable.owner else {
+            unreachable!("test callable uses declaration owner");
+        };
+        owner.module.project = StableProjectRef::Session {
+            session_fingerprint: Fingerprint128::ZERO,
+        };
+
+        let error = resolve_detached_method(&vm, &stable).expect_err("session identity is not portable to this VM");
+        assert!(matches!(&error, super::DetachedMethodResolutionError::InvalidIdentity { .. }));
+    }
+
+    #[test]
+    fn multiple_consumers_resolve_to_the_same_canonical_dependency_method() {
+        let mut vm = VM::new_native();
+        let stable = callable();
+        let runtime = from_stable_callable(&stable).expect("stable callable is canonical");
+        let selector = vm.interner.intern("read");
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Closure(ObjRef::null()),
+        ))));
+        vm.detached_method_objects.insert(runtime, method);
+
+        let consumer_a = resolve_detached_method(&vm, &stable).expect("consumer A resolves dependency method");
+        let consumer_b = resolve_detached_method(&vm, &stable).expect("consumer B resolves dependency method");
+        assert_eq!(consumer_a, method);
+        assert_eq!(consumer_b, method);
+        assert_eq!(consumer_a, consumer_b, "both consumers reuse one canonical dependency object");
+    }
+}
+
 fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
     let selector = vm.interner.intern(&signature.selector);
     let kind = match signature.kind {
@@ -737,9 +880,7 @@ fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
     Signature::new_with_arity(selector, kind, signature.positional_arity, rest)
 }
 
-fn portable_selector_pattern(
-    pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1,
-) -> PhResult<telos_common::selector::SelectorPattern> {
+fn portable_selector_pattern(pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1) -> PhResult<telos_common::selector::SelectorPattern> {
     use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorSlotV1};
     let slot = |slot| match slot {

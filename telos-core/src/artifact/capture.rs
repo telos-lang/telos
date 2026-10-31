@@ -6,6 +6,7 @@
 use crate::heap::{ObjRef, Object};
 use crate::value::Value;
 use crate::vm::{RuntimeOutput, VM};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use telos_compiler_artifact::executable::compatibility::{CompilationProfileV1, ExecutableCompatibilityV1, PortableNativeAnchorV1, PrimordialRoleV1};
 use telos_compiler_artifact::executable::constant::ConstantRecipeV1;
 use telos_compiler_artifact::executable::constant::NativeAnchorId;
@@ -17,7 +18,6 @@ use telos_compiler_artifact::executable::prototype::{ConstantId, PortablePrototy
 use telos_compiler_artifact::executable::semantic::PortableSemanticPoolV1;
 use telos_semantic::metadata::stable_identity::to_stable_module;
 use telos_type_meta::identity::StableModuleRef;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use thiserror::Error;
 
 struct MethodCaptureSnapshot {
@@ -80,6 +80,8 @@ pub enum ExecutableCaptureError {
         index: u32,
         binding_key: String,
     },
+    #[error("canonical detached-method object {object:?} is registered under multiple callable identities")]
+    AmbiguousCanonicalDetachedMethod { object: ObjRef },
     #[error("module {module:?}, prototype {owner:?}: template closure captures runtime upvalues")]
     CapturedTemplate { module: StableModuleRef, owner: Box<PrototypeOwnerV1> },
     #[error("prototype {owner:?} refers to a non-closure heap object")]
@@ -287,9 +289,7 @@ impl ExecutableImageCapture {
             let signature = descriptor.runtime_signature(vm, selector);
             let signature = crate::artifact::project::project_method_signature(&signature, &vm.interner);
             let owner = telos_compiler_artifact::executable::constant::StableClassRefV1 {
-                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(
-                    key.owner,
-                )),
+                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(key.owner)),
                 side: match key.side {
                     telos_native_meta::NativeDispatch::Instance => telos_type_meta::identity::StableDispatchSide::Instance,
                     telos_native_meta::NativeDispatch::Class => telos_type_meta::identity::StableDispatchSide::Class,
@@ -322,9 +322,7 @@ impl ExecutableImageCapture {
         for binding in telos_native_meta::UNIVERSE_BINDINGS {
             let class = vm.universe.classes.resolve(binding.key);
             let reference = telos_compiler_artifact::executable::constant::StableClassRefV1 {
-                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(
-                    binding.key,
-                )),
+                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(binding.key)),
                 side: telos_type_meta::identity::StableDispatchSide::Instance,
             };
             if let Err(error) = self.capture_runtime_class(vm, class, &reference) {
@@ -505,14 +503,14 @@ impl ExecutableImageCapture {
 
         let module = vm.heap.module(key.module).id.clone();
         let name = vm.interner.lookup(key.name);
-        let declaration =
-            vm.typing_registry
-                .declaration_identity(&module, name)
-                .cloned()
-                .unwrap_or_else(|| telos_type_meta::identity::StableDeclarationRef {
-                    module: to_stable_module(&module),
-                    path: Box::new([name.into()]),
-                });
+        let declaration = vm
+            .typing_registry
+            .declaration_identity(&module, name)
+            .cloned()
+            .unwrap_or_else(|| telos_type_meta::identity::StableDeclarationRef {
+                module: to_stable_module(&module),
+                path: Box::new([name.into()]),
+            });
         let instance = StableClassRefV1 {
             declaration: declaration.clone(),
             side: StableDispatchSide::Instance,
@@ -677,7 +675,10 @@ impl ExecutableImageCapture {
         }
         let source = *self.source_ids.get(&module_id).ok_or_else(|| {
             if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
-                eprintln!("[CAPTURE] missing source for {module_id} owner={owner:?} sources={:?}", self.source_ids.keys().map(|m| m.to_string()).collect::<Vec<_>>());
+                eprintln!(
+                    "[CAPTURE] missing source for {module_id} owner={owner:?} sources={:?}",
+                    self.source_ids.keys().map(|m| m.to_string()).collect::<Vec<_>>()
+                );
                 for (i, p) in self.image.prototypes.iter().enumerate() {
                     eprintln!("  proto {i}: {:?}", p.owner);
                 }
@@ -868,7 +869,7 @@ impl ExecutableImageCapture {
                 pattern: crate::artifact::project::project_selector_pattern(&pattern),
             }),
             ConstantObjectSnapshot::Product => self.capture_product(vm, object, module, owner),
-            ConstantObjectSnapshot::Method(method) => self.capture_method(vm, method, module, owner, index),
+            ConstantObjectSnapshot::Method(method) => self.capture_method(vm, object, method, module, owner, index),
             ConstantObjectSnapshot::Unsupported(kind) => Err(self.unsupported(module, owner, index, kind)),
         }
     }
@@ -949,6 +950,7 @@ impl ExecutableImageCapture {
     fn capture_method(
         &mut self,
         vm: &mut VM,
+        object: ObjRef,
         method: MethodCaptureSnapshot,
         module: &telos_modules::ModuleId,
         owner: &PrototypeOwnerV1,
@@ -956,6 +958,10 @@ impl ExecutableImageCapture {
     ) -> Result<ConstantRecipeV1, ExecutableCaptureError> {
         use crate::method::{MemberVisibility, MethodKind};
         use telos_compiler_artifact::executable::constant::{ContractRecipeV1, MethodBodyV1, MethodOriginV1, MethodRecipeV1, VisibilityV1};
+
+        if let Some(recipe) = foreign_canonical_detached_method_recipe(vm, object, self.local_projects.as_ref())? {
+            return Ok(recipe);
+        }
 
         let body = match method.kind {
             MethodKind::Closure(closure) => {
@@ -1234,6 +1240,39 @@ impl ExecutableImageCapture {
     }
 }
 
+/// Produces a stable reference only when `object` is the actual canonical
+/// detached-method object registered for its callable identity. It compares
+/// `ObjRef` identity directly; equivalent method metadata is not sufficient.
+/// The owner must also belong to a project outside this executable's local
+/// project set. An absent mapping remains eligible for ordinary by-value
+/// capture, preserving local and unbounded Universe ownership.
+fn foreign_canonical_detached_method_recipe(
+    vm: &VM,
+    object: ObjRef,
+    local_projects: Option<&BTreeSet<telos_type_meta::identity::StableProjectRef>>,
+) -> Result<Option<ConstantRecipeV1>, ExecutableCaptureError> {
+    let Some(local_projects) = local_projects else {
+        return Ok(None);
+    };
+    let mut matches = vm
+        .detached_method_objects
+        .iter()
+        .filter_map(|(callable, canonical)| (*canonical == object).then_some(callable));
+    let Some(callable) = matches.next() else {
+        return Ok(None);
+    };
+    if matches.next().is_some() {
+        return Err(ExecutableCaptureError::AmbiguousCanonicalDetachedMethod { object });
+    }
+    let stable = telos_semantic::metadata::stable_identity::to_stable_callable(callable);
+    let owner_project = match &stable.owner {
+        telos_type_meta::identity::StableCallableOwnerRef::Declaration(declaration) => &declaration.module.project,
+        telos_type_meta::identity::StableCallableOwnerRef::Variant(variant) => &variant.owner.module.project,
+        telos_type_meta::identity::StableCallableOwnerRef::Conformance(implementation) => &implementation.module.project,
+    };
+    Ok((!local_projects.contains(owner_project)).then_some(ConstantRecipeV1::DetachedMethodRef { callable: stable }))
+}
+
 fn native_binding_key(key: telos_native_meta::PrimitiveKey) -> String {
     let owner = key.owner.name();
     let side = match key.side {
@@ -1241,6 +1280,91 @@ fn native_binding_key(key: telos_native_meta::PrimitiveKey) -> String {
         telos_native_meta::NativeDispatch::Class => "class",
     };
     format!("universe:{}:{}/{}/{}:{}", owner.len(), owner, side, key.selector.len(), key.selector)
+}
+
+#[cfg(test)]
+mod detached_method_capture_tests {
+    use super::foreign_canonical_detached_method_recipe;
+    use crate::heap::{ObjRef, Object};
+    use crate::method::{MethodKind, MethodObject, Signature, SignatureKind};
+    use crate::vm::VM;
+    use slotmap::Key;
+    use std::collections::BTreeSet;
+    use telos_common::selector::Selector;
+    use telos_modules::identity::{ModuleId, ModulePath, SyntheticProjectIdAllocator};
+    use telos_semantic::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide};
+    use telos_type_meta::identity::StableProjectRef;
+
+    fn method(vm: &mut VM) -> ObjRef {
+        let selector = vm.interner.intern("read");
+        vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Closure(ObjRef::null()),
+        ))))
+    }
+
+    fn universe_project() -> StableProjectRef {
+        StableProjectRef::Builtin {
+            namespace: "universe".into(),
+            version: "0.1.0".into(),
+        }
+    }
+
+    #[test]
+    fn only_the_exact_foreign_canonical_method_emits_a_reference_recipe() {
+        let mut vm = VM::new_native();
+        let mut allocator = SyntheticProjectIdAllocator;
+        let owner_module = ModuleId::synthetic(allocator.allocate(), ModulePath::root());
+        let callable = CallableId::new(
+            CallableOwnerId::Declaration(DeclarationId::new(owner_module, "Provider".into())),
+            Selector::getter("read").expect("valid getter selector"),
+            DispatchSide::Instance,
+        );
+        let canonical = method(&mut vm);
+        vm.detached_method_objects.insert(callable.clone(), canonical);
+        let local_projects = BTreeSet::from([universe_project()]);
+
+        let recipe = foreign_canonical_detached_method_recipe(&vm, canonical, Some(&local_projects))
+            .expect("canonical foreign identity is portable")
+            .expect("canonical foreign method becomes a reference");
+        assert_eq!(
+            recipe,
+            telos_compiler_artifact::executable::constant::ConstantRecipeV1::DetachedMethodRef {
+                callable: telos_semantic::metadata::stable_identity::to_stable_callable(&callable),
+            }
+        );
+
+        let duplicate = method(&mut vm);
+        assert!(
+            foreign_canonical_detached_method_recipe(&vm, duplicate, Some(&local_projects))
+                .expect("metadata-equivalent duplicate remains capturable by value")
+                .is_none()
+        );
+        assert!(
+            foreign_canonical_detached_method_recipe(&vm, canonical, None)
+                .expect("unbounded Universe capture owns its methods")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn local_canonical_methods_remain_by_value() {
+        let mut vm = VM::new_native();
+        let callable = CallableId::new(
+            CallableOwnerId::Declaration(DeclarationId::new(ModuleId::universe(ModulePath::root()), "Provider".into())),
+            Selector::getter("read").expect("valid getter selector"),
+            DispatchSide::Instance,
+        );
+        let canonical = method(&mut vm);
+        vm.detached_method_objects.insert(callable, canonical);
+        let local_projects = BTreeSet::from([universe_project()]);
+
+        assert!(
+            foreign_canonical_detached_method_recipe(&vm, canonical, Some(&local_projects))
+                .expect("local callable identity is valid")
+                .is_none()
+        );
+    }
 }
 
 fn hex_digest(bytes: &[u8]) -> String {

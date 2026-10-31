@@ -60,6 +60,7 @@ fn constant_family_tag(recipe: &ConstantRecipeV1) -> u16 {
         ConstantRecipeV1::Tuple { .. } => 18,
         ConstantRecipeV1::Record { .. } => 19,
         ConstantRecipeV1::Pack { .. } => 20,
+        ConstantRecipeV1::DetachedMethodRef { .. } => 22,
     }
 }
 
@@ -109,7 +110,7 @@ fn canonical_universe_executable_capture_structurally_round_trips() {
     let used_constant_families = decoded.constants.iter().map(constant_family_tag).collect::<std::collections::BTreeSet<_>>();
     let instruction_count = decoded.prototypes.iter().map(|prototype| prototype.code.len()).sum::<usize>();
     println!(
-        "ESI canonical capture: bytes={} digest={} modules={} prototypes={} instructions={} constants={} constant_families={}/22 semantic_pools={} semantic_rows={} semantic_pool_families=17/17 classes={} native_anchors={} primordial_roles={} detached_methods={} unresolved_references=0 unsupported_reachable_products=0",
+        "ESI canonical capture: bytes={} digest={} modules={} prototypes={} instructions={} constants={} constant_families={}/23 semantic_pools={} semantic_rows={} semantic_pool_families=17/17 classes={} native_anchors={} primordial_roles={} detached_methods={} unresolved_references=0 unsupported_reachable_products=0",
         payload.payload().len(),
         ArtifactDigest::digest(payload.payload()),
         decoded.modules.len(),
