@@ -180,6 +180,7 @@ fn sample_image() -> CompilerArtifactImage {
             scoped: vec![],
             lambdas: vec![],
             variance_overrides: vec![],
+            values: Default::default(),
         },
         structural_contracts: StructuralPrimaryContractsV2 {
             declaration_shells: vec![],

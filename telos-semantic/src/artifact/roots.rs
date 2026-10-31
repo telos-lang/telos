@@ -99,7 +99,12 @@ pub(super) fn register_callable_analysis_roots(
                         let lineage = roots.types.expected_lineage();
                         roots.types.register_row_root(lineage, key, *row)?;
                     }
-                    crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {}
+                    crate::types::store::StaticArgument::Value(value) => {
+                        let key = roots.key()?;
+                        let lineage = roots.types.expected_lineage();
+                        roots.types.register_value_root(lineage, key, *value)?;
+                    }
+                    crate::types::store::StaticArgument::DynamicType => {}
                 }
             }
             for conformance in specialization.conformances.iter() {

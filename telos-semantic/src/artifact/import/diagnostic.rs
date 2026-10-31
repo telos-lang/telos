@@ -192,6 +192,7 @@ mod tests {
             constructors: Vec::new(),
             scoped: Vec::new(),
             lambdas: Vec::new(),
+            values: Vec::new(),
         };
         (record, relocation)
     }

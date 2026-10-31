@@ -291,6 +291,15 @@ pub enum StaticValueData {
     Pack(StaticPackId),
 }
 
+/// One edge out of a stored value: a child value or a type the value mentions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StaticValueEdgeRef {
+    /// A child value in the same store.
+    Value(StaticValueId),
+    /// A type in the paired type store.
+    Type(TypeId),
+}
+
 /// Invalid operation on a store-qualified static-value reference.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum StaticValueStoreError {
@@ -1326,6 +1335,79 @@ impl StaticValueStore {
             id
         };
         Ok(self.intern(StaticValueData::Variant(id)))
+    }
+
+    /// Lists the child values and the types that one stored value mentions, in wire order.
+    pub(crate) fn value_edges(&self, id: StaticValueId) -> Result<Vec<StaticValueEdgeRef>, StaticValueStoreError> {
+        let values = |refs: &mut dyn Iterator<Item = StaticValueRef>| refs.map(|child| StaticValueEdgeRef::Value(child.value_id())).collect::<Vec<_>>();
+        Ok(match self.get_value(id).ok_or(StaticValueStoreError::UnknownValue(id.0))? {
+            StaticValueData::Unit
+            | StaticValueData::Bool(_)
+            | StaticValueData::Char(_)
+            | StaticValueData::Int(_)
+            | StaticValueData::Float(_)
+            | StaticValueData::String(_)
+            | StaticValueData::Symbol(_) => Vec::new(),
+            StaticValueData::Type(ty) => vec![StaticValueEdgeRef::Type(*ty)],
+            StaticValueData::Tuple(tuple) => values(&mut self.get_tuple(*tuple)?.iter().copied()),
+            StaticValueData::Sequence(sequence) => {
+                let sequence = self.get_sequence(*sequence)?;
+                let mut edges = values(&mut sequence.elements.iter().copied());
+                edges.push(StaticValueEdgeRef::Type(sequence.result_type));
+                edges
+            }
+            StaticValueData::Record(record) => values(&mut self.get_record(*record)?.iter().map(|field| field.value)),
+            StaticValueData::Data(data) => {
+                let data = self.get_data(*data)?;
+                let mut edges = values(&mut data.components.iter().map(|(_, value)| *value));
+                edges.push(StaticValueEdgeRef::Type(data.result_type));
+                edges
+            }
+            StaticValueData::Variant(variant) => {
+                let variant = self.get_variant(*variant)?;
+                let mut edges = values(&mut variant.fields.iter().map(|(_, value)| *value));
+                edges.push(StaticValueEdgeRef::Type(variant.result_type));
+                edges
+            }
+            StaticValueData::Pack(pack) => {
+                let (_, backing) = self.get_pack(*pack)?;
+                values(&mut backing.positionals.iter().chain(backing.labeled_values.iter()).copied())
+            }
+        })
+    }
+
+    /// Interns a type value reconstructed from a type graph before its paired type store exists.
+    /// [`TypeStore::validate_paired_values`] checks the type reference once the store is complete.
+    pub(crate) fn intern_type_reconstructed(&mut self, ty: TypeId) -> StaticValueRef {
+        self.intern(StaticValueData::Type(ty))
+    }
+
+    /// Interns a sequence reconstructed from a type graph without consulting its result type.
+    /// [`TypeStore::validate_paired_values`] checks the family and extent against the completed store.
+    pub(crate) fn intern_sequence_reconstructed(
+        &mut self,
+        family: StaticSequenceFamily,
+        result_type: TypeId,
+        elements: Vec<StaticValueRef>,
+    ) -> Result<StaticValueRef, StaticValueStoreError> {
+        self.check_children(elements.iter().copied())?;
+        let node = StaticSequenceData {
+            family,
+            result_type,
+            elements: elements.into_boxed_slice(),
+        };
+        let id = if let Some(&id) = self.sequence_ids.get(&node) {
+            id
+        } else if let Some(id) = self.frozen.as_ref().and_then(|f| f.find_sequence(&node)) {
+            id
+        } else {
+            let frozen_len = self.frozen.as_ref().map_or(0, |f| f.sequences.len());
+            let id = StaticSequenceId((frozen_len + self.sequences.len()) as u32);
+            self.sequences.push_back(node.clone());
+            self.sequence_ids.insert(node, id);
+            id
+        };
+        Ok(self.intern(StaticValueData::Sequence(id)))
     }
 
     /// Interns a data value reconstructed from durable metadata without re-checking declaration tables.

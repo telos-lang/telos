@@ -1,8 +1,8 @@
 //! Snapshot-safe semantic values used by compile-time evaluation.
 
-mod artifact;
+pub(crate) mod artifact;
 pub mod membership;
-mod store;
+pub(crate) mod store;
 
 pub use artifact::{
     BudgetedDeclarationResolver, BudgetedVariantResolver, StaticExportContext, StaticRelocation, import_static_value_graph,

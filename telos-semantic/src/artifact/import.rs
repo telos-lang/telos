@@ -2297,6 +2297,7 @@ pub(crate) fn import_callable_call_specializations(
                 StaticArgumentV1::Term { term } => crate::types::store::StaticArgument::Term(relocation.ty(*term)?),
                 StaticArgumentV1::RecordRow { row } => crate::types::store::StaticArgument::RecordRow(relocation.row(*row)?),
                 StaticArgumentV1::DynamicType => crate::types::store::StaticArgument::DynamicType,
+                StaticArgumentV1::Value { value } => crate::types::store::StaticArgument::Value(relocation.value(*value)?),
             };
             bindings.push((parameter, argument));
         }
@@ -3007,6 +3008,8 @@ fn import_callable_type_environment_with_budget(
             StaticArgumentV1::Term { term } => bindings.push((parameter, relocation.ty(*term)?)),
             StaticArgumentV1::DynamicType => dynamic_bindings.push(parameter),
             StaticArgumentV1::RecordRow { row } => row_bindings.push((parameter, relocation.row(*row)?)),
+            // A type environment binds types and rows only; value parameters are not environment slots.
+            StaticArgumentV1::Value { .. } => return Err(referential("callable type environment cannot bind a static value")),
         }
     }
     seen.sort_unstable();
@@ -7876,6 +7879,7 @@ mod tests {
             constructors: Vec::new(),
             scoped: Vec::new(),
             lambdas: Vec::new(),
+            values: Vec::new(),
         };
 
         let mut exact = AllocationBudget::new(source_name.len());
@@ -8259,6 +8263,7 @@ mod tests {
             constructors: Vec::new(),
             scoped: Vec::new(),
             lambdas: Vec::new(),
+            values: Vec::new(),
         };
 
         let expected = crate::types::denotation::SemanticDenotation::AssociatedValue(Box::new(AssociatedValueDenotation::exact(
@@ -8482,6 +8487,7 @@ mod tests {
             constructors: Vec::new(),
             scoped: Vec::new(),
             lambdas: Vec::new(),
+            values: Vec::new(),
         };
         let mut allocations = AllocationBudget::new(1 << 20);
         let rows = import_callable_binding_rows(&record, &relocation, &mut allocations).unwrap();
@@ -8671,6 +8677,7 @@ mod tests {
             constructors: Vec::new(),
             scoped: Vec::new(),
             lambdas: Vec::new(),
+            values: Vec::new(),
         };
 
         for key in keys {
@@ -8931,6 +8938,7 @@ mod tests {
             constructors: vec![],
             scoped: vec![],
             lambdas: vec![],
+            values: vec![],
         };
         let store = TypeStore::new();
         let source_plan_fingerprints = vec![(source_impl.clone(), crate::db::ProductFingerprint::new(37))];
@@ -9821,6 +9829,7 @@ mod tests {
                 scoped: vec![],
                 lambdas: vec![],
                 variance_overrides: vec![],
+                values: Default::default(),
             },
             structural_contracts: StructuralPrimaryContractsV2 {
                 declaration_shells: vec![],

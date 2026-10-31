@@ -18,6 +18,10 @@ use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap};
 use telos_type_meta::identity::*;
 use std::collections::{BTreeMap, BTreeSet};
+use crate::static_value::artifact::{StaticExportContext, StaticTypeExport};
+use crate::static_value::store::{StaticValueEdgeRef, StaticValueId, StaticValueRef, StaticValueStore};
+use crate::static_value::artifact::{reconstruct_paired_value, PairedValueSource};
+use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
 
 fn invalid(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
@@ -75,6 +79,8 @@ enum TypeGraphRoot {
     Constructor(AlgebraicStaticConstructorId),
     Scoped(ScopedTypeId),
     Lambda(TypeLambdaId),
+    /// A paired value bound outside the type graph, e.g. a call specialization's value argument.
+    Value(StaticValueId),
 }
 
 /// Guarded export context shared across all artifact sections.
@@ -102,7 +108,7 @@ impl<'identity> TypeExportContext<'identity> {
 
     /// Creates a full type projection using the caller's stable owner authority.
     pub fn new_full(store: &'identity TypeStore, identity: StableIdentityContext<'identity>) -> Result<Self, ArtifactError> {
-        let ids = ExportIds::new_full(store, identity)?;
+        let ids = ExportIds::new_full(store, identity, &ValidationLimits::default())?;
         Ok(Self {
             store,
             expected_lineage: TypeStoreLineageId(store.id().raw()),
@@ -198,6 +204,11 @@ impl<'identity> TypeExportContext<'identity> {
 
     pub fn register_lambda_root(&mut self, lineage: TypeStoreLineageId, key: CanonicalTypeRootKey, value: TypeLambdaId) -> Result<(), TypeArtifactError> {
         self.register_root(lineage, key, TypeGraphRoot::Lambda(value))
+    }
+
+    /// Roots a paired value that another section binds, such as a value argument of a call specialization.
+    pub fn register_value_root(&mut self, lineage: TypeStoreLineageId, key: CanonicalTypeRootKey, value: StaticValueId) -> Result<(), TypeArtifactError> {
+        self.register_root(lineage, key, TypeGraphRoot::Value(value))
     }
 
     pub fn close_graph(&mut self, store: &'identity TypeStore, limits: &ValidationLimits) -> Result<(), ArtifactError> {
@@ -300,6 +311,11 @@ struct ExportIds<'identity> {
     constructor_order: Vec<AlgebraicStaticConstructorId>,
     scoped_order: Vec<ScopedTypeId>,
     lambda_order: Vec<TypeLambdaId>,
+    /// Paired values the exported types mention, in first-visit order (P2 §5.1).
+    value_order: Vec<StaticValueId>,
+    values: BTreeSet<StaticValueId>,
+    /// The paired value graph, closed once the type identities are fixed.
+    paired: Option<StaticExportContext>,
 }
 macro_rules! export_map {
     ($count:expr, $native:ident, $wire:ident) => {
@@ -317,9 +333,10 @@ macro_rules! export_lookup {
     )* };
 }
 impl<'identity> ExportIds<'identity> {
-    fn new_full(store: &TypeStore, identity: StableIdentityContext<'identity>) -> Result<Self, ArtifactError> {
+    fn new_full(store: &TypeStore, identity: StableIdentityContext<'identity>, limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         let (scoped_count, lambda_count) = store.lambda_arena.artifact_counts();
-        Ok(Self {
+        let value_order: Vec<StaticValueId> = (0..store.values().value_count()).map(|index| StaticValueId(index as u32)).collect();
+        let mut ids = Self {
             identity,
             types: export_map!(store.types.len(), TypeId, ArtifactTypeId),
             kinds: export_map!(store.kinds.len(), KindId, ArtifactKindId),
@@ -343,7 +360,28 @@ impl<'identity> ExportIds<'identity> {
                 .collect(),
             scoped_order: (0..scoped_count).map(|index| ScopedTypeId(index as u32)).collect(),
             lambda_order: (0..lambda_count).map(|index| TypeLambdaId(index as u32)).collect(),
-        })
+            values: value_order.iter().copied().collect(),
+            value_order,
+            paired: None,
+        };
+        ids.close_paired(store, limits)?;
+        Ok(ids)
+    }
+
+    /// Closes the paired value graph over every value the exported types mention.
+    fn close_paired(&mut self, store: &TypeStore, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+        let mut paired = StaticExportContext::new(store.values());
+        paired.close_paired_graph(store.values(), &self.value_order, &*self, limits)?;
+        self.paired = Some(paired);
+        Ok(())
+    }
+
+    fn paired(&self) -> Result<&StaticExportContext, ArtifactError> {
+        self.paired.as_ref().ok_or_else(|| invalid("paired value graph is not closed"))
+    }
+
+    fn paired_value(&self, value: StaticValueId) -> Result<ArtifactStaticValueId, ArtifactError> {
+        self.paired()?.value_id(value)
     }
 
     fn empty(identity: StableIdentityContext<'identity>) -> Self {
@@ -369,6 +407,9 @@ impl<'identity> ExportIds<'identity> {
             constructor_order: Vec::new(),
             scoped_order: Vec::new(),
             lambda_order: Vec::new(),
+            value_order: Vec::new(),
+            values: BTreeSet::new(),
+            paired: None,
         }
     }
 
@@ -420,12 +461,7 @@ impl<'identity> ExportIds<'identity> {
                     StaticArgument::Term(ty) => StaticArgumentV1::Term { term: self.ty(*ty)? },
                     StaticArgument::RecordRow(row) => StaticArgumentV1::RecordRow { row: self.row(*row)? },
                     StaticArgument::DynamicType => StaticArgumentV1::DynamicType,
-                    // Value arguments are encoded once the type graph carries its paired values (P2 T5).
-                    StaticArgument::Value(_) => {
-                        return Err(ArtifactError::Codec(telos_compiler_artifact::CodecError::CorruptedData(
-                            "static value type arguments are not encodable until P2 T5".into(),
-                        )));
-                    }
+                    StaticArgument::Value(value) => StaticArgumentV1::Value { value: self.paired_value(*value)? },
                 })
             })
             .collect()
@@ -628,12 +664,7 @@ impl<'identity> ExportIds<'identity> {
                 },
             },
             TypeData::ConstInt(value) => TypeV1::ConstInt { decimal: value.to_string() },
-            // The paired value graph is not yet part of the type graph section (P2 T5).
-            TypeData::Exact(_) => {
-                return Err(ArtifactError::Codec(telos_compiler_artifact::CodecError::CorruptedData(
-                    "exact(v) types are not encodable until the type graph carries its paired values (P2 T5)".into(),
-                )));
-            }
+            TypeData::Exact(value) => TypeV1::Exact { value: self.paired_value(*value)? },
             TypeData::StaticData(value) => TypeV1::StaticData {
                 domain: self.domain(value.domain)?,
                 constructor: self.constructor(value.constructor)?,
@@ -796,6 +827,7 @@ enum ExportNode {
     Constructor(AlgebraicStaticConstructorId),
     Scoped(ScopedTypeId),
     Lambda(TypeLambdaId),
+    Value(StaticValueId),
 }
 
 macro_rules! assign_export_id {
@@ -905,6 +937,7 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
             TypeGraphRoot::Constructor(value) => self.visit_constructor(value),
             TypeGraphRoot::Scoped(value) => self.visit_scoped(value),
             TypeGraphRoot::Lambda(value) => self.visit_lambda(value),
+            TypeGraphRoot::Value(value) => self.visit_value(value),
         }
     }
 
@@ -912,8 +945,36 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         match value {
             StaticArgument::Term(value) => self.visit_type(value),
             StaticArgument::RecordRow(value) => self.visit_row(value),
-            StaticArgument::DynamicType | StaticArgument::Value(_) => Ok(()),
+            StaticArgument::DynamicType => Ok(()),
+            StaticArgument::Value(value) => self.visit_value(value),
         }
+    }
+
+    /// Visits a paired value and every type it mentions (P2 §5.1).
+    fn visit_value(&mut self, value: StaticValueId) -> Result<(), ArtifactError> {
+        let inserted = self.ids.values.insert(value);
+        if inserted {
+            self.ids.value_order.push(value);
+        }
+        let node = ExportNode::Value(value);
+        if !self.enter(node, inserted)? {
+            return Ok(());
+        }
+        let result = (|| {
+            let edges = self
+                .store
+                .values()
+                .value_edges(value)
+                .map_err(|err| invalid(format!("paired static value is not exportable: {err}")))?;
+            for edge in edges {
+                match edge {
+                    StaticValueEdgeRef::Value(child) => self.visit_value(child)?,
+                    StaticValueEdgeRef::Type(ty) => self.visit_type(ty)?,
+                }
+            }
+            Ok(())
+        })();
+        self.leave(node, result)
     }
 
     fn visit_tuple_parts(
@@ -951,7 +1012,8 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         let result = (|| {
             self.visit_kind(self.store.kind_of(value))?;
             match self.store.get(value).clone() {
-                TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::BoundType(_) => {}
+                TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::BoundType(_) => {}
+                TypeData::Exact(value) => self.visit_value(value)?,
                 TypeData::TypeForm(kind) => self.visit_kind(kind)?,
                 TypeData::StaticDomainForm { domain } => self.visit_domain(domain)?,
                 TypeData::Applied { origin, arguments } => {
@@ -1385,10 +1447,11 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         self.leave(node, result)
     }
 
-    fn finish(self) -> Result<ExportIds<'identity>, ArtifactError> {
+    fn finish(mut self) -> Result<ExportIds<'identity>, ArtifactError> {
         if !self.active.is_empty() {
             return Err(invalid("type export graph closed with active traversal nodes"));
         }
+        self.ids.close_paired(self.store, self.limits)?;
         Ok(self.ids)
     }
 }
@@ -1475,7 +1538,7 @@ fn operation_out(value: &FamilyOperationShape) -> OperationV1 {
 impl TypeStore {
     /// Projects finalized canonical arenas without process identities, using `identity` for owners.
     pub fn project_artifact(&self, limits: &ValidationLimits, identity: StableIdentityContext<'_>) -> Result<TypeGraphV1, ArtifactError> {
-        let ids = ExportIds::new_full(self, identity)?;
+        let ids = ExportIds::new_full(self, identity, limits)?;
         self.project_artifact_with_ids(&ids, limits)
     }
 
@@ -1698,7 +1761,18 @@ impl TypeStore {
             scoped,
             lambdas,
             variance_overrides,
+            values: ids.paired()?.project_graph_with(self.values(), ids, limits)?,
         })
+    }
+}
+
+impl StaticTypeExport for ExportIds<'_> {
+    fn export_type(&self, ty: TypeId) -> Result<ArtifactTypeId, ArtifactError> {
+        self.ty(ty)
+    }
+
+    fn export_identity(&self) -> StableIdentityContext<'_> {
+        self.identity
     }
 }
 
@@ -1717,6 +1791,8 @@ pub struct TypeRelocation {
     pub constructors: Vec<AlgebraicStaticConstructorId>,
     pub scoped: Vec<ScopedTypeId>,
     pub lambdas: Vec<TypeLambdaId>,
+    /// Paired values, relocated into the receiving store's value store.
+    pub values: Vec<StaticValueId>,
 }
 macro_rules! relocate_lookup {
     ($($name:ident: $field:ident ($wire:ty) -> $native:ty),* $(,)?) => { $(
@@ -1733,7 +1809,7 @@ impl TypeRelocation {
         Ok(())
     }
 
-    relocate_lookup!(ty: types(ArtifactTypeId) -> TypeId, kind: kinds(ArtifactKindId) -> KindId, parameter: parameters(ArtifactTypeParameterId) -> TypeParameterId, row: rows(ArtifactRecordRowId) -> RecordRowId, family: families(ArtifactFamilyTypeId) -> FamilyTypeId, variant: variants(ArtifactVariantTypeId) -> VariantTypeId, domain: domains(ArtifactStaticDomainId) -> StaticDomainId, constructor: constructors(ArtifactStaticConstructorId) -> AlgebraicStaticConstructorId, scoped: scoped(ArtifactScopedTypeId) -> ScopedTypeId, lambda: lambdas(ArtifactTypeLambdaId) -> TypeLambdaId);
+    relocate_lookup!(ty: types(ArtifactTypeId) -> TypeId, kind: kinds(ArtifactKindId) -> KindId, parameter: parameters(ArtifactTypeParameterId) -> TypeParameterId, row: rows(ArtifactRecordRowId) -> RecordRowId, family: families(ArtifactFamilyTypeId) -> FamilyTypeId, variant: variants(ArtifactVariantTypeId) -> VariantTypeId, domain: domains(ArtifactStaticDomainId) -> StaticDomainId, constructor: constructors(ArtifactStaticConstructorId) -> AlgebraicStaticConstructorId, scoped: scoped(ArtifactScopedTypeId) -> ScopedTypeId, lambda: lambdas(ArtifactTypeLambdaId) -> TypeLambdaId, value: values(ArtifactStaticValueId) -> StaticValueId);
 }
 
 #[cfg(test)]
@@ -1759,6 +1835,135 @@ mod artifact_relocation_validation_tests {
     }
 }
 
+#[cfg(test)]
+mod paired_value_codec_tests {
+    use super::{TypeExportContext, TypeStore};
+    use crate::core_surface::universe_declaration;
+    use crate::scalar::StaticInt;
+    use crate::static_value::{StaticValueData, StaticValueId};
+    use crate::types::kind::ParameterClassifier;
+    use crate::types::store::{StaticArgument, TypeData};
+    use crate::types::{KindId, TypeId};
+    use telos_compiler_artifact::semantic::type_store::{StaticArgumentV1, TypeGraphV1, TypeV1};
+    use telos_compiler_artifact::ValidationLimits;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    fn vector_float_3(types: &mut TypeStore) -> TypeId {
+        let float = types.nominal_type(universe_declaration(telos_native_meta::UniverseKey::Float));
+        let int = types.nominal_type(universe_declaration(telos_native_meta::UniverseKey::Int));
+        let type_classifier = types.type_classifier();
+        let origin_kind = types.arrow_kind(
+            vec![ParameterClassifier::single(type_classifier), ParameterClassifier::single(int)].into_boxed_slice(),
+            KindId::TYPE,
+        );
+        let origin = types.nominal_form(universe_declaration(telos_native_meta::UniverseKey::Vector), origin_kind);
+        let extent = types.int_argument(3);
+        types
+            .apply_static_form(origin, &[StaticArgument::Term(float), extent])
+            .expect("Vector<Float, 3> application")
+    }
+
+    fn project(source: &TypeStore) -> TypeGraphV1 {
+        let projects = telos_modules::ProjectUniverse::new();
+        let export = TypeExportContext::new_full(source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).expect("export context");
+        let graph = export.project_graph(source, &ValidationLimits::default()).expect("type graph");
+        TypeGraphV1::decode(&graph.encode().expect("encode"), &ValidationLimits::default()).expect("decode")
+    }
+
+    /// The extent of `Vector<Float, 3>` relocated into `store`.
+    fn extent(store: &TypeStore, ty: TypeId) -> StaticValueId {
+        let TypeData::Applied { arguments, .. } = store.get(ty) else {
+            panic!("expected an applied vector type, got {:?}", store.get(ty));
+        };
+        let [StaticArgument::Term(_), StaticArgument::Value(value)] = arguments.as_ref() else {
+            panic!("expected a term and a value argument, got {arguments:?}");
+        };
+        *value
+    }
+
+    fn int_value(store: &TypeStore, value: StaticValueId) -> StaticInt {
+        match store.values().get_value(value) {
+            Some(StaticValueData::Int(value)) => value.clone(),
+            other => panic!("expected an Int paired value, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn value_argument_and_exact_type_round_trip_through_the_type_graph() {
+        let mut source = TypeStore::new();
+        let vector = vector_float_3(&mut source);
+        let exact = source.exact_int(3);
+        let graph = project(&source);
+        assert_eq!(graph.values.values.len(), 1, "the extent and exact(3) share one paired value");
+        assert!(graph.types.iter().any(|entry| matches!(entry.form, TypeV1::Exact { .. })));
+        assert!(graph.types.iter().any(|entry| matches!(&entry.form, TypeV1::Applied { arguments, .. } if matches!(arguments.as_slice(), [_, StaticArgumentV1::Value { .. }]))));
+
+        // Fresh store: TypeIds are artifact indices into a frozen prefix.
+        let (fresh, relocation) = TypeStore::import_type_graph(&graph, &ValidationLimits::default()).expect("fresh import");
+        let fresh_vector = relocation.types[source_index(&source, vector, &graph)];
+        assert_eq!(int_value(&fresh, extent(&fresh, fresh_vector)), StaticInt::Small(3));
+        let fresh_exact = relocation.types[source_index(&source, exact, &graph)];
+        assert_eq!(fresh.get(fresh_exact), &TypeData::Exact(extent(&fresh, fresh_vector)));
+
+        // Receiving store: values intern into the receiver's own value store.
+        let mut receiver = TypeStore::new();
+        let mut budget = AllocationBudget::new(1 << 24);
+        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut receiver,
+            &graph,
+            None,
+            &ValidationLimits::default(),
+            &mut budget,
+        )
+        .expect("receiver import");
+        let received = relocation.types[source_index(&source, vector, &graph)];
+        assert_eq!(int_value(&receiver, extent(&receiver, received)), StaticInt::Small(3));
+        assert_eq!(relocation.value(telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId(0)).unwrap(), extent(&receiver, received));
+
+        // A receiver that already holds the same type reuses it.
+        let mut warm = TypeStore::new();
+        let warm_vector = vector_float_3(&mut warm);
+        let mut budget = AllocationBudget::new(1 << 24);
+        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut warm, &graph, None, &ValidationLimits::default(), &mut budget)
+            .expect("warm receiver import");
+        assert_eq!(relocation.types[source_index(&source, vector, &graph)], warm_vector);
+    }
+
+    /// The artifact index of `ty`, located by projecting the source graph's type order.
+    fn source_index(source: &TypeStore, ty: TypeId, graph: &TypeGraphV1) -> usize {
+        // `new_full` exports every type in arena order.
+        assert_eq!(graph.types.len(), source.type_count());
+        ty.0 as usize
+    }
+
+    #[test]
+    fn type_graph_rejects_old_schema_and_dangling_value_arguments() {
+        let mut source = TypeStore::new();
+        vector_float_3(&mut source);
+        let graph = project(&source);
+        let limits = ValidationLimits::default();
+
+        let mut bytes = graph.encode().expect("encode");
+        for old in [1u32, 2] {
+            bytes[..4].copy_from_slice(&old.to_le_bytes());
+            assert!(TypeGraphV1::decode(&bytes, &limits).is_err(), "type graph schema {old} has no paired values");
+        }
+
+        // A value argument that points outside the paired value graph is rejected on decode.
+        let mut dangling = graph.clone();
+        for entry in &mut dangling.types {
+            if let TypeV1::Applied { arguments, .. } = &mut entry.form {
+                for argument in arguments {
+                    if let StaticArgumentV1::Value { value } = argument {
+                        value.0 = 99;
+                    }
+                }
+            }
+        }
+        assert!(TypeGraphV1::decode(&dangling.encode().expect("encode"), &limits).is_err());
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Node {
     Type(u32),
@@ -1771,6 +1976,7 @@ enum Node {
     Constructor(u32),
     Scoped(u32),
     Lambda(u32),
+    Value(u32),
 }
 struct Import<'a, 'b, 'c, 'd> {
     owner_catalog: Option<&'c crate::artifact::StableOwnerCatalog<'c>>,
@@ -1801,6 +2007,10 @@ struct Import<'a, 'b, 'c, 'd> {
     decoded_constructors: Vec<Option<AlgebraicStaticConstructorData>>,
     decoded_scoped: Vec<Option<ScopedTypeData>>,
     decoded_lambdas: Vec<Option<TypeLambdaData>>,
+    /// Relocated paired values, memoized by artifact index (P2 §5.1).
+    values: Vec<Option<StaticValueRef>>,
+    /// The fresh store's paired values; a receiver import uses the receiver's store.
+    decoded_values: StaticValueStore,
 }
 macro_rules! resolve_node {
     ($($method:ident : $field:ident ($wire:ty) -> $native:ty, $node:ident, $build:ident),* $(,)?) => { $(
@@ -1855,6 +2065,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         let decoded_constructors = make_options(graph.static_constructors.len(), allocations)?;
         let decoded_scoped = make_options(graph.scoped.len(), allocations)?;
         let decoded_lambdas = make_options(graph.lambdas.len(), allocations)?;
+        let values = make_options(graph.values.values.len(), allocations)?;
 
         Ok(Self {
             graph,
@@ -1884,7 +2095,32 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             decoded_constructors,
             decoded_scoped,
             decoded_lambdas,
+            values,
+            decoded_values: StaticValueStore::new(),
         })
+    }
+
+    /// The relocated paired value at `id`, memoized and checked for cycles.
+    fn value(&mut self, id: ArtifactStaticValueId) -> Result<StaticValueRef, ArtifactError> {
+        let previous = self.values.get(id.0 as usize).ok_or_else(|| invalid("out-of-range paired value edge"))?;
+        if let Some(value) = previous {
+            return Ok(*value);
+        }
+        let node = Node::Value(id.0);
+        if self.active.len() >= self.limits.max_recursion_depth {
+            return Err(invalid("type graph dependency depth exceeds limit"));
+        }
+        if self.active.contains(&node) {
+            return Err(invalid("cyclic structural type graph"));
+        }
+        self.active.push(node);
+        let (graph, limits) = (self.graph, self.limits);
+        let result = reconstruct_paired_value(&graph.values, id, self, limits);
+        self.active.pop();
+        if let Ok(value) = result {
+            self.values[id.0 as usize] = Some(value);
+        }
+        result
     }
 
     fn kind_of(&self, ty: TypeId) -> Result<KindId, ArtifactError> {
@@ -2030,6 +2266,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 StaticArgumentV1::Term { term } => StaticArgument::Term(self.ty(*term)?),
                 StaticArgumentV1::RecordRow { row } => StaticArgument::RecordRow(self.row(*row)?),
                 StaticArgumentV1::DynamicType => StaticArgument::DynamicType,
+                StaticArgumentV1::Value { value } => StaticArgument::Value(self.value(*value)?.value_id()),
             });
         }
         self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
@@ -2452,6 +2689,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 })
             }
             TypeV1::ConstInt { decimal } => TypeData::ConstInt(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?),
+            TypeV1::Exact { value } => TypeData::Exact(self.value(*value)?.value_id()),
             TypeV1::StaticData {
                 domain,
                 constructor,
@@ -2729,6 +2967,40 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         Ok(())
     }
 }
+impl PairedValueSource for Import<'_, '_, '_, '_> {
+    fn paired_value(&mut self, id: ArtifactStaticValueId) -> Result<StaticValueRef, ArtifactError> {
+        self.value(id)
+    }
+
+    fn paired_type(&mut self, id: ArtifactTypeId) -> Result<TypeId, ArtifactError> {
+        self.ty(id)
+    }
+
+    fn paired_declaration(&mut self, reference: &StableDeclarationRef) -> Result<DeclarationId, ArtifactError> {
+        declaration_in_with_allocation_budget(reference, self.allocations, self.owner_catalog)
+    }
+
+    fn paired_variant(&mut self, reference: &StableVariantRef) -> Result<VariantId, ArtifactError> {
+        let owner = declaration_in_with_allocation_budget(&reference.owner, self.allocations, self.owner_catalog)?;
+        let selector = Selector::decode(&reference.selector);
+        if selector.encode() != reference.selector.as_ref() {
+            return Err(invalid("paired variant selector is not canonical"));
+        }
+        Ok(VariantId::new(owner, selector))
+    }
+
+    fn paired_budget(&mut self) -> &mut AllocationBudget {
+        self.allocations
+    }
+
+    fn paired_store(&mut self) -> &mut StaticValueStore {
+        match self.receiver.as_deref_mut() {
+            Some(receiver) => receiver.values_mut(),
+            None => &mut self.decoded_values,
+        }
+    }
+}
+
 fn declaration_in_with_allocation_budget(
     value: &StableDeclarationRef,
     allocations: &mut AllocationBudget,
@@ -3000,6 +3272,9 @@ impl TypeStore {
         for index in 0..graph.lambdas.len() {
             import.lambda(ArtifactTypeLambdaId(index as u32))?;
         }
+        for index in 0..graph.values.values.len() {
+            import.value(ArtifactStaticValueId(index as u32))?;
+        }
 
         let Import {
             types: import_types,
@@ -3023,6 +3298,8 @@ impl TypeStore {
             decoded_constructors,
             decoded_scoped,
             decoded_lambdas,
+            decoded_values,
+            values: import_values,
             ..
         } = import;
 
@@ -3341,9 +3618,13 @@ impl TypeStore {
             never_id,
             unit_id,
             any_id,
+            values: decoded_values,
         };
         let prefix_arc = allocations.arc(prefix).map_err(ArtifactError::Allocation)?;
         let store = TypeStore::from_frozen(prefix_arc);
+        store
+            .validate_paired_values()
+            .map_err(|err| invalid(format!("invalid paired static value: {err}")))?;
 
         validate_scoped_roots(&store, limits, allocations)?;
 
@@ -3359,6 +3640,7 @@ impl TypeStore {
             constructors: complete(import_constructors, allocations)?,
             scoped: complete(import_scoped, allocations)?,
             lambdas: complete(import_lambdas, allocations)?,
+            values: complete(import_values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(), allocations)?,
         };
 
         Ok((store, relocation))
@@ -3393,6 +3675,7 @@ impl TypeStore {
             import_constructors,
             import_scoped,
             import_lambdas,
+            import_values,
         ) = {
             let mut import = Import::new(graph, owner_catalog, Some(&mut candidate), limits, allocations)?;
             for index in 0..graph.kinds.len() {
@@ -3425,6 +3708,9 @@ impl TypeStore {
             for index in 0..graph.lambdas.len() {
                 import.lambda(ArtifactTypeLambdaId(index as u32))?;
             }
+            for index in 0..graph.values.values.len() {
+                import.value(ArtifactStaticValueId(index as u32))?;
+            }
             let Import {
                 types,
                 kinds,
@@ -3436,9 +3722,10 @@ impl TypeStore {
                 constructors,
                 scoped,
                 lambdas,
+                values,
                 ..
             } = import;
-            (types, kinds, parameters, rows, families, variants, domains, constructors, scoped, lambdas)
+            (types, kinds, parameters, rows, families, variants, domains, constructors, scoped, lambdas, values)
         };
 
         // Preserve the current-binder selection invariant independently of
@@ -3509,7 +3796,11 @@ impl TypeStore {
             constructors: complete(import_constructors, allocations)?,
             scoped: complete(import_scoped, allocations)?,
             lambdas: complete(import_lambdas, allocations)?,
+            values: complete(import_values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(), allocations)?,
         };
+        candidate
+            .validate_paired_values()
+            .map_err(|err| invalid(format!("invalid paired static value: {err}")))?;
         *receiver = candidate;
         Ok(relocation)
     }

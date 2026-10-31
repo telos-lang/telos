@@ -7,37 +7,89 @@ use crate::metadata::stable_identity::{
 };
 use crate::static_value::{StaticSequenceFamily, StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::id::TypeId;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::static_value::{StaticSequenceFamilyRef, StaticValueNode, StaticValueNodeEntry, StaticValueNodeId, compute_static_value_fingerprint};
 use telos_type_meta::type_node::TypeNodeId;
-use std::collections::HashMap;
 
-pub struct StaticValueTableExporter<'a> {
-    store: &'a StaticValueStore,
-    context: StableIdentityContext<'a>,
+#[derive(Default)]
+struct StaticValueTableState {
     projected: HashMap<StaticValueNode, StaticValueNodeId>,
     entries: Vec<StaticValueNodeEntry>,
     ref_map: HashMap<StaticValueRef, StaticValueNodeId>,
     type_fingerprints: HashMap<TypeNodeId, Fingerprint128>,
 }
 
+/// The deduplicated value table of one metadata export.
+///
+/// Constants and type arguments share one table, and exporting a value can export types that carry
+/// value arguments, which re-enter the table mid-export. State therefore sits behind a `RefCell`
+/// and no borrow is held across a type-export callback.
+#[derive(Default)]
+pub struct StaticValueTable {
+    state: RefCell<StaticValueTableState>,
+}
+
+impl StaticValueTable {
+    /// Creates an empty, shareable table.
+    pub fn new() -> Rc<Self> {
+        Rc::new(Self::default())
+    }
+
+    /// Structural fingerprint of one already exported node.
+    pub fn fingerprint(&self, id: StaticValueNodeId) -> Fingerprint128 {
+        self.state.borrow().entries[id.0 as usize].structural_fingerprint
+    }
+
+    /// Whether no node has been exported.
+    pub fn is_empty(&self) -> bool {
+        self.state.borrow().entries.is_empty()
+    }
+
+    /// Takes the exported entries, leaving the table empty.
+    pub fn take_entries(&self) -> Vec<StaticValueNodeEntry> {
+        let mut state = self.state.borrow_mut();
+        state.projected.clear();
+        state.ref_map.clear();
+        std::mem::take(&mut state.entries)
+    }
+
+    /// Seeds the table with already exported entries.
+    pub fn seed(&self, entries: Vec<StaticValueNodeEntry>) {
+        let mut state = self.state.borrow_mut();
+        state.projected = entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| (entry.node.clone(), StaticValueNodeId(index as u32)))
+            .collect();
+        state.entries = entries;
+    }
+}
+
+/// Exports values of one [`StaticValueStore`] into a shared [`StaticValueTable`].
+pub struct StaticValueTableExporter<'a> {
+    store: &'a StaticValueStore,
+    context: StableIdentityContext<'a>,
+    table: Rc<StaticValueTable>,
+}
+
 impl<'a> StaticValueTableExporter<'a> {
     pub fn new(store: &'a StaticValueStore, context: StableIdentityContext<'a>) -> Self {
-        Self {
-            store,
-            context,
-            projected: HashMap::new(),
-            entries: Vec::new(),
-            ref_map: HashMap::new(),
-            type_fingerprints: HashMap::new(),
-        }
+        Self::sharing(store, context, StaticValueTable::new())
+    }
+
+    /// An exporter of `store`'s values into an existing table.
+    pub fn sharing(store: &'a StaticValueStore, context: StableIdentityContext<'a>, table: Rc<StaticValueTable>) -> Self {
+        Self { store, context, table }
     }
 
     pub fn export_value<F>(&mut self, val_ref: StaticValueRef, export_type: &mut F) -> Result<StaticValueNodeId, MetadataExportError>
     where
         F: FnMut(TypeId) -> Result<(TypeNodeId, Fingerprint128), MetadataExportError>,
     {
-        if let Some(&existing) = self.ref_map.get(&val_ref) {
+        if let Some(&existing) = self.table.state.borrow().ref_map.get(&val_ref) {
             return Ok(existing);
         }
 
@@ -65,7 +117,7 @@ impl<'a> StaticValueTableExporter<'a> {
             }
             StaticValueData::Type(ty) => {
                 let (node_id, fp) = export_type(*ty)?;
-                self.type_fingerprints.insert(node_id, fp);
+                self.table.state.borrow_mut().type_fingerprints.insert(node_id, fp);
                 StaticValueNode::Type(node_id)
             }
             StaticValueData::Tuple(id) => {
@@ -83,7 +135,7 @@ impl<'a> StaticValueTableExporter<'a> {
                     StaticSequenceFamily::Vector => StaticSequenceFamilyRef::Vector,
                 };
                 let (result_type, fp) = export_type(seq.result_type())?;
-                self.type_fingerprints.insert(result_type, fp);
+                self.table.state.borrow_mut().type_fingerprints.insert(result_type, fp);
                 let elements = seq.elements().to_vec();
                 let mut child_ids = Vec::with_capacity(elements.len());
                 for elem in elements {
@@ -139,7 +191,7 @@ impl<'a> StaticValueTableExporter<'a> {
                 let data_val = self.store.get_data(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?.clone();
                 let owner = to_stable_declaration_with_context(&data_val.owner, &self.context);
                 let (result_type, fp) = export_type(data_val.result_type)?;
-                self.type_fingerprints.insert(result_type, fp);
+                self.table.state.borrow_mut().type_fingerprints.insert(result_type, fp);
                 let mut comp_pairs = Vec::with_capacity(data_val.components.len());
                 for (comp_id, val) in data_val.components {
                     let comp_ref = to_stable_data_component_with_context(&comp_id, &self.context);
@@ -160,7 +212,7 @@ impl<'a> StaticValueTableExporter<'a> {
                     .clone();
                 let variant = to_stable_variant_with_context(&var_val.variant, &self.context);
                 let (result_type, fp) = export_type(var_val.result_type)?;
-                self.type_fingerprints.insert(result_type, fp);
+                self.table.state.borrow_mut().type_fingerprints.insert(result_type, fp);
                 let mut field_pairs = Vec::with_capacity(var_val.fields.len());
                 for (field_id, val) in var_val.fields {
                     let field_ref = to_stable_variant_field_with_context(&field_id, &self.context);
@@ -175,32 +227,36 @@ impl<'a> StaticValueTableExporter<'a> {
             }
         };
 
-        let node_id = if let Some(&existing) = self.projected.get(&node) {
+        let mut state = self.table.state.borrow_mut();
+        let existing = state.projected.get(&node).copied();
+        let node_id = if let Some(existing) = existing {
             existing
         } else {
             let fp = compute_static_value_fingerprint(
                 &node,
-                |child_id| self.entries[child_id.0 as usize].structural_fingerprint,
-                |type_id| *self.type_fingerprints.get(&type_id).unwrap_or(&Fingerprint128::ZERO),
+                |child_id| state.entries[child_id.0 as usize].structural_fingerprint,
+                |type_id| *state.type_fingerprints.get(&type_id).unwrap_or(&Fingerprint128::ZERO),
             );
-            let id = StaticValueNodeId(self.entries.len() as u32);
-            self.entries.push(StaticValueNodeEntry {
+            let id = StaticValueNodeId(state.entries.len() as u32);
+            state.entries.push(StaticValueNodeEntry {
                 node: node.clone(),
                 structural_fingerprint: fp,
             });
-            self.projected.insert(node, id);
+            state.projected.insert(node, id);
             id
         };
 
-        self.ref_map.insert(val_ref, node_id);
+        state.ref_map.insert(val_ref, node_id);
         Ok(node_id)
     }
 
-    pub fn entries(&self) -> &[StaticValueNodeEntry] {
-        &self.entries
+    /// Structural fingerprint of an exported node.
+    pub fn fingerprint(&self, id: StaticValueNodeId) -> Fingerprint128 {
+        self.table.fingerprint(id)
     }
 
+    /// Takes the exported entries.
     pub fn finish(self) -> Vec<StaticValueNodeEntry> {
-        self.entries
+        self.table.take_entries()
     }
 }

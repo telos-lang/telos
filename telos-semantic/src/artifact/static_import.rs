@@ -376,6 +376,7 @@ mod tests {
             scoped: vec![],
             lambdas: vec![],
             variance_overrides: vec![],
+            values: Default::default(),
         }
     }
 

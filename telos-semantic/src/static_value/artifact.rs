@@ -15,7 +15,10 @@ use crate::static_value::store::{
     StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleId,
     StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError, StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
 };
+use crate::metadata::stable_identity::StableIdentityContext;
+use crate::types::id::TypeId;
 use crate::types::store::artifact::{TypeExportContext, TypeRelocation};
+use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
 use telos_compiler_artifact::semantic::static_value::*;
 use telos_compiler_artifact::semantic::type_store::{CanonicalTypeRootKey, FieldKeyV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
@@ -54,6 +57,27 @@ impl StaticRelocation {
             return Err(referential("static relocation belongs to a different store lineage"));
         }
         Ok(())
+    }
+}
+
+/// The type-graph identities a static-value projection refers to.
+///
+/// A world value graph maps types through the shared [`TypeExportContext`]; a type
+/// graph's paired value graph maps them through the type graph being closed.
+pub(crate) trait StaticTypeExport {
+    /// The artifact identity of an exported type.
+    fn export_type(&self, ty: TypeId) -> Result<ArtifactTypeId, ArtifactError>;
+    /// The stable owner authority for declaration and variant references.
+    fn export_identity(&self) -> StableIdentityContext<'_>;
+}
+
+impl StaticTypeExport for TypeExportContext<'_> {
+    fn export_type(&self, ty: TypeId) -> Result<ArtifactTypeId, ArtifactError> {
+        self.ty(ty)
+    }
+
+    fn export_identity(&self) -> StableIdentityContext<'_> {
+        *self.identity_context()
     }
 }
 
@@ -219,21 +243,43 @@ impl StaticExportContext {
     }
 
     pub fn close_graph(&mut self, store: &StaticValueStore, type_export: &TypeExportContext<'_>, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+        let roots: Vec<StaticValueId> = self.roots.values().map(|r| r.value_id()).collect();
+        self.close_graph_with(store, &roots, type_export, limits)
+    }
+
+    /// Closes a type graph's paired value graph over the values its types mention (P2 §5.1).
+    /// `roots` come from the type walk, so the graph needs no stable root keys.
+    pub(crate) fn close_paired_graph(
+        &mut self,
+        store: &StaticValueStore,
+        roots: &[StaticValueId],
+        type_export: &dyn StaticTypeExport,
+        limits: &ValidationLimits,
+    ) -> Result<(), ArtifactError> {
+        self.close_graph_with(store, roots, type_export, limits)
+    }
+
+    fn close_graph_with(
+        &mut self,
+        store: &StaticValueStore,
+        roots: &[StaticValueId],
+        type_export: &dyn StaticTypeExport,
+        limits: &ValidationLimits,
+    ) -> Result<(), ArtifactError> {
         self.verify_store(store)?;
         if self.closed {
             return Err(referential("static export graph is already closed"));
         }
-        let roots: Vec<StaticValueId> = self.roots.values().map(|r| r.value_id()).collect();
 
-        struct Walker<'borrow, 'identity> {
+        struct Walker<'borrow> {
             store: &'borrow StaticValueStore,
-            type_export: &'borrow TypeExportContext<'identity>,
+            type_export: &'borrow dyn StaticTypeExport,
             limits: &'borrow ValidationLimits,
             seen: BTreeSet<StaticValueId>,
             context: &'borrow mut StaticExportContext,
         }
 
-        impl Walker<'_, '_> {
+        impl Walker<'_> {
             fn walk(&mut self, val_id: StaticValueId, depth: usize) -> Result<(), ArtifactError> {
                 if depth > self.limits.max_recursion_depth {
                     return Err(referential("static value graph recursion limit exceeded"));
@@ -266,7 +312,7 @@ impl StaticExportContext {
                         }
                     }
                     StaticValueData::Type(ty) => {
-                        self.type_export.ty(*ty)?;
+                        self.type_export.export_type(*ty)?;
                     }
                     StaticValueData::Tuple(tid) => {
                         let tuple = self.store.get_tuple(*tid).map_err(store_error)?;
@@ -281,7 +327,7 @@ impl StaticExportContext {
                     }
                     StaticValueData::Sequence(sid) => {
                         let seq = self.store.get_sequence(*sid).map_err(store_error)?;
-                        self.type_export.ty(seq.result_type())?;
+                        self.type_export.export_type(seq.result_type())?;
                         for child in seq.elements().iter() {
                             self.walk(child.value_id(), depth + 1)?;
                         }
@@ -304,7 +350,7 @@ impl StaticExportContext {
                     }
                     StaticValueData::Data(did) => {
                         let data_val = self.store.get_data(*did).map_err(store_error)?;
-                        self.type_export.ty(data_val.result_type)?;
+                        self.type_export.export_type(data_val.result_type)?;
                         for (_, child) in data_val.components.iter() {
                             self.walk(child.value_id(), depth + 1)?;
                         }
@@ -316,7 +362,7 @@ impl StaticExportContext {
                     }
                     StaticValueData::Variant(vid) => {
                         let var_val = self.store.get_variant(*vid).map_err(store_error)?;
-                        self.type_export.ty(var_val.result_type)?;
+                        self.type_export.export_type(var_val.result_type)?;
                         for (_, child) in var_val.fields.iter() {
                             self.walk(child.value_id(), depth + 1)?;
                         }
@@ -369,7 +415,7 @@ impl StaticExportContext {
             context: self,
         };
 
-        for root in roots {
+        for &root in roots {
             walker.walk(root, 0)?;
         }
 
@@ -387,6 +433,14 @@ impl StaticExportContext {
             .ok_or_else(|| referential(format!("unregistered static value reference {}", reference.value_id().raw())))
     }
 
+    /// The artifact identity of a value in this context's own store.
+    pub(crate) fn value_id(&self, value: StaticValueId) -> Result<ArtifactStaticValueId, ArtifactError> {
+        self.value_ids
+            .get(&value)
+            .copied()
+            .ok_or_else(|| referential(format!("unregistered paired static value {}", value.raw())))
+    }
+
     pub fn symbol(&self, symbol: StaticSymbolId) -> Result<ArtifactStaticSymbolId, ArtifactError> {
         self.symbol_ids
             .get(&symbol)
@@ -398,6 +452,16 @@ impl StaticExportContext {
         &self,
         store: &StaticValueStore,
         type_export: &TypeExportContext<'_>,
+        limits: &ValidationLimits,
+    ) -> Result<StaticValueGraphV1, ArtifactError> {
+        self.project_graph_with(store, type_export, limits)
+    }
+
+    /// Projects a closed graph whose type references go through `type_export`.
+    pub(crate) fn project_graph_with(
+        &self,
+        store: &StaticValueStore,
+        type_export: &dyn StaticTypeExport,
         limits: &ValidationLimits,
     ) -> Result<StaticValueGraphV1, ArtifactError> {
         self.verify_store(store)?;
@@ -445,7 +509,7 @@ impl StaticExportContext {
                     StaticSequenceFamily::Array => SequenceFamilyV1::Array,
                     StaticSequenceFamily::Vector => SequenceFamilyV1::Vector,
                 };
-                let result_type = type_export.ty(seq.result_type())?;
+                let result_type = type_export.export_type(seq.result_type())?;
                 let elements = seq.elements().iter().map(|&v| self.value(v)).collect::<Result<Vec<_>, _>>()?;
                 Ok(StaticSequenceV1 { family, result_type, elements })
             })
@@ -472,9 +536,9 @@ impl StaticExportContext {
             .iter()
             .map(|did| {
                 let d = store.get_data(*did).map_err(store_error)?;
-                let owner = to_stable_declaration_with_context(&d.owner, type_export.identity_context());
-                let constructor_owner = to_stable_declaration_with_context(&d.constructor.owner, type_export.identity_context());
-                let result_type = type_export.ty(d.result_type)?;
+                let owner = to_stable_declaration_with_context(&d.owner, &type_export.export_identity());
+                let constructor_owner = to_stable_declaration_with_context(&d.constructor.owner, &type_export.export_identity());
+                let result_type = type_export.export_type(d.result_type)?;
                 let components = d
                     .components
                     .iter()
@@ -499,8 +563,8 @@ impl StaticExportContext {
             .iter()
             .map(|vid| {
                 let v = store.get_variant(*vid).map_err(store_error)?;
-                let variant = to_stable_variant_with_context(&v.variant, type_export.identity_context());
-                let result_type = type_export.ty(v.result_type)?;
+                let variant = to_stable_variant_with_context(&v.variant, &type_export.export_identity());
+                let result_type = type_export.export_type(v.result_type)?;
                 let fields = v
                     .fields
                     .iter()
@@ -564,7 +628,7 @@ impl StaticExportContext {
                     StaticValueData::Symbol(sym) => StaticValueV1::Symbol {
                         id: *self.symbol_ids.get(sym).ok_or_else(|| referential("missing symbol id"))?,
                     },
-                    StaticValueData::Type(ty) => StaticValueV1::Type { ty: type_export.ty(*ty)? },
+                    StaticValueData::Type(ty) => StaticValueV1::Type { ty: type_export.export_type(*ty)? },
                     StaticValueData::Tuple(tid) => StaticValueV1::Tuple {
                         id: *self.tuple_ids.get(tid).ok_or_else(|| referential("missing tuple id"))?,
                     },
@@ -1240,6 +1304,158 @@ pub fn import_static_value_graph(
         limits,
         &mut allocations,
     )
+}
+
+/// Relocation callbacks for one type graph's paired value graph (P2 §5.1).
+///
+/// Each type-graph reader memoizes values and types and rejects cycles that pass
+/// through both graphs; [`reconstruct_paired_value`] builds one node from them.
+pub(crate) trait PairedValueSource {
+    /// The relocated child value.
+    fn paired_value(&mut self, id: ArtifactStaticValueId) -> Result<StaticValueRef, ArtifactError>;
+    /// The relocated type a value mentions.
+    fn paired_type(&mut self, id: ArtifactTypeId) -> Result<TypeId, ArtifactError>;
+    /// The declaration a data value belongs to.
+    fn paired_declaration(&mut self, reference: &StableDeclarationRef) -> Result<DeclarationId, ArtifactError>;
+    /// The variant identity of an enum value.
+    fn paired_variant(&mut self, reference: &StableVariantRef) -> Result<VariantId, ArtifactError>;
+    /// The allocation budget of the enclosing import.
+    fn paired_budget(&mut self) -> &mut AllocationBudget;
+    /// The store that receives the reconstructed values.
+    fn paired_store(&mut self) -> &mut StaticValueStore;
+}
+
+/// Reconstructs one value of a type graph's paired value graph.
+///
+/// Type references are checked afterwards by `TypeStore::validate_paired_values`,
+/// because a value can be relocated before the types it mentions are complete.
+pub(crate) fn reconstruct_paired_value(
+    graph: &StaticValueGraphV1,
+    id: ArtifactStaticValueId,
+    source: &mut dyn PairedValueSource,
+    limits: &ValidationLimits,
+) -> Result<StaticValueRef, ArtifactError> {
+    fn row<'rows, T>(rows: &'rows [T], index: u32, family: &str) -> Result<&'rows T, ArtifactError> {
+        rows.get(index as usize)
+            .ok_or_else(|| referential(format!("paired static {family} {index} is out of range")))
+    }
+    fn children(source: &mut dyn PairedValueSource, ids: impl IntoIterator<Item = ArtifactStaticValueId>) -> Result<Vec<StaticValueRef>, ArtifactError> {
+        ids.into_iter().map(|child| source.paired_value(child)).collect()
+    }
+    Ok(match row(&graph.values, id.0, "value")? {
+        StaticValueV1::Unit => source.paired_store().intern_unit(),
+        StaticValueV1::Bool { value } => source.paired_store().intern_bool(*value),
+        StaticValueV1::Char { scalar } => {
+            let value = char::from_u32(*scalar).ok_or_else(|| referential("invalid static character scalar"))?;
+            source.paired_store().intern_char(value)
+        }
+        StaticValueV1::Int { decimal } => {
+            let value = crate::types::store::artifact::integer_in_with_allocation_budget(decimal, limits, source.paired_budget())?;
+            source.paired_store().intern_int(value.to_bigint())
+        }
+        StaticValueV1::Float { bits } => source.paired_store().intern_float(StaticFloat::from_bits(*bits)),
+        StaticValueV1::String { id } => {
+            let spelling = row(&graph.strings, id.0, "string")?;
+            source.paired_store().intern_string(spelling)
+        }
+        StaticValueV1::Symbol { id } => {
+            let spelling = row(&graph.symbols, id.0, "symbol")?;
+            source.paired_store().intern_symbol(spelling)
+        }
+        StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } => {
+            let ty = source.paired_type(*ty)?;
+            source.paired_store().intern_type_reconstructed(ty)
+        }
+        StaticValueV1::Tuple { id } => {
+            let elements = children(source, row(&graph.tuples, id.0, "tuple")?.iter().copied())?;
+            source.paired_store().intern_tuple(elements).map_err(store_error)?
+        }
+        StaticValueV1::Sequence { id } => {
+            let wire = row(&graph.sequences, id.0, "sequence")?;
+            let elements = children(source, wire.elements.iter().copied())?;
+            let result_type = source.paired_type(wire.result_type)?;
+            let family = match wire.family {
+                SequenceFamilyV1::Array => StaticSequenceFamily::Array,
+                SequenceFamilyV1::Vector => StaticSequenceFamily::Vector,
+            };
+            source
+                .paired_store()
+                .intern_sequence_reconstructed(family, result_type, elements)
+                .map_err(store_error)?
+        }
+        StaticValueV1::Record { id } => {
+            let wire = row(&graph.records, id.0, "record")?;
+            let mut fields = Vec::with_capacity(wire.len());
+            for field in wire {
+                let value = source.paired_value(field.value)?;
+                fields.push((key_from_wire_budgeted(&field.key, limits, source.paired_budget())?, value));
+            }
+            source.paired_store().intern_record(fields).map_err(store_error)?
+        }
+        StaticValueV1::Data { id } => {
+            let wire = row(&graph.data_values, id.0, "data")?;
+            if wire.owner != wire.constructor_owner {
+                return Err(referential("paired static data constructor has a foreign owner"));
+            }
+            let owner = source.paired_declaration(&wire.owner)?;
+            let values = children(source, wire.components.iter().map(|component| component.value))?;
+            let components = wire
+                .components
+                .iter()
+                .zip(values)
+                .map(|(component, value)| (crate::identity::DataComponentId::new(owner.clone(), component.index), value))
+                .collect();
+            let result_type = source.paired_type(wire.result_type)?;
+            source
+                .paired_store()
+                .intern_data_reconstructed(owner.clone(), crate::identity::DataConstructorId::new(owner), result_type, components)
+                .map_err(store_error)?
+        }
+        StaticValueV1::Variant { id } => {
+            let wire = row(&graph.variant_values, id.0, "variant")?;
+            let variant = source.paired_variant(&wire.variant)?;
+            let values = children(source, wire.fields.iter().map(|field| field.value))?;
+            let fields = wire
+                .fields
+                .iter()
+                .zip(values)
+                .map(|(field, value)| (crate::identity::VariantFieldId::new(variant.clone(), field.index), value))
+                .collect();
+            let result_type = source.paired_type(wire.result_type)?;
+            source
+                .paired_store()
+                .intern_variant_reconstructed(variant, result_type, fields)
+                .map_err(store_error)?
+        }
+        StaticValueV1::Pack { id } => {
+            let slice = row(&graph.packs, id.0, "pack")?;
+            let backing = row(&graph.pack_backings, slice.backing.0, "pack backing")?;
+            let positionals = children(source, backing.positionals.iter().copied())?;
+            let labeled_values = children(source, backing.labeled_values.iter().copied())?;
+            let mut labels = Vec::with_capacity(backing.labels.len());
+            for label in &backing.labels {
+                let spelling = row(&graph.symbols, label.0, "pack label")?;
+                labels.push(source.paired_store().intern_symbol_id(spelling));
+            }
+            let store = source.paired_store();
+            let backing = store
+                .intern_pack_backing_reconstructed(StaticPackBacking {
+                    positionals: positionals.into_boxed_slice(),
+                    labels: labels.into_boxed_slice(),
+                    labeled_values: labeled_values.into_boxed_slice(),
+                })
+                .map_err(store_error)?;
+            store
+                .intern_pack_slice_reconstructed(StaticPackData {
+                    backing,
+                    positional_start: slice.positional_start,
+                    positional_len: slice.positional_len,
+                    labeled_start: slice.labeled_start,
+                    labeled_len: slice.labeled_len,
+                })
+                .map_err(store_error)?
+        }
+    })
 }
 
 fn key_from_wire_budgeted(key: &FieldKeyV1, limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<FieldKey, ArtifactError> {

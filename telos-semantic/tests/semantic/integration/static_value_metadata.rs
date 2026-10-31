@@ -558,3 +558,174 @@ fn static_constant_metadata_export_and_import_round_trip() {
     let pos = store_b.pack_positionals(*p_id).unwrap();
     assert_eq!(pos.len(), 2);
 }
+
+fn vector_with_value_extent(types: &mut TypeStore, element: TypeId, extent: i64) -> TypeId {
+    use telos_semantic::types::kind::ParameterClassifier;
+    let int = types.nominal_type(universe_declaration(telos_native_meta::UniverseKey::Int));
+    let type_classifier = types.type_classifier();
+    let origin_kind = types.arrow_kind(
+        vec![ParameterClassifier::single(type_classifier), ParameterClassifier::single(int)].into_boxed_slice(),
+        KindId::TYPE,
+    );
+    let origin = types.nominal_form(universe_declaration(telos_native_meta::UniverseKey::Vector), origin_kind);
+    let extent = types.int_argument(extent);
+    types
+        .apply_static_form(origin, &[StaticArgument::Term(element), extent])
+        .expect("Vector<Float, extent> application")
+}
+
+#[test]
+fn value_type_argument_round_trips_through_metadata() {
+    use telos_semantic::metadata::export::MetadataExporter;
+    use telos_semantic::metadata::SemanticMetadataImporter;
+    use telos_semantic::static_constant::StaticConstantTable;
+    use telos_semantic::static_value::StaticValueData;
+    use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
+    use telos_type_meta::header::MetadataProfile;
+    use telos_type_meta::type_node::{StaticArgumentRef, TypeNode};
+    use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
+
+    let projects = ProjectUniverse::new();
+    let mut types = TypeStore::new();
+    let float = types.nominal_type(universe_declaration(telos_native_meta::UniverseKey::Float));
+    let three = vector_with_value_extent(&mut types, float, 3);
+    let four = vector_with_value_extent(&mut types, float, 4);
+
+    let export = |types: &TypeStore| {
+        let mut exporter = MetadataExporter::new(types, None, None, None, MetadataProfile::RuntimePublic).with_project_universe(&projects);
+        let three_id = exporter.export_type_form(three).expect("Vector<Float, 3> exports");
+        let four_id = exporter.export_type_form(four).expect("Vector<Float, 4> exports");
+        (exporter.build_bundle(&[]).expect("bundle builds"), three_id, four_id)
+    };
+    let (bundle, three_id, four_id) = export(&types);
+    validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("value argument bundle validates");
+    assert!(bundle.header.features.static_values);
+
+    let value_of = |id: TypeNodeId| {
+        let TypeNode::Applied { arguments, .. } = &bundle.types[id.0 as usize].form else {
+            panic!("expected an applied type");
+        };
+        let [StaticArgumentRef::Term(_), StaticArgumentRef::Value(value)] = arguments.as_ref() else {
+            panic!("expected a term and a value argument, got {arguments:?}");
+        };
+        *value
+    };
+    let (three_value, four_value) = (value_of(three_id), value_of(four_id));
+    assert_ne!(three_value, four_value);
+    assert_eq!(bundle.static_values[three_value.0 as usize].node, StaticValueNode::Int(StaticInt::Small(3)));
+    assert_ne!(
+        bundle.types[three_id.0 as usize].structural_fingerprint,
+        bundle.types[four_id.0 as usize].structural_fingerprint,
+        "the value argument participates in the type fingerprint"
+    );
+
+    let decoded = decode_metadata_json(&encode_metadata_json(&bundle).expect("encode"), &ValidationLimits::default()).expect("decode");
+    assert_eq!(decoded, bundle);
+
+    let (again, _, _) = export(&types);
+    assert_eq!(again, bundle, "export is deterministic");
+
+    let mut values = StaticValueStore::new();
+    let mut imported_types = TypeStore::new();
+    let mut importer = SemanticMetadataImporter::new(&decoded, &mut values, &mut imported_types, &projects);
+    let value = importer.resolve_value(three_value).expect("value argument node imports");
+    drop(importer);
+    assert_eq!(values.get(value).unwrap(), &StaticValueData::Int(StaticInt::Small(3)));
+    let _ = SemanticMetadataImporter::new(&decoded, &mut values, &mut imported_types, &projects).import_all(&mut StaticConstantTable::new());
+}
+
+#[test]
+fn value_type_argument_validation_fails_closed() {
+    use telos_semantic::metadata::export::MetadataExporter;
+    use telos_type_meta::header::MetadataProfile;
+    use telos_type_meta::static_value::StaticValueNodeId;
+    use telos_type_meta::type_node::{StaticArgumentRef, TypeNode};
+    use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
+
+    let projects = ProjectUniverse::new();
+    let mut types = TypeStore::new();
+    let float = types.nominal_type(universe_declaration(telos_native_meta::UniverseKey::Float));
+    let vector = vector_with_value_extent(&mut types, float, 3);
+    let mut exporter = MetadataExporter::new(&types, None, None, None, MetadataProfile::RuntimePublic).with_project_universe(&projects);
+    let vector_id = exporter.export_type_form(vector).expect("Vector<Float, 3> exports");
+    let later_id = exporter.export_type_form(types.never()).expect("Never exports");
+    let bundle = exporter.build_bundle(&[]).expect("bundle builds");
+    let limits = ValidationLimits::default();
+    validate_metadata_bundle(&bundle, &limits).expect("exported bundle validates");
+
+    let mut old_schema = bundle.clone();
+    old_schema.header.schema_version = 15;
+    assert!(
+        validate_metadata_bundle(&old_schema, &limits).is_err(),
+        "schema 15 has no value arguments"
+    );
+
+    let mut dangling = bundle.clone();
+    let TypeNode::Applied { arguments, .. } = &mut dangling.types[vector_id.0 as usize].form else {
+        panic!("expected an applied type");
+    };
+    arguments[1] = StaticArgumentRef::Value(StaticValueNodeId(u32::MAX));
+    assert!(validate_metadata_bundle(&dangling, &limits).is_err(), "out-of-range value argument must be rejected");
+
+    let mut cyclic = bundle.clone();
+    let TypeNode::Applied { arguments, .. } = &cyclic.types[vector_id.0 as usize].form else {
+        panic!("expected an applied type");
+    };
+    let StaticArgumentRef::Value(value) = arguments[1] else {
+        panic!("expected a value argument");
+    };
+    assert!(later_id.0 > vector_id.0, "Never follows the vector application");
+    cyclic.static_values[value.0 as usize].node = StaticValueNode::Type(later_id);
+    assert!(
+        validate_metadata_bundle(&cyclic, &limits).is_err(),
+        "a value argument may not reference a type that follows the application"
+    );
+}
+
+#[test]
+fn exact_type_round_trips_through_metadata() {
+    use telos_semantic::metadata::export::MetadataExporter;
+    use telos_semantic::metadata::SemanticMetadataImporter;
+    use telos_semantic::static_value::StaticValueData;
+    use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
+    use telos_type_meta::header::MetadataProfile;
+    use telos_type_meta::type_node::TypeNode;
+    use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
+
+    let projects = ProjectUniverse::new();
+    let mut types = TypeStore::new();
+    let three = types.exact_int(3);
+    let four = types.exact_int(4);
+    let mut exporter = MetadataExporter::new(&types, None, None, None, MetadataProfile::RuntimePublic).with_project_universe(&projects);
+    let three_id = exporter.export_type_form(three).expect("exact(3) exports");
+    let four_id = exporter.export_type_form(four).expect("exact(4) exports");
+    let bundle = exporter.build_bundle(&[]).expect("bundle builds");
+    let limits = ValidationLimits::default();
+    validate_metadata_bundle(&bundle, &limits).expect("exact type bundle validates");
+
+    let TypeNode::Exact(value) = bundle.types[three_id.0 as usize].form else {
+        panic!("expected an exact type node, got {:?}", bundle.types[three_id.0 as usize].form);
+    };
+    assert_eq!(bundle.static_values[value.0 as usize].node, StaticValueNode::Int(StaticInt::Small(3)));
+    assert_ne!(
+        bundle.types[three_id.0 as usize].structural_fingerprint,
+        bundle.types[four_id.0 as usize].structural_fingerprint,
+        "the value participates in the exact type fingerprint"
+    );
+
+    let mut old_schema = bundle.clone();
+    old_schema.header.schema_version = 15;
+    assert!(validate_metadata_bundle(&old_schema, &limits).is_err(), "schema 15 has no exact types");
+
+    let decoded = decode_metadata_json(&encode_metadata_json(&bundle).expect("encode"), &limits).expect("decode");
+    assert_eq!(decoded, bundle);
+    let mut values = StaticValueStore::new();
+    let mut imported_types = TypeStore::new();
+    let mut importer = SemanticMetadataImporter::new(&decoded, &mut values, &mut imported_types, &projects);
+    let imported = importer.resolve_type(three_id).expect("exact(3) imports");
+    drop(importer);
+    let TypeData::Exact(value) = imported_types.get(imported) else {
+        panic!("expected an exact type, got {:?}", imported_types.get(imported));
+    };
+    assert_eq!(imported_types.values().get_value(*value), Some(&StaticValueData::Int(StaticInt::Small(3))));
+}

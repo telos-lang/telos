@@ -117,6 +117,12 @@ impl<'a> SemanticMetadataImporter<'a> {
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
             TypeNode::ConstInt(i) => self.types.const_int(i.to_bigint()),
+            TypeNode::Exact(value) => {
+                let value = self.resolve_value(*value)?;
+                self.types
+                    .exact(self.store, value)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
             TypeNode::Union(members) => {
                 let mut member_tys = Vec::with_capacity(members.len());
                 for m in members.iter() {
@@ -136,6 +142,14 @@ impl<'a> SemanticMetadataImporter<'a> {
                         StaticArgumentRef::DynamicType => {
                             static_args.push(StaticArgument::DynamicType);
                         }
+                        StaticArgumentRef::Value(value) => {
+                            let value = self.resolve_value(*value)?;
+                            let argument = self
+                                .types
+                                .value_argument(self.store, value)
+                                .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+                            static_args.push(argument);
+                        }
                         _ => {
                             return Err(MetadataExportError::StaticValue("unsupported applied argument in import".into()));
                         }
@@ -152,91 +166,111 @@ impl<'a> SemanticMetadataImporter<'a> {
         Ok(ty)
     }
 
+    /// Reconstructs one static value, and the values and types it mentions, on demand. Types and
+    /// values reference each other, so import order follows the references, not table order.
+    pub fn resolve_value(&mut self, node_id: StaticValueNodeId) -> Result<StaticValueRef, MetadataExportError> {
+        if let Some(&existing) = self.value_map.get(&node_id) {
+            return Ok(existing);
+        }
+        let bundle = self.bundle;
+        let entry = bundle
+            .static_values
+            .get(node_id.0 as usize)
+            .ok_or_else(|| MetadataExportError::StaticValue("invalid static value node index".into()))?;
+        let val_ref = match &entry.node {
+            StaticValueNode::Unit => self.store.intern_unit(),
+            StaticValueNode::Bool(b) => self.store.intern_bool(*b),
+            StaticValueNode::Char(c) => self.store.intern_char(*c),
+            StaticValueNode::Int(i) => self.store.intern_int(i.to_bigint()),
+            StaticValueNode::FloatBits(bits) => self.store.intern_float(StaticFloat::from_bits(*bits)),
+            StaticValueNode::String(s) => self.store.intern_string(s),
+            StaticValueNode::Symbol(s) => self.store.intern_symbol(s),
+            StaticValueNode::Type(node) => {
+                let ty = self.resolve_type(*node)?;
+                self.store
+                    .intern_type(ty, self.types)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::StaticTerm(node) => {
+                let ty = self.resolve_type(*node)?;
+                self.store
+                    .intern_static_term(ty, self.types)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::Tuple(elements) => {
+                let children = elements.iter().map(|id| self.resolve_value(*id)).collect::<Result<Vec<_>, _>>()?;
+                self.store.intern_tuple(children).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::Sequence {
+                family: _,
+                result_type,
+                elements,
+            } => {
+                let children = elements.iter().map(|id| self.resolve_value(*id)).collect::<Result<Vec<_>, _>>()?;
+                let res_ty = self.resolve_type(*result_type)?;
+                self.store
+                    .intern_sequence(res_ty, children, self.types)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::Record(fields) => {
+                let rec_fields = fields.iter().map(|(k, v)| Ok((from_field_key_ref(k), self.resolve_value(*v)?))).collect::<Result<Vec<_>, MetadataExportError>>()?;
+                self.store
+                    .intern_record(rec_fields)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::Pack { positionals, labeled } => {
+                let pos = positionals.iter().map(|id| self.resolve_value(*id)).collect::<Result<Vec<_>, _>>()?;
+                let lab = labeled
+                    .iter()
+                    .map(|(lbl, id)| {
+                        let value = self.resolve_value(*id)?;
+                        Ok((self.store.intern_symbol_id(lbl), value))
+                    })
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
+                self.store.intern_pack(pos, lab).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::Data {
+                owner,
+                result_type,
+                components,
+            } => {
+                let res_ty = self.resolve_type(*result_type)?;
+                let decl = resolve_stable_declaration(owner, self.projects)
+                    .ok_or_else(|| MetadataExportError::StaticValue("unknown data owner in import".into()))?;
+                let constructor = crate::identity::DataConstructorId::new(decl.clone());
+                let comp_values = components
+                    .iter()
+                    .map(|(comp, val_id)| Ok((DataComponentId::new(decl.clone(), comp.index), self.resolve_value(*val_id)?)))
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
+                self.store
+                    .intern_data_reconstructed(decl, constructor, res_ty, comp_values)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::Variant { variant, result_type, fields } => {
+                let res_ty = self.resolve_type(*result_type)?;
+                let decl = resolve_stable_declaration(&variant.owner, self.projects)
+                    .ok_or_else(|| MetadataExportError::StaticValue("unknown variant owner in import".into()))?;
+                let selector = Selector::try_decode_exact(&variant.selector).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+                let var_id = VariantId::new(decl, selector);
+                let field_values = fields
+                    .iter()
+                    .map(|(f, val_id)| Ok((VariantFieldId::new(var_id.clone(), f.index), self.resolve_value(*val_id)?)))
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
+                self.store
+                    .intern_variant_reconstructed(var_id, res_ty, field_values)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+        };
+        self.value_map.insert(node_id, val_ref);
+        Ok(val_ref)
+    }
+
     pub fn import_all(mut self, constants_table: &mut StaticConstantTable) -> Result<Vec<StaticValueRef>, MetadataExportError> {
         validate_metadata_bundle(self.bundle, &ValidationLimits::default()).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
 
-        // Reconstruct static values in topological order:
-        for (i, entry) in self.bundle.static_values.iter().enumerate() {
-            let node_id = StaticValueNodeId(i as u32);
-            let val_ref = match &entry.node {
-                StaticValueNode::Unit => self.store.intern_unit(),
-                StaticValueNode::Bool(b) => self.store.intern_bool(*b),
-                StaticValueNode::Char(c) => self.store.intern_char(*c),
-                StaticValueNode::Int(i) => self.store.intern_int(i.to_bigint()),
-                StaticValueNode::FloatBits(bits) => self.store.intern_float(StaticFloat::from_bits(*bits)),
-                StaticValueNode::String(s) => self.store.intern_string(s),
-                StaticValueNode::Symbol(s) => self.store.intern_symbol(s),
-                StaticValueNode::Type(node) => {
-                    let ty = self.resolve_type(*node)?;
-                    self.store
-                        .intern_type(ty, self.types)
-                        .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::StaticTerm(node) => {
-                    let ty = self.resolve_type(*node)?;
-                    self.store
-                        .intern_static_term(ty, self.types)
-                        .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::Tuple(elements) => {
-                    let children = elements.iter().map(|id| self.value_map[id]).collect();
-                    self.store.intern_tuple(children).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::Sequence {
-                    family: _,
-                    result_type,
-                    elements,
-                } => {
-                    let children = elements.iter().map(|id| self.value_map[id]).collect();
-                    let res_ty = self.resolve_type(*result_type)?;
-                    self.store
-                        .intern_sequence(res_ty, children, self.types)
-                        .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::Record(fields) => {
-                    let rec_fields = fields.iter().map(|(k, v)| (from_field_key_ref(k), self.value_map[v])).collect();
-                    self.store
-                        .intern_record(rec_fields)
-                        .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::Pack { positionals, labeled } => {
-                    let pos = positionals.iter().map(|id| self.value_map[id]).collect();
-                    let lab = labeled.iter().map(|(lbl, id)| (self.store.intern_symbol_id(lbl), self.value_map[id])).collect();
-                    self.store.intern_pack(pos, lab).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::Data {
-                    owner,
-                    result_type,
-                    components,
-                } => {
-                    let res_ty = self.resolve_type(*result_type)?;
-                    let decl = resolve_stable_declaration(owner, self.projects)
-                        .ok_or_else(|| MetadataExportError::StaticValue("unknown data owner in import".into()))?;
-                    let constructor = crate::identity::DataConstructorId::new(decl.clone());
-                    let comp_values = components
-                        .iter()
-                        .map(|(comp, val_id)| (DataComponentId::new(decl.clone(), comp.index), self.value_map[val_id]))
-                        .collect();
-                    self.store
-                        .intern_data_reconstructed(decl, constructor, res_ty, comp_values)
-                        .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-                StaticValueNode::Variant { variant, result_type, fields } => {
-                    let res_ty = self.resolve_type(*result_type)?;
-                    let decl = resolve_stable_declaration(&variant.owner, self.projects)
-                        .ok_or_else(|| MetadataExportError::StaticValue("unknown variant owner in import".into()))?;
-                    let selector = Selector::try_decode_exact(&variant.selector).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
-                    let var_id = VariantId::new(decl, selector);
-                    let field_values = fields
-                        .iter()
-                        .map(|(f, val_id)| (VariantFieldId::new(var_id.clone(), f.index), self.value_map[val_id]))
-                        .collect();
-                    self.store
-                        .intern_variant_reconstructed(var_id, res_ty, field_values)
-                        .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                }
-            };
-            self.value_map.insert(node_id, val_ref);
+        // Reconstruct static values; types they mention are resolved on demand:
+        for index in 0..self.bundle.static_values.len() {
+            self.resolve_value(StaticValueNodeId(index as u32))?;
         }
 
         // Reconstruct static constants:

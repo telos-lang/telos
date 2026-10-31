@@ -205,7 +205,7 @@ pub struct MetadataExporter<'a> {
     generic_signatures: Vec<GenericSignatureRecord>,
     sig_map: HashMap<GenericSignatureKey, GenericSignatureRecordId>,
 
-    static_values: Vec<telos_type_meta::static_value::StaticValueNodeEntry>,
+    static_values: std::rc::Rc<crate::metadata::static_value::StaticValueTable>,
     static_constants: Vec<telos_type_meta::static_value::StaticConstantRecord>,
     static_constant_table: Option<(&'a crate::static_constant::StaticConstantTable, &'a crate::static_value::StaticValueStore)>,
 }
@@ -295,7 +295,7 @@ impl<'a> MetadataExporter<'a> {
             param_map: HashMap::new(),
             generic_signatures: Vec::new(),
             sig_map: HashMap::new(),
-            static_values: Vec::new(),
+            static_values: crate::metadata::static_value::StaticValueTable::new(),
             static_constants: Vec::new(),
             static_constant_table: None,
         }
@@ -310,8 +310,8 @@ impl<'a> MetadataExporter<'a> {
         self
     }
 
-    pub fn with_static_values(mut self, values: Vec<telos_type_meta::static_value::StaticValueNodeEntry>) -> Self {
-        self.static_values = values;
+    pub fn with_static_values(self, values: Vec<telos_type_meta::static_value::StaticValueNodeEntry>) -> Self {
+        self.static_values.seed(values);
         self
     }
 
@@ -706,8 +706,21 @@ impl<'a> MetadataExporter<'a> {
                 }))
             }
             StaticArgument::DynamicType => Ok(StaticArgumentRef::DynamicType),
-            // Metadata value arguments land with the paired value graph in P2 T5.
-            StaticArgument::Value(_) => Err(MetadataExportError::NonExportableForm(TypeId::DUMMY)),
+            StaticArgument::Value(value) => {
+                let context = self
+                    .identity_context
+                    .ok_or_else(|| MetadataExportError::StaticValue("value static argument export requires a project universe".into()))?;
+                let types: &'a TypeStore = self.store;
+                let values = types.values();
+                let reference = crate::static_value::StaticValueRef::new(values.id(), value);
+                let mut exporter = crate::metadata::static_value::StaticValueTableExporter::sharing(values, context, std::rc::Rc::clone(&self.static_values));
+                let mut export_type = |ty: TypeId| {
+                    let id = self.export_type_form(ty)?;
+                    let fp = self.types[id.0 as usize].structural_fingerprint;
+                    Ok((id, fp))
+                };
+                Ok(StaticArgumentRef::Value(exporter.export_value(reference, &mut export_type)?))
+            }
         }
     }
 
@@ -774,6 +787,10 @@ impl<'a> MetadataExporter<'a> {
             }
             StaticArgumentRef::DynamicType => {
                 builder.write_u8(3);
+            }
+            StaticArgumentRef::Value(value) => {
+                builder.write_u8(5);
+                builder.write_fingerprint(self.static_values.fingerprint(*value));
             }
         }
     }
@@ -2042,8 +2059,21 @@ impl<'a> MetadataExporter<'a> {
                 })
             }
             TypeData::ConstInt(value) => TypeNode::ConstInt(value.clone()),
-            // Metadata gains `TypeNode::Exact` with the paired value graph in P2 T5.
-            TypeData::Exact(_) => return Err(MetadataExportError::NonExportableForm(ty)),
+            TypeData::Exact(value) => {
+                let context = self
+                    .identity_context
+                    .ok_or_else(|| MetadataExportError::StaticValue("exact type export requires a project universe".into()))?;
+                let types: &'a TypeStore = self.store;
+                let values = types.values();
+                let reference = crate::static_value::StaticValueRef::new(values.id(), value);
+                let mut exporter = crate::metadata::static_value::StaticValueTableExporter::sharing(values, context, std::rc::Rc::clone(&self.static_values));
+                let mut export_type = |ty: TypeId| {
+                    let id = self.export_type_form(ty)?;
+                    let fp = self.types[id.0 as usize].structural_fingerprint;
+                    Ok((id, fp))
+                };
+                TypeNode::Exact(exporter.export_value(reference, &mut export_type)?)
+            }
             TypeData::StaticData(term) => {
                 let domain = self.export_static_domain(term.domain)?;
                 let constructor = self
@@ -2440,6 +2470,10 @@ impl<'a> MetadataExporter<'a> {
             TypeNode::BoundType(level) => {
                 fp_b.write_u8(30);
                 fp_b.write_u32(*level);
+            }
+            TypeNode::Exact(value) => {
+                fp_b.write_u8(31);
+                fp_b.write_fingerprint(self.static_values.fingerprint(*value));
             }
         }
         let structural_fingerprint = fp_b.finish();
@@ -2954,7 +2988,7 @@ impl<'a> MetadataExporter<'a> {
 
         if let Some((constants, value_store)) = self.static_constant_table {
             let context = self.identity_context.expect("metadata export requires identity context");
-            let mut value_exporter = crate::metadata::static_value::StaticValueTableExporter::new(value_store, context);
+            let mut value_exporter = crate::metadata::static_value::StaticValueTableExporter::sharing(value_store, context, std::rc::Rc::clone(&self.static_values));
             let mut constant_records = Vec::new();
             let package_scope = self.package_projection.as_ref().map(|(scope, _)| scope.clone());
             let mut products = constants
@@ -2973,7 +3007,7 @@ impl<'a> MetadataExporter<'a> {
                     };
                     value_exporter.export_value(val_ref, &mut export_type)?
                 };
-                let val_fp = value_exporter.entries()[val_node_id.0 as usize].structural_fingerprint;
+                let val_fp = value_exporter.fingerprint(val_node_id);
                 let stable_id = to_stable_static_constant_with_context(&product.id, &context);
                 let domain = if let Some(checked) = &product.checked
                     && let Some(ty) = checked.result_type
@@ -2997,8 +3031,7 @@ impl<'a> MetadataExporter<'a> {
             }
             constant_records.sort_by(|a, b| a.id.cmp(&b.id));
             self.static_constants = constant_records;
-            self.static_values = value_exporter.finish();
-        } else if self.package_projection.is_some() && (!self.static_constants.is_empty() || !self.static_values.is_empty()) {
+        } else if self.package_projection.is_some() && !self.static_constants.is_empty() {
             return Err(MetadataExportError::PackageProjectionRequiresNativeStaticConstants);
         }
 
@@ -3040,7 +3073,7 @@ impl<'a> MetadataExporter<'a> {
             module_roots: Box::new([]),
             runtime_roots: out_roots.into_boxed_slice(),
             occurrences: Box::new([]),
-            static_values: self.static_values.into_boxed_slice(),
+            static_values: self.static_values.take_entries().into_boxed_slice(),
             static_constants: self.static_constants.into_boxed_slice(),
             static_definitions: Box::new([]),
             extensions: Box::new([]),

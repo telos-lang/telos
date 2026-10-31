@@ -16,7 +16,7 @@ use super::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDecla
 use super::variance::Variance;
 use crate::identity::{AssociatedStaticDomainDeclarationId, DeclarationId, VariantId};
 use crate::scalar::StaticInt;
-use crate::static_value::{StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError};
+use crate::static_value::{StaticSequenceFamily, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError};
 use crate::traits::{AssociatedTypeRequirementId, TraitRef};
 use im::Vector;
 use telos_common::selector::{SelectorKind, SelectorSlot};
@@ -393,6 +393,8 @@ pub struct FrozenTypeStorePrefix {
     pub never_id: TypeId,
     pub unit_id: TypeId,
     pub any_id: TypeId,
+    /// The paired static values the prefix's `Exact` nodes and value arguments refer to.
+    pub values: StaticValueStore,
 }
 
 impl FrozenTypeStorePrefix {
@@ -738,7 +740,7 @@ impl TypeStore {
             never_id: prefix.never_id,
             unit_id: prefix.unit_id,
             any_id: prefix.any_id,
-            values: StaticValueStore::new(),
+            values: prefix.values.clone(),
             frozen: Some(prefix),
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
@@ -1277,7 +1279,9 @@ impl TypeStore {
                         TypeData::TypeForm(k) => *k,
                         _ => KindId::TYPE,
                     };
-                    if arg != expected_kind {
+                    // A pack-kinded binder is classified by the open pack type `classifier_of_kind` builds, not by `TypeForm`.
+                    let classified_by_pack = matches!(self.get_kind(arg), KindData::PackRepr { .. }) && self.classifier_of_kind(arg) == param.element;
+                    if arg != expected_kind && !classified_by_pack {
                         return Err(KindApplicationError::ArgumentKindMismatch {
                             index: i,
                             expected: expected_kind,
@@ -1488,6 +1492,108 @@ impl TypeStore {
     /// The paired static-value store that owns every value this store's types mention.
     pub fn values(&self) -> &StaticValueStore {
         &self.values
+    }
+
+    /// Mutable access to the paired value store for artifact reconstruction.
+    pub(crate) fn values_mut(&mut self) -> &mut StaticValueStore {
+        &mut self.values
+    }
+
+    /// Checks every paired value's type references against this store.
+    ///
+    /// Artifact readers reconstruct paired values before their types are complete, so
+    /// they run this check once the whole type graph is relocated (P2 §5.1).
+    pub(crate) fn validate_paired_values(&self) -> Result<(), StaticValueStoreError> {
+        let proper = |ty: TypeId| -> Result<(), StaticValueStoreError> {
+            if ty.index() >= self.len() {
+                return Err(StaticValueStoreError::UnknownType(ty));
+            }
+            let kind = self.kind_of(ty);
+            if kind != KindId::TYPE {
+                return Err(StaticValueStoreError::NonProperType { ty, kind });
+            }
+            Ok(())
+        };
+        for index in 0..self.values.value_count() {
+            let id = StaticValueId::from_raw(u32::try_from(index).map_err(|_| StaticValueStoreError::UnknownValue(u32::MAX))?);
+            match self.values.get_value(id).ok_or(StaticValueStoreError::UnknownValue(id.raw()))? {
+                StaticValueData::Type(ty) => {
+                    if ty.index() >= self.len() {
+                        return Err(StaticValueStoreError::UnknownType(*ty));
+                    }
+                    if matches!(self.get_kind(self.kind_of(*ty)), KindData::PackRepr { .. }) {
+                        return Err(StaticValueStoreError::PackRepresentationAsType(*ty));
+                    }
+                }
+                StaticValueData::Sequence(sequence) => {
+                    let sequence = self.values.get_sequence(*sequence)?;
+                    proper(sequence.result_type)?;
+                    let invalid = StaticValueStoreError::InvalidSequenceType(sequence.result_type);
+                    let TypeData::Applied { origin, arguments } = self.get(sequence.result_type) else {
+                        return Err(invalid);
+                    };
+                    let TypeData::Nominal { declaration } = self.get(*origin) else {
+                        return Err(invalid);
+                    };
+                    let declarations = crate::core_surface::CoreDeclarationIds::default();
+                    match sequence.family {
+                        StaticSequenceFamily::Array if *declaration == declarations.array && arguments.len() == 1 => {}
+                        StaticSequenceFamily::Vector if *declaration == declarations.vector && arguments.len() == 2 => {
+                            let extent = self
+                                .int_argument_value(arguments[1])
+                                .ok_or(StaticValueStoreError::InvalidSequenceExtent(sequence.result_type))?;
+                            if extent.to_bigint() != num_bigint::BigInt::from(sequence.elements.len()) {
+                                return Err(StaticValueStoreError::SequenceExtentMismatch {
+                                    extent,
+                                    actual: sequence.elements.len(),
+                                });
+                            }
+                        }
+                        _ => return Err(invalid),
+                    }
+                }
+                StaticValueData::Data(data) => {
+                    let data = self.values.get_data(*data)?;
+                    proper(data.result_type)?;
+                    if data.constructor.owner != data.owner
+                        || self.nominal_origin_declaration(data.result_type) != Some(&data.owner)
+                        || data
+                            .components
+                            .iter()
+                            .enumerate()
+                            .any(|(index, (component, _))| component.owner != data.owner || component.index as usize != index)
+                    {
+                        return Err(StaticValueStoreError::InvalidDataIdentity);
+                    }
+                }
+                StaticValueData::Variant(variant) => {
+                    let variant = self.values.get_variant(*variant)?;
+                    proper(variant.result_type)?;
+                    let exact = matches!(self.get(variant.result_type), TypeData::ExactCase { variant: case, .. } if self.variant_identity(*case) == &variant.variant);
+                    if !exact
+                        || self.nominal_origin_declaration(variant.result_type) != Some(&variant.variant.owner)
+                        || variant
+                            .fields
+                            .iter()
+                            .enumerate()
+                            .any(|(index, (field, _))| field.variant != variant.variant || field.index as usize != index)
+                    {
+                        return Err(StaticValueStoreError::InvalidVariantPayload);
+                    }
+                }
+                StaticValueData::Unit
+                | StaticValueData::Bool(_)
+                | StaticValueData::Char(_)
+                | StaticValueData::Int(_)
+                | StaticValueData::Float(_)
+                | StaticValueData::String(_)
+                | StaticValueData::Symbol(_)
+                | StaticValueData::Tuple(_)
+                | StaticValueData::Record(_)
+                | StaticValueData::Pack(_) => {}
+            }
+        }
+        Ok(())
     }
 
     /// The paired value data of a value argument or `exact(v)` node.

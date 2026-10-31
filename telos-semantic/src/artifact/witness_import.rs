@@ -642,6 +642,8 @@ pub(crate) fn reconstruct_type_environment(
             StaticArgumentV1::RecordRow { row } => {
                 row_bindings.push((parameter, mapped_row(*row, types, "type environment row")?));
             }
+            // A type environment binds types and rows only; value parameters are not environment slots.
+            StaticArgumentV1::Value { .. } => return Err(invalid("type environment cannot bind a static value")),
         }
     }
     seen.sort_unstable();

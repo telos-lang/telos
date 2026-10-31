@@ -2620,12 +2620,7 @@ fn export_callable_analysis_record(
                                 telos_compiler_artifact::semantic::type_store::StaticArgumentV1::RecordRow { row: types.row(*row)? }
                             }
                             crate::types::store::StaticArgument::DynamicType => telos_compiler_artifact::semantic::type_store::StaticArgumentV1::DynamicType,
-                            // Value arguments are encoded once the type graph carries its paired values (P2 T5).
-                            crate::types::store::StaticArgument::Value(_) => {
-                                return Err(telos_compiler_artifact::ArtifactError::Codec(telos_compiler_artifact::CodecError::CorruptedData(
-                                    "static value type arguments are not encodable until P2 T5".into(),
-                                )));
-                            }
+                            crate::types::store::StaticArgument::Value(_) => types.args(std::slice::from_ref(argument))?.remove(0),
                         };
                         Ok(CallableStaticArgumentBindingV1 {
                             parameter: types.parameter(*parameter)?,

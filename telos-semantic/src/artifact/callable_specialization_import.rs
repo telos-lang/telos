@@ -128,6 +128,12 @@ pub(crate) fn reconstruct_callable_specializations(
                             .ok_or_else(|| invalid("call specialization references an absent record row"))?,
                     ),
                     StaticArgumentV1::DynamicType => StaticArgument::DynamicType,
+                    StaticArgumentV1::Value { value } => StaticArgument::Value(
+                        *types
+                            .values
+                            .get(value.0 as usize)
+                            .ok_or_else(|| invalid("call specialization references an absent paired value"))?,
+                    ),
                 };
                 bindings.push((parameter, argument));
             }

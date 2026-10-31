@@ -32,6 +32,9 @@ use telos_compiler_artifact::semantic::type_store::{
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
 use std::collections::HashSet;
+use crate::static_value::artifact::{reconstruct_paired_value, PairedValueSource};
+use crate::static_value::store::{StaticValueRef, StaticValueStore};
+use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
 use std::str::FromStr;
 
 #[allow(dead_code)]
@@ -48,6 +51,8 @@ pub(crate) struct ReconstructedTypeGraph {
     pub static_constructors: Box<[crate::types::id::AlgebraicStaticConstructorId]>,
     pub scoped: Box<[crate::types::id::ScopedTypeId]>,
     pub lambdas: Box<[TypeLambdaId]>,
+    /// Paired values, in the reconstructed store's own value store.
+    pub values: Box<[crate::static_value::StaticValueId]>,
 }
 
 /// Current-main semantic type authority reconstructed from an artifact's portable graph.
@@ -78,7 +83,7 @@ pub(crate) fn reconstruct_type_graph(
     allocations: &mut AllocationBudget,
 ) -> Result<ReconstructedTypeGraph, ArtifactError> {
     graph.validate(limits)?;
-    let mut importer = TypeGraphImporter::new(graph, owners, allocations)?;
+    let mut importer = TypeGraphImporter::new(graph, owners, limits, allocations)?;
 
     // Resolving each table through the same memoized relocation path accepts
     // arbitrary acyclic row order while rejecting cycles the live interners
@@ -113,6 +118,9 @@ pub(crate) fn reconstruct_type_graph(
     for index in 0..graph.lambdas.len() {
         importer.resolve_lambda(index)?;
     }
+    for index in 0..graph.values.values.len() {
+        importer.resolve_value(index)?;
+    }
     for parameter in &graph.current_parameters {
         importer.resolve_parameter(parameter.0 as usize)?;
     }
@@ -138,11 +146,13 @@ enum GraphNode {
     StaticConstructor(usize),
     Scoped(usize),
     Lambda(usize),
+    Value(usize),
 }
 
 struct TypeGraphImporter<'a> {
     graph: &'a wire::TypeGraphV1,
     owners: &'a StableOwnerCatalog<'a>,
+    limits: &'a telos_compiler_artifact::limits::ValidationLimits,
     allocations: &'a mut AllocationBudget,
     store: TypeStore,
     active: HashSet<GraphNode>,
@@ -156,11 +166,18 @@ struct TypeGraphImporter<'a> {
     static_constructors: Vec<Option<crate::types::id::AlgebraicStaticConstructorId>>,
     scoped: Vec<Option<crate::types::id::ScopedTypeId>>,
     lambdas: Vec<Option<TypeLambdaId>>,
+    /// Paired values relocated into the store's own value store (P2 §5.1).
+    values: Vec<Option<StaticValueRef>>,
     parameter_slots: HashSet<(TypeParameterOwner, u32)>,
 }
 
 impl<'a> TypeGraphImporter<'a> {
-    fn new(graph: &'a wire::TypeGraphV1, owners: &'a StableOwnerCatalog<'a>, allocations: &'a mut AllocationBudget) -> Result<Self, ArtifactError> {
+    fn new(
+        graph: &'a wire::TypeGraphV1,
+        owners: &'a StableOwnerCatalog<'a>,
+        limits: &'a telos_compiler_artifact::limits::ValidationLimits,
+        allocations: &'a mut AllocationBudget,
+    ) -> Result<Self, ArtifactError> {
         fn slots<T>(allocations: &mut AllocationBudget, len: usize) -> Result<Vec<Option<T>>, ArtifactError> {
             let mut result = allocations.vector::<Option<T>>(len).map_err(ArtifactError::Allocation)?;
             result.resize_with(len, || None);
@@ -182,10 +199,12 @@ impl<'a> TypeGraphImporter<'a> {
         let static_constructors = slots(allocations, graph.static_constructors.len())?;
         let scoped = slots(allocations, graph.scoped.len())?;
         let lambdas = slots(allocations, graph.lambdas.len())?;
+        let values = slots(allocations, graph.values.values.len())?;
 
         Ok(Self {
             graph,
             owners,
+            limits,
             allocations,
             store,
             active: HashSet::new(),
@@ -199,8 +218,23 @@ impl<'a> TypeGraphImporter<'a> {
             static_constructors,
             scoped,
             lambdas,
+            values,
             parameter_slots: HashSet::new(),
         })
+    }
+
+    fn resolve_value(&mut self, index: usize) -> Result<StaticValueRef, ArtifactError> {
+        if let Some(value) = self.values.get(index).ok_or_else(|| referential(format!("paired value row {index} is out of bounds")))? {
+            return Ok(*value);
+        }
+        let node = GraphNode::Value(index);
+        self.begin(node)?;
+        let (graph, limits) = (self.graph, self.limits);
+        let result = reconstruct_paired_value(&graph.values, ArtifactStaticValueId(index as u32), self, limits);
+        self.end(node);
+        let value = result?;
+        self.values[index] = Some(value);
+        Ok(value)
     }
 
     fn cycle(node: GraphNode) -> ArtifactError {
@@ -249,6 +283,7 @@ impl<'a> TypeGraphImporter<'a> {
             StaticArgumentV1::Term { term } => StaticArgument::Term(self.type_id(*term)?),
             StaticArgumentV1::RecordRow { row } => StaticArgument::RecordRow(self.row_id(*row)?),
             StaticArgumentV1::DynamicType => StaticArgument::DynamicType,
+            StaticArgumentV1::Value { value } => StaticArgument::Value(self.resolve_value(value.0 as usize)?.value_id()),
         })
     }
 
@@ -465,6 +500,7 @@ impl<'a> TypeGraphImporter<'a> {
                     })
                 }
                 TypeV1::ConstInt { decimal } => TypeData::ConstInt(parse_static_int(decimal)?),
+                TypeV1::Exact { value } => TypeData::Exact(self.resolve_value(value.0 as usize)?.value_id()),
                 TypeV1::StaticData {
                     domain,
                     constructor,
@@ -501,7 +537,12 @@ impl<'a> TypeGraphImporter<'a> {
 
     fn validate_and_intern_type(&mut self, data: TypeData, declared_kind: KindId) -> Result<TypeId, ArtifactError> {
         let id = match data {
-            TypeData::Exact(_) => return Err(referential("exact(v) types are not decodable until P2 T5")),
+            TypeData::Exact(value) => {
+                if declared_kind != KindId::TYPE {
+                    return Err(referential("exact type has a non-Type kind"));
+                }
+                self.store.intern_with_kind(TypeData::Exact(value), KindId::TYPE)
+            }
             TypeData::Never => self.store.never(),
             TypeData::Unit => self.store.unit(),
             TypeData::Any => self.store.any(),
@@ -525,9 +566,8 @@ impl<'a> TypeGraphImporter<'a> {
                     argument_kinds.push(match argument {
                         StaticArgument::Term(ty) => self.store.kind_of(*ty),
                         StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
-                        StaticArgument::DynamicType => KindId::TYPE,
-                        // The type graph does not carry value arguments until P2 T5.
-                        StaticArgument::Value(_) => return Err(referential("static value type arguments are not decodable until P2 T5")),
+                        // A value argument is classified by its value type, so it fills a `Type`-kinded slot.
+                        StaticArgument::DynamicType | StaticArgument::Value(_) => KindId::TYPE,
                     });
                 }
                 let actual_kind = self
@@ -1244,6 +1284,9 @@ impl<'a> TypeGraphImporter<'a> {
     }
 
     fn finish(self) -> Result<ReconstructedTypeGraph, ArtifactError> {
+        self.store
+            .validate_paired_values()
+            .map_err(|err| referential(format!("invalid paired static value: {err}")))?;
         fn unwrap<T>(values: Vec<Option<T>>, family: &str) -> Result<Box<[T]>, ArtifactError> {
             let mut result = Vec::with_capacity(values.len());
             for (index, value) in values.into_iter().enumerate() {
@@ -1263,7 +1306,34 @@ impl<'a> TypeGraphImporter<'a> {
             static_constructors: unwrap(self.static_constructors, "static constructor")?,
             scoped: unwrap(self.scoped, "scoped type")?,
             lambdas: unwrap(self.lambdas, "lambda")?,
+            values: unwrap(self.values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(), "paired value")?,
         })
+    }
+}
+
+impl PairedValueSource for TypeGraphImporter<'_> {
+    fn paired_value(&mut self, id: ArtifactStaticValueId) -> Result<StaticValueRef, ArtifactError> {
+        self.resolve_value(id.0 as usize)
+    }
+
+    fn paired_type(&mut self, id: ArtifactTypeId) -> Result<TypeId, ArtifactError> {
+        self.type_id(id)
+    }
+
+    fn paired_declaration(&mut self, reference: &telos_type_meta::identity::StableDeclarationRef) -> Result<DeclarationId, ArtifactError> {
+        self.declaration(reference)
+    }
+
+    fn paired_variant(&mut self, reference: &telos_type_meta::identity::StableVariantRef) -> Result<VariantId, ArtifactError> {
+        relocate_stable_variant(reference, self.owners)
+    }
+
+    fn paired_budget(&mut self) -> &mut AllocationBudget {
+        self.allocations
+    }
+
+    fn paired_store(&mut self) -> &mut StaticValueStore {
+        self.store.values_mut()
     }
 }
 
@@ -1385,6 +1455,7 @@ mod tests {
             scoped,
             lambdas,
             variance_overrides: vec![],
+            values: Default::default(),
         }
     }
 
@@ -1453,6 +1524,34 @@ mod tests {
         assert_eq!(imported.store.get_kind(lambda.parameter_kinds[0]), &KindData::Type);
         assert_eq!(lambda.result_kind, imported.kinds[1]);
         assert!(matches!(imported.store.arena().get_scoped(lambda.body), ScopedTypeData::Free(ty) if *ty == imported.types[2]));
+    }
+
+    #[test]
+    fn reconstructs_exact_types_from_the_paired_value_graph() {
+        use crate::static_value::StaticValueData;
+
+        // Universe declarations need a populated owner catalog; `exact(n)` needs none.
+        let mut source = TypeStore::new();
+        let three = source.exact_int(3);
+        let four = source.exact_int(4);
+        let projects = telos_modules::ProjectUniverse::new();
+        let graph = source
+            .project_artifact(&Default::default(), crate::metadata::stable_identity::StableIdentityContext::new(&projects))
+            .expect("type graph");
+        assert_eq!(graph.values.values.len(), 2);
+
+        let mut budget = AllocationBudget::new(1 << 24);
+        let (world, projects) = super::super::identity::empty_owner_inputs();
+        let owners = StableOwnerCatalog::new(&world, &projects).unwrap();
+        let imported = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).unwrap();
+
+        for (ty, expected) in [(three, 3), (four, 4)] {
+            let TypeData::Exact(value) = imported.store.get(imported.types[ty.0 as usize]) else {
+                panic!("exact({expected}) was not reconstructed");
+            };
+            assert_eq!(imported.store.values().get_value(*value), Some(&StaticValueData::Int(StaticInt::Small(expected))));
+            assert!(imported.values.contains(value));
+        }
     }
 
     #[test]
