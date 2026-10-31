@@ -175,6 +175,25 @@ semantic world records the stable owner and semantic body hash its static
 results consumed. Readers reject a static use whose recorded semantic hash does
 not match the loaded artifact.
 
+Static bodies are keyed by exact callable identity (`StableCallableRef`: owner, dispatch side,
+and selector), not by declaration identity alone. Distinct callables declared on one owner
+never share a program owner.
+
+The direct semantic body hash identifies one body's own executable meaning. Dependent static
+results record a separate transitive execution identity: it commits to the body hash and to the
+execution identities of the static callees the body can reach, with each recursive component
+hashed as a whole. A change to a reachable helper therefore invalidates its dependents even when
+the entry's direct body hash is unchanged. The two identities are never interchangeable.
+
+Static bodies use three artifact lanes that must stay distinct. A public entry is a declared
+`const` callable that authorized cross-package static calls may enter. A reachable helper is a
+non-public or inferred-static callable required by the execution closure of a public entry; it is
+executable only as the target of an authorized static call edge. A project-only body is used only
+within its package. Membership in the reachable-helper lane changes neither exports nor access
+control.
+
+Implementation of these lanes and hashes is tracked by C00 work packages A01 and A02.
+
 ## Executable image
 
 EXECUTABLE has an independently versioned header: executable schema,

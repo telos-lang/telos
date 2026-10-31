@@ -360,6 +360,13 @@ A call is a static call only when its target resolves statically and exactly:
 | symbolic receiver in generic code | residual until specialization, then resolved exactly |
 | class instance, `Dynamic` | never static |
 
+Static lowering consumes the exact checked semantic target, specialization, and proof
+evidence produced by ordinary checking. It does not repeat dispatch, generic inference, or
+associated normalization. Only a proven `NotApplicable` removes a conditional or trait
+candidate from consideration. `Unknown`, `Blocked`, `Dynamic`, `Cancelled`,
+`BudgetExceeded`, and `InternalFailure` are unresolved, not absent: they never become a
+missing candidate and never silently become dynamic dispatch.
+
 ### 15.3 Inferred within a package, declared across packages
 
 An undeclared callable's eligibility is inferred lazily on its first static use and
@@ -369,6 +376,13 @@ strongly connected component of the static call graph.
 A static call whose callee belongs to another package requires the callee to be declared
 `const`. Otherwise the call is `static.callee-not-const`, with a fix-it that adds `const`
 when the callee is editable. Inside one package, inference applies across modules.
+
+A foreign public `const` body may depend on non-public or inferred-static implementation
+helpers. Their executable bodies may be transported as artifact implementation dependencies
+without granting source visibility or external entry authority
+([Telosc: Static bodies](compiler-artifacts/telosc.md)). Such a helper is executable only as
+the target of an authorized static call edge; the artifact does not make it source-visible or
+directly callable.
 
 ### 15.4 Declared `const`
 
