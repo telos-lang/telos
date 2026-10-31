@@ -498,6 +498,8 @@ instructions! {
     127 => BeginVectorLiteral => Fallthrough {  },
     128 => CopyVector => Fallthrough {  },
     129 => TypeTestClasses => Fallthrough { count: u16 => Count, negated: bool => Flag },
+    130 => LoadStaticConstant => Fallthrough { operand0: u16 => SymbolConstant },
+    131 => TypeTestAnyOf => Fallthrough { strict: bool => Flag, negated: bool => Flag },
 }
 
 const _: () = {
@@ -514,14 +516,17 @@ const _: () = {
 
 #[cfg(test)]
 mod tests {
-    use super::{ControlFlowKindV1, OPCODE_MANIFEST_V1, PortableInstructionV1, relocation_requirement_v1, validator_requirement_v1};
+    use super::{
+        ControlFlowKindV1, OPCODE_MANIFEST_V1, OperandDomainV1, PortableInstructionV1, RelocationRequirementV1, ValidatorRequirementV1,
+        relocation_requirement_v1, validator_requirement_v1,
+    };
     use crate::{BinaryReader, BinaryWriter};
     use std::collections::BTreeSet;
 
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 128);
+        assert_eq!(variants.len(), 131);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();
@@ -560,5 +565,18 @@ mod tests {
             };
             assert_eq!(row.control_flow, expected, "opcode {}", row.name);
         }
+    }
+
+    #[test]
+    fn local_static_constant_operand_is_a_typed_symbol_reference() {
+        let row = OPCODE_MANIFEST_V1
+            .iter()
+            .find(|row| row.name == "LoadStaticConstant")
+            .expect("LoadStaticConstant manifest row");
+        assert_eq!(row.tag, 130);
+        assert_eq!(row.operands.len(), 1);
+        assert_eq!(row.operands[0].domain, OperandDomainV1::SymbolConstant);
+        assert_eq!(row.operands[0].relocation, Some(RelocationRequirementV1::ConstantRecipe));
+        assert_eq!(row.operands[0].validation, ValidatorRequirementV1::TypedConstantReference);
     }
 }

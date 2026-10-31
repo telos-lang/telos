@@ -647,6 +647,14 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
                     collect_member_decl_name(member, out);
                 }
             }
+            Statement::Function(function) => {
+                out.push(DeclNameOverride {
+                    range: function.method.name_range,
+                    kind: SemanticTokenKind::Method,
+                    is_index: false,
+                });
+                collect_decl_names(function.method.body.statements().unwrap_or_default(), out);
+            }
             Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                 out.push(DeclNameOverride {
                     range: alias.name_range,
@@ -1001,6 +1009,7 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
         | Expr::Var { .. }
         | Expr::Field { .. }
         | Expr::SelfVar { .. }
+        | Expr::CurrentModule { .. }
         | Expr::SuperVar { .. }
         | Expr::Ellipsis { .. }
         | Expr::Symbol(_)

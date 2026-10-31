@@ -13,7 +13,10 @@ pub mod semantic;
 pub mod staging;
 
 pub const EXECUTABLE_SCHEMA_V1: u32 = 1;
+/// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
+/// Portable instruction set including owner-local static-constant reads.
+pub const PORTABLE_BYTECODE_ABI_V2: u32 = 2;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

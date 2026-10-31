@@ -5,7 +5,7 @@ use crate::header::{MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION, SEMANTIC_MODEL_V
 use crate::identity::StableStaticDomainDeclarationRef;
 use crate::kind::{KindNode, KindNodeId, PackLaneRef, StaticDomainRef};
 use crate::scoped_type::{ScopedAnonymousRecordRemainderRef, ScopedAnonymousTupleRemainderRef, ScopedRecordRowTailRef, ScopedRecordTailRef, ScopedTypeNode};
-use crate::type_node::{AnonymousRecordRemainderRef, AnonymousTupleRemainderRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode};
+use crate::type_node::{AnonymousRecordRemainderRef, AnonymousTupleRemainderRef, PackTypeRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode};
 use thiserror::Error;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -206,6 +206,23 @@ fn pack_mode_accepts_kind(mode: GenericParameterModeRef, node: &KindNode) -> boo
     }
 }
 
+/// Whether a value classifier shaped like `pack` is fitted by an argument classified by `node`.
+fn pack_classifier_accepts(pack: &PackTypeRef, node: &KindNode) -> bool {
+    let KindNode::PackRepr { lane, element } = node else {
+        return false;
+    };
+    let lane_matches = match (pack.positional_remainder, pack.labeled_remainder) {
+        (AnonymousTupleRemainderRef::None, AnonymousTupleRemainderRef::None) => true,
+        (_, AnonymousTupleRemainderRef::None) => *lane == PackLaneRef::Positional,
+        (AnonymousTupleRemainderRef::None, _) => *lane == PackLaneRef::Labeled,
+        _ => *lane == PackLaneRef::Complete,
+    };
+    let element_matches = [pack.positional_remainder, pack.labeled_remainder]
+        .into_iter()
+        .all(|remainder| !matches!(remainder, AnonymousTupleRemainderRef::Typed(typed) if typed != *element));
+    lane_matches && element_matches
+}
+
 fn argument_kind_id(argument: &StaticArgumentRef, bundle: &SemanticMetadataBundle) -> Result<Option<KindNodeId>, MetadataValidationError> {
     match argument {
         StaticArgumentRef::Term(term) => {
@@ -245,7 +262,7 @@ fn argument_matches_kind(
     let actual = argument_kind_id(argument, bundle)?;
     match (argument, actual) {
         (StaticArgumentRef::RecordRow(_), _) if is_record_row_kind(&expected_entry.node) => Ok(Some(expected)),
-        (StaticArgumentRef::DynamicType, _) => Ok(Some(expected)),
+        (StaticArgumentRef::DynamicType, _) => Ok(matches!(expected_entry.node, KindNode::Type).then_some(expected)),
         (_, Some(actual_id)) if actual_id == expected => Ok(Some(actual_id)),
         _ => Ok(None),
     }
@@ -333,7 +350,12 @@ fn validate_application_kinds(
                         .kinds
                         .get(actual.0 as usize)
                         .is_some_and(|entry| matches!(entry.node, KindNode::StaticDomain(_)));
-                if actual != expected && !static_value_argument {
+                // A pack-typed classifier is fitted by a pack representation argument of the matching lane.
+                let pack_argument = match (&elem_entry.form, bundle.kinds.get(actual.0 as usize)) {
+                    (TypeNode::Pack(pack), Some(entry)) => pack_classifier_accepts(pack, &entry.node),
+                    _ => false,
+                };
+                if actual != expected && !static_value_argument && !pack_argument {
                     return Err(MetadataValidationError::TypeApplicationArgumentKindMismatch {
                         node,
                         index,

@@ -270,6 +270,12 @@ impl InterfaceBuilder {
                     };
                     Self::collect_pattern_declarations(&let_binding.pattern, semantics, &mut namespace, &mut declarations)?;
                 }
+                Statement::Function(function) => {
+                    return Err(InterfaceError::ModuleFunctionUnsupported {
+                        name: function.method.name.clone(),
+                        range: function.fn_range,
+                    });
+                }
                 // Inherent impls contribute behavior to their canonical
                 // target; they do not declare a module namespace binding.
                 Statement::Impl(_) => {}

@@ -253,6 +253,15 @@ impl ModuleDiagnostic {
                 range,
                 message: "Module attribute outside header".to_string(),
             },
+            InterfaceError::ModuleFunctionUnsupported { name, range } => {
+                let message = format!("module function '{name}' is not supported by interface extraction yet");
+                Self {
+                    module,
+                    kind: ModuleDiagnosticKind::InterfaceError(message.clone()),
+                    range,
+                    message,
+                }
+            }
             InterfaceError::ReservedDunder { name, role, range } => Self {
                 module,
                 kind: ModuleDiagnosticKind::InterfaceError(format!("dunder name '{}' is reserved in role {}", name, role)),

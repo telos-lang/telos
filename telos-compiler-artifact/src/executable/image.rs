@@ -6,7 +6,7 @@ use super::constant::ConstantRecipeV1;
 use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
-use super::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V1, VM_OPERAND_FRAME_ABI_V1};
+use super::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, VM_OPERAND_FRAME_ABI_V1};
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
@@ -135,7 +135,7 @@ impl ExecutableImageV1 {
 
     fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
         if self.compatibility.executable_schema != EXECUTABLE_SCHEMA_V1
-            || self.compatibility.portable_bytecode_abi != PORTABLE_BYTECODE_ABI_V1
+            || self.compatibility.portable_bytecode_abi != PORTABLE_BYTECODE_ABI_V2
             || self.compatibility.emitter_abi != EMITTER_ABI_V1
             || self.compatibility.native_runtime_abi != NATIVE_RUNTIME_ABI_V1
             || self.compatibility.vm_operand_frame_abi != VM_OPERAND_FRAME_ABI_V1
@@ -1143,5 +1143,41 @@ fn conformance_slot_rows(slot: &PortableConformanceSlotV1) -> Option<usize> {
                 sum.checked_add(conformance_slot_rows(&entry.recipe)?)
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use crate::executable::compatibility::{CompilationProfileV1, ExecutableCompatibilityV1};
+    use crate::executable::module::PortableBootstrapPlanV1;
+    use crate::executable::{PORTABLE_BYTECODE_ABI_V1, PORTABLE_BYTECODE_ABI_V2};
+
+    #[test]
+    fn current_reader_rejects_previous_portable_bytecode_abi() {
+        let mut compatibility = ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        assert_eq!(compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V2);
+        compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V1;
+        let image = ExecutableImageV1 {
+            compatibility,
+            modules: Vec::new(),
+            prototypes: Vec::new(),
+            constants: Vec::new(),
+            semantic_pools: Vec::new(),
+            classes: Vec::new(),
+            native_anchors: Vec::new(),
+            primordial_roles: Vec::new(),
+            source_maps: Vec::new(),
+            detached_methods: Vec::new(),
+            bootstrap: PortableBootstrapPlanV1 {
+                native_runtime_roles: Vec::new(),
+                eager_modules: Vec::new(),
+                deferred_modules: Vec::new(),
+                required_declarations: Vec::new(),
+            },
+        };
+
+        let error = image.validate_structure(&ExecutableImageLimitsV1::default()).unwrap_err();
+        assert!(error.to_string().contains("unsupported executable compatibility"), "{error}");
     }
 }

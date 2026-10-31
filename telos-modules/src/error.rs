@@ -198,6 +198,11 @@ pub enum InterfaceError {
 
     #[error("Module attribute outside header: @! attributes must appear at the very top of the file before imports")]
     ModuleAttributeOutsideHeader(SourceRange),
+
+    /// A module function reached interface extraction before function-family
+    /// declarations are supported by the module linker.
+    #[error("module function '{name}' is not supported by interface extraction yet")]
+    ModuleFunctionUnsupported { name: String, range: SourceRange },
 }
 
 /// Errors raised while validating the linked module graph.

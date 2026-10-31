@@ -1,7 +1,7 @@
 //! Executable compatibility is independent from compiler-image compatibility.
 
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
-use crate::executable::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V1, VM_OPERAND_FRAME_ABI_V1};
+use crate::executable::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, VM_OPERAND_FRAME_ABI_V1};
 use crate::module_world::{Decode, Wire, record, tagged};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
 
@@ -43,7 +43,7 @@ impl ExecutableCompatibilityV1 {
     ) -> Result<Self, ArtifactError> {
         Ok(Self {
             executable_schema: EXECUTABLE_SCHEMA_V1,
-            portable_bytecode_abi: PORTABLE_BYTECODE_ABI_V1,
+            portable_bytecode_abi: PORTABLE_BYTECODE_ABI_V2,
             emitter_abi: EMITTER_ABI_V1,
             native_runtime_abi: NATIVE_RUNTIME_ABI_V1,
             native_executable_abi_digest: native_executable_abi_digest(NATIVE_RUNTIME_ABI_V1, native_anchors, primordial_roles)?,

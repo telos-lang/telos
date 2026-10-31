@@ -266,6 +266,7 @@ pub(crate) fn is_generic_kind_position(program: &Program, offset: usize) -> bool
                     _ => false,
                 })
         }
+        Statement::Function(function) => parameters_match(&function.method.generic_parameters, offset),
         Statement::Data(data) => {
             parameters_match(&data.generic_parameters, offset)
                 || data
