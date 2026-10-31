@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use telos_core::modules::compile::{AnalyzedProgram, EntrySelection, ProgramAnalyzer, ProgramCompileError};
 use telos_semantic::diagnostic::{DiagnosticSeverity, SemanticDiagnostic};
 use telos_semantic::static_eval::StaticEvalOutcome;
+use telos_semantic::static_value::StaticValueData;
 
 fn measure_package() -> PathBuf {
     std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure")).expect("measure package exists")
@@ -154,4 +155,39 @@ fn measure_const_data_reduces_statically_without_dynamic_boundary() {
         product.outcome
     );
     assert!(product.value().is_some(), "a reduced constant must publish its static value");
+}
+
+#[test]
+fn measure_weight_reduces_with_its_checked_quantity_type() {
+    let analyzed = analyze(&measure_package()).unwrap_or_else(|error| panic!("measure must analyze: {error}"));
+    let product = analyzed
+        .semantic
+        .static_constants()
+        .module_constants(&analyzed.entry)
+        .find(|product| product.id().name() == "weight")
+        .expect("`const weight` is registered as a static constant of measure");
+    let constants = analyzed
+        .semantic
+        .static_constants()
+        .iter()
+        .map(|(id, product)| (id.symbol().clone(), product.outcome.clone()))
+        .collect::<Vec<_>>();
+
+    assert!(
+        matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
+        "`const weight` must reduce statically, got {:?}; bindings={:?}; reads={:?}; constants={constants:?}",
+        product.outcome,
+        product.checked.as_ref().map(|checked| &checked.static_constant_bindings),
+        product.checked.as_ref().map(|checked| {
+            checked
+                .expressions
+                .values()
+                .filter_map(|expression| expression.binding_read.map(|binding| (expression.range, binding)))
+                .collect::<Vec<_>>()
+        })
+    );
+    let result_type = product.authority.as_ref().and_then(|authority| authority.result_type).expect("weight result type");
+    assert_eq!(analyzed.semantic.store.format_type(result_type), "Quantity<Force, Rational>");
+    let value = product.value().expect("reduced weight value");
+    assert!(matches!(analyzed.semantic.static_values.get(value), Ok(StaticValueData::Data(_))));
 }

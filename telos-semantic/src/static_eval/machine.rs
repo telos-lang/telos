@@ -392,7 +392,12 @@ struct CallableFrame<'a> {
     program: &'a crate::static_callable::StaticCallableProgram,
     receiver: Option<StaticValueRef>,
     environment: StaticSpecializationEnvironmentKey,
-    evidence: std::sync::Arc<BTreeMap<crate::generic_evidence::GenericConformanceKey, std::sync::Arc<crate::impls::ConformanceEvidence>>>,
+    evidence: std::sync::Arc<
+        BTreeMap<
+            crate::generic_evidence::GenericConformanceKey,
+            crate::generic_evidence::GenericConformanceEvidence,
+        >,
+    >,
 }
 
 /// Memo identity of one static call: the executing callable, its receiver and
@@ -5054,13 +5059,24 @@ impl<'a> StaticEvaluator<'a> {
             .as_ref()
             .map(|frame| frame.environment.clone())
             .unwrap_or_else(|| self.inherited_specialization_environment.clone());
+        let mut selected_derived_bindings = Vec::new();
         let callable = match &site.dispatch {
             StaticCallDispatch::Exact => site.target.clone(),
             StaticCallDispatch::Assumed { conformance, requirement } => {
                 let missing = || Stop::invalid(StaticEvalError::MissingConformanceEvidence(site.target.clone()));
                 let conformance = self.canonical_conformance_key(conformance, &caller_environment)?;
                 let evidence = caller_evidence.get(&conformance).ok_or_else(missing)?;
-                match evidence.requirements.get(requirement).ok_or_else(missing)? {
+                let selection = match evidence {
+                    crate::generic_evidence::GenericConformanceEvidence::Exact(evidence) => evidence.requirements.get(requirement),
+                    crate::generic_evidence::GenericConformanceEvidence::Derived(evidence) => evidence.requirements().get(requirement),
+                    crate::generic_evidence::GenericConformanceEvidence::Assumed(_)
+                    | crate::generic_evidence::GenericConformanceEvidence::CompilerDerived(_) => None,
+                }
+                .ok_or_else(missing)?;
+                if let crate::generic_evidence::GenericConformanceEvidence::Derived(evidence) = evidence {
+                    selected_derived_bindings.extend(evidence.impl_bindings.bindings().iter().map(|(parameter, ty)| (*parameter, *ty)));
+                }
+                match selection {
                     Witness::ConformanceCallable { callable } | Witness::TraitDefault { callable } => callable.clone(),
                     Witness::InherentCallable {
                         callable,
@@ -5142,19 +5158,24 @@ impl<'a> StaticEvaluator<'a> {
             }
             conformance_bindings.extend(specialization.conformances.iter());
         }
+        type_bindings.extend(selected_derived_bindings);
         for (_, ty) in type_bindings.iter_mut() {
             let substituted = self.substitute_specialization_type(*ty, &caller_environment)?;
             *ty = self.normalize_specialized_type(substituted)?;
         }
         for binding in conformance_bindings {
             let resolved = match &binding.source {
-                crate::checker::analysis::GenericCallConformanceSource::Exact { evidence } => Some(evidence.clone()),
+                crate::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
+                    Some(crate::generic_evidence::GenericConformanceEvidence::Exact(evidence.clone()))
+                }
                 crate::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
                     let caller_conformance = self.canonical_conformance_key(caller_conformance, &caller_environment)?;
                     caller_evidence.get(&caller_conformance).cloned()
                 }
-                crate::checker::analysis::GenericCallConformanceSource::Derived { .. }
-                | crate::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => None,
+                crate::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
+                    Some(crate::generic_evidence::GenericConformanceEvidence::Derived(evidence.clone()))
+                }
+                crate::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => None,
             };
             if let Some(resolved) = resolved {
                 let key = self.canonical_conformance_key(&binding.callee_conformance, &caller_environment)?;
@@ -5162,12 +5183,22 @@ impl<'a> StaticEvaluator<'a> {
             }
         }
         let environment = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
+        let type_store = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let evidence_fingerprints = evidence
+            .iter()
+            .map(|(conformance, proof)| {
+                (
+                    conformance.clone(),
+                    crate::db::fingerprint::generic_conformance_evidence_fingerprint(proof, type_store),
+                )
+            })
+            .collect();
         let key = StaticCallKey {
             callable: callable.clone(),
             receiver,
             arguments: arguments.clone(),
             type_bindings: environment.type_bindings().to_vec(),
-            evidence: evidence.iter().map(|(conformance, proof)| (conformance.clone(), proof.fingerprint)).collect(),
+            evidence: evidence_fingerprints,
         };
         if let Some(value) = self.call_memo.get(&key).copied() {
             self.memo_hits = self.memo_hits.saturating_add(1);
