@@ -2002,6 +2002,13 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                 report: export_binding_budget(report),
             },
             Native::InternalFailure(message) => wire::CallableConformanceCompletenessV1::InternalFailure { message: message.clone() },
+            // The wire schema has no coherence-conflict slot, and this partial
+            // state must never publish as executable authority. Publishing it as
+            // an internal-failure terminal keeps it unresolved without inventing
+            // a new wire format.
+            Native::CoherenceConflict(impls) => wire::CallableConformanceCompletenessV1::InternalFailure {
+                message: format!("coherence conflict among {} implementations", impls.len()).into_boxed_str(),
+            },
         })
     }
 }

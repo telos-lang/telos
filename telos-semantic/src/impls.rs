@@ -34,10 +34,10 @@ use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::Hash;
 
-/// Computes the conditional inherent members selected for one canonical
-/// receiver form. This is the shared semantic query used by non-checker
-/// consumers; callers may enumerate or render the result, but must not run a
-/// second applicability solver.
+/// Lists the conditional inherent members that are proven applicable for one
+/// canonical receiver form. Terminal candidates are dropped, so this projection
+/// is presentation-only (editor and hover surfaces). Semantic decisions must use
+/// the proof-aware witness or dispatch resolvers, which keep terminal states.
 pub fn receiver_effective_conditional_members(
     store: &mut TypeStore,
     hierarchy: &dyn crate::types::relation::TypeHierarchy,
@@ -89,9 +89,7 @@ fn receiver_effective_conditional_members_with_outcomes(
             }
             let applicability = check_impl_domain_applicability(store, hierarchy, &member.domain, receiver_type, receiver_type, ambient_constraints);
             if !matches!(applicability, ImplApplicabilityResult::NotApplicable) {
-                if matches!(applicability, ImplApplicabilityResult::Applicable(_)) {
-                    selected.insert(selector);
-                }
+                selected.insert(selector);
                 result.push((variant.owner.clone(), member.clone(), applicability));
             }
         }
@@ -114,9 +112,7 @@ fn receiver_effective_conditional_members_with_outcomes(
             }
             let applicability = check_impl_domain_applicability(store, hierarchy, &member.domain, receiver_type, owner_view, ambient_constraints);
             if !matches!(applicability, ImplApplicabilityResult::NotApplicable) {
-                if matches!(applicability, ImplApplicabilityResult::Applicable(_)) {
-                    selected.insert(selector);
-                }
+                selected.insert(selector);
                 result.push((owner.declaration.clone(), member.clone(), applicability));
             }
         }
@@ -160,8 +156,10 @@ pub enum EffectiveInherentWitnessResolution {
 }
 
 /// Resolves one effective inherent member without scanning source syntax.
-/// Ordinary dispatch wins over conditional members, and the conditional query
-/// supplies exact-case, inherited, and constrained C2 applicability.
+/// Conditional candidates are ordered by precedence: exact-case first, then
+/// declaration-owner candidates whose selector no ordinary member shadows.
+/// Ordinary dispatch follows them, so a terminal conditional candidate blocks
+/// the ordinary member it would otherwise be shadowed by.
 pub fn resolve_effective_inherent_witness(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -173,6 +171,39 @@ pub fn resolve_effective_inherent_witness(
     side: DispatchSide,
     ambient_constraints: &[GenericConstraint],
 ) -> EffectiveInherentWitnessResolution {
+    // The first candidate that is not proven `NotApplicable` decides the
+    // selector, so a terminal state blocks every lower-precedence candidate.
+    let conditional = receiver_effective_conditional_members_with_outcomes(store, hierarchy, dispatch, receiver_type, lookup_owner, side, ambient_constraints);
+    if let Some((owner, member, applicability)) = conditional
+        .into_iter()
+        .find(|(_, member, _)| member.callable.selector == *selector && member.callable.side == side)
+    {
+        let signature = callable_signatures.get(&member.callable).cloned().unwrap_or_else(|| member.signature_template.clone());
+        return match applicability {
+            ImplApplicabilityResult::Applicable(applicability) => EffectiveInherentWitnessResolution::Candidate(EffectiveInherentWitness {
+                callable: member.callable,
+                signature,
+                visibility: member.visibility,
+                owner,
+                conditional_impl: Some(member.impl_id),
+                applicability: Some(applicability),
+                conditional_domain: Some(member.domain),
+            }),
+            terminal => EffectiveInherentWitnessResolution::Deferred {
+                candidate: EffectiveInherentWitness {
+                    callable: member.callable,
+                    signature,
+                    visibility: member.visibility,
+                    owner,
+                    conditional_impl: Some(member.impl_id),
+                    applicability: None,
+                    conditional_domain: Some(member.domain),
+                },
+                state: applicability_to_completeness(terminal),
+            },
+        };
+    }
+
     if let Some(callable) = dispatch.resolve_callable_id(hierarchy, lookup_owner, side, selector)
         && let Some(signature) = callable_signatures.get(&callable)
         && let Some(owner) = callable.try_declaration_owner().cloned()
@@ -193,68 +224,16 @@ pub fn resolve_effective_inherent_witness(
         });
     }
 
-    let mut deferred = None;
-    for (owner, member, applicability) in
-        receiver_effective_conditional_members_with_outcomes(store, hierarchy, dispatch, receiver_type, lookup_owner, side, ambient_constraints).into_iter()
-    {
-        if member.callable.selector != *selector || member.callable.side != side {
-            continue;
-        }
-        match applicability {
-            ImplApplicabilityResult::Applicable(applicability) => {
-                let signature = callable_signatures
-                    .get(&member.callable)
-                    .cloned()
-                    .unwrap_or_else(|| member.signature_template.clone());
-                return EffectiveInherentWitnessResolution::Candidate(EffectiveInherentWitness {
-                    callable: member.callable,
-                    signature,
-                    visibility: member.visibility,
-                    owner,
-                    conditional_impl: Some(member.impl_id),
-                    applicability: Some(applicability),
-                    conditional_domain: Some(member.domain.clone()),
-                });
-            }
-            ImplApplicabilityResult::NotApplicable => {}
-            outcome @ (ImplApplicabilityResult::Unknown(_)
-            | ImplApplicabilityResult::Blocked(_)
-            | ImplApplicabilityResult::Dynamic(_)
-            | ImplApplicabilityResult::Cancelled
-            | ImplApplicabilityResult::BudgetExceeded(_)
-            | ImplApplicabilityResult::InternalFailure(_)) => {
-                let signature = callable_signatures
-                    .get(&member.callable)
-                    .cloned()
-                    .unwrap_or_else(|| member.signature_template.clone());
-                let candidate = EffectiveInherentWitness {
-                    callable: member.callable,
-                    signature,
-                    visibility: member.visibility,
-                    owner,
-                    conditional_impl: Some(member.impl_id),
-                    applicability: None,
-                    conditional_domain: Some(member.domain),
-                };
-                let state = applicability_to_completeness(outcome);
-                if let Some((_, current)) = deferred.as_ref() {
-                    if completeness_terminal_rank(&state) > completeness_terminal_rank(current) {
-                        deferred = Some((candidate, state));
-                    }
-                } else {
-                    deferred = Some((candidate, state));
-                }
-            }
-        }
-    }
-    match deferred {
-        Some((candidate, state)) => EffectiveInherentWitnessResolution::Deferred { candidate, state },
-        None => EffectiveInherentWitnessResolution::NotFound,
-    }
+    EffectiveInherentWitnessResolution::NotFound
 }
 
 fn applicability_to_completeness(outcome: ImplApplicabilityResult) -> ConformanceCompleteness {
     match outcome {
+        // `Ambiguous` evidence is not yet constructed by the generic proof; if it
+        // ever is, it stays unresolved as an unknown instead of becoming absence.
+        ImplApplicabilityResult::Ambiguous(_) => ConformanceCompleteness::Unknown(UnknownReason::InferenceAmbiguous),
+        ImplApplicabilityResult::Incomplete(_) => ConformanceCompleteness::Incomplete { failures: Box::new([]) },
+        ImplApplicabilityResult::CoherenceConflict(impls) => ConformanceCompleteness::CoherenceConflict(impls),
         ImplApplicabilityResult::Unknown(reason) => ConformanceCompleteness::Unknown(reason),
         ImplApplicabilityResult::Blocked(reason) => ConformanceCompleteness::Blocked(reason),
         ImplApplicabilityResult::Dynamic(obligation) => ConformanceCompleteness::Dynamic(obligation),
@@ -1874,6 +1853,8 @@ pub enum ConformanceFailure {
 pub enum ConformanceCompleteness {
     Complete,
     Incomplete { failures: Box<[ConformanceFailure]> },
+    /// Two or more impls supply the same conformance obligation.
+    CoherenceConflict(Box<[ImplId]>),
     Unknown(UnknownReason),
     Blocked(BlockReason),
     Dynamic(DynamicBoundaryObligation),
@@ -1889,6 +1870,7 @@ impl ConformanceCompleteness {
         match self {
             Self::Complete => None,
             Self::Incomplete { .. } => Some(ConformanceResolution::Incomplete(impl_id)),
+            Self::CoherenceConflict(impls) => Some(ConformanceResolution::CoherenceConflict(impls)),
             Self::Unknown(reason) => Some(ConformanceResolution::Unknown(reason)),
             Self::Blocked(reason) => Some(ConformanceResolution::Blocked(reason)),
             Self::Dynamic(obligation) => Some(ConformanceResolution::Dynamic(obligation)),
@@ -1908,7 +1890,7 @@ fn completeness_terminal_rank(state: &ConformanceCompleteness) -> u8 {
         ConformanceCompleteness::BudgetExceeded(_) => 5,
         ConformanceCompleteness::Cancelled => 4,
         ConformanceCompleteness::Blocked(_) => 3,
-        ConformanceCompleteness::Dynamic(_) => 2,
+        ConformanceCompleteness::CoherenceConflict(_) | ConformanceCompleteness::Dynamic(_) => 2,
         ConformanceCompleteness::Unknown(_) => 1,
         ConformanceCompleteness::Complete | ConformanceCompleteness::Incomplete { .. } => 0,
     }
@@ -4204,7 +4186,15 @@ pub struct InherentImplSpecialization {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ImplApplicabilityResult {
     Applicable(InherentImplSpecialization),
+    /// Proven negative: the candidate cannot apply in this proof context. Only
+    /// this variant may remove a conditional candidate from selection.
     NotApplicable,
+    /// The proof found more than one evidence source for one obligation.
+    Ambiguous(Box<[crate::generic_evidence::GenericConformanceEvidence]>),
+    /// A conformance obligation's candidate impl could not be fully proven.
+    Incomplete(ImplId),
+    /// Two or more impls supply the same conformance obligation.
+    CoherenceConflict(Box<[ImplId]>),
     /// The domain may apply, but the available type information is not enough
     /// to prove or refute it.
     Unknown(UnknownReason),
@@ -4218,6 +4208,15 @@ pub enum ImplApplicabilityResult {
     BudgetExceeded(BudgetReport),
     /// The semantic relation engine reported an internal failure.
     InternalFailure(String),
+}
+
+impl ImplApplicabilityResult {
+    /// True for every state that leaves a candidate unresolved. A terminal
+    /// candidate that could decide a selection must block lower-precedence
+    /// candidates and ordinary fallback; it is never absence.
+    pub fn is_terminal(&self) -> bool {
+        !matches!(self, Self::Applicable(_) | Self::NotApplicable)
+    }
 }
 
 /// Target-indexed set of inherent impl fragments within a module.
@@ -5225,11 +5224,16 @@ pub fn check_impl_domain_applicability_with_proofs(
         // is proven against its normalized type. The binding key keeps the
         // substituted projection so runtime recipe lookup matches the callee's
         // evidence slots.
-        let proof_subject = match &subject {
+        let (proof_subject, normalization_terminal) = match &subject {
             TypeTerm::Canonical(ty) if matches!(store.get(*ty), crate::types::TypeData::AssociatedProjection(_)) => {
-                TypeTerm::Canonical(normalize_applicability_subject(store, hierarchy, *ty, proof_context))
+                match normalize_applicability_subject(store, hierarchy, *ty, proof_context) {
+                    Ok(normalized) => (TypeTerm::Canonical(normalized), None),
+                    // The raw projection stays queryable for lexical assumptions,
+                    // but an unfinished normalization must never read as absence.
+                    Err(terminal) => (subject.clone(), Some(terminal)),
+                }
             }
-            other => other.clone(),
+            other => (other.clone(), None),
         };
         let arguments = trait_ref
             .arguments
@@ -5250,6 +5254,11 @@ pub fn check_impl_domain_applicability_with_proofs(
             Some(store),
         );
         let key = crate::generic_evidence::GenericConformanceKey::new(subject, instantiated_trait_ref);
+        if let Some(terminal) = normalization_terminal
+            && !proof.is_proven()
+        {
+            return terminal;
+        }
         let source = match proof {
             crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Exact(evidence)) => {
                 crate::checker::analysis::GenericCallConformanceSource::Exact { evidence }
@@ -5265,10 +5274,16 @@ pub fn check_impl_domain_applicability_with_proofs(
             crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::CompilerDerived(evidence)) => {
                 crate::checker::analysis::GenericCallConformanceSource::CompilerDerived { evidence }
             }
-            crate::generic_evidence::GenericConformanceProof::Missing
-            | crate::generic_evidence::GenericConformanceProof::Ambiguous(_)
-            | crate::generic_evidence::GenericConformanceProof::Incomplete(_)
-            | crate::generic_evidence::GenericConformanceProof::CoherenceConflict(_) => return ImplApplicabilityResult::NotApplicable,
+            // `Missing` is the closed-world negative of the conformance query.
+            // Its subjects are canonical types and rigid parameters, which carry
+            // no inference variables, and the lexical evidence is the complete
+            // assumption set. Open or unfinished subjects (unnormalized
+            // projections) arrive here as terminal states instead; see
+            // `normalize_applicability_subject`.
+            crate::generic_evidence::GenericConformanceProof::Missing => return ImplApplicabilityResult::NotApplicable,
+            crate::generic_evidence::GenericConformanceProof::Ambiguous(evidence) => return ImplApplicabilityResult::Ambiguous(evidence),
+            crate::generic_evidence::GenericConformanceProof::Incomplete(impl_id) => return ImplApplicabilityResult::Incomplete(impl_id),
+            crate::generic_evidence::GenericConformanceProof::CoherenceConflict(impls) => return ImplApplicabilityResult::CoherenceConflict(impls),
             crate::generic_evidence::GenericConformanceProof::Unknown(reason) => return ImplApplicabilityResult::Unknown(reason),
             crate::generic_evidence::GenericConformanceProof::Blocked(reason) => return ImplApplicabilityResult::Blocked(reason),
             crate::generic_evidence::GenericConformanceProof::Dynamic(obligation) => return ImplApplicabilityResult::Dynamic(obligation),
@@ -5294,9 +5309,9 @@ fn normalize_applicability_subject(
     hierarchy: &dyn TypeHierarchy,
     ty: TypeId,
     proof_context: &ConditionalImplProofContext<'_>,
-) -> TypeId {
+) -> Result<TypeId, ImplApplicabilityResult> {
     let (Some(trait_surfaces), Some(declarations)) = (proof_context.trait_surfaces, proof_context.declarations) else {
-        return ty;
+        return Ok(ty);
     };
     let empty_evidence = crate::generic_evidence::GenericEvidenceEnvironment::default();
     let mut budget = QueryBudget::default();
@@ -5314,7 +5329,22 @@ fn normalize_applicability_subject(
         &mut budget,
         &cancel,
     );
-    crate::types::normalize_type(store, ty, &mut context).type_id().unwrap_or(ty)
+    use crate::types::projection::ProjectionNormalizationResult as Normalization;
+    match crate::types::normalize_type(store, ty, &mut context) {
+        Normalization::Normalized(normalized) | Normalization::Symbolic(normalized) => Ok(normalized),
+        // Every unfinished normalization is an unresolved subject. Falling back
+        // to the raw projection here would let an open projection query read
+        // as an unconditional absence.
+        Normalization::Incomplete => Err(ImplApplicabilityResult::Unknown(UnknownReason::UnderconstrainedTypeVariable)),
+        Normalization::Unknown(reason) => Err(ImplApplicabilityResult::Unknown(reason)),
+        Normalization::Blocked(reason) => Err(ImplApplicabilityResult::Blocked(reason)),
+        Normalization::Dynamic(obligation) => Err(ImplApplicabilityResult::Dynamic(obligation)),
+        Normalization::Ambiguous(impls) => Err(ImplApplicabilityResult::CoherenceConflict(impls)),
+        Normalization::Recursive => Err(ImplApplicabilityResult::Blocked(BlockReason::RecursiveFixpoint)),
+        Normalization::Cancelled => Err(ImplApplicabilityResult::Cancelled),
+        Normalization::BudgetExceeded(report) => Err(ImplApplicabilityResult::BudgetExceeded(report)),
+        Normalization::InternalFailure(message) => Err(ImplApplicabilityResult::InternalFailure(message.into_string())),
+    }
 }
 
 fn target_reference_decl(resolver: &dyn TypeResolver, module: &ModuleId, expr: &TypeAnnotationExpr) -> Option<DeclarationId> {
