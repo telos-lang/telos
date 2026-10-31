@@ -432,6 +432,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 {
                     result
                 } else {
+                    ctx.record_unresolved_lexical_name(value.as_str(), *range);
                     TypedExpression::unknown(UnknownReason::UnresolvedName(value.as_str().into()))
                 }
             }
@@ -1539,13 +1540,17 @@ fn synthesize_record_construction(
     let members: Vec<String> = record.target.members.iter().map(|m| m.name.clone()).collect();
     let decl_opt = ctx.resolve_type_name_with_path(&record.target.root, &members);
     let Some(decl_id) = decl_opt else {
-        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+        let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::AnnotationUnresolved,
             format!("unresolved type `{}`", record.target.root),
             record.target.range,
         ));
-        return TypedExpression::unknown(UnknownReason::UnresolvedName(record.target.root.clone().into()));
+        let mut typed = TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+        if let Some(cause) = cause {
+            typed.invalidate(cause);
+        }
+        return typed;
     };
 
     let Some(data_info) = ctx.data_info(&decl_id).cloned() else {
@@ -5053,6 +5058,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
     {
         return result;
     }
+    ctx.record_unresolved_lexical_name(call.name.as_str(), call.name_range.unwrap_or(call.range));
     TypedExpression::unknown(UnknownReason::UnresolvedName(call.name.as_str().into()))
 }
 
@@ -6341,6 +6347,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
     }
     let mut arm_resolutions = Vec::with_capacity(match_expr.arms.len());
     let mut normal_branch_types = Vec::new();
+    let mut normal_branch_explanations = Vec::new();
     let mut normal_branch_local_types = Vec::new();
     let mut normal_branch_flows = Vec::new();
 
@@ -6455,6 +6462,13 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
             }
             if branch_flow.is_reachable() {
                 normal_branch_types.push(branch_typed.knowledge.clone());
+                if let Some(explanation) = branch_typed
+                    .expression_id
+                    .and_then(|expression| ctx.expressions.get(&expression))
+                    .and_then(|analysis| analysis.explanation)
+                {
+                    normal_branch_explanations.push(explanation);
+                }
                 normal_branch_local_types.push((branch_typed.local_type.clone(), branch_proof.local_equalities.clone(), arm.branch.range()));
                 normal_branch_flows.push(branch_flow);
             }
@@ -6555,6 +6569,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
     ctx.record_match_resolution(expr_id, resolution);
 
     let mut result = TypedExpression::new(unified_result);
+    result.explanation_parents = normal_branch_explanations;
     result.local_type = local_result;
     result
 }

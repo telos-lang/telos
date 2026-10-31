@@ -797,6 +797,17 @@ fn analyze_static_body_inner(
 
     context.ensure_sequence_publication_settled(definition.source_range);
 
+    let required_expression_ids = context
+        .expressions
+        .keys()
+        .filter(|id| !existing_expressions.contains(id) && id.owner == body_id && id.local.0 >= expression_start)
+        .copied()
+        .collect::<BTreeSet<_>>();
+    // F02-FINAL-NAME-AUTHORITY is enforced at checked-body publication, using
+    // the same resolver provenance and explanation ancestry as callable
+    // completion. Static lowering never performs a second name lookup.
+    context.finalize_unresolved_lexical_names(&required_expression_ids);
+
     let expressions = context
         .expressions
         .iter()

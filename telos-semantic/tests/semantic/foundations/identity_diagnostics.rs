@@ -70,4 +70,6 @@ fn foundation_codes_have_stable_wire_names() {
     assert_eq!(DiagnosticCode::AnalysisBlocked.as_str(), "analysis.blocked");
     assert_eq!(DiagnosticCode::AnalysisBudgetExceeded.as_str(), "analysis.budget_exceeded");
     assert_eq!(DiagnosticCode::TypeDynamicBoundary.as_str(), "type.dynamic_boundary");
+    assert_eq!(DiagnosticCode::NameUnresolved.as_str(), "name.unresolved");
+    assert_eq!(DiagnosticCode::from_stable_code("name.unresolved"), Some(DiagnosticCode::NameUnresolved));
 }

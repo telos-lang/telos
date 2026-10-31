@@ -1550,6 +1550,17 @@ impl CanonicalUniverseFormalImage {
             snapshot_obj = snapshot_obj.with_module_products(module_products);
             record_publication_census(3, module_products_publish_start, &transaction);
         }
+        // Artifact import reconstructs semantic rows without source syntax.
+        // Validate complete callable authority before partial snapshot status
+        // can be promoted from the presence of source-free contents alone.
+        for (callable, analysis) in snapshot_obj.callable_analyses.iter() {
+            if let Err(violation) = crate::checker::analysis::validate_executable_semantic_authority(analysis) {
+                return Err(CanonicalImageError::IncompletePublication(format!(
+                    "loaded complete callable {callable:?} contains required unresolved name `{}` at {:?}",
+                    violation.name, violation.source
+                )));
+            }
+        }
         let status_start = publication_census_checkpoint(&transaction);
         if snapshot_obj.status.is_partial() && snapshot_obj.has_source_free_artifact_contents() {
             snapshot_obj = snapshot_obj.with_status(crate::snapshot::SnapshotStatus::Complete);
@@ -2312,6 +2323,51 @@ mod tests {
             clone_dependency_fingerprints(fingerprints),
             allocations,
         )
+    }
+
+    #[test]
+    fn source_free_import_rejects_ready_unresolved_name_in_complete_callable() {
+        let (world, modules, snapshot, queries, fingerprints) = loaded_publication_inputs();
+        let (target_callable, original) = snapshot
+            .callable_analyses
+            .iter()
+            .find(|(_, analysis)| analysis.status.is_complete() && !analysis.expressions.is_empty())
+            .expect("canonical fixture has a complete callable with expressions");
+        let mut invalid = (**original).clone();
+        let mut expressions = crate::checker::analysis::ExpressionAnalysisIndex::new();
+        for (expression, row) in invalid.expressions.iter() {
+            expressions.insert_source(*expression, row.clone()).expect("source analysis is mutable");
+        }
+        let (expression, mut row) = expressions
+            .iter()
+            .next()
+            .map(|(expression, row)| (*expression, row.clone()))
+            .expect("callable expression row");
+        row.knowledge = crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::UnresolvedName("injected".into()));
+        row.status = crate::checker::analysis::AnalysisStatus::Ready;
+        row.causal_invalidity = crate::checker::causal::CausalInvalidity::Clean;
+        expressions.insert_source(expression, row).expect("source analysis is mutable");
+        invalid.expressions = expressions;
+
+        let mut callable_analyses = crate::checker::CallableAnalysisTable::new();
+        for (callable, analysis) in snapshot.callable_analyses.iter() {
+            let analysis = if callable == target_callable {
+                Arc::new(invalid.clone())
+            } else {
+                analysis.clone()
+            };
+            callable_analyses.insert_source(callable.clone(), analysis).expect("source callable table is mutable");
+        }
+        let mut invalid_snapshot = (*snapshot).clone();
+        invalid_snapshot.callable_analyses = Arc::new(callable_analyses);
+        let invalid_snapshot = Arc::new(invalid_snapshot);
+
+        let mut allocations = AllocationBudget::new(usize::MAX);
+        let result = publish_loaded_parts(&world, &modules, &invalid_snapshot, &queries, &fingerprints, &mut allocations);
+        assert!(
+            matches!(result, Err(CanonicalImageError::IncompletePublication(ref message)) if message.contains("unresolved name `injected`")),
+            "source-free import must reject complete unresolved authority before promotion: {result:#?}"
+        );
     }
 
     #[test]

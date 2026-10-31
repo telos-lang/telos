@@ -24,6 +24,7 @@ mod expression_composition;
 mod expression_engine;
 mod field_flow;
 mod field_keys;
+mod final_name_authority;
 mod flow_graph;
 mod flow_probe;
 mod generic_application;

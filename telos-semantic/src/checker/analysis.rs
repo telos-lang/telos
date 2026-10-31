@@ -9,7 +9,7 @@ use crate::identity::{
     SourceOwner,
 };
 use crate::types::denotation::SemanticDenotation;
-use crate::types::evidence::{DynamicReason, TypeKnowledge};
+use crate::types::evidence::{DynamicReason, TypeKnowledge, UnknownReason};
 use crate::types::id::{TypeId, TypeParameterId};
 use crate::types::outcome::{BlockReason, BudgetReport};
 use telos_common::range::SourceRange;
@@ -546,6 +546,48 @@ pub fn normal_return_summary(store: &mut crate::types::store::TypeStore, exits: 
 
 /// Index of expression analysis products within a body.
 pub type ExpressionAnalysisIndex = AnalysisMap<ExpressionId, ExpressionAnalysis>;
+
+/// A required expression row that still carries a ready lexical-name hole.
+///
+/// F02-FINAL-NAME-AUTHORITY is enforced against analyzed semantic products:
+/// expression rows already encode flow suppression and causal invalidity, so
+/// this check does not inspect source syntax or repeat name resolution.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecutableAuthorityViolation {
+    pub expression: ExpressionId,
+    pub name: Box<str>,
+    pub source: SourceRange,
+}
+
+/// Validates final executable authority represented by an expression index.
+/// Only `Ready` rows with no recorded causal root are required by this gate;
+/// invalid, suppressed, blocked, cancelled, and dynamic rows remain governed
+/// by their existing terminal policies.
+pub fn validate_executable_expression_authority(expressions: &ExpressionAnalysisIndex) -> Result<(), ExecutableAuthorityViolation> {
+    for (expression, analysis) in expressions.iter() {
+        if !analysis.status.is_ready() || !matches!(analysis.causal_invalidity, CausalInvalidity::Clean) {
+            continue;
+        }
+        if let TypeKnowledge::Unknown(UnknownReason::UnresolvedName(name)) = &analysis.knowledge {
+            return Err(ExecutableAuthorityViolation {
+                expression: *expression,
+                name: name.clone(),
+                source: analysis.range,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Validates a callable only when it claims complete executable authority.
+/// Provisional callable products may retain unresolved names for later
+/// semantic refinement.
+pub fn validate_executable_semantic_authority(analysis: &CallableAnalysis) -> Result<(), ExecutableAuthorityViolation> {
+    if !analysis.status.is_complete() {
+        return Ok(());
+    }
+    validate_executable_expression_authority(&analysis.expressions)
+}
 
 /// Index of binding states within a body.
 pub type BindingAnalysisIndex = AnalysisMap<BindingId, BindingState>;
