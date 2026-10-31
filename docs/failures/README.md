@@ -44,6 +44,9 @@ Mark a failure **resolved** only with the fixing commit and a passing test. Mark
 | F-004 | `archon doc --dependencies` fails: telos-docs prerender 404 | resolved (`91e775b3e`, `7e8c6b02b`) | [issues/F-004-archon-doc-prerender-404.md](issues/F-004-archon-doc-prerender-404.md) |
 | F-005 | Ordinary `***:` misuse reports an internal failure, not a diagnostic | resolved (`e99a1d89c`) | [issues/F-005-ordinary-remainder-diagnostic.md](issues/F-005-ordinary-remainder-diagnostic.md) |
 | F-006 | Duplicate `AnnotationUnsupported` and a cascade `TypeMismatch` | open, minor | [issues/F-006-duplicate-annotation-diagnostic.md](issues/F-006-duplicate-annotation-diagnostic.md) |
+| F-007 | telos-core tests rewrite the committed `artifacts/universe.telosc` | resolved (`352e7e8dd`, option A) | [issues/F-007-universe-artifact-rebuilt.md](issues/F-007-universe-artifact-rebuilt.md) |
+| F-008 | Dispatch tests write to bare `_val` fields the checker treats as immutable | investigating | [issues/F-008-stale-field-mutation-tests.md](issues/F-008-stale-field-mutation-tests.md) |
+| F-009 | Two AST parser snapshots lack the `"module"` expected token | open; likely pre-existing | [issues/F-009-ast-snapshot-module-token.md](issues/F-009-ast-snapshot-module-token.md) |
 
 ## Runs
 
@@ -52,6 +55,7 @@ Mark a failure **resolved** only with the fixing commit and a passing test. Mark
 | [2026-10-26-semantic-full-run.md](2026-10-26-semantic-full-run.md) | `telos-semantic --test semantic`, `--skip` the F-002 test | 2278 passed, 50 failed, 23 ignored | partial: 34 pre-existing, 16 unreached |
 | [2026-10-26-semantic-full-run-panics.md](2026-10-26-semantic-full-run-panics.md) | Appendix: full panic text for the 50 | | |
 | [2026-10-26-semantic-baseline-partial.md](2026-10-26-semantic-baseline-partial.md) | Baseline at `cb6f3bf6b`, same command | stopped early at 1985 of 2351 tests | |
+| [2026-10-31-telos-partial-run-s01-member-const.md](2026-10-31-telos-partial-run-s01-member-const.md) | `telos-ast`, `telos-semantic module_functions`, `telos-core` lib / `canonical_bootstrap_stack` / `cli_smoke` / `core`, on `d70b637c8` plus the S01 change | telos-ast 350 pass, 2 fail; semantic module_functions 6 pass; telos-core lib 315 pass, 3 fail; `core` stopped at 318 pass, 93 fail | none run; all unreached |
 
 ## Groups for F-003
 
