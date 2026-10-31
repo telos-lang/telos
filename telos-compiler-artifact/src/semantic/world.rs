@@ -201,6 +201,13 @@ record!(NativeLifecycleSpecV1 {
     replacement: Option<Box<str>>,
 });
 
+// Declaration contract of one callable. Absence is not representable, so a
+// reader can never infer `DeclaredConst` from a missing field.
+tagged!(StaticCallContractV1 {
+    0 => RuntimeOrdinary,
+    1 => DeclaredConst,
+});
+
 record!(CallableSignatureRecordV1 {
     callable: StableCallableRef,
     owner: StableDeclarationRef,
@@ -218,6 +225,7 @@ record!(CallableSignatureRecordV1 {
     raises: RaisesSpecV1,
     flow: ReturnFlowV1,
     lifecycle: NativeLifecycleSpecV1,
+    static_call_contract: StaticCallContractV1,
 });
 
 tagged!(CallableDefinitionOriginV1 {
@@ -3248,6 +3256,10 @@ pub const SEMANTIC_WORLD_SCHEMA_V4: u32 = 4;
 pub const SEMANTIC_WORLD_SCHEMA_V5: u32 = 5;
 /// The type graph carries its paired static values (P2 T5, type graph schema V3).
 pub const SEMANTIC_WORLD_SCHEMA_V6: u32 = 6;
+/// Callable signature records carry the declaration-owned static-call contract
+/// (S01-R). V6 records have no such field, so V6 is rejected rather than read
+/// with a default that could grant `DeclaredConst` by omission.
+pub const SEMANTIC_WORLD_SCHEMA_V7: u32 = 7;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3307,7 +3319,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V6);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V7);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3317,7 +3329,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V6);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V7);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3339,8 +3351,9 @@ impl SemanticWorldV4 {
                     "unsupported semantic world schema: schema V3 is superseded by V4 for current-main authority".into(),
                 )));
             }
-            // V4 and V5 embed a type graph without its paired value section.
-            if schema != SEMANTIC_WORLD_SCHEMA_V6 {
+            // V4 and V5 embed a type graph without its paired value section; V6
+            // callable signatures predate the static-call contract field.
+            if schema != SEMANTIC_WORLD_SCHEMA_V7 {
                 return Err(invalid("unsupported semantic world schema"));
             }
             let world = Self::read(&mut input)?;

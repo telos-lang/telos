@@ -36,7 +36,7 @@ use telos_compiler_artifact::semantic::world::{
     DispatchCallableFactV1, EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, ExactSelectorV1, FieldSignatureV1,
     ImplementationKindV1, InherentImplDomainV1, InherentImplTargetV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
     ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnContractValidationV1, ReturnFlowV1,
-    SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StaticCaseDomainV1, StaticCaseHeaderV1, StaticCaseShapeV1, StaticConstantOutcomeV1,
+    SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StaticCallContractV1, StaticCaseDomainV1, StaticCaseHeaderV1, StaticCaseShapeV1, StaticConstantOutcomeV1,
     StaticConstantRecordV1, StaticConstantSymbolV1, StaticDefinitionRecordV1, StaticDefinitionSignatureV1, StaticDomainCaseCatalogRecordV1,
     StaticValueDomainV1, TraitSurfaceRecordV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, WitnessPlanV1,
 };
@@ -1045,6 +1045,7 @@ fn p7_callable_signature_reconstructs_as_semantic_authority_without_ready_query(
         selector: "run".into(),
     };
     let signature_record = CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable.clone(),
         owner,
         side: 0,
@@ -1124,6 +1125,88 @@ fn p7_callable_signature_reconstructs_as_semantic_authority_without_ready_query(
 }
 
 #[test]
+fn s01r_static_call_contract_round_trips_source_free_per_callable() {
+    let mut image = sample_image();
+    image.module_world = sample_module_world_with_core();
+    sync_empty_module_execution_authority(&mut image);
+    let owner = StableDeclarationRef {
+        module: StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: "universe".into(),
+                version: "0.1.0".into(),
+            },
+            path: vec!["core".into()].into_boxed_slice(),
+        },
+        path: vec!["CallableOwner".into()].into_boxed_slice(),
+    };
+    let signature_record = |owner: &StableDeclarationRef, selector: &str, static_call_contract: StaticCallContractV1| CallableSignatureRecordV1 {
+        callable: StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(owner.clone()),
+            side: StableDispatchSide::Instance,
+            selector: selector.into(),
+        },
+        owner: owner.clone(),
+        side: 0,
+        selector: selector.into(),
+        generics: None,
+        parameters: vec![],
+        declared_return: DeclaredTypeFactV1 {
+            state: DeclaredTypeStateV1::Unknown {
+                reason: UnknownReasonV1::NoTypeEvidence,
+            },
+            basis: DeclaredTypeBasisV1::Unspecified,
+        },
+        return_validation: ReturnContractValidationV1::NotApplicable,
+        inferred_return: None,
+        source: None,
+        implementation: ImplementationKindV1::Telos,
+        native_id: None,
+        effects: EffectSpecV1::Unknown,
+        raises: RaisesSpecV1::Unknown,
+        flow: ReturnFlowV1::Unknown,
+        lifecycle: NativeLifecycleSpecV1 {
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+        },
+        static_call_contract,
+    };
+    // The validator admits one signature per owner, so the declared-const callable lives under a sibling owner.
+    let sibling_owner = StableDeclarationRef {
+        path: vec!["CallableOwnerSibling".into()].into_boxed_slice(),
+        ..owner.clone()
+    };
+    image
+        .semantic_world
+        .callable_signatures
+        .push(signature_record(&owner, "plain", StaticCallContractV1::RuntimeOrdinary));
+    image
+        .semantic_world
+        .callable_signatures
+        .push(signature_record(&sibling_owner, "norm", StaticCallContractV1::DeclaredConst));
+
+    let bytes = encode_artifact(&image).expect("encode S01-R static-call contracts");
+    let limits = ValidationLimits::default();
+    let mut decode_budget = AllocationBudget::new(32 * 1024 * 1024);
+    let payload = decode_and_validate_artifact(&bytes, &limits, None, &mut decode_budget).expect("validate S01-R static-call contracts");
+    let mut import_budget = AllocationBudget::new(32 * 1024 * 1024);
+    let imported = import_compiler_image(payload, &limits, &mut import_budget).expect("reconstruct S01-R static-call contracts");
+
+    let contract_of = |name: &str| {
+        let mut matches = imported
+            .callable_authority
+            .signatures()
+            .filter(|(id, _)| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(base) if base == name))
+            .map(|(_, signature)| signature.static_call_contract)
+            .collect::<Vec<_>>();
+        assert_eq!(matches.len(), 1, "expected one reconstructed callable `{name}`");
+        matches.remove(0)
+    };
+    assert_eq!(contract_of("plain"), crate::signature::StaticCallContract::RuntimeOrdinary);
+    assert_eq!(contract_of("norm"), crate::signature::StaticCallContract::DeclaredConst);
+}
+
+#[test]
 fn p7_enum_requirements_reconstruct_as_snapshot_authority_without_ready_query() {
     let mut image = sample_image();
     image.module_world = sample_module_world_with_core();
@@ -1160,6 +1243,7 @@ fn p7_enum_requirements_reconstruct_as_snapshot_authority_without_ready_query() 
         selector: "render".into(),
     };
     let signature = CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: requirement.clone(),
         owner: enum_owner.clone(),
         side: 0,
@@ -1242,6 +1326,7 @@ fn p7_constructor_initialization_reconstructs_as_snapshot_authority_without_read
         selector: "initialize".into(),
     };
     let signature = |callable: StableCallableRef, side: u8, selector: &str| CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable,
         owner: owner.clone(),
         side,
@@ -1320,6 +1405,7 @@ fn p7_declaration_dispatch_reconstructs_as_budgeted_snapshot_authority() {
         selector: "run".into(),
     };
     image.semantic_world.callable_signatures.push(CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable.clone(),
         owner: owner.clone(),
         side: 0,
@@ -1420,6 +1506,7 @@ fn p7_conditional_inherent_dispatch_reconstructs_without_live_selector_index() {
         selector: "special".into(),
     };
     let signature = CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable.clone(),
         owner: owner.clone(),
         side: 0,
@@ -1723,6 +1810,7 @@ fn p7_callable_binding_state_reconstructs_without_claiming_full_callable_analysi
         selector: "run".into(),
     };
     image.semantic_world.callable_signatures.push(CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable.clone(),
         owner,
         side: 0,
@@ -2130,6 +2218,7 @@ fn p7_static_application_denotation_binds_to_imported_checked_application_identi
         selector: "run".into(),
     };
     image.semantic_world.callable_signatures.push(CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable.clone(),
         owner: callable_owner,
         side: 0,

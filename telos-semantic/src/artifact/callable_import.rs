@@ -20,8 +20,8 @@ use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::aggregates::{DeclaredTypeFactV1, DynamicReasonV1, UnknownReasonV1};
 use telos_compiler_artifact::semantic::world::{
     CallableDefinitionBodyProvenanceV1, CallableDefinitionOriginV1, CallableDefinitionRecordV1, CallableSignatureRecordV1, EffectSpecV1, EvidenceOriginV1,
-    EvidenceStatusV1, ImplementationKindV1, ParameterContractV1, RaisesSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, TypeExprSpecV1,
-    TypeKnowledgeV1,
+    EvidenceStatusV1, ImplementationKindV1, ParameterContractV1, RaisesSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1,
+    TypeExprSpecV1, TypeKnowledgeV1,
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
@@ -40,6 +40,11 @@ impl ImportedCallableAuthority {
 
     pub fn definition_len(&self) -> usize {
         self.definitions.len()
+    }
+
+    /// Enumerates reconstructed signatures in canonical callable order.
+    pub(crate) fn signatures(&self) -> impl Iterator<Item = (&CallableId, &CallableSemanticSignature)> {
+        self.signatures.iter().map(|(id, signature)| (id, signature.as_ref()))
     }
 
     pub(crate) fn signature(&self, id: &CallableId) -> Option<&Arc<CallableSemanticSignature>> {
@@ -316,6 +321,7 @@ pub(crate) fn reconstruct_callable_signature(
         raises,
         flow,
         lifecycle,
+        static_call_contract: crate::artifact::import::import_static_call_contract(&record.static_call_contract),
     })
 }
 

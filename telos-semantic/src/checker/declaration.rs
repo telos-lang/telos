@@ -41,11 +41,44 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
             .find_map(|ancestor| {
                 let surface = ctx.dispatch_ref().surface(&ancestor.declaration)?;
                 let signature = surface.get_callable(ancestor.side, &callable.selector)?.clone();
-                Some((ancestor.declaration, signature))
+                Some((ancestor.declaration, ancestor.side, signature))
             });
-        let Some((ancestor, inherited)) = inherited else {
+        let Some((ancestor, ancestor_side, inherited)) = inherited else {
             continue;
         };
+        let candidate_range = candidate_semantic.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
+        // The `const` contract is one-way: an ordinary override of a `const`
+        // base is rejected, while an ordinary base may be overridden as `const`.
+        let overridden_const = signatures
+            .get(&crate::identity::CallableId::new(
+                crate::identity::CallableOwnerId::Declaration(ancestor.clone()),
+                callable.selector.clone(),
+                ancestor_side,
+            ))
+            .filter(|base| base.static_call_contract == crate::signature::StaticCallContract::DeclaredConst);
+        if let Some(base) = overridden_const
+            && candidate_semantic.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary
+        {
+            let (base_module, base_range) = base
+                .source
+                .as_ref()
+                .map(|source| (source.module.clone(), source.range))
+                .unwrap_or((ctx.current_module.clone(), class_def.range));
+            ctx.diagnostics.push(
+                crate::diagnostic::SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::ConstOverrideNotConst,
+                    format!(
+                        "override `{}` must be declared 'const' because `{}` declares it const",
+                        callable.selector.encode(),
+                        ancestor.name
+                    ),
+                    candidate_range,
+                )
+                .with_label_in(base_module, base_range, "the overridden const member is declared here"),
+            );
+        }
+
         let candidate = super::declaration_signature::project_semantic_signature(candidate_semantic);
         let Ok((mut candidate, _)) = ctx.specialize_dispatch_signature(receiver, &owner, candidate) else {
             continue;
@@ -115,7 +148,6 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
             }
         };
         if !parameters_match || !returns_match {
-            let range = candidate_semantic.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
             ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 DiagnosticCode::IncompatibleOverride,
@@ -123,6 +155,37 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
                     "override `{}` is incompatible with the inherited contract from `{}`",
                     callable.selector.encode(),
                     ancestor.name
+                ),
+                candidate_range,
+            ));
+        }
+    }
+}
+
+/// Rejects a declared `const` instance member of a class.
+///
+/// The parser reports the same shape for syntactically instance-side class
+/// members. This resolved-owner pass keeps the invariant on canonical
+/// signatures, so an AST that bypasses the parser cannot publish a static-call
+/// contract for a class instance receiver.
+pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, class_def: &ClassDef, signatures: &crate::signature::CallableSignatureTable) {
+    let owner = DeclarationId::new(ctx.current_module.clone(), class_def.name.clone().into());
+    for member in &class_def.members {
+        let Some(callable) = super::declaration_signature::callable_id_for_member(&owner, member) else {
+            continue;
+        };
+        let Some(signature) = signatures.get(&callable) else {
+            continue;
+        };
+        if signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst && callable.side == crate::identity::DispatchSide::Instance {
+            let range = signature.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
+            ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ConstNoStaticReceiver,
+                format!(
+                    "instance member `{}` of class `{}` cannot be declared 'const'; mark it '@class const'",
+                    callable.selector.encode(),
+                    class_def.name
                 ),
                 range,
             ));

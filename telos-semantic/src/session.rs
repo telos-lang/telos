@@ -7052,6 +7052,7 @@ impl SemanticWorkspaceSession {
             for statement in &shard.source.program.statements {
                 if let Statement::Class(class_def) = statement {
                     crate::checker::declaration::validate_class_overrides(&mut context, class_def, &callable_signatures);
+                    crate::checker::declaration::validate_class_const_receivers(&mut context, class_def, &callable_signatures);
                 }
             }
             diags_by_module.entry(module_id.clone()).or_default().extend(context.diagnostics);
@@ -12173,6 +12174,7 @@ fn initializer_signature_for_factory(factory: &CallableSemanticSignature, initia
         .collect::<Vec<_>>()
         .into_boxed_slice();
     CallableSemanticSignature {
+        static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
         callable: initializer.clone(),
         owner: factory.owner.clone(),
         side: DispatchSide::Instance,
@@ -12218,6 +12220,7 @@ fn generated_constructor_signatures(
         parameter_bindings.push(ConstructorParameterField { parameter, field });
     }
     let factory_signature = CallableSemanticSignature {
+        static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
         callable: factory.clone(),
         owner: owner.clone(),
         side: DispatchSide::Class,
@@ -14588,6 +14591,7 @@ mod tests {
         let selector = Selector::method("ping", []).unwrap();
         let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
         let signature = CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable: callable.clone(),
             owner,
             side: DispatchSide::Instance,

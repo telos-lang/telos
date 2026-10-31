@@ -3229,6 +3229,7 @@ mod package_projection_tests {
         let selector = Selector::getter(name).expect("fixture selector");
         let callable = CallableId::new(declaration.clone(), selector.clone(), DispatchSide::Instance);
         CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable,
             owner: declaration,
             side: DispatchSide::Instance,

@@ -27,6 +27,7 @@ fn test_module() -> ModuleId {
 fn helper_signature(owner: DeclarationId, selector: Selector, return_type: DeclaredTypeFact) -> CallableSemanticSignature {
     let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
     CallableSemanticSignature {
+        static_call_contract: telos_semantic::signature::StaticCallContract::RuntimeOrdinary,
         callable,
         owner,
         side: DispatchSide::Instance,

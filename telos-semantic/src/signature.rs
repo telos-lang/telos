@@ -235,6 +235,19 @@ impl CallableParameterSemantic {
     }
 }
 
+/// Source/API static-call contract declared for one callable.
+///
+/// This records only the declaration contract. Whether the callable's body is
+/// statically executable is a separate computed property owned by static
+/// eligibility, so this enum never encodes eligibility.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum StaticCallContract {
+    /// The callable carries no `const` declaration; it is a normal runtime callable.
+    RuntimeOrdinary,
+    /// The callable is declared `const`, so its source/API contract requires static calls.
+    DeclaredConst,
+}
+
 /// Canonical semantic type publication for a callable.
 ///
 /// `declared_return` is the declaration-owned requirement (possibly unknown).
@@ -259,6 +272,9 @@ pub struct CallableSemanticSignature {
     pub raises: RaisesSpec,
     pub flow: ReturnFlowSpec,
     pub lifecycle: NativeLifecycleSpec,
+    /// Declaration-owned static-call contract. Every formation path must set it
+    /// explicitly; there is no implicit default.
+    pub static_call_contract: StaticCallContract,
 }
 
 /// Origin of a canonical instance initializer for one class-side constructor.
@@ -403,6 +419,7 @@ impl CallableSemanticSignature {
             parameters.push(parameter.clone_with_allocation_budget(allocations)?);
         }
         Ok(Self {
+            static_call_contract: self.static_call_contract,
             callable: self.callable.clone_with_allocation_budget(allocations)?,
             owner: self.owner.clone_with_allocation_budget(allocations)?,
             side: self.side,
@@ -1160,6 +1177,7 @@ mod tests {
         let int_fact = DeclaredTypeFact::known(TypeTerm::Canonical(TypeId(1)), DeclaredTypeBasis::SourceAnnotation);
 
         let mut sig = CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable: callable.clone(),
             owner,
             side: DispatchSide::Instance,
@@ -1195,6 +1213,7 @@ mod tests {
         let declared = DeclaredTypeFact::known(TypeTerm::Canonical(TypeId(10)), DeclaredTypeBasis::SourceAnnotation);
 
         let sig = CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable: callable.clone(),
             owner,
             side: DispatchSide::Instance,
@@ -1222,6 +1241,7 @@ mod tests {
         let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
         let parameter_id = CallableParameterId::new(callable.clone(), 0);
         CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable,
             owner,
             side: DispatchSide::Instance,

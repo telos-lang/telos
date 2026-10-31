@@ -2,6 +2,7 @@ use telos_compiler_artifact::module_world::SpanV1;
 use telos_compiler_artifact::semantic::aggregates::{StructuralPrimaryContractsV1, VisibilityV1};
 use telos_compiler_artifact::semantic::static_value::StaticValueGraphV1;
 use telos_compiler_artifact::semantic::type_store::TypeGraphV1;
+use telos_compiler_artifact::semantic::world::StaticCallContractV1;
 use telos_compiler_artifact::semantic::world::{
     CallableAnalysisRecordV1, CallableAnalysisRecordV2, CallableAnalysisSourceOwnerV1, CallableAnalysisStatusV1, CallableBindingAuthorityV1,
     CallableBindingConsistencyV1, CallableBindingRowV1, CallableCallSpecializationV1, CallableCausalInvalidityV1, CallableConformanceEvidenceNodeV1,
@@ -359,6 +360,7 @@ fn callable_resolution_positional_expansions_require_owner_local_evidence() {
         form: TypeV1::Nominal { declaration: owner_ref() },
     }];
     let signature = CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable(),
         owner: owner_ref(),
         side: 0,
@@ -1664,6 +1666,7 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
         ],
     }];
     image.callable_signatures = vec![telos_compiler_artifact::semantic::world::CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         callable: callable.clone(),
         owner: owner.clone(),
         side: 0,

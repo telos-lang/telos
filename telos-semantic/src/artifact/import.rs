@@ -3771,7 +3771,19 @@ fn import_callable_signature(
         raises,
         flow,
         lifecycle,
+        static_call_contract: import_static_call_contract(&record.static_call_contract),
     })
+}
+
+/// Restores the declaration contract exactly as serialized. Absence has no
+/// wire representation, so an artifact can never grant `DeclaredConst` by omission.
+pub(crate) fn import_static_call_contract(contract: &telos_compiler_artifact::semantic::world::StaticCallContractV1) -> crate::signature::StaticCallContract {
+    use crate::signature::StaticCallContract;
+    use telos_compiler_artifact::semantic::world::StaticCallContractV1;
+    match contract {
+        StaticCallContractV1::RuntimeOrdinary => StaticCallContract::RuntimeOrdinary,
+        StaticCallContractV1::DeclaredConst => StaticCallContract::DeclaredConst,
+    }
 }
 
 fn import_callable_definition(
@@ -8713,6 +8725,7 @@ mod tests {
 
     fn signature(callable: crate::identity::CallableId, owner: &DeclarationId) -> CallableSemanticSignature {
         CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             owner: owner.clone(),
             side: callable.side,
             selector: callable.selector.clone(),

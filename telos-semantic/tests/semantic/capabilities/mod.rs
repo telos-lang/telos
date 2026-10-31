@@ -5,6 +5,7 @@ mod bindings;
 mod callable_publication;
 pub(crate) mod checker_smoke;
 mod conditional_conformance;
+mod const_declarations;
 mod constraints;
 mod control_regions;
 mod deep_regressions;

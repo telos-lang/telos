@@ -5,6 +5,7 @@ use telos_compiler_artifact::semantic::aggregates::{
 };
 use telos_compiler_artifact::semantic::static_value::StaticValueGraphV1;
 use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, ArtifactVariantTypeId, KindV1, TypeGraphV1};
+use telos_compiler_artifact::semantic::world::StaticCallContractV1;
 use telos_compiler_artifact::semantic::world::{
     CallableDefinitionBodyProvenanceV1, CallableDefinitionOriginV1, CallableDefinitionRecordV1, CallableDiagnosticSeverityV1,
     CallableEvidenceDiagnosticLabelV1, CallableEvidenceDiagnosticV1, CallableParameterV1, CallableRequirementIdentityV1, CallableSignatureRecordV1,
@@ -54,6 +55,7 @@ fn root_requirement(selector: &str) -> StableCallableRef {
 
 fn callable_signature(callable: StableCallableRef) -> CallableSignatureRecordV1 {
     CallableSignatureRecordV1 {
+        static_call_contract: StaticCallContractV1::RuntimeOrdinary,
         owner: declaration(),
         side: 0,
         selector: callable.selector.clone(),

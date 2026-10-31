@@ -534,6 +534,9 @@ pub fn register_native_surfaces_from_records(
             raises: record.raises(),
             flow: record.flow(),
             lifecycle: record.lifecycle(),
+            // Catalog rows carry no source `const` declaration. Static authority
+            // for `const native` is established by the S05 static registry.
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
         };
 
         let projection = crate::checker::declaration_signature::project_semantic_signature(&canonical_signature);

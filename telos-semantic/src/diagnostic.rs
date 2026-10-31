@@ -186,6 +186,8 @@ pub enum DiagnosticCode {
     ConformanceCompilerDerivedTrait,
     StaticIterationNotStructural,
     StaticIterationOpenTailNotFinite,
+    ConstNoStaticReceiver,
+    ConstOverrideNotConst,
 }
 
 impl DiagnosticCode {
@@ -346,6 +348,8 @@ impl DiagnosticCode {
             Self::ConformanceCompilerDerivedTrait => "impl.conformance.compiler_derived",
             Self::StaticIterationNotStructural => "static.iteration_not_structural",
             Self::StaticIterationOpenTailNotFinite => "static.iteration_open_tail_not_finite",
+            Self::ConstNoStaticReceiver => "const.no-static-receiver",
+            Self::ConstOverrideNotConst => "const.override-not-const",
         }
     }
 
@@ -511,6 +515,8 @@ impl DiagnosticCode {
             "impl.conformance.compiler_derived" => Self::ConformanceCompilerDerivedTrait,
             "static.iteration_not_structural" => Self::StaticIterationNotStructural,
             "static.iteration_open_tail_not_finite" => Self::StaticIterationOpenTailNotFinite,
+            "const.no-static-receiver" => Self::ConstNoStaticReceiver,
+            "const.override-not-const" => Self::ConstOverrideNotConst,
             _ => return None,
         })
     }

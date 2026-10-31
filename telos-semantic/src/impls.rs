@@ -12,7 +12,7 @@ use crate::declaration_type::DeclaredTypeState;
 use crate::declarations::DeclarationTypeTable;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic, SemanticSourceSpan};
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ImplId, ModuleId};
-use crate::signature::CallableSemanticSignature;
+use crate::signature::{CallableSemanticSignature, StaticCallContract};
 use crate::surface::MemberVisibility;
 use crate::traits::{InstantiatedTraitRequirement, TraitHeaderTable, TraitRef, TraitRefFormationError, TraitSurface, TraitSurfaceTable};
 use crate::types::annotation::{
@@ -6340,6 +6340,15 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         InherentImplTarget::Declaration(decl_id) => ctx.enum_info(decl_id).is_some(),
         InherentImplTarget::ExactEnumCase(_) => false,
     };
+    // Only a class has instance receiver state; data, enum, and structural
+    // Tuple/Record targets are value-like. Owner kind is known only after the
+    // target resolves, so this cannot be decided from the impl syntax alone.
+    let is_class_target = match &resolved_target.target {
+        InherentImplTarget::Declaration(decl_id) => {
+            ctx.data_info(decl_id).is_none() && ctx.enum_info(decl_id).is_none() && structural_behavior_family(ctx.store, resolved_target.target_type).is_none()
+        }
+        InherentImplTarget::ExactEnumCase(_) => false,
+    };
 
     // Build the impl-scoped resolver
     let mut impl_type_parameter_map: HashMap<String, TypeLevelBinding> = HashMap::new();
@@ -6637,6 +6646,19 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         let Some(raw_sig) = raw_sig else {
             continue;
         };
+        if is_class_target && side == DispatchSide::Instance && raw_sig.static_call_contract == StaticCallContract::DeclaredConst {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ConstNoStaticReceiver,
+                format!(
+                    "instance member `{}` of class `{}` cannot be declared 'const'; mark it '@class const'",
+                    raw_sig.selector.encode(),
+                    target_owner.declaration().name
+                ),
+                syntax.range(),
+            ));
+            continue;
+        }
 
         // Canonicalize signature into target declaration parameter space for covering impls
         let mut final_sig = if let Some(ref instantiation) = covering_instantiation {

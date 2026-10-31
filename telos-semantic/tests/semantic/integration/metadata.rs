@@ -643,6 +643,7 @@ fn metadata_round_trip_preserves_callable_generic_owner_and_constraints() {
     );
     let mut callables = telos_semantic::signature::CallableSignatureTable::new();
     callables.insert(CallableSemanticSignature {
+        static_call_contract: telos_semantic::signature::StaticCallContract::RuntimeOrdinary,
         callable: callable.clone(),
         owner,
         side: DispatchSide::Instance,

@@ -20,8 +20,6 @@ pub struct ModuleFunctionDecl {
     pub callable: CallableId,
     /// Implementation provenance copied from the source declaration.
     pub implementation: ImplementationKind,
-    /// Whether calls to this function have the static-call contract.
-    pub is_const: bool,
     /// Complete source range of the function declaration.
     pub source_range: SourceRange,
     /// Source range of the function's base name.
@@ -147,7 +145,6 @@ fn collect_module_functions(module: ModuleId, program: &Program) -> ModuleFuncti
         let declaration = ModuleFunctionDecl {
             callable,
             implementation: function.method.implementation,
-            is_const: function.method.is_const,
             source_range: function.method.range,
             name_range: function.method.name_range,
         };
@@ -418,6 +415,5 @@ mod tests {
         let native_decl = native.table.by_selector(&selector).unwrap();
         assert_eq!(telos_decl.callable, native_decl.callable);
         assert_ne!(telos_decl.implementation, native_decl.implementation);
-        assert_ne!(telos_decl.is_const, native_decl.is_const);
     }
 }

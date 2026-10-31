@@ -10,7 +10,9 @@ use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::dispatch::{CallableParameter, CallableParameterContract, CallableSemanticKind, CallableSignature, RestValueContractKnowledge};
 use crate::identity::{CallableId, CallableOwnerId, CallableParameterId, DeclarationId, DispatchSide, FieldId};
 use crate::module_functions::callable_id_for_function;
-use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, FieldSemanticSignature, ParameterContract, RestValueContract};
+use crate::signature::{
+    CallableParameterSemantic, CallableSemanticSignature, FieldSemanticSignature, ParameterContract, RestValueContract, StaticCallContract,
+};
 use crate::types::annotation::{TypeFormResolution, TypeFormationOutcome, TypeFormationSite, type_level_binding_for_parameter};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::KindId;
@@ -84,6 +86,7 @@ pub(crate) fn delegated_accessor_signatures(
             raises: telos_native_meta::RaisesSpec::Unknown,
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            static_call_contract: StaticCallContract::RuntimeOrdinary,
         }
     };
 
@@ -155,6 +158,28 @@ impl<'a> CallableSyntaxRef<'a> {
             CallableSyntaxRef::Setter(s) => &s.attributes,
             CallableSyntaxRef::Index(i) => &i.attributes,
         }
+    }
+
+    /// Whether the source declaration carries the `const` modifier.
+    pub(crate) fn is_const(&self) -> bool {
+        match self {
+            CallableSyntaxRef::Method(m) => m.is_const,
+            CallableSyntaxRef::Getter(g) => g.is_const,
+            CallableSyntaxRef::Setter(s) => s.is_const,
+            CallableSyntaxRef::Index(i) => i.is_const,
+        }
+    }
+}
+
+/// Projects the source `const` modifier into the canonical static-call contract.
+///
+/// Every callable category maps through this one helper. Owner-kind legality
+/// is checked separately once the owner resolves.
+pub(crate) fn static_call_contract_for_syntax(syntax: CallableSyntaxRef<'_>) -> StaticCallContract {
+    if syntax.is_const() {
+        StaticCallContract::DeclaredConst
+    } else {
+        StaticCallContract::RuntimeOrdinary
     }
 }
 
@@ -506,6 +531,7 @@ pub(crate) fn canonical_core_class_new_signature(store: &mut crate::types::store
         raises: telos_native_meta::RaisesSpec::Unknown,
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        static_call_contract: StaticCallContract::RuntimeOrdinary,
     }
 }
 
@@ -926,6 +952,7 @@ fn signature_for_callable_syntax(
         raises: telos_native_meta::RaisesSpec::Unknown,
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        static_call_contract: static_call_contract_for_syntax(syntax),
     })
 }
 

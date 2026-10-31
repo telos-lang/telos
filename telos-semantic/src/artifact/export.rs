@@ -1000,8 +1000,8 @@ use telos_compiler_artifact::semantic::world::{
     FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, IntrinsicTypeOperationV1, InvocationTargetV1,
     LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV1, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
     RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternSpecV1,
-    SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, TraitAssociatedTypeRequirementV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1, TypeExprSpecV1,
-    TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
+    SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, TraitAssociatedTypeRequirementV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
+    TypeExprSpecV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableCallableRef};
@@ -3585,7 +3585,15 @@ pub(super) fn export_callable_signature(
         raises,
         flow,
         lifecycle,
+        static_call_contract: export_static_call_contract(signature.static_call_contract),
     })
+}
+
+fn export_static_call_contract(contract: crate::signature::StaticCallContract) -> StaticCallContractV1 {
+    match contract {
+        crate::signature::StaticCallContract::RuntimeOrdinary => StaticCallContractV1::RuntimeOrdinary,
+        crate::signature::StaticCallContract::DeclaredConst => StaticCallContractV1::DeclaredConst,
+    }
 }
 
 fn export_callable_definition(
@@ -7318,6 +7326,7 @@ mod callable_analysis_status_tests {
             side: callable.side,
         };
         let signature = crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable: callable.clone(),
             owner: owner.clone(),
             side: callable.side,
@@ -7518,6 +7527,7 @@ mod callable_analysis_status_tests {
         }));
         let impl_id = ImplId::new(owner.module.clone(), ImplLocalId(1));
         let signature = crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             callable: callable.clone(),
             owner: owner.clone(),
             side: DispatchSide::Class,

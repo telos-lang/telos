@@ -63,6 +63,7 @@ fn callable_presentation_joins_canonical_signature_and_source_kind() {
     let mut store = TypeStore::new();
     let int = store.nominal(declaration("Int"));
     let signature = CallableSemanticSignature {
+        static_call_contract: telos_semantic::signature::StaticCallContract::RuntimeOrdinary,
         callable: callable.clone(),
         owner,
         side: DispatchSide::Instance,

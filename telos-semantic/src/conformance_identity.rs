@@ -1239,6 +1239,7 @@ impl<'store> PortableIdentity<'store> {
             raises,
             flow,
             lifecycle,
+            static_call_contract,
         } = signature;
         let mut hasher = StableHasher::new();
         callable.hash(&mut hasher);
@@ -1256,6 +1257,7 @@ impl<'store> PortableIdentity<'store> {
         raises.hash(&mut hasher);
         flow.hash(&mut hasher);
         lifecycle.hash(&mut hasher);
+        static_call_contract.hash(&mut hasher);
         hasher.finish()
     }
 

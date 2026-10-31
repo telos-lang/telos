@@ -849,6 +849,7 @@ fn trait_property_signature(
         declared_type.clone()
     };
     CallableSemanticSignature {
+        static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
         callable,
         owner: owner.clone(),
         side,

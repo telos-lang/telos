@@ -796,6 +796,7 @@ fn hash_callable_semantic_signature_portable(
     signature.raises.hash(hasher);
     signature.flow.hash(hasher);
     signature.lifecycle.hash(hasher);
+    signature.static_call_contract.hash(hasher);
 }
 
 /// Portable digest of a field signature (fingerprint-raw-id-ledger L1).

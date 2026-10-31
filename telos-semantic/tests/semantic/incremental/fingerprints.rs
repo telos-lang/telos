@@ -99,6 +99,7 @@ fn semantic_signature() -> CallableSemanticSignature {
     let selector = Selector::method("value", vec![]).expect("selector");
     let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
     CallableSemanticSignature {
+        static_call_contract: telos_semantic::signature::StaticCallContract::RuntimeOrdinary,
         callable,
         owner,
         side: DispatchSide::Instance,

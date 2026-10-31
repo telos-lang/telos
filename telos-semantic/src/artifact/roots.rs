@@ -1808,6 +1808,7 @@ mod tests {
 
     fn callable_signature(callable: CallableId, owner: &DeclarationId, return_type: crate::types::id::TypeId) -> crate::signature::CallableSemanticSignature {
         crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
             owner: owner.clone(),
             side: callable.side,
             selector: callable.selector.clone(),
