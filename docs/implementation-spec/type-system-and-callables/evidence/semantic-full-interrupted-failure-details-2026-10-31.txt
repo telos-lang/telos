@@ -1,0 +1,1266 @@
+PRIOR TARGETED FAILURE OUTPUT — 2026-10-31
+
+These are complete panic blocks from the previously captured targeted baseline group logs. They correspond by full test name to the 60 failure statuses in semantic-full-interrupted-2026-10-31.txt. The interrupted full run did not emit panic blocks or a final failure summary; this archive preserves the prior detailed evidence and does not claim each panic text is identical in the interrupted run.
+
+====================================================================================================
+TEST: semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/authority.rs:767:5
+SOURCE GROUP: semantic__capabilities__authority.log
+====================================================================================================
+---- semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value stdout ----
+
+thread 'semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value' (9260892) panicked at telos-semantic/tests/semantic/capabilities/authority.rs:767:5:
+assertion failed: matches!(x.causal_invalidity,
+    telos_semantic::checker::CausalInvalidity::One(_))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::capabilities::flow_loops::field_mutation_through_loop_preserves_contract
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:334:9
+SOURCE GROUP: semantic__capabilities__flow_loops.log
+====================================================================================================
+---- semantic::capabilities::flow_loops::field_mutation_through_loop_preserves_contract stdout ----
+
+thread 'semantic::capabilities::flow_loops::field_mutation_through_loop_preserves_contract' (9262016) panicked at telos-semantic/tests/semantic/support/fixture.rs:334:9:
+assertion `left == right` failed: binding `count` should be established: BindingState {
+    binding: BindingId(
+        0,
+    ),
+    name: "count",
+    parameter: None,
+    range: CopyRange {
+        start: 71,
+        end: 76,
+    },
+    contract: Some(
+        BindingContract {
+            ty: TypeId(
+                178,
+            ),
+            origin: InferredInitializer,
+            source: Some(
+                CopyRange {
+                    start: 79,
+                    end: 80,
+                },
+            ),
+        },
+    ),
+    current: Known(
+        TypeEvidence {
+            ty: TypeId(
+                178,
+            ),
+            status: Assumed,
+            origin: Flow,
+            provenance: EvidenceSet {
+                ranges: [],
+                descriptions: [],
+            },
+        },
+    ),
+    denotation: None,
+    consistency: Assumed {
+        basis: MissingValueEvidence(
+            NoTypeEvidence,
+        ),
+    },
+    causal_invalidity: Clean,
+    mutable: true,
+    initialization: DefinitelyInitialized,
+    version: 6,
+    explanation: None,
+}
+  left: Some(Assumed)
+ right: Some(Established)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:334:9
+SOURCE GROUP: semantic__capabilities__flow_loops.log
+====================================================================================================
+---- semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges stdout ----
+
+thread 'semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges' (9262019) panicked at telos-semantic/tests/semantic/support/fixture.rs:334:9:
+assertion `left == right` failed: binding `total` should be established: BindingState {
+    binding: BindingId(
+        1,
+    ),
+    name: "total",
+    parameter: None,
+    range: CopyRange {
+        start: 65,
+        end: 70,
+    },
+    contract: Some(
+        BindingContract {
+            ty: TypeId(
+                178,
+            ),
+            origin: InferredInitializer,
+            source: Some(
+                CopyRange {
+                    start: 73,
+                    end: 74,
+                },
+            ),
+        },
+    ),
+    current: Known(
+        TypeEvidence {
+            ty: TypeId(
+                178,
+            ),
+            status: Assumed,
+            origin: Flow,
+            provenance: EvidenceSet {
+                ranges: [
+                    CopyRange {
+                        start: 267,
+                        end: 279,
+                    },
+                ],
+                descriptions: [],
+            },
+        },
+    ),
+    denotation: None,
+    consistency: Assumed {
+        basis: DerivedEvidence(
+            Flow,
+        ),
+    },
+    causal_invalidity: Clean,
+    mutable: true,
+    initialization: DefinitelyInitialized,
+    version: 11,
+    explanation: None,
+}
+  left: Some(Assumed)
+ right: Some(Established)
+
+====================================================================================================
+TEST: semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs:321:5
+SOURCE GROUP: semantic__capabilities__generic_associated_constraints.log
+====================================================================================================
+---- semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization stdout ----
+
+thread 'semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization' (9262151) panicked at telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs:321:5:
+expected 0 diagnostics, got: [SemanticDiagnostic { code: AssociatedMemberMissing, severity: Error, message: "no variant matching `nil` in expected owner(s) Option; check the case name, arguments and labels", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 229, end: 232 } }, primary_range: CopyRange { start: 229, end: 232 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::capabilities::generics::generic_pack_query_constructor_preserves_abstract_field_lane
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:400:9
+SOURCE GROUP: semantic__capabilities__generics.log
+====================================================================================================
+---- semantic::capabilities::generics::generic_pack_query_constructor_preserves_abstract_field_lane stdout ----
+
+thread 'semantic::capabilities::generics::generic_pack_query_constructor_preserves_abstract_field_lane' (9262235) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: GenericInferenceUnderconstrained,
+        severity: Error,
+        message: "generic inference has insufficient value-producing evidence",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 125,
+                end: 151,
+            },
+        },
+        primary_range: CopyRange {
+            start: 125,
+            end: 151,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [
+            ResolveGenericParameter {
+                parameter: TypeParameterId(
+                    375,
+                ),
+            },
+        ],
+        explanations: [
+            ExplanationRef {
+                callable: CallableId {
+                    owner: Declaration(
+                        DeclarationId {
+                            module: ModuleId {
+                                project: Universe,
+                                path: <root>,
+                            },
+                            name: "PackQuery",
+                        },
+                    ),
+                    selector: Selector {
+                        base: Named(
+                            "of",
+                        ),
+                        kind: Method,
+                        slots: [],
+                    },
+                    side: Class,
+                },
+                explanation: ExplanationId(
+                    4,
+                ),
+            },
+        ],
+        fixes: [],
+        root_cause: None,
+    },
+    SemanticDiagnostic {
+        code: GenericInferenceConflict,
+        severity: Error,
+        message: "generic argument constraints conflict",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 144,
+                end: 149,
+            },
+        },
+        primary_range: CopyRange {
+            start: 144,
+            end: 149,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [
+            ExplanationRef {
+                callable: CallableId {
+                    owner: Declaration(
+                        DeclarationId {
+                            module: ModuleId {
+                                project: Universe,
+                                path: <root>,
+                            },
+                            name: "PackQuery",
+                        },
+                    ),
+                    selector: Selector {
+                        base: Named(
+                            "of",
+                        ),
+                        kind: Method,
+                        slots: [],
+                    },
+                    side: Class,
+                },
+                explanation: ExplanationId(
+                    5,
+                ),
+            },
+        ],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::capabilities::generics::higher_kinded_parameter_infers_list_constructor_and_element
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/generics.rs:469:59
+SOURCE GROUP: semantic__capabilities__generics.log
+====================================================================================================
+---- semantic::capabilities::generics::higher_kinded_parameter_infers_list_constructor_and_element stdout ----
+
+thread 'semantic::capabilities::generics::higher_kinded_parameter_infers_list_constructor_and_element' (9262267) panicked at telos-semantic/tests/semantic/capabilities/generics.rs:469:59:
+HKT result
+
+====================================================================================================
+TEST: semantic::capabilities::generics::universe_future_preserves_payload_types_through_async_map_then_and_await
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/generics.rs:575:70
+SOURCE GROUP: semantic__capabilities__generics.log
+====================================================================================================
+---- semantic::capabilities::generics::universe_future_preserves_payload_types_through_async_map_then_and_await stdout ----
+
+thread 'semantic::capabilities::generics::universe_future_preserves_payload_types_through_async_map_then_and_await' (9262297) panicked at telos-semantic/tests/semantic/capabilities/generics.rs:575:70:
+cs must retain a formal type
+
+====================================================================================================
+TEST: semantic::capabilities::generics::universe_future_rejects_incompatible_settlement_chaining_and_recovery
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/generics.rs:616:9
+SOURCE GROUP: semantic__capabilities__generics.log
+====================================================================================================
+---- semantic::capabilities::generics::universe_future_rejects_incompatible_settlement_chaining_and_recovery stdout ----
+
+thread 'semantic::capabilities::generics::universe_future_rejects_incompatible_settlement_chaining_and_recovery' (9262361) panicked at telos-semantic/tests/semantic/capabilities/generics.rs:616:9:
+cs.tryResolve("wrong") must be rejected, diagnostics: {ModuleId { project: Universe, path: <root> }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unresolved type `CompletionSource`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 23010, end: 23026 } }, primary_range: CopyRange { start: 23010, end: 23026 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: IncompatibleOverride, severity: Error, message: "override `new()` is incompatible with the inherited contract from `Class`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 810, end: 833 } }, primary_range: CopyRange { start: 810, end: 833 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: ArgumentMismatch, severity: Error, message: "argument at position 1 does not match expected parameter type `v`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 23057, end: 23064 } }, primary_range: CopyRange { start: 23057, end: 23064 }, labels: [], notes: [], helps: [], guidance: [], explanations: [ExplanationRef { callable: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: "InvalidFutureProbe" }), selector: Selector { base: Named("run"), kind: Method, slots: [Positional, Positional] }, side: Class }, explanation: ExplanationId(8) }, ExplanationRef { callable: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: "InvalidFutureProbe" }), selector: Selector { base: Named("run"), kind: Method, slots: [Positional, Positional] }, side: Class }, explanation: ExplanationId(9) }], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: GenericInferenceUnderconstrained, severity: Error, message: "generic inference has insufficient value-producing evidence", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 23070, end: 23096 } }, primary_range: CopyRange { start: 23070, end: 23096 }, labels: [], notes: [], helps: [], guidance: [ResolveGenericParameter { parameter: TypeParameterId(384) }], explanations: [ExplanationRef { callable: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: "InvalidFutureProbe" }), selector: Selector { base: Named("run"), kind: Method, slots: [Positional, Positional] }, side: Class }, explanation: ExplanationId(19) }], fixes: [], root_cause: None }, SemanticDiagnostic { code: ArgumentMismatch, severity: Error, message: "argument at position 1 does not match expected parameter type `callback`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 23113, end: 23132 } }, primary_range: CopyRange { start: 23113, end: 23132 }, labels: [], notes: [], helps: [], guidance: [], explanations: [ExplanationRef { callable: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: "InvalidFutureProbe" }), selector: Selector { base: Named("run"), kind: Method, slots: [Positional, Positional] }, side: Class }, explanation: ExplanationId(31) }, ExplanationRef { callable: CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: "InvalidFutureProbe" }), selector: Selector { base: Named("run"), kind: Method, slots: [Positional, Positional] }, side: Class }, explanation: ExplanationId(32) }], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }]}
+
+====================================================================================================
+TEST: semantic::capabilities::patterns::collection_and_destructure_facts_preserve_element_shapes
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/patterns.rs:108:52
+SOURCE GROUP: semantic__capabilities__patterns.log
+====================================================================================================
+---- semantic::capabilities::patterns::collection_and_destructure_facts_preserve_element_shapes stdout ----
+
+thread 'semantic::capabilities::patterns::collection_and_destructure_facts_preserve_element_shapes' (9262442) panicked at telos-semantic/tests/semantic/capabilities/patterns.rs:108:52:
+rest binding type
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/structural.rs:175:5
+SOURCE GROUP: semantic__capabilities__structural.log
+====================================================================================================
+---- semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals stdout ----
+
+thread 'semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals' (9262519) panicked at telos-semantic/tests/semantic/capabilities/structural.rs:175:5:
+assertion `left == right` failed
+  left: Some(Established)
+ right: Some(Assumed)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::capabilities::traits::trait_default_replays_external_nominal_callable_dependencies
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/traits.rs:2430:5
+SOURCE GROUP: semantic__capabilities__traits.log
+====================================================================================================
+---- semantic::capabilities::traits::trait_default_replays_external_nominal_callable_dependencies stdout ----
+
+thread 'semantic::capabilities::traits::trait_default_replays_external_nominal_callable_dependencies' (9263732) panicked at telos-semantic/tests/semantic/capabilities/traits.rs:2430:5:
+assertion failed: !analysis.semantic_dependencies.iter().any(|dependency|
+            {
+                matches!(dependency,
+                    telos_semantic::checker::analysis::SemanticDependency::DeclarationShell(declaration)
+                    if declaration.module.project ==
+                    telos_modules::ProjectIdentity::Universe)
+            })
+
+====================================================================================================
+TEST: semantic::capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities
+ASSERTION SITE: telos-semantic/tests/semantic/capabilities/traits.rs:2376:9
+SOURCE GROUP: semantic__capabilities__traits.log
+====================================================================================================
+---- semantic::capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities stdout ----
+
+thread 'semantic::capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities' (9263836) panicked at telos-semantic/tests/semantic/capabilities/traits.rs:2376:9:
+assertion `left == right` failed: unknown must depend only on its trait contract surface
+  left: [DeclarationShell(DeclarationId { module: ModuleId { project: Universe, path: scalar.bool }, name: "Bool" }), TraitSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Restricted" })]
+ right: [TraitSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Restricted" })]
+
+====================================================================================================
+TEST: semantic::foundations::authority_boundaries::contextual_empty_list_inherits_expected_contract_authority
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/authority_boundaries.rs:203:5
+SOURCE GROUP: semantic__foundations__authority_boundaries.log
+====================================================================================================
+---- semantic::foundations::authority_boundaries::contextual_empty_list_inherits_expected_contract_authority stdout ----
+
+thread 'semantic::foundations::authority_boundaries::contextual_empty_list_inherits_expected_contract_authority' (9264326) panicked at telos-semantic/tests/semantic/foundations/authority_boundaries.rs:203:5:
+assertion `left == right` failed
+  left: Some(Established)
+ right: Some(Assumed)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::bidirectional_calls::test_bidirectional_empty_collections
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/bidirectional_calls.rs:104:5
+SOURCE GROUP: semantic__foundations__bidirectional_calls.log
+====================================================================================================
+---- semantic::foundations::bidirectional_calls::test_bidirectional_empty_collections stdout ----
+
+thread 'semantic::foundations::bidirectional_calls::test_bidirectional_empty_collections' (9264368) panicked at telos-semantic/tests/semantic/foundations/bidirectional_calls.rs:104:5:
+assertion `left == right` failed
+  left: Some(Established)
+ right: Some(Assumed)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_publication::static_incompatible_vector_annotation_publishes_no_sequence
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:210:10
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_publication.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_publication::static_incompatible_vector_annotation_publishes_no_sequence stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_publication::static_incompatible_vector_annotation_publishes_no_sequence' (9264451) panicked at telos-semantic/tests/semantic/support/fixture.rs:210:10:
+semantic test analysis should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_publication::successful_generic_and_partial_annotations_commit_sequences
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:400:9
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_publication.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_publication::successful_generic_and_partial_annotations_commit_sequences stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_publication::successful_generic_and_partial_annotations_commit_sequences' (9264458) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: BindingInitializerMismatch,
+        severity: Error,
+        message: "initializer expression is not assignable to declared type",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 158,
+                end: 193,
+            },
+        },
+        primary_range: CopyRange {
+            start: 158,
+            end: 193,
+        },
+        labels: [
+            DiagnosticLabel {
+                span: SemanticSourceSpan {
+                    module: ModuleId {
+                        project: Universe,
+                        path: <root>,
+                    },
+                    range: CopyRange {
+                        start: 173,
+                        end: 187,
+                    },
+                },
+                range: CopyRange {
+                    start: 173,
+                    end: 187,
+                },
+                message: "declared type",
+            },
+            DiagnosticLabel {
+                span: SemanticSourceSpan {
+                    module: ModuleId {
+                        project: Universe,
+                        path: <root>,
+                    },
+                    range: CopyRange {
+                        start: 190,
+                        end: 193,
+                    },
+                },
+                range: CopyRange {
+                    start: 190,
+                    end: 193,
+                },
+                message: "inferred type",
+            },
+        ],
+        notes: [],
+        helps: [],
+        guidance: [
+            SupplyAssignableValue {
+                expected: TypeId(
+                    2307,
+                ),
+            },
+            ChangeAnnotation {
+                range: CopyRange {
+                    start: 173,
+                    end: 187,
+                },
+                ty: TypeId(
+                    2309,
+                ),
+            },
+        ],
+        explanations: [
+            ExplanationRef {
+                callable: CallableId {
+                    owner: Declaration(
+                        DeclarationId {
+                            module: ModuleId {
+                                project: Universe,
+                                path: <root>,
+                            },
+                            name: "Consumer",
+                        },
+                    ),
+                    selector: Selector {
+                        base: Named(
+                            "run",
+                        ),
+                        kind: Method,
+                        slots: [],
+                    },
+                    side: Class,
+                },
+                explanation: ExplanationId(
+                    14,
+                ),
+            },
+        ],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+]
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_static_generics::signed_large_static_generic_arguments_are_exact
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:145:88
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_static_generics.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_static_generics::signed_large_static_generic_arguments_are_exact stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_static_generics::signed_large_static_generic_arguments_are_exact' (9264501) panicked at telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:145:88:
+Sized application
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_static_generics::static_domain_generic_binder_is_published_with_static_int_kind
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:76:5
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_static_generics.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_static_generics::static_domain_generic_binder_is_published_with_static_int_kind stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_static_generics::static_domain_generic_binder_is_published_with_static_int_kind' (9264502) panicked at telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:76:5:
+assertion failed: matches!(fixture.analysis.snapshot.store.get_kind(fixture.analysis.snapshot.store.type_parameter(signature.parameters[1]).kind),
+    KindData::StaticDomain(_))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_static_generics::static_generic_argument_is_a_canonical_static_integer_term
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:23:92
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_static_generics.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_static_generics::static_generic_argument_is_a_canonical_static_integer_term stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_static_generics::static_generic_argument_is_a_canonical_static_integer_term' (9264506) panicked at telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:23:92:
+Sized application
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_static_generics::vector_invalid_literals_never_publish_construction_products
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:203:9
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_static_generics.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_static_generics::vector_invalid_literals_never_publish_construction_products stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_static_generics::vector_invalid_literals_never_publish_construction_products' (9264510) panicked at telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:203:9:
+expected rejection: let value = <Int, 2>[1]
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p3_static_generics::vector_literal_explicit_and_contextual_holes_have_the_same_identity
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:400:9
+SOURCE GROUP: semantic__foundations__coll006_c1_p3_static_generics.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p3_static_generics::vector_literal_explicit_and_contextual_holes_have_the_same_identity stdout ----
+
+thread 'semantic::foundations::coll006_c1_p3_static_generics::vector_literal_explicit_and_contextual_holes_have_the_same_identity' (9264577) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: BindingInitializerMismatch,
+        severity: Error,
+        message: "initializer expression is not assignable to declared type",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 179,
+                end: 212,
+            },
+        },
+        primary_range: CopyRange {
+            start: 179,
+            end: 212,
+        },
+        labels: [
+            DiagnosticLabel {
+                span: SemanticSourceSpan {
+                    module: ModuleId {
+                        project: Universe,
+                        path: <root>,
+                    },
+                    range: CopyRange {
+                        start: 186,
+                        end: 200,
+                    },
+                },
+                range: CopyRange {
+                    start: 186,
+                    end: 200,
+                },
+                message: "declared type",
+            },
+            DiagnosticLabel {
+                span: SemanticSourceSpan {
+                    module: ModuleId {
+                        project: Universe,
+                        path: <root>,
+                    },
+                    range: CopyRange {
+                        start: 203,
+                        end: 212,
+                    },
+                },
+                range: CopyRange {
+                    start: 203,
+                    end: 212,
+                },
+                message: "inferred type",
+            },
+        ],
+        notes: [],
+        helps: [],
+        guidance: [
+            SupplyAssignableValue {
+                expected: TypeId(
+                    2305,
+                ),
+            },
+            ChangeAnnotation {
+                range: CopyRange {
+                    start: 186,
+                    end: 200,
+                },
+                ty: TypeId(
+                    2307,
+                ),
+            },
+        ],
+        explanations: [
+            ExplanationRef {
+                callable: CallableId {
+                    owner: Declaration(
+                        DeclarationId {
+                            module: ModuleId {
+                                project: Universe,
+                                path: <root>,
+                            },
+                            name: "Container",
+                        },
+                    ),
+                    selector: Selector {
+                        base: Named(
+                            "test",
+                        ),
+                        kind: Method,
+                        slots: [],
+                    },
+                    side: Class,
+                },
+                explanation: ExplanationId(
+                    29,
+                ),
+            },
+        ],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+]
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p4_correctness::spread_constraint_owner_rejection_discards_only_dependent_sequence
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/coll006_c1_p4_correctness.rs:69:5
+SOURCE GROUP: semantic__foundations__coll006_c1_p4_correctness.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p4_correctness::spread_constraint_owner_rejection_discards_only_dependent_sequence stdout ----
+
+thread 'semantic::foundations::coll006_c1_p4_correctness::spread_constraint_owner_rejection_discards_only_dependent_sequence' (9264646) panicked at telos-semantic/tests/semantic/foundations/coll006_c1_p4_correctness.rs:69:5:
+ExpressionAnalysis {
+    id: ExpressionId {
+        owner: BodyId(
+            0,
+        ),
+        local: LocalExpressionId(
+            4,
+        ),
+    },
+    range: CopyRange {
+        start: 191,
+        end: 217,
+    },
+    interpolation_site: None,
+    knowledge: Known(
+        TypeEvidence {
+            ty: TypeId(
+                178,
+            ),
+            status: Established,
+            origin: GenericInference,
+            provenance: EvidenceSet {
+                ranges: [
+                    CopyRange {
+                        start: 191,
+                        end: 217,
+                    },
+                    CopyRange {
+                        start: 191,
+                        end: 217,
+                    },
+                ],
+                descriptions: [],
+            },
+        },
+    ),
+    callable: Some(
+        CallableId {
+            owner: Declaration(
+                DeclarationId {
+                    module: ModuleId {
+                        project: Universe,
+                        path: <root>,
+                    },
+                    name: "Consumer",
+                },
+            ),
+            selector: Selector {
+                base: Named(
+                    "reject",
+                ),
+                kind: Method,
+                slots: [
+                    Positional,
+                ],
+            },
+            side: Class,
+        },
+    ),
+    call_specialization: Some(
+        CallSpecialization {
+            callable: CallableId {
+                owner: Declaration(
+                    DeclarationId {
+                        module: ModuleId {
+                            project: Universe,
+                            path: <root>,
+                        },
+                        name: "Consumer",
+                    },
+                ),
+                selector: Selector {
+                    base: Named(
+                        "reject",
+                    ),
+                    kind: Method,
+                    slots: [
+                        Positional,
+                    ],
+                },
+                side: Class,
+            },
+            bindings: [
+                (
+                    TypeParameterId(
+                        380,
+                    ),
+                    Term(
+                        TypeId(
+                            548,
+                        ),
+                    ),
+                ),
+            ],
+            conformances: [],
+        },
+    ),
+    conditional_dispatch: None,
+    conditional_capability: None,
+    trait_dispatch: None,
+    trait_dispatch_candidates: None,
+    contextual_realization: None,
+    denotation: None,
+    status: Blocked(
+        UnknownType(
+            NoTypeEvidence,
+        ),
+    ),
+    causal_invalidity: One(
+        DiagnosticCauseId(
+            0,
+        ),
+    ),
+    explanation: Some(
+        ExplanationId(
+            15,
+        ),
+    ),
+    call: None,
+    binding_read_safety: None,
+    binding_read: None,
+    binding_write: None,
+}
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p4_correctness::spread_constraints_solve_partial_sequence_types_and_reject_contradictions
+ASSERTION SITE: telos-semantic/tests/semantic/support/fixture.rs:210:10
+SOURCE GROUP: semantic__foundations__coll006_c1_p4_correctness.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p4_correctness::spread_constraints_solve_partial_sequence_types_and_reject_contradictions stdout ----
+
+thread 'semantic::foundations::coll006_c1_p4_correctness::spread_constraints_solve_partial_sequence_types_and_reject_contradictions' (9264647) panicked at telos-semantic/tests/semantic/support/fixture.rs:210:10:
+semantic test analysis should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::coll006_c1_p4_cutover::top_level_const_and_let_bindings_use_their_phase_default_families
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/coll006_c1_p4_cutover.rs:92:14
+SOURCE GROUP: semantic__foundations__coll006_c1_p4_cutover.log
+====================================================================================================
+---- semantic::foundations::coll006_c1_p4_cutover::top_level_const_and_let_bindings_use_their_phase_default_families stdout ----
+
+thread 'semantic::foundations::coll006_c1_p4_cutover::top_level_const_and_let_bindings_use_their_phase_default_families' (9264683) panicked at telos-semantic/tests/semantic/foundations/coll006_c1_p4_cutover.rs:92:14:
+semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::exact_static_int::type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_metadata
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/exact_static_int.rs:285:9
+SOURCE GROUP: semantic__foundations__exact_static_int.log
+====================================================================================================
+---- semantic::foundations::exact_static_int::type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_metadata stdout ----
+
+thread 'semantic::foundations::exact_static_int::type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_metadata' (9264764) panicked at telos-semantic/tests/semantic/foundations/exact_static_int.rs:285:9:
+assertion `left == right` failed
+  left: TypeId(7)
+ right: TypeId(8)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::expression_composition::assumed_expansion_weakens_aggregate
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_composition.rs:636:5
+SOURCE GROUP: semantic__foundations__expression_composition.log
+====================================================================================================
+---- semantic::foundations::expression_composition::assumed_expansion_weakens_aggregate stdout ----
+
+thread 'semantic::foundations::expression_composition::assumed_expansion_weakens_aggregate' (9264792) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:636:5:
+assertion `left == right` failed
+  left: Some(Established)
+ right: Some(Assumed)
+
+====================================================================================================
+TEST: semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_composition.rs:67:5
+SOURCE GROUP: semantic__foundations__expression_composition.log
+====================================================================================================
+---- semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate stdout ----
+
+thread 'semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate' (9264793) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:67:5:
+assertion `left == right` failed
+  left: Some(Established)
+ right: Some(Assumed)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::expression_composition::incompatible_open_record_expansions_have_explicit_diagnostic
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_composition.rs:598:5
+SOURCE GROUP: semantic__foundations__expression_composition.log
+====================================================================================================
+---- semantic::foundations::expression_composition::incompatible_open_record_expansions_have_explicit_diagnostic stdout ----
+
+thread 'semantic::foundations::expression_composition::incompatible_open_record_expansions_have_explicit_diagnostic' (9264879) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:598:5:
+incompatible open tails must be invalid: ExpressionAnalysis {
+    id: ExpressionId {
+        owner: BodyId(
+            0,
+        ),
+        local: LocalExpressionId(
+            0,
+        ),
+    },
+    range: CopyRange {
+        start: 135,
+        end: 154,
+    },
+    interpolation_site: None,
+    knowledge: Unknown(
+        UnresolvedName(
+            "S",
+        ),
+    ),
+    callable: None,
+    call_specialization: None,
+    conditional_dispatch: None,
+    conditional_capability: None,
+    trait_dispatch: None,
+    trait_dispatch_candidates: None,
+    contextual_realization: None,
+    denotation: None,
+    status: Ready,
+    causal_invalidity: Clean,
+    explanation: Some(
+        ExplanationId(
+            2,
+        ),
+    ),
+    call: None,
+    binding_read_safety: None,
+    binding_read: None,
+    binding_write: None,
+}
+
+====================================================================================================
+TEST: semantic::foundations::expression_composition::list_unknown_element_does_not_disappear
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_composition.rs:50:5
+SOURCE GROUP: semantic__foundations__expression_composition.log
+====================================================================================================
+---- semantic::foundations::expression_composition::list_unknown_element_does_not_disappear stdout ----
+
+thread 'semantic::foundations::expression_composition::list_unknown_element_does_not_disappear' (9264891) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:50:5:
+assertion `left == right` failed
+  left: Unknown(SuppressedByInvalidCause)
+ right: Unknown(UnresolvedName("missing"))
+
+====================================================================================================
+TEST: semantic::foundations::expression_composition::map_expansion_does_not_fabricate_record_row
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_composition.rs:619:5
+SOURCE GROUP: semantic__foundations__expression_composition.log
+====================================================================================================
+---- semantic::foundations::expression_composition::map_expansion_does_not_fabricate_record_row stdout ----
+
+thread 'semantic::foundations::expression_composition::map_expansion_does_not_fabricate_record_row' (9264892) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:619:5:
+assertion failed: matches!(fixture.binding(run, "result").current, TypeKnowledge::Unknown(_))
+
+====================================================================================================
+TEST: semantic::foundations::expression_engine::test_block_and_control_flow_typing
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_engine.rs:88:5
+SOURCE GROUP: semantic__foundations__expression_engine.log
+====================================================================================================
+---- semantic::foundations::expression_engine::test_block_and_control_flow_typing stdout ----
+
+thread 'semantic::foundations::expression_engine::test_block_and_control_flow_typing' (9265134) panicked at telos-semantic/tests/semantic/foundations/expression_engine.rs:88:5:
+expected no errors, got: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unresolved type `Unit`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 71, end: 75 } }, primary_range: CopyRange { start: 71, end: 75 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unresolved type `Unit`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 71, end: 75 } }, primary_range: CopyRange { start: 71, end: 75 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::expression_composition::unknown_expansions_do_not_disappear
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/expression_composition.rs:657:9
+SOURCE GROUP: semantic__foundations__expression_composition.log
+====================================================================================================
+---- semantic::foundations::expression_composition::unknown_expansions_do_not_disappear stdout ----
+
+thread 'semantic::foundations::expression_composition::unknown_expansions_do_not_disappear' (9265107) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:657:9:
+assertion `left == right` failed: [*missing, 1]
+  left: Known(TypeEvidence { ty: TypeId(1068), status: Established, origin: Syntax, provenance: EvidenceSet { ranges: [CopyRange { start: 60, end: 73 }], descriptions: [] } })
+ right: Unknown(UnresolvedName("missing"))
+
+====================================================================================================
+TEST: semantic::foundations::kinds::type_data_case_cannot_be_used_as_a_runtime_value
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/kinds.rs:379:5
+SOURCE GROUP: semantic__foundations__kinds.log
+====================================================================================================
+---- semantic::foundations::kinds::type_data_case_cannot_be_used_as_a_runtime_value stdout ----
+
+thread 'semantic::foundations::kinds::type_data_case_cannot_be_used_as_a_runtime_value' (9265234) panicked at telos-semantic/tests/semantic/foundations/kinds.rs:379:5:
+type-data case must be rejected in runtime value position: {}
+
+====================================================================================================
+TEST: semantic::foundations::static_constants::test_bare_static_sequence_defaults_to_exact_vector
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/static_constants.rs:590:10
+SOURCE GROUP: semantic__foundations__static_constants.log
+====================================================================================================
+---- semantic::foundations::static_constants::test_bare_static_sequence_defaults_to_exact_vector stdout ----
+
+thread 'semantic::foundations::static_constants::test_bare_static_sequence_defaults_to_exact_vector' (9265516) panicked at telos-semantic/tests/semantic/foundations/static_constants.rs:590:10:
+semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::static_constants::test_static_sequence_constants_reduce_through_checked_array_and_vector_products
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/static_constants.rs:428:10
+SOURCE GROUP: semantic__foundations__static_constants.log
+====================================================================================================
+---- semantic::foundations::static_constants::test_static_sequence_constants_reduce_through_checked_array_and_vector_products stdout ----
+
+thread 'semantic::foundations::static_constants::test_static_sequence_constants_reduce_through_checked_array_and_vector_products' (9266529) panicked at telos-semantic/tests/semantic/foundations/static_constants.rs:428:10:
+semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+
+====================================================================================================
+TEST: semantic::foundations::static_values_pack::static_pack_storage_slicing_and_equality
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/static_values_pack.rs:162:5
+SOURCE GROUP: semantic__foundations__static_values_pack.log
+====================================================================================================
+---- semantic::foundations::static_values_pack::static_pack_storage_slicing_and_equality stdout ----
+
+thread 'semantic::foundations::static_values_pack::static_pack_storage_slicing_and_equality' (9266704) panicked at telos-semantic/tests/semantic/foundations/static_values_pack.rs:162:5:
+assertion `left == right` failed
+  left: Pack { positionals: [Int(Small(1)), Int(Small(2)), Int(Small(3))], labeled: [("x", String("alpha")), ("y", String("beta"))] }
+ right: DeferredStructural(Pack)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::static_values_sequence::static_sequence_materialization_is_recursive_and_truthfully_deferred
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/static_values_sequence.rs:232:5
+SOURCE GROUP: semantic__foundations__static_values_sequence.log
+====================================================================================================
+---- semantic::foundations::static_values_sequence::static_sequence_materialization_is_recursive_and_truthfully_deferred stdout ----
+
+thread 'semantic::foundations::static_values_sequence::static_sequence_materialization_is_recursive_and_truthfully_deferred' (9266733) panicked at telos-semantic/tests/semantic/foundations/static_values_sequence.rs:232:5:
+assertion `left == right` failed
+  left: Sequence { kind: FrozenArray, elements: [Tuple([Int(Small(1))])] }
+ right: DeferredStructural(Sequence)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::type_annotations::scoped_record_row_type_fields_substitute_and_alpha_normalize
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/type_annotations.rs:2383:5
+SOURCE GROUP: semantic__foundations__type_annotations.log
+====================================================================================================
+---- semantic::foundations::type_annotations::scoped_record_row_type_fields_substitute_and_alpha_normalize stdout ----
+
+thread 'semantic::foundations::type_annotations::scoped_record_row_type_fields_substitute_and_alpha_normalize' (9266820) panicked at telos-semantic/tests/semantic/foundations/type_annotations.rs:2383:5:
+assertion failed: matches!(bundle.kinds[bundle.scoped_types[row_argument.0 as usize].kind.0 as
+    usize].node, KindNode::RecordRow)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::type_model::artifact_parameter_type_rejects_mismatched_kind
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/type_model.rs:722:106
+SOURCE GROUP: semantic__foundations__type_model.log
+====================================================================================================
+---- semantic::foundations::type_model::artifact_parameter_type_rejects_mismatched_kind stdout ----
+
+thread 'semantic::foundations::type_model::artifact_parameter_type_rejects_mismatched_kind' (9266955) panicked at telos-semantic/tests/semantic/foundations/type_model.rs:722:106:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::foundations::type_model::artifact_parameter_type_rejects_record_row_domain
+ASSERTION SITE: telos-semantic/tests/semantic/foundations/type_model.rs:733:105
+SOURCE GROUP: semantic__foundations__type_model.log
+====================================================================================================
+---- semantic::foundations::type_model::artifact_parameter_type_rejects_record_row_domain stdout ----
+
+thread 'semantic::foundations::type_model::artifact_parameter_type_rejects_record_row_domain' (9266956) panicked at telos-semantic/tests/semantic/foundations/type_model.rs:733:105:
+called `Option::unwrap()` on a `None` value
+
+====================================================================================================
+TEST: semantic::golden::golden_07_unknown_authority
+ASSERTION SITE: telos-semantic/tests/semantic/golden/mod.rs:246:5
+SOURCE GROUP: semantic__golden__golden_07_unknown_authority.log
+====================================================================================================
+---- semantic::golden::golden_07_unknown_authority stdout ----
+
+thread 'semantic::golden::golden_07_unknown_authority' (9266997) panicked at telos-semantic/tests/semantic/golden/mod.rs:246:5:
+assertion `left == right` failed
+  left: Some(Assumed)
+ right: Some(Established)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::impls::bodies::class_indexer_match_publishes_callable_body_and_proven_resolution
+ASSERTION SITE: telos-semantic/tests/semantic/impls/bodies.rs:320:5
+SOURCE GROUP: semantic__impls__bodies.log
+====================================================================================================
+---- semantic::impls::bodies::class_indexer_match_publishes_callable_body_and_proven_resolution stdout ----
+
+thread 'semantic::impls::bodies::class_indexer_match_publishes_callable_body_and_proven_resolution' (9267099) panicked at telos-semantic/tests/semantic/impls/bodies.rs:320:5:
+assertion `left == right` failed: the indexer body should be selected for source-body replay
+  left: Some(SemanticRevision(2))
+ right: Some(SemanticRevision(3))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::incremental::coll006_c1_p3_publication::multi_hop_static_spread_dependencies_follow_extent_edits_and_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:367:10
+SOURCE GROUP: semantic__incremental__coll006_c1_p3_publication.log
+====================================================================================================
+---- semantic::incremental::coll006_c1_p3_publication::multi_hop_static_spread_dependencies_follow_extent_edits_and_cold_analysis stdout ----
+
+thread 'semantic::incremental::coll006_c1_p3_publication::multi_hop_static_spread_dependencies_follow_extent_edits_and_cold_analysis' (9268839) panicked at telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:367:10:
+semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_edits_match_cold_and_drop_stale_products
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:180:14
+SOURCE GROUP: semantic__incremental__coll006_c1_p3_publication.log
+====================================================================================================
+---- semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_edits_match_cold_and_drop_stale_products stdout ----
+
+thread 'semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_edits_match_cold_and_drop_stale_products' (9269003) panicked at telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:180:14:
+semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+
+====================================================================================================
+TEST: semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_invalid_valid_invalid_and_spread_exactness_have_no_stale_value
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:293:10
+SOURCE GROUP: semantic__incremental__coll006_c1_p3_publication.log
+====================================================================================================
+---- semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_invalid_valid_invalid_and_spread_exactness_have_no_stale_value stdout ----
+
+thread 'semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_invalid_valid_invalid_and_spread_exactness_have_no_stale_value' (9269358) panicked at telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:293:10:
+semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")
+
+====================================================================================================
+TEST: semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/derived_conformance.rs:834:5
+SOURCE GROUP: semantic__incremental__derived_conformance.log
+====================================================================================================
+---- semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence stdout ----
+
+thread 'semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence' (9270508) panicked at telos-semantic/tests/semantic/incremental/derived_conformance.rs:834:5:
+editing Stream trait contract to require Bound on Element should invalidate derived conformance when Int does not conform to Bound; diags: {}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::incremental::pack_types::mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/pack_types.rs:371:5
+SOURCE GROUP: semantic__incremental__pack_types.log
+====================================================================================================
+---- semantic::incremental::pack_types::mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract stdout ----
+
+thread 'semantic::incremental::pack_types::mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract' (9270781) panicked at telos-semantic/tests/semantic/incremental/pack_types.rs:371:5:
+assertion `left != right` failed: Map constructor changes must invalidate the dependent Pack contract
+  left: "List<Int>"
+ right: "List<Int>"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::incremental::recomputation_metrics::a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:236:10
+SOURCE GROUP: semantic__incremental__recomputation_metrics.log
+====================================================================================================
+---- semantic::incremental::recomputation_metrics::a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis stdout ----
+
+thread 'semantic::incremental::recomputation_metrics::a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis' (9297382) panicked at telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:236:10:
+semantic test update should succeed: Failed("query dependency HierarchyEdge(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(707)), path: b }, name: \"B\" }) is not Ready")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:423:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component stdout ----
+
+thread 'semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component' (9315690) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:423:5:
+assertion `left == right` failed: expected one mixed signature-cycle diagnostic: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 64, end: 93 } }, primary_range: CopyRange { start: 64, end: 93 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]}
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+====================================================================================================
+TEST: semantic::incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:339:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis stdout ----
+
+thread 'semantic::incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis' (9315734) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:339:5:
+initial diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Scalar` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 110, end: 116 } }, primary_range: CopyRange { start: 110, end: 116 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Scalar` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 110, end: 116 } }, primary_range: CopyRange { start: 110, end: 116 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: TypeMismatch, severity: Error, message: "static definition body has kind a non-type value, expected Type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 91, end: 117 } }, primary_range: CopyRange { start: 91, end: 117 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }]}
+
+====================================================================================================
+TEST: semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:461:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph stdout ----
+
+thread 'semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph' (9315776) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:461:5:
+assertion `left == right` failed: associated generic owner must select the same signature graph node: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `State` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 99, end: 104 } }, primary_range: CopyRange { start: 99, end: 104 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 107, end: 166 } }, primary_range: CopyRange { start: 107, end: 166 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 107, end: 166 } }, primary_range: CopyRange { start: 107, end: 166 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: TypeMismatch, severity: Error, message: "static definition body has kind a non-type value, expected Type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 107, end: 166 } }, primary_range: CopyRange { start: 107, end: 166 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }]}
+  left: 0
+ right: 1
+
+====================================================================================================
+TEST: semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:511:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog stdout ----
+parsed: []
+statements: Some(2)
+
+thread 'semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog' (9315810) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:511:5:
+diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `State` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 67, end: 72 } }, primary_range: CopyRange { start: 67, end: 72 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `State` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 67, end: 72 } }, primary_range: CopyRange { start: 67, end: 72 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: TypeMismatch, severity: Error, message: "static definition body has kind a non-type value, expected Type", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 59, end: 79 } }, primary_range: CopyRange { start: 59, end: 79 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }]}
+
+====================================================================================================
+TEST: semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:849:53
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity stdout ----
+
+thread 'semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity' (9315916) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:849:53:
+ordered-map entry is present
+
+====================================================================================================
+TEST: semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:782:53
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis stdout ----
+
+thread 'semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis' (9315920) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:782:53:
+ordered-map entry is present
+
+====================================================================================================
+TEST: semantic::incremental::type_members::associated_static_domain_case_edit_invalidates_and_matches_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:710:76
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::associated_static_domain_case_edit_invalidates_and_matches_cold_analysis stdout ----
+
+thread 'semantic::incremental::type_members::associated_static_domain_case_edit_invalidates_and_matches_cold_analysis' (9315929) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:710:76:
+initial State product
+
+====================================================================================================
+TEST: semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:904:68
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis stdout ----
+
+thread 'semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis' (9316054) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:904:68:
+impl-owned catalog
+
+====================================================================================================
+TEST: semantic::incremental::type_members::recursive_static_domain_payload_depends_on_the_domain_header_only
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:401:69
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::recursive_static_domain_payload_depends_on_the_domain_header_only stdout ----
+
+thread 'semantic::incremental::type_members::recursive_static_domain_payload_depends_on_the_domain_header_only' (9316063) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:401:69:
+Tree case catalog
+
+====================================================================================================
+TEST: semantic::incremental::type_members::source_type_members_publish_checked_signatures_without_changing_namespace_selection
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:154:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::source_type_members_publish_checked_signatures_without_changing_namespace_selection stdout ----
+
+thread 'semantic::incremental::type_members::source_type_members_publish_checked_signatures_without_changing_namespace_selection' (9316265) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:154:5:
+assertion `left == right` failed
+  left: ValueType(TypeId(2287))
+ right: Kind(KindId(0))
+
+====================================================================================================
+TEST: semantic::incremental::type_members::static_case_catalog_distinguishes_singleton_from_empty_constructor
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:371:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::static_case_catalog_distinguishes_singleton_from_empty_constructor stdout ----
+
+thread 'semantic::incremental::type_members::static_case_catalog_distinguishes_singleton_from_empty_constructor' (9316297) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:371:5:
+diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Scalar` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 65, end: 71 } }, primary_range: CopyRange { start: 65, end: 71 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 97, end: 111 } }, primary_range: CopyRange { start: 97, end: 111 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }]}
+
+====================================================================================================
+TEST: semantic::incremental::type_members::static_case_rename_invalidates_alias_and_matches_cold_analysis
+ASSERTION SITE: telos-semantic/tests/semantic/incremental/type_members.rs:477:5
+SOURCE GROUP: semantic__incremental__type_members.log
+====================================================================================================
+---- semantic::incremental::type_members::static_case_rename_invalidates_alias_and_matches_cold_analysis stdout ----
+
+thread 'semantic::incremental::type_members::static_case_rename_invalidates_alias_and_matches_cold_analysis' (9316399) panicked at telos-semantic/tests/semantic/incremental/type_members.rs:477:5:
+assertion failed: !incremental.update(single_module_input(module.clone(), before,
+                        1)).expect("semantic test update should succeed").snapshot.has_errors()

@@ -1,0 +1,143 @@
+# Interrupted semantic suite — 2026-10-31
+
+## Run record
+
+- Checkout: `main` at `8a7dd41ce7f32978687acd694dc5fa2d15fcc2d7`; the worktree was already dirty.
+- Command: `RUST_TEST_THREADS=2 RUSTFLAGS='' cargo test -j 2 -p telos-semantic --test semantic > /tmp/telos-p1p5-semantic-current.log 2>&1`.
+- The user requested an immediate stop. Cargo was interrupted with SIGINT (exit status 130); no test process remains.
+- The runner announced `running 2369 tests`; terminal status lines captured: 1907 passed and 60 failed. 402 tests have no terminal status in this capture.
+- The run did not print a final test summary. Tests without a status are unclassified; do not count them as passes or failures.
+- Last terminal status line in the captured output: `semantic::incremental::type_members::test_incremental_tuple_map_edit_matches_cold_session ... ok`.
+- `semantic::incremental::recomputation_metrics::pa9_large_hierarchy_edit_isolates_unrelated_formal_products` was reported running for over 60 seconds and has no terminal status. Three `a6_high_fanout_*` tests crossed 60 seconds and later passed.
+- Durable raw output: [`semantic-full-interrupted-2026-10-31.txt`](semantic-full-interrupted-2026-10-31.txt) (SHA-256 `a82edd5b3192e47c92ee42a458fe4aa819b181ca9a7bb50f228c1bd06da928d9`).
+
+## Failure classification
+
+All 60 observed failed test names match entries in [`semantic-full-failures-2026-10-31.txt`](semantic-full-failures-2026-10-31.txt) (114 names). This is a name-level baseline comparison. The interrupted run emitted `FAILED` status lines but never reached libtest's final failure-detail summary. No new failure name appeared among the completed results.
+
+The assertion excerpts below come from the existing targeted baseline capture (`targeted-2026-10-31/failure_details.json`). Each log reference points to the original group log with full captured failure output. The indexed JSON stores each message up to 500 characters; use its group log for complete diagnostics. These records establish prior baseline details, not that the interrupted run reproduced each complete panic message.
+
+## Observed failures
+
+The complete previously captured panic output for these names is archived in [semantic-full-interrupted-failure-details-2026-10-31.txt](semantic-full-interrupted-failure-details-2026-10-31.txt). Those blocks are detailed baseline evidence; the current interrupted run recorded only test names and pass/fail statuses.
+
+| # | Failing test | Assertion site | Prior captured failure detail | Baseline group |
+|---:|---|---|---|:---:|
+| 1 | `semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value` | `telos-semantic/tests/semantic/capabilities/authority.rs:767:5` | <code>assertion failed: matches!(x.causal_invalidity, &#124; telos_semantic::checker::CausalInvalidity::One(_))</code> | G01 |
+| 2 | `semantic::capabilities::flow_loops::field_mutation_through_loop_preserves_contract` | `telos-semantic/tests/semantic/support/fixture.rs:334:9` | <code>assertion `left == right` failed: binding `count` should be established: BindingState { &#124; binding: BindingId( &#124; 0, &#124; ), &#124; name: "count", &#124; parameter: None,</code> | G02 |
+| 3 | `semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges` | `telos-semantic/tests/semantic/support/fixture.rs:334:9` | <code>assertion `left == right` failed: binding `total` should be established: BindingState { &#124; binding: BindingId( &#124; 1, &#124; ), &#124; name: "total", &#124; parameter: None,</code> | G02 |
+| 4 | `semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization` | `telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs:321:5` | <code>expected 0 diagnostics, got: [SemanticDiagnostic { code: AssociatedMemberMissing, severity: Error, message: "no variant matching `nil` in expected owner(s) Option; check the case name, arguments and labels", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: &lt;root&gt; }, range: CopyRange { start: 229, end: 232 } }, primary_range: CopyRange { start: 229, end: 232 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId( [excerpt capped at 500 characters]</code> | G03 |
+| 5 | `semantic::capabilities::generics::generic_pack_query_constructor_preserves_abstract_field_lane` | `telos-semantic/tests/semantic/support/fixture.rs:400:9` | <code>unexpected semantic errors: [ &#124; SemanticDiagnostic { &#124; code: GenericInferenceUnderconstrained, &#124; severity: Error, &#124; message: "generic inference has insufficient value-producing evidence", &#124; primary: SemanticSourceSpan {</code> | G04 |
+| 6 | `semantic::capabilities::generics::higher_kinded_parameter_infers_list_constructor_and_element` | `telos-semantic/tests/semantic/capabilities/generics.rs:469:59` | <code>HKT result</code> | G04 |
+| 7 | `semantic::capabilities::generics::universe_future_preserves_payload_types_through_async_map_then_and_await` | `telos-semantic/tests/semantic/capabilities/generics.rs:575:70` | <code>cs must retain a formal type</code> | G04 |
+| 8 | `semantic::capabilities::generics::universe_future_rejects_incompatible_settlement_chaining_and_recovery` | `telos-semantic/tests/semantic/capabilities/generics.rs:616:9` | <code>cs.tryResolve("wrong") must be rejected, diagnostics: {ModuleId { project: Universe, path: &lt;root&gt; }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unresolved type `CompletionSource`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: &lt;root&gt; }, range: CopyRange { start: 23010, end: 23026 } }, primary_range: CopyRange { start: 23010, end: 23026 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(Dia [excerpt capped at 500 characters]</code> | G04 |
+| 9 | `semantic::capabilities::patterns::collection_and_destructure_facts_preserve_element_shapes` | `telos-semantic/tests/semantic/capabilities/patterns.rs:108:52` | <code>rest binding type</code> | G05 |
+| 10 | `semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals` | `telos-semantic/tests/semantic/capabilities/structural.rs:175:5` | <code>assertion `left == right` failed &#124; left: Some(Established) &#124; right: Some(Assumed)</code> | G06 |
+| 11 | `semantic::capabilities::traits::trait_default_replays_external_nominal_callable_dependencies` | `telos-semantic/tests/semantic/capabilities/traits.rs:2430:5` | <code>assertion failed: !analysis.semantic_dependencies.iter().any(&#124;dependency&#124; &#124; { &#124; matches!(dependency, &#124; telos_semantic::checker::analysis::SemanticDependency::DeclarationShell(declaration) &#124; if declaration.module.project == &#124; telos_modules::ProjectIdentity::Universe)</code> | G07 |
+| 12 | `semantic::capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities` | `telos-semantic/tests/semantic/capabilities/traits.rs:2376:9` | <code>assertion `left == right` failed: unknown must depend only on its trait contract surface &#124; left: [DeclarationShell(DeclarationId { module: ModuleId { project: Universe, path: scalar.bool }, name: "Bool" }), TraitSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Restricted" })] &#124; right: [TraitSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: "Restricted" })]</code> | G07 |
+| 13 | `semantic::foundations::authority_boundaries::contextual_empty_list_inherits_expected_contract_authority` | `telos-semantic/tests/semantic/foundations/authority_boundaries.rs:203:5` | <code>assertion `left == right` failed &#124; left: Some(Established) &#124; right: Some(Assumed)</code> | G08 |
+| 14 | `semantic::foundations::bidirectional_calls::test_bidirectional_empty_collections` | `telos-semantic/tests/semantic/foundations/bidirectional_calls.rs:104:5` | <code>assertion `left == right` failed &#124; left: Some(Established) &#124; right: Some(Assumed)</code> | G09 |
+| 15 | `semantic::foundations::coll006_c1_p3_publication::static_incompatible_vector_annotation_publishes_no_sequence` | `telos-semantic/tests/semantic/support/fixture.rs:210:10` | <code>semantic test analysis should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G10 |
+| 16 | `semantic::foundations::coll006_c1_p3_publication::successful_generic_and_partial_annotations_commit_sequences` | `telos-semantic/tests/semantic/support/fixture.rs:400:9` | <code>unexpected semantic errors: [ &#124; SemanticDiagnostic { &#124; code: BindingInitializerMismatch, &#124; severity: Error, &#124; message: "initializer expression is not assignable to declared type", &#124; primary: SemanticSourceSpan {</code> | G10 |
+| 17 | `semantic::foundations::coll006_c1_p3_static_generics::signed_large_static_generic_arguments_are_exact` | `telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:145:88` | <code>Sized application</code> | G11 |
+| 18 | `semantic::foundations::coll006_c1_p3_static_generics::static_domain_generic_binder_is_published_with_static_int_kind` | `telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:76:5` | <code>assertion failed: matches!(fixture.analysis.snapshot.store.get_kind(fixture.analysis.snapshot.store.type_parameter(signature.parameters[1]).kind), &#124; KindData::StaticDomain(_))</code> | G11 |
+| 19 | `semantic::foundations::coll006_c1_p3_static_generics::static_generic_argument_is_a_canonical_static_integer_term` | `telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:23:92` | <code>Sized application</code> | G11 |
+| 20 | `semantic::foundations::coll006_c1_p3_static_generics::vector_invalid_literals_never_publish_construction_products` | `telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:203:9` | <code>expected rejection: let value = &lt;Int, 2&gt;[1]</code> | G11 |
+| 21 | `semantic::foundations::coll006_c1_p3_static_generics::vector_literal_explicit_and_contextual_holes_have_the_same_identity` | `telos-semantic/tests/semantic/support/fixture.rs:400:9` | <code>unexpected semantic errors: [ &#124; SemanticDiagnostic { &#124; code: BindingInitializerMismatch, &#124; severity: Error, &#124; message: "initializer expression is not assignable to declared type", &#124; primary: SemanticSourceSpan {</code> | G11 |
+| 22 | `semantic::foundations::coll006_c1_p4_correctness::spread_constraint_owner_rejection_discards_only_dependent_sequence` | `telos-semantic/tests/semantic/foundations/coll006_c1_p4_correctness.rs:69:5` | <code>ExpressionAnalysis { &#124; id: ExpressionId { &#124; owner: BodyId( &#124; 0, &#124; ), &#124; local: LocalExpressionId(</code> | G12 |
+| 23 | `semantic::foundations::coll006_c1_p4_correctness::spread_constraints_solve_partial_sequence_types_and_reject_contradictions` | `telos-semantic/tests/semantic/support/fixture.rs:210:10` | <code>semantic test analysis should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G12 |
+| 24 | `semantic::foundations::coll006_c1_p4_cutover::top_level_const_and_let_bindings_use_their_phase_default_families` | `telos-semantic/tests/semantic/foundations/coll006_c1_p4_cutover.rs:92:14` | <code>semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G13 |
+| 25 | `semantic::foundations::exact_static_int::type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_metadata` | `telos-semantic/tests/semantic/foundations/exact_static_int.rs:285:9` | <code>assertion `left == right` failed &#124; left: TypeId(7) &#124; right: TypeId(8)</code> | G14 |
+| 26 | `semantic::foundations::expression_composition::assumed_expansion_weakens_aggregate` | `telos-semantic/tests/semantic/foundations/expression_composition.rs:636:5` | <code>assertion `left == right` failed &#124; left: Some(Established) &#124; right: Some(Assumed)</code> | G15 |
+| 27 | `semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate` | `telos-semantic/tests/semantic/foundations/expression_composition.rs:67:5` | <code>assertion `left == right` failed &#124; left: Some(Established) &#124; right: Some(Assumed)</code> | G15 |
+| 28 | `semantic::foundations::expression_composition::incompatible_open_record_expansions_have_explicit_diagnostic` | `telos-semantic/tests/semantic/foundations/expression_composition.rs:598:5` | <code>incompatible open tails must be invalid: ExpressionAnalysis { &#124; id: ExpressionId { &#124; owner: BodyId( &#124; 0, &#124; ), &#124; local: LocalExpressionId(</code> | G15 |
+| 29 | `semantic::foundations::expression_composition::list_unknown_element_does_not_disappear` | `telos-semantic/tests/semantic/foundations/expression_composition.rs:50:5` | <code>assertion `left == right` failed &#124; left: Unknown(SuppressedByInvalidCause) &#124; right: Unknown(UnresolvedName("missing"))</code> | G15 |
+| 30 | `semantic::foundations::expression_composition::map_expansion_does_not_fabricate_record_row` | `telos-semantic/tests/semantic/foundations/expression_composition.rs:619:5` | <code>assertion failed: matches!(fixture.binding(run, "result").current, TypeKnowledge::Unknown(_))</code> | G15 |
+| 31 | `semantic::foundations::expression_engine::test_block_and_control_flow_typing` | `telos-semantic/tests/semantic/foundations/expression_engine.rs:88:5` | <code>expected no errors, got: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unresolved type `Unit`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: &lt;root&gt; }, range: CopyRange { start: 71, end: 75 } }, primary_range: CopyRange { start: 71, end: 75 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "un [excerpt capped at 500 characters]</code> | G16 |
+| 32 | `semantic::foundations::expression_composition::unknown_expansions_do_not_disappear` | `telos-semantic/tests/semantic/foundations/expression_composition.rs:657:9` | <code>assertion `left == right` failed: [*missing, 1] &#124; left: Known(TypeEvidence { ty: TypeId(1068), status: Established, origin: Syntax, provenance: EvidenceSet { ranges: [CopyRange { start: 60, end: 73 }], descriptions: [] } }) &#124; right: Unknown(UnresolvedName("missing"))</code> | G15 |
+| 33 | `semantic::foundations::kinds::type_data_case_cannot_be_used_as_a_runtime_value` | `telos-semantic/tests/semantic/foundations/kinds.rs:379:5` | <code>type-data case must be rejected in runtime value position: {}</code> | G17 |
+| 34 | `semantic::foundations::static_constants::test_bare_static_sequence_defaults_to_exact_vector` | `telos-semantic/tests/semantic/foundations/static_constants.rs:590:10` | <code>semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G18 |
+| 35 | `semantic::foundations::static_constants::test_static_sequence_constants_reduce_through_checked_array_and_vector_products` | `telos-semantic/tests/semantic/foundations/static_constants.rs:428:10` | <code>semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G18 |
+| 36 | `semantic::foundations::static_values_pack::static_pack_storage_slicing_and_equality` | `telos-semantic/tests/semantic/foundations/static_values_pack.rs:162:5` | <code>assertion `left == right` failed &#124; left: Pack { positionals: [Int(Small(1)), Int(Small(2)), Int(Small(3))], labeled: [("x", String("alpha")), ("y", String("beta"))] } &#124; right: DeferredStructural(Pack)</code> | G19 |
+| 37 | `semantic::foundations::static_values_sequence::static_sequence_materialization_is_recursive_and_truthfully_deferred` | `telos-semantic/tests/semantic/foundations/static_values_sequence.rs:232:5` | <code>assertion `left == right` failed &#124; left: Sequence { kind: FrozenArray, elements: [Tuple([Int(Small(1))])] } &#124; right: DeferredStructural(Sequence)</code> | G20 |
+| 38 | `semantic::foundations::type_annotations::scoped_record_row_type_fields_substitute_and_alpha_normalize` | `telos-semantic/tests/semantic/foundations/type_annotations.rs:2383:5` | <code>assertion failed: matches!(bundle.kinds[bundle.scoped_types[row_argument.0 as usize].kind.0 as &#124; usize].node, KindNode::RecordRow)</code> | G21 |
+| 39 | `semantic::foundations::type_model::artifact_parameter_type_rejects_mismatched_kind` | `telos-semantic/tests/semantic/foundations/type_model.rs:722:106` | <code>called `Option::unwrap()` on a `None` value</code> | G22 |
+| 40 | `semantic::foundations::type_model::artifact_parameter_type_rejects_record_row_domain` | `telos-semantic/tests/semantic/foundations/type_model.rs:733:105` | <code>called `Option::unwrap()` on a `None` value</code> | G22 |
+| 41 | `semantic::golden::golden_07_unknown_authority` | `telos-semantic/tests/semantic/golden/mod.rs:246:5` | <code>assertion `left == right` failed &#124; left: Some(Assumed) &#124; right: Some(Established)</code> | G23 |
+| 42 | `semantic::impls::bodies::class_indexer_match_publishes_callable_body_and_proven_resolution` | `telos-semantic/tests/semantic/impls/bodies.rs:320:5` | <code>assertion `left == right` failed: the indexer body should be selected for source-body replay &#124; left: Some(SemanticRevision(2)) &#124; right: Some(SemanticRevision(3))</code> | G24 |
+| 43 | `semantic::incremental::coll006_c1_p3_publication::multi_hop_static_spread_dependencies_follow_extent_edits_and_cold_analysis` | `telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:367:10` | <code>semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G25 |
+| 44 | `semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_edits_match_cold_and_drop_stale_products` | `telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:180:14` | <code>semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G25 |
+| 45 | `semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_invalid_valid_invalid_and_spread_exactness_have_no_stale_value` | `telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:293:10` | <code>semantic test update should succeed: Failed("non-exportable internal form: TypeId(4294967295)")</code> | G25 |
+| 46 | `semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence` | `telos-semantic/tests/semantic/incremental/derived_conformance.rs:834:5` | <code>editing Stream trait contract to require Bound on Element should invalidate derived conformance when Int does not conform to Bound; diags: {}</code> | G26 |
+| 47 | `semantic::incremental::pack_types::mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract` | `telos-semantic/tests/semantic/incremental/pack_types.rs:371:5` | <code>assertion `left != right` failed: Map constructor changes must invalidate the dependent Pack contract &#124; left: "List&lt;Int&gt;" &#124; right: "List&lt;Int&gt;"</code> | G27 |
+| 48 | `semantic::incremental::recomputation_metrics::a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis` | `telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:236:10` | <code>semantic test update should succeed: Failed("query dependency HierarchyEdge(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(707)), path: b }, name: \"B\" }) is not Ready")</code> | G28 |
+| 49 | `semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component` | `telos-semantic/tests/semantic/incremental/type_members.rs:423:5` | <code>assertion `left == right` failed: expected one mixed signature-cycle diagnostic: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "exact enum case syntax is only valid as an inherent impl target", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 64, end: 93 } }, primary_range: CopyRange { start: 64, end: [excerpt capped at 500 characters]</code> | G29 |
+| 50 | `semantic::incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis` | `telos-semantic/tests/semantic/incremental/type_members.rs:339:5` | <code>initial diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Scalar` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 110, end: 116 } }, primary_range: CopyRange { start: 110, end: 116 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [excerpt capped at 500 characters]</code> | G29 |
+| 51 | `semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph` | `telos-semantic/tests/semantic/incremental/type_members.rs:461:5` | <code>assertion `left == right` failed: associated generic owner must select the same signature graph node: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `State` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 99, end: 104 } }, primary_range: CopyRange { start: 99, end: 1 [excerpt capped at 500 characters]</code> | G29 |
+| 52 | `semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog` | `telos-semantic/tests/semantic/incremental/type_members.rs:511:5` | <code>diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `State` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 67, end: 72 } }, primary_range: CopyRange { start: 67, end: 72 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cau [excerpt capped at 500 characters]</code> | G29 |
+| 53 | `semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity` | `telos-semantic/tests/semantic/incremental/type_members.rs:849:53` | <code>ordered-map entry is present</code> | G29 |
+| 54 | `semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis` | `telos-semantic/tests/semantic/incremental/type_members.rs:782:53` | <code>ordered-map entry is present</code> | G29 |
+| 55 | `semantic::incremental::type_members::associated_static_domain_case_edit_invalidates_and_matches_cold_analysis` | `telos-semantic/tests/semantic/incremental/type_members.rs:710:76` | <code>initial State product</code> | G29 |
+| 56 | `semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis` | `telos-semantic/tests/semantic/incremental/type_members.rs:904:68` | <code>impl-owned catalog</code> | G29 |
+| 57 | `semantic::incremental::type_members::recursive_static_domain_payload_depends_on_the_domain_header_only` | `telos-semantic/tests/semantic/incremental/type_members.rs:401:69` | <code>Tree case catalog</code> | G29 |
+| 58 | `semantic::incremental::type_members::source_type_members_publish_checked_signatures_without_changing_namespace_selection` | `telos-semantic/tests/semantic/incremental/type_members.rs:154:5` | <code>assertion `left == right` failed &#124; left: ValueType(TypeId(2287)) &#124; right: Kind(KindId(0))</code> | G29 |
+| 59 | `semantic::incremental::type_members::static_case_catalog_distinguishes_singleton_from_empty_constructor` | `telos-semantic/tests/semantic/incremental/type_members.rs:371:5` | <code>diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: "unknown type member `Scalar` for subject", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 65, end: 71 } }, primary_range: CopyRange { start: 65, end: 71 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_ca [excerpt capped at 500 characters]</code> | G29 |
+| 60 | `semantic::incremental::type_members::static_case_rename_invalidates_alias_and_matches_cold_analysis` | `telos-semantic/tests/semantic/incremental/type_members.rs:477:5` | <code>assertion failed: !incremental.update(single_module_input(module.clone(), before, &#124; 1)).expect("semantic test update should succeed").snapshot.has_errors()</code> | G29 |
+
+## Captured group-log index
+
+- G01: `semantic__capabilities__authority.log`
+- G02: `semantic__capabilities__flow_loops.log`
+- G03: `semantic__capabilities__generic_associated_constraints.log`
+- G04: `semantic__capabilities__generics.log`
+- G05: `semantic__capabilities__patterns.log`
+- G06: `semantic__capabilities__structural.log`
+- G07: `semantic__capabilities__traits.log`
+- G08: `semantic__foundations__authority_boundaries.log`
+- G09: `semantic__foundations__bidirectional_calls.log`
+- G10: `semantic__foundations__coll006_c1_p3_publication.log`
+- G11: `semantic__foundations__coll006_c1_p3_static_generics.log`
+- G12: `semantic__foundations__coll006_c1_p4_correctness.log`
+- G13: `semantic__foundations__coll006_c1_p4_cutover.log`
+- G14: `semantic__foundations__exact_static_int.log`
+- G15: `semantic__foundations__expression_composition.log`
+- G16: `semantic__foundations__expression_engine.log`
+- G17: `semantic__foundations__kinds.log`
+- G18: `semantic__foundations__static_constants.log`
+- G19: `semantic__foundations__static_values_pack.log`
+- G20: `semantic__foundations__static_values_sequence.log`
+- G21: `semantic__foundations__type_annotations.log`
+- G22: `semantic__foundations__type_model.log`
+- G23: `semantic__golden__golden_07_unknown_authority.log`
+- G24: `semantic__impls__bodies.log`
+- G25: `semantic__incremental__coll006_c1_p3_publication.log`
+- G26: `semantic__incremental__derived_conformance.log`
+- G27: `semantic__incremental__pack_types.log`
+- G28: `semantic__incremental__recomputation_metrics.log`
+- G29: `semantic__incremental__type_members.log`
+
+## Focused gates already completed before the stop
+
+- `RUSTFLAGS='' cargo check -j 2 --workspace --all-targets` passed. It reported two pre-existing unused-import warnings in `telos-semantic/src/checker/annotation_elaboration.rs:11` and `telos-semantic/src/core_surface/conformance.rs:3`.
+- The three migrated `foundations::kinds` tests for nested data nominal TypeMembers passed individually.
+- `foundations::type_members`: 14/14 passed.
+- `integration::type_member_closure`: 13/13 passed.
+- `incremental::type_members`: 13 passed / 12 failed in the focused run. All 12 names are in the baseline manifest; detailed failures are in [G29].
+- `foundations::kinds`: 17 passed / 1 failed. The remaining failure, `type_data_case_cannot_be_used_as_a_runtime_value`, is in the baseline manifest.
+- Focused `coll006_c1_p3_static_generics::static_domain_generic_binder` failed its legacy `KindData::StaticDomain` assertion and is classified D (baseline), consistent with the Step 1A representation cutover.
+
+## Resume guidance
+
+After the owning fixes land, use focused module filters first. For the outstanding TypeMember cluster, run:
+
+```sh
+RUST_TEST_THREADS=2 RUSTFLAGS='' cargo test -j 2 -p telos-semantic --test semantic incremental::type_members
+```
+
+To isolate the only test explicitly still running when interrupted:
+
+```sh
+RUST_TEST_THREADS=2 RUSTFLAGS='' cargo test -j 2 -p telos-semantic --test semantic recomputation_metrics::pa9_large_hierarchy_edit_isolates_unrelated_formal_products
+```
+
+The full suite was not completed. Use the manifest and group logs to select affected modules after fixes; rerun the full suite only if a later acceptance gate requires it.
