@@ -1,6 +1,6 @@
 # F02 — Final Unresolved-Name Authority Boundary
 
-**Status:** READY_FOR_IMPLEMENTATION  
+**Status:** IN_PROGRESS
 **Program:** Static callable execution completion  
 **Baseline repository:** `telos-lang/telos`  
 **Baseline revision:** `354308559e4d3d8172521390ffa5b782093fad18`  
@@ -400,7 +400,7 @@ F02 must write down, in code/tests, a classification equivalent to:
 | Expression state | `Unknown(UnresolvedName)` present | Final authority |
 |---|---:|---|
 | required, `Ready` | yes | reject |
-| required, `Invalid` with unresolved name as root cause | yes | ordinary unresolved-name diagnostic owns failure |
+| required, `Invalid` with unresolved name as root cause | yes | existing root-cause diagnostic owns failure; no additional F02 diagnostic |
 | required, `Suppressed` due another root | yes | do not duplicate root; callable already not clean for the owning reason |
 | provably unreachable/suppressed | yes | do not create F02 failure solely from syntax |
 | partial callable | yes | allowed provisionally |
@@ -584,13 +584,25 @@ This is required to prevent later static/artifact subsystems from adding their o
 
 # 12. Diagnostic ownership
 
-F02 should reuse the ordinary unresolved-name diagnostic.
+The live diagnostic catalog has no canonical diagnostic for an unresolved value
+name. F02 adds `DiagnosticCode::NameUnresolved` with stable code
+`name.unresolved` and uses it as the ordinary name-resolution diagnostic at
+finalization. Lookup remains resolver-owned: a lexical miss stays provisional
+and diagnostic-free until a required completed publication boundary.
+
+The checker records lexical misses at the lookup producer. The finalizer must
+not infer lexical provenance from every `UnknownReason::UnresolvedName` row;
+synthetic sentinels and other unresolved constructs retain their existing
+diagnostic ownership. As §6.2 specifies, blocked, cancelled, suppressed, and
+other incomplete terminals remain under their existing finalization policy.
+F02 does not add an outer-query diagnostic for a body that never produces
+complete executable authority.
 
 Requirements:
 
-1. source code with a final unresolved name reports the ordinary name-resolution diagnostic;
+1. a required `Ready + Unknown(UnresolvedName)` expression that reaches complete-authority finalization reports `name.unresolved` at its recorded use site;
 2. the primary source range is the unresolved use site;
-3. duplicate downstream errors are suppressed using the existing causal model;
+3. invalid, suppressed, blocked, cancelled, and incomplete terminals retain their existing cause and diagnostic ownership; F02 does not promote them or add a duplicate name diagnostic;
 4. artifact corruption reports an artifact integrity/validation error;
 5. F02 does not invent `static.unresolved-name` for the same source error;
 6. F02 does not invent a new generic "semantic publication failed" diagnostic when the root lexical cause is known.
@@ -731,7 +743,7 @@ artifact referential corruption
 | import initially unresolved then resolved | final publication succeeds |
 | resolved import removed incrementally | final publication fails; cold result agrees |
 | impossible branch contains missing name | preserve existing suppression/reachability semantics |
-| causally invalid dependent contains unknown | no duplicate root diagnostic |
+| required derived expression also carries unresolved-name knowledge | one `name.unresolved` at the direct lexical use; no dependent duplicate at complete-authority finalization |
 | open generic underconstraint | not classified as F02 lexical failure |
 | dynamic boundary | not classified as F02 lexical failure |
 | complete callable with injected Ready+UnresolvedName fixture | validator rejects |
@@ -745,39 +757,27 @@ artifact referential corruption
 
 # 18. Verification commands
 
-Focused test commands should target the exact new test modules/names added by F02.
-
-Final closure:
+The user narrowed this execution to focused tests and verification. Do not run
+package-wide or workspace-wide test, build, format, or lint gates when closing
+F02. Record the completed focused evidence and leave broader certification
+deferred.
 
 ```bash
 cargo +nightly-2026-07-10 \
   --config 'build.rustc-wrapper=""' \
-  test -p telos-semantic --test semantic
+  test -p telos-semantic --test semantic final_name_authority::
 
 cargo +nightly-2026-07-10 \
   --config 'build.rustc-wrapper=""' \
-  test -p telos-compiler-artifact
+  test -p telos-semantic --lib callable_export_rejects_complete_ready_unresolved_name_authority
 
 cargo +nightly-2026-07-10 \
   --config 'build.rustc-wrapper=""' \
-  test -p telos-core --test core
-
-cargo +nightly-2026-07-10 \
-  --config 'build.rustc-wrapper=""' \
-  build --workspace --all-targets
-
-cargo +nightly-2026-07-10 \
-  --config 'build.rustc-wrapper=""' \
-  test --workspace --all-targets
-
-cargo +nightly-2026-07-10 fmt --all -- --check
-
-cargo +nightly-2026-07-10 \
-  --config 'build.rustc-wrapper=""' \
-  clippy --workspace --all-targets --all-features -- -D warnings
+  test -p telos-semantic --lib source_free_import_rejects_ready_unresolved_name_in_complete_callable
 ```
 
-Record baseline failures explicitly if the workspace is not green.
+Run these checks serially. Broader workspace gates are deferred for this
+execution by user direction.
 
 ---
 
@@ -846,7 +846,7 @@ F02 final executable-authority validation
         │
         ├── valid ──> callable/static/artifact publication
         │
-        └── required unresolved lexical name ──> ordinary diagnostic / no publication
+        └── required unresolved lexical name ──> `name.unresolved` / no publication
 ```
 
 F02 closes the gap between "the checker can represent uncertainty" and "the compiler is claiming complete executable authority" without destroying Telos's provisional semantic model.
