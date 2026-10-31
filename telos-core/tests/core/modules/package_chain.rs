@@ -50,6 +50,83 @@ fn package(root: &Path, name: &str, dependencies: &[&str], files: &[(&str, &str)
 }
 
 #[test]
+fn nested_static_data_survives_source_free_package_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let package = package(
+        &root,
+        "staticdata",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", include_str!("../../fixtures/language/static-data/static_data_product_nested.telos")),
+        ],
+    );
+    let artifact = build_full_package_telosc(&package, &universe, &[], &limits)
+        .expect("build package with static Data products");
+    std::fs::remove_dir_all(package.join("src")).expect("remove source before loading");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits)
+        .expect("load package without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute package without source");
+    assert_eq!(
+        captured.bytes(),
+        include_bytes!("../../fixtures/language/static-data/static_data_product_nested.expected"),
+    );
+}
+
+#[test]
+fn imported_static_data_survives_source_free_package_chain() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "dataprovider",
+        &[],
+        &[
+            (".telos", "expose .data\nexpose .main\n"),
+            (
+                "data.telos",
+                "data Point(_ x: Int, _ y: Int)\ndata Pair(_ first: Point, _ second: Point)\nconst bounds = Pair(Point(3, 5), Point(7, 11))\nexport bounds\n",
+            ),
+            ("main.telos", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "dataconsumer",
+        &["dataprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                "from dataprovider.data import bounds\nSystem.print(bounds.first.x)\nSystem.print(bounds.second.y)\nSystem.print(bounds === bounds)\n",
+            ),
+        ],
+    );
+    let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build provider artifact").bytes;
+    let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
+        .expect("build consumer against provider artifact").bytes;
+    std::fs::remove_dir_all(&root).expect("remove both packages before loading");
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, &[provider], &limits)
+        .expect("load package chain without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute package chain without source");
+    assert_eq!(captured.bytes(), b"3\n11\ntrue\n");
+}
+
+#[test]
 fn cross_project_uuid_version_singleton_reexport_has_consumer_lowering() {
     let scratch = tempfile::tempdir().expect("scratch directory");
     let root = scratch.path().join("packages");

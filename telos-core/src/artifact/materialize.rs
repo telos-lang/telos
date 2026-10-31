@@ -1,6 +1,7 @@
 //! Relocation of a validated portable executable into one fresh VM heap.
 
 use crate::callable::{Callable, UpvalueDescriptor};
+use crate::bytecode::Bytecode;
 use crate::chunk::Chunk;
 use crate::error::{PhError, PhResult, RuntimeError, VmBootstrapError};
 use crate::heap::{ClosureObject, Object};
@@ -45,6 +46,7 @@ pub(crate) fn bootstrap_vm_with_output(
         .map_err(VmBootstrapError::Runtime)?;
     vm.install_semantic_metadata_bundle(Arc::clone(&artifact.metadata))
         .map_err(VmBootstrapError::Runtime)?;
+    project_universe_static_constants(&mut vm, artifact).map_err(VmBootstrapError::Runtime)?;
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
     ExecutableMaterializer::new(&mut vm, executable).install().map_err(VmBootstrapError::Runtime)?;
@@ -57,6 +59,39 @@ pub(crate) fn bootstrap_vm_with_output(
     vm.verify_canonical_none_global()?;
     vm.universe.verify_invariants(&vm.heap).map_err(VmBootstrapError::Invariant)?;
     Ok(vm)
+}
+
+fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact) -> PhResult<()> {
+    let image = &artifact.formal_image;
+    let snapshot = image.snapshot();
+    let projects = image.modules().linked().universe.as_ref();
+    let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects);
+    for id in image.linked().modules.keys() {
+        let runtime_data_type_roots = crate::modules::semantic_lowering::runtime_data_type_roots_from_metadata(
+            id,
+            snapshot,
+            &identity,
+            &artifact.metadata,
+        )
+        .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact Data type-root projection failed for {id}: {error}")))?;
+        let static_constants = crate::modules::semantic_lowering::project_static_constants(
+            id,
+            snapshot,
+            projects,
+            &runtime_data_type_roots,
+            true,
+        )
+        .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact static-constant projection failed for {id}: {error}")))?;
+        let object = vm
+            .module_registry
+            .get(id)
+            .ok_or_else(|| crate::error::RuntimeError::Internal(format!("Universe artifact module {id} is not materialized")))?
+            .object;
+        let mut lowering = crate::modules::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
+        lowering.static_constants = static_constants;
+        vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
+    }
+    Ok(())
 }
 
 /// Installs one validated package executable generation into a VM whose
@@ -425,7 +460,9 @@ impl<'a> ExecutableMaterializer<'a> {
                     usize::try_from(span.end).unwrap_or(usize::MAX),
                 )
             });
-            chunk.add_instruction(instruction.into(), span);
+            let opcode = Bytecode::from_portable_instruction(instruction, &mut chunk.executable_semantics, span)
+                .map_err(|error| internal(format!("artifact prototype {} instruction {index}: {error}", id.0)))?;
+            chunk.add_instruction(opcode, span);
         }
         if self.vm.heap.module(module).sources.is_empty() {
             self.vm.heap.module_mut(module).push_source(Arc::new(String::new()));

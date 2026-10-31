@@ -7,6 +7,7 @@ use crate::callable::Callable;
 use crate::chunk::Chunk;
 use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
+use super::instruction::portable_from_chunk_instruction;
 use telos_compiler_artifact::executable::prototype::{
     ConstantId, ParameterShapeV1, PortablePrototypeV1, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
@@ -37,6 +38,12 @@ pub enum ExecutableProjectionError {
     },
     #[error("runtime class `{name}` has no canonical declaration authority")]
     UnboundClass { name: String },
+    #[error("{owner:?}: instruction {instruction} references missing conditional invocation {index}")]
+    InvalidConditionalInvocation {
+        owner: Box<PrototypeOwnerV1>,
+        instruction: usize,
+        index: u32,
+    },
 }
 
 fn wire_u32(value: usize, field: &'static str, owner: &PrototypeOwnerV1) -> Result<u32, ExecutableProjectionError> {
@@ -75,7 +82,7 @@ pub fn project_callable_prototype(
         source_id: _,
         caches: _,
         gcaches: _,
-        executable_semantics: _,
+        executable_semantics,
     } = chunk;
     for (field, found, expected) in [
         ("constant relocations", relocations.constants.len(), constants.len()),
@@ -96,6 +103,22 @@ pub fn project_callable_prototype(
         fixed_labels,
         rest,
     } = parameter_shape;
+    // Chunk-relative InvokeConditional descriptors are expanded here, so the
+    // portable wire form stays self-contained and validates as before.
+    let portable_code = code
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(instruction, opcode)| {
+            portable_from_chunk_instruction(opcode, executable_semantics).map_err(|index| {
+                ExecutableProjectionError::InvalidConditionalInvocation {
+                    owner: Box::new(owner.clone()),
+                    instruction,
+                    index,
+                }
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let captures = upvalues
         .iter()
         .map(|capture| {
@@ -121,7 +144,7 @@ pub fn project_callable_prototype(
         max_slots: wire_u32(*max_slots, "maximum frame slots", &owner)?,
         arity: wire_u32(*arity, "arity", &owner)?,
         owner,
-        code: code.iter().copied().map(Into::into).collect(),
+        code: portable_code,
         constants: relocations.constants,
         upvalues: captures,
         parameters,

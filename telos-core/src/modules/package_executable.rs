@@ -37,7 +37,7 @@ use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_modules::ExternalModuleAuthority as _;
 use telos_modules::{ModuleComponent, ModuleId, ProjectUniverse, ResolvedProjectId, TrustedPackageResolver, ValidatedPackageAuthorityReceipt};
 use telos_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
-use telos_semantic::metadata::stable_identity::to_stable_module;
+use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
 use std::collections::BTreeSet;
@@ -657,6 +657,33 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         })
         .ok_or_else(|| crate::error::RuntimeError::Internal("composed base has no package generation".into()))?;
     let linked = generation.modules.linked();
+    let identity = StableIdentityContext::publishing(base.projects().as_ref(), package.project, &package.identity);
+    let mut lowerings = std::collections::BTreeMap::new();
+    for id in linked.modules.keys() {
+        if id.project != telos_modules::ProjectIdentity::Resolved(package.project) {
+            continue;
+        }
+        let runtime_data_type_roots = super::semantic_lowering::runtime_data_type_roots_from_metadata(
+            id,
+            &generation.snapshot,
+            &identity,
+            &package.metadata,
+        )
+        .map_err(|error| {
+            crate::error::RuntimeError::Internal(format!("artifact Data type-root projection failed for {id}: {error}"))
+        })?;
+        let static_constants = super::semantic_lowering::project_static_constants(
+            id,
+            &generation.snapshot,
+            base.projects().as_ref(),
+            &runtime_data_type_roots,
+            true,
+        )
+        .map_err(|error| {
+            crate::error::RuntimeError::Internal(format!("artifact static-constant projection failed for {id}: {error}"))
+        })?;
+        lowerings.insert(id.clone(), static_constants);
+    }
     let program = CompiledProgram {
         compile_mode: crate::compiler::attributes::CompileMode::Debug,
         project_universe: Arc::clone(base.projects()),
@@ -665,10 +692,16 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             .modules
             .iter()
             .map(|(id, module)| {
-                let lowering = Arc::new(super::semantic_lowering::ModuleLoweringSemantics::new(id.clone()));
-                (id.clone(), super::compile::compile_module(id.clone(), module, None, None, lowering))
+                let mut lowering = super::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
+                if id.project == telos_modules::ProjectIdentity::Resolved(package.project) {
+                    lowering.static_constants = lowerings.remove(id).ok_or_else(|| {
+                        crate::error::RuntimeError::Internal(format!("artifact static-constant lowering is missing for package module {id}"))
+                    })?;
+                }
+                let lowering = Arc::new(lowering);
+                Ok((id.clone(), super::compile::compile_module(id.clone(), module, None, None, lowering)))
             })
-            .collect::<std::collections::BTreeMap<ModuleId, CompiledModule>>(),
+            .collect::<Result<std::collections::BTreeMap<ModuleId, CompiledModule>, crate::error::RuntimeError>>()?,
         entry: linked.entry.clone(),
         initialization_order: linked.initialization_order.clone(),
         semantic_metadata: Some(Arc::clone(&package.metadata)),

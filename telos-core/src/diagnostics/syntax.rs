@@ -2,7 +2,7 @@
 
 use telos_ast::error::{SyntaxError, SyntaxErrorKind};
 use telos_common::range::SourceRange;
-use telos_diagnostics::{Label, LabelKind, RenderConfig, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
+use telos_diagnostics::{Label, LabelKind, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
 use serde_json::{Value, json};
 
 /// Source text and display path for a syntax error.
@@ -44,7 +44,15 @@ pub fn render_syntax_diagnostic(error: &SyntaxError, source: Option<SyntaxDiagno
         }),
         _ => {}
     }
-    format_diagnostic(Some(error.code()), Severity::Error, &title, &snippets, &[], &sections, config)
+    let notes = syntax_fix(error)
+        .map(|(message, _)| {
+            vec![ReportNote {
+                message: message.to_string(),
+                is_help: true,
+            }]
+        })
+        .unwrap_or_default();
+    format_diagnostic(Some(error.code()), Severity::Error, &title, &snippets, &notes, &sections, config)
 }
 
 /// Returns a protocol-neutral JSON object for a syntax error.
@@ -70,6 +78,16 @@ pub fn syntax_diagnostic_json(error: &SyntaxError, source: Option<&str>, path: O
     if let Some(found) = syntax_found(&error.kind) {
         result["found"] = json!(found);
     }
+    if let Some((message, range)) = syntax_fix(error) {
+        result["fixes"] = json!([{
+            "message": message,
+            "range": {
+                "start": json_position(source, range.start),
+                "end": json_position(source, range.end),
+            },
+            "replacement": "",
+        }]);
+    }
     result
 }
 
@@ -84,6 +102,16 @@ fn syntax_headline(kind: &SyntaxErrorKind) -> String {
         SyntaxErrorKind::ExtraToken { .. } => "unexpected extra input after the program".into(),
         SyntaxErrorKind::UnexpectedInput { .. } => "unexpected input".into(),
         _ => kind.to_string(),
+    }
+}
+
+fn syntax_fix(error: &SyntaxError) -> Option<(&'static str, std::ops::Range<usize>)> {
+    match &error.kind {
+        SyntaxErrorKind::RetiredTypeData { fix_range } => Some((
+            "Delete the `type ` prefix to declare ordinary `data`.",
+            fix_range.clone(),
+        )),
+        _ => None,
     }
 }
 
@@ -175,5 +203,41 @@ mod tests {
         let eof_json = syntax_diagnostic_json(&eof, None, None);
         assert_eq!(eof_json["found"], "end of file");
         assert!(eof_json["expected"].as_array().is_some_and(|expected| !expected.is_empty()));
+    }
+
+    #[test]
+    fn retired_type_data_renders_stable_code_help_and_delete_fix() {
+        let source = "type data Shape { Scalar }\n";
+        let error = telos_ast::parse_source(source, 0).expect_err("retired type data is rejected");
+        assert_eq!(error.code(), "data.retired-type-data");
+        let SyntaxErrorKind::RetiredTypeData { fix_range } = &error.kind else {
+            panic!("expected typed retired type-data diagnostic, got {:?}", error.kind);
+        };
+        assert_eq!(&source[fix_range.clone()], "type ");
+
+        let config = RenderConfig::from_env(ColorMode::Never, true);
+        let rendered = render_syntax_diagnostic(
+            &error,
+            Some(SyntaxDiagnosticSource {
+                path: Some("main.telos"),
+                text: source,
+            }),
+            &config,
+        );
+        assert!(rendered.contains("error[data.retired-type-data]"));
+        assert!(rendered.contains("help: Delete the `type ` prefix to declare ordinary `data`."));
+
+        let diagnostic = syntax_diagnostic_json(&error, Some(source), Some("main.telos"));
+        assert_eq!(diagnostic["code"], "data.retired-type-data");
+        assert_eq!(diagnostic["fixes"][0]["message"], "Delete the `type ` prefix to declare ordinary `data`.");
+        assert_eq!(diagnostic["fixes"][0]["range"]["start"]["line"], 1);
+        assert_eq!(diagnostic["fixes"][0]["range"]["start"]["column"], 1);
+        assert_eq!(diagnostic["fixes"][0]["range"]["end"]["line"], 1);
+        assert_eq!(diagnostic["fixes"][0]["range"]["end"]["column"], 6);
+        assert_eq!(diagnostic["fixes"][0]["replacement"], "");
+
+        let source_less = syntax_diagnostic_json(&error, None, None);
+        assert_eq!(source_less["fixes"][0]["range"]["start"]["byte"], 0);
+        assert_eq!(source_less["fixes"][0]["range"]["end"]["byte"], 5);
     }
 }

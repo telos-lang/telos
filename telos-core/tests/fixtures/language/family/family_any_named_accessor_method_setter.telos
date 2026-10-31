@@ -15,4 +15,4 @@ class Box {
 }
 
 let family = &Box.value...;
-System.print(family.is(Family))
+System.print(Family.hasInstance(family))

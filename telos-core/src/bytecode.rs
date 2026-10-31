@@ -133,6 +133,8 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "BeginVectorLiteral",
     "CopyVector",
     "TypeTestClasses",
+    "LoadStaticConstant",
+    "TypeTestAnyOf",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -419,6 +421,14 @@ pub enum Bytecode {
     /// materialization is performed by the program runtime, not this opcode.
     GetLinked(u16),
 
+    /// Pushes a source-owned static constant from the declaring module recorded
+    /// on the executing closure. The operand indexes a Symbol in the current
+    /// chunk's constant pool. Resolution uses that module's canonical
+    /// static-constant cache and may materialize a deferred enum value on its
+    /// first read. Imported constants use the owner-qualified linked-read
+    /// path instead.
+    LoadStaticConstant(u16),
+
     /// Builds a bound `&` callable-reference **Family** value from a receiver
     /// on the stack. `kind` explicitly identifies whether `spec` is an exact
     /// interned selector or a first-class structural pattern. Construction is
@@ -538,6 +548,20 @@ pub enum Bytecode {
         /// Number of class operands above the subject.
         count: u16,
         /// Whether the source test was `is not`.
+        negated: bool,
+    },
+    /// Compiler-lowered pack membership `subject is in (C1, .., Cn)`, `is! in`,
+    /// and (with `negated`) `is not in`.
+    ///
+    /// Stack effect: `[subject, candidates]` becomes one `Bool`. `candidates`
+    /// must be a native unlabeled Tuple whose elements are all classes, tested
+    /// in order with short-circuit. `strict` selects exact class identity;
+    /// otherwise membership is nominal ancestry. No selector is sent, so user
+    /// `is` overrides cannot change the result.
+    TypeTestAnyOf {
+        /// Whether the source test was `is!`, requiring exact class identity.
+        strict: bool,
+        /// Whether the source test was `is not in`.
         negated: bool,
     },
     /// Appends native Vector or closed product positional storage to a private
@@ -770,20 +794,12 @@ pub enum Bytecode {
     GetDataProductSlot(u16),
 
     /// Invokes a conditional inherent method with runtime override preservation.
-    /// arity: number of arguments to pop (excluding receiver).
-    /// selector: constant index for selector Symbol.
-    /// declaring_module: constant index for the declaring ModuleObject.
-    /// declaring_name: constant index for the declaring class name Symbol.
-    /// class_side: whether override lookup uses the declaring metaclass.
-    /// fallback_method: constant index for the compiled MethodObject.
+    /// `invocation` indexes the chunk's `executable_semantics.conditional_invocations`
+    /// side table, which holds the typed runtime descriptor. `arity` stays inline
+    /// so stack-effect validation remains local.
     InvokeConditional {
         arity: u8,
-        selector: u16,
-        declaring_module: u16,
-        declaring_name: u16,
-        class_side: bool,
-        fallback_method: u16,
-        call_environment_recipe: u16,
+        invocation: u32,
     },
 
     /// Builds a receiver-bound behavior family with semantic conditional
@@ -825,10 +841,12 @@ pub enum Bytecode {
     LoadTypeParameterClass(u16),
 }
 
+const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
+
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 129;
+    pub const VARIANTS: usize = 131;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -968,6 +986,8 @@ impl Bytecode {
             Bytecode::BeginVectorLiteral => 126,
             Bytecode::CopyVector => 127,
             Bytecode::TypeTestClasses { .. } => 128,
+            Bytecode::LoadStaticConstant(..) => 129,
+            Bytecode::TypeTestAnyOf { .. } => 130,
         }
     }
 

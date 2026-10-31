@@ -515,3 +515,26 @@ fn ordinary_source_rejects_retired_selector_namespace() {
     let err = run_source("List.new()._$at(0)\n").unwrap_err();
     assert!(err.contains("Invalid token"), "unexpected error: {err}");
 }
+
+/// Runs `src` as the main module, marking it as a privileged Universe module when requested.
+fn run_source_as(src: &str, privileged: bool) -> Result<(), String> {
+    let mut interp = Interpreter::new();
+    let main = interp.vm.create_module("main", "<test>");
+    if privileged {
+        interp.vm.privileged_modules.insert(main);
+    }
+    interp.vm.interpret_source(main, src).map_err(|e| e.to_string())
+}
+
+#[test]
+fn bodyless_intrinsic_member_creates_no_runtime_method_in_privileged_universe() {
+    // TDR-0103 §1: the Universe `intrinsic` facade is compiler-owned and has no
+    // runtime Method, so a privileged module must compile it without a binding.
+    run_source_as("class Facade {\n  intrinsic probe() -> Int\n}\n", true).expect("privileged intrinsic facade must compile");
+}
+
+#[test]
+fn bodyless_intrinsic_member_is_rejected_in_user_modules() {
+    let err = run_source_as("class Facade {\n  intrinsic probe() -> Int\n}\n", false).expect_err("user intrinsic members need a binding");
+    assert!(err.contains("probe"), "unexpected error: {err}");
+}

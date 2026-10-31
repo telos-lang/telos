@@ -35,4 +35,4 @@ System.print(gap.inZone(newYork, LocalTimeDisambiguation::Earlier).offset.second
 System.print(gap.inZone(newYork, LocalTimeDisambiguation::Later).offset.seconds)
 System.print(gap.inZone(newYork, LocalTimeDisambiguation::Compatible).offset.seconds)
 let transition = newYork.transitionAfter(Timestamp.seconds(0))
-System.print(transition.is(Some))
+System.print(Some.hasInstance(transition))

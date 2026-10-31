@@ -12,5 +12,5 @@ class B is A {
 class C is B {
 }
 let c = C.new()
-System.print(c.is(A))
-System.print(c.is(String))
+System.print(A.hasInstance(c))
+System.print(String.hasInstance(c))

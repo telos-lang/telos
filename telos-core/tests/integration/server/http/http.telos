@@ -1,4 +1,4 @@
-type data Method {
+data Method {
     Get
     Post
     Put
@@ -6,7 +6,7 @@ type data Method {
     Delete
 }
 
-type data Status {
+data Status {
     Ok
     Created
     NoContent

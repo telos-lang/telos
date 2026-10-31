@@ -381,7 +381,7 @@ impl NativeSourceIndex {
                     self.index_class(module, class_def, identity)?;
                 }
                 Statement::Data(data_def)
-                    if data_def.phase == telos_ast::ast::AlgebraicPhase::Runtime && data_def.implementation == ImplementationKind::Intrinsic =>
+                    if !data_def.domain_facade && data_def.implementation == ImplementationKind::Intrinsic =>
                 {
                     let identity = source_universe_identity(module, &data_def.name);
                     self.index_intrinsic_runtime_data(module, data_def, identity)?;
@@ -795,7 +795,7 @@ impl NativeSourceIndex {
 fn is_runtime_bootstrap_root_statement(statement: &Statement) -> bool {
     !matches!(statement, Statement::Export(_))
         && !matches!(statement, Statement::Data(data)
-            if data.phase == telos_ast::ast::AlgebraicPhase::TypeOnly
+            if data.domain_facade
                 && matches!(&data.shape, telos_ast::ast::AlgebraicShapeSyntax::IntrinsicFacade(_)))
 }
 

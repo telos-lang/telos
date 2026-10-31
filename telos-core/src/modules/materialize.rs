@@ -103,6 +103,52 @@ fn remap_data_construction(construction: &mut Arc<crate::modules::semantic_lower
     construction.type_recipe = remap_data_construction_type_recipe(construction.type_recipe, pool_id);
 }
 
+fn remap_static_constant_data_recipes(
+    descriptor: &mut Arc<crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor>,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as D;
+
+    fn remap(descriptor: &mut D, pool_id: crate::typing::MetadataPoolId) {
+        use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as D;
+
+        match descriptor {
+        D::Materialized(_) => {}
+        D::Sequence { elements, .. } | D::Tuple(elements) => {
+            for element in Arc::make_mut(elements) {
+                remap(element, pool_id);
+            }
+        }
+        D::Record(fields) => {
+            for (_, field) in Arc::make_mut(fields) {
+                remap(field, pool_id);
+            }
+        }
+        D::Pack { positionals, labeled } => {
+            for element in Arc::make_mut(positionals) {
+                remap(element, pool_id);
+            }
+            for (_, element) in Arc::make_mut(labeled) {
+                remap(element, pool_id);
+            }
+        }
+        D::Variant { payload, .. } => {
+            for element in Arc::make_mut(payload) {
+                remap(element, pool_id);
+            }
+        }
+        D::Data { construction, components } => {
+            remap_data_construction(construction, pool_id);
+            for component in Arc::make_mut(components) {
+                remap(component, pool_id);
+            }
+        }
+        }
+    }
+
+    remap(Arc::make_mut(descriptor), pool_id);
+}
+
 fn remap_invocation_target(target: &mut crate::modules::semantic_lowering::ExecutableInvocationTarget, pool_id: crate::typing::MetadataPoolId) {
     if let crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { construction, .. } = target {
         remap_data_construction(construction, pool_id);
@@ -170,6 +216,11 @@ fn remap_family_application_data_recipes(spec: &mut crate::modules::semantic_low
 }
 
 fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering::ModuleLoweringSemantics, pool_id: crate::typing::MetadataPoolId) {
+    for constant in lowering.static_constants.values_mut() {
+        if let Some(descriptor) = &mut constant.runtime_descriptor {
+            remap_static_constant_data_recipes(descriptor, pool_id);
+        }
+    }
     for spec in lowering.anonymous_products.values_mut() {
         let spec = Arc::make_mut(spec);
         spec.type_recipe = remap_runtime_type_recipe(spec.type_recipe, pool_id);

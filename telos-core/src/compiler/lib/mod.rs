@@ -275,6 +275,13 @@ impl<'vm> Compiler<'vm> {
     /// Bootstrap-owned Universe modules may spell implementation
     /// selectors and native declarations. Compare handles so a user module
     /// named `core` cannot acquire this authority.
+    /// Whether `name` in the module being compiled is a canonical typing builtin classifier.
+    fn is_typing_builtin_facade(&self, name: &str) -> bool {
+        let module = self.vm.heap.module(self.module).id.clone();
+        let declaration = telos_modules::DeclarationId::new(module, name.into());
+        telos_semantic::typing_builtins::TypingBuiltins::shared().is_some_and(|builtins| builtins.classify(&declaration).is_some())
+    }
+
     pub(crate) fn compiling_privileged_universe(&self) -> bool {
         self.vm.is_privileged_universe_module(self.module)
     }
@@ -930,6 +937,9 @@ impl<'vm> Compiler<'vm> {
             Statement::Export(_export_decl) => {
                 // Local exports in v1 Part 1 are static declarations for interface building; no runtime opcode emitted
             }
+            Statement::Function(function) => {
+                return Err(CompilerError::ModuleFunctionUnsupported(function.method.name, function.fn_range));
+            }
             Statement::TypeAlias(_type_alias) | Statement::TypeDefinition(_type_alias) => {
                 // Transparent type aliases (Spec 04) are compile-time declarations; no runtime opcode emitted
             }
@@ -963,7 +973,7 @@ impl<'vm> Compiler<'vm> {
                 self.compile_class(class_def)?;
             }
             Statement::Data(data_def) => {
-                if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                if data_def.domain_facade {
                     // TypeOnly declarations have no runtime inhabitants and are not compiled to runtime bytecode
                 } else if data_def.implementation == telos_common::modifier::ImplementationKind::Intrinsic
                     && self.lowering().is_some_and(|l| {
@@ -973,6 +983,19 @@ impl<'vm> Compiler<'vm> {
                     })
                 {
                     self.compile_intrinsic_runtime_data(&data_def)?;
+                } else if data_def.implementation == telos_common::modifier::ImplementationKind::Intrinsic
+                    && self.compiling_privileged_universe()
+                    && !data_def.is_sum()
+                    && self.is_typing_builtin_facade(&data_def.name)
+                    && !self.lowering().is_some_and(|l| {
+                        let module = self.vm.heap.module(self.module).id.clone();
+                        l.data_decls.iter().any(|d| d.owner.module == module && d.owner.name.as_ref() == data_def.name)
+                    })
+                {
+                    // Builtin classifier facades (`Type`, `TypeForm`, `Any`, ...) are identified by canonical
+                    // declaration identity (AD-3). They classify static entities and have no runtime inhabitants,
+                    // so no runtime class is emitted. A user module's `intrinsic data` never reaches this arm
+                    // and still fails in `compile_data`.
                 } else if data_def.is_sum() {
                     self.compile_enum(&data_def)?;
                 } else {

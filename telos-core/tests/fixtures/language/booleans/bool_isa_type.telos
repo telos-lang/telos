@@ -6,7 +6,7 @@
 // operator yet — is-tests.md is an unratified proposal); `.type` becomes
 // `.class`.
 
-System.print(true.is(Bool))
-System.print(true.is(Object))
-System.print(true.is(Number))
+System.print(Bool.hasInstance(true))
+System.print(Object.hasInstance(true))
+System.print(Number.hasInstance(true))
 System.print(true.class == Bool)

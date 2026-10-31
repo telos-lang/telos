@@ -3,11 +3,26 @@
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::{ArrayObject, Object, VectorObject};
 use crate::modules::linkage::RuntimeStaticConstantRef;
-use crate::modules::semantic_lowering::StaticConstantLoweringSpec;
+use crate::modules::semantic_lowering::{StaticConstantLoweringSpec, StaticConstantRuntimeDescriptor};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
 use telos_semantic::static_value::StaticInt;
+
+/// Whether `descriptor` contains a variant whose runtime registration may postdate export linking.
+fn descriptor_names_variant(descriptor: &MaterializationDescriptor) -> bool {
+    match descriptor {
+        MaterializationDescriptor::NullaryVariant(_) | MaterializationDescriptor::Variant { .. } => true,
+        MaterializationDescriptor::Sequence { elements, .. } | MaterializationDescriptor::Tuple(elements) => {
+            elements.iter().any(descriptor_names_variant)
+        }
+        MaterializationDescriptor::Record(fields) => fields.iter().any(|(_, field)| descriptor_names_variant(field)),
+        MaterializationDescriptor::Pack { positionals, labeled } => {
+            positionals.iter().any(descriptor_names_variant) || labeled.iter().any(|(_, element)| descriptor_names_variant(element))
+        }
+        _ => false,
+    }
+}
 
 impl VM {
     pub(crate) fn static_constant_spec(&self, module: &telos_modules::ModuleId, name: &str) -> Option<StaticConstantLoweringSpec> {
@@ -19,7 +34,104 @@ impl VM {
     }
 
     fn materialize_static_constant_value(&mut self, spec: &StaticConstantLoweringSpec) -> PhResult<Value> {
-        self.materialize_descriptor(&spec.descriptor, &spec.id)
+        match spec.runtime_descriptor.as_deref() {
+            Some(descriptor) => self.materialize_runtime_descriptor(descriptor, &spec.id),
+            None => self.materialize_descriptor(&spec.descriptor, &spec.id),
+        }
+    }
+
+    fn materialize_runtime_descriptor(
+        &mut self,
+        descriptor: &StaticConstantRuntimeDescriptor,
+        owner: &telos_semantic::static_constant::StaticConstantId,
+    ) -> PhResult<Value> {
+        use StaticConstantRuntimeDescriptor as D;
+
+        let value = match descriptor {
+            D::Materialized(descriptor) => self.materialize_descriptor(descriptor, owner)?,
+            D::Sequence { kind, elements } => {
+                let mut values = Vec::new();
+                values.try_reserve_exact(elements.len()).map_err(|_| RuntimeError::ResourceLimit)?;
+                for element in elements.iter() {
+                    values.push(self.materialize_runtime_descriptor(element, owner)?);
+                }
+                let object = match kind {
+                    SequenceMaterializationKind::Vector => Object::Vector(VectorObject::new(values.into_boxed_slice())),
+                    SequenceMaterializationKind::FrozenArray => Object::Array(ArrayObject::from_vec_frozen(values)),
+                };
+                Value::obj(self.heap.alloc(object))
+            }
+            D::Tuple(elements) => {
+                let mut values = Vec::with_capacity(elements.len());
+                for element in elements.iter() {
+                    values.push(self.materialize_runtime_descriptor(element, owner)?);
+                }
+                crate::product::finish_tuple(self, values, Vec::new()).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
+            }
+            D::Record(fields) => {
+                let mut values = Vec::with_capacity(fields.len());
+                for (key, field) in fields.iter() {
+                    values.push((key.clone(), self.materialize_runtime_descriptor(field, owner)?));
+                }
+                crate::product::finish_record(self, values).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
+            }
+            D::Pack { positionals, labeled } => {
+                let mut positional_values = Vec::with_capacity(positionals.len());
+                for element in positionals.iter() {
+                    positional_values.push(self.materialize_runtime_descriptor(element, owner)?);
+                }
+                let mut labeled_values = Vec::with_capacity(labeled.len());
+                for (name, element) in labeled.iter() {
+                    let symbol = self.interner.intern(name);
+                    labeled_values.push((symbol, self.materialize_runtime_descriptor(element, owner)?));
+                }
+                crate::product::finish_pack(self, positional_values, labeled_values)
+                    .map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
+            }
+            D::Variant { variant, payload } => {
+                let runtime_variant = self
+                    .adt_registry
+                    .variant_by_semantic(variant)
+                    .ok_or_else(|| RuntimeError::Internal(format!("static constant {owner} names unregistered variant {variant:?}")))?;
+                let mut fields = Vec::new();
+                fields.try_reserve_exact(payload.len()).map_err(|_| RuntimeError::ResourceLimit)?;
+                for field in payload.iter() {
+                    fields.push(self.materialize_runtime_descriptor(field, owner)?);
+                }
+                self.construct_variant_value(runtime_variant, fields)?
+            }
+            D::Data { construction, components } => {
+                let mut arguments = Vec::new();
+                arguments.try_reserve_exact(components.len()).map_err(|_| RuntimeError::ResourceLimit)?;
+                for component in components.iter() {
+                    arguments.push(self.materialize_runtime_descriptor(component, owner)?);
+                }
+                self.construct_data_from_spec(construction, arguments)?
+            }
+        };
+        self.push_temp_root(value);
+        Ok(value)
+    }
+
+    fn runtime_descriptor_ready(&self, descriptor: &StaticConstantRuntimeDescriptor) -> bool {
+        use StaticConstantRuntimeDescriptor as D;
+
+        match descriptor {
+            D::Materialized(descriptor) => self.descriptor_variants_registered(descriptor),
+            D::Sequence { elements, .. } | D::Tuple(elements) => elements.iter().all(|element| self.runtime_descriptor_ready(element)),
+            D::Record(fields) => fields.iter().all(|(_, field)| self.runtime_descriptor_ready(field)),
+            D::Pack { positionals, labeled } => {
+                positionals.iter().all(|element| self.runtime_descriptor_ready(element))
+                    && labeled.iter().all(|(_, element)| self.runtime_descriptor_ready(element))
+            }
+            D::Variant { variant, payload } => {
+                self.adt_registry.variant_by_semantic(variant).is_some() && payload.iter().all(|field| self.runtime_descriptor_ready(field))
+            }
+            D::Data { construction, components } => {
+                self.data_registry.behavior_class_for_declaration(&construction.constructor.owner).is_some()
+                    && components.iter().all(|component| self.runtime_descriptor_ready(component))
+            }
+        }
     }
 
     fn materialize_descriptor(
@@ -81,6 +193,30 @@ impl VM {
                 }
                 crate::product::finish_pack(self, pos, lab).map_err(|e| RuntimeError::Internal(format!("{e:?}")))?
             }
+            MaterializationDescriptor::NullaryVariant(variant) => {
+                let runtime_variant = self
+                    .adt_registry
+                    .variant_by_semantic(variant)
+                    .ok_or_else(|| RuntimeError::Internal(format!("static constant {owner} names unregistered variant {variant:?}")))?;
+                let descriptor = self
+                    .adt_registry
+                    .variant_descriptor(runtime_variant)
+                    .ok_or_else(|| RuntimeError::Internal(format!("static constant {owner} names variant without descriptor")))?;
+                descriptor.singleton.unwrap_or_else(|| Value::adt_singleton(runtime_variant))
+            }
+            MaterializationDescriptor::Variant { variant, payload } => {
+                let runtime_variant = self
+                    .adt_registry
+                    .variant_by_semantic(variant)
+                    .ok_or_else(|| RuntimeError::Internal(format!("static constant {owner} names unregistered variant {variant:?}")))?;
+                let mut fields = Vec::new();
+                fields.try_reserve_exact(payload.len()).map_err(|_| RuntimeError::ResourceLimit)?;
+                for field in payload.iter() {
+                    fields.push(self.materialize_descriptor(field, owner)?);
+                }
+                // `Option` constructs its immediate `Some` depth encoding here (TDR-0077).
+                self.construct_variant_value(runtime_variant, fields)?
+            }
             MaterializationDescriptor::DeferredStructural(_) | MaterializationDescriptor::Unsupported(_) => {
                 return Err(RuntimeError::Internal(format!("static constant {owner} has no supported runtime materialization")).into());
             }
@@ -91,6 +227,25 @@ impl VM {
         // after the canonical module cache has taken ownership.
         self.push_temp_root(value);
         Ok(value)
+    }
+
+    /// Whether every variant named by `descriptor` is registered in the runtime ADT registry.
+    pub(crate) fn descriptor_variants_registered(&self, descriptor: &MaterializationDescriptor) -> bool {
+        match descriptor {
+            MaterializationDescriptor::NullaryVariant(variant) => self.adt_registry.variant_by_semantic(variant).is_some(),
+            MaterializationDescriptor::Variant { variant, payload } => {
+                self.adt_registry.variant_by_semantic(variant).is_some() && payload.iter().all(|field| self.descriptor_variants_registered(field))
+            }
+            MaterializationDescriptor::Sequence { elements, .. } | MaterializationDescriptor::Tuple(elements) => {
+                elements.iter().all(|element| self.descriptor_variants_registered(element))
+            }
+            MaterializationDescriptor::Record(fields) => fields.iter().all(|(_, field)| self.descriptor_variants_registered(field)),
+            MaterializationDescriptor::Pack { positionals, labeled } => {
+                positionals.iter().all(|element| self.descriptor_variants_registered(element))
+                    && labeled.iter().all(|(_, element)| self.descriptor_variants_registered(element))
+            }
+            _ => true,
+        }
     }
 
     /// Ensures a checked constant has one materialized value in its canonical
@@ -104,6 +259,16 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("static constant {} has no registered owner module", spec.id)))?;
         let name = self.interner.intern(spec.id.name());
         if self.heap.module(owner).static_constants.contains_key(&name) {
+            return Ok(RuntimeStaticConstantRef { module: owner, name });
+        }
+
+        // A variant is only addressable once its enum body has registered it, which can
+        // happen after export linking; `resolve_static_constant` materializes it on first read.
+        let runtime_ready = spec
+            .runtime_descriptor
+            .as_deref()
+            .map_or_else(|| self.descriptor_variants_registered(&spec.descriptor), |descriptor| self.runtime_descriptor_ready(descriptor));
+        if !runtime_ready {
             return Ok(RuntimeStaticConstantRef { module: owner, name });
         }
 
@@ -121,16 +286,29 @@ impl VM {
     }
 
     /// Resolves a canonical static-constant reference to its owner-held value.
-    pub(crate) fn resolve_static_constant(&self, reference: RuntimeStaticConstantRef) -> PhResult<Value> {
-        let name = self.resolve_symbol(reference.name);
+    ///
+    /// A payload-free variant constant is materialized here on first read when export linking
+    /// ran before its enum was registered.
+    pub(crate) fn resolve_static_constant(&mut self, reference: RuntimeStaticConstantRef) -> PhResult<Value> {
+        let name = self.resolve_symbol(reference.name).to_string();
         let Some(Object::Module(module)) = self.heap.try_get(reference.module) else {
             return Err(RuntimeError::Internal(format!("static constant {name} has no live owner module at {:?}", reference.module)).into());
         };
-        module
-            .static_constants
-            .get(&reference.name)
-            .copied()
-            .ok_or_else(|| RuntimeError::Internal(format!("static constant {}::{name} is not materialized", module.id)).into())
+        if let Some(value) = module.static_constants.get(&reference.name).copied() {
+            return Ok(value);
+        }
+        let module_id = module.id.clone();
+        if let Some(spec) = self.static_constant_spec(&module_id, &name)
+            && (spec.runtime_descriptor.is_some() || descriptor_names_variant(&spec.descriptor))
+        {
+            self.ensure_static_constant_materialized(&spec)?;
+            if let Some(Object::Module(module)) = self.heap.try_get(reference.module)
+                && let Some(value) = module.static_constants.get(&reference.name).copied()
+            {
+                return Ok(value);
+            }
+        }
+        Err(RuntimeError::Internal(format!("static constant {module_id}::{name} is not materialized")).into())
     }
 
     /// Reconstructs the semantic symbol identity represented by a runtime
@@ -157,12 +335,46 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn option_variant_constants_materialize_as_immediates() {
+        // TDR-0098 §2 / TDR-0077: `Option` static values load as immediate depth encodings.
+        let mut vm = VM::new();
+        let owner_id = vm.module_registry.iter().next().expect("bootstrapped owner module").0.clone();
+        let ids = vm.adt_registry.native_option_variants().expect("native Option variants are bound");
+        let some = vm.adt_registry.variant_descriptor(ids.some).unwrap().semantic_id.clone();
+        let none = vm.adt_registry.variant_descriptor(ids.none).unwrap().semantic_id.clone();
+
+        let some_three = StaticConstantLoweringSpec {
+            id: StaticConstantId::new(owner_id.clone(), "__static_test_some_three"),
+            runtime_descriptor: None,
+            descriptor: MaterializationDescriptor::Variant {
+                variant: some.clone(),
+                payload: Arc::from([MaterializationDescriptor::Int(StaticInt::Small(3))]),
+            },
+        };
+        let reference = vm.ensure_static_constant_materialized(&some_three).expect("Some(3) materializes");
+        let value = vm.resolve_static_constant(reference).unwrap();
+        assert_eq!(value, Value::int(3).wrap_some().unwrap(), "Some(3) is the immediate Some encoding");
+
+        let nested = StaticConstantLoweringSpec {
+            id: StaticConstantId::new(owner_id.clone(), "__static_test_some_none"),
+            runtime_descriptor: None,
+            descriptor: MaterializationDescriptor::Variant {
+                variant: some,
+                payload: Arc::from([MaterializationDescriptor::NullaryVariant(none)]),
+            },
+        };
+        let reference = vm.ensure_static_constant_materialized(&nested).expect("Some(None) materializes");
+        assert_eq!(vm.resolve_static_constant(reference).unwrap(), Value::none().wrap_some().unwrap());
+    }
+
+    #[test]
     fn canonical_materialization_reuses_values_and_fails_closed() {
         let mut vm = VM::new();
         let owner_id = vm.module_registry.iter().next().expect("bootstrapped owner module").0.clone();
 
         let string_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_string"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::String(Arc::from("cached")),
         };
         let string_first = vm.ensure_static_constant_materialized(&string_spec).expect("first String materialization");
@@ -174,6 +386,7 @@ mod tests {
 
         let large_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_large_int"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Int(StaticInt::new("999999999999999999999999999999".parse().unwrap())),
         };
         let large_first = vm.ensure_static_constant_materialized(&large_spec).expect("first LargeInt materialization");
@@ -185,6 +398,7 @@ mod tests {
 
         let unsupported_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id, "__static_test_deferred"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::DeferredStructural(DeferredStructuralKind::Tuple),
         };
         let unsupported_error = vm
@@ -197,6 +411,7 @@ mod tests {
         ]));
         let missing_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(missing_owner, "missing"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Bool(true),
         };
         let missing_error = vm
@@ -212,6 +427,7 @@ mod tests {
 
         let vector_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_vector"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Sequence {
                 kind: SequenceMaterializationKind::Vector,
                 elements: Arc::from([
@@ -227,6 +443,7 @@ mod tests {
 
         let array_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_frozen_array"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Sequence {
                 kind: SequenceMaterializationKind::FrozenArray,
                 elements: Arc::from([MaterializationDescriptor::Int(StaticInt::new(3.into()))]),
@@ -245,6 +462,7 @@ mod tests {
         let large: num_bigint::BigInt = "999999999999999999999999999999999999".parse().unwrap();
         let nested_spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_nested_sequence"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Sequence {
                 kind: SequenceMaterializationKind::FrozenArray,
                 elements: Arc::from([MaterializationDescriptor::Sequence {
@@ -281,6 +499,7 @@ mod tests {
         let key = telos_semantic::field_key::FieldKey::symbol("pair");
         let spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id, "__static_test_structural_sequence"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Sequence {
                 kind: SequenceMaterializationKind::Vector,
                 elements: Arc::from([MaterializationDescriptor::Pack {
@@ -317,6 +536,7 @@ mod tests {
         let owner_id = vm.module_registry.iter().next().expect("bootstrapped owner module").0.clone();
         let spec = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_failed_sequence"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Sequence {
                 kind: SequenceMaterializationKind::FrozenArray,
                 elements: Arc::from([
@@ -339,6 +559,7 @@ mod tests {
 
         let valid = StaticConstantLoweringSpec {
             id: StaticConstantId::new(owner_id.clone(), "__static_test_after_failed_sequence"),
+            runtime_descriptor: None,
             descriptor: MaterializationDescriptor::Sequence {
                 kind: SequenceMaterializationKind::FrozenArray,
                 elements: Arc::from([MaterializationDescriptor::Int(StaticInt::new(7.into()))]),

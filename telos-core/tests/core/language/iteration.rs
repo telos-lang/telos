@@ -755,7 +755,7 @@ class Box<T> {
   new() {}
 }
 let value = Box<Int>.new()
-let result = value.is(Box)
+let result = Box.hasInstance(value)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("applied Box construction compiles");
     let mut vm = vm_support::universe_vm();

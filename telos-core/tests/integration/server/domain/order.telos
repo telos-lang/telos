@@ -1,4 +1,4 @@
-type data OrderState {
+data OrderState {
     Draft
     Submitted
     Paid

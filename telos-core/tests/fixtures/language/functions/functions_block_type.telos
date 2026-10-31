@@ -5,7 +5,7 @@
 // becomes `isA(Closure)` — Telos's concrete callable is `Closure`, with the
 // abstract `Function` as its root (ADR-0006); `.type` becomes `.class`.
 
-System.print(|| { 0 }.is(Closure))
-System.print(|| { 0 }.is(Object))
-System.print(|| { 0 }.is(String))
+System.print(Closure.hasInstance(|| { 0 }))
+System.print(Object.hasInstance(|| { 0 }))
+System.print(String.hasInstance(|| { 0 }))
 System.print(|| { 0 }.class == Closure)

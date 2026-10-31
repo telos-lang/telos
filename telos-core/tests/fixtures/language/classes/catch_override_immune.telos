@@ -1,0 +1,26 @@
+// area: classes
+// spec: error-handling.md §2; typing/type-tests.md §29
+// status: PASS
+// Catch matching is compiler-owned membership. A user `is` override on the
+// raised error class must not decide which `on` clause runs: `Oops.is` returns
+// true for everything, yet `on Other` must not match an `Oops` error.
+
+class Oops is Error {
+  @constructor
+  new(_ msg) { super.new(msg) }
+
+  is(_ cls: Dynamic) -> Bool { true }
+}
+
+class Other is Error {
+  @constructor
+  new(_ msg) { super.new(msg) }
+}
+
+try {
+  throw Oops.new("boom")
+} on Other e {
+  System.print("wrong handler: " + e.message)
+} catch e {
+  System.print("catch-all: " + e.message)
+}

@@ -412,29 +412,17 @@ impl VM {
                             };
                             self.control_stack.records.push(control);
 
-                            // Perform `error_val.is(class_val)` dynamic send.
-                            let isa_sig = crate::method::encode_selector("is", &[None], crate::method::SignatureKind::Method(1));
-                            let isa_sym = self.get_or_intern(&isa_sig);
-                            let receiver_idx = self.stack.len();
-                            self.stack.push(error_val);
-                            self.stack.push(class_val);
-                            let layout = self.invocation_layout_for_selector(isa_sym, 1)?;
-                            let outcome = self.dispatch_selector_window_as(
-                                receiver_idx,
-                                isa_sym,
-                                layout,
-                                source_range,
-                                (self.current_access_class(), self.current_access_origin()),
-                            )?;
-                            match outcome {
-                                CallOutcome::Returned(matched) => {
-                                    transfer = Transfer::Returned(matched);
-                                    continue;
-                                }
-                                CallOutcome::EnteredFrame | CallOutcome::EnteredControl | CallOutcome::SwitchedFiber => {
-                                    return Ok(ControlStepOutcome::Continued);
-                                }
-                            }
+                            // Decide `error_val is class_val` on the nominal membership relation
+                            // directly. Catch matching never sends a selector, so a user `is`
+                            // override can neither choose the handler nor replace the caught error.
+                            // The class operand was validated by `Closure.on(_,_)`.
+                            let class_id = class_val
+                                .as_obj()
+                                .filter(|id| self.heap.as_class(*id).is_some())
+                                .ok_or_else(|| RuntimeError::Internal("catch class operand is not a class".into()))?;
+                            let matched = crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
+                            transfer = Transfer::Returned(Value::bool(matched));
+                            continue;
                         }
                         Transfer::NonLocalReturn { .. } => {
                             // Non-local return unwinds through `on` without catching.

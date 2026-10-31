@@ -8,7 +8,7 @@
 // `.class` the current type-identity read (Wren's `.type`).
 
 let r = Range.new(2, 5, true)
-System.print(r.is(Range))
-System.print(r.is(Object))
-System.print(r.is(String))
+System.print(Range.hasInstance(r))
+System.print(Object.hasInstance(r))
+System.print(String.hasInstance(r))
 System.print(r.class == Range)

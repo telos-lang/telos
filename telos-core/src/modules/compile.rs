@@ -82,6 +82,10 @@ fn static_argument_kind(
         StaticArgument::Term(ty) => store.kind_of(ty),
         StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
         StaticArgument::DynamicType => KindId::TYPE,
+        StaticArgument::Value(val) => match store.value_data(val) {
+            Some(telos_semantic::static_value::StaticValueData::Type(ty)) => store.kind_of(*ty),
+            _ => KindId::TYPE,
+        },
     }
 }
 
@@ -115,7 +119,7 @@ fn runtime_type_root_for_static_argument(
     }
     match argument {
         StaticArgument::Term(ty) => Ok(Some(ty)),
-        StaticArgument::DynamicType => Ok(None),
+        StaticArgument::DynamicType | StaticArgument::Value(_) => Ok(None),
         StaticArgument::RecordRow(_) => unreachable!("record-row kind was validated against a type parameter"),
     }
 }
@@ -133,6 +137,7 @@ fn bind_static_argument(
     match argument {
         StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
         StaticArgument::RecordRow(row) => instantiation.bind_row(parameter, row),
+        StaticArgument::Value(value) => instantiation.bind_value(parameter, value),
         StaticArgument::DynamicType => instantiation.bind_dynamic(parameter),
     }
     Ok(())
@@ -286,7 +291,7 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
         match argument {
             StaticArgument::Term(ty) => self.add_type(ty),
             StaticArgument::RecordRow(row) => self.add_row(row),
-            StaticArgument::DynamicType => {}
+            StaticArgument::DynamicType | StaticArgument::Value(_) => {}
         }
     }
 
@@ -329,7 +334,7 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
             return;
         }
         match self.store.get(ty) {
-            TypeData::Any | TypeData::BoundType(_) => {}
+            TypeData::Any | TypeData::BoundType(_) | TypeData::Exact(_) => {}
             TypeData::TypeForm(kind) => self.add_kind(*kind),
             TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => self.add_declaration(declaration),
             TypeData::StaticDomainForm { domain } => self.add_static_domain(*domain),
@@ -2314,7 +2319,7 @@ impl ProgramCompiler {
                 .into_iter()
                 .enumerate()
             {
-                runtime_data_root_specs.push((id.clone(), ty, format!("data-construction-{ordinal}")));
+                runtime_data_root_specs.push((id.clone(), ty, super::semantic_lowering::data_construction_runtime_root_key(ordinal)));
             }
             for (callable, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
                 for expression in analysis.expressions.values() {
@@ -2679,6 +2684,11 @@ impl ProgramCompiler {
                 .insert(*range, runtime_root_ref(module, key)?);
         }
         let mut runtime_data_type_roots = BTreeMap::<ModuleId, BTreeMap<telos_semantic::types::id::TypeId, RuntimeTypeRef>>::new();
+        // Every runtime module gets a (possibly empty) census map, so a missing entry during
+        // lowering means an inconsistent census rather than "no Data constructions".
+        for id in analyzed.linked.modules.keys().filter(|id| analyzed.runtime_modules.contains(*id)) {
+            runtime_data_type_roots.entry(id.clone()).or_default();
+        }
         for (module, ty, key) in &runtime_data_root_specs {
             runtime_data_type_roots
                 .entry(module.clone())
@@ -3433,7 +3443,9 @@ impl ProgramCompiler {
                 &analyzed.semantic,
                 &analyzed.project_universe,
                 runtime_type_roots.get(id).unwrap_or(&BTreeMap::new()),
-                runtime_data_type_roots.get(id).unwrap_or(&BTreeMap::new()),
+                runtime_data_type_roots.get(id).ok_or_else(|| {
+                    ProgramCompileError::Io(format!("internal consistency error: no Data-construction root map for runtime module {id}"))
+                })?,
                 runtime_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
                 conditional_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
                 analyzed.sources.get(id).map(|source| source.program.as_ref()),

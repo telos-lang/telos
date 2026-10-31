@@ -19,6 +19,6 @@ let t3 = slowCs.future.timeout(Duration.milliseconds(10))
 try {
   t3.await
 } catch e {
-  System.print("timeout occurred: " + e.is(TimeoutError).toString)
-  System.print("timeout is Error: " + e.is(Error).toString)
+  System.print("timeout occurred: " + TimeoutError.hasInstance(e).toString)
+  System.print("timeout is Error: " + Error.hasInstance(e).toString)
 }

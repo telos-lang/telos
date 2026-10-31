@@ -2480,6 +2480,13 @@ impl VM {
                     };
                     self.stack.push(value);
                 }
+                Bytecode::LoadStaticConstant(index) => {
+                    let constant = callable.chunk.constants[index as usize];
+                    let name = constant.as_symbol().map_err(RuntimeError::Internal)?;
+                    let module = self.heap.closure(closure_id).module;
+                    let value = self.resolve_static_constant(crate::modules::RuntimeStaticConstantRef { module, name })?;
+                    self.stack.push(value);
+                }
                 Bytecode::MakeFamily { spec, kind } => {
                     let spec_value = callable.chunk.constants[spec as usize];
                     let family_spec = match kind {
@@ -2881,26 +2888,23 @@ impl VM {
                 Bytecode::InvokeTraitRequirement { slot, arity } => {
                     self.invoke_trait_requirement(callable, slot, arity)?;
                 }
-                Bytecode::InvokeConditional {
-                    arity,
-                    selector,
-                    declaring_module,
-                    declaring_name,
-                    class_side,
-                    fallback_method,
-                    call_environment_recipe,
-                } => {
+                Bytecode::InvokeConditional { arity, invocation } => {
+                    let descriptor = *callable
+                        .chunk
+                        .executable_semantics
+                        .conditional_invocation(invocation)
+                        .ok_or_else(|| RuntimeError::Internal(format!("invalid conditional invocation index {invocation}")))?;
                     self.invoke_conditional_at(
                         callable,
                         ip,
                         ConditionalInvocation {
                             arity,
-                            selector,
-                            declaring_module,
-                            declaring_name,
-                            class_side,
-                            fallback_method,
-                            call_environment_recipe,
+                            selector: descriptor.selector,
+                            declaring_module: descriptor.declaring_module,
+                            declaring_name: descriptor.declaring_name,
+                            class_side: descriptor.class_side,
+                            fallback_method: descriptor.fallback_method,
+                            call_environment_recipe: descriptor.call_environment_recipe,
                         },
                     )?;
                 }
@@ -4205,6 +4209,51 @@ impl VM {
                     let matched = classes
                         .iter()
                         .any(|class| crate::typing::membership::value_in_class_ancestry(self, subject, *class));
+                    self.stack.push(if matched != negated { TRUE } else { FALSE });
+                }
+                Bytecode::TypeTestAnyOf { strict, negated } => {
+                    // Pack membership: the candidates are one unlabeled native Tuple of
+                    // classes, tested in order. Strict is exact class identity; otherwise
+                    // nominal ancestry. The left operand was already evaluated once.
+                    let candidates = self.pop()?;
+                    let subject = self.pop()?;
+                    let elements = {
+                        let tuple = candidates
+                            .as_obj()
+                            .filter(|id| matches!(self.heap.get(*id), Object::Tuple(_)))
+                            .and_then(|id| self.tuple_view(id))
+                            .ok_or_else(|| RuntimeError::Type {
+                                expected: "Tuple of classes",
+                                found: candidates.type_name(),
+                            })?;
+                        if !tuple.labeled_entries().is_empty() {
+                            return Err(RuntimeError::Type {
+                                expected: "unlabeled Tuple of classes",
+                                found: "labeled Tuple",
+                            }
+                            .into());
+                        }
+                        tuple.positionals()
+                    };
+                    let mut matched = false;
+                    for element in elements {
+                        let class = element
+                            .as_obj()
+                            .filter(|id| self.heap.as_class(*id).is_some())
+                            .ok_or_else(|| RuntimeError::Type {
+                                expected: "Class",
+                                found: element.type_name(),
+                            })?;
+                        let hit = if strict {
+                            subject.class(self) == class
+                        } else {
+                            crate::typing::membership::value_in_class_ancestry(self, subject, class)
+                        };
+                        if hit {
+                            matched = true;
+                            break;
+                        }
+                    }
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
                 Bytecode::BuildVector(count) => {

@@ -1686,6 +1686,7 @@ fn instruction_stack_transfer(
         | I::GetGlobalChecked { .. }
         | I::UninitializedBinding {}
         | I::GetLinked { .. }
+        | I::LoadStaticConstant { .. }
         | I::LoadTypeParameterClass { .. } => Ok(linear(0, 1)),
         I::Pop {} => Ok(linear(1, 0)),
         I::GetLocal { operand0 } | I::GetLocalChecked { operand0, .. } => {
@@ -1982,6 +1983,10 @@ fn instruction_stack_transfer(
             let operands = usize::from(count) + 1;
             require_stack_values(state, prototype, instruction_index, operands)?;
             Ok(linear(operands, 1))
+        }
+        I::TypeTestAnyOf { .. } => {
+            require_stack_values(state, prototype, instruction_index, 2)?;
+            Ok(linear(2, 1))
         }
         I::Enum { .. } | I::Data { .. } | I::LoadVariantSingleton { .. } | I::LoadDataSingleton { .. } => Ok(linear(0, 1)),
         I::FinalizeEnum { .. } | I::FinalizeData { .. } => Ok(linear(0, 0)),

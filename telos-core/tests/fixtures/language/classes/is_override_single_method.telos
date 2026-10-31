@@ -1,16 +1,16 @@
 // area: classes
 // spec: typing/type-tests.md §29.2
 // status: PASS
-// Overriding the ordinary `is(_)` method changes only explicit `.is(_)`
-// sends. The `is` / `is not` type test is compiler-owned membership and
-// ignores the override, so flow refinement stays sound.
+// A user method named `is` is ordinary dispatch and cannot change the `is` / `is not`
+// type test, which is compiler-owned membership. Explicit class-ancestry reflection
+// (`C.hasInstance(v)`) also ignores the override, so flow refinement stays sound.
 
 class Drawable {}
 
 class Shape {
   is(_ cls: Dynamic) -> Bool {
     (cls == Drawable).ifTrue || { return true }
-    return super.is(cls)
+    return false
   }
 }
 
@@ -22,5 +22,5 @@ class Probe {
 let s = Shape.new()
 System.print(Probe.drawable(s))
 System.print(Probe.notDrawable(s))
-System.print(s.is(Drawable))
-System.print(s.is(Shape))
+System.print(Drawable.hasInstance(s))
+System.print(Shape.hasInstance(s))

@@ -3,21 +3,15 @@
 // status: PASS
 // `is` is semantic membership: `3` is an `Int`, and `Int <: Number`, so
 // `3 is Number` holds. Exact runtime-class identity is `value.class === C`,
-// not a second type-test operator. The explicit `.is(_)` / `.is!(_)` Object
-// methods keep their ordinary behavior, including a non-class argument
-// answering `false`.
+// not a second type-test operator. Explicit class-ancestry reflection is
+// `C.hasInstance(value)`, which walks the superclass chain by identity.
 
 System.print(3 is Number) // true
 System.print(3.class === Number) // false
 System.print(3 is Int) // true
 System.print(3.class === Int) // true
 
-System.print(3.is(Number)) // true
-System.print(3.is!(Number)) // false
-System.print(3.is(Int)) // true
-System.print(3.is!(Int)) // true
-
-System.print(3.is("str")) // false
-System.print(3.is!("str")) // false
-System.print(3.is(4)) // false
-System.print(3.is!(4)) // false
+System.print(Number.hasInstance(3)) // true
+System.print(3.class === Number) // false
+System.print(Int.hasInstance(3)) // true
+System.print(3.class === Int) // true

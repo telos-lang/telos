@@ -7,6 +7,6 @@
 // membership check has no Telos analog and is dropped here).
 
 let l: List<Int> = []
-System.print(l.is(List))
-System.print(l.is(Object))
-System.print(l.is(Bool))
+System.print(List.hasInstance(l))
+System.print(Object.hasInstance(l))
+System.print(Bool.hasInstance(l))

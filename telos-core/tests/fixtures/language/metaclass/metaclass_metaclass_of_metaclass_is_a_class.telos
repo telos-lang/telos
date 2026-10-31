@@ -11,5 +11,5 @@
 
 class Point {
 }
-System.print(Point.class.class.is(Class))
-System.print(Point.class.is(Class))
+System.print(Class.hasInstance(Point.class.class))
+System.print(Class.hasInstance(Point.class))

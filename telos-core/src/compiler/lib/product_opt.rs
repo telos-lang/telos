@@ -701,7 +701,7 @@ impl<'a> ProductPlanner<'a> {
                     self.nested_block_depth -= 1;
                 }
             }
-            Statement::Data(_) | Statement::Trait(_) => {}
+            Statement::Data(_) | Statement::Trait(_) | Statement::Function(_) => {}
         }
     }
 
@@ -952,6 +952,7 @@ impl<'a> ProductPlanner<'a> {
             Expr::TypeTest(test) => self.visit_expression(&test.subject, UseContext::Value),
             Expr::SuperVar { .. }
             | Expr::SelfVar { .. }
+            | Expr::CurrentModule { .. }
             | Expr::TypeForm(_)
             | Expr::Ellipsis { .. }
             | Expr::Int { .. }

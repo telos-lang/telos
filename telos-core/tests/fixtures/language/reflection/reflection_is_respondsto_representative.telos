@@ -13,9 +13,9 @@ class Widget {
 
 let w = Widget.new()
 
-System.print(w.is(Widget))
-System.print(w.is(Object))
-System.print(w.is(String))
+System.print(Widget.hasInstance(w))
+System.print(Object.hasInstance(w))
+System.print(String.hasInstance(w))
 
 System.print(w.respondsTo(#render))
 System.print(w.respondsTo(#nonexistent))

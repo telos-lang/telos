@@ -44,6 +44,8 @@ pub(crate) fn project_semantic_pool(
         data_construction_caches: _,
         anonymous_product_specs: _,
         call_environment_recipes: _,
+        // Runtime-only; expanded into each InvokeConditional's portable operands.
+        conditional_invocations: _,
         associated_targets: _,
         associated_target_caches: _,
         family_descriptors: _,
@@ -1598,6 +1600,41 @@ impl SemanticPoolProjector<'_> {
 #[cfg(test)]
 mod type_recipe_canonicalization_tests {
     use super::*;
+
+    #[test]
+    fn source_only_data_type_recipe_cannot_enter_portable_pool() {
+        use telos_semantic::identity::{DataConstructorId, DeclarationId, SemanticRevision, WorkspaceId};
+        use telos_semantic::metadata::MetadataExporter;
+        use telos_type_meta::header::MetadataProfile;
+
+        let snapshot = SemanticSnapshot::new(
+            WorkspaceId(0), SemanticRevision(0), 0, Default::default(), Default::default(),
+            Default::default(), Default::default(), Default::default(), Default::default(),
+            Default::default(), Default::default(), Default::default(),
+        );
+        let module = telos_modules::ModuleId::universe_root();
+        let exact_type = MetadataExporter::new(&snapshot.store, None, None, None, MetadataProfile::RuntimePublic)
+            .build_bundle(&[(&module, "data", snapshot.store.unit())])
+            .expect("unit type exports as a runtime root");
+        let root = exact_type.runtime_roots.first().expect("metadata has a runtime root").form;
+        let spec = Arc::new(DataConstructionLoweringSpec {
+            constructor: DataConstructorId::new(DeclarationId::new(module, "Probe".into())),
+            exact_type: Some(Arc::new(exact_type)),
+            type_recipe: RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+                pool: crate::typing::MetadataPoolId(u32::MAX),
+                node: root,
+            }),
+            layout: crate::product::ProductLayoutSpec::new(vec![]),
+            argument_to_component: Box::new([]),
+            component_to_logical: Box::new([]),
+        });
+        let mut source = ExecutableSemanticPool::new();
+        source.add_data_construction(spec, Default::default()).expect("construction fits in pool");
+        let error = project_semantic_pool(&crate::vm::VM::new_kernel(), &snapshot, &source, &[])
+            .expect_err("a source-only type recipe cannot be persisted");
+        assert_eq!(error.family, "type_recipes");
+        assert!(error.reason.contains("unresolved"), "unexpected error: {error:?}");
+    }
 
     #[test]
     fn projection_preserves_equal_call_environment_slots_addressed_by_bytecode() {

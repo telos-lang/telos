@@ -499,3 +499,11 @@ fn path() {
 fn path_negative() {
     support::check_negative_at_phase("path/negative", support::ExpectedFailurePhase::Runtime);
 }
+
+#[test]
+fn static_data() {
+    // TDR-0098: a data construction is static when its canonical constructor is
+    // static-eligible and every argument is static; it materializes lazily as an
+    // ordinary immutable instance (static-evaluation.md §3, §12).
+    support::check_pass("static-data");
+}

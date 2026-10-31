@@ -885,6 +885,16 @@ fn floor_census_matches_installed_bindings() {
         (c.string_class, false, "rawByteCount"),  // NEW (ADR-0049)
         (c.string_class, false, "rawByteAt(_)"),  // NEW (ADR-0049)
         (c.string_class, false, "rawSlice(_,_)"), // NEW (ADR-0049)
+        // Census amendment without an ADR record (owner to ratify): raw string
+        // observers and case/char helpers installed on String.
+        (c.string_class, true, "rawJoin(_)"),
+        (c.string_class, false, "rawEquals(_)"),
+        (c.string_class, false, "rawFindSlice(_,_,_)"),
+        (c.string_class, false, "rawRFindSlice(_,_,_)"),
+        (c.string_class, false, "decodeCharAt(_)"),
+        (c.string_class, false, "isCharBoundary(_)"),
+        (c.string_class, false, "lowercase()"),
+        (c.string_class, false, "uppercase()"),
         // §2.6 Bool
         (c.bool_class, true, "new()"),
         (c.bool_class, true, "new(_)"),
@@ -972,8 +982,9 @@ fn floor_census_matches_installed_bindings() {
         (c.system_class, true, "gc"),
         // U-STRING raw I/O seam (ADR-0049 amendment)
         (c.system_class, true, "rawWrite(_)"), // NEW (ADR-0049)
-        // STDL002.C1.P1: the only native floor operation for monotonic time.
-        (c.system_class, true, "monotonicNanoseconds"),
+        // STDL002.C1.P1 moved `monotonicNanoseconds` to the source-owned
+        // `SystemClock` class (primitive/time.rs); it has no primordial slot, so
+        // this audit cannot see it. It is audited in native/contracts.rs.
         // §2.12 Module (U15, ADR-0045) — NEW_IMPORTS
         (c.module_class, true, "new()"),
         (c.module_class, false, "doesNotUnderstand(_)"),
@@ -1005,11 +1016,15 @@ fn floor_census_matches_installed_bindings() {
         (c.list_class, false, "rawPush(_)"),
         (c.list_class, false, "rawReplaceSlice(_,_,_)"),
         (c.list_class, false, "toString"),
+        // Census amendment without an ADR record (owner to ratify).
+        (c.list_class, true, "rawWithCapacity(_)"),
         // Array (COLL006.C1.P2)
         (c.array_class, false, "rawLength"),
         (c.array_class, false, "rawAt(_)"),
         (c.array_class, false, "rawSet(_,_)"),
         (c.array_class, false, "toString"),
+        // Census amendment without an ADR record (owner to ratify).
+        (c.array_class, false, "rawSlice(_,_)"),
         // §2.x Bytes (PDR-0011 ruling 3 + PDR-0013 ruling 4, U-BYTES)
         (c.bytes_class, true, "new(_)"),
         (c.bytes_class, true, "rawFromString(_)"),
@@ -1088,6 +1103,13 @@ fn floor_census_matches_installed_bindings() {
         (c.record_class, false, "rawSize"),
         (c.record_class, false, "rawLabelAt(_)"),
         (c.record_class, false, "rawValueAt(_)"),
+        // Census amendment without an ADR record (owner to ratify): raw key and
+        // lookup observers on Record.
+        (c.record_class, false, "rawKeyAt(_)"),
+        (c.record_class, false, "rawKeyHashAt(_)"),
+        (c.record_class, false, "rawLogicalValueAt(_)"),
+        (c.record_class, false, "rawLookup(_)"),
+        (c.record_class, false, "rawSameKeys(_)"),
         // Range construction is direct `BuildRange` bytecode; only these
         // native observers belong to the floor.
         (c.range_class, false, "rawLower"),
@@ -1192,10 +1214,10 @@ fn floor_census_matches_installed_bindings() {
 
     assert_eq!(
         expected.len(),
-        268,
-        "the explicit partial audit must enumerate 268 bindings after the P6 additions"
+        282,
+        "the explicit partial audit must enumerate 282 bindings after the P6 additions and the unratified amendment"
     );
-    assert_eq!(live.len(), 268, "the audited live bindings must total 268");
+    assert_eq!(live.len(), 282, "the audited live bindings must total 282");
 }
 
 #[test]
@@ -1249,8 +1271,8 @@ fn parallel_rule_holds_for_all_ordinary_rows() {
 
 #[test]
 fn isa_is_reflexive_and_superclass_closed() {
-    // R-INV-1.2 — `x.is(x.class)` and `x.is(Object)` hold; `x.is(C)` iff `C`
-    // is on `x.class`'s superclass chain. Exercised on an immediate, a class
+    // R-INV-1.2 — `C.hasInstance(x)` holds for `x.class` and for `Object`;
+    // `C.hasInstance(x)` iff `C` is on `x.class`'s superclass chain. Exercised on an immediate, a class
     // receiver, and a user instance.
     let mut vm = VM::new();
     let number = Value::obj(vm.universe.classes.number_class);
@@ -1261,22 +1283,22 @@ fn isa_is_reflexive_and_superclass_closed() {
     let none = Value::none();
 
     // Immediate receiver `3`.
-    assert_eq!(send1(&mut vm, Value::int(3), "is(_)", number).as_bool(), Some(true), "3.is(Number)");
+    assert_eq!(send1(&mut vm, number, "hasInstance(_)", Value::int(3)).as_bool(), Some(true), "Number.hasInstance(3)");
     assert_eq!(
-        send1(&mut vm, Value::int(3), "is(_)", object).as_bool(),
+        send1(&mut vm, object, "hasInstance(_)", Value::int(3)).as_bool(),
         Some(true),
-        "3.is(Object) — reflexive-to-root"
+        "Object.hasInstance(3) — reflexive-to-root"
     );
-    assert_eq!(send1(&mut vm, Value::int(3), "is(_)", string).as_bool(), Some(false), "!3.is(String)");
+    assert_eq!(send1(&mut vm, string, "hasInstance(_)", Value::int(3)).as_bool(), Some(false), "!String.hasInstance(3)");
 
-    // None's Option equality calls Object.is, so its class-chain walk must
+    // None's Option equality walks the class chain, so the walk must
     // terminate with identity comparison rather than dispatching `!=` again.
-    assert_eq!(send1(&mut vm, none, "is(_)", option).as_bool(), Some(true), "None.is(Option)");
-    assert_eq!(send1(&mut vm, none, "is(_)", object).as_bool(), Some(true), "None.is(Object)");
+    assert_eq!(send1(&mut vm, option, "hasInstance(_)", none).as_bool(), Some(true), "Option.hasInstance(None)");
+    assert_eq!(send1(&mut vm, object, "hasInstance(_)", none).as_bool(), Some(true), "Object.hasInstance(None)");
 
     // Class receiver `Number` (walks the metaclass chain, Smalltalk isKindOf:).
-    assert_eq!(send1(&mut vm, number, "is(_)", class).as_bool(), Some(true), "Number.is(Class)");
-    assert_eq!(send1(&mut vm, number, "is(_)", object).as_bool(), Some(true), "Number.is(Object)");
+    assert_eq!(send1(&mut vm, class, "hasInstance(_)", number).as_bool(), Some(true), "Class.hasInstance(Number)");
+    assert_eq!(send1(&mut vm, object, "hasInstance(_)", number).as_bool(), Some(true), "Object.hasInstance(Number)");
 
     // User instance.
     let module = vm.create_module("main", "isa_user_instance");
@@ -1285,9 +1307,9 @@ fn isa_is_reflexive_and_superclass_closed() {
     let foo_cls = *vm.classes.get(&ClassKey { module, name: foo_sym }).expect("IsaFoo registered");
     let foo_val = Value::obj(foo_cls);
     let instance = send0(&mut vm, foo_val, "new()");
-    assert_eq!(send1(&mut vm, instance, "is(_)", foo_val).as_bool(), Some(true), "aFoo.is(IsaFoo)");
-    assert_eq!(send1(&mut vm, instance, "is(_)", object).as_bool(), Some(true), "aFoo.is(Object)");
-    assert_eq!(send1(&mut vm, instance, "is(_)", number).as_bool(), Some(false), "!aFoo.is(Number)");
+    assert_eq!(send1(&mut vm, foo_val, "hasInstance(_)", instance).as_bool(), Some(true), "IsaFoo.hasInstance(aFoo)");
+    assert_eq!(send1(&mut vm, object, "hasInstance(_)", instance).as_bool(), Some(true), "Object.hasInstance(aFoo)");
+    assert_eq!(send1(&mut vm, number, "hasInstance(_)", instance).as_bool(), Some(false), "!Number.hasInstance(aFoo)");
 }
 
 #[test]
@@ -1895,6 +1917,58 @@ let r = || { throw SubErr.new("leaf") }.on(BaseErr) |e| { "caught:" + e.message 
         "caught:leaf",
         "on(BaseErr) should catch a SubErr throw via the superclass walk"
     );
+}
+
+#[test]
+fn on_matching_ignores_user_is_override() {
+    let mut vm = VM::new();
+    let module = vm.create_module("main", "on_matching_ignores_user_is_override");
+    vm.interpret_source(
+        module,
+        r#"
+class Oops is Error {
+  is(_ cls: Dynamic) -> Bool { true }
+}
+class Other is Error {}
+let makeBody = |error| { || { throw error } }
+let handler = |_| { "handled" }
+"#,
+    )
+    .expect("test classes and closures should compile and run");
+
+    let oops_name = vm.interner.intern("Oops");
+    let other_name = vm.interner.intern("Other");
+    let maker_name = vm.interner.intern("makeBody");
+    let handler_name = vm.interner.intern("handler");
+    let oops_class = *vm.classes.get(&ClassKey { module, name: oops_name }).expect("Oops registered");
+    let other_class = *vm.classes.get(&ClassKey { module, name: other_name }).expect("Other registered");
+    let maker = vm.heap.module(module).get(maker_name).expect("body maker exists");
+    let handler = vm.heap.module(module).get(handler_name).expect("handler exists");
+
+    // Allocate the error directly so this test does not depend on subclass
+    // constructor lowering, which currently fails before handler selection.
+    let error = Value::obj(vm.heap.alloc(telos_core::heap::Object::Instance(
+        telos_core::heap::InstanceObject::new(oops_class, vm.heap.class(oops_class).field_count),
+    )));
+    let is = vm.get_or_intern("is(_)");
+    assert_eq!(vm.send_dynamic(error, is, &[Value::obj(other_class)]).unwrap().as_bool(), Some(true));
+    let call = vm.get_or_intern("call(_)");
+    let body = vm.send_dynamic(maker, call, &[error]).expect("body closure is created");
+
+    let on = vm.get_or_intern("on(_,_)");
+    let unmatched = vm.send_dynamic(body, on, &[Value::obj(other_class), handler])
+        .expect_err("the unrelated class must not match, despite the override");
+    match unmatched {
+        PhError::Runtime(RuntimeError::Raise { error: raised, .. }) => assert_eq!(raised.as_obj(), error.as_obj()),
+        other => panic!("expected the original raised error, got {other:?}"),
+    }
+    let matched = vm.send_dynamic(body, on, &[Value::obj(oops_class), handler])
+        .expect("the actual class must match");
+    assert_eq!(matched.to_string(&vm), "handled");
+    let error_class = vm.universe.classes.error_class;
+    let inherited = vm.send_dynamic(body, on, &[Value::obj(error_class), handler])
+        .expect("a superclass must match");
+    assert_eq!(inherited.to_string(&vm), "handled");
 }
 
 #[test]

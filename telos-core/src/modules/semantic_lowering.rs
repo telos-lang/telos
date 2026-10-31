@@ -21,6 +21,7 @@ use telos_semantic::types::denotation::{AssociatedValueDenotation, SemanticDenot
 use telos_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use telos_semantic::types::id::TypeId;
 use telos_semantic::types::store::{TypeData, TypeStore};
+use telos_type_meta::type_node::TypeNodeId;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -286,6 +287,35 @@ pub struct DataConstructionLoweringSpec {
     /// Stable fixed-component ordinal to exact logical slot. Expanded fields
     /// have no stable declaration ordinal and are omitted from this map.
     pub component_to_logical: Box<[u32]>,
+}
+
+/// Recursive VM-facing recipe for a static constant that contains a declared
+/// data value. The semantic descriptor remains the authority for values that
+/// need no Data construction; this companion carries exact runtime recipes
+/// only where a Data node occurs in the canonical static-value graph.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StaticConstantRuntimeDescriptor {
+    /// A subtree representable by the canonical semantic descriptor without
+    /// any nested declared Data construction.
+    Materialized(telos_semantic::materialization::MaterializationDescriptor),
+    Sequence {
+        kind: telos_semantic::materialization::SequenceMaterializationKind,
+        elements: Arc<[StaticConstantRuntimeDescriptor]>,
+    },
+    Tuple(Arc<[StaticConstantRuntimeDescriptor]>),
+    Record(Arc<[(telos_semantic::field_key::FieldKey, StaticConstantRuntimeDescriptor)]>),
+    Pack {
+        positionals: Arc<[StaticConstantRuntimeDescriptor]>,
+        labeled: Arc<[(Arc<str>, StaticConstantRuntimeDescriptor)]>,
+    },
+    Variant {
+        variant: VariantId,
+        payload: Arc<[StaticConstantRuntimeDescriptor]>,
+    },
+    Data {
+        construction: Arc<DataConstructionLoweringSpec>,
+        components: Arc<[StaticConstantRuntimeDescriptor]>,
+    },
 }
 
 /// Lowering specification for an accepted member defined in an inherent `impl` block.
@@ -619,6 +649,9 @@ pub struct DetachedMethodSpec {
 pub struct StaticConstantLoweringSpec {
     pub id: telos_semantic::static_constant::StaticConstantId,
     pub descriptor: telos_semantic::materialization::MaterializationDescriptor,
+    /// Core-owned recursive recipe when the canonical static value contains
+    /// one or more declared Data products.
+    pub runtime_descriptor: Option<Arc<StaticConstantRuntimeDescriptor>>,
 }
 
 /// Complete compiled lowering semantics for a single module.
@@ -853,6 +886,16 @@ pub enum ProjectionError {
     SymbolicDataProductShape { constructor: DataConstructorId },
     #[error("data constructor {constructor:?} is missing a complete argument mapping")]
     MissingDataArgumentMapping { constructor: DataConstructorId },
+    /// A Data-construction type root required by the module's static-value census is absent
+    /// from portable metadata (or the source-side root map), so projection fails closed.
+    #[error("portable metadata is missing runtime Data type root `{key}` for module {module}")]
+    MissingRuntimeDataTypeRoot { module: ModuleId, key: String },
+    /// The number of exported Data-construction roots for a module differs from the number of
+    /// census entries it must bind, so ordinal binding would be ambiguous.
+    #[error("module {module} exports {found} runtime Data type roots but its static-value census requires {expected}")]
+    RuntimeDataTypeRootCountMismatch { module: ModuleId, expected: usize, found: usize },
+    #[error("static Data value graph could not be projected: {0}")]
+    StaticDataProjection(String),
     #[error("missing executable slot for trait requirement {0:?}")]
     MissingTraitRequirementSlot(telos_semantic::traits::TraitRequirementId),
     #[error("missing conformance metadata for callable owner {0:?}")]
@@ -870,7 +913,7 @@ fn contains_exact_case(store: &telos_semantic::types::TypeStore, ty: TypeId) -> 
                 || arguments.iter().any(|argument| match argument {
                     telos_semantic::types::store::StaticArgument::Term(argument) => contains_exact_case(store, *argument),
                     telos_semantic::types::store::StaticArgument::RecordRow(row) => contains_exact_case_in_row(store, *row),
-                    telos_semantic::types::store::StaticArgument::DynamicType => false,
+                    telos_semantic::types::store::StaticArgument::DynamicType | telos_semantic::types::store::StaticArgument::Value(_) => false,
                 })
         }
         TypeData::Union(members) => members.iter().any(|&m| contains_exact_case(store, m)),
@@ -983,14 +1026,14 @@ fn build_data_construction_spec(
             constructor: constructor.clone(),
         });
     }
-    let runtime_root = metadata
-        .runtime_roots
-        .first()
-        .ok_or_else(|| ProjectionError::DataTypeMetadata("missing runtime data type root".to_string()))?;
     // Pool 0 is reserved here for roots owned by the program's persisted
     // RuntimePublic metadata bundle. A source-only exact bundle is deliberately
     // marked with an impossible placeholder so materialization cannot
     // accidentally reinterpret its node index as a P7 node.
+    let runtime_root = metadata
+        .runtime_roots
+        .first()
+        .ok_or_else(|| ProjectionError::DataTypeMetadata("missing runtime data type root".to_string()))?;
     let runtime_type = portable_runtime_type.unwrap_or(RuntimeTypeRef::Base {
         pool: crate::typing::MetadataPoolId(u32::MAX),
         node: runtime_root.form,
@@ -1658,9 +1701,8 @@ pub(crate) fn project_module_lowering_with_source(
                     construction: literal.construction,
                     extent: literal.extent,
                     exact_expansions: literal.exact_expansions.iter().map(|(range, expansion)| (*range, *expansion)).collect(),
-                    expected_extent: literal.extent.and_then(|extent| match snapshot.store.get(extent) {
-                        TypeData::ConstInt(value) => u32::try_from(value.to_bigint()).ok(),
-                        _ => None,
+                    expected_extent: literal.extent.and_then(|extent| {
+                        snapshot.store.exact_int_value(extent).and_then(|value| u32::try_from(value.to_bigint()).ok())
                     }),
                     exact_expansion_counts: literal
                         .exact_expansions
@@ -1670,10 +1712,7 @@ pub(crate) fn project_module_lowering_with_source(
                                 telos_semantic::checker::SequenceExpansionResolution::TuplePositionals { extent }
                                 | telos_semantic::checker::SequenceExpansionResolution::VectorStorage { extent } => *extent,
                             };
-                            match snapshot.store.get(extent) {
-                                TypeData::ConstInt(value) => u32::try_from(value.to_bigint()).ok().map(|count| (*range, count)),
-                                _ => None,
-                            }
+                            snapshot.store.exact_int_value(extent).and_then(|value| u32::try_from(value.to_bigint()).ok()).map(|count| (*range, count))
                         })
                         .collect(),
                 },
@@ -1869,7 +1908,7 @@ pub(crate) fn project_module_lowering_with_source(
         .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots))
         .unwrap_or_default();
     let type_form_values = project_type_form_values(module, snapshot);
-    let static_constants = project_static_constants(module, snapshot);
+    let static_constants = project_static_constants(module, snapshot, projects, runtime_data_type_roots, false)?;
 
     Ok(ModuleLoweringSemantics {
         module: module.clone(),
@@ -1928,24 +1967,330 @@ fn project_type_test(test: &telos_semantic::checker::type_test::TypeTestAnalysis
     }
 }
 
-fn project_static_constants(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<String, StaticConstantLoweringSpec> {
+pub(crate) fn project_static_constants(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    artifact_runtime: bool,
+) -> Result<BTreeMap<String, StaticConstantLoweringSpec>, ProjectionError> {
     let mut projected = BTreeMap::new();
     let static_constants_table = snapshot.static_constants();
     let store = snapshot.static_values();
     for product in static_constants_table.module_constants(module) {
         if product.is_successful() {
             if let Some(descriptor) = product.materialization_descriptor(store) {
+                let runtime_descriptor = match product.value {
+                    Some(value) if static_value_requires_runtime_registration(store, value, &mut BTreeSet::new(), &mut BTreeMap::new())? => {
+                        Some(Arc::new(project_static_constant_runtime_descriptor(
+                            module,
+                            snapshot,
+                            projects,
+                            runtime_data_type_roots,
+                            artifact_runtime,
+                            value,
+                        )?))
+                    }
+                    _ => None,
+                };
                 projected.insert(
                     product.id.name().to_string(),
                     StaticConstantLoweringSpec {
                         id: product.id.clone(),
                         descriptor,
+                        runtime_descriptor,
                     },
                 );
             }
         }
     }
-    projected
+    Ok(projected)
+}
+
+fn static_value_children(
+    store: &telos_semantic::static_value::StaticValueStore,
+    value: telos_semantic::static_value::StaticValueRef,
+) -> Result<Vec<telos_semantic::static_value::StaticValueRef>, ProjectionError> {
+    use telos_semantic::static_value::StaticValueData;
+
+    let children = match store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
+        StaticValueData::Tuple(id) => store.get_tuple(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?.to_vec(),
+        StaticValueData::Sequence(id) => store
+            .get_sequence(*id)
+            .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+            .elements()
+            .to_vec(),
+        StaticValueData::Record(id) => store
+            .get_record(*id)
+            .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+            .iter()
+            .map(|field| field.value)
+            .collect(),
+        StaticValueData::Data(id) => {
+            let data = store.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let mut components = data.components.iter().collect::<Vec<_>>();
+            components.sort_by_key(|(component, _)| component.index);
+            components.iter().map(|(_, child)| *child).collect()
+        }
+        StaticValueData::Variant(id) => {
+            let variant = store.get_variant(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let mut fields = variant.fields.iter().collect::<Vec<_>>();
+            fields.sort_by_key(|(field, _)| field.index);
+            fields.iter().map(|(_, child)| *child).collect()
+        }
+        StaticValueData::Pack(id) => store
+            .pack_positionals(*id)
+            .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+            .iter()
+            .copied()
+            .chain(
+                store
+                    .pack_labeled(*id)
+                    .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                    .into_iter()
+                    .map(|(_, child)| child),
+            )
+            .collect(),
+        StaticValueData::Unit
+        | StaticValueData::Bool(_)
+        | StaticValueData::Char(_)
+        | StaticValueData::Int(_)
+        | StaticValueData::Float(_)
+        | StaticValueData::String(_)
+        | StaticValueData::Symbol(_)
+        | StaticValueData::Type(_) => Vec::new(),
+    };
+    Ok(children)
+}
+
+fn static_value_requires_runtime_registration(
+    store: &telos_semantic::static_value::StaticValueStore,
+    value: telos_semantic::static_value::StaticValueRef,
+    active: &mut BTreeSet<telos_semantic::static_value::StaticValueId>,
+    memo: &mut BTreeMap<telos_semantic::static_value::StaticValueId, bool>,
+) -> Result<bool, ProjectionError> {
+    use telos_semantic::static_value::StaticValueData;
+
+    let id = value.value_id();
+    if let Some(contains_data) = memo.get(&id) {
+        return Ok(*contains_data);
+    }
+    if !active.insert(id) {
+        return Err(ProjectionError::StaticDataProjection("cyclic static-value graph".to_string()));
+    }
+    let requires_registration = matches!(store.get(value), Ok(StaticValueData::Data(_) | StaticValueData::Variant(_)));
+    let mut requires_registration = requires_registration;
+    for child in static_value_children(store, value)? {
+        requires_registration |= static_value_requires_runtime_registration(store, child, active, memo)?;
+    }
+    active.remove(&id);
+    memo.insert(id, requires_registration);
+    Ok(requires_registration)
+}
+
+fn project_static_constant_runtime_descriptor(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    artifact_runtime: bool,
+    value: telos_semantic::static_value::StaticValueRef,
+) -> Result<StaticConstantRuntimeDescriptor, ProjectionError> {
+    use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
+    use telos_semantic::static_value::StaticValueData;
+
+    let store = snapshot.static_values();
+    if !static_value_requires_runtime_registration(store, value, &mut BTreeSet::new(), &mut BTreeMap::new())? {
+        let descriptor = MaterializationDescriptor::from_static_value(store, value)
+            .ok_or_else(|| ProjectionError::StaticDataProjection("static value has no materialization descriptor".to_string()))?;
+        return Ok(StaticConstantRuntimeDescriptor::Materialized(descriptor));
+    }
+
+    let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+    let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, artifact_runtime, value);
+    let projected = match data {
+        StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
+            store
+                .get_tuple(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .iter()
+                .map(|value| child(*value))
+                .collect::<Result<Vec<_>, _>>()?
+                .into(),
+        ),
+        StaticValueData::Sequence(id) => {
+            let sequence = store.get_sequence(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let kind = match sequence.family() {
+                telos_semantic::static_value::StaticSequenceFamily::Vector => SequenceMaterializationKind::Vector,
+                telos_semantic::static_value::StaticSequenceFamily::Array => SequenceMaterializationKind::FrozenArray,
+            };
+            StaticConstantRuntimeDescriptor::Sequence {
+                kind,
+                elements: sequence.elements().iter().map(|value| child(*value)).collect::<Result<Vec<_>, _>>()?.into(),
+            }
+        }
+        StaticValueData::Record(id) => StaticConstantRuntimeDescriptor::Record(
+            store
+                .get_record(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .iter()
+                .map(|field| Ok((field.key.clone(), child(field.value)?)))
+                .collect::<Result<Vec<_>, ProjectionError>>()?
+                .into(),
+        ),
+        StaticValueData::Pack(id) => {
+            let positionals = store
+                .pack_positionals(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .iter()
+                .map(|value| child(*value))
+                .collect::<Result<Vec<_>, _>>()?;
+            let labeled = store
+                .pack_labeled(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .into_iter()
+                .map(|(symbol, value)| {
+                    let label = store
+                        .get_symbol(symbol)
+                        .ok_or_else(|| ProjectionError::StaticDataProjection("static Pack label is missing".to_string()))?;
+                    Ok((Arc::from(label), child(value)?))
+                })
+                .collect::<Result<Vec<_>, ProjectionError>>()?;
+            StaticConstantRuntimeDescriptor::Pack {
+                positionals: positionals.into(),
+                labeled: labeled.into(),
+            }
+        }
+        StaticValueData::Variant(id) => {
+            let variant = store.get_variant(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            if variant.fields.is_empty() {
+                let descriptor = MaterializationDescriptor::NullaryVariant(variant.variant.clone());
+                return Ok(StaticConstantRuntimeDescriptor::Materialized(descriptor));
+            }
+            let mut fields = variant.fields.iter().collect::<Vec<_>>();
+            fields.sort_by_key(|(field, _)| field.index);
+            StaticConstantRuntimeDescriptor::Variant {
+                variant: variant.variant.clone(),
+                payload: fields.iter().map(|(_, value)| child(*value)).collect::<Result<Vec<_>, _>>()?.into(),
+            }
+        }
+        StaticValueData::Data(id) => {
+            let data = store.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let info = snapshot
+                .data_semantics
+                .data_info(&data.owner)
+                .ok_or_else(|| ProjectionError::MissingDataMetadata(data.owner.clone()))?;
+            if &info.constructor.constructor != &data.constructor {
+                return Err(ProjectionError::StaticDataProjection(format!(
+                    "static Data value does not match its canonical declaration {:?}",
+                    data.owner
+                )));
+            }
+            // Both source and artifact projection require the census root: a static Data
+            // value must never fall back to a source-only placeholder recipe.
+            let portable_runtime_type = static_data_runtime_root(module, runtime_data_type_roots, data.result_type, &data.constructor)?;
+            let arity = u8::try_from(data.components.len()).map_err(|_| ProjectionError::ArityOverflow(data.components.len()))?;
+            // Static data values retain their declaration-component IDs, not
+            // the order in which a constructor call happened to supply them.
+            // Pass those IDs through the common builder, then translate each
+            // one to this exact specialization's logical slot below.
+            let declared_component_mapping = data
+                .components
+                .iter()
+                .map(|(component, _)| component.index)
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            let mut construction = (*build_data_construction_spec(
+                snapshot,
+                projects,
+                &data.constructor,
+                data.result_type,
+                arity,
+                Some(declared_component_mapping),
+                Some(portable_runtime_type),
+            )?)
+            .clone();
+            let actual_component_ids = data
+                .components
+                .iter()
+                .map(|(component, _)| component.clone())
+                .collect::<Vec<_>>();
+            let canonical_component_ids = info.components.iter().map(|component| component.id.clone()).collect::<Vec<_>>();
+            let constructor_parameter_ids = info
+                .constructor
+                .parameters
+                .iter()
+                .map(|parameter| parameter.component.clone())
+                .collect::<Vec<_>>();
+            construction.argument_to_component = static_data_argument_mapping(
+                &data.owner,
+                &data.constructor,
+                &actual_component_ids,
+                &canonical_component_ids,
+                &constructor_parameter_ids,
+                &construction.component_to_logical,
+                construction.layout.components.len(),
+            )?;
+            if artifact_runtime {
+                construction.exact_type = None;
+            }
+            StaticConstantRuntimeDescriptor::Data {
+                construction: Arc::new(construction),
+                components: data.components.iter().map(|(_, value)| child(*value)).collect::<Result<Vec<_>, _>>()?.into(),
+            }
+        }
+        _ => {
+            let descriptor = MaterializationDescriptor::from_static_value(store, value)
+                .ok_or_else(|| ProjectionError::StaticDataProjection("static value has no materialization descriptor".to_string()))?;
+            StaticConstantRuntimeDescriptor::Materialized(descriptor)
+        }
+    };
+    Ok(projected)
+}
+
+fn static_data_argument_mapping(
+    owner: &DeclarationId,
+    constructor: &DataConstructorId,
+    actual_components: &[DataComponentId],
+    canonical_components: &[DataComponentId],
+    constructor_parameters: &[DataComponentId],
+    component_to_logical: &[u32],
+    runtime_component_count: usize,
+) -> Result<Box<[u32]>, ProjectionError> {
+    let invalid = || ProjectionError::StaticDataProjection(format!("static Data components do not match their canonical constructor for {constructor:?}"));
+    if &constructor.owner != owner
+        || actual_components.len() != canonical_components.len()
+        || constructor_parameters.len() != canonical_components.len()
+        || component_to_logical.len() != canonical_components.len()
+        || runtime_component_count != canonical_components.len()
+    {
+        return Err(invalid());
+    }
+
+    for (ordinal, (component, parameter)) in canonical_components.iter().zip(constructor_parameters).enumerate() {
+        if &component.owner != owner || usize::try_from(component.index).ok() != Some(ordinal) || parameter != component {
+            return Err(invalid());
+        }
+    }
+
+    let mut seen_components = BTreeSet::new();
+    let mut seen_logical_slots = BTreeSet::new();
+    let mut argument_mapping = Vec::with_capacity(actual_components.len());
+    for component in actual_components {
+        let ordinal = usize::try_from(component.index).map_err(|_| invalid())?;
+        if &component.owner != owner || canonical_components.get(ordinal) != Some(component) || !seen_components.insert(component.index) {
+            return Err(invalid());
+        }
+        let logical_slot = *component_to_logical.get(ordinal).ok_or_else(|| invalid())?;
+        if logical_slot as usize >= runtime_component_count || !seen_logical_slots.insert(logical_slot) {
+            return Err(invalid());
+        }
+        argument_mapping.push(logical_slot);
+    }
+    if seen_components.len() != canonical_components.len() || seen_logical_slots.len() != runtime_component_count {
+        return Err(invalid());
+    }
+    Ok(argument_mapping.into_boxed_slice())
 }
 
 fn project_type_form_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<SourceRange, RuntimeTypeFormValueSpec> {
@@ -2374,6 +2719,7 @@ fn collect_anonymous_product_expr(expr: &telos_ast::ast::Expr, out: &mut Vec<Ano
         | Expr::Var { .. }
         | Expr::Field { .. }
         | Expr::SelfVar { .. }
+        | Expr::CurrentModule { .. }
         | Expr::SuperVar { .. }
         | Expr::Ellipsis { .. }
         | Expr::Symbol(_)
@@ -2485,6 +2831,7 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
             | Statement::TypeDefinition(_)
             | Statement::Data(_)
             | Statement::Trait(_)
+            | Statement::Function(_)
             | Statement::Break { .. }
             | Statement::Continue { .. }
             | Statement::Export(_) => {}
@@ -2899,7 +3246,125 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
             }
         }
     }
+    let values = snapshot.static_values();
+    let mut seen_values = BTreeSet::new();
+    for product in snapshot.static_constants().module_constants(module) {
+        if !product.is_successful() {
+            continue;
+        }
+        if let Some(value) = product.value {
+            collect_static_data_construction_roots(value, values, &mut seen_values, &mut seen, &mut roots)?;
+        }
+    }
     Ok(roots)
+}
+
+fn collect_static_data_construction_roots(
+    value: telos_semantic::static_value::StaticValueRef,
+    values: &telos_semantic::static_value::StaticValueStore,
+    seen_values: &mut BTreeSet<telos_semantic::static_value::StaticValueId>,
+    seen_types: &mut BTreeSet<TypeId>,
+    roots: &mut Vec<TypeId>,
+) -> Result<(), ProjectionError> {
+    use telos_semantic::static_value::StaticValueData;
+
+    if !seen_values.insert(value.value_id()) {
+        return Ok(());
+    }
+    if let StaticValueData::Data(id) = values
+        .get(value)
+        .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+    {
+        let data = values.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+        push_data_construction_root(data.result_type, seen_types, roots);
+    }
+    for child in static_value_children(values, value)? {
+        collect_static_data_construction_roots(child, values, seen_values, seen_types, roots)?;
+    }
+    Ok(())
+}
+
+/// Returns the canonical metadata root key shared by source projection and
+/// source-free artifact reconstruction for one module-local Data recipe.
+pub(crate) fn data_construction_runtime_root_key(ordinal: usize) -> String {
+    format!("data-construction-{ordinal}")
+}
+
+/// Rebinds a module's canonical Data-construction root census to the exact
+/// runtime roots carried by a validated artifact metadata bundle.
+pub(crate) fn runtime_data_type_roots_from_metadata(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+    metadata: &telos_type_meta::SemanticMetadataBundle,
+) -> Result<BTreeMap<TypeId, RuntimeTypeRef>, ProjectionError> {
+    let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module, identity);
+    let census = data_construction_type_roots(module, snapshot)?;
+    let module_roots = metadata
+        .runtime_roots
+        .iter()
+        .filter(|root| root.module == stable_module && root.local_key.0.starts_with(DATA_CONSTRUCTION_ROOT_PREFIX))
+        .map(|root| (root.local_key.0.as_ref(), root.form))
+        .collect::<Vec<_>>();
+    bind_data_construction_roots(module, &census, &module_roots)
+}
+
+/// Key prefix shared by every ordinal key from [`data_construction_runtime_root_key`].
+const DATA_CONSTRUCTION_ROOT_PREFIX: &str = "data-construction-";
+
+/// Binds a module's Data-construction census to its exported runtime roots, by ordinal.
+///
+/// A root carries a type-node form, not a stable type identity, so the census order is the
+/// only link between a `TypeId` and its root. The check therefore requires exactly
+/// `census.len()` prefixed roots for the module (no extras, no duplicates) and a root for
+/// every ordinal key. Any other shape fails closed.
+fn bind_data_construction_roots(
+    module: &ModuleId,
+    census: &[TypeId],
+    module_roots: &[(&str, TypeNodeId)],
+) -> Result<BTreeMap<TypeId, RuntimeTypeRef>, ProjectionError> {
+    if module_roots.len() != census.len() {
+        return Err(ProjectionError::RuntimeDataTypeRootCountMismatch {
+            module: module.clone(),
+            expected: census.len(),
+            found: module_roots.len(),
+        });
+    }
+    let mut roots = BTreeMap::new();
+    for (ordinal, &ty) in census.iter().enumerate() {
+        let key = data_construction_runtime_root_key(ordinal);
+        let (_, form) = module_roots
+            .iter()
+            .find(|(root_key, _)| *root_key == key.as_str())
+            .ok_or_else(|| ProjectionError::MissingRuntimeDataTypeRoot {
+                module: module.clone(),
+                key: key.clone(),
+            })?;
+        roots.insert(
+            ty,
+            RuntimeTypeRef::Base {
+                pool: crate::typing::MetadataPoolId(0),
+                node: *form,
+            },
+        );
+    }
+    Ok(roots)
+}
+
+/// The portable runtime root a static Data value's result type must have.
+///
+/// Fails closed with [`ProjectionError::MissingRuntimeDataTypeRoot`] when the census-derived
+/// root map has no entry, on both the source and artifact paths.
+fn static_data_runtime_root(
+    module: &ModuleId,
+    roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    result_type: TypeId,
+    constructor: &DataConstructorId,
+) -> Result<RuntimeTypeRef, ProjectionError> {
+    roots.get(&result_type).copied().ok_or_else(|| ProjectionError::MissingRuntimeDataTypeRoot {
+        module: module.clone(),
+        key: format!("data-construction root for {constructor:?}"),
+    })
 }
 
 fn project_slot_repr_type(ty: TypeId, store: &TypeStore) -> crate::product::ProductSlotRepr {
@@ -4103,14 +4568,18 @@ fn data_constructor_operation(snapshot: &SemanticSnapshot, constructor: &DataCon
 
 #[cfg(test)]
 mod tests {
-    use super::{ProjectionError, classify_realization_prerequisite_projection, contains_exact_case};
-    use telos_common::selector::Selector;
+    use super::{
+        ProjectionError, classify_realization_prerequisite_projection, contains_exact_case, static_data_argument_mapping, static_value_children,
+    };
+    use telos_common::selector::{Selector, SelectorSlot};
+    use std::collections::BTreeSet;
+    use crate::typing::RuntimeTypeRef;
     use telos_modules::identity::ModuleId;
     use telos_semantic::generic_evidence::{
         AssumedConformanceEvidence, DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey,
         NestedGenericEvidence,
     };
-    use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, ImplId, ImplLocalId, VariantId};
+    use telos_semantic::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide, ImplId, ImplLocalId, VariantFieldId, VariantId};
     use telos_semantic::impls::{ConformanceEvidence, RequirementSelectionTemplate};
     use telos_semantic::traits::TraitRef;
     use telos_semantic::types::environment::TypeEnvironment;
@@ -4120,6 +4589,7 @@ mod tests {
     use telos_semantic::types::store::StaticArgument;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberSelector};
     use telos_semantic::types::{KindId, ScopedTypeData, TypeStore};
+    use telos_semantic::static_value::StaticValueStore;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -4165,6 +4635,65 @@ mod tests {
         let owner = DeclarationId::new(ModuleId::universe_root(), "Realizable".into());
         let callable = CallableId::method(owner, Selector::getter("basis").expect("selector"), DispatchSide::Class);
         RequirementSelectionTemplate::ConformanceCallable { callable }
+    }
+
+    #[test]
+    fn static_data_component_mapping_tracks_ids_and_rejects_unrepresented_expansions() {
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Point".into());
+        let constructor = DataConstructorId::new(owner.clone());
+        let first = DataComponentId::new(owner.clone(), 0);
+        let second = DataComponentId::new(owner.clone(), 1);
+        let canonical = [first.clone(), second.clone()];
+
+        let reordered = static_data_argument_mapping(
+            &owner,
+            &constructor,
+            &[second.clone(), first.clone()],
+            &canonical,
+            &canonical,
+            &[0, 1],
+            2,
+        )
+        .expect("out-of-order reconstructed components map by canonical ID");
+        assert_eq!(&*reordered, &[1, 0]);
+
+        assert!(
+            static_data_argument_mapping(&owner, &constructor, &[first.clone(), first.clone()], &canonical, &canonical, &[0, 1], 2)
+                .is_err(),
+            "duplicate component IDs cannot hide a missing component"
+        );
+        assert!(
+            static_data_argument_mapping(&owner, &constructor, &[first.clone()], &canonical, &canonical, &[0, 1], 2).is_err(),
+            "component arity must match the declaration"
+        );
+        assert!(
+            static_data_argument_mapping(&owner, &constructor, &[first.clone(), second.clone()], &canonical, &canonical, &[0, 1], 3).is_err(),
+            "expanded logical slots without corresponding static component values fail closed"
+        );
+
+        let other_owner = DeclarationId::new(ModuleId::universe_root(), "Other".into());
+        let foreign_component = DataComponentId::new(other_owner, 1);
+        assert!(
+            static_data_argument_mapping(&owner, &constructor, &[first, foreign_component], &canonical, &canonical, &[0, 1], 2).is_err(),
+            "static component IDs must belong to the exact Data declaration"
+        );
+
+        let mut values = StaticValueStore::default();
+        let first_value = values.intern_int(10);
+        let second_value = values.intern_int(20);
+        let reconstructed = values
+            .intern_data_reconstructed(
+                owner,
+                constructor,
+                TypeId::DUMMY,
+                vec![(second, second_value), (canonical[0].clone(), first_value)],
+            )
+            .expect("source-free reconstruction accepts component vectors for semantic validation later");
+        assert_eq!(
+            static_value_children(&values, reconstructed).expect("canonical Data children"),
+            vec![first_value, second_value],
+            "portable root traversal follows component IDs instead of wire order"
+        );
     }
 
     #[test]
@@ -4372,5 +4901,271 @@ mod tests {
             .apply_static_form(row_box, &[StaticArgument::RecordRow(projected_tail)])
             .expect("applied projected tail");
         assert!(contains_exact_case(&store, applied_tail));
+    }
+
+    fn census_types() -> (TypeId, TypeId) {
+        let store = TypeStore::new();
+        (store.unit(), store.never())
+    }
+
+    fn root_node(index: u32) -> telos_type_meta::type_node::TypeNodeId {
+        telos_type_meta::type_node::TypeNodeId(index)
+    }
+
+    #[test]
+    fn source_static_data_without_census_root_fails_closed() {
+        let module = ModuleId::universe_root();
+        let (ty, _) = census_types();
+        let constructor = DataConstructorId::new(DeclarationId::new(module.clone(), "Point".into()));
+
+        let missing = super::static_data_runtime_root(&module, &BTreeMap::new(), ty, &constructor);
+        assert!(matches!(missing, Err(ProjectionError::MissingRuntimeDataTypeRoot { .. })));
+
+        let mut roots = BTreeMap::new();
+        roots.insert(ty, RuntimeTypeRef::Base { pool: crate::typing::MetadataPoolId(0), node: root_node(3) });
+        assert!(super::static_data_runtime_root(&module, &roots, ty, &constructor).is_ok());
+    }
+
+    #[test]
+    fn census_roots_bind_by_ordinal_key_independent_of_listing_order() {
+        let module = ModuleId::universe_root();
+        let (unit, never) = census_types();
+        let roots = super::bind_data_construction_roots(
+            &module,
+            &[unit, never],
+            &[("data-construction-1", root_node(5)), ("data-construction-0", root_node(4))],
+        )
+        .expect("complete census binds");
+
+        assert_eq!(roots.get(&unit), Some(&RuntimeTypeRef::Base { pool: crate::typing::MetadataPoolId(0), node: root_node(4) }));
+        assert_eq!(roots.get(&never), Some(&RuntimeTypeRef::Base { pool: crate::typing::MetadataPoolId(0), node: root_node(5) }));
+    }
+
+    #[test]
+    fn census_root_count_mismatch_fails_closed() {
+        let module = ModuleId::universe_root();
+        let (unit, never) = census_types();
+        let result = super::bind_data_construction_roots(&module, &[unit, never], &[("data-construction-0", root_node(4))]);
+        assert!(matches!(
+            result,
+            Err(ProjectionError::RuntimeDataTypeRootCountMismatch { expected: 2, found: 1, .. })
+        ));
+
+        let extra = super::bind_data_construction_roots(
+            &module,
+            &[unit],
+            &[("data-construction-0", root_node(4)), ("data-construction-1", root_node(5))],
+        );
+        assert!(matches!(
+            extra,
+            Err(ProjectionError::RuntimeDataTypeRootCountMismatch { expected: 1, found: 2, .. })
+        ));
+    }
+
+    #[test]
+    fn census_duplicate_key_leaves_an_ordinal_unbound_and_fails_closed() {
+        let module = ModuleId::universe_root();
+        let (unit, never) = census_types();
+        let result = super::bind_data_construction_roots(
+            &module,
+            &[unit, never],
+            &[("data-construction-0", root_node(4)), ("data-construction-0", root_node(6))],
+        );
+        match result {
+            Err(ProjectionError::MissingRuntimeDataTypeRoot { key, .. }) => assert_eq!(key, "data-construction-1"),
+            other => panic!("expected missing ordinal-1 root, got {other:?}"),
+        }
+    }
+
+    /// A reconstructed user-enum variant value. `intern_variant_reconstructed` checks neither
+    /// the enum table nor the result kind, so the value needs no VM.
+    fn user_variant(values: &mut StaticValueStore, name: &str, fields: Vec<telos_semantic::static_value::StaticValueRef>) -> telos_semantic::static_value::StaticValueRef {
+        let owner = DeclarationId::new(ModuleId::universe_root(), "UserEnum".into());
+        let slots = vec![SelectorSlot::Positional; fields.len()];
+        let variant = VariantId::new(owner, Selector::method(name, slots).expect("variant selector"));
+        let result_type = TypeStore::new().unit();
+        let fields = fields
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| (VariantFieldId::new(variant.clone(), index as u32), value))
+            .collect();
+        values.intern_variant_reconstructed(variant, result_type, fields).expect("reconstructed user variant")
+    }
+
+    fn requires_registration(
+        values: &StaticValueStore,
+        value: telos_semantic::static_value::StaticValueRef,
+        memo: &mut BTreeMap<telos_semantic::static_value::StaticValueId, bool>,
+    ) -> Result<bool, ProjectionError> {
+        super::static_value_requires_runtime_registration(values, value, &mut BTreeSet::new(), memo)
+    }
+
+    #[test]
+    fn plain_immediates_and_structures_do_not_require_runtime_registration() {
+        let mut values = StaticValueStore::default();
+        let three = values.intern_int(3);
+        let text = values.intern_string("x");
+        let pair = values.intern_tuple(vec![three, text]).expect("tuple");
+
+        assert!(!requires_registration(&values, three, &mut BTreeMap::new()).expect("immediate"));
+        assert!(!requires_registration(&values, pair, &mut BTreeMap::new()).expect("plain tuple"));
+    }
+
+    #[test]
+    fn unregistered_user_variant_inside_a_product_child_requires_runtime_registration() {
+        let mut values = StaticValueStore::default();
+        let three = values.intern_int(3);
+        let wrapped = user_variant(&mut values, "Wrap", vec![three]);
+        let nullary = user_variant(&mut values, "Nil", vec![]);
+        let tuple = values.intern_tuple(vec![three, wrapped]).expect("tuple with variant child");
+        let nested = values.intern_tuple(vec![three, tuple]).expect("nested tuple");
+        let record = values
+            .intern_record(vec![(telos_semantic::field_key::FieldKey::symbol("pair"), nullary)])
+            .expect("record with nullary variant child");
+
+        assert!(requires_registration(&values, wrapped, &mut BTreeMap::new()).expect("payload variant"));
+        assert!(requires_registration(&values, nullary, &mut BTreeMap::new()).expect("nullary variant"));
+        assert!(requires_registration(&values, tuple, &mut BTreeMap::new()).expect("tuple child"));
+        assert!(requires_registration(&values, nested, &mut BTreeMap::new()).expect("deep tuple child"));
+        assert!(requires_registration(&values, record, &mut BTreeMap::new()).expect("record child"));
+    }
+
+    #[test]
+    fn requirement_is_memoized_and_a_memo_entry_is_authoritative() {
+        let mut values = StaticValueStore::default();
+        let three = values.intern_int(3);
+        let wrapped = user_variant(&mut values, "Wrap", vec![three]);
+        let shared = values.intern_tuple(vec![wrapped, wrapped]).expect("shared child tuple");
+
+        let mut memo = BTreeMap::new();
+        assert!(requires_registration(&values, shared, &mut memo).expect("shared structure"));
+        assert_eq!(memo.get(&wrapped.value_id()), Some(&true));
+        assert_eq!(memo.get(&shared.value_id()), Some(&true));
+
+        let mut poisoned = BTreeMap::from([(three.value_id(), true)]);
+        assert!(requires_registration(&values, three, &mut poisoned).expect("memo hit is returned without classification"));
+    }
+
+    #[test]
+    fn value_already_on_the_active_path_is_reported_as_a_cycle() {
+        let mut values = StaticValueStore::default();
+        let three = values.intern_int(3);
+        let mut active = BTreeSet::from([three.value_id()]);
+
+        let result = super::static_value_requires_runtime_registration(&values, three, &mut active, &mut BTreeMap::new());
+        assert!(matches!(result, Err(ProjectionError::StaticDataProjection(message)) if message.contains("cyclic")));
+    }
+
+    #[test]
+    fn static_data_mapping_rejects_wrong_constructor_owner_and_component_identity() {
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Point".into());
+        let other = DeclarationId::new(ModuleId::universe_root(), "Other".into());
+        let first = DataComponentId::new(owner.clone(), 0);
+        let second = DataComponentId::new(owner.clone(), 1);
+        let canonical = [first.clone(), second.clone()];
+        let constructor = DataConstructorId::new(owner.clone());
+        let foreign_constructor = DataConstructorId::new(other.clone());
+        let is_projection_error = |result: Result<Box<[u32]>, ProjectionError>| matches!(result, Err(ProjectionError::StaticDataProjection(_)));
+
+        assert!(
+            static_data_argument_mapping(&owner, &constructor, &[first.clone(), second.clone()], &canonical, &canonical, &[0, 1], 2).is_ok(),
+            "well-formed inputs are accepted"
+        );
+        assert!(is_projection_error(static_data_argument_mapping(
+            &owner,
+            &foreign_constructor,
+            &[first.clone(), second.clone()],
+            &canonical,
+            &canonical,
+            &[0, 1],
+            2,
+        )));
+
+        let foreign = DataComponentId::new(other, 1);
+        let foreign_canonical = [first.clone(), foreign.clone()];
+        assert!(is_projection_error(static_data_argument_mapping(
+            &owner,
+            &constructor,
+            &[first.clone(), foreign.clone()],
+            &foreign_canonical,
+            &foreign_canonical,
+            &[0, 1],
+            2,
+        )));
+
+        assert!(is_projection_error(static_data_argument_mapping(
+            &owner,
+            &constructor,
+            &[first.clone(), second.clone()],
+            &canonical,
+            &[second.clone(), first.clone()],
+            &[0, 1],
+            2,
+        )));
+    }
+
+    #[test]
+    fn data_construction_without_constructor_metadata_fails_closed() {
+        use std::sync::Arc;
+        use telos_modules::ProjectUniverse;
+        use telos_semantic::snapshot::SemanticSnapshot;
+
+        let store = TypeStore::new();
+        let result_type = store.unit();
+        let snapshot = SemanticSnapshot::new(
+            telos_semantic::identity::WorkspaceId(0),
+            Default::default(),
+            0,
+            Arc::new(store),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+        );
+        let projects = ProjectUniverse::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Point".into());
+        let constructor = DataConstructorId::new(owner);
+
+        let result = super::build_data_construction_spec(&snapshot, &projects, &constructor, result_type, 0, None, None);
+        assert!(matches!(result, Err(ProjectionError::MissingDataMetadata(_))));
+    }
+
+    #[test]
+    fn data_constructor_target_with_more_than_255_arguments_overflows_arity() {
+        use std::sync::Arc;
+        use telos_modules::ProjectUniverse;
+        use telos_semantic::snapshot::SemanticSnapshot;
+        use telos_semantic::types::store::{CallableParameterType, CallableType};
+
+        let mut store = TypeStore::new();
+        let unit = store.unit();
+        let parameters = vec![CallableParameterType::new(unit); 256].into_boxed_slice();
+        let callable_type = store.callable(CallableType { parameters, return_type: unit });
+        let snapshot = SemanticSnapshot::new(
+            telos_semantic::identity::WorkspaceId(0),
+            Default::default(),
+            0,
+            Arc::new(store),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+        );
+        let projects = ProjectUniverse::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Point".into());
+        let constructor = DataConstructorId::new(owner);
+        // A 256-slot argument mapping is rejected before any Data metadata is consulted.
+        let mapping: Box<[u32]> = (0..256u32).collect();
+
+        let result = super::project_data_constructor_target(&snapshot, &projects, &constructor, callable_type, Some(mapping), &BTreeMap::new());
+        assert!(matches!(result, Err(ProjectionError::ArityOverflow(256))));
     }
 }

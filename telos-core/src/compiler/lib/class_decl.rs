@@ -18,6 +18,42 @@ use super::checked_send_arity;
 use super::error::{CompilerError, RestDeclarationErrorKind};
 use super::{Compiler, UnitKind};
 
+/// Whether a bodyless class member creates no runtime Method.
+///
+/// A Telos member's absent body is by design. A bodyless `intrinsic` member of
+/// a privileged Universe module names a compiler-owned facade, such as
+/// `Object.is` (TDR-0103 §1), so it has no selector, Method, or callable
+/// reference at runtime. Every other bodyless member still needs a native or
+/// foreign binding, and a user module's `intrinsic` member is rejected.
+pub(crate) fn skips_bodyless_member(implementation: ImplementationKind, privileged_universe: bool) -> bool {
+    implementation == ImplementationKind::Telos || (privileged_universe && implementation == ImplementationKind::Intrinsic)
+}
+
+#[cfg(test)]
+mod bodyless_member_tests {
+    use super::{ImplementationKind, skips_bodyless_member};
+
+    #[test]
+    fn telos_bodyless_members_are_always_skipped() {
+        assert!(skips_bodyless_member(ImplementationKind::Telos, false));
+        assert!(skips_bodyless_member(ImplementationKind::Telos, true));
+    }
+
+    #[test]
+    fn intrinsic_bodyless_members_are_skipped_only_in_privileged_universe_modules() {
+        assert!(skips_bodyless_member(ImplementationKind::Intrinsic, true));
+        assert!(!skips_bodyless_member(ImplementationKind::Intrinsic, false));
+    }
+
+    #[test]
+    fn native_and_foreign_bodyless_members_still_require_a_binding() {
+        for privileged in [false, true] {
+            assert!(!skips_bodyless_member(ImplementationKind::Native, privileged));
+            assert!(!skips_bodyless_member(ImplementationKind::Foreign, privileged));
+        }
+    }
+}
+
 /// Attribute names handled entirely by the compiler itself — the guard weave
 /// (`@requires`/`@ensures`/`@invariant`), the field-derive (`@construct`,
 /// `@data`, U-ANNOT-LAYOUT), or the closed-hierarchy bookkeeping (`@sealed`)
@@ -935,7 +971,7 @@ impl<'vm> Compiler<'vm> {
                     let body_stmts = match method_def.body {
                         telos_ast::ast::MemberBody::Block(stmts) => stmts,
                         telos_ast::ast::MemberBody::Declaration => {
-                            if method_def.implementation == ImplementationKind::Telos {
+                            if skips_bodyless_member(method_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
                             if method_def.implementation == ImplementationKind::Foreign {
@@ -991,7 +1027,7 @@ impl<'vm> Compiler<'vm> {
                     let body_stmts = match getter_def.body {
                         telos_ast::ast::MemberBody::Block(stmts) => stmts,
                         telos_ast::ast::MemberBody::Declaration => {
-                            if getter_def.implementation == ImplementationKind::Telos {
+                            if skips_bodyless_member(getter_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
                             if getter_def.implementation == ImplementationKind::Foreign {
@@ -1036,7 +1072,7 @@ impl<'vm> Compiler<'vm> {
                     let body_stmts = match setter_def.body {
                         telos_ast::ast::MemberBody::Block(stmts) => stmts,
                         telos_ast::ast::MemberBody::Declaration => {
-                            if setter_def.implementation == ImplementationKind::Telos {
+                            if skips_bodyless_member(setter_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
                             if setter_def.implementation == ImplementationKind::Foreign {
@@ -1190,7 +1226,7 @@ impl<'vm> Compiler<'vm> {
                     let body = match index_def.body {
                         telos_ast::ast::MemberBody::Block(stmts) => stmts,
                         telos_ast::ast::MemberBody::Declaration => {
-                            if index_def.implementation == ImplementationKind::Telos {
+                            if skips_bodyless_member(index_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
                             if index_def.implementation == ImplementationKind::Foreign {

@@ -1,0 +1,10 @@
+// area: membership
+// status: PASS
+// Candidate membership accepts tuples, not arbitrary iterables.
+
+System.print([1, 2].size)
+try {
+  System.print(3 is in [1, 2])
+} catch e {
+  System.print(e.message)
+}

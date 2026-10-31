@@ -1,0 +1,12 @@
+// area: static-data
+// spec: static-evaluation.md §3, §12; TDR-0098 §1–§2
+// status: PASS
+// A payload-free case of an ordinary `data` sum is a static value and loads as
+// its runtime singleton.
+
+data Direction { North  South }
+
+const d = Direction::North
+
+System.print(d === Direction::North)
+System.print(d === Direction::South)

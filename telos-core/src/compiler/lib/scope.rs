@@ -193,18 +193,24 @@ impl<'vm> Compiler<'vm> {
             .chunk
             .executable_semantics
             .add_call_environment_recipe(recipe, range)?;
-        self.emit(
-            Bytecode::InvokeConditional {
-                arity,
-                selector: selector_idx,
-                declaring_module: declaring_module_idx,
-                declaring_name: declaring_name_idx,
-                class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
-                fallback_method,
-                call_environment_recipe: recipe_idx,
-            },
-            range,
-        );
+        let invocation = self
+            .functions
+            .last_mut()
+            .expect("active compiler function")
+            .chunk
+            .executable_semantics
+            .add_conditional_invocation(
+                crate::chunk::ExecutableConditionalInvocation {
+                    selector: selector_idx,
+                    declaring_module: declaring_module_idx,
+                    declaring_name: declaring_name_idx,
+                    class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
+                    fallback_method,
+                    call_environment_recipe: recipe_idx,
+                },
+                range,
+            )?;
+        self.emit(Bytecode::InvokeConditional { arity, invocation }, range);
         Ok(true)
     }
 

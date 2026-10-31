@@ -45,6 +45,24 @@ pub struct ConditionalFamilyDescriptor {
     pub entries: Box<[ConditionalFamilyEntry]>,
 }
 
+/// Runtime descriptor for one `InvokeConditional` instruction. All constant
+/// and call-environment references remain owner-local to this Chunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExecutableConditionalInvocation {
+    /// Constant index of the selector Symbol.
+    pub selector: u16,
+    /// Constant index of the declaring ModuleObject.
+    pub declaring_module: u16,
+    /// Constant index of the declaring class name Symbol.
+    pub declaring_name: u16,
+    /// Whether override lookup uses the declaring metaclass.
+    pub class_side: bool,
+    /// Constant index of the compiled fallback MethodObject.
+    pub fallback_method: u16,
+    /// Index of the call-environment recipe in this Chunk's semantic pool.
+    pub call_environment_recipe: u16,
+}
+
 /// Runtime-only trait target carried by executable chunks.
 ///
 /// Semantic proof products are consumed before bytecode emission. The VM needs
@@ -137,6 +155,10 @@ pub struct ExecutableSemanticPool {
     pub data_construction_caches: Vec<Cell<Option<crate::data::RuntimeDataDescriptorId>>>,
     pub anonymous_product_specs: Vec<Arc<AnonymousProductConstructionLoweringSpec>>,
     pub call_environment_recipes: Vec<Arc<RuntimeCallEnvironmentRecipe>>,
+    /// Runtime-only `InvokeConditional` descriptors. Not serialized: artifact
+    /// capture expands them into each instruction, and materialization
+    /// rebuilds this table from the portable instruction.
+    pub conditional_invocations: Vec<ExecutableConditionalInvocation>,
     pub associated_targets: Vec<ExecutableInvocationTarget>,
     pub associated_target_caches: Vec<Cell<Option<AssociatedTargetCache>>>,
     pub family_descriptors: Vec<Arc<ExecutableFamilyDescriptor>>,
@@ -246,6 +268,23 @@ impl ExecutableSemanticPool {
 
     pub fn call_environment_recipe(&self, index: u16) -> &RuntimeCallEnvironmentRecipe {
         &self.call_environment_recipes[index as usize]
+    }
+
+    /// Appends a runtime `InvokeConditional` descriptor and returns its
+    /// side-table index, as carried by `Bytecode::InvokeConditional`.
+    pub fn add_conditional_invocation(&mut self, invocation: ExecutableConditionalInvocation, span: SourceRange) -> Result<u32, CompilerError> {
+        let index = u32::try_from(self.conditional_invocations.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "ConditionalInvocation",
+            span,
+        })?;
+        self.conditional_invocations.push(invocation);
+        Ok(index)
+    }
+
+    /// Looks up a conditional descriptor; `None` means the index is outside
+    /// this pool and the instruction stream is malformed.
+    pub fn conditional_invocation(&self, index: u32) -> Option<&ExecutableConditionalInvocation> {
+        usize::try_from(index).ok().and_then(|index| self.conditional_invocations.get(index))
     }
 
     pub fn add_associated_target(&mut self, target: ExecutableInvocationTarget, span: SourceRange) -> Result<u16, CompilerError> {

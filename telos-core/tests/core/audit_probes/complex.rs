@@ -438,7 +438,7 @@ let huge = huge_actual === huge_expected
 let huge_numeric = huge_actual == huge_expected
 let huge_real_same = huge_actual.real === huge_expected.real
 let mut negative_rejected = false
-try { Complex(1, 1) ** -1 } catch e { negative_rejected = e.is(ArgumentError) }
+try { Complex(1, 1) ** -1 } catch e { negative_rejected = ArgumentError.hasInstance(e) }
 let inverse = Complex(1.0, 1.0) ** -2
 let captured = math.powInt
 let captured_result = captured(Complex(1.0, 1.0), 10)

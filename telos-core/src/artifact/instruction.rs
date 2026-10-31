@@ -4,6 +4,9 @@
 //! the full executable validator must check them before VM installation.
 
 use crate::bytecode::{Bytecode, FamilySpecKind, PackAccess, PackSendKind};
+use crate::chunk::{ExecutableConditionalInvocation, ExecutableSemanticPool};
+use crate::compiler::lib::CompilerError;
+use telos_common::range::SourceRange;
 use telos_compiler_artifact::executable::instruction::{PortableAccessV1, PortableFamilyKindV1, PortableInstructionV1, PortableSendKindV1};
 
 impl From<FamilySpecKind> for PortableFamilyKindV1 {
@@ -62,188 +65,189 @@ impl From<PortableAccessV1> for PackAccess {
     }
 }
 
-impl From<Bytecode> for PortableInstructionV1 {
-    fn from(value: Bytecode) -> Self {
-        match value {
-            Bytecode::Constant(operand0) => Self::Constant { operand0 },
-            Bytecode::Nil => Self::Nil {},
-            Bytecode::True => Self::True {},
-            Bytecode::False => Self::False {},
-            Bytecode::Pop => Self::Pop {},
-            Bytecode::GetLocal(operand0) => Self::GetLocal { operand0 },
-            Bytecode::SetLocal(operand0) => Self::SetLocal { operand0 },
-            Bytecode::DefineGlobal(operand0) => Self::DefineGlobal { operand0 },
-            Bytecode::GetGlobal(operand0) => Self::GetGlobal { operand0 },
-            Bytecode::SetGlobal(operand0) => Self::SetGlobal { operand0 },
-            Bytecode::GetField(operand0) => Self::GetField { operand0 },
-            Bytecode::GetFieldChecked(operand0, operand1) => Self::GetFieldChecked { operand0, operand1 },
-            Bytecode::SetField(operand0) => Self::SetField { operand0 },
-            Bytecode::GetSelf => Self::GetSelf {},
-            Bytecode::Invoke(operand0, operand1) => Self::Invoke { operand0, operand1 },
-            Bytecode::InvokeSpecialized(operand0, operand1, operand2) => Self::InvokeSpecialized { operand0, operand1, operand2 },
-            Bytecode::InvokeTraitSelected { selection, arity } => Self::InvokeTraitSelected { selection, arity },
-            Bytecode::InvokeTraitRequirement { slot, arity } => Self::InvokeTraitRequirement { slot, arity },
-            Bytecode::MakeTraitBoundMethod(operand0) => Self::MakeTraitBoundMethod { operand0 },
-            Bytecode::SuperSend(operand0, operand1) => Self::SuperSend { operand0, operand1 },
-            Bytecode::Class(operand0) => Self::Class { operand0 },
-            Bytecode::Method(operand0, operand1) => Self::Method { operand0, operand1 },
-            Bytecode::Return => Self::Return {},
-            Bytecode::ReturnNonLocal => Self::ReturnNonLocal {},
-            Bytecode::Closure(operand0) => Self::Closure { operand0 },
-            Bytecode::GetUpvalue(operand0) => Self::GetUpvalue { operand0 },
-            Bytecode::SetUpvalue(operand0) => Self::SetUpvalue { operand0 },
-            Bytecode::CloseUpvalue(operand0) => Self::CloseUpvalue { operand0 },
-            Bytecode::Jump(operand0) => Self::Jump { operand0 },
-            Bytecode::JumpIfFalse(operand0) => Self::JumpIfFalse { operand0 },
-            Bytecode::JumpIfNone(operand0) => Self::JumpIfNone { operand0 },
-            Bytecode::Loop(operand0) => Self::Loop { operand0 },
-            Bytecode::GuardBool(operand0) => Self::GuardBool { operand0 },
-            Bytecode::GuardBlock(operand0) => Self::GuardBlock { operand0 },
-            Bytecode::NewInstance => Self::NewInstance {},
-            Bytecode::Dup => Self::Dup {},
-            Bytecode::WrapSome => Self::WrapSome {},
-            Bytecode::GetLinked(operand0) => Self::GetLinked { operand0 },
-            Bytecode::MakeFamily { spec, kind } => Self::MakeFamily { spec, kind: kind.into() },
-            Bytecode::FinalizeClass => Self::FinalizeClass {},
-            Bytecode::InvokeLocal(operand0, operand1, operand2) => Self::InvokeLocal { operand0, operand1, operand2 },
-            Bytecode::InvokeConst(operand0, operand1, operand2) => Self::InvokeConst { operand0, operand1, operand2 },
-            Bytecode::GuardSymbol => Self::GuardSymbol {},
-            Bytecode::BuildTuple { positional, labeled } => Self::BuildTuple { positional, labeled },
-            Bytecode::BuildRecord { fields } => Self::BuildRecord { fields },
-            Bytecode::BuildStaticTuple { spec } => Self::BuildStaticTuple { spec },
-            Bytecode::BuildStaticRecord { spec } => Self::BuildStaticRecord { spec },
-            Bytecode::BeginMapLiteral => Self::BeginMapLiteral {},
-            Bytecode::MapLiteralInsertUnique => Self::MapLiteralInsertUnique {},
-            Bytecode::FinishMapLiteral => Self::FinishMapLiteral {},
-            Bytecode::BeginSetLiteral => Self::BeginSetLiteral {},
-            Bytecode::SetLiteralAdd => Self::SetLiteralAdd {},
-            Bytecode::FinishSetLiteral => Self::FinishSetLiteral {},
+/// Expands one emitted chunk instruction into its portable form. An
+/// `InvokeConditional` index is resolved through `pool`; an index outside
+/// the side table is returned as `Err` rather than indexed unchecked.
+pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &ExecutableSemanticPool) -> Result<PortableInstructionV1, u32> {
+    Ok(match value {
+            Bytecode::Constant(operand0) => PortableInstructionV1::Constant { operand0 },
+            Bytecode::Nil => PortableInstructionV1::Nil {},
+            Bytecode::True => PortableInstructionV1::True {},
+            Bytecode::False => PortableInstructionV1::False {},
+            Bytecode::Pop => PortableInstructionV1::Pop {},
+            Bytecode::GetLocal(operand0) => PortableInstructionV1::GetLocal { operand0 },
+            Bytecode::SetLocal(operand0) => PortableInstructionV1::SetLocal { operand0 },
+            Bytecode::DefineGlobal(operand0) => PortableInstructionV1::DefineGlobal { operand0 },
+            Bytecode::GetGlobal(operand0) => PortableInstructionV1::GetGlobal { operand0 },
+            Bytecode::SetGlobal(operand0) => PortableInstructionV1::SetGlobal { operand0 },
+            Bytecode::GetField(operand0) => PortableInstructionV1::GetField { operand0 },
+            Bytecode::GetFieldChecked(operand0, operand1) => PortableInstructionV1::GetFieldChecked { operand0, operand1 },
+            Bytecode::SetField(operand0) => PortableInstructionV1::SetField { operand0 },
+            Bytecode::GetSelf => PortableInstructionV1::GetSelf {},
+            Bytecode::Invoke(operand0, operand1) => PortableInstructionV1::Invoke { operand0, operand1 },
+            Bytecode::InvokeSpecialized(operand0, operand1, operand2) => PortableInstructionV1::InvokeSpecialized { operand0, operand1, operand2 },
+            Bytecode::InvokeTraitSelected { selection, arity } => PortableInstructionV1::InvokeTraitSelected { selection, arity },
+            Bytecode::InvokeTraitRequirement { slot, arity } => PortableInstructionV1::InvokeTraitRequirement { slot, arity },
+            Bytecode::MakeTraitBoundMethod(operand0) => PortableInstructionV1::MakeTraitBoundMethod { operand0 },
+            Bytecode::SuperSend(operand0, operand1) => PortableInstructionV1::SuperSend { operand0, operand1 },
+            Bytecode::Class(operand0) => PortableInstructionV1::Class { operand0 },
+            Bytecode::Method(operand0, operand1) => PortableInstructionV1::Method { operand0, operand1 },
+            Bytecode::Return => PortableInstructionV1::Return {},
+            Bytecode::ReturnNonLocal => PortableInstructionV1::ReturnNonLocal {},
+            Bytecode::Closure(operand0) => PortableInstructionV1::Closure { operand0 },
+            Bytecode::GetUpvalue(operand0) => PortableInstructionV1::GetUpvalue { operand0 },
+            Bytecode::SetUpvalue(operand0) => PortableInstructionV1::SetUpvalue { operand0 },
+            Bytecode::CloseUpvalue(operand0) => PortableInstructionV1::CloseUpvalue { operand0 },
+            Bytecode::Jump(operand0) => PortableInstructionV1::Jump { operand0 },
+            Bytecode::JumpIfFalse(operand0) => PortableInstructionV1::JumpIfFalse { operand0 },
+            Bytecode::JumpIfNone(operand0) => PortableInstructionV1::JumpIfNone { operand0 },
+            Bytecode::Loop(operand0) => PortableInstructionV1::Loop { operand0 },
+            Bytecode::GuardBool(operand0) => PortableInstructionV1::GuardBool { operand0 },
+            Bytecode::GuardBlock(operand0) => PortableInstructionV1::GuardBlock { operand0 },
+            Bytecode::NewInstance => PortableInstructionV1::NewInstance {},
+            Bytecode::Dup => PortableInstructionV1::Dup {},
+            Bytecode::WrapSome => PortableInstructionV1::WrapSome {},
+            Bytecode::GetLinked(operand0) => PortableInstructionV1::GetLinked { operand0 },
+            Bytecode::LoadStaticConstant(operand0) => PortableInstructionV1::LoadStaticConstant { operand0 },
+            Bytecode::MakeFamily { spec, kind } => PortableInstructionV1::MakeFamily { spec, kind: kind.into() },
+            Bytecode::FinalizeClass => PortableInstructionV1::FinalizeClass {},
+            Bytecode::InvokeLocal(operand0, operand1, operand2) => PortableInstructionV1::InvokeLocal { operand0, operand1, operand2 },
+            Bytecode::InvokeConst(operand0, operand1, operand2) => PortableInstructionV1::InvokeConst { operand0, operand1, operand2 },
+            Bytecode::GuardSymbol => PortableInstructionV1::GuardSymbol {},
+            Bytecode::BuildTuple { positional, labeled } => PortableInstructionV1::BuildTuple { positional, labeled },
+            Bytecode::BuildRecord { fields } => PortableInstructionV1::BuildRecord { fields },
+            Bytecode::BuildStaticTuple { spec } => PortableInstructionV1::BuildStaticTuple { spec },
+            Bytecode::BuildStaticRecord { spec } => PortableInstructionV1::BuildStaticRecord { spec },
+            Bytecode::BeginMapLiteral => PortableInstructionV1::BeginMapLiteral {},
+            Bytecode::MapLiteralInsertUnique => PortableInstructionV1::MapLiteralInsertUnique {},
+            Bytecode::FinishMapLiteral => PortableInstructionV1::FinishMapLiteral {},
+            Bytecode::BeginSetLiteral => PortableInstructionV1::BeginSetLiteral {},
+            Bytecode::SetLiteralAdd => PortableInstructionV1::SetLiteralAdd {},
+            Bytecode::FinishSetLiteral => PortableInstructionV1::FinishSetLiteral {},
             Bytecode::BuildRange {
                 has_lower,
                 has_upper,
                 upper_inclusive,
-            } => Self::BuildRange {
+            } => PortableInstructionV1::BuildRange {
                 has_lower,
                 has_upper,
                 upper_inclusive,
             },
-            Bytecode::InvokeCompilerInternal(operand0, operand1) => Self::InvokeCompilerInternal { operand0, operand1 },
-            Bytecode::BuildArray(operand0) => Self::BuildArray { operand0 },
-            Bytecode::BuildVector(operand0) => Self::BuildVector { operand0 },
-            Bytecode::CopyVector => Self::CopyVector {},
-            Bytecode::TypeTestClasses { count, negated } => Self::TypeTestClasses { count, negated },
-            Bytecode::VectorExpandExactPositionals { vector, expected } => Self::VectorExpandExactPositionals { vector, expected },
-            Bytecode::FinishVectorLiteral(operand0) => Self::FinishVectorLiteral { operand0 },
-            Bytecode::BeginVectorLiteral => Self::BeginVectorLiteral {},
-            Bytecode::BeginArrayLiteral => Self::BeginArrayLiteral {},
-            Bytecode::ArrayLiteralAppend => Self::ArrayLiteralAppend {},
-            Bytecode::FinishArrayLiteral => Self::FinishArrayLiteral {},
-            Bytecode::ArrayTryExpandTuplePositionals => Self::ArrayTryExpandTuplePositionals {},
-            Bytecode::BuildList(operand0) => Self::BuildList { operand0 },
-            Bytecode::NewArgumentPack => Self::NewArgumentPack {},
-            Bytecode::PackPushPositional => Self::PackPushPositional {},
-            Bytecode::PackReserveStaticLabel(operand0) => Self::PackReserveStaticLabel { operand0 },
-            Bytecode::PackReserveComputedLabel => Self::PackReserveComputedLabel {},
-            Bytecode::PackFillReservedLabel => Self::PackFillReservedLabel {},
-            Bytecode::PackExpandLabels => Self::PackExpandLabels {},
-            Bytecode::PackExpandComplete => Self::PackExpandComplete {},
-            Bytecode::PackTryExpandTuplePositionals => Self::PackTryExpandTuplePositionals {},
-            Bytecode::InvokePack { base_name, kind, access } => Self::InvokePack {
+            Bytecode::InvokeCompilerInternal(operand0, operand1) => PortableInstructionV1::InvokeCompilerInternal { operand0, operand1 },
+            Bytecode::BuildArray(operand0) => PortableInstructionV1::BuildArray { operand0 },
+            Bytecode::BuildVector(operand0) => PortableInstructionV1::BuildVector { operand0 },
+            Bytecode::CopyVector => PortableInstructionV1::CopyVector {},
+            Bytecode::TypeTestClasses { count, negated } => PortableInstructionV1::TypeTestClasses { count, negated },
+            Bytecode::TypeTestAnyOf { strict, negated } => PortableInstructionV1::TypeTestAnyOf { strict, negated },
+            Bytecode::VectorExpandExactPositionals { vector, expected } => PortableInstructionV1::VectorExpandExactPositionals { vector, expected },
+            Bytecode::FinishVectorLiteral(operand0) => PortableInstructionV1::FinishVectorLiteral { operand0 },
+            Bytecode::BeginVectorLiteral => PortableInstructionV1::BeginVectorLiteral {},
+            Bytecode::BeginArrayLiteral => PortableInstructionV1::BeginArrayLiteral {},
+            Bytecode::ArrayLiteralAppend => PortableInstructionV1::ArrayLiteralAppend {},
+            Bytecode::FinishArrayLiteral => PortableInstructionV1::FinishArrayLiteral {},
+            Bytecode::ArrayTryExpandTuplePositionals => PortableInstructionV1::ArrayTryExpandTuplePositionals {},
+            Bytecode::BuildList(operand0) => PortableInstructionV1::BuildList { operand0 },
+            Bytecode::NewArgumentPack => PortableInstructionV1::NewArgumentPack {},
+            Bytecode::PackPushPositional => PortableInstructionV1::PackPushPositional {},
+            Bytecode::PackReserveStaticLabel(operand0) => PortableInstructionV1::PackReserveStaticLabel { operand0 },
+            Bytecode::PackReserveComputedLabel => PortableInstructionV1::PackReserveComputedLabel {},
+            Bytecode::PackFillReservedLabel => PortableInstructionV1::PackFillReservedLabel {},
+            Bytecode::PackExpandLabels => PortableInstructionV1::PackExpandLabels {},
+            Bytecode::PackExpandComplete => PortableInstructionV1::PackExpandComplete {},
+            Bytecode::PackTryExpandTuplePositionals => PortableInstructionV1::PackTryExpandTuplePositionals {},
+            Bytecode::InvokePack { base_name, kind, access } => PortableInstructionV1::InvokePack {
                 base_name,
                 kind: kind.into(),
                 access: access.into(),
             },
-            Bytecode::SuperSendPack { base_name } => Self::SuperSendPack { base_name },
-            Bytecode::FinishTuplePack => Self::FinishTuplePack {},
-            Bytecode::FinishPack => Self::FinishPack {},
-            Bytecode::BuildStaticPack { spec } => Self::BuildStaticPack { spec },
-            Bytecode::BuildPack { positional, labeled } => Self::BuildPack { positional, labeled },
-            Bytecode::ReserveScratchLocal(operand0) => Self::ReserveScratchLocal { operand0 },
-            Bytecode::ReleaseScratchLocal(operand0) => Self::ReleaseScratchLocal { operand0 },
-            Bytecode::BeginListLiteral => Self::BeginListLiteral {},
-            Bytecode::ListLiteralAppend => Self::ListLiteralAppend {},
-            Bytecode::FinishListLiteral => Self::FinishListLiteral {},
-            Bytecode::ListTryExpandTuplePositionals => Self::ListTryExpandTuplePositionals {},
-            Bytecode::NewRecordLiteralBuilder => Self::NewRecordLiteralBuilder {},
-            Bytecode::RecordLiteralAppend => Self::RecordLiteralAppend {},
-            Bytecode::RecordLiteralExpandLabels => Self::RecordLiteralExpandLabels {},
-            Bytecode::FinishRecordLiteral => Self::FinishRecordLiteral {},
-            Bytecode::MapLiteralExpandLabels => Self::MapLiteralExpandLabels {},
-            Bytecode::GetEllipsis => Self::GetEllipsis {},
-            Bytecode::BilateralPreferReflected(operand0) => Self::BilateralPreferReflected { operand0 },
+            Bytecode::SuperSendPack { base_name } => PortableInstructionV1::SuperSendPack { base_name },
+            Bytecode::FinishTuplePack => PortableInstructionV1::FinishTuplePack {},
+            Bytecode::FinishPack => PortableInstructionV1::FinishPack {},
+            Bytecode::BuildStaticPack { spec } => PortableInstructionV1::BuildStaticPack { spec },
+            Bytecode::BuildPack { positional, labeled } => PortableInstructionV1::BuildPack { positional, labeled },
+            Bytecode::ReserveScratchLocal(operand0) => PortableInstructionV1::ReserveScratchLocal { operand0 },
+            Bytecode::ReleaseScratchLocal(operand0) => PortableInstructionV1::ReleaseScratchLocal { operand0 },
+            Bytecode::BeginListLiteral => PortableInstructionV1::BeginListLiteral {},
+            Bytecode::ListLiteralAppend => PortableInstructionV1::ListLiteralAppend {},
+            Bytecode::FinishListLiteral => PortableInstructionV1::FinishListLiteral {},
+            Bytecode::ListTryExpandTuplePositionals => PortableInstructionV1::ListTryExpandTuplePositionals {},
+            Bytecode::NewRecordLiteralBuilder => PortableInstructionV1::NewRecordLiteralBuilder {},
+            Bytecode::RecordLiteralAppend => PortableInstructionV1::RecordLiteralAppend {},
+            Bytecode::RecordLiteralExpandLabels => PortableInstructionV1::RecordLiteralExpandLabels {},
+            Bytecode::FinishRecordLiteral => PortableInstructionV1::FinishRecordLiteral {},
+            Bytecode::MapLiteralExpandLabels => PortableInstructionV1::MapLiteralExpandLabels {},
+            Bytecode::GetEllipsis => PortableInstructionV1::GetEllipsis {},
+            Bytecode::BilateralPreferReflected(operand0) => PortableInstructionV1::BilateralPreferReflected { operand0 },
             Bytecode::TryInvokeExact {
                 arity,
                 selector,
                 missing_offset,
-            } => Self::TryInvokeExact {
+            } => PortableInstructionV1::TryInvokeExact {
                 arity,
                 selector,
                 missing_offset,
             },
-            Bytecode::JumpIfUnsupported(operand0) => Self::JumpIfUnsupported { operand0 },
-            Bytecode::ValidateOrdering { reverse } => Self::ValidateOrdering { reverse },
-            Bytecode::Same => Self::Same {},
-            Bytecode::RaiseUnsupported { operator, direct, reflected } => Self::RaiseUnsupported { operator, direct, reflected },
-            Bytecode::RaiseNonIterableStarOperand => Self::RaiseNonIterableStarOperand {},
-            Bytecode::Enum(operand0) => Self::Enum { operand0 },
-            Bytecode::VariantMethod { variant, selector } => Self::VariantMethod { variant, selector },
-            Bytecode::FinalizeEnum(operand0) => Self::FinalizeEnum { operand0 },
-            Bytecode::LoadVariantSingleton(operand0) => Self::LoadVariantSingleton { operand0 },
-            Bytecode::ConstructVariant { variant, arity } => Self::ConstructVariant { variant, arity },
-            Bytecode::MakeResolvedBoundMethod(operand0) => Self::MakeResolvedBoundMethod { operand0 },
-            Bytecode::InvokeResolvedAssociated { target, arity } => Self::InvokeResolvedAssociated { target, arity },
-            Bytecode::MakeAssociatedFamily(operand0) => Self::MakeAssociatedFamily { operand0 },
-            Bytecode::InvokeAssociatedFamilyStatic { operation, arity } => Self::InvokeAssociatedFamilyStatic { operation, arity },
-            Bytecode::InvokeAssociatedFamilyPack { candidates } => Self::InvokeAssociatedFamilyPack { candidates },
-            Bytecode::IsVariant(operand0) => Self::IsVariant { operand0 },
-            Bytecode::GetVariantPayload(operand0) => Self::GetVariantPayload { operand0 },
-            Bytecode::MatchInvariantFailure => Self::MatchInvariantFailure {},
-            Bytecode::InvokeSubscriptSetPack { base_name, access } => Self::InvokeSubscriptSetPack {
+            Bytecode::JumpIfUnsupported(operand0) => PortableInstructionV1::JumpIfUnsupported { operand0 },
+            Bytecode::ValidateOrdering { reverse } => PortableInstructionV1::ValidateOrdering { reverse },
+            Bytecode::Same => PortableInstructionV1::Same {},
+            Bytecode::RaiseUnsupported { operator, direct, reflected } => PortableInstructionV1::RaiseUnsupported { operator, direct, reflected },
+            Bytecode::RaiseNonIterableStarOperand => PortableInstructionV1::RaiseNonIterableStarOperand {},
+            Bytecode::Enum(operand0) => PortableInstructionV1::Enum { operand0 },
+            Bytecode::VariantMethod { variant, selector } => PortableInstructionV1::VariantMethod { variant, selector },
+            Bytecode::FinalizeEnum(operand0) => PortableInstructionV1::FinalizeEnum { operand0 },
+            Bytecode::LoadVariantSingleton(operand0) => PortableInstructionV1::LoadVariantSingleton { operand0 },
+            Bytecode::ConstructVariant { variant, arity } => PortableInstructionV1::ConstructVariant { variant, arity },
+            Bytecode::MakeResolvedBoundMethod(operand0) => PortableInstructionV1::MakeResolvedBoundMethod { operand0 },
+            Bytecode::InvokeResolvedAssociated { target, arity } => PortableInstructionV1::InvokeResolvedAssociated { target, arity },
+            Bytecode::MakeAssociatedFamily(operand0) => PortableInstructionV1::MakeAssociatedFamily { operand0 },
+            Bytecode::InvokeAssociatedFamilyStatic { operation, arity } => PortableInstructionV1::InvokeAssociatedFamilyStatic { operation, arity },
+            Bytecode::InvokeAssociatedFamilyPack { candidates } => PortableInstructionV1::InvokeAssociatedFamilyPack { candidates },
+            Bytecode::IsVariant(operand0) => PortableInstructionV1::IsVariant { operand0 },
+            Bytecode::GetVariantPayload(operand0) => PortableInstructionV1::GetVariantPayload { operand0 },
+            Bytecode::MatchInvariantFailure => PortableInstructionV1::MatchInvariantFailure {},
+            Bytecode::InvokeSubscriptSetPack { base_name, access } => PortableInstructionV1::InvokeSubscriptSetPack {
                 base_name,
                 access: access.into(),
             },
-            Bytecode::Data(operand0) => Self::Data { operand0 },
-            Bytecode::FinalizeData(operand0) => Self::FinalizeData { operand0 },
-            Bytecode::LoadDataSingleton(operand0) => Self::LoadDataSingleton { operand0 },
-            Bytecode::ConstructData { constructor, arity } => Self::ConstructData { constructor, arity },
-            Bytecode::GetDataComponent(operand0) => Self::GetDataComponent { operand0 },
-            Bytecode::GetDataProductSlot(operand0) => Self::GetDataProductSlot { operand0 },
-            Bytecode::InvokeConditional {
-                arity,
-                selector,
-                declaring_module,
-                declaring_name,
-                class_side,
-                fallback_method,
-                call_environment_recipe,
-            } => Self::InvokeConditional {
-                arity,
-                selector,
-                declaring_module,
-                declaring_name,
-                class_side,
-                fallback_method,
-                call_environment_recipe,
-            },
-            Bytecode::MakeConditionalFamily { spec, kind, conditional } => Self::MakeConditionalFamily {
+            Bytecode::Data(operand0) => PortableInstructionV1::Data { operand0 },
+            Bytecode::FinalizeData(operand0) => PortableInstructionV1::FinalizeData { operand0 },
+            Bytecode::LoadDataSingleton(operand0) => PortableInstructionV1::LoadDataSingleton { operand0 },
+            Bytecode::ConstructData { constructor, arity } => PortableInstructionV1::ConstructData { constructor, arity },
+            Bytecode::GetDataComponent(operand0) => PortableInstructionV1::GetDataComponent { operand0 },
+            Bytecode::GetDataProductSlot(operand0) => PortableInstructionV1::GetDataProductSlot { operand0 },
+            Bytecode::InvokeConditional { arity, invocation } => {
+                let descriptor = pool.conditional_invocation(invocation).ok_or(invocation)?;
+                PortableInstructionV1::InvokeConditional {
+                    arity,
+                    selector: descriptor.selector,
+                    declaring_module: descriptor.declaring_module,
+                    declaring_name: descriptor.declaring_name,
+                    class_side: descriptor.class_side,
+                    fallback_method: descriptor.fallback_method,
+                    call_environment_recipe: descriptor.call_environment_recipe,
+                }
+            }
+            Bytecode::MakeConditionalFamily { spec, kind, conditional } => PortableInstructionV1::MakeConditionalFamily {
                 spec,
                 kind: kind.into(),
                 conditional,
             },
-            Bytecode::UninitializedBinding => Self::UninitializedBinding {},
-            Bytecode::GetLocalChecked(operand0, operand1) => Self::GetLocalChecked { operand0, operand1 },
-            Bytecode::GetUpvalueChecked(operand0, operand1) => Self::GetUpvalueChecked { operand0, operand1 },
-            Bytecode::GetGlobalChecked(operand0) => Self::GetGlobalChecked { operand0 },
-            Bytecode::GuardFieldKey => Self::GuardFieldKey {},
-            Bytecode::RecordLiteralCheckKey => Self::RecordLiteralCheckKey {},
-            Bytecode::LoadTypeParameterClass(operand0) => Self::LoadTypeParameterClass { operand0 },
-        }
-    }
+            Bytecode::UninitializedBinding => PortableInstructionV1::UninitializedBinding {},
+            Bytecode::GetLocalChecked(operand0, operand1) => PortableInstructionV1::GetLocalChecked { operand0, operand1 },
+            Bytecode::GetUpvalueChecked(operand0, operand1) => PortableInstructionV1::GetUpvalueChecked { operand0, operand1 },
+            Bytecode::GetGlobalChecked(operand0) => PortableInstructionV1::GetGlobalChecked { operand0 },
+            Bytecode::GuardFieldKey => PortableInstructionV1::GuardFieldKey {},
+            Bytecode::RecordLiteralCheckKey => PortableInstructionV1::RecordLiteralCheckKey {},
+            Bytecode::LoadTypeParameterClass(operand0) => PortableInstructionV1::LoadTypeParameterClass { operand0 },
+    })
 }
 
-impl From<PortableInstructionV1> for Bytecode {
-    fn from(value: PortableInstructionV1) -> Self {
-        match value {
+impl Bytecode {
+    /// Lowers one validated portable instruction into a chunk opcode. An
+    /// `InvokeConditional` descriptor is appended to `pool`'s side table and
+    /// the opcode carries its index.
+    pub(crate) fn from_portable_instruction(value: PortableInstructionV1, pool: &mut ExecutableSemanticPool, span: SourceRange) -> Result<Self, CompilerError> {
+        Ok(match value {
             PortableInstructionV1::Constant { operand0 } => Self::Constant(operand0),
             PortableInstructionV1::Nil {} => Self::Nil,
             PortableInstructionV1::True {} => Self::True,
@@ -282,6 +286,7 @@ impl From<PortableInstructionV1> for Bytecode {
             PortableInstructionV1::Dup {} => Self::Dup,
             PortableInstructionV1::WrapSome {} => Self::WrapSome,
             PortableInstructionV1::GetLinked { operand0 } => Self::GetLinked(operand0),
+            PortableInstructionV1::LoadStaticConstant { operand0 } => Self::LoadStaticConstant(operand0),
             PortableInstructionV1::MakeFamily { spec, kind } => Self::MakeFamily { spec, kind: kind.into() },
             PortableInstructionV1::FinalizeClass {} => Self::FinalizeClass,
             PortableInstructionV1::InvokeLocal { operand0, operand1, operand2 } => Self::InvokeLocal(operand0, operand1, operand2),
@@ -311,6 +316,7 @@ impl From<PortableInstructionV1> for Bytecode {
             PortableInstructionV1::BuildVector { operand0 } => Self::BuildVector(operand0),
             PortableInstructionV1::CopyVector {} => Self::CopyVector,
             PortableInstructionV1::TypeTestClasses { count, negated } => Self::TypeTestClasses { count, negated },
+            PortableInstructionV1::TypeTestAnyOf { strict, negated } => Self::TypeTestAnyOf { strict, negated },
             PortableInstructionV1::VectorExpandExactPositionals { vector, expected } => Self::VectorExpandExactPositionals { vector, expected },
             PortableInstructionV1::FinishVectorLiteral { operand0 } => Self::FinishVectorLiteral(operand0),
             PortableInstructionV1::BeginVectorLiteral {} => Self::BeginVectorLiteral,
@@ -395,15 +401,20 @@ impl From<PortableInstructionV1> for Bytecode {
                 class_side,
                 fallback_method,
                 call_environment_recipe,
-            } => Self::InvokeConditional {
-                arity,
-                selector,
-                declaring_module,
-                declaring_name,
-                class_side,
-                fallback_method,
-                call_environment_recipe,
-            },
+            } => {
+                let invocation = pool.add_conditional_invocation(
+                    ExecutableConditionalInvocation {
+                        selector,
+                        declaring_module,
+                        declaring_name,
+                        class_side,
+                        fallback_method,
+                        call_environment_recipe,
+                    },
+                    span,
+                )?;
+                Self::InvokeConditional { arity, invocation }
+            }
             PortableInstructionV1::MakeConditionalFamily { spec, kind, conditional } => Self::MakeConditionalFamily {
                 spec,
                 kind: kind.into(),
@@ -416,6 +427,70 @@ impl From<PortableInstructionV1> for Bytecode {
             PortableInstructionV1::GuardFieldKey {} => Self::GuardFieldKey,
             PortableInstructionV1::RecordLiteralCheckKey {} => Self::RecordLiteralCheckKey,
             PortableInstructionV1::LoadTypeParameterClass { operand0 } => Self::LoadTypeParameterClass(operand0),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::bytecode::Bytecode;
+    use super::portable_from_chunk_instruction;
+    use crate::chunk::{ExecutableConditionalInvocation, ExecutableSemanticPool};
+    use telos_common::range::SourceRange;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+
+    fn descriptor() -> ExecutableConditionalInvocation {
+        ExecutableConditionalInvocation {
+            selector: 3,
+            declaring_module: 4,
+            declaring_name: 5,
+            class_side: true,
+            fallback_method: 6,
+            call_environment_recipe: 2,
         }
+    }
+
+    #[test]
+    fn local_static_constant_instruction_round_trips() {
+        let pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::LoadStaticConstant(7);
+        let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
+        assert_eq!(portable, PortableInstructionV1::LoadStaticConstant { operand0: 7 });
+        let mut target = ExecutableSemanticPool::new();
+        assert_eq!(Bytecode::from_portable_instruction(portable, &mut target, SourceRange::default()).unwrap(), instruction);
+    }
+
+    #[test]
+    fn invoke_conditional_expands_and_rebuilds_its_side_table_entry() {
+        let mut source = ExecutableSemanticPool::new();
+        let invocation = source.add_conditional_invocation(descriptor(), SourceRange::default()).unwrap();
+        let instruction = Bytecode::InvokeConditional { arity: 2, invocation };
+
+        let portable = portable_from_chunk_instruction(instruction, &source).expect("indexed descriptor");
+        assert_eq!(
+            portable,
+            PortableInstructionV1::InvokeConditional {
+                arity: 2,
+                selector: 3,
+                declaring_module: 4,
+                declaring_name: 5,
+                class_side: true,
+                fallback_method: 6,
+                call_environment_recipe: 2,
+            }
+        );
+
+        let mut target = ExecutableSemanticPool::new();
+        let rebuilt = Bytecode::from_portable_instruction(portable, &mut target, SourceRange::default()).unwrap();
+        assert_eq!(rebuilt, Bytecode::InvokeConditional { arity: 2, invocation: 0 });
+        assert_eq!(target.conditional_invocation(0), Some(&descriptor()));
+    }
+
+    #[test]
+    fn invalid_conditional_index_is_an_error_not_a_panic() {
+        let pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::InvokeConditional { arity: 0, invocation: 9 };
+        assert_eq!(portable_from_chunk_instruction(instruction, &pool), Err(9));
+        assert!(pool.conditional_invocation(9).is_none());
     }
 }

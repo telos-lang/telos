@@ -1,0 +1,18 @@
+// area: membership
+// spec: typing/type-tests.md §3; TDR-0103
+// status: PASS
+// Pack membership tests candidates in order and stops at the first match, so a
+// later non-class candidate is never reached. A non-class candidate reached
+// before any match raises a catchable type error.
+
+class Animal {}
+class Dog is Animal {}
+
+let d = Dog.new()
+System.print(d is in (Animal, 3))
+
+try {
+  System.print(d is in (String, 3))
+} catch e {
+  System.print("non-class candidate rejected")
+}

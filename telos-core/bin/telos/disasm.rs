@@ -1,7 +1,7 @@
 //! Recursive bytecode disassembler for Telos (IS §12, catalog §3).
 
 use telos_core::bytecode::Bytecode;
-use telos_core::chunk::Chunk;
+use telos_core::chunk::{Chunk, ExecutableConditionalInvocation};
 use telos_core::error::PhError;
 use telos_core::heap::{ObjRef, Object};
 use telos_core::method::MethodKind;
@@ -122,30 +122,33 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
                 let sel_sym = sel_val.as_symbol().unwrap();
                 format!("Invoke({}, {})", vm.resolve_symbol(sel_sym), arity)
             }
-            Bytecode::InvokeConditional {
-                arity,
-                selector,
-                declaring_module,
-                declaring_name,
-                class_side,
-                fallback_method,
-                call_environment_recipe,
-            } => {
-                let sel_val = chunk.constants[selector as usize];
-                let sel_sym = sel_val.as_symbol().unwrap();
-                let decl_val = chunk.constants[declaring_name as usize];
-                let decl_sym = decl_val.as_symbol().unwrap();
-                format!(
-                    "InvokeConditional({}, arity={}, declaring_module_const={}, declaring={}, class_side={}, fallback_const={}, environment_recipe={})",
-                    vm.resolve_symbol(sel_sym),
-                    arity,
-                    declaring_module,
-                    vm.resolve_symbol(decl_sym),
-                    class_side,
-                    fallback_method,
-                    call_environment_recipe,
-                )
-            }
+            Bytecode::InvokeConditional { arity, invocation } => match chunk.executable_semantics.conditional_invocation(invocation).copied() {
+                None => format!("InvokeConditional(<invalid conditional invocation {invocation}>, arity={arity})"),
+                Some(descriptor) => {
+                    let ExecutableConditionalInvocation {
+                        selector,
+                        declaring_module,
+                        declaring_name,
+                        class_side,
+                        fallback_method,
+                        call_environment_recipe,
+                    } = descriptor;
+                    let sel_val = chunk.constants[selector as usize];
+                    let sel_sym = sel_val.as_symbol().unwrap();
+                    let decl_val = chunk.constants[declaring_name as usize];
+                    let decl_sym = decl_val.as_symbol().unwrap();
+                    format!(
+                        "InvokeConditional({}, arity={}, declaring_module_const={}, declaring={}, class_side={}, fallback_const={}, environment_recipe={})",
+                        vm.resolve_symbol(sel_sym),
+                        arity,
+                        declaring_module,
+                        vm.resolve_symbol(decl_sym),
+                        class_side,
+                        fallback_method,
+                        call_environment_recipe,
+                    )
+                }
+            },
             Bytecode::InvokeLocal(slot, arity, sel_idx) => {
                 let sel_val = chunk.constants[sel_idx as usize];
                 let sel_sym = sel_val.as_symbol().unwrap();
@@ -176,6 +179,11 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
             Bytecode::LoadVariantSingleton(var_idx) => {
                 let var = chunk.executable_semantics.variant_target(var_idx);
                 format!("LoadVariantSingleton({}::{})", var.owner.name, var.selector)
+            }
+            Bytecode::LoadStaticConstant(index) => {
+                let value = chunk.constants[index as usize];
+                let name = value.as_symbol().expect("static constant operand is a Symbol");
+                format!("LoadStaticConstant({})", vm.resolve_symbol(name))
             }
             Bytecode::ConstructVariant { variant, arity } => {
                 let var = chunk.executable_semantics.variant_target(variant);

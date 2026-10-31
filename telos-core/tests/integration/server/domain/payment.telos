@@ -14,7 +14,7 @@ data PaymentRequest {
     token: PaymentToken
 }
 
-type data Retry {
+data Retry {
     Never
     Count(Int)
 }

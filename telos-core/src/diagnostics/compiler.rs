@@ -92,6 +92,8 @@ impl CompilerError {
             ConstWithoutInitializer(_) => ("binding.const_requires_initializer", User, None, no_spans),
             StaticConstUnmaterialized(_) => ("compiler.static_const_unmaterialized", Unsupported, None, no_spans),
             StaticConstStructuralDeferred(_) => ("compiler.static_const_structural_deferred", Unsupported, None, no_spans),
+            ModuleFunctionUnsupported(_, span) => ("compiler.module_function_lowering_unimplemented", Unsupported, Some(*span), no_spans),
+            CurrentModuleUnsupported(span) => ("compiler.current_module_lowering_unimplemented", Unsupported, Some(*span), no_spans),
             DestructuringWithoutInitializer(span) => ("pattern.destructuring_requires_initializer", User, Some(*span), no_spans),
             FieldNoMutableKeyword(_) => ("field.mutable_keyword_not_allowed", User, None, no_spans),
             ConstFieldWrite(_) => ("field.const_write", User, None, no_spans),

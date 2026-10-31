@@ -65,6 +65,122 @@ fn exported_static_constant_materializes_for_selected_and_module_reads() {
 }
 
 #[test]
+fn imported_static_variant_uses_owner_link_and_local_shadowing() {
+    let temp = TempDir::new().unwrap();
+    fs::write(temp.path().join(".telos"), "expose .main\nexpose .provider\n").unwrap();
+    fs::write(
+        temp.path().join("provider.telos"),
+        "data Token { Item(value: Int) }\nconst token = Token::Item(value: 1)\nclass Provider {\n  @class read() { token }\n  @class shadow(token: Int) -> Int { token }\n  @class captureShadow() -> Int { let token = 8; let reader = || { token }; reader() }\n}\nexport Token, token, Provider\n",
+    )
+    .unwrap();
+    fs::write(
+        temp.path().join("main.telos"),
+        "from .provider import token, Provider\nlet imported = token\nlet from_owner_closure = Provider.read()\nclass Probe {\n  @class shadow(token: Int) -> Int { token }\n  @class captureShadow() -> Int { let token = 6; let reader = || { token }; reader() }\n}\nlet shadowed = Probe.shadow(token: 7)\nlet captured = Probe.captureShadow()\nlet owner_shadowed = Provider.shadow(token: 9)\nlet owner_captured = Provider.captureShadow()\n",
+    )
+    .unwrap();
+
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(EntrySelection::Package(temp.path().to_path_buf()))
+        .expect("imported static variant and local shadow compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("imported static variant and local shadow execute");
+    let entry = vm.module_registry.get(&program.entry).unwrap().object;
+    let module = vm.heap.module(entry);
+    let global = |name: &str| module.get(vm.interner.find(name).unwrap()).unwrap();
+    let imported = global("imported");
+    let from_owner_closure = global("from_owner_closure");
+    assert_eq!(
+        imported.as_obj(),
+        from_owner_closure.as_obj(),
+        "linked reads and the provider closure must share the provider-owned static value"
+    );
+    assert_eq!(global("shadowed").as_int(), Some(7), "a method parameter shadows the imported static constant");
+    assert_eq!(global("captured").as_int(), Some(6), "a captured local shadows the imported static constant");
+    assert_eq!(global("owner_shadowed").as_int(), Some(9), "a method parameter shadows an owner-local static constant");
+    assert_eq!(global("owner_captured").as_int(), Some(8), "a captured local shadows an owner-local static constant");
+}
+
+#[test]
+fn nested_static_data_products_use_exact_types_and_one_owner_cached_instance() {
+    let temp = TempDir::new().unwrap();
+    fs::write(temp.path().join(".telos"), "expose .main\nexpose .constants\n").unwrap();
+    fs::write(
+        temp.path().join("constants.telos"),
+        "data Point(_ x: Int, _ y: Int)\ndata Pair(_ first: Point, _ second: Point)\nconst origin = Point(10, 20)\nconst bounds = Pair(origin, Point(30, 40))\nexport bounds\n",
+    )
+    .unwrap();
+    fs::write(
+        temp.path().join("main.telos"),
+        "from .constants import bounds\nlet selected = bounds\nlet selected_again = bounds\nlet first_x = bounds.first.x\nlet second_y = bounds.second.y\n",
+    )
+    .unwrap();
+
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(EntrySelection::Package(temp.path().to_path_buf()))
+        .expect("nested static Data products project to runtime materialization recipes");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("nested static Data products materialize and execute");
+
+    let module_id = program
+        .modules
+        .keys()
+        .find(|id| id.path.components().last().is_some_and(|part| part.as_str() == "constants"))
+        .expect("constants module");
+    let constants = vm.module_registry.get(module_id).expect("materialized constants module").object;
+    let main = vm.module_registry.get(&program.entry).expect("materialized main module").object;
+    let selected = vm.heap.module(main).get(vm.interner.find("selected").unwrap()).unwrap();
+    let selected_again = vm.heap.module(main).get(vm.interner.find("selected_again").unwrap()).unwrap();
+    let pair_ref = match vm.heap.module(constants).export(vm.interner.find("bounds").unwrap()).unwrap() {
+        RuntimeExportRef::StaticConstant(reference) => reference,
+        other => panic!("expected canonical Data constant export, got {other:?}"),
+    };
+    assert_eq!(selected.as_obj(), selected_again.as_obj(), "every owner-local read reuses the cached Data instance");
+    assert_eq!(selected.as_obj(), Some(vm.heap.module(constants).static_constants[&pair_ref.name].as_obj().unwrap()));
+    assert_eq!(vm.heap.module(main).get(vm.interner.find("first_x").unwrap()).unwrap().as_int(), Some(10));
+    assert_eq!(vm.heap.module(main).get(vm.interner.find("second_y").unwrap()).unwrap().as_int(), Some(40));
+
+    let pair_object = selected.as_obj().unwrap();
+    let pair_data = vm.heap.data(pair_object);
+    let pair_descriptor = vm.data_registry.descriptor(pair_data.descriptor).expect("exact Pair runtime descriptor");
+    assert_eq!(pair_descriptor.semantic_owner.name.as_ref(), "Pair");
+    assert!(pair_descriptor.exact_type.is_some(), "static constants retain their exact runtime type");
+    let pair_layout = vm.heap.product_layouts.get(pair_descriptor.layout).expect("Pair runtime layout");
+    let first = pair_data.storage.load_component(pair_layout, 0).unwrap().as_obj().unwrap();
+    let second = pair_data.storage.load_component(pair_layout, 1).unwrap().as_obj().unwrap();
+    assert_eq!(vm.data_registry.descriptor(vm.heap.data(first).descriptor).unwrap().semantic_owner.name.as_ref(), "Point");
+    assert_eq!(vm.data_registry.descriptor(vm.heap.data(second).descriptor).unwrap().semantic_owner.name.as_ref(), "Point");
+
+    vm.force_gc();
+    assert!(vm.heap.as_data(pair_object).is_some(), "owner cache retains the outer Data product");
+    assert!(vm.heap.as_data(first).is_some(), "traced outer Data retains the first nested product");
+    assert!(vm.heap.as_data(second).is_some(), "traced outer Data retains the second nested product");
+}
+
+#[test]
+fn nested_user_variant_static_products_load_after_owner_registration() {
+    let temp = TempDir::new().unwrap();
+    fs::write(temp.path().join(".telos"), "expose .main\nexpose .constants\n").unwrap();
+    fs::write(
+        temp.path().join("constants.telos"),
+        "data Shape { Circle(radius: Int) }\nconst nested = (Shape::Circle(radius: 3), Shape::Circle(radius: 4))\nexport nested\n",
+    )
+    .unwrap();
+    fs::write(
+        temp.path().join("main.telos"),
+        "from .constants import nested\nlet first = nested\nlet second = nested\n",
+    )
+    .unwrap();
+
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(EntrySelection::Package(temp.path().to_path_buf()))
+        .expect("nested user Variant constant compiles to a deferred owner-local read");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("nested user Variant constant initializes after its enum owner");
+    let entry = vm.module_registry.get(&program.entry).unwrap().object;
+    let module = vm.heap.module(entry);
+    let first = module.get(vm.interner.find("first").unwrap()).unwrap();
+    let second = module.get(vm.interner.find("second").unwrap()).unwrap();
+    assert_eq!(first.as_obj(), second.as_obj(), "repeated reads reuse the owner-cached tuple");
+}
+
+#[test]
 fn exported_static_char_constants_keep_canonical_identity_across_reexports_and_gc() {
     let temp = TempDir::new().unwrap();
     fs::write(temp.path().join(".telos"), "expose .main\nexpose .constants\nexpose .facade\n").unwrap();

@@ -1,11 +1,12 @@
 use crate::bytecode::{Bytecode, FamilySpecKind, PackAccess, PackSendKind};
+use crate::chunk::ExecutableConditionalInvocation;
 use crate::compiler::inliner;
 use crate::interner::Symbol;
 use crate::method::{SignatureKind, encode_selector, make_signature};
 use crate::modules::semantic_lowering::{AssociatedLoweringSpec, LoweringSiteKind};
 use crate::value::Value;
 use telos_ast::ast::{
-    BinaryOp, BlockExpr, BracketLiteralElement, ClosureParameters, Expr, InvocationAuthority, MapLiteralEntry, MapLiteralKey, MethodCallExpr,
+    BinaryOp, BlockExpr, BracketLiteralElement, Expr, InvocationAuthority, MapLiteralEntry, MapLiteralKey,
     NormalizedSelectorSpec, PackItem, PackLabel, ProductLabel, RecordLiteralEntry, SelectorSpecSyntax, SetLiteralEntry, Statement, SymbolLiteralKind,
     TupleLiteralEntry, UnaryOp,
 };
@@ -962,18 +963,24 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_call_environment_recipe(recipe, call.range)?;
-                            self.emit(
-                                Bytecode::InvokeConditional {
-                                    arity,
-                                    selector: selector_idx,
-                                    declaring_module: declaring_module_idx,
-                                    declaring_name: declaring_name_idx,
-                                    class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
-                                    fallback_method: fallback_method_idx,
-                                    call_environment_recipe: recipe_idx,
-                                },
-                                call.range,
-                            );
+                            let invocation = self
+                                .functions
+                                .last_mut()
+                                .unwrap()
+                                .chunk
+                                .executable_semantics
+                                .add_conditional_invocation(
+                                    ExecutableConditionalInvocation {
+                                        selector: selector_idx,
+                                        declaring_module: declaring_module_idx,
+                                        declaring_name: declaring_name_idx,
+                                        class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
+                                        fallback_method: fallback_method_idx,
+                                        call_environment_recipe: recipe_idx,
+                                    },
+                                    call.range,
+                                )?;
+                            self.emit(Bytecode::InvokeConditional { arity, invocation }, call.range);
                         } else {
                             self.emit_invoke(arity, selector_idx, call.range, InvocationAuthority::Ordinary)?;
                         }
@@ -1219,18 +1226,24 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_call_environment_recipe(recipe, method_call.range)?;
-                            self.emit(
-                                Bytecode::InvokeConditional {
-                                    arity,
-                                    selector: selector_idx,
-                                    declaring_module: declaring_module_idx,
-                                    declaring_name: declaring_name_idx,
-                                    class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
-                                    fallback_method: fallback_method_idx,
-                                    call_environment_recipe: recipe_idx,
-                                },
-                                method_call.range,
-                            );
+                            let invocation = self
+                                .functions
+                                .last_mut()
+                                .unwrap()
+                                .chunk
+                                .executable_semantics
+                                .add_conditional_invocation(
+                                    ExecutableConditionalInvocation {
+                                        selector: selector_idx,
+                                        declaring_module: declaring_module_idx,
+                                        declaring_name: declaring_name_idx,
+                                        class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
+                                        fallback_method: fallback_method_idx,
+                                        call_environment_recipe: recipe_idx,
+                                    },
+                                    method_call.range,
+                                )?;
+                            self.emit(Bytecode::InvokeConditional { arity, invocation }, method_call.range);
                         } else {
                             self.emit_invoke(arity, selector_idx, method_call.range, method_call.invocation_authority)?;
                         }
@@ -2004,10 +2017,41 @@ impl<'vm> Compiler<'vm> {
                     }
                 }
                 let name_sym = self.vm.interner.intern(&value);
-                if self.is_static_constant(name_sym) {
+                let is_static_constant = self.is_static_constant(name_sym);
+                let is_module_static_constant = self.global_static_constants.contains(&name_sym);
+                let is_lexical_static_constant = self.static_const_scopes.iter().any(|scope| scope.contains(&name_sym));
+                let mut resolved_name = None;
+                if is_static_constant {
+                    match self.resolve_bare_name(name_sym) {
+                        BareNameResolution::Linked(binding) if !is_module_static_constant && !is_lexical_static_constant => {
+                            self.emit(Bytecode::GetLinked(binding.0 as u16), range);
+                            return Ok(());
+                        }
+                        resolution @ (
+                            BareNameResolution::Local(_) | BareNameResolution::Upvalue(_)
+                        ) => {
+                            // A local or captured binding shadows a static constant with the
+                            // same spelling. Preserve its resolved storage instead.
+                            resolved_name = Some(resolution);
+                        }
+                        BareNameResolution::Global if !is_module_static_constant && !is_lexical_static_constant => {
+                            // A source-owned global shadows an imported static constant.
+                            resolved_name = Some(BareNameResolution::Global);
+                        }
+                        BareNameResolution::Linked(_) | BareNameResolution::Global => {}
+                        BareNameResolution::ImplicitSelf | BareNameResolution::Unresolved => {}
+                    }
+                }
+                if is_static_constant && resolved_name.is_none() {
+                    if is_lexical_static_constant {
+                        return Err(CompilerError::StaticConstUnmaterialized(value.clone()));
+                    }
                     let has_lowering = self.lowering().is_some();
                     let spec = self.lowering().and_then(|l| l.static_constants.get(&value)).cloned();
                     if let Some(spec) = spec {
+                        if spec.runtime_descriptor.is_some() {
+                            return self.emit_static_constant_read(&spec, range);
+                        }
                         match spec.descriptor.clone() {
                             telos_semantic::materialization::MaterializationDescriptor::Unit => {
                                 let idx = self.add_constant(Value::unit(), range)?;
@@ -2074,6 +2118,12 @@ impl<'vm> Compiler<'vm> {
                                 self.emit(Bytecode::Constant(index), range);
                                 return Ok(());
                             }
+                            telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_) => {
+                                return self.emit_static_constant_read(&spec, range);
+                            }
+                            telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
+                                return self.emit_static_constant_read(&spec, range);
+                            }
                             telos_semantic::materialization::MaterializationDescriptor::DeferredStructural(_) => {
                                 return Err(CompilerError::StaticConstStructuralDeferred(value.clone()));
                             }
@@ -2102,7 +2152,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::LoadVariantSingleton(variant_index), range);
                     return Ok(());
                 }
-                match self.resolve_bare_name(name_sym) {
+                match resolved_name.unwrap_or_else(|| self.resolve_bare_name(name_sym)) {
                     BareNameResolution::Local(slot) => {
                         if let Some(virtual_product) = self.active_virtual_product(slot).cloned() {
                             if virtual_product.is_transparent_product() {
@@ -2320,64 +2370,25 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::IsMembership(m) => {
+                // Left is evaluated once, then the candidates, both onto the operand stack.
+                // `TypeTestAnyOf` performs the in-order any-of test with short-circuit
+                // and no closure or selector send, so user `is` overrides cannot affect it.
                 let range = m.range;
-                let left_sym = self.fresh_scratch_symbol("$is_mem_left");
-                self.add_local(left_sym, true)?;
-                let left_slot = (self.functions.last().unwrap().num_locals - 1) as u16;
-                self.emit(Bytecode::ReserveScratchLocal(left_slot), range);
                 self.compile_expr(m.left)?;
-                self.emit(Bytecode::SetLocal(left_slot), range);
-                self.emit(Bytecode::Pop, range);
-
-                let cand_slot = self.reserve_pack_scratch("$is_mem_cand", range)?;
                 self.compile_expr(m.candidates)?;
-                self.emit(Bytecode::SetLocal(cand_slot), range);
-                self.emit(Bytecode::Pop, range);
-
-                self.emit(Bytecode::GetLocal(cand_slot), range);
-
-                let candidate_param_name = "$is_mem_c".to_string();
-                let method_name = if m.strict { "is!" } else { "is" }.to_string();
-                let left_var_name = self.vm.resolve_symbol(left_sym).to_string();
-
-                let body_expr = Expr::MethodCall(Box::new(MethodCallExpr {
-                    object: Expr::Var { value: left_var_name, range },
-                    method: method_name,
-                    method_range: None,
-                    args: vec![PackItem::Positional {
-                        expr: Expr::Var {
-                            value: candidate_param_name.clone(),
-                            range,
-                        },
-                        range,
-                    }],
-                    invocation_authority: Default::default(),
+                self.emit(
+                    Bytecode::TypeTestAnyOf {
+                        strict: m.strict,
+                        negated: m.negated,
+                    },
                     range,
-                }));
-
-                let block_expr = Expr::Block(Box::new(BlockExpr {
-                    params: ClosureParameters::fixed(vec![candidate_param_name]),
-                    body: vec![Statement::Expr { expr: body_expr, range }],
-                    expr_body: true,
-                    range,
-                }));
-
-                self.compile_expr(block_expr)?;
-
-                let labels = [Some("where".to_string())];
-                let selector = encode_selector("any", &labels, SignatureKind::Method(1));
-                let selector_sym = self.vm.interner.intern(&selector);
-                let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                self.emit(Bytecode::Invoke(1, selector_idx), range);
-
-                if m.negated {
-                    self.emit_getter_send("not", range)?;
-                }
-
-                self.release_pack_scratch_from(left_slot, 2, range);
+                );
             }
             Expr::SelfVar { range } => {
                 self.emit_self(range);
+            }
+            Expr::CurrentModule { range } => {
+                return Err(CompilerError::CurrentModuleUnsupported(range));
             }
             Expr::SuperVar { range: _ } => {
                 // A bare `super` that reaches here is not the receiver of a
@@ -2589,6 +2600,26 @@ impl<'vm> Compiler<'vm> {
 }
 
 impl<'vm> Compiler<'vm> {
+    /// Emits an owner-local static-constant read that resolves through the
+    /// declaring module's shared cache at runtime.
+    fn emit_static_constant_read(
+        &mut self,
+        spec: &crate::modules::semantic_lowering::StaticConstantLoweringSpec,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        let module = self.vm.heap.module(self.module).id.clone();
+        if spec.id.module() != &module {
+            return Err(CompilerError::Message(format!(
+                "cannot emit foreign static constant `{}` as a module-local read in `{module}`",
+                spec.id
+            )));
+        }
+        let name = self.vm.interner.intern(spec.id.name());
+        let constant = self.add_constant(Value::symbol(name), range)?;
+        self.emit(Bytecode::LoadStaticConstant(constant), range);
+        Ok(())
+    }
+
     fn compile_bilateral_binary(&mut self, left: Expr, right: Expr, op: &BinaryOp, range: SourceRange) -> Result<(), CompilerError> {
         let (operator, direct_name, reflected_name, compare) = bilateral_operator_spec(op);
         let left_slot = self.reserve_pack_scratch("$bilateral_left", range)?;

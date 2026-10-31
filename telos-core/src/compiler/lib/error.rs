@@ -79,6 +79,16 @@ pub enum CompilerError {
     #[error("runtime materialization of structural static constant '{0}' is deferred to C4.P8")]
     StaticConstStructuralDeferred(String),
 
+    /// A module-function declaration parsed before its semantic lowering and
+    /// runtime activation path are available.
+    #[error("module function '{0}' has no executable lowering yet")]
+    ModuleFunctionUnsupported(String, SourceRange),
+
+    /// The `module` expression parsed before per-module runtime behavior
+    /// classes are implemented.
+    #[error("the `module` expression has no runtime behavior lowering yet")]
+    CurrentModuleUnsupported(SourceRange),
+
     /// A destructuring `let`/`const` pattern written without an initializer.
     ///
     /// A tuple or list [`Pattern`](telos_ast::ast::Pattern) has nothing to unpack from an absent
