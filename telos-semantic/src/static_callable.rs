@@ -558,7 +558,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_binary(&mut self, binary: &BinaryExpr) -> Lowered {
-        if matches!(binary.op, BinaryOp::And | BinaryOp::Or) && self.call_authority(binary.range, None)?.is_none() {
+        if matches!(binary.op, BinaryOp::And | BinaryOp::Or) {
             let left = self.lower_expr(&binary.left)?;
             let right = self.lower_expr(&binary.right)?;
             let op = if matches!(binary.op, BinaryOp::And) {

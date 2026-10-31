@@ -361,3 +361,25 @@ const le = Ratio(1, 2) <= Ratio(2, 3)
     );
     assert_eq!(reduced(&fixture, "le"), "true");
 }
+
+#[test]
+fn logical_operators_do_not_evaluate_a_short_circuited_rhs() {
+    let fixture = Fixture::new(
+        r#"
+data Check()
+
+impl Check {
+  @class fail() -> Bool { throw Error.new("unexpected") }
+  @class falseAnd() -> Bool { 1 === 2 and Check.fail() }
+  @class trueOr() -> Bool { 1 === 1 or Check.fail() }
+}
+
+const falseAnd = Check.falseAnd()
+const trueOr = Check.trueOr()
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "falseAnd"), "false");
+    assert_eq!(reduced(&fixture, "trueOr"), "true");
+    assert!(diagnostics(&fixture, DiagnosticCode::StaticRaise).is_empty());
+}
