@@ -8,16 +8,45 @@ from measure.standard.si.base import A
 from measure.standard.si.mechanics import J, Nm, W
 from measure.standard.si.nuclear import Gy, Sv
 from measure.standard.si.photometry import lm
+from testkit import Suite
 from .support import Test
 
-Test.expect(mi(1).in(m) == Rational.of(201168, over: 125), "international mile exactness")
-Test.expect(KiB(1).in(B) == Rational.whole(1024), "KiB exact binary scale")
-Test.expect((V(12) / A(3)).in(ohm) == Rational.whole(4), "voltage/current resistance")
-Test.expect(J.expression.equivalent(Nm.expression), "J and N.m structurally equivalent")
-Test.expect(Gy.expression.equivalent(Sv.expression), "Gy and Sv structurally equivalent")
-Test.expect(deg(180.0).inApprox(rad) > 3.14159, "degree approximate conversion")
-Test.expect((V(12) * A(3)).in(W) == Rational.whole(36), "voltage/current power")
-Test.expect((cd(2) * sr(3)).in(lm) == Rational.whole(6), "luminous intensity × solid angle -> flux")
-Test.expect((B(100) / bps(20)).in(s) == Rational.whole(40), "information/rate -> elapsed time")
+let suite = Suite.new("standard")
 
-Test.pass("standard")
+suite.case("international mile exactness") || {
+  Test.expect(mi(1).in(m) == Rational.of(201168, over: 125), "international mile exactness")
+}
+
+suite.case("KiB exact binary scale") || {
+  Test.expect(KiB(1).in(B) == Rational.whole(1024), "KiB exact binary scale")
+}
+
+suite.case("voltage over current resistance") || {
+  Test.expect((V(12) / A(3)).in(ohm) == Rational.whole(4), "voltage/current resistance")
+}
+
+suite.case("J and N.m structurally equivalent") || {
+  Test.expect(J.expression.equivalent(Nm.expression), "J and N.m structurally equivalent")
+}
+
+suite.case("Gy and Sv structurally equivalent") || {
+  Test.expect(Gy.expression.equivalent(Sv.expression), "Gy and Sv structurally equivalent")
+}
+
+suite.case("degree approximate conversion") || {
+  Test.expect(deg(180.0).inApprox(rad) > 3.14159, "degree approximate conversion")
+}
+
+suite.case("voltage times current power") || {
+  Test.expect((V(12) * A(3)).in(W) == Rational.whole(36), "voltage/current power")
+}
+
+suite.case("luminous intensity times solid angle") || {
+  Test.expect((cd(2) * sr(3)).in(lm) == Rational.whole(6), "luminous intensity × solid angle -> flux")
+}
+
+suite.case("information rate elapsed time") || {
+  Test.expect((B(100) / bps(20)).in(s) == Rational.whole(40), "information/rate -> elapsed time")
+}
+
+export suite

@@ -1,1 +1,11 @@
 expose .support
+expose .rational_test
+expose .prefix_test
+expose .dimension_test
+expose .unit_test
+expose .structural_test
+expose .quantity_test
+expose .temperature_test
+expose .standard_test
+expose .measure_test
+expose .main

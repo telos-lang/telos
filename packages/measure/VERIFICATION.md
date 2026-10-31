@@ -19,10 +19,27 @@
 - runtime tests, compile pass/fail probes, examples, extension projects,
   benchmarks.
 
-## Not verified in this environment
+## Verification entry points
 
-No local Telos compiler binary/repository checkout is available in the artifact
-runtime, so syntax/type/runtime execution has not been asserted here.
+Verification runs through Archon and the compiler probes, not through direct
+`telos` invocation on package directories. See [docs/testing.md](docs/testing.md).
+
+```bash
+cargo build -p archon --bin archon
+ARCHON_BIN=target/debug/archon packages/measure/scripts/verify.sh
+```
+
+`verify.sh` runs `archon check`, `archon build`, and `archon test --test runtime`
+on `packages/measure/Archon.toml`, builds both custom-units projects through
+their manifests, and runs the exact compile-pass and compile-fail probes.
+
+## Historical note: artifact-environment verification
+
+The statements below describe the original artifact-only environment. They are
+superseded by the entry points above for any current verification claim.
+
+No local Telos compiler binary/repository checkout was available in that
+artifact runtime, so syntax/type/runtime execution was not asserted there.
 
 The highest-risk current-language probes are:
 

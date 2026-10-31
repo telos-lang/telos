@@ -1,23 +1,27 @@
 #!/usr/bin/env sh
+# Archon-first verification for packages/measure.
+#
+# Orchestration only. Every package claim goes through Archon against the
+# declared manifests and targets; exact compiler proof (diagnostic codes,
+# spans, static authority) lives in the Rust `measure` probe tests, which this
+# script runs through cargo rather than re-implementing here.
 set -eu
 
-TELOS_BIN="${TELOS_BIN:-telos}"
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ARCHON_BIN="${ARCHON_BIN:-archon}"
+CARGO_BIN="${CARGO_BIN:-cargo}"
+PACKAGE="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+REPO="$(CDPATH= cd -- "$PACKAGE/../.." && pwd)"
+MANIFEST="$PACKAGE/Archon.toml"
 
-"$TELOS_BIN" "$ROOT"
-"$TELOS_BIN" "$ROOT/tests/runtime"
-"$TELOS_BIN" "$ROOT/tests/projects/custom-units"
-"$TELOS_BIN" "$ROOT/tests/projects/custom-units-consumer"
+"$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST"
+"$ARCHON_BIN" build --toolchain "$REPO" --manifest-path "$MANIFEST"
+"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test runtime
 
-for file in "$ROOT"/tests/compile/pass/*.telos; do
-  "$TELOS_BIN" "$file"
+for project in custom-units custom-units-consumer; do
+  "$ARCHON_BIN" build --toolchain "$REPO" --manifest-path "$PACKAGE/tests/projects/$project/Archon.toml"
 done
 
-for file in "$ROOT"/tests/compile/fail/*.telos; do
-  if "$TELOS_BIN" "$file" >/dev/null 2>&1; then
-    echo "expected compile failure but program succeeded: $file" >&2
-    exit 1
-  fi
-done
+"$CARGO_BIN" +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+  test -p telos-core --test core modules_measure_probes
 
 echo "measure verification complete"

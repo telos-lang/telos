@@ -25,6 +25,8 @@ mod modules_compile;
 mod modules_executable_serialization;
 #[path = "modules/linking.rs"]
 mod modules_linking;
+#[path = "modules/measure_probes.rs"]
+mod modules_measure_probes;
 #[path = "modules/package_acceptance.rs"]
 mod modules_package_acceptance;
 #[path = "modules/package_artifact.rs"]

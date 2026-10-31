@@ -1,11 +1,25 @@
 from measure.exact.rational import Rational
 from measure.standard.prefixes import kilo, milli
 from measure.standard.si.base import m
+from testkit import Suite
 from .support import Test
 
-Test.expect(kilo.symbol == "k", "const Prefix retains runtime behavior")
-Test.expect(kilo.scale == Rational.thousand, "const Prefix retains Rational payload")
-Test.expect(kilo(m).exact(Rational.one).in(m) == Rational.thousand, "const Prefix is callable")
-Test.expect(milli(m).exact(Rational.whole(1000)).in(m) == Rational.one, "milli scale")
+let suite = Suite.new("prefix")
 
-Test.pass("prefix")
+suite.case("const runtime behavior") || {
+  Test.expect(kilo.symbol == "k", "const Prefix retains runtime behavior")
+}
+
+suite.case("Rational payload") || {
+  Test.expect(kilo.scale == Rational.thousand, "const Prefix retains Rational payload")
+}
+
+suite.case("callable prefix") || {
+  Test.expect(kilo(m).exact(Rational.one).in(m) == Rational.thousand, "const Prefix is callable")
+}
+
+suite.case("milli scale") || {
+  Test.expect(milli(m).exact(Rational.whole(1000)).in(m) == Rational.one, "milli scale")
+}
+
+export suite

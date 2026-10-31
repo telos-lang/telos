@@ -16,3 +16,6 @@ path = "tests/runtime/src"
 [[test]]
 name = "runtime"
 entry = "measure_tests.main"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

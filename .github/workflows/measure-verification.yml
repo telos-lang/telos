@@ -1,0 +1,70 @@
+name: measure verification
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/measure-verification.yml"
+      - "archon/**"
+      - "artifacts/universe.telosc"
+      - "Archon.lock"
+      - "packages/measure/**"
+      - "packages/testkit/**"
+      - "telos-core/src/modules/**"
+      - "telos-core/tests/core/mod.rs"
+      - "telos-core/tests/core/modules/measure_probes.rs"
+      - "telos-core/tests/core/modules/package_acceptance.rs"
+      - "telos-semantic/src/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/measure-verification.yml"
+      - "archon/**"
+      - "artifacts/universe.telosc"
+      - "Archon.lock"
+      - "packages/measure/**"
+      - "packages/testkit/**"
+      - "telos-core/src/modules/**"
+      - "telos-core/tests/core/mod.rs"
+      - "telos-core/tests/core/modules/measure_probes.rs"
+      - "telos-core/tests/core/modules/package_acceptance.rs"
+      - "telos-semantic/src/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  RUSTFLAGS: ""
+  RUSTC_WRAPPER: ""
+  # A stale committed artifacts/universe.telosc must fail CI, not be rebuilt.
+  TELOS_UNIVERSE_ARTIFACT_STRICT: "1"
+  # CI builds embed Universe source; live mode is for local development.
+  TELOS_UNIVERSE_SOURCE: "embedded"
+
+jobs:
+  fast-gate:
+    name: Archon package gate and exact compiler probes
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Archon from this checkout
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          build -p archon --bin archon
+      - name: Verify measure through Archon and exact compiler probes
+        env:
+          ARCHON_BIN: ${{ github.workspace }}/target/debug/archon
+        run: packages/measure/scripts/verify.sh

@@ -1,38 +1,42 @@
 from measure.dimension.dimension import Dimension
+from testkit import Suite
 from .support import Test
 
-let l = Dimension.base("L")
-let t = Dimension.base("T")
-let m = Dimension.base("M")
+let suite = Suite.new("dimension")
 
-Test.expect(
-  (l / t * t).equivalent(l),
-  "(L/T)*T cancels time"
-)
+suite.case("cancellation") || {
+  let l = Dimension.base("L")
+  let t = Dimension.base("T")
+  Test.expect((l / t * t).equivalent(l), "(L/T)*T cancels time")
+}
 
-Test.expect(
-  (m * l / (t ** 2)).exponent(of: "T") == -2,
-  "force-like dimension carries T^-2"
-)
+suite.case("exponents") || {
+  let m = Dimension.base("M")
+  let l = Dimension.base("L")
+  let t = Dimension.base("T")
+  Test.expect((m * l / (t ** 2)).exponent(of: "T") == -2, "force-like dimension carries T^-2")
+}
 
-Test.expect(
-  ((l ** 2) / l).equivalent(l),
-  "L^2/L reduces to L"
-)
+suite.case("power reduction") || {
+  let l = Dimension.base("L")
+  Test.expect(((l ** 2) / l).equivalent(l), "L^2/L reduces to L")
+}
 
-Test.expect(
-  (l / l).isDimensionless,
-  "L/L is dimensionless"
-)
+suite.case("dimensionless") || {
+  let l = Dimension.base("L")
+  Test.expect((l / l).isDimensionless, "L/L is dimensionless")
+}
 
-Test.expect(
-  (l * m).equivalent(m * l),
-  "dimension multiplication is commutative"
-)
+suite.case("commutativity") || {
+  let l = Dimension.base("L")
+  let m = Dimension.base("M")
+  Test.expect((l * m).equivalent(m * l), "dimension multiplication is commutative")
+}
 
-Test.expect(
-  ((l / t) ** -1).equivalent(t / l),
-  "negative dimension power reciprocates exponents"
-)
+suite.case("negative power") || {
+  let l = Dimension.base("L")
+  let t = Dimension.base("T")
+  Test.expect(((l / t) ** -1).equivalent(t / l), "negative dimension power reciprocates exponents")
+}
 
-Test.pass("dimension")
+export suite

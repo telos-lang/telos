@@ -48,6 +48,12 @@ fn measure_source_project(scratch: &Path) -> PathBuf {
     measure_source
 }
 
+fn testkit_source_project(scratch: &Path) -> PathBuf {
+    let testkit = scratch.join("testkit");
+    copy_source(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit"), &testkit);
+    testkit
+}
+
 fn measure_runtime_project(scratch: &Path, package: &str, namespace: &str) -> PathBuf {
     let runtime = scratch.join(package);
     let source_package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/tests/runtime/src");
@@ -59,11 +65,23 @@ fn measure_runtime_project(scratch: &Path, package: &str, namespace: &str) -> Pa
     std::fs::write(
         runtime.join("Archon.toml"),
         format!(
-            "[package]\nname = \"{package}\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}\"\nentry = \"{namespace}.main\"\n\n[dependencies]\nmeasure = {{ path = \"../measure\" }}\n"
+            "[package]\nname = \"{package}\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}\"\nentry = \"{namespace}.main\"\n\n[dependencies]\nmeasure = {{ path = \"../measure\" }}\ntestkit = {{ path = \"../testkit\" }}\n"
         ),
     )
     .expect("write measure runtime manifest");
     runtime
+}
+
+/// Every runtime case in `packages/measure/tests/runtime`; each must report one `pass` record.
+const MEASURE_RUNTIME_CASES: usize = 49;
+
+fn assert_measure_runtime_cases_pass(output: &str, consumer: &str) {
+    assert!(!output.contains("##archon-test\tfail\t"), "{consumer} reported a failed measure case: {output}");
+    assert_eq!(
+        output.matches("##archon-test\tpass\t").count(),
+        MEASURE_RUNTIME_CASES,
+        "{consumer} must report every measure runtime case as a named pass: {output}"
+    );
 }
 
 fn rewrite_telos_namespace(root: &Path, from: &str, to: &str) {
@@ -451,12 +469,14 @@ fn fresh_process_package_acceptance_runner() {
             );
 
             let measure_bytes = std::fs::read(scratch.join("measure.telosc")).expect("read measure dependency artifact");
+            let testkit_bytes = std::fs::read(scratch.join("testkit.telosc")).expect("read testkit dependency artifact");
             let runtime_bytes = std::fs::read(scratch.join("measure_runtime.telosc")).expect("read measure runtime artifact");
             let runtime_b_bytes = std::fs::read(scratch.join("measure_runtime_b.telosc")).expect("read second measure runtime artifact");
-            let runtime = load_package_telosc_from_bytes(&runtime_bytes, &universe, std::slice::from_ref(&measure_bytes), &limits)
-                .expect("load measure runtime artifact over its dependency");
-            let runtime_b = load_package_telosc_from_bytes(&runtime_b_bytes, &universe, std::slice::from_ref(&measure_bytes), &limits)
-                .expect("load second measure runtime artifact over its dependency");
+            let dependencies = [measure_bytes, testkit_bytes];
+            let runtime = load_package_telosc_from_bytes(&runtime_bytes, &universe, &dependencies, &limits)
+                .expect("load measure runtime artifact over its dependencies");
+            let runtime_b = load_package_telosc_from_bytes(&runtime_b_bytes, &universe, &dependencies, &limits)
+                .expect("load second measure runtime artifact over its dependencies");
 
             println!("BEGIN_MEASURE_ARTIFACT_A");
             let mut vm_a = universe.new_vm().expect("source-free Universe VM for consumer A");
@@ -467,8 +487,7 @@ fn fresh_process_package_acceptance_runner() {
                 .install_into(&mut vm_a)
                 .expect("install measure dependency and execute consumer A from artifacts");
             let output_a = String::from_utf8(captured_a.bytes()).expect("consumer A runtime output is UTF-8");
-            assert!(output_a.contains("measure runtime tests complete"), "consumer A completed: {output_a}");
-            assert!(output_a.contains("PASS"), "consumer A ran runtime assertions: {output_a}");
+            assert_measure_runtime_cases_pass(&output_a, "consumer A");
             println!("END_MEASURE_ARTIFACT_A");
 
             println!("BEGIN_MEASURE_ARTIFACT_B");
@@ -480,8 +499,7 @@ fn fresh_process_package_acceptance_runner() {
                 .install_into(&mut vm_b)
                 .expect("install measure dependency and execute consumer B from artifacts");
             let output_b = String::from_utf8(captured_b.bytes()).expect("consumer B runtime output is UTF-8");
-            assert!(output_b.contains("measure runtime tests complete"), "consumer B completed: {output_b}");
-            assert!(output_b.contains("PASS"), "consumer B ran runtime assertions: {output_b}");
+            assert_measure_runtime_cases_pass(&output_b, "consumer B");
             println!("END_MEASURE_ARTIFACT_B");
         }
         "parse-build" => {
@@ -571,6 +589,7 @@ fn measure_runtime_package_artifacts_execute_after_dependency_source_removal() {
     let universe_path = universe_path(scratch.path());
     let universe = load_universe_telosc(&universe_path, &limits).expect("load full Universe artifact");
     let measure_source = measure_source_project(scratch.path());
+    let testkit_source = testkit_source_project(scratch.path());
     let runtime_source = measure_runtime_project(scratch.path(), "measure_runtime", "measure_tests");
     let runtime_b_source = measure_runtime_project(scratch.path(), "measure_runtime_b", "measure_tests_b");
 
@@ -579,8 +598,13 @@ fn measure_runtime_package_artifacts_execute_after_dependency_source_removal() {
     std::fs::write(scratch.path().join("measure.telosc"), &measure.bytes).expect("save measure artifact for fresh child");
     std::fs::remove_dir_all(measure_source.join("src")).expect("remove measure dependency source");
 
-    let runtime = build_full_package_telosc(&runtime_source, &universe, std::slice::from_ref(&measure.bytes), &limits)
-        .expect("capture measure runtime tests against the loaded measure artifact");
+    let testkit = build_full_package_telosc(&testkit_source, &universe, &[], &limits).expect("build testkit package artifact");
+    std::fs::write(scratch.path().join("testkit.telosc"), &testkit.bytes).expect("save testkit artifact for fresh child");
+    std::fs::remove_dir_all(testkit_source.join("src")).expect("remove testkit dependency source");
+    let dependencies = [measure.bytes.clone(), testkit.bytes.clone()];
+
+    let runtime = build_full_package_telosc(&runtime_source, &universe, &dependencies, &limits)
+        .expect("capture measure runtime tests against the loaded measure and testkit artifacts");
     let runtime_references = detached_method_references(&runtime.bytes, &limits);
     assert!(
         !runtime_references.is_empty(),
@@ -590,8 +614,8 @@ fn measure_runtime_package_artifacts_execute_after_dependency_source_removal() {
     std::fs::write(scratch.path().join("measure_runtime.telosc"), runtime.bytes).expect("save measure runtime artifact for fresh child");
     std::fs::remove_dir_all(runtime_source.join("src")).expect("remove measure runtime source");
 
-    let runtime_b = build_full_package_telosc(&runtime_b_source, &universe, std::slice::from_ref(&measure.bytes), &limits)
-        .expect("capture second measure runtime consumer against the loaded measure artifact");
+    let runtime_b = build_full_package_telosc(&runtime_b_source, &universe, &dependencies, &limits)
+        .expect("capture second measure runtime consumer against the loaded measure and testkit artifacts");
     let runtime_b_references = detached_method_references(&runtime_b.bytes, &limits);
     assert!(
         !runtime_b_references.is_empty(),

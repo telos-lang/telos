@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:a604fd0457bf72d71bb32bbc3dd08025a666fb727246be8976765af5172191f9"
+resolution-digest = "blake3:5a15abb91655b70ded15f8853fffeb518314a402754a9dd5dc2502fdcf1989b3"
 
 [[member]]
 name = "experiments"
@@ -24,7 +24,7 @@ name = "measure"
 namespace = "measure"
 version = "0.1.0"
 path = "packages/measure"
-resolution-digest = "blake3:db77e308f6e09618a88b311d04bdc38c20369681db3cf8223c1df4a9f3116edf"
+resolution-digest = "blake3:72f306030610bc8e0a12d19fba07d3cef2fa89ecf7f6be77a27300262c5be2bb"
 
 [[member]]
 name = "nanoid"

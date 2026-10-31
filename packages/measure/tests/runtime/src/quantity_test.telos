@@ -1,23 +1,39 @@
 from measure.exact.rational import Rational
 from measure.standard.si.base import m, km, h, kg
 from measure.standard.si.mechanics import mps, mps2, N, J, Nm, Mechanics
+from testkit import Suite
 from .support import Test
 
-let mixed = km(5) + m(300)
-Test.expect(mixed.in(m) == Rational.whole(5300), "mixed unit addition")
+let suite = Suite.new("quantity")
 
-let distance = mps(100) * h(4)
-Test.expect(distance.in(km) == Rational.whole(1440), "velocity × time -> length")
+suite.case("mixed unit add") || {
+  let mixed = km(5) + m(300)
+  Test.expect(mixed.in(m) == Rational.whole(5300), "mixed unit addition")
+}
 
-let force = kg(1500) * mps2(2)
-Test.expect(force.in(N) == Rational.whole(3000), "mass × acceleration -> force")
+suite.case("velocity times time") || {
+  let distance = mps(100) * h(4)
+  Test.expect(distance.in(km) == Rational.whole(1440), "velocity × time -> length")
+}
 
-let doubled = m(5).scaled(by: Rational.whole(2))
-Test.expect(doubled.in(m) == Rational.whole(10), "named scalar scaling")
+suite.case("mass times acceleration") || {
+  let force = kg(1500) * mps2(2)
+  Test.expect(force.in(N) == Rational.whole(3000), "mass × acceleration -> force")
+}
 
-let work = Mechanics.work(N(10), over: m(3))
-let torque = Mechanics.torque(N(10), arm: m(3))
-Test.expect(work.in(J) == Rational.whole(30), "named work semantic")
-Test.expect(torque.in(Nm) == Rational.whole(30), "named torque semantic")
+suite.case("scalar scaling") || {
+  let doubled = m(5).scaled(by: Rational.whole(2))
+  Test.expect(doubled.in(m) == Rational.whole(10), "named scalar scaling")
+}
 
-Test.pass("quantity")
+suite.case("work") || {
+  let work = Mechanics.work(N(10), over: m(3))
+  Test.expect(work.in(J) == Rational.whole(30), "named work semantic")
+}
+
+suite.case("torque") || {
+  let torque = Mechanics.torque(N(10), arm: m(3))
+  Test.expect(torque.in(Nm) == Rational.whole(30), "named torque semantic")
+}
+
+export suite
