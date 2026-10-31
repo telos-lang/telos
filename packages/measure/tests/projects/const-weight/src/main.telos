@@ -1,0 +1,8 @@
+from measure.standard.si.base import kg
+from measure.standard.si.mechanics import mps2, N
+
+const gravity = 10mps2
+const mass = 1500kg
+const weight = mass * gravity
+
+System.print(weight.in(N))

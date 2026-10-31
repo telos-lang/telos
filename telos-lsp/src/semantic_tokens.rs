@@ -198,7 +198,7 @@ fn classify(token: &Token) -> Option<SemanticTokenKind> {
 
         Token::Identifier(_) | Token::FieldIdentifier(_) => Some(Variable),
 
-        Token::Int { .. } | Token::Float(_) | Token::Imaginary { .. } => Some(Number),
+        Token::Int { .. } | Token::Float(_) | Token::Imaginary { .. } | Token::NumericSuffix { .. } => Some(Number),
 
         Token::Hash | Token::QuotedSymbol(_) => Some(Selector),
 

@@ -169,6 +169,9 @@ pub enum Token {
     Float(f64),
     /// A numeric coefficient followed immediately by lowercase `i`, `j`, or `k`.
     Imaginary { coefficient: ImaginaryCoefficient, axis: ImaginaryAxis },
+    /// A numeric coefficient followed immediately by an identifier suffix other
+    /// than the native `i`/`j`/`k` axes. The parser desugars `10ms` to `ms(10)`.
+    NumericSuffix { coefficient: ImaginaryCoefficient, suffix: String },
 
     /// The `#` selector/symbol prefix. The parser owns the selector-spec
     /// grammar, so the lexer leaves following identifiers, slots, labels,

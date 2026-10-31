@@ -9802,6 +9802,19 @@ impl<'source> Parser<'source> {
                 self.advance();
                 Ok(Expr::Imaginary { coefficient, axis, range })
             }
+            Token::NumericSuffix { coefficient, suffix } => {
+                self.advance();
+                let literal = match coefficient {
+                    crate::token::ImaginaryCoefficient::Int { digits, radix } => Expr::Int { digits, radix, range },
+                    crate::token::ImaginaryCoefficient::Float(value) => Expr::Float { value, range },
+                };
+                Ok(Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
+                    name: suffix,
+                    name_range: Some(range),
+                    args: vec![PackItem::Positional { expr: literal, range }],
+                    range,
+                })))
+            }
             Token::Char(value) => {
                 self.advance();
                 Ok(Expr::Char { value, range })

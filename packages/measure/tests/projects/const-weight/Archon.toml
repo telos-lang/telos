@@ -1,0 +1,13 @@
+[package]
+name = "measure-const-weight"
+namespace = "const_weight"
+version = "0.0.0"
+
+[lib]
+
+[[bin]]
+name = "measure-const-weight"
+entry = "const_weight.main"
+
+[dependencies]
+measure = { path = "../../.." }
