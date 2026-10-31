@@ -48,6 +48,10 @@ A conforming implementation may choose different internal representations or alg
 
 [`universe.md`](universe.md) defines the canonical Telos Universe package and the semantic relationship among builtin source ownership, module identity, native implementation, prelude visibility, reflection, and tooling.
 [`toolchain/package-layout.md`](toolchain/package-layout.md) owns the package source-root convention, `.telos` source classification, and filesystem-to-namespace mapping.
+The proposed [`toolchain/`](toolchain/README.md) specification set defines
+package and registry authority, installed toolchain selection, build/cache
+behavior, artifact inspection, diagnostics, and the Archon/Telos command
+boundary. Its individual pages remain proposed until accepted.
 The public UTF-8 text API is specified by [`text.md`](text.md). Runtime typing
 descriptors, query contexts, capability boundaries, and query outcomes are
 specified by [`typing/runtime-reflection.md`](typing/runtime-reflection.md).
@@ -146,6 +150,7 @@ An accepted decision or implementation checkpoint that changes current language 
 | Monte Carlo expectation | [`numerics/probability/monte-carlo.md`](numerics/probability/monte-carlo.md) |
 | Explicit random generators and sampling protocol | [`randomness.md`](randomness.md) |
 | Resource lifecycle, paths, and asynchronous byte streams | [`io.md`](io.md) |
+| Telos package, toolchain, registry, build/cache, inspection, diagnostics, and CLI contracts | [`toolchain/README.md`](toolchain/README.md) — proposed platform specification set |
 | Collection-family index and shared collection contracts | [`collections/README.md`](collections/README.md) |
 | Mutable dynamic `List<T>` | [`collections/list.md`](collections/list.md) |
 | Mutable hash `Map<K,V>` | [`collections/map.md`](collections/map.md) |

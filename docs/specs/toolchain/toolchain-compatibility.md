@@ -20,7 +20,7 @@ Human-facing selector:
 
 ```text
 0.4.0
-0.5.0-nightly.20261025.a563731a
+0.5.0-nightly.20261025.ra563731a
 ```
 
 Versions are immutable after publication.
@@ -112,6 +112,24 @@ native_catalog_fingerprint
 type_metadata_schema_version
 capabilities
 ```
+
+For portable executable compatibility, the compatibility vector includes the
+versioned executable compatibility record carried by the executable image:
+
+```text
+executable_schema
+portable_bytecode_abi
+emitter_abi
+native_runtime_abi
+native_executable_abi_digest
+compilation_profile
+vm_operand_frame_abi
+```
+
+This is executable-image authority, distinct from the container header's
+compiler-image compatibility fields. A toolchain compatibility identity that
+supports portable execution MUST derive and validate these values from the
+executable schema rather than introducing a free-form duplicate ABI number.
 
 Toolchain compatibility should be derived from actual compiler/Universe authority, not from a free-form administrator-authored string.
 

@@ -125,7 +125,8 @@ because Archon owns dependency/project resolution.
 
 ## `telos inspect`
 
-Read-only structured artifact inspection.
+Read-only structured artifact inspection as defined by
+[`artifact-inspection.md`](artifact-inspection.md).
 
 Base:
 
@@ -133,18 +134,18 @@ Base:
 telos inspect foo.telosc
 ```
 
-Topics:
+Topic families:
 
 ```text
-summary
-header
-sections
-compatibility
-modules
-semantic
-queries
-metadata
-executable
+summary/header/sections/size
+compatibility/dependencies/composition
+modules/imports/exports
+symbols/references/find
+semantic/types/conformances/statics
+queries/impact
+metadata/presentation/source maps
+executable/disassembly/call graph
+diff/API diff/size diff/consistency check
 ```
 
 Selectors/filters may narrow large topics.
@@ -160,7 +161,8 @@ telos inspect foo.telosc metadata
 telos inspect foo.telosc executable
 ```
 
-The exact filter syntax belongs to the artifact-inspection spec.
+The topic names and exact filter syntax belong to the artifact-inspection
+specification.
 
 ### Inspection guarantees
 
@@ -184,6 +186,8 @@ Composition-aware inspection requires explicit external artifacts/Universe.
 ## `telos inspect --format json`
 
 JSON is a versioned machine protocol.
+The artifact report envelope is `telos.artifact-inspection/v1`; inspection
+failures follow [`diagnostics-and-output.md`](diagnostics-and-output.md).
 
 Requirements:
 

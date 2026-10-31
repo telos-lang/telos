@@ -2,6 +2,10 @@
 
 **Status:** Proposed
 
+**Product contract:** [`docs/specs/toolchain/toolchain-compatibility.md`](../../specs/toolchain/toolchain-compatibility.md)
+
+**Current-source delta:** `telos-toolchain-info::compatibility_digest` hashes header fields and ABI constants. It includes `PORTABLE_BYTECODE_ABI_V1`, while `ExecutableCompatibilityV1::current` emits V2, and it omits the executable record's `native_executable_abi_digest` and `compilation_profile`. The current generation-manifest validator therefore does not yet implement the product compatibility vector below.
+
 This document defines concrete identities for exact toolchain generations and durable Telos artifact compatibility.
 
 ---
@@ -47,13 +51,28 @@ pub struct ToolchainCompatibilityIdentityV1 {
     pub native_catalog_fingerprint: [u8; 16],
     pub type_metadata_schema_version: u32,
 
-    pub executable_abi: u32,
+    pub executable: ExecutableCompatibilityIdentityV1,
 }
 ```
 
-The exact executable field should use the canonical runtime/executable schema authority that exists when this spec is implemented. Do not invent a parallel ABI if `ExecutableImageV1` or its owning artifact schema already provides the correct version dimension.
+`ExecutableCompatibilityIdentityV1` projects the canonical
+`telos_compiler_artifact::executable::ExecutableCompatibilityV1` record:
 
-If an executable ABI is not yet independently versioned, the implementation must explicitly document which existing schema field owns that compatibility until a dedicated field exists.
+```rust
+pub struct ExecutableCompatibilityIdentityV1 {
+    pub executable_schema: u32,
+    pub portable_bytecode_abi: u32,
+    pub emitter_abi: u32,
+    pub native_runtime_abi: u32,
+    pub native_executable_abi_digest: [u8; 32],
+    pub compilation_profile: CompilationProfileV1,
+    pub vm_operand_frame_abi: u32,
+}
+```
+
+Read these values from validated executable authority or derive the canonical
+record through its owning artifact API. Do not invent a parallel ABI or
+substitute the container header's fields.
 
 ---
 
@@ -119,7 +138,13 @@ u32 query_fingerprint_abi
 u32 native_surface_schema_version
 [16] native_catalog_fingerprint
 u32 type_metadata_schema_version
-u32 executable_abi
+u32 executable_schema
+u32 portable_bytecode_abi
+u32 emitter_abi
+u32 native_runtime_abi
+[32] native_executable_abi_digest
+u32 compilation_profile
+u32 vm_operand_frame_abi
 ```
 
 Integer encoding:
@@ -128,7 +153,9 @@ Integer encoding:
 little-endian u32
 ```
 
-The digest algorithm should be the project's selected strong content digest algorithm for toolchain/build identities, preferably BLAKE3 if that is standardized for the new control plane.
+The compatibility digest uses BLAKE3 with a versioned domain tag and the
+canonical V1 field order above. Keep the full vector in the generation
+manifest so a mismatch can be explained without reverse-decoding a digest.
 
 Do not reuse `DefaultHasher`.
 
@@ -257,6 +284,14 @@ ValidatedInstalledToolchain
 ```
 
 Do not trust recorded generation/compatibility digests before recomputation.
+
+`telos-toolchain-info` currently implements a generation-manifest validator,
+but its compatibility projection must be updated to the fields above. The
+existing manifest schema is V1; changing the compatibility projection
+requires a compatibility schema/version transition and a clear rejection or
+republishing path for manifests created with the older projection. The
+manifest helper also needs to be integrated into Archon's selected-toolchain
+loader before a published directory becomes selected authority.
 
 An implementation may later cache verification evidence with robust file identity, but initial correctness should perform direct validation.
 

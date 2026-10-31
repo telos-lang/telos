@@ -156,38 +156,65 @@ The Universe used by the generation MUST be exact immutable authority, not a pat
 
 ## Exact version forms
 
+Toolchain versions use SemVer syntax with one canonical form per publication
+class. The exact version is immutable after publication.
+
 ### Stable release
 
 ```text
 0.4.0
 ```
 
+Stable versions contain only the `MAJOR.MINOR.PATCH` release form and MUST be
+built from a clean source tree.
+
 ### Development build
 
-Examples:
+Clean local development builds use:
 
 ```text
-0.4.1-dev.1
-0.4.1-dev.20261025.a563731a
+MAJOR.MINOR.PATCH-dev.YYYYMMDD.r<revision>
 ```
+
+For example: `0.4.1-dev.20261031.r323ca97a`.
 
 ### Nightly
 
-Recommended:
+Nightly builds use:
 
 ```text
-0.5.0-nightly.20261025.a563731a
+MAJOR.MINOR.PATCH-nightly.YYYYMMDD.r<revision>
 ```
 
 A nightly version MUST be exact and immutable. The `nightly` channel is the moving reference.
 
+`MAJOR`, `MINOR`, and `PATCH` are SemVer numeric components without leading
+zeros except for the value `0`. `YYYYMMDD` is the UTC build date. The source
+revision is a lowercase hexadecimal revision of at least eight characters,
+prefixed with `r` so every SemVer prerelease identifier is unambiguous. It
+MUST identify the source revision uniquely within the toolchain publication
+set.
+
 ### Dirty source trees
 
-Local development publication MAY permit a dirty working tree, but its exact version/generation metadata MUST make the source state distinguishable.
+Local development publication MAY permit a dirty working tree. Its version
+adds a source-snapshot fingerprint:
+
+```text
+MAJOR.MINOR.PATCH-dev.YYYYMMDD.r<revision>.dirty.h<fingerprint>
+```
+
+The fingerprint is a lowercase hexadecimal prefix of a domain-separated
+digest over the exact source inputs used to produce the candidate, including
+tracked modifications and included untracked source files. The version uses
+at least the first twelve lowercase hexadecimal characters, prefixed with
+`h`; the complete digest is recorded in generation metadata. The version
+prefix is a human selector, not the integrity authority.
 
 A stable publication MUST reject a dirty repository.
 
-Nightly policy SHOULD reject dirty trees unless an explicitly local-only nightly mode is specified.
+Nightly publication MUST use a clean source tree. A local-only experiment
+from dirty sources uses the development form, not the `nightly` form.
 
 ---
 

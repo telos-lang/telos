@@ -2,7 +2,7 @@
 
 **Status:** Proposed implementation specification  
 **Program:** Toolchain / build-system control plane  
-**Current-tree reference:** `main` (`a563731a709c23dcf44e5f7a54221da5a7eff28c` at preparation time)
+**Current-tree reference:** [`current-tree-baseline.md`](current-tree-baseline.md), refreshed against revision `323ca97ac` on 2026-10-31.
 
 This document defines the implementation architecture shared by toolchain storage, exact generation identity, selection, proxy dispatch, compatibility, and local publication.
 
@@ -263,6 +263,18 @@ Current `archon/src/toolchain.rs` already establishes several useful properties:
 - a toolchain directory contains `toolchain.toml`;
 - Universe loading validates the `.telosc`;
 - normal loading does not bootstrap Universe source.
+
+The repository also has an early local-generation publisher in
+`tools/xtask/src/main.rs`. `cargo xtask toolchain publish-local` stages
+Archon, Telos, and a validated Universe, writes a generation manifest through
+`telos-toolchain-info`, and renames the candidate into a version/host
+directory. It does not yet provide installed-generation selection, channel
+promotion, dirty-source identity, or a stable proxy.
+
+`telos-toolchain-info` validates `manifest.json`, but the current explicit
+`Toolchain::load` path does not consume that manifest. Integrate generation
+validation into the installed-toolchain loader before treating a published
+directory as selected authority.
 
 The new architecture generalizes the selector from "directory path" into:
 

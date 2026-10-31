@@ -212,7 +212,7 @@ toolchains/
 │       └── lib/
 │           └── telos/
 │               └── universe.telosc
-└── 0.5.0-nightly.20261025.a563731a/
+└── 0.5.0-nightly.20261025.ra563731a/
     └── aarch64-apple-darwin/
         └── ...
 ```

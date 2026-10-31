@@ -2,6 +2,19 @@
 
 **Status:** Active planning specification
 
+**Live-tree reconciliation:** [`current-tree-baseline.md`](current-tree-baseline.md), refreshed against `323ca97ac` on 2026-10-31. The plan remains active: the current tree contains important registry, inspection, diagnostic, and package-local incremental foundations, but does not complete the local-first toolchain program.
+
+| Slice | Current status in source |
+|---|---|
+| Toolchain foundation/control plane | Partial: explicit directory/environment loading, a generation-manifest validator, and local `xtask publish-local` exist; its compatibility projection is stale against the current executable ABI, Archon does not integrate it, and manager, proxies, selectors, channels/defaults, and selection/admin commands are absent. |
+| Registry/package publication | Partial: read-side local registry, resolution, lockfile, and source cache exist; write-side package/registry publication and admin commands are absent. |
+| Inspection/diagnostics | Partial: modular inspection and V1 inspection envelope exist; legacy `Debug` output remains, and diagnostics have no shared versioned document. |
+| Build identity/global CAS | Partial: package-local generation identity and artifact objects exist; cross-project key/CAS/index and Archon cache/explain commands are absent. |
+| Fine-grained incrementality | Partial: package-local previous-generation artifact/query evidence reuse exists; a retained workspace-session workflow and full acceptance evidence are outstanding. |
+| Integration/release hardening | Incomplete: planned control-plane observability, concurrency/recovery, clean-install, cache-deletion, and end-to-end gates remain. |
+
+These classifications describe source presence only. They do not record completed plan gates or test results.
+
 This document divides the toolchain specification and implementation program into independent work slices. Filenames elsewhere in the program are intentionally unordered; dependency order is represented here rather than by numeric filename prefixes.
 
 ---

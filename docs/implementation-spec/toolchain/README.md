@@ -73,6 +73,20 @@ implementation sequencing
 
 Implementation documents may choose how to realize product semantics but may not silently weaken them.
 
+## Detail specifications
+
+| Concern | Product contract | Implementation contract |
+|---|---|---|
+| Artifact inspection | [`artifact-inspection.md`](../../specs/toolchain/artifact-inspection.md) | [`artifact-inspection.md`](artifact-inspection.md) |
+| Diagnostics and output | [`diagnostics-and-output.md`](../../specs/toolchain/diagnostics-and-output.md) | [`diagnostics-and-rendering.md`](diagnostics-and-rendering.md) |
+| Build identity and global artifact reuse | [`builds-artifacts-and-caches.md`](../../specs/toolchain/builds-artifacts-and-caches.md) | [`build-identity-and-cache.md`](build-identity-and-cache.md) |
+| Package-local and artifact-seeded incrementality | [`incremental-compilation.md`](../../specs/toolchain/incremental-compilation.md) | [`incremental-compilation.md`](incremental-compilation.md) |
+
+The implementation documents record the live source boundary as well as the
+target architecture. [`implementation-plan.md`](implementation-plan.md) owns
+ordering and gates; [`current-tree-baseline.md`](current-tree-baseline.md)
+owns the current status snapshot.
+
 ---
 
 ## Core architecture
@@ -224,6 +238,28 @@ BuildKey/CAS/package reuse
 fine-grained incrementality
 integration/release hardening
 ```
+
+## Live implementation snapshot
+
+The source baseline in [`current-tree-baseline.md`](current-tree-baseline.md)
+was refreshed against revision `323ca97ac` on 2026-10-31. It distinguishes
+code present in the current tree from complete acceptance of the proposed
+toolchain program; source presence alone is not a verification result.
+
+| Slice | Current source state |
+|---|---|
+| Toolchain foundation and control plane | Explicit directory/environment selection, a generation-manifest validator, and `cargo xtask toolchain publish-local` exist. The manifest compatibility projection is stale against the current executable ABI, and Archon does not consume the manifest. Installed-generation management, shared selectors, proxies, channels/defaults, and Archon commands remain unimplemented. |
+| Registry and package publication | Registry release reading/materialization, dependency resolution, lockfile support, and a package-source cache exist. Registry publication, package publication, and registry administration remain unimplemented. |
+| Inspection and diagnostics | Typed inspection topics and `telos.artifact-inspection/v1` exist. A legacy inspection path still formats values with `Debug`; diagnostics share rendering primitives and some adapters, but do not yet use one versioned diagnostic document across Archon and Telos. |
+| Build identity and global CAS | Package-local generations and content-addressed `.telosc` objects exist. The cross-project `PackageBuildKeyV1`, global artifact CAS/index, and cache/explain commands remain unimplemented. The registry source cache is a separate mechanism. |
+| Fine-grained incrementality | The package-local previous-generation path and persisted semantic query evidence exist. A long-lived retained workspace session is not integrated into the normal Archon workflow; cross-workspace artifact reuse remains separate. |
+| Observability and release hardening | Version/provenance reporting and focused diagnostic output exist. Toolchain paths/doctor/selection explanation, build/cache explanation, administrative reports, and full end-to-end release gates remain incomplete. |
+
+These are implementation-status observations, not claims that the listed
+subsystems passed their planned verification gates.
+
+For a concise continuation brief, see
+[`current-implementation-handoff.md`](current-implementation-handoff.md).
 
 This ordering is about risk and proof, not file numbering.
 

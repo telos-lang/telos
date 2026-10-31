@@ -2,7 +2,29 @@
 
 **Status:** Proposed
 
+**Product contract:** [`docs/specs/toolchain/toolchain-publication.md`](../../specs/toolchain/toolchain-publication.md)
+
 This document defines the implementation of local toolchain candidate construction, verification, atomic installation, and optional channel promotion.
+
+## Current source slice
+
+`tools/xtask/src/main.rs` already implements an early `publish-local` path. It
+builds release Archon/Telos binaries, stages them with a validated Universe,
+creates `toolchain.toml` and a `telos-toolchain-info` generation manifest,
+then renames the staged directory to `<toolchains-dir>/<version>/<host>`.
+The manifest binds the exact component bytes, Universe, compatibility
+digest, host, source revision, and version. `telos-toolchain-info` validates
+the manifest and component paths, but Archon's current `Toolchain::load`
+does not call that validator. Its current compatibility digest also uses the
+old executable ABI projection documented in
+[`toolchain-compatibility.md`](toolchain-compatibility.md).
+
+The current command parses the version as SemVer but does not enforce the
+proposed publication-class grammar. It records the Git revision but does not
+detect dirty source state or calculate the specified dirty source fingerprint.
+It also lacks channel promotion and dry-run support. Integrate this publisher
+with the planned shared toolchain authority path; do not add a second durable
+manifest schema or competing publisher.
 
 ---
 
@@ -189,6 +211,7 @@ host = "aarch64-apple-darwin"
 [provenance]
 revision = "a563731a..."
 dirty = false
+source_snapshot_digest = "blake3:..." # required when dirty
 
 [components]
 archon = "bin/archon"
@@ -392,29 +415,29 @@ Inputs:
 
 ```text
 base version from repository release metadata
-UTC/local policy date (define explicitly; prefer UTC)
-Git revision short id
-dirty status
-optional dirty tree fingerprint
+UTC build date
+Git revision
+clean/dirty source state
+dirty source-snapshot digest, when applicable
 ```
 
 Recommended clean nightly:
 
 ```text
-0.5.0-nightly.20261025.a563731a
+0.5.0-nightly.20261025.ra563731a
 ```
 
 For an explicitly allowed dirty developer build:
 
 ```text
-0.5.0-dev.20261025.a563731a.dirty.<fingerprint-prefix>
+0.5.0-dev.20261025.ra563731a.dirty.h<fingerprint-prefix>
 ```
 
 Do not publish a dirty build under the clean nightly exact version.
 
 ---
 
-## Source state
+## Source state and dirty fingerprint
 
 Conceptually:
 
@@ -428,7 +451,28 @@ pub enum RepositorySourceState {
 }
 ```
 
-The dirty fingerprint should be deterministic over relevant repository source state if used.
+For V1, calculate the dirty fingerprint from the complete candidate source
+tree, not from the text output of `git status`. Walk the repository root
+without following symlinks; reject symlinks and special files in the candidate
+source tree. Exclude `.git`, `target`, and `.telos` directories at any depth.
+The candidate output stays under `target/archon-toolchain/` as specified
+above. Include all other regular files, including hidden files and untracked
+files. This
+conservative scope can make a documentation-only edit change a local dev
+version; it cannot make two different candidate source trees share a dirty
+version prefix by omission.
+
+Normalize each relative path to UTF-8 with `/` separators, sort paths by
+their UTF-8 bytes, then hash the domain tag and each path/content length as
+unsigned 64-bit little-endian integers followed by the path and content bytes
+using BLAKE3. The domain is
+`telos.toolchain.source-snapshot.v1`. Store the full digest in the candidate
+manifest and use its first twelve lowercase hexadecimal characters after
+`h` in the version. The date is UTC. The source revision uses the `r` prefix
+required by the product version grammar.
+
+The source-snapshot digest identifies build inputs; the installed generation
+digest remains the authority for the actual published component bytes.
 
 Do not use absolute repository path.
 

@@ -1,522 +1,82 @@
-# Toolchain Open Questions and Deferred Decisions
+# Toolchain Decisions and Deferred Questions
 
-**Status:** Active decision register
+**Status:** Decision register for the proposed toolchain specification
 
-This document records questions that should remain explicit rather than becoming accidental implementation behavior.
+This register separates product choices already stated in proposed specs from
+implementation details and genuinely deferred questions. Product contracts
+remain **Proposed** until ratified; a listed decision is not an implementation
+claim.
 
-Items may be closed by accepted specification amendments. Deferred remote features do not block the local-first architecture unless stated.
+## Selected in the proposed product contracts
 
----
+| Topic | Proposed contract | Owner |
+|---|---|---|
+| macOS storage convention | Use the same Unix-style user paths on supported macOS and Linux by default; honor XDG and Archon overrides. A package manager may choose another prefix while preserving lifecycle separation. | [`host-storage-and-installation.md`](../../specs/toolchain/host-storage-and-installation.md) |
+| Project selector filename | Use `Archon.toolchain.toml`, separate from package publication metadata. | [`toolchain-selection-and-channels.md`](../../specs/toolchain/toolchain-selection-and-channels.md) |
+| Version forms and dirty-source rules | Stable `MAJOR.MINOR.PATCH`; clean dev and nightly versions include UTC date and source revision; dirty local builds use a dev version with source-snapshot fingerprint; stable and nightly require clean trees. | [`toolchain-publication.md`](../../specs/toolchain/toolchain-publication.md) |
+| Executable compatibility identity | Derive portable executable compatibility from the versioned executable compatibility record, including bytecode/emitter/runtime/native-anchor/profile/operand-frame dimensions. | [`toolchain-compatibility.md`](../../specs/toolchain/toolchain-compatibility.md) |
+| BuildKey dependency granularity | Bind the exact dependency artifact digest and interface digest; do not substitute a package name or compatibility class. | [`builds-artifacts-and-caches.md`](../../specs/toolchain/builds-artifacts-and-caches.md) |
+| Package publication policy | V1 rejects path dependencies in both normal and development dependency declarations. | [`package-publication.md`](../../specs/toolchain/package-publication.md) |
+| Inspection protocol | Use `telos.artifact-inspection/v1` with a stable outer envelope and typed topic data. | [`artifact-inspection.md`](../../specs/toolchain/artifact-inspection.md) |
+| Diagnostic protocol | Use `telos.diagnostic/v1` NDJSON for structured diagnostics. | [`diagnostics-and-output.md`](../../specs/toolchain/diagnostics-and-output.md) |
 
-## Project toolchain selection filename
+These choices close the product-level questions for planning, subject to
+ratification. Their implementation and acceptance evidence remain open in the
+plan and current-tree baseline.
 
-Candidate:
+## Deferred implementation choices
 
-```text
-Archon.toolchain.toml
-```
+### Global cache index format
 
-Alternatives:
-
-```text
-toolchain.toml
-toolchain field in Archon.toml
-```
-
-Current recommendation remains a dedicated project-level selector file so package publication metadata does not inherit development toolchain selection.
-
-Decision required before proxy implementation stabilizes.
-
----
-
-## macOS path convention
-
-Slice 1 recommends consistent Unix-style developer paths:
-
-```text
-~/.local/share/archon
-~/.cache/archon
-~/.config/archon
-~/.local/state/archon
-```
-
-Earlier repository docs used:
+The product contract requires a portable BuildKey-to-artifact mapping,
+transactional updates, and reconstructability. The physical format remains an
+implementation choice:
 
 ```text
-~/Library/Application Support/Archon
-```
-
-for macOS durable data.
-
-A final policy must be consciously ratified.
-
-Criteria:
-
-```text
-cross-platform developer consistency
-native platform convention
-package-manager interaction
-backup behavior
-support/documentation simplicity
-```
-
-Do not ship two silent defaults.
-
----
-
-## Toolchain version syntax
-
-Need exact grammar for:
-
-```text
-stable release
-development build
-nightly
-dirty local build
-```
-
-Recommended forms exist in the specs, but parser/canonical form must be frozen before persistence.
-
----
-
-## Dirty local toolchain generations
-
-Should local development publication allow dirty source?
-
-Recommendation:
-
-```text
-yes for explicit dev publication
-no for stable
-nightly clean by default
-```
-
-If allowed, define deterministic dirty-tree fingerprint.
-
----
-
-## Compatibility executable dimension
-
-Current `.telosc` header has versioned compiler/artifact dimensions, but executable compatibility must be tied to the canonical executable schema/ABI.
-
-Close by identifying the exact current executable authority field rather than inventing a duplicate number.
-
----
-
-## BuildKey dependency granularity
-
-Initial recommendation:
-
-```text
-exact dependency artifact digest
-```
-
-for correctness.
-
-Later possibility:
-
-```text
-interface digest
-semantic digest
-query dependency evidence
-```
-
-depending on consumer need.
-
-Narrowing requires differential proof.
-
----
-
-## Global cache index design
-
-Options:
-
-```text
-single versioned database
+versioned database
 sharded files
-embedded KV store
+embedded key/value store
 SQLite
 ```
 
-Product semantics require:
+Select it during implementation using measured concurrency, recovery, and
+maintenance needs. It does not block the product contract.
+
+### Workspace-session persistence
+
+Do not serialize a mutable `SemanticDb` wholesale. The implementation may
+retain a session in a process or daemon, but the restart boundary and stable
+receipts needed by that service remain an implementation design question.
+This does not change the separate package-local previous-generation contract.
+
+### Query-product eligibility
+
+Reuse remains family-specific. Before enabling a query family, record its
+portable key, product fingerprint, dependency evidence, producer identity,
+wire authority, and invalidation behavior. Unsupported families recompute.
+The exact expansion of the allowlist follows proof and measurement; there is
+no generic “reuse any matching fingerprint” path.
+
+### Module source receipts
+
+Current package-local manifests record per-module source fingerprints and the
+incremental evidence graph is persisted beside `.telosc`. It remains open
+whether future portable artifact-seeded workflows need an additional receipt
+section inside `.telosc` or can continue using the external generation
+manifest. Decide from ownership and compatibility needs, not convenience.
+
+## Deferred remote transports
+
+The initial architecture is local-first. These remain follow-on work and do
+not block local implementation:
 
 ```text
-portable BuildKey -> ArtifactDigest
-transactional updates
-reconstructability
+remote toolchain distribution
+remote package registry
+remote/global build cache
+cryptographic release signing
+self-update
 ```
 
-Physical format remains implementation decision.
-
----
-
-## Workspace incremental persistence format
-
-Do not serialize mutable `SemanticDb` wholesale.
-
-Open question is which stable receipts/products are necessary for:
-
-```text
-process restart
-watch/daemon
-artifact-seeded reuse
-```
-
-The previous-generation artifact path should be favored over dumping live internal state.
-
----
-
-## Artifact-seeded query eligibility
-
-Need explicit allowlist of query/product families safe to restore from previous generation.
-
-Do not implement:
-
-```text
-if query fingerprint matches then reuse arbitrary serialized product
-```
-
-without family-specific wire authority and dependency proof.
-
----
-
-## Module source receipts in `.telosc`
-
-Likely needed:
-
-```text
-stable module identity
-source digest
-interface digest
-semantic surface digest
-```
-
-Decision:
-
-```text
-new artifact section
-vs
-extension of existing module-world data
-```
-
-Choose based on ownership and compatibility, not convenience.
-
----
-
-## Registry development dependencies
-
-V1 publication spec recommends rejecting path dev-dependencies.
-
-Future alternatives:
-
-```text
-exclude dev dependency metadata entirely
-allow registry-only dev deps
-support path+published requirement dual form
-```
-
-Need product decision before loosening V1.
-
----
-
-## Publish include/exclude rules
-
-V1 intentionally keeps source selection conservative.
-
-Future manifest syntax needs exact:
-
-```text
-pattern grammar
-precedence
-default roots
-ignored files
-portable path/case semantics
-```
-
-Do not inherit `.gitignore` semantics implicitly.
-
----
-
-## `Archon.lock` application mode
-
-Ordinary library package publication excludes root lockfile.
-
-Potential future application release mode might publish a locked graph.
-
-If needed, define a separate explicit artifact/application release concept rather than silently changing package-release semantics.
-
----
-
-## `archon publish` test policy
-
-Should initial V1 always run tests?
-
-Recommendation:
-
-```text
-build/check mandatory
-tests mandatory once harness coverage is reliable
-no bypass initially for stable remote publication
-local dev policy may be configurable later
-```
-
-The implementation must accurately report which gates ran.
-
----
-
-## Registry repair
-
-How much automatic repair should `archon registry repair` perform?
-
-Safe initial scope:
-
-```text
-rebuild derived index from valid immutable releases
-remove dangling derived index entries
-```
-
-Unsafe without explicit admin action:
-
-```text
-rewrite immutable release metadata
-replace corrupt source from cache
-choose among conflicting same-coordinate authorities
-```
-
----
-
-## Package release deletion/yanking
-
-Initial local registry has no ordinary deletion.
-
-Future:
-
-```text
-yank
-administrative delete
-```
-
-requires explicit effects on existing lockfiles and cache authorization.
-
----
-
-## Inspection JSON lifecycle
-
-Recommendation:
-
-```text
-independent inspection_schema field
-```
-
-rather than tying schema directly to Telos CLI semantic version.
-
-Need exact compatibility policy for consumers.
-
----
-
-## Artifact diff command
-
-Useful future:
-
-```bash
-telos artifact diff old.telosc new.telosc
-```
-
-or:
-
-```bash
-telos inspect --diff ...
-```
-
-Need decide command shape after inspection report model is implemented.
-
-Report architecture should remain diff-friendly now.
-
----
-
-## Diagnostics structured protocol
-
-Human diagnostic codes are specified.
-
-Open question:
-
-```text
-one JSON envelope for all commands
-vs
-command-specific result + shared diagnostic schema
-```
-
-Recommendation: command-specific result schema embedding/referencing common diagnostic objects.
-
----
-
-## Exit-code taxonomy
-
-Current CLI commonly uses 0/1/2.
-
-A richer stable taxonomy might distinguish:
-
-```text
-usage
-compilation diagnostic failure
-toolchain/configuration
-artifact integrity
-runtime program exit
-```
-
-Do not proliferate codes unless automation benefit is clear.
-
-Structured diagnostics are the stronger API.
-
----
-
-## Daemon/watch transport
-
-Retained semantic sessions need a lifecycle, but not necessarily a daemon initially.
-
-Options:
-
-```text
-same-process watch command
-language-server-owned session
-Archon daemon
-desktop Work integration
-```
-
-Specify session key/lifecycle before choosing transport.
-
----
-
-## Fine-grained executable caching
-
-Defer until semantic incremental correctness is certified.
-
-Potential boundary:
-
-```text
-per callable/prototype
-per target executable graph
-```
-
-Do not let backend caching complicate the first semantic/cold parity program.
-
----
-
-## Remote toolchain distribution
-
-Deferred:
-
-```text
-GitHub release bundles
-download manifest
-signature/checksum
-channel feed
-installer update
-```
-
-Must feed the same local ToolchainStore publication path.
-
----
-
-## Remote registry
-
-Deferred:
-
-```text
-network API
-authentication
-ownership
-search
-upload
-yanking
-signing
-mirrors
-```
-
-Must implement same immutable `ExactPackageRelease` authority model.
-
----
-
-## Remote build cache
-
-Deferred until local BuildKey/CAS semantics and security model are stable.
-
-Questions:
-
-```text
-trust/authentication
-poisoning
-tenant isolation
-encryption/privacy
-upload authorization
-```
-
-Local cache correctness must not depend on future remote cache.
-
----
-
-## Cryptographic signing
-
-Local hashes provide integrity, not publisher authenticity.
-
-Remote distribution likely needs signatures.
-
-Choose signing model only when release transport is designed.
-
-Do not conflate:
-
-```text
-content digest
-signature
-registry authority
-toolchain compatibility
-```
-
----
-
-## Package/toolchain provenance attestations
-
-Potential future:
-
-```text
-source revision
-builder identity
-CI workflow
-SBOM
-reproducibility attestation
-```
-
-These should be optional/provenance layers, not redefine core package source identity.
-
----
-
-## Windows support
-
-Current path design is Unix/macOS-focused.
-
-Before Windows support, specify:
-
-```text
-host roots
-executable proxies
-atomic rename semantics
-file locks
-path Unicode/case rules
-symlink policy
-archive portability
-```
-
-Canonical source paths are intentionally `/`-based to leave room for this.
-
----
-
-## Closure policy
-
-An open question is closed only when:
-
-1. product semantics are amended if externally visible;
-2. implementation-spec records exact mechanism;
-3. migration impact is documented;
-4. verification gate is added where correctness-relevant.
-
-Implementation convenience alone is not a ruling.
+Every future transport must terminate in the same local immutable authority
+formats and validation paths.

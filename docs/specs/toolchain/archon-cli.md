@@ -316,7 +316,7 @@ Lists channel → exact version mappings.
 
 ```bash
 archon toolchain channel set stable 0.4.0
-archon toolchain channel set nightly 0.5.0-nightly.20261025.a563731a
+archon toolchain channel set nightly 0.5.0-nightly.20261025.ra563731a
 ```
 
 Moves only selector metadata.
@@ -650,6 +650,11 @@ Diagnostics:
 ```text
 stderr
 ```
+
+Structured diagnostic output follows
+[`diagnostics-and-output.md`](diagnostics-and-output.md). The V1 diagnostic
+schema is `telos.diagnostic/v1` NDJSON; success reports such as paths, cache
+statistics, or registry verification may define their own versioned schemas.
 
 Program/test output may have command-specific routing, but must remain distinguishable from Archon diagnostics.
 

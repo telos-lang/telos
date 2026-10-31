@@ -23,7 +23,7 @@ A human-facing immutable version label, for example:
 ```text
 0.4.0
 0.4.1-dev.3
-0.5.0-nightly.20261025.a563731a
+0.5.0-nightly.20261025.ra563731a
 ```
 
 An exact version refers to one locally published/released toolchain version for the current host.
@@ -98,13 +98,13 @@ This rule applies equally to stable, nightly, and development versions.
 A recommended exact nightly form is:
 
 ```text
-0.5.0-nightly.20261025.a563731a
+0.5.0-nightly.20261025.ra563731a
 ```
 
 A later nightly is another immutable version:
 
 ```text
-0.5.0-nightly.20261026.0123abcd
+0.5.0-nightly.20261026.r0123abcd
 ```
 
 Moving `nightly` changes the reference, not either generation.
@@ -138,7 +138,7 @@ stable -> 0.4.1
 Example:
 
 ```text
-nightly -> 0.5.0-nightly.20261025.a563731a
+nightly -> 0.5.0-nightly.20261025.ra563731a
 ```
 
 The nightly marker may move frequently.
@@ -363,7 +363,7 @@ A human listing should distinguish exact generations from references:
 VERSION                                      CHANNELS
 0.4.0                                        stable
 0.4.1-dev.3
-0.5.0-nightly.20261025.a563731a              nightly
+0.5.0-nightly.20261025.ra563731a              nightly
 
 default: stable
 ```
@@ -377,7 +377,7 @@ Initial commands:
 ```bash
 archon toolchain channel list
 archon toolchain channel set stable 0.4.0
-archon toolchain channel set nightly 0.5.0-nightly.20261025.a563731a
+archon toolchain channel set nightly 0.5.0-nightly.20261025.ra563731a
 ```
 
 A channel update MUST:

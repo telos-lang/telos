@@ -174,7 +174,8 @@ The failure should explain the required registry dependency declaration.
 
 Development dependencies are not part of the consumer's normal dependency surface, but if their declarations are retained in the published source snapshot they still contain mutable host-specific authority.
 
-Initial policy SHOULD reject path dependencies in `[dev-dependencies]` as well for a publishable package source release.
+V1 publication MUST reject path dependencies in `[dev-dependencies]` as well
+for a publishable package source release.
 
 This keeps a published source release self-describing and portable.
 
