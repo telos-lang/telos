@@ -280,6 +280,7 @@ fn constant_dependencies(recipe: &ConstantRecipeV1) -> Vec<ConstantId> {
         | ConstantRecipeV1::Module { .. }
         | ConstantRecipeV1::ClosureTemplate { .. }
         | ConstantRecipeV1::SelectorPattern { .. }
+        | ConstantRecipeV1::DetachedMethodRef { .. }
         | ConstantRecipeV1::Nil => {}
     }
     dependencies
@@ -335,6 +336,7 @@ fn remap_constant_references(recipe: &mut ConstantRecipeV1, remap: &[ConstantId]
         | ConstantRecipeV1::Module { .. }
         | ConstantRecipeV1::ClosureTemplate { .. }
         | ConstantRecipeV1::SelectorPattern { .. }
+        | ConstantRecipeV1::DetachedMethodRef { .. }
         | ConstantRecipeV1::Nil => {}
     }
     Ok(())

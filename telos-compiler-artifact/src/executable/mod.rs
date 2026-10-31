@@ -12,7 +12,10 @@ pub mod prototype;
 pub mod semantic;
 pub mod staging;
 
+/// Legacy closed executable image schema. New readers continue to decode it.
 pub const EXECUTABLE_SCHEMA_V1: u32 = 1;
+/// Executable image schema that adds portable foreign detached-method references.
+pub const EXECUTABLE_SCHEMA_V2: u32 = 2;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

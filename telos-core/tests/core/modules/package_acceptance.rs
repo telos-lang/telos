@@ -1,5 +1,7 @@
 //! Real package execution and runtime known-answer proofs across artifact boundaries.
 
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_MODULE_WORLD};
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
@@ -15,8 +17,6 @@ use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_by
 use telos_core::vm::{BufferedOutput, VM};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::StableProjectRef;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
 
 const RUNNER: &str = "modules_package_acceptance::fresh_process_package_acceptance_runner";
 fn sha1_entry(scratch: &Path) -> EntrySelection {
@@ -37,6 +37,45 @@ fn package_conformance_project(scratch: &Path, package: &str) -> PathBuf {
     );
     std::fs::write(project.join("Archon.toml"), manifest).unwrap();
     project
+}
+
+fn measure_source_project(scratch: &Path) -> PathBuf {
+    let measure_source = scratch.join("measure");
+    let source_package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure");
+    std::fs::create_dir_all(measure_source.join("src")).expect("create measure source root");
+    copy_source(&source_package.join("src"), &measure_source.join("src"));
+    std::fs::copy(source_package.join("Archon.toml"), measure_source.join("Archon.toml")).expect("copy measure manifest");
+    measure_source
+}
+
+fn measure_runtime_project(scratch: &Path, package: &str, namespace: &str) -> PathBuf {
+    let runtime = scratch.join(package);
+    let source_package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/tests/runtime/src");
+    std::fs::create_dir_all(runtime.join("src")).expect("create measure runtime source root");
+    copy_source(&source_package, &runtime.join("src"));
+    if namespace != "measure_tests" {
+        rewrite_telos_namespace(&runtime.join("src"), "measure_tests", namespace);
+    }
+    std::fs::write(
+        runtime.join("Archon.toml"),
+        format!(
+            "[package]\nname = \"{package}\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}\"\nentry = \"{namespace}.main\"\n\n[dependencies]\nmeasure = {{ path = \"../measure\" }}\n"
+        ),
+    )
+    .expect("write measure runtime manifest");
+    runtime
+}
+
+fn rewrite_telos_namespace(root: &Path, from: &str, to: &str) {
+    for entry in std::fs::read_dir(root).expect("read package source directory") {
+        let path = entry.expect("read source directory entry").path();
+        if path.is_dir() {
+            rewrite_telos_namespace(&path, from, to);
+        } else if path.extension().is_some_and(|extension| extension == "telos") {
+            let source = std::fs::read_to_string(&path).expect("read Telos source");
+            std::fs::write(&path, source.replace(from, to)).expect("rewrite test namespace");
+        }
+    }
 }
 
 fn universe_path(scratch: &Path) -> PathBuf {
@@ -128,9 +167,9 @@ fn analyzed_output(analyzed: &AnalyzedProgram) -> Vec<u8> {
 }
 
 fn assert_data_root_order_is_insertion_independent(analyzed: &AnalyzedProgram) {
+    use std::sync::Arc;
     use telos_core::modules::semantic_lowering::data_construction_type_roots;
     use telos_semantic::checker::CallableAnalysisTable;
-    use std::sync::Arc;
     let mut rows = analyzed.semantic.callable_analyses.iter().collect::<Vec<_>>();
     rows.sort_by_key(|(callable, _)| *callable);
     let snapshot = |reversed| {
@@ -221,7 +260,11 @@ fn sha1_known_answer_vectors_execute_on_source_and_artifact_vms() {
     )
     .unwrap();
     std::fs::write(project.join("src/.telos"), "expose .main\n").unwrap();
-    std::fs::write(project.join("src/main.telos"), include_str!("../../../../packages/uuid/tests/src/sha1-test.telos")).unwrap();
+    std::fs::write(
+        project.join("src/main.telos"),
+        include_str!("../../../../packages/uuid/tests/src/sha1-test.telos"),
+    )
+    .unwrap();
     assert_eq!(source_output(sha1_entry(scratch.path())), b"PASS uuid-sha1\n");
     let universe = universe_path(scratch.path());
     let output = successful_child(&universe, scratch.path(), "sha1");
@@ -396,6 +439,51 @@ fn fresh_process_package_acceptance_runner() {
                 .expect("execute package conformance against artifact Universe");
             println!("END_{mode}");
         }
+        "measure-run" => {
+            let measure_source = scratch.join("measure/src");
+            let runtime_source = scratch.join("measure_runtime/src");
+            let runtime_b_source = scratch.join("measure_runtime_b/src");
+            assert!(!measure_source.exists(), "measure dependency source must be absent during artifact loading");
+            assert!(!runtime_source.exists(), "measure runtime source must be absent during artifact loading");
+            assert!(
+                !runtime_b_source.exists(),
+                "second measure runtime source must be absent during artifact loading"
+            );
+
+            let measure_bytes = std::fs::read(scratch.join("measure.telosc")).expect("read measure dependency artifact");
+            let runtime_bytes = std::fs::read(scratch.join("measure_runtime.telosc")).expect("read measure runtime artifact");
+            let runtime_b_bytes = std::fs::read(scratch.join("measure_runtime_b.telosc")).expect("read second measure runtime artifact");
+            let runtime = load_package_telosc_from_bytes(&runtime_bytes, &universe, std::slice::from_ref(&measure_bytes), &limits)
+                .expect("load measure runtime artifact over its dependency");
+            let runtime_b = load_package_telosc_from_bytes(&runtime_b_bytes, &universe, std::slice::from_ref(&measure_bytes), &limits)
+                .expect("load second measure runtime artifact over its dependency");
+
+            println!("BEGIN_MEASURE_ARTIFACT_A");
+            let mut vm_a = universe.new_vm().expect("source-free Universe VM for consumer A");
+            let output_a = BufferedOutput::new();
+            let captured_a = output_a.handle();
+            vm_a.set_output(Box::new(output_a));
+            runtime
+                .install_into(&mut vm_a)
+                .expect("install measure dependency and execute consumer A from artifacts");
+            let output_a = String::from_utf8(captured_a.bytes()).expect("consumer A runtime output is UTF-8");
+            assert!(output_a.contains("measure runtime tests complete"), "consumer A completed: {output_a}");
+            assert!(output_a.contains("PASS"), "consumer A ran runtime assertions: {output_a}");
+            println!("END_MEASURE_ARTIFACT_A");
+
+            println!("BEGIN_MEASURE_ARTIFACT_B");
+            let mut vm_b = universe.new_vm().expect("source-free Universe VM for consumer B");
+            let output_b = BufferedOutput::new();
+            let captured_b = output_b.handle();
+            vm_b.set_output(Box::new(output_b));
+            runtime_b
+                .install_into(&mut vm_b)
+                .expect("install measure dependency and execute consumer B from artifacts");
+            let output_b = String::from_utf8(captured_b.bytes()).expect("consumer B runtime output is UTF-8");
+            assert!(output_b.contains("measure runtime tests complete"), "consumer B completed: {output_b}");
+            assert!(output_b.contains("PASS"), "consumer B ran runtime assertions: {output_b}");
+            println!("END_MEASURE_ARTIFACT_B");
+        }
         "parse-build" => {
             let built = build_full_package_telosc(scratch.join("parse"), &universe, &[], &limits).expect("build real Parse full package artifact");
             let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("validate built Parse package artifact");
@@ -452,6 +540,80 @@ fn parse_full_package_executes_after_source_removal() {
         .unwrap()
         .0;
     assert_eq!(actual.as_bytes(), expected);
+}
+
+#[test]
+fn measure_runtime_package_artifacts_execute_after_dependency_source_removal() {
+    use telos_compiler_artifact::executable::constant::ConstantRecipeV1;
+
+    fn detached_method_references(bytes: &[u8], limits: &ValidationLimits) -> Vec<telos_type_meta::identity::StableCallableRef> {
+        let view = TeloscContainerView::parse(bytes, limits).expect("parse package artifact");
+        let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+        let executable = ExecutableImageV1::decode(
+            view.require_section(SectionKind::Executable).expect("package executable section"),
+            limits,
+            &ExecutableImageLimitsV1::default(),
+            &mut budget,
+        )
+        .expect("decode package executable image");
+        executable
+            .constants
+            .iter()
+            .filter_map(|constant| match constant {
+                ConstantRecipeV1::DetachedMethodRef { callable } => Some(callable.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("create scratch directory");
+    let universe_path = universe_path(scratch.path());
+    let universe = load_universe_telosc(&universe_path, &limits).expect("load full Universe artifact");
+    let measure_source = measure_source_project(scratch.path());
+    let runtime_source = measure_runtime_project(scratch.path(), "measure_runtime", "measure_tests");
+    let runtime_b_source = measure_runtime_project(scratch.path(), "measure_runtime_b", "measure_tests_b");
+
+    let measure = build_full_package_telosc(&measure_source, &universe, &[], &limits).expect("build measure package artifact");
+    let measure_references = detached_method_references(&measure.bytes, &limits);
+    std::fs::write(scratch.path().join("measure.telosc"), &measure.bytes).expect("save measure artifact for fresh child");
+    std::fs::remove_dir_all(measure_source.join("src")).expect("remove measure dependency source");
+
+    let runtime = build_full_package_telosc(&runtime_source, &universe, std::slice::from_ref(&measure.bytes), &limits)
+        .expect("capture measure runtime tests against the loaded measure artifact");
+    let runtime_references = detached_method_references(&runtime.bytes, &limits);
+    assert!(
+        !runtime_references.is_empty(),
+        "first measure test consumer captures a foreign canonical detached method by stable reference (measure references={})",
+        measure_references.len()
+    );
+    std::fs::write(scratch.path().join("measure_runtime.telosc"), runtime.bytes).expect("save measure runtime artifact for fresh child");
+    std::fs::remove_dir_all(runtime_source.join("src")).expect("remove measure runtime source");
+
+    let runtime_b = build_full_package_telosc(&runtime_b_source, &universe, std::slice::from_ref(&measure.bytes), &limits)
+        .expect("capture second measure runtime consumer against the loaded measure artifact");
+    let runtime_b_references = detached_method_references(&runtime_b.bytes, &limits);
+    assert!(
+        !runtime_b_references.is_empty(),
+        "second measure test consumer captures the same foreign canonical detached method by stable reference"
+    );
+    std::fs::write(scratch.path().join("measure_runtime_b.telosc"), runtime_b.bytes).expect("save second measure runtime artifact for fresh child");
+    std::fs::remove_dir_all(runtime_b_source.join("src")).expect("remove second measure runtime source");
+
+    let output = successful_child(&universe_path, scratch.path(), "measure-run");
+    let stdout = String::from_utf8(output.stdout).expect("child output is UTF-8");
+    assert!(
+        stdout.contains("BEGIN_MEASURE_ARTIFACT_A\n") && stdout.contains("BEGIN_MEASURE_ARTIFACT_B\n"),
+        "fresh child entered measure artifact execution: {stdout}"
+    );
+    assert!(
+        stdout.contains("END_MEASURE_ARTIFACT_A\n") && stdout.contains("END_MEASURE_ARTIFACT_B\n"),
+        "fresh child completed measure artifact execution: {stdout}"
+    );
+    assert!(
+        !stdout.contains("MissingInitializer"),
+        "foreign method materialization did not request a missing source initializer: {stdout}"
+    );
 }
 
 /// Loaded Universe authority exposes an exact open-world conformance dependency

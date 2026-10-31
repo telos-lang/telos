@@ -3,7 +3,7 @@
 
 use crate::module_world::{Decode, Wire, record, tagged};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
-use telos_type_meta::identity::{StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NativeAnchorId(pub u32);
@@ -109,7 +109,15 @@ record!(SelectorPatternV1 {
     has_gap: bool,
 });
 
-tagged!(ConstantRecipeV1 {
+tagged!(
+    /// Portable recipe for an executable constant.
+    ///
+    /// `DetachedMethodRef` records only the stable identity of a canonical method
+    /// owned by an earlier dependency. It carries no implementation or ownership;
+    /// validation and materialization require the matching dependency method to
+    /// be installed. The recipe is part of executable schema 2; schema 1 remains
+    /// readable with its original closed tag set.
+    ConstantRecipeV1 {
     0 => None,
     1 => Unit,
     2 => EmptyRecord,
@@ -145,4 +153,66 @@ tagged!(ConstantRecipeV1 {
         labeled_values: Vec<super::prototype::ConstantId>
     },
     21 => Nil,
-});
+    // Resolves to the dependency's already-installed canonical method object.
+    // This reference transfers no method implementation ownership.
+    22 => DetachedMethodRef { callable: StableCallableRef },
+    }
+);
+
+#[cfg(test)]
+mod tests {
+    use super::{ConstantRecipeV1, StableCallableRef};
+    use crate::module_world::{Decode, Wire};
+    use crate::{BinaryReader, BinaryWriter, CodecError, ValidationLimits};
+    use telos_type_meta::allocation::AllocationBudget;
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+
+    fn callable() -> StableCallableRef {
+        StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+                module: StableModuleRef {
+                    project: StableProjectRef::Builtin {
+                        namespace: "dependency".into(),
+                        version: "1.0.0".into(),
+                    },
+                    path: Box::new(["lib".into()]),
+                },
+                path: Box::new(["Provider".into()]),
+            }),
+            side: StableDispatchSide::Instance,
+            selector: "read".into(),
+        }
+    }
+
+    fn decode(bytes: &[u8]) -> Result<ConstantRecipeV1, crate::ArtifactError> {
+        let mut budget = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut budget,
+            items_left: 100,
+            depth: 0,
+        };
+        ConstantRecipeV1::read(&mut input)
+    }
+
+    #[test]
+    fn detached_method_reference_has_a_distinct_portable_recipe_tag() {
+        let expected = ConstantRecipeV1::DetachedMethodRef { callable: callable() };
+        let mut writer = BinaryWriter::new();
+        expected.write(&mut writer).expect("encode detached-method reference");
+        let bytes = writer.into_vec();
+
+        assert_eq!(bytes.first(), Some(&22));
+        assert_eq!(decode(&bytes).expect("decode detached-method reference"), expected);
+    }
+
+    #[test]
+    fn unknown_constant_recipe_tags_fail_deterministically() {
+        let first = decode(&[23]).expect_err("unknown recipe tag must be rejected");
+        let second = decode(&[23]).expect_err("unknown recipe tag must be rejected consistently");
+
+        assert_eq!(first.to_string(), second.to_string());
+        assert!(matches!(first, crate::ArtifactError::Codec(CodecError::CorruptedData(_))));
+    }
+}

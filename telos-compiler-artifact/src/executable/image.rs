@@ -6,7 +6,7 @@ use super::constant::ConstantRecipeV1;
 use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
-use super::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, VM_OPERAND_FRAME_ABI_V1};
+use super::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, VM_OPERAND_FRAME_ABI_V1};
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
@@ -81,7 +81,7 @@ impl ExecutableImageV1 {
         self.validate_structure(&ExecutableImageLimitsV1::default())?;
         self.validate_native_abi_digest()?;
         let mut out = BinaryWriter::new();
-        out.write_u32(EXECUTABLE_SCHEMA_V1);
+        out.write_u32(self.compatibility.executable_schema);
         compatibility.write(&mut out)?;
         modules.write(&mut out)?;
         put_count(prototypes.len(), &mut out, "prototype count")?;
@@ -134,13 +134,21 @@ impl ExecutableImageV1 {
     }
 
     fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
-        if self.compatibility.executable_schema != EXECUTABLE_SCHEMA_V1
+        if !matches!(self.compatibility.executable_schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2)
             || self.compatibility.portable_bytecode_abi != PORTABLE_BYTECODE_ABI_V2
             || self.compatibility.emitter_abi != EMITTER_ABI_V1
             || self.compatibility.native_runtime_abi != NATIVE_RUNTIME_ABI_V1
             || self.compatibility.vm_operand_frame_abi != VM_OPERAND_FRAME_ABI_V1
         {
             return Err(invalid("unsupported executable compatibility"));
+        }
+        if self.compatibility.executable_schema == EXECUTABLE_SCHEMA_V1
+            && self
+                .constants
+                .iter()
+                .any(|constant| matches!(constant, ConstantRecipeV1::DetachedMethodRef { .. }))
+        {
+            return Err(invalid("schema 1 executable image contains a detached-method reference"));
         }
         check_count(self.modules.len(), caps.max_modules, "executable modules")?;
         check_count(self.prototypes.len(), caps.max_prototypes, "executable prototypes")?;
@@ -254,7 +262,20 @@ impl ExecutableImageV1 {
         for pool in &self.semantic_pools {
             pool.validate_references(self.constants.len())?;
         }
-        for method in &self.detached_methods {
+        let local_projects = self
+            .modules
+            .iter()
+            .map(|module| module.identity.project.clone())
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut detached_callables = std::collections::BTreeSet::new();
+        for (index, method) in self.detached_methods.iter().enumerate() {
+            let owner_module = stable_callable_module(&method.callable);
+            if !local_projects.contains(&owner_module.project) {
+                return Err(invalid(format!("detached method row {index} is owned by an upstream project")));
+            }
+            if !detached_callables.insert(method.callable.clone()) {
+                return Err(invalid(format!("duplicate detached method callable at row {index}")));
+            }
             let recipe = self.constant(method.method_constant.0, "detached method constant")?;
             if !matches!(recipe, ConstantRecipeV1::Method { .. }) {
                 return Err(invalid("detached method does not reference a method recipe"));
@@ -344,6 +365,13 @@ impl ExecutableImageV1 {
                 if let super::constant::MethodBodyV1::Native { anchor } = &recipe.body {
                     self.native_anchor(anchor.0, "method native anchor")?;
                 }
+            }
+            ConstantRecipeV1::DetachedMethodRef { callable } => {
+                if !local_projects_are_foreign(self, callable) {
+                    return Err(invalid(format!("constant {index} detached-method reference targets this executable's project")));
+                }
+                telos_common::selector::Selector::try_decode_exact(&callable.selector)
+                    .map_err(|error| invalid(format!("constant {index} has an invalid detached-method selector: {error}")))?;
             }
             ConstantRecipeV1::Vector { elements } | ConstantRecipeV1::FrozenArray { elements } => {
                 for element in elements {
@@ -504,6 +532,16 @@ impl ExecutableImageV1 {
                         class(target)?;
                     }
                 }
+                ConstantRecipeV1::DetachedMethodRef { callable } => {
+                    let target = stable_callable_module(callable);
+                    module(target)?;
+                    if !prefixes
+                        .iter()
+                        .any(|prefix| prefix.detached_methods.iter().any(|row| &row.callable == callable))
+                    {
+                        return Err(invalid(format!("upstream detached method {callable:?} is absent from the prefix images")));
+                    }
+                }
                 _ => {}
             }
         }
@@ -528,10 +566,17 @@ fn decode_inner(
         depth: 0,
     };
     let schema = input.reader.read_u32()?;
-    if schema != EXECUTABLE_SCHEMA_V1 {
+    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
     let compatibility = ExecutableCompatibilityV1::read(&mut input)?;
+    if compatibility.executable_schema != schema {
+        return Err(CodecError::CorruptedData(format!(
+            "executable image schema {schema} disagrees with compatibility schema {}",
+            compatibility.executable_schema
+        ))
+        .into());
+    }
     let modules = read_vec_with_cap::<PortableModuleV1>(&mut input, caps.max_modules, "executable modules")?;
 
     let prototype_count = read_count(&mut input.reader, caps.max_prototypes, "executable prototypes")?;
@@ -788,6 +833,20 @@ fn constant_dependency_at(constant: &ConstantRecipeV1, index: usize) -> Option<&
 
 fn invalid(message: impl Into<String>) -> ArtifactError {
     ArtifactError::LimitExceeded(message.into())
+}
+
+fn stable_callable_module(callable: &telos_type_meta::identity::StableCallableRef) -> &telos_type_meta::identity::StableModuleRef {
+    use telos_type_meta::identity::StableCallableOwnerRef;
+    match &callable.owner {
+        StableCallableOwnerRef::Declaration(declaration) => &declaration.module,
+        StableCallableOwnerRef::Variant(variant) => &variant.owner.module,
+        StableCallableOwnerRef::Conformance(implementation) => &implementation.module,
+    }
+}
+
+fn local_projects_are_foreign(image: &ExecutableImageV1, callable: &telos_type_meta::identity::StableCallableRef) -> bool {
+    let owner_project = &stable_callable_module(callable).project;
+    !image.modules.iter().any(|module| &module.identity.project == owner_project)
 }
 
 impl PortableSemanticPoolV1 {

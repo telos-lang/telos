@@ -19,7 +19,7 @@ use telos_compiler_artifact::{
     TeloscCapabilities, TeloscContainerBuilder, TeloscContainerView, TeloscHeaderV2, TeloscPackageIdentity, ValidationLimits,
 };
 use telos_type_meta::allocation::AllocationBudget;
-use telos_type_meta::identity::{StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
 
 fn module_ref() -> StableModuleRef {
     StableModuleRef {
@@ -28,6 +28,23 @@ fn module_ref() -> StableModuleRef {
             version: "0.1.0".into(),
         },
         path: Box::new(["test".into()]),
+    }
+}
+
+fn dependency_callable() -> StableCallableRef {
+    StableCallableRef {
+        owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "dependency".into(),
+                    version: "1.0.0".into(),
+                },
+                path: Box::new(["lib".into()]),
+            },
+            path: Box::new(["Provider".into()]),
+        }),
+        side: StableDispatchSide::Instance,
+        selector: "read".into(),
     }
 }
 
@@ -367,7 +384,7 @@ fn staged_executable_section_is_optional_until_validation_authorizes_it() {
     let image = image();
     let staged = StagedExecutableSectionV1::from_image(&image).unwrap();
     let expected_payload = image.encode().unwrap();
-    assert_eq!(staged.schema_version(), telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V1);
+    assert_eq!(staged.schema_version(), telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V2);
     assert_eq!(staged.payload(), expected_payload);
 
     let mut builder = TeloscContainerBuilder::new(container_header(TeloscCapabilities::empty()));
@@ -399,6 +416,106 @@ fn staged_executable_section_is_optional_until_validation_authorizes_it() {
         error,
         ArtifactError::Container(telos_compiler_artifact::ContainerError::UnvalidatedExecutableCapability)
     ));
+}
+
+#[test]
+fn schema_two_round_trips_foreign_detached_method_references_and_schema_one_remains_readable() {
+    let callable = dependency_callable();
+    let mut current = image();
+    current.constants.push(ConstantRecipeV1::DetachedMethodRef { callable: callable.clone() });
+    let bytes = current.encode().expect("encode schema two image");
+    assert_eq!(
+        u32::from_le_bytes(bytes[..4].try_into().expect("schema word")),
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V2
+    );
+
+    let mut budget = AllocationBudget::new(64 * 1024);
+    let decoded =
+        ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).expect("decode schema two image");
+    assert_eq!(decoded.constants.last(), Some(&ConstantRecipeV1::DetachedMethodRef { callable }));
+
+    let mut mismatched = bytes.clone();
+    mismatched[4..8].copy_from_slice(&telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V1.to_le_bytes());
+    let mut mismatch_budget = AllocationBudget::new(64 * 1024);
+    let error = ExecutableImageV1::decode(
+        &mismatched,
+        &ValidationLimits::default(),
+        &ExecutableImageLimitsV1::default(),
+        &mut mismatch_budget,
+    )
+    .expect_err("outer and compatibility schema versions must agree");
+    assert!(
+        matches!(&error, telos_compiler_artifact::ArtifactError::Codec(_)),
+        "schema mismatch is a codec error, got {error}"
+    );
+
+    let mut legacy = image();
+    legacy.compatibility.executable_schema = telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V1;
+    let legacy_bytes = legacy.encode().expect("encode legacy schema one image");
+    let mut legacy_budget = AllocationBudget::new(64 * 1024);
+    let legacy_decoded = ExecutableImageV1::decode(
+        &legacy_bytes,
+        &ValidationLimits::default(),
+        &ExecutableImageLimitsV1::default(),
+        &mut legacy_budget,
+    )
+    .expect("new reader accepts supported schema one image");
+    assert_eq!(
+        legacy_decoded.compatibility.executable_schema,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V1
+    );
+
+    legacy.constants.push(ConstantRecipeV1::DetachedMethodRef {
+        callable: dependency_callable(),
+    });
+    assert!(
+        legacy.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
+        "schema one cannot carry the new recipe"
+    );
+}
+
+#[test]
+fn detached_method_references_must_be_foreign_and_resolve_in_a_prefix() {
+    let callable = dependency_callable();
+    let mut dependent = image();
+    dependent.constants.push(ConstantRecipeV1::DetachedMethodRef { callable: callable.clone() });
+    dependent
+        .validate_structure(&ExecutableImageLimitsV1::default())
+        .expect("foreign reference has valid structure");
+
+    let mut dependency = image();
+    let dependency_module = match &callable.owner {
+        StableCallableOwnerRef::Declaration(declaration) => declaration.module.clone(),
+        _ => unreachable!("test callable uses declaration owner"),
+    };
+    dependency.modules[0].identity = dependency_module.clone();
+    dependency.source_maps[0].module = dependency_module;
+    assert!(
+        dependent.validate_upstream_over(&[&dependency]).is_err(),
+        "missing canonical detached method must fail composition"
+    );
+
+    dependency
+        .detached_methods
+        .push(telos_compiler_artifact::executable::module::PortableDetachedMethodV1 {
+            callable: callable.clone(),
+            method_constant: ConstantId(0),
+        });
+    dependent
+        .validate_upstream_over(&[&dependency])
+        .expect("dependency canonical row resolves the foreign reference");
+
+    let mut self_callable = dependency_callable();
+    self_callable.owner = StableCallableOwnerRef::Declaration(StableDeclarationRef {
+        module: module_ref(),
+        path: Box::new(["Local".into()]),
+    });
+    let mut self_reference = image();
+    self_reference.constants.push(ConstantRecipeV1::DetachedMethodRef { callable: self_callable });
+    assert!(
+        self_reference.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
+        "self-reference is not a foreign recipe"
+    );
 }
 
 #[test]
