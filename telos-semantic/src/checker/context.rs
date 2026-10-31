@@ -736,6 +736,9 @@ pub struct CheckingContext<'a> {
     pub next_analysis_incident: u32,
     pub next_binding_id: u32,
     pub expressions: ExpressionAnalysisIndex,
+    /// Lexical misses recorded by the ordinary resolver while checking this
+    /// body. They remain provisional until executable authority is finalized.
+    unresolved_lexical_names: BTreeMap<ExpressionId, (Box<str>, SourceRange)>,
     pub(crate) checked_static_applications: Vec<crate::static_definition::CheckedStaticApplication>,
     pub(crate) checked_static_constructions: BTreeMap<ExpressionId, crate::static_definition::CheckedStaticConstruction>,
     pub for_iteration_lanes: crate::checker::analysis::ForIterationLaneResolutionIndex,
@@ -888,6 +891,7 @@ impl<'a> CheckingContext<'a> {
             next_analysis_incident: 0,
             next_binding_id: 0,
             expressions: ExpressionAnalysisIndex::new(),
+            unresolved_lexical_names: BTreeMap::new(),
             checked_static_applications: Vec::new(),
             checked_static_constructions: BTreeMap::new(),
             for_iteration_lanes: Default::default(),
@@ -1012,6 +1016,7 @@ impl<'a> CheckingContext<'a> {
             next_analysis_incident: 0,
             next_binding_id: 0,
             expressions: ExpressionAnalysisIndex::new(),
+            unresolved_lexical_names: BTreeMap::new(),
             checked_static_applications: Vec::new(),
             checked_static_constructions: BTreeMap::new(),
             for_iteration_lanes: Default::default(),
@@ -1115,6 +1120,7 @@ impl<'a> CheckingContext<'a> {
             next_analysis_incident: self.next_analysis_incident,
             next_binding_id: self.next_binding_id,
             expressions: self.expressions.clone(),
+            unresolved_lexical_names: self.unresolved_lexical_names.clone(),
             checked_static_applications: self.checked_static_applications.clone(),
             checked_static_constructions: self.checked_static_constructions.clone(),
             for_iteration_lanes: self.for_iteration_lanes.clone(),
@@ -1837,6 +1843,116 @@ impl<'a> CheckingContext<'a> {
 
     pub fn push_expression_owner(&mut self, id: ExpressionId) {
         self.expression_owners.push(id);
+    }
+
+    /// Records the exact use site of a failed ordinary lexical lookup without
+    /// turning a provisional unknown into a diagnostic immediately.
+    pub(crate) fn record_unresolved_lexical_name(&mut self, name: &str, source: SourceRange) {
+        if let Some(expression) = self.current_expression_id() {
+            self.unresolved_lexical_names.insert(expression, (name.into(), source));
+        }
+    }
+
+    /// Materializes resolver-owned lexical misses only when this body crosses
+    /// into final executable authority. Explanation ancestry identifies
+    /// dependent unknown expressions so one source occurrence owns one error.
+    pub(crate) fn finalize_unresolved_lexical_names(&mut self, required: &BTreeSet<ExpressionId>) {
+        let pending = self
+            .unresolved_lexical_names
+            .iter()
+            .filter(|(expression, _)| required.contains(expression))
+            .map(|(expression, (name, source))| (*expression, name.clone(), *source))
+            .collect::<Vec<_>>();
+        let mut roots = BTreeMap::new();
+
+        for (expression, name, source) in pending {
+            let is_live_lexical_miss = self.expressions.get(&expression).is_some_and(|analysis| {
+                analysis.status.is_ready()
+                    && matches!(analysis.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean)
+                    && matches!(&analysis.knowledge, TypeKnowledge::Unknown(UnknownReason::UnresolvedName(actual)) if actual == &name)
+            });
+            if !is_live_lexical_miss {
+                continue;
+            }
+
+            let cause = self.emit_diagnostic(SemanticDiagnostic::error_in(
+                self.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::NameUnresolved,
+                format!("unresolved name `{name}`"),
+                source,
+            ));
+            let Some(cause) = cause else { continue };
+            if let Some(analysis) = self
+                .expressions
+                .get_source_mut(&expression)
+                .expect("checking context expressions are source mutable")
+            {
+                analysis.status = AnalysisStatus::Invalid(cause);
+                analysis.causal_invalidity = analysis.causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
+                if let Some(explanation) = analysis.explanation {
+                    roots.insert(explanation, (name, cause));
+                }
+            }
+        }
+
+        if roots.is_empty() {
+            return;
+        }
+
+        let dependents = self
+            .expressions
+            .iter()
+            .filter_map(|(expression, analysis)| {
+                if !required.contains(expression)
+                    || !analysis.status.is_ready()
+                    || !matches!(analysis.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean)
+                {
+                    return None;
+                }
+                let TypeKnowledge::Unknown(UnknownReason::UnresolvedName(name)) = &analysis.knowledge else {
+                    return None;
+                };
+                Some((*expression, name.clone(), analysis.explanation))
+            })
+            .collect::<Vec<_>>();
+
+        for (expression, name, explanation) in dependents {
+            let Some(explanation) = explanation else { continue };
+            let mut pending = vec![explanation];
+            let mut visited = BTreeSet::new();
+            let mut causes = BTreeSet::new();
+            while let Some(explanation) = pending.pop() {
+                if !visited.insert(explanation) {
+                    continue;
+                }
+                if let Some((root_name, cause)) = roots.get(&explanation)
+                    && root_name == &name
+                {
+                    causes.insert(*cause);
+                    continue;
+                }
+                if let Some(node) = self.explanations.get(explanation) {
+                    pending.extend(node.parents.iter().copied());
+                }
+            }
+            if causes.is_empty() {
+                continue;
+            }
+
+            let mut causes = causes.into_iter();
+            let first = causes.next().expect("non-empty lexical root set");
+            if let Some(analysis) = self
+                .expressions
+                .get_source_mut(&expression)
+                .expect("checking context expressions are source mutable")
+            {
+                analysis.status = AnalysisStatus::Invalid(first);
+                analysis.causal_invalidity = analysis.causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(first));
+                for cause in causes {
+                    analysis.causal_invalidity = analysis.causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
+                }
+            }
+        }
     }
 
     pub fn current_expression_id(&self) -> Option<ExpressionId> {
@@ -4326,6 +4442,10 @@ impl<'a> CheckingContext<'a> {
                 Some(AnalysisStatus::InternalFailure(incident)) => super::analysis::CallableAnalysisStatus::InternalFailure(incident),
                 _ => super::analysis::CallableAnalysisStatus::Blocked,
             };
+        }
+        if matches!(status, super::analysis::CallableAnalysisStatus::Complete) {
+            let required = self.expressions.keys().copied().collect::<BTreeSet<_>>();
+            self.finalize_unresolved_lexical_names(&required);
         }
         let return_validation = self.validate_return_contract(status, &normal_returns);
         let frozen_proofs = match crate::types::proof::freeze_callable_proofs(&self.rigids, self.store, &self.match_resolutions, &self.pattern_site_resolutions)

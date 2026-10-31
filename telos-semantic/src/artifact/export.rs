@@ -2450,6 +2450,12 @@ fn export_callable_analysis_record(
     if analysis.callable != *callable_id {
         return Err(referential("callable analysis table key does not match its owner"));
     }
+    if let Err(violation) = crate::checker::analysis::validate_executable_semantic_authority(analysis) {
+        return Err(referential(format!(
+            "complete callable contains required unresolved name `{}` at {:?}",
+            violation.name, violation.source
+        )));
+    }
     let ordinals = CallableAnalysisOrdinalMap::new(callable_id, analysis, types.identity_context())?;
     if analysis.binding_origins.len() != analysis.bindings.len()
         || analysis.binding_origins.keys().any(|binding| !ordinals.bindings.contains_key(binding))
@@ -6977,6 +6983,51 @@ mod callable_analysis_status_tests {
             status: CallableAnalysisStatus::Complete,
             observed_import_phases: Arc::new(Default::default()),
         }
+    }
+
+    #[test]
+    fn callable_export_rejects_complete_ready_unresolved_name_authority() {
+        use crate::checker::analysis::ExpressionAnalysis;
+        use crate::identity::{BodyId, DeclarationId, DispatchSide, ExpressionId, LocalExpressionId, ModuleId};
+        use crate::types::evidence::{TypeKnowledge, UnknownReason};
+        use telos_common::range::SourceRange;
+        use telos_common::selector::Selector;
+
+        let owner = DeclarationId::new(ModuleId::universe_root(), "F02ExportOwner".into());
+        let callable = crate::identity::CallableId::method(
+            owner,
+            Selector::method("run", []).expect("run selector"),
+            DispatchSide::Class,
+        );
+        let mut analysis = empty_callable_analysis(callable.clone());
+        let expression = ExpressionId::new(BodyId(91), LocalExpressionId(1));
+        analysis
+            .expressions
+            .insert_source(
+                expression,
+                ExpressionAnalysis::ready(
+                    expression,
+                    SourceRange { start: 4, end: 11 },
+                    TypeKnowledge::Unknown(UnknownReason::UnresolvedName("missing".into())),
+                ),
+            )
+            .expect("source analysis is mutable");
+
+        let store = TypeStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&projects),
+        );
+        let result = export_callable_analysis_record(
+            &callable,
+            &analysis,
+            &std::collections::BTreeMap::new(),
+            &types,
+            &store,
+            &ValidationLimits::default(),
+        );
+        assert!(result.is_err(), "complete export must reject ready unresolved authority");
     }
 
     #[test]
