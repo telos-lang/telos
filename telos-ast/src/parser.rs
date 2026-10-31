@@ -1727,6 +1727,8 @@ impl<'source> Parser<'source> {
             visibility_range: None,
             implementation: modifiers.implementation,
             implementation_range: modifiers.implementation_range,
+            is_const: modifiers.is_const,
+            const_range: modifiers.const_range,
             is_primitive: false,
             return_annotation,
             where_clause,
@@ -1740,8 +1742,6 @@ impl<'source> Parser<'source> {
         Ok(Statement::Function(FunctionDef {
             method,
             selector_form,
-            is_const: modifiers.is_const,
-            const_range: modifiers.const_range,
             fn_range,
         }))
     }
@@ -4500,6 +4500,20 @@ impl<'source> Parser<'source> {
         )
     }
 
+    /// Recognizes a `const` that opens a member callable declaration (Static
+    /// Evaluation §15.4). `const _field` and `const mut _field` keep the retired
+    /// field form, which the member parsers still reject.
+    fn is_member_const_modifier_start(&self) -> bool {
+        matches!(self.peek(), Token::Const) && !matches!(self.peek_at(1), Token::FieldIdentifier(_)) && !self.at_contextual_word_at(1, "mut")
+    }
+
+    /// Recognizes a field or storage declaration at the start of an `impl` or
+    /// `trait` body member. A `const` that opens a callable is not storage.
+    fn is_field_or_storage_start(&self) -> bool {
+        matches!(self.peek(), Token::Let | Token::FieldIdentifier(_))
+            || (matches!(self.peek(), Token::Const) && !self.is_member_const_modifier_start())
+    }
+
     fn is_declaration_modifier_token(token: &Token) -> bool {
         matches!(
             token,
@@ -4971,6 +4985,7 @@ impl<'source> Parser<'source> {
             if !pending_attrs.is_empty() {
                 self.attach_attrs(&mut member, std::mem::take(&mut pending_attrs))?;
             }
+            self.check_class_member_const_placement(&member);
             members.push(member);
         }
         Ok((members, class_attributes, class_invariants, associated_type_data))
@@ -5185,7 +5200,7 @@ impl<'source> Parser<'source> {
                 self.skip_newlines();
                 continue;
             }
-            if matches!(self.peek(), Token::Const | Token::Let | Token::FieldIdentifier(_)) {
+            if self.is_field_or_storage_start() {
                 let start = self.tokens[self.pos].start;
                 let end = self.tokens[self.pos].end;
                 return Err(SyntaxError {
@@ -5274,7 +5289,7 @@ impl<'source> Parser<'source> {
                 self.skip_newlines();
                 continue;
             }
-            if matches!(self.peek(), Token::Const | Token::Let | Token::FieldIdentifier(_)) {
+            if self.is_field_or_storage_start() {
                 let start = self.tokens[self.pos].start;
                 let end = self.tokens[self.pos].end;
                 return Err(SyntaxError {
@@ -6082,7 +6097,7 @@ impl<'source> Parser<'source> {
         if self.is_module_function_start() {
             return Err(self.function_not_top_level_error());
         }
-        let modifiers = if self.is_modifier_start() {
+        let modifiers = if self.is_modifier_start() || self.is_member_const_modifier_start() {
             self.parse_declaration_modifiers()?
         } else {
             ParsedModifiers::default()
@@ -6111,6 +6126,12 @@ impl<'source> Parser<'source> {
                 return Err(SyntaxError {
                     kind: SyntaxErrorKind::Message(format!("{k}.illegal_target: trait requirements cannot be marked '{k}'")),
                     range: modifiers.implementation_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
+                });
+            }
+            if let Some(range) = modifiers.const_range {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message("const.illegal_target: trait requirements cannot be marked 'const'".to_string()),
+                    range: range.start..range.end,
                 });
             }
         }
@@ -6189,6 +6210,8 @@ impl<'source> Parser<'source> {
                 visibility_range: modifiers.visibility_range,
                 implementation: modifiers.implementation,
                 implementation_range: modifiers.implementation_range,
+                is_const: modifiers.is_const,
+                const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
                 return_annotation,
                 where_clause,
@@ -6248,6 +6271,8 @@ impl<'source> Parser<'source> {
                 visibility_range: modifiers.visibility_range,
                 implementation: modifiers.implementation,
                 implementation_range: modifiers.implementation_range,
+                is_const: modifiers.is_const,
+                const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
                 return_annotation,
                 where_clause,
@@ -6266,6 +6291,8 @@ impl<'source> Parser<'source> {
                 visibility_range: modifiers.visibility_range,
                 implementation: modifiers.implementation,
                 implementation_range: modifiers.implementation_range,
+                is_const: modifiers.is_const,
+                const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
                 return_annotation,
                 where_clause,
@@ -6380,6 +6407,36 @@ impl<'source> Parser<'source> {
         Ok(())
     }
 
+    /// Reports `const.no-static-receiver` for a `const` instance member of a class.
+    ///
+    /// Runs after attribute attachment, because a class-side member carries its
+    /// side in a `@class` or `@constructor` attribute. A `const` class-side
+    /// method, getter, setter, or index member is legal (Static Evaluation §15.4).
+    fn check_class_member_const_placement(&mut self, member: &ClassMember) {
+        let (const_range, attributes, is_constructor) = match member {
+            ClassMember::Method(method) => (method.const_range, &method.attributes, method.is_constructor),
+            ClassMember::Getter(getter) => (getter.const_range, &getter.attributes, false),
+            ClassMember::Setter(setter) => (setter.const_range, &setter.attributes, false),
+            ClassMember::Index(index) => (index.const_range, &index.attributes, false),
+            _ => return,
+        };
+        let Some(range) = const_range else {
+            return;
+        };
+        let is_class_side = is_constructor
+            || attributes
+                .iter()
+                .any(|attribute| matches!(attribute.name.as_str(), "class" | "constructor"));
+        if !is_class_side {
+            self.errors.push(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "const.no-static-receiver: an instance member of a class cannot be declared 'const'; mark it '@class const'".to_string(),
+                ),
+                range: range.start..range.end,
+            });
+        }
+    }
+
     /// Builds the `attr.dangling` diagnostic for one or more attributes with
     /// no following class member to bind to (end-of-file or a closing `}`
     /// reached while attributes are still pending).
@@ -6407,6 +6464,12 @@ impl<'source> Parser<'source> {
     /// expression is malformed, or the
     /// declaration is not followed by a newline, `}`, or end-of-file.
     fn parse_field_decl(&mut self, start: usize, mutable: bool, modifiers: ParsedModifiers) -> ParserResult<ClassMember> {
+        if let Some(range) = modifiers.const_range {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("const.illegal_target: fields cannot be marked 'const'".to_string()),
+                range: range.start..range.end,
+            });
+        }
         if modifiers.implementation == ImplementationKind::Native || modifiers.implementation == ImplementationKind::Foreign {
             let k = modifiers.implementation.as_str();
             return Err(SyntaxError {
@@ -6471,7 +6534,7 @@ impl<'source> Parser<'source> {
         if self.is_module_function_start() {
             return Err(self.function_not_top_level_error());
         }
-        let modifiers = if self.is_modifier_start() {
+        let modifiers = if self.is_modifier_start() || self.is_member_const_modifier_start() {
             self.parse_declaration_modifiers()?
         } else {
             ParsedModifiers::default()
@@ -6651,6 +6714,8 @@ impl<'source> Parser<'source> {
                 visibility_range: modifiers.visibility_range,
                 implementation: modifiers.implementation,
                 implementation_range: modifiers.implementation_range,
+                is_const: modifiers.is_const,
+                const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
                 return_annotation,
                 where_clause,
@@ -6710,6 +6775,8 @@ impl<'source> Parser<'source> {
                 visibility_range: modifiers.visibility_range,
                 implementation: modifiers.implementation,
                 implementation_range: modifiers.implementation_range,
+                is_const: modifiers.is_const,
+                const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
                 return_annotation,
                 where_clause,
@@ -6728,6 +6795,8 @@ impl<'source> Parser<'source> {
                 visibility_range: modifiers.visibility_range,
                 implementation: modifiers.implementation,
                 implementation_range: modifiers.implementation_range,
+                is_const: modifiers.is_const,
+                const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
                 return_annotation,
                 where_clause,
@@ -6823,6 +6892,8 @@ impl<'source> Parser<'source> {
             visibility_range: modifiers.visibility_range,
             implementation: modifiers.implementation,
             implementation_range: modifiers.implementation_range,
+            is_const: modifiers.is_const,
+            const_range: modifiers.const_range,
             is_primitive: modifiers.is_primitive,
             return_annotation,
             where_clause,

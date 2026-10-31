@@ -147,7 +147,7 @@ fn collect_module_functions(module: ModuleId, program: &Program) -> ModuleFuncti
         let declaration = ModuleFunctionDecl {
             callable,
             implementation: function.method.implementation,
-            is_const: function.is_const,
+            is_const: function.method.is_const,
             source_range: function.method.range,
             name_range: function.method.name_range,
         };

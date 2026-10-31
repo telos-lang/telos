@@ -1857,6 +1857,10 @@ pub struct IndexMethodDef {
     pub visibility_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
+    /// Whether the declaration carries the `const` contract (Static Evaluation §15.4).
+    pub is_const: bool,
+    /// The source span of the `const` modifier, when present.
+    pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this index member.
@@ -2047,6 +2051,10 @@ pub struct MethodDef {
     pub visibility_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
+    /// Whether the declaration carries the `const` contract (Static Evaluation §15.4).
+    pub is_const: bool,
+    /// The source span of the `const` modifier, when present.
+    pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this method (Spec 04).
@@ -2086,13 +2094,12 @@ pub enum FunctionSelectorForm {
 ///
 /// The embedded [`MethodDef::visibility`] is the shared record's neutral
 /// default only; module-function visibility is not source syntax or semantic
-/// access authority.
+/// access authority. The `const` contract is carried by [`MethodDef::is_const`]
+/// and [`MethodDef::const_range`] on the embedded record.
 #[derive(Debug, Clone)]
 pub struct FunctionDef {
     pub method: MethodDef,
     pub selector_form: FunctionSelectorForm,
-    pub is_const: bool,
-    pub const_range: Option<SourceRange>,
     pub fn_range: SourceRange,
 }
 
@@ -2105,6 +2112,10 @@ pub struct GetterDef {
     pub visibility_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
+    /// Whether the declaration carries the `const` contract (Static Evaluation §15.4).
+    pub is_const: bool,
+    /// The source span of the `const` modifier, when present.
+    pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this getter (Spec 04).
@@ -2132,6 +2143,10 @@ pub struct SetterDef {
     pub visibility_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
+    /// Whether the declaration carries the `const` contract (Static Evaluation §15.4).
+    pub is_const: bool,
+    /// The source span of the `const` modifier, when present.
+    pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this setter.

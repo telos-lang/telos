@@ -62,8 +62,8 @@ fn getter_and_zero_argument_method_functions_keep_distinct_selector_forms() {
 #[test]
 fn const_and_implementation_modifiers_are_preserved_independently() {
     let const_function = parse_function("const fn cells(rows: Int, columns: Int) -> Int { rows * columns }\n");
-    assert!(const_function.is_const);
-    assert!(const_function.const_range.is_some());
+    assert!(const_function.method.is_const);
+    assert!(const_function.method.const_range.is_some());
     assert_eq!(const_function.method.implementation, ImplementationKind::Telos);
     assert_ne!(
         structural_hash(&const_function),
@@ -71,13 +71,13 @@ fn const_and_implementation_modifiers_are_preserved_independently() {
     );
 
     let native_getter = parse_function("native fn platformName -> String\n");
-    assert!(!native_getter.is_const);
+    assert!(!native_getter.method.is_const);
     assert_eq!(native_getter.method.implementation, ImplementationKind::Native);
     assert!(matches!(native_getter.method.body, MemberBody::Declaration));
     assert_eq!(native_getter.selector_form, FunctionSelectorForm::Getter);
 
     let const_native = parse_function("const native fn pageSize() -> Int\n");
-    assert!(const_native.is_const);
+    assert!(const_native.method.is_const);
     assert_eq!(const_native.method.implementation, ImplementationKind::Native);
     assert!(matches!(const_native.method.body, MemberBody::Declaration));
 

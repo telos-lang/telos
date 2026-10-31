@@ -1,6 +1,5 @@
 ---
 source: telos-ast/tests/parser.rs
-assertion_line: 684
 expression: "parse(\"class Point {\\n  @invariant(x >= 0)\\n\\n  get() {\\n    return x\\n  }\\n}\\n\")"
 ---
 Program {
@@ -30,6 +29,8 @@ Program {
                             visibility_range: None,
                             implementation: Telos,
                             implementation_range: None,
+                            is_const: false,
+                            const_range: None,
                             is_primitive: false,
                             return_annotation: None,
                             where_clause: None,
