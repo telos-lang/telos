@@ -1,3 +1,5 @@
+from universe.errors import ArgumentError
+
 /// One axis/exponent pair in a structural dimension.
 ///
 /// `Dimension` maintains the stronger invariant that an axis appears at most

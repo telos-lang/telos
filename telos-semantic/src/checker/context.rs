@@ -416,6 +416,10 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         self.inner.resolve_module_alias(current_module, alias)
     }
 
+    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
+        self.inner.resolve_module_export_symbol(module, public_name)
+    }
+
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
         self.inner.resolve_import_binding_id(current_module, name)
     }
@@ -526,6 +530,10 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
         self.inner.resolve_module_alias(current_module, alias)
+    }
+
+    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
+        self.inner.resolve_module_export_symbol(module, public_name)
     }
 
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
@@ -1322,10 +1330,14 @@ impl<'a> CheckingContext<'a> {
         let module = self.resolver.resolve_module_alias(&self.current_module, module_alias)?;
         self.record_semantic_dependency(SemanticDependency::PublicExport(module.clone(), public_name.to_owned()));
         self.record_semantic_dependency(SemanticDependency::ModuleStaticBindingCatalog(module.clone()));
-        let exports = self.module_value_exports?;
-        let symbol = exports.get(&(module.clone(), public_name.to_owned()))?;
+        // Program modules publish their exports through the linker-owned map;
+        // an imported artifact module answers through the resolver's linked view.
+        let symbol = match self.module_value_exports.and_then(|exports| exports.get(&(module.clone(), public_name.to_owned()))) {
+            Some(symbol) => symbol.clone(),
+            None => self.resolver.resolve_module_export_symbol(&module, public_name)?,
+        };
         let bindings = self.module_value_bindings?;
-        let fact = bindings.get(&symbol.module)?.get(symbol)?;
+        let fact = bindings.get(&symbol.module)?.get(&symbol)?;
         self.record_semantic_dependency(SemanticDependency::PublicExport(module, public_name.to_owned()));
         self.record_semantic_dependency(SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
         Some(ValueSemanticFact {

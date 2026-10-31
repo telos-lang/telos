@@ -8542,6 +8542,39 @@ impl SemanticWorkspaceSession {
             let Some(unit) = retained_sources.get(callable.module()) else {
                 continue;
             };
+            if matches!(callable.owner, crate::identity::CallableOwnerId::Conformance(_)) {
+                // Conformance witnesses are first checked before module values are
+                // published. Recheck them under the same module value environment
+                // as declaration-owned bodies, so a witness reading a module binding
+                // records it instead of retaining an unresolved name.
+                revalidate_conformance_witness_body(
+                    &mut self.db,
+                    &callable,
+                    unit,
+                    &module_body_inputs,
+                    ConformanceWitnessSources {
+                        conformance_index: &conformance_index,
+                        derived_rules: &derived_conformance_rules,
+                        trait_surfaces: &trait_surfaces,
+                    },
+                    DownstreamCallableBodyState {
+                        definitions: &callable_definitions,
+                        store: Arc::make_mut(&mut self.store),
+                        hierarchy: &hierarchy,
+                        dispatch: &mut dispatch,
+                        callable_signatures: &mut callable_signatures,
+                        callable_analyses: &mut callable_analyses,
+                        callable_dispositions: &mut callable_dispositions,
+                        budget,
+                        cancel,
+                    },
+                )?;
+                if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
+                    semantic_work_modules.insert(callable.module().clone());
+                    diagnostic_work_modules.insert(callable.module().clone());
+                }
+                continue;
+            }
             let definition = self
                 .db
                 .product(&QueryKey::CallableDefinition(callable.clone()))
@@ -13623,6 +13656,141 @@ fn revalidate_downstream_callable_body(
                     sig.return_validation = analysis.return_validation;
                     dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
                 }
+            }
+            callable_analyses.insert(callable.clone(), analysis);
+            Ok(())
+        }
+        QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+        QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+        QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+    }
+}
+
+/// Canonical conformance tables that own the checking context of a witness body.
+struct ConformanceWitnessSources<'a> {
+    conformance_index: &'a crate::impls::ConformanceIndex,
+    derived_rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex,
+    trait_surfaces: &'a TraitSurfaceTable,
+}
+
+/// Rechecks one conformance witness body under `formal_inputs`.
+///
+/// The witness keeps the owner context of its first check: the conformance
+/// generic signature, target head, and trait surface. Only the formal inputs
+/// change, so the body sees the published module value environment.
+fn revalidate_conformance_witness_body(
+    db: &mut SemanticDb,
+    callable: &CallableId,
+    unit: &ParsedModuleUnit,
+    formal_inputs: &FormalQueryInputs<'_>,
+    sources: ConformanceWitnessSources<'_>,
+    state: DownstreamCallableBodyState<'_>,
+) -> Result<(), QueryOutcome<()>> {
+    let DownstreamCallableBodyState {
+        store,
+        hierarchy,
+        dispatch,
+        callable_signatures,
+        callable_analyses,
+        callable_dispositions,
+        budget,
+        cancel,
+        ..
+    } = state;
+    let crate::identity::CallableOwnerId::Conformance(impl_id) = &callable.owner else {
+        return Ok(());
+    };
+    let Some(Statement::Impl(impl_def)) = unit.program.statements.get(impl_id.local.0 as usize) else {
+        return Ok(());
+    };
+    if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
+        return Ok(());
+    }
+    let (generic_signature, target_head, trait_declaration) = if let Some(contribution) = sources.conformance_index.get(impl_id) {
+        if !contribution.is_lookup_eligible() {
+            return Ok(());
+        }
+        (contribution.generic_signature.as_ref(), contribution.target_head, &contribution.trait_ref.declaration)
+    } else if let Some(rule) = sources.derived_rules.iter().find(|rule| &rule.impl_id == impl_id) {
+        (Some(&rule.generic_signature), rule.target_template, &rule.trait_ref.declaration)
+    } else {
+        return Ok(());
+    };
+    let Some(trait_surface) = sources.trait_surfaces.get(trait_declaration) else {
+        return Ok(());
+    };
+    let Some(signature) = callable_signatures.get(callable).cloned() else {
+        return Ok(());
+    };
+    let member = impl_def.members.iter().filter_map(|member| member.behavior()).find(|member| {
+        let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(*member);
+        let side = crate::semantic_shard::behavior_side(member);
+        crate::checker::declaration_signature::callable_id_for_syntax(&callable.owner, syntax, side).as_ref() == Some(callable)
+    });
+    let Some((body, body_range)) = member.and_then(|member| match member {
+        telos_ast::ast::BehaviorMember::Method(method) => method.body.statements().map(|body| (body, method.range)),
+        telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.statements().map(|body| (body, getter.range)),
+        telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.statements().map(|body| (body, setter.range)),
+        telos_ast::ast::BehaviorMember::Index(index) => index.body.statements().map(|body| (body, index.range)),
+    }) else {
+        return Ok(());
+    };
+    let mut type_parameters = HashMap::new();
+    if let Some(generic_signature) = generic_signature {
+        for &parameter in generic_signature.parameters.iter() {
+            let name = store.type_parameter(parameter).name.to_string();
+            type_parameters.insert(name, type_level_binding_for_parameter(store, parameter));
+        }
+    }
+    let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: formal_inputs.base_resolver,
+        type_parameters,
+    };
+    let key = QueryKey::CallableBody(callable.clone());
+    refresh_cached_body_dependencies(db, &key, formal_inputs, store)?;
+    let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
+    let outcome = query_callable_body_with_formal_inputs(
+        db,
+        CallableBodyQuery {
+            callable: callable.clone(),
+            body,
+            body_range,
+            declared_signature: Some((&signature.callable, &signature)),
+            owner_generic_signature: generic_signature,
+            receiver_value_override: Some(target_head),
+            instance_self_override: None,
+            trait_surface: Some(trait_surface),
+            store,
+            hierarchy,
+            resolver: &scoped_resolver,
+            declarations: formal_inputs.declarations,
+            dispatch,
+            module: callable.module().clone(),
+            budget,
+            cancel,
+            formal_inputs: Some(formal_inputs),
+        },
+    );
+    match outcome {
+        QueryOutcome::Ready(analysis) => {
+            let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed)
+                || db
+                    .query_state(&key)
+                    .is_some_and(|state| state.revision() == Some(db.revision()) && previous_computation_revision != Some(db.revision()));
+            callable_dispositions.insert(
+                callable.clone(),
+                if recomputed {
+                    CallableRevisionDisposition::Recomputed
+                } else {
+                    CallableRevisionDisposition::Reused
+                },
+            );
+            if let Some(sig) = callable_signatures.get_mut(callable)
+                && sig.return_validation != analysis.return_validation
+            {
+                sig.return_validation = analysis.return_validation;
+                dispatch.update_callable_return_type(callable, sig.published_return_knowledge());
             }
             callable_analyses.insert(callable.clone(), analysis);
             Ok(())

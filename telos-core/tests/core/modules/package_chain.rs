@@ -139,6 +139,49 @@ fn imported_static_data_survives_source_free_package_chain() {
     assert!(!consumer_authority.modules.contains(&data), "consumer never owns the provider data module");
 }
 
+/// A module alias over an artifact-only module reads that module's exported value.
+/// The alias receiver is a namespace: it never reaches the lexical value lookup, so
+/// the consumer builds without a `name.unresolved` miss for the alias.
+#[test]
+fn module_alias_over_artifact_module_reads_exported_value() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "aliasprovider",
+        &[],
+        &[
+            (".telos", "expose .consts\nexpose .main\n"),
+            ("consts.telos", "let base = 41\nexport base\n"),
+            ("main.telos", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "aliasconsumer",
+        &["aliasprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nSystem.print(answer)\n"),
+        ],
+    );
+    let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build provider artifact").bytes;
+    let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
+        .expect("module alias receiver over an artifact module is not a lexical value miss").bytes;
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits)
+        .expect("load package chain without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute package chain without source");
+    assert_eq!(captured.bytes(), b"42\n");
+}
+
 /// `Vector<Int, 3>` carries the value argument `3`; it reaches the consumer through
 /// the provider's type graph and its paired value graph (P2 §5.1).
 #[test]

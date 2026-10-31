@@ -241,7 +241,7 @@ fn freeze_full_package(
         .filter(|id| id.project == compiled.entry.project)
         .cloned()
         .collect::<BTreeSet<_>>();
-    let staged = {
+    let (staged, admitted) = {
         let mut vm = universe.new_vm().map_err(TeloscArtifactError::VmBootstrap)?;
         prefix.install_into(&mut vm).map_err(TeloscArtifactError::ProgramExecution)?;
         // Publishing scope: package-owned identities export as the exact
@@ -251,7 +251,18 @@ fn freeze_full_package(
             Some((project, compiler.identity.clone())),
             vec![image.project],
         );
-        capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?
+        let staged = capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?;
+        // Admitted owners are named under the same publishing scope as the
+        // captured image, so both sides agree on package identities.
+        let admitted = crate::artifact::validate::admitted_conformance_owners(
+            prefix
+                .base
+                .generations()
+                .iter()
+                .map(|generation| generation.snapshot.as_ref())
+                .chain(std::iter::once(image.snapshot.as_ref())),
+        );
+        (staged, admitted)
     };
 
     let executable_limits = ExecutableImageLimitsV1::default();
@@ -259,14 +270,6 @@ fn freeze_full_package(
     let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
     let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
     let prefixes = prefix.executable_prefixes(universe, None)?;
-    let admitted = crate::artifact::validate::admitted_conformance_owners(
-        prefix
-            .base
-            .generations()
-            .iter()
-            .map(|generation| generation.snapshot.as_ref())
-            .chain(std::iter::once(image.snapshot.as_ref())),
-    );
     crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &executable_limits)
         .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
 

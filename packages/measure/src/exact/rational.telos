@@ -1,3 +1,5 @@
+from universe.errors import ArgumentError
+
 /// Exact rational number backed by arbitrary-precision `Int`.
 ///
 /// ## Invariants

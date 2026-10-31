@@ -297,6 +297,65 @@ fn unresolved_type_form_in_static_body_keeps_its_existing_diagnostic_owner() {
     );
 }
 
+#[test]
+fn conformance_witness_body_reads_module_binding() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "app",
+            r#"
+let base = 41
+
+trait Named {
+  value -> Int
+}
+
+data Probe()
+
+impl Named for Probe {
+  value -> Int { base + 1 }
+}
+"#,
+        )
+        .entry("app")
+        .analyze();
+    let diagnostics = workspace_name_unresolved_diagnostics(&fixture);
+    assert!(diagnostics.is_empty(), "a witness body sees module bindings: {diagnostics:#?}");
+    let witness = fixture
+        .analysis
+        .snapshot
+        .callable_analyses
+        .iter()
+        .find(|(callable, _)| matches!(callable.owner, telos_semantic::identity::CallableOwnerId::Conformance(_)))
+        .map(|(_, analysis)| analysis)
+        .expect("conformance witness analysis");
+    assert!(
+        witness.expressions.values().all(|analysis| analysis.knowledge.ty().is_some()),
+        "every witness expression is typed once module bindings are visible: {witness:#?}"
+    );
+}
+
+#[test]
+fn module_alias_receiver_is_not_a_lexical_value_miss() {
+    let fixture = WorkspaceFixture::new()
+        .module("consts", "let pi = 3.0\n\nexport pi\n")
+        .module("app", "import .consts as math\n\nlet half = math.pi / 2.0\n")
+        .entry("app")
+        .analyze();
+    let diagnostics = workspace_name_unresolved_diagnostics(&fixture);
+    assert!(diagnostics.is_empty(), "a module alias receiver is a namespace, not a value: {diagnostics:#?}");
+}
+
+fn workspace_name_unresolved_diagnostics(
+    fixture: &crate::semantic::support::WorkspaceAnalysisFixture,
+) -> Vec<&telos_semantic::diagnostic::SemanticDiagnostic> {
+    fixture
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == DiagnosticCode::NameUnresolved)
+        .collect()
+}
+
 fn module_id(name: &str) -> telos_modules::identity::ModuleId {
     use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
     ModuleId::resolved(
