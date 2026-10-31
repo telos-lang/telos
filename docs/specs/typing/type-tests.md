@@ -28,11 +28,11 @@ Not yet implemented; each currently fails closed with a dedicated diagnostic rat
 - tuple, record, and callable targets (§20–§22): `type-test.structural-test-unavailable`;
 - exact-case runtime tests and generic data cases (§18.2, §18.4): `type-test.runtime-test-unavailable`.
 
-Not yet migrated (normatively required by [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md)):
+Not yet migrated (normatively required by [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md) and [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md)):
 
 - Exception `catch` matching still dispatches `is(_)` by selector; §28.2 requires the membership kernel.
 - Runtime type-value right sides (§4.4) and `match` type patterns (§28.1) are not implemented.
-- Universe keeps `Object.is(_)` and `Object.is!(_)` as ordinary methods. Universe code that tested generic families or unannotated values now calls `.is(_)` explicitly, which has the old dispatch semantics and grants no refinement.
+- The canonical `Object.is` source facade is declared, but its compiler-owned identity must still be connected to semantic checking, lowering, and reflection so it creates no runtime callable. Legacy bootstrap selectors and source `.is(...)` call sites remain implementation migration work, as does the selector-based handler path; P5 must retire them before claiming completion.
 
 ---
 
@@ -48,6 +48,14 @@ value is not T
 ```
 
 A type test asks whether the runtime value produced by the left-hand expression **inhabits the semantic proper type** denoted by the right-hand type form. It is a language-level semantic operation. It is **not** an ordinary method call, not a synonym for runtime class comparison, and not a second spelling for the subtype relation.
+
+The parser represents `is` as a dedicated type-test expression and the compiler owns its
+classification and lowering. It MUST NOT desugar to `value.is(T)` or any selector send.
+The canonical `Object.is<B>(_ target: Testable<B>) -> Bool` declaration is a bodyless
+semantic facade owned by `Object`; it publishes the runtime-target contract but is not a
+behavioral Method. It has no executable selector identity, dispatch entry, override point,
+callable-reference result, or reflective Method/Family. Ordinary `value.is(target)` syntax
+is not an alternate spelling of the type-test operator.
 
 In this document, **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** express normative requirements.
 
@@ -277,11 +285,10 @@ Legacy source using:
 value is! T
 ```
 
-MUST be diagnosed as deprecated/invalid type-test syntax. Implementations MAY temporarily retain an ordinary method named `is!` for compatibility, but that method:
-
-- MUST NOT receive compiler type-test semantics merely because of its name;
-- MUST NOT establish trusted flow refinement;
-- MUST NOT be used as the definition of semantic exactness.
+MUST be diagnosed as deprecated/invalid type-test syntax. The canonical `Object` class MUST
+NOT retain a runtime `is!(_)` Method. A user-defined selector named `is!` remains ordinary
+behavior if admitted by the selector grammar; it does not create a type-test operator or
+trusted flow refinement.
 
 Where exact runtime class identity is intended, use:
 
@@ -409,6 +416,13 @@ Resolution of the right side is unambiguous because classes share the binding na
 - any other right side is `type-test.invalid-target`. A runtime value of plain type `Type`, `SubtypeOf<B>`, or `AnyForm` is not implicitly testable; the program must first obtain `Testable<B>` evidence, for example through `.testable`, unless its static type already refines to `Testable<B>`. A `Boundary` value such as `Dynamic` is never a target.
 
 A runtime right side is evaluated after the left operand, exactly once. The test is total: `Testable<B>` carries complete membership evidence, so §1.1 is preserved. Given a subject of static type `A`, the positive branch refines it to `A & B`. The negative branch generally remains `A`: the runtime value may denote a strict subtype of `B`, so failure proves only that the subject is outside that runtime-denoted type, not outside all of `B`. A runtime type value is never accepted in an annotation.
+
+`TypeTest<B>` is a trait capability for a concrete representation, expressed only through
+ordinary conformance constraints such as `T |= TypeTest<B>`. It is not a proper type or an
+existential runtime target. The canonical `Testable<B>` proper refinement conforms to
+`TypeTest<B>`, and both surfaces use the same certified membership-plan compiler and
+evaluator. Generic APIs may quantify `T` and require this conformance; the `is` operator's
+runtime right operand remains statically `Testable<B>`.
 
 ---
 
@@ -2030,7 +2044,7 @@ A conforming implementation MUST cover the following scenarios. Tests SHOULD be 
 | ID | Scenario | Required result |
 | --- | --- | --- |
 | TT-H01 | User-defined method named `is` | does not alter semantic `is` |
-| TT-H02 | Override of legacy `Object.is` | does not alter semantic `is` |
+| TT-H02 | `Object.is` semantic facade | no runtime Method or reflective callable is created |
 | TT-H03 | Ordinary call to user method named `is` | ordinary dispatch, no trusted refinement |
 | TT-H04 | Legacy `is!` source | diagnostic |
 | TT-H05 | `.class === C` | exact runtime class comparison only |
@@ -2058,7 +2072,10 @@ A conforming implementation MUST cover the following scenarios. Tests SHOULD be 
 
 This section is informative about implementation conformance; it does not weaken the normative rules above.
 
-An implementation may currently represent `is` syntax as an ordinary call, implement nominal tests through an `Object.is` method, or recognize selected method calls in flow analysis. Such mechanisms are conforming only if they are internal details behind the semantic contract established here.
+The source operator is exclusively compiler-owned. A compiler may use internal helper
+functions or optimized runtime primitives to execute certified plans, but it may not define
+the operator through selector dispatch or a runtime `Object.is` Method. The Object facade is
+semantic declaration identity only, not an executable callable.
 
 In particular, a conforming final implementation must ensure that:
 
@@ -2069,7 +2086,9 @@ In particular, a conforming final implementation must ensure that:
 5. precise applied and exact-case tests do not degrade to class-only checks;
 6. unsupported runtime evidence is rejected rather than interpreted as false.
 
-Existing method-based `Object.is` / `Object.is!` behavior is therefore legacy implementation behavior, not normative authority for the final language semantics.
+No runtime `Object.is` or `Object.is!` Method is part of the final language contract. Any
+remaining implementation entries are migration debt and cannot be observed through
+dispatch, callable reflection, or artifacts.
 
 ---
 

@@ -7,7 +7,7 @@
 | Depends on | P1 phase 1 and 2a; P2 phase 2b; canonical Universe typing-builtin identity; P2 const-native registry infrastructure only (full P2 phase 7 may complete later) |
 | Unblocks | P5 membership kernel; completion of P2 phase 7 `const` agreement; complete `.type` semantics; runtime `is` over first-class type values |
 | Normative authority | [`docs/specs/typing/type-values.md`](../../../specs/typing/type-values.md); [`docs/specs/typing/runtime-reflection.md`](../../../specs/typing/runtime-reflection.md); [`type.type-value`](../../../specs/typing/type/type.type-value.md); [`type.identity`](../../../specs/typing/type/type.identity.md); [`type.intersection`](../../../specs/typing/type/type.intersection.md); [`type.normalization`](../../../specs/typing/type/type.normalization.md); [Type-Level and Static Domains](../../../specs/type-level-domains.md); [Static Evaluation](../../../specs/static-evaluation.md); [Values](../../../specs/objects/values.md) |
-| Decisions | TDR-0095, TDR-0096, TDR-0097, TDR-0098, TDR-0100, TDR-0101 |
+| Decisions | TDR-0095, TDR-0096, TDR-0097, TDR-0098, TDR-0100, TDR-0101, TDR-0103 |
 | Draft input | [`type-values-runtime.md`](../type-values-runtime.md), reconciled with the normative authority and identity rules in [`Type Values`](../../../specs/typing/type-values.md) (`RT-OBSERVATION-AUTHORITY`, `RT-IDENTITY-AUTHORITY-INDEPENDENT`) and the current P1/P2 plan interfaces |
 | State | [`implementation-state.md`](../implementation-state.md) §2–§3 |
 | Baseline audited | `main` at `34271d9db016436b3c311e56dee6b4d0f2866292` (`feat: implement type domains and typing builtins`); current workspace revision is recorded in [`implementation-state.md`](../implementation-state.md#8-working-environment) and must be checked before execution |
@@ -23,7 +23,7 @@ The plan has five inseparable outcomes:
 1. **One closed type algebra.** Closed union/intersection normalization, semantic equivalence, closed subtyping, type-level application, stable fingerprints, and testability classification are implemented once below both `telos-semantic` and `telos-core`.
 2. **One authority-independent runtime type identity.** A semantic type has the same runtime identity regardless of `TypingContext`, reflection capability, metadata pool, or whether it originated from compiled metadata or runtime construction.
 3. **A three-tier runtime representation.** Non-generic nominal types reuse class objects; metadata-backed closed type forms use a compact immediate `ValueTag::TypeForm`; runtime-built forms use weakly hash-consed collectible heap overlays.
-4. **The final `universe.typing` facade.** `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, `TypeShape`, and `Argument` become the public ontology. The legacy marker-class descriptor taxonomy is retired.
+4. **The final `universe.typing` facade.** `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, `TypeShape`, and `Argument` remain the public proper-type/value ontology. `TypeTest<B>` is added as an orthogonal trait capability, with canonical conformance `Testable<B> |= TypeTest<B>`. The legacy marker-class descriptor taxonomy is retired.
 5. **Universal runtime `.type` support.** Every observable Telos runtime value has a semantic runtime type. Generic and structural specialization is retained when required to make `.type`, membership, and reflection correct.
 
 P4 is **not** a descriptor-object cleanup. Its architectural endpoint is:
@@ -78,6 +78,7 @@ P4 owns implementation changes for:
 - `LoadTypeConst` or the equivalent next-free bytecode;
 - portable artifact encoding and validation for the above;
 - final `universe.typing` facade;
+- `TypeTest<B>` trait declaration and type-value-side conformance schema, without an existential trait-value representation;
 - `TypeShape` and `Argument`;
 - retirement of public marker descriptor classes;
 - sealed type-value protocol selectors;
@@ -101,6 +102,16 @@ P4 does **not** own:
 - speculative whole-program erasure of observable generic type evidence.
 
 P4 must expose the correct substrate for P5 without implementing a temporary competing membership path.
+
+### 2.3 `TypeTest<B>` capability amendment
+
+`Testable<B>` remains an intrinsic proper refinement type and retains the existing
+`.testable -> Option<Testable<B>>` conversion. Add `TypeTest<B>` as a distinct trait
+capability; do not remove `Testable`, place `TypeTest` in the proper-type lattice, or
+represent the trait application as a runtime value. P4 owns the trait declaration and the
+canonical `Testable<B> |= TypeTest<B>` conformance metadata. Trait operations such as
+`admits` and `narrow` delegate to the same membership kernel; P4 supplies type identity and
+conformance structure, while P5 owns executable membership plans.
 
 ---
 
@@ -1777,7 +1788,8 @@ Intersection survives source -> semantic graph -> metadata/artifact -> reload wi
 
 1. Add `TypeShape`.
 2. Add `Argument`.
-3. Extend `TypeForm`/`Type`/`SubtypeOf`/`Testable`/`Meta` protocol declarations.
+3. Preserve `TypeForm`/`Type`/`SubtypeOf`/`Testable`/`Meta` protocol declarations and add
+   the `TypeTest<B>` trait with canonical `Testable<B> |= TypeTest<B>` conformance.
 4. Add canonical Universe catalog rows/keys as needed.
 5. Retire public marker descriptor classes.
 6. Retire old kind descriptor facade.
@@ -2320,6 +2332,9 @@ P4 is complete only when every invariant below is true.
 | **P4-OVERLAY-COLLECTIBLE** | Runtime overlays are collectible and weak interning does not root them. |
 | **P4-TYPE-EVIDENCE** | Observable specialization needed by `.type` is retained or exactly reconstructible. |
 | **P4-TESTABLE-NOT-WRAPPER** | `Testable<B>` refines the same type value; it is not a wrapper identity. |
+| **P4-TESTABLE-REMAINS** | `Testable<B>` remains a proper type and `.testable` remains representable as `Option<Testable<B>>`. |
+| **P4-TYPETEST-TRAIT** | `TypeTest<B>` is an orthogonal trait capability and `Testable<B> |= TypeTest<B>` is canonical. |
+| **P4-NO-EXISTENTIAL-TYPETEST** | No `TypeTest<B>` annotation or hidden existential representation is introduced. |
 | **P4-PORTABLE** | Artifacts never persist VM-local runtime IDs as semantic identity. |
 | **P4-LAZY** | Type values materialize only when escaping into runtime value position. |
 | **P4-CROSS-POOL** | Equivalent metadata types from distinct pools compare/hash identically. |
@@ -2527,6 +2542,8 @@ P4 is complete when:
 - [ ] `TypeShape` and `Argument` are the public shape API;
 - [ ] legacy marker descriptor classes are retired from the public ontology;
 - [ ] type protocol selectors are sealed;
+- [ ] `TypeTest<B>` is a trait capability, not a proper type, and `Testable<B> |= TypeTest<B>` is represented;
+- [ ] `.testable -> Option<Testable<B>>` remains representable and no existential trait value is added;
 - [ ] type equality/hash are semantic and representation-independent;
 - [ ] `TypingContext` no longer owns semantic type identity;
 - [ ] strong-authority shape caches cannot leak to weak authority;
@@ -2534,7 +2551,8 @@ P4 is complete when:
 - [ ] `LoadTypeConst` or equivalent is portable and validated;
 - [ ] P4 type protocol natives use canonical `CallableId` authorization;
 - [ ] static/runtime P4 `const native` operations agree on closed inputs;
-- [ ] `Testable` is a refinement of the same value, not a wrapper;
+- [ ] `Testable` remains a refinement of the same value, not a wrapper;
+- [ ] `TypeTest<B>` remains orthogonal to the proper-type lattice and its canonical conformance is preserved;
 - [ ] no alternate membership evaluator is introduced;
 - [ ] artifact round-trip, GC, identity, authority, and performance gates pass;
 - [ ] `implementation-state.md` records P4 as implemented only after the above evidence exists.

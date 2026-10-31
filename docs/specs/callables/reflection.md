@@ -16,6 +16,12 @@ exact Method invocation
 
 Reflection must not use `doesNotUnderstand` merely to answer structural questions.
 
+Compiler-owned semantic facade declarations explicitly designated by their owning language
+specification are not executable callables. They do not appear as Methods, Families, or
+MethodFamily routes and cannot be invoked through `perform`, `methodFor`, `respondsTo`, or
+`understands`. The `Object.is` type-test facade is the narrow case; ordinary intrinsic
+Methods remain reflectable under their normal rules.
+
 ## Exact reflection and dispatch capability are different questions
 
 An exact selector can be used to ask:
@@ -93,10 +99,14 @@ understands
 
 ## Module-function Methods
 
-Module functions participate in ordinary Method reflection. Their holder is the
+Module functions participate in Method reflection. Their holder is the
 compiler-generated behavior class `Module⟨m⟩`, with its direct superclass selected by
-the module kind ([Module Functions](functions.md#the-module-class)). The module's
-`m.class.methods` view includes the Methods declared on that holder.
+the module kind ([Module Functions](functions.md#the-module-class)). A trusted/internal
+`m.class.methods` view may include all Methods declared on that holder. External reflection
+over a module must filter invocable callable capabilities through the exact exported routes;
+an installed but unexported Method must not become externally reachable through
+`methodFor`, `respondsTo`, `understands`, `Behavior >> selector`, `MethodFamily`, or
+`Method.bind`.
 
 `Method.bind(m)` uses ordinary Method binding with the module value `m` as the receiver.
 Binding does not introduce source-level `self` or `super` into the module-function body.
@@ -104,8 +114,9 @@ The resulting callable follows the ordinary bound-Method contract in [Methods](m
 and [Bound Methods](bound-methods.md).
 
 Reflection reports the function's implementation provenance and `const` status as
-metadata. Those facts do not alter its holder, exact selector, or canonical callable
-identity.
+metadata. Module functions have no independent source visibility field. Export reachability
+is module-interface metadata and does not alter the holder, exact selector, or canonical
+callable identity. Binding a reflected Method does not grant export authority.
 
 ## Behavior extraction with `>>`
 

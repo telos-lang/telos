@@ -4,7 +4,7 @@
 - **Status:** Planned / implementation not started
 - **Baseline audited:** `main` at `34271d9db016436b3c311e56dee6b4d0f2866292`
 - **Primary normative owner:** `docs/specs/callables/functions.md`
-- **Accepted decision:** TDR-0099
+- **Accepted decisions:** TDR-0099, as amended by TDR-0102
 - **Implementation draft:** `docs/implementation-spec/type-system-and-callables/module-functions.md`
 
 ---
@@ -18,9 +18,11 @@ fn clamp(_ value: Int, min: Int, max: Int) -> Int {
     ...
 }
 
-private fn normalize(_ text: String) -> String {
+fn normalize(_ text: String) -> String {
     ...
 }
+
+// Internal helpers remain unexported unless an export selector includes them.
 
 native fn platformName -> String
 ```
@@ -44,7 +46,7 @@ The architecture must provide all of the following simultaneously:
 - ordinary method dispatch for qualified `module.function(...)`;
 - callable references through existing `Family`;
 - normal `Method` reflection;
-- visibility and lexical access authority;
+- lexical module ownership and selector-aware external export authority;
 - native/intrinsic implementation provenance;
 - portable `.telosc` representation;
 - REPL redefinition semantics;
@@ -119,7 +121,7 @@ Do **not** add:
 generic signature
 parameter types
 return type
-visibility
+export status
 const
 implementation kind
 native provenance
@@ -191,9 +193,10 @@ math.clamp(x, min: 0, max: 10)
 
 is an ordinary method send to the module object's actual behavior class.
 
-It must use the ordinary method cache and visibility machinery.
-
-The module export fallback must execute **only after behavior lookup misses**.
+It must use ordinary Method lookup and the linked export boundary. An external call is
+authorized only for the exact exported selector; lexical calls from the defining module may
+reach unexported functions. A failed export check is an access failure, not a miss and not a
+reason to enter module value fallback.
 
 ---
 
@@ -265,11 +268,11 @@ The current repository already provides many of the pieces P3 should reuse.
 |---|---|---|
 | Lexer | `Token::Fn` exists | make it a live declaration keyword |
 | AST | `Statement` has no function variant | add `Statement::Function` |
-| Method AST | `MethodDef` already carries selector signature, generics, implementation kind, visibility, body | reuse rather than duplicate callable syntax machinery |
-| Modifiers | `ParsedModifiers` carries visibility and `ImplementationKind` | add/preserve `const` for functions |
+| Method AST | `MethodDef` already carries selector signature, generics, implementation kind, visibility, body | reuse callable syntax machinery without admitting visibility on module `fn` |
+| Modifiers | `ParsedModifiers` carries visibility and `ImplementationKind` | reject visibility on functions; add/preserve `const` |
 | Callable identity | `CallableId = owner + Selector + DispatchSide` | retain unchanged |
 | Stable callable identity | `StableCallableRef` already exists | use for artifacts/direct targets |
-| Interface layer | declarations/imports/exports are value/declaration/module oriented | add function-family surface |
+| Interface layer | declarations/imports/exports are value/declaration/module oriented | add selector-aware exact callable export routes |
 | Resolver | `synthesize_unqualified_call` checks locals then implicit receiver | insert exact module-function stage |
 | Module object | no behavior-class field | add synthetic behavior class |
 | `Value::class` | module/package values return global `Module`/`Package` class | return per-module behavior class |
@@ -418,11 +421,17 @@ The lowest-risk representation is to reuse `MethodDef`'s mature signature/body s
 ```rust
 pub struct FunctionDef {
     pub method: MethodDef,
+    pub selector_form: FunctionSelectorForm,
     pub is_const: bool,
     pub const_range: Option<SourceRange>,
     pub fn_range: SourceRange,
 }
 ```
+
+`FunctionSelectorForm` distinguishes getter syntax (`fn pi`) from method syntax
+(`fn pi()`). `MethodDef` alone cannot recover that distinction from an empty parameter
+list. Parser construction, structural hashing, and later selector identity use this
+explicit form; source ranges remain provenance. Add a test that distinguishes both forms.
 
 with construction invariants:
 
@@ -441,7 +450,6 @@ ParameterDef
 where clauses
 return annotations
 attributes
-visibility
 implementation kind
 MemberBody
 name/name_range
@@ -461,20 +469,22 @@ pub const_range: Option<SourceRange>,
 Parse canonical function modifier order:
 
 ```text
-[visibility] [const] [native|intrinsic] fn
+[const] [native|intrinsic] fn
 ```
 
-Reject unsupported combinations deterministically.
+Reject unsupported combinations deterministically. Reject `private`, `protected`, `module`,
+`package`, and `internal` before module `fn` with the canonical invalid-modifier
+diagnostic. Do not silently normalize them into Method visibility.
 
 Do not merge:
 
 ```text
 const
 implementation kind
-visibility
 ```
 
-into one bitfield or pseudo-kind; they are orthogonal declaration properties.
+into one bitfield or pseudo-kind; they are orthogonal declaration properties. Module
+functions do not have a source visibility property.
 
 ## 7.3 Top-level parsing
 
@@ -482,7 +492,6 @@ At module statement level recognize:
 
 ```telos
 fn f...
-private fn f...
 const fn f...
 native fn f...
 const native fn f...
@@ -517,7 +526,7 @@ or the equivalent canonical AST form.
 
 It represents the current lexical module value.
 
-This is distinct from the `module` visibility modifier because the syntactic contexts are disjoint.
+The `module` expression is distinct from visibility modifiers used by other declaration categories.
 
 ## 7.5 Structural hashing
 
@@ -534,7 +543,6 @@ selector/signature
 generic binders
 where constraints
 return annotation
-visibility
 implementation kind
 const bit
 body semantic structure
@@ -576,7 +584,11 @@ At minimum:
 parse_top_level_function
 parse_generic_module_function
 parse_getter_form_function
-parse_visibility_function
+reject_private_module_function
+reject_protected_module_function
+reject_module_visibility_module_function
+reject_package_visibility_module_function
+reject_internal_module_function
 parse_const_function
 parse_native_function_without_body
 parse_const_native_function
@@ -660,7 +672,6 @@ Create a semantic module-function record along the lines of:
 pub struct ModuleFunctionDecl {
     pub callable: CallableId,
     pub signature: CallableSignature,
-    pub visibility: Visibility,
     pub implementation: ImplementationKind,
     pub is_const: bool,
     pub source_range: SourceRange,
@@ -698,6 +709,12 @@ duplicates            diagnosed during collection
 ```
 
 A family is a collection of callable identities, not a runtime `Family` object.
+
+The semantic snapshot owns the module-keyed table. Its rows carry callable identity
+and declaration metadata; the canonical signature table remains the signature authority.
+Duplicate selectors and conflicting base names emit diagnostics without selecting a
+candidate. Unrelated valid families remain available, and incremental invalidation
+tracks the module product.
 
 ---
 
@@ -886,11 +903,13 @@ Given any accepted function declaration, semantic analysis can identify one exac
 
 ---
 
-# 9. T4 — Module interfaces, linking, imports, exports, and function families
+# 9. T4 — Module interfaces, linking, imports, exports, and callable routes
 
 ## Goal
 
-Make function families first-class compile/link metadata without turning them into ordinary runtime values.
+Make selector-aware function exports first-class compile/link metadata without turning them
+into ordinary runtime values. A base-name import may present the exported subset as a
+compile-time family, but the interface authority is the resolved exact route set.
 
 This is the most important correction to the original implementation draft.
 
@@ -898,22 +917,24 @@ This is the most important correction to the original implementation draft.
 
 ## 9.1 Unlinked interface representation
 
-Extend `telos-modules` interfaces with a function-family surface, conceptually:
+Extend `telos-modules` interfaces with a selector-aware function export surface, conceptually:
 
 ```rust
-pub struct FunctionFamilySurface {
-    pub base: Box<str>,
-    pub members: Box<[FunctionSurface]>,
+pub struct FunctionExportSurface {
+    pub authored_spec: SelectorSpec,
+    pub routes: Box<[LinkedModuleFunctionRef]>,
 }
 
-pub struct FunctionSurface {
+pub struct LinkedModuleFunctionRef {
+    pub module: ModuleId,
+    pub callable: StableCallableRef,
     pub selector: Selector,
-    pub visibility: Visibility,
-    // canonical signature/interface information as required
 }
 ```
 
-`UnlinkedModuleInterface` should expose function families separately from ordinary value/declaration bindings.
+The unlinked interface retains the authored exact selector or selector pattern. The linker
+resolves it against the provider's closed module behavior set. The linked interface retains
+the deterministic exact routes, not only the base name or pattern text.
 
 The namespace collision pass still knows a function family occupies its base name.
 
@@ -921,42 +942,28 @@ The namespace collision pass still knows a function family occupies its base nam
 
 ## 9.2 Linked identity
 
-Represent the canonical family owner independently of aliases:
-
-```rust
-pub struct ModuleFunctionFamilyRef {
-    pub module: ModuleId,
-    pub base: Box<str>,
-}
-```
-
-A public alias:
-
-```telos
-export parse as decode
-```
-
-changes the externally visible family name to `decode`; it does not mutate the defining callables' selectors or holders.
-
-Each family member still resolves to its canonical `CallableId`.
+Export state is module-interface metadata, not a `CallableId` component. Existing alias
+semantics apply if the module export grammar supports an alias for a selector
+specification; this plan does not invent alias syntax.
 
 ---
 
 ## 9.3 Export target
 
-Extend linked exports with a function-family target or an equivalent separate family export table:
+Extend linked exports with a selector-aware function-route target or integrate those routes
+into the canonical module export product:
 
 ```rust
-LinkedExportTarget::FunctionFamily(...)
+LinkedExportTarget::FunctionRoutes(...)
 ```
 
-Do not encode an exported function family as:
+Do not encode a function export only as:
 
 ```rust
 LinkedExportTarget::Binding(SymbolId)
 ```
 
-because there is no ordinary global value slot backing the family.
+because there is no ordinary global value slot backing the callable route.
 
 ---
 
@@ -968,7 +975,9 @@ For:
 from .math import clamp
 ```
 
-record a semantic imported-family binding.
+record a semantic imported-family binding whose members are filtered to the exact routes
+exported by `.math` under `clamp`. The provider's complete local function table is not an
+import authority.
 
 It must give the checker the exact selector set and callable identities.
 
@@ -1013,12 +1022,12 @@ No wrapper Method should be synthesized merely to implement re-export.
 
 ## 9.6 Runtime export reflection
 
-The runtime export table may need to report that a public name is a function family.
+The runtime export table may need to report selector-aware function routes for reflection.
 
 If the existing reflection surface requires every linked export to have a `RuntimeExportRef`, add a metadata-only form such as:
 
 ```rust
-RuntimeExportRef::FunctionFamily(RuntimeFunctionFamilyRef)
+RuntimeExportRef::FunctionRoutes(RuntimeFunctionRoutesRef)
 ```
 
 but this variant must **not** cause:
@@ -1029,7 +1038,7 @@ module.f
 
 to implicitly materialize a `Family`.
 
-It exists for export/reflection metadata.
+It exists for export/reflection metadata and does not itself grant invocation authority.
 
 Callable-reference syntax remains the explicit operation that creates a `Family`.
 
@@ -1065,12 +1074,21 @@ Cover:
 selective_function_import
 function_import_is_not_runtime_binding
 function_import_exact_selector_selection
-export_function_family
-export_overloaded_family
+export_exact_selector_only
+export_method_selector_pattern
+export_whole_named_base_pattern
+export_constrained_selector_pattern
+export_missing_exact_selector_diagnostic
+exported_route_set_round_trips_through_artifact
 import_export_alias_preserves_callable_identity
 function_reexport_preserves_defining_holder
 qualified_function_call_static_type
-private_function_not_exportable
+import_cannot_reach_unexported_sibling_selector
+external_qualified_send_cannot_reach_unexported_function
+same_module_qualified_send_can_reach_internal_function
+callable_reference_is_filtered_by_export_surface
+reflection_does_not_bypass_module_export
+reexport_preserves_exact_callable_identity
 function_family_collision_with_value
 explicit_function_reference_materializes_family
 bare_function_import_does_not_materialize_family
@@ -1273,8 +1291,7 @@ The runtime Method must retain:
 ```text
 holder = synthetic module behavior class
 selector = exact function selector
-visibility
-lexical access authority
+lexical module owner
 source provenance
 implementation provenance
 ```
@@ -1299,15 +1316,17 @@ Target order:
 
 ```text
 1. ordinary inline-cache / behavior lookup
-2. access authorization
-3. activate real Method if found
-4. if behavior lookup misses and receiver is Module:
+2. if the selected Method is a module function, require lexical module authority
+   or an exact exported route for an external caller
+3. apply ordinary Method access authorization where the selected behavior has it
+4. activate the selected Method if authorized
+5. if behavior lookup genuinely misses and receiver is Module:
        try non-function module export fallback
-5. ordinary doesNotUnderstand fallback
+6. ordinary doesNotUnderstand fallback
 ```
 
-An inaccessible selected Method is an access error, not a miss. It must not continue to
-module export fallback; preserve `DSP-ACCESS-NOT-MISS`.
+An unexported selected module function is an access error, not a miss. It must not continue
+to module export fallback; preserve `DSP-ACCESS-NOT-MISS`.
 
 This is essential.
 
@@ -1339,7 +1358,7 @@ where the language defines those member-like accesses through module namespace e
 
 But a real module function is answered by behavior first.
 
-If `RuntimeExportRef::FunctionFamily` is added for reflection, the export-send fallback must not implicitly convert it into a getter value.
+If `RuntimeExportRef::FunctionRoutes` is added for reflection, the export-send fallback must not implicitly convert it into a getter value.
 
 ---
 
@@ -1358,9 +1377,10 @@ package_is_package_and_module
 ordinary_module_is_not_package
 module_function_installed_as_method
 qualified_call_hits_method
-qualified_call_does_not_probe_export_before_method
+qualified_call_checks_exact_export_route_before_external_activation
 module_nonfunction_export_fallback_still_works
-module_function_visibility_enforced
+external_qualified_send_cannot_reach_unexported_function
+same_module_qualified_send_can_reach_internal_function
 package_inherited_getter_resolves
 package_module_function_resolves
 package_module_function_rejects_self_and_super
@@ -1370,6 +1390,7 @@ repl_function_redefinition_visible
 repl_openness_independent_of_module_kind
 reflection_sees_module_function_method
 reflection_reports_canonical_synthetic_holder
+external_method_reflection_respects_module_exports
 source_free_artifact_preserves_module_holder_ancestry
 module_kind_change_invalidates_holder_and_dependent_caches
 ```
@@ -1552,7 +1573,7 @@ no argument-vector copy solely to construct the activation frame
 It still must enforce:
 
 ```text
-visibility/access authority
+lexical/module-export authority
 call-environment specialization
 generic runtime environment where required
 native activation policy
@@ -1560,7 +1581,8 @@ normal stack/frame invariants
 source-range diagnostics
 ```
 
-Direct binding does not bypass access control.
+Direct binding does not bypass export authorization: local lexical calls may target internal
+functions, while imported direct targets must already be certified as exported routes.
 
 ---
 
@@ -1750,11 +1772,15 @@ Required observations:
 ```text
 holder              -> ModuleBehavior(m)
 selector            -> exact Selector
-visibility          -> source visibility
 generic signature   -> source generic signature
 const               -> declaration const status
 implementation      -> Telos / Native / Intrinsic
+export reachability -> linked module-interface metadata, when an API exposes it
 ```
+
+Reflection must not synthesize an ordinary Method visibility for module functions. External
+reflection can expose only exported exact routes as invocable capabilities; trusted internal
+reflection may inspect the complete behavior set.
 
 `Method.bind(module)` must work without special module-function logic.
 
@@ -1923,8 +1949,8 @@ module/package function on package root
 // generic function
 fn identity<T>(_ value: T) -> T { value }
 
-// visibility
-private fn helper(...)
+// internal helper; remains private to the defining module unless explicitly exported
+fn helper(...)
 
 // native Universe function
 native fn ...
@@ -2312,7 +2338,7 @@ P3 does **not**:
 | REPL call | guarded dynamic send |
 | function reference | explicit `Family` |
 | imported family | semantic/link metadata, not runtime Family |
-| function export | family-aware linked interface |
+| function export | selector-aware linked exact routes |
 | reflection | ordinary `Method` |
 | native provenance | exact `CallableId` association |
 | intrinsic provenance | separate from native |
@@ -2322,7 +2348,7 @@ P3 does **not**:
 | bytecode width | remains 8 bytes |
 | numerics workaround | migrated to Telos `fn` |
 | hot direct call allocation | zero |
-| module export probe on function hit | zero |
+| module namespace fallback on a function hit | zero |
 
 ---
 
@@ -2330,7 +2356,7 @@ P3 does **not**:
 
 P3 can be marked `VERIFIED` only when all of the following are demonstrated.
 
-1. A source module can declare ordinary, generic, visibility-qualified, native, and syntactically const module functions according to the normative grammar.
+1. A source module can declare ordinary, generic, native, and syntactically const module functions; declaration visibility modifiers are rejected.
 2. Exact selectors form overload families without type-based overload resolution.
 3. Each function has one canonical `CallableId`.
 4. Module function holders have stable semantic identities independent of display names.
@@ -2338,7 +2364,7 @@ P3 can be marked `VERIFIED` only when all of the following are demonstrated.
 6. Function bodies cannot access `self`, `super`, or implicit receiver behavior.
 7. Same-module and selectively imported calls use the direct function-call path.
 8. Qualified calls use ordinary Method dispatch.
-9. Qualified function dispatch does not probe module exports before class behavior.
+9. External qualified function dispatch honors exact exported routes, and failed authorization cannot fall through to a miss or fallback path.
 10. Imported/exported function families do not become implicit runtime `Family` values.
 11. Explicit `&function(...)` still produces the normal first-class `Family`.
 12. Re-exports preserve defining callable identity.
@@ -2361,7 +2387,7 @@ The implementation should resist three tempting shortcuts.
 
 ### Do not implement functions as closure globals
 
-That loses exact selector families, Method reflection, visibility holder semantics, qualified ordinary dispatch, and canonical callable identity.
+That loses exact selector families, Method reflection, lexical module ownership, qualified ordinary dispatch, and canonical callable identity.
 
 ### Do not implement imports as Family globals
 

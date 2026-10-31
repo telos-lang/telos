@@ -12,6 +12,12 @@ This specification defines selectors themselves. It does not define how a select
 
 ## Selector identity
 
+An explicitly designated compiler-owned semantic facade may have source declaration identity
+without executable selector identity only where its owning language specification says so.
+The `Object.is` type-test facade is such a declaration: it does not create a selector for
+dispatch, references, or reflection. This narrow rule does not change selector identity for
+ordinary intrinsic Methods.
+
 An exact selector is determined by three things:
 
 - its **base**;
@@ -648,6 +654,11 @@ A selector family is a conceptual set. It is useful when defining selector patte
 A **selector pattern** denotes a set of exact selectors.
 
 Patterns are used only in syntactic contexts that admit selector patterns. They are not exact selectors and do not become exact lookup identities merely because they have a textual representation.
+
+Module-function exports are one such context. They reuse these selector forms without
+export-specific reinterpretation: an exact selector selects only itself, parenthesized
+patterns are Method-only, and the whole named-base pattern includes the applicable named
+selector kinds. See [Module Functions](functions.md#export-surface).
 
 A pattern constrains:
 

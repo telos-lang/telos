@@ -1,5 +1,11 @@
 # Type tests (`is`) — implementation handoff
 
+> **Historical handoff:** Its interim legacy-surface decision below is superseded by
+> [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
+> The final contract has no runtime `Object.is(_)` or `Object.is!(_)` Method and no
+> selector send for semantic membership. Remaining call-site/bootstrap migration is
+> tracked by the P5 implementation plan.
+
 Status as of 2026-10-28, base `ff7d5312b`. Everything below is **uncommitted** in the main checkout. The tree does **not** compile yet: `telos-ast`, `telos-compiler-artifact`, and `telos-semantic` pass `cargo check`; `telos-core` fails (details in "Remaining work", step 1). Do not commit until `cargo check --workspace` is green.
 
 Normative spec: [type-tests.md](type-tests.md) (still untracked; commit it together with the implementation).
@@ -45,7 +51,7 @@ Normative spec: [type-tests.md](type-tests.md) (still untracked; commit it toget
    - `ProjectionError::AmbiguousTypeTest` is raised when two specs at one range disagree.
    - `Constant` holds the observed result after negation.
 10. **Runtime engine.** `telos-core/src/typing/membership.rs::value_in_class_ancestry(vm, value, class)` walks the class chain with no dispatch. It is the single relation that compiled `is` (and later reflection) must share.
-11. **Legacy surface.** `Object.is` / `Object.is!` in `packages/universe/src/object/object.telos` and their bootstrap surfaces in `checker/context.rs` are kept as ordinary methods. They no longer grant refinement.
+11. **Historical legacy surface (superseded).** At the time of this handoff, `Object.is` / `Object.is!` and their bootstrap surfaces were kept as ordinary methods. TDR-0103 retires those methods; the current bootstrap and legacy call sites remain migration work and do not define the language contract.
 
 ## Remaining work (in order)
 

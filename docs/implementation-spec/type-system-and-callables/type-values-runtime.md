@@ -1,8 +1,15 @@
 # Type values at runtime: implementation draft
 
-**Status:** Draft  
-**Implements:** [TDR-0096](../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md)  
+**Status:** Draft
+
+**Implements:** [TDR-0096](../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md), with type-test capability as amended by [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md)
+
 **Normative owners:** [Type Values](../../specs/typing/type-values.md), [`type.type-value`](../../specs/typing/type/type.type-value.md) (T1080–T1091), [Runtime Typing Reflection](../../specs/typing/runtime-reflection.md)
+
+The type-value ontology retains `Testable<B>` as a proper refinement and adds `TypeTest<B>`
+as an orthogonal trait capability. The canonical conformance is
+`Testable<B> |= TypeTest<B>`; it carries no second membership relation and does not require
+existential trait values.
 
 ## 1. Current state
 
@@ -116,10 +123,10 @@ Each of these natives also gets a `NativeIntrinsicId` and is declared `const nat
 | Remove | Add |
 |---|---|
 | `reflection/typing/kind.telos` | `typing/domain.telos` (`Kind`, `Parameter`, `BinderMode`, `BoundType`) |
-| public marker classes in `reflection/typing/type-descriptor.telos` (keep `TypeDescriptor` internal) | `typing/type.telos` (`TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Any`, `Never`, protocol) |
+| public marker classes in `reflection/typing/type-descriptor.telos` (keep `TypeDescriptor` internal) | `typing/types.telos` (`TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Any`, `Never`, `TypeTest` trait, protocol, and `Testable<B> |= TypeTest<B>`) |
 | — | `typing/boundary.telos` (`Boundary`), `typing/shape.telos` (`TypeShape`, `Argument`) |
 
-Prelude exports: `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testable`, `Meta`.
+Prelude exports: `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testable`, `TypeTest`, `Meta`.
 
 ## 8. Tests and benchmarks
 

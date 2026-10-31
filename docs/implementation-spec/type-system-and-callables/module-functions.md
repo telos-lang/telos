@@ -1,7 +1,9 @@
 # Module functions: implementation draft
 
 **Status:** Draft  
-**Implements:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md)  
+
+**Implements:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), as amended by [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md)
+
 **Normative owners:** [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md), [Execution Contexts](../../specs/callables/execution-contexts.md), [Methods](../../specs/callables/methods.md)
 
 ## 1. Current state
@@ -20,7 +22,7 @@
 
 ## 2. Syntax and AST
 
-- Add `Statement::Function(FunctionDef)`. `FunctionDef` reuses the method declaration node (selector signature, generics, `where`, return type, body, modifiers, attributes), plus the `fn` keyword range. Preserve the shared `ImplementationKind` and `is_const` fields; do not introduce a module-function-specific implementation-kind enum.
+- Add `Statement::Function(FunctionDef)`. `FunctionDef` reuses callable declaration structure (selector signature, generics, `where`, return type, body, implementation provenance, attributes), plus the `fn` keyword range. The source form has no visibility field. Preserve the shared `ImplementationKind` and `is_const` fields; do not introduce a module-function-specific implementation-kind enum.
 - The parser accepts `fn` only at module top level. Inside class, `impl`, `data`, and enum bodies the existing diagnostics stay, and `declaration.fn-not-top-level` is added for nested `fn` in blocks.
 - REPL: a top-level `fn` cell is complete when its body is balanced, the same parser signal as for methods ([TDR-0058](../../decisions/accepted/0058-repl-completeness-is-a-parser-signal.md)).
 
@@ -51,7 +53,7 @@ the optimized bytecode shape.
 ## 3. The module class
 
 - During module declaration collection, synthesize one `ClassDecl` `Module⟨m⟩` (display name `Module⟨<module path>⟩`) per canonical module identity. Its direct superclass is `Module` for `ModuleKind::Module` and `Package` for `ModuleKind::Package`; `Package` is a subclass of `Module`. This includes nested package roots. Its stable identity is derived from the module identity and synthetic declaration role, not the selected superclass.
-- Each `FunctionDef` becomes a `MethodDecl` held by `Module⟨m⟩`. The holder anchors access authority (module visibility), selector uniqueness, and reflection.
+- Each `FunctionDef` becomes a `MethodDecl` held by `Module⟨m⟩`. The holder anchors lexical module ownership, selector uniqueness, and reflection. Do not derive an independent source visibility policy from Method representation.
 - Callable identity is the module-function holder plus exact selector and dispatch side. It does not include implementation kind, generic signature, `const`, native/intrinsic provenance, or optimized lowering form. Implementation associations attach to this canonical `CallableId`; they are not keyed by base-name strings.
 - The module value is allocated as an instance of `Module⟨m⟩`. `Module#doesNotUnderstand` stays the fallback for non-function members after behavior lookup genuinely misses; an inaccessible selected Method is an access error, not a miss.
 - Closedness: ordinary compiled module behavior classes are sealed after method installation. The REPL module's class is open under its redefinition rules; openness is independent of module kind. REPL calls are guarded by the override epoch ([TDR-0016](../../decisions/accepted/0016-sacred-selector-inliner-and-override-guard.md), [TDR-0043](../../decisions/accepted/0043-runtime-decorator-interception-reuses-override-epoch-guard.md)).
@@ -90,20 +92,38 @@ callable identity and exact selector family member. `const native fn` additional
 requires a registered static implementation and `SE-CONST-AGREEMENT`. A host native
 without `const` is never made statically callable merely because it is native.
 
-The `module` expression: in expression position the parser produces `Expr::CurrentModule`, which lowers to a load of the module value. The visibility modifier `module` is unaffected, since it appears only before declarations.
+The `module` expression: in expression position the parser produces `Expr::CurrentModule`, which lowers to a load of the module value. Module-function syntax does not admit the visibility modifier `module`.
 
 ## 6. Imports and exports
 
-- `from .math import clamp` binds the function family for base name `clamp`: the set of exact selectors exported under that name. Resolution step 2 consults imported families by exact selector as well. Imported function families sit with lexical module bindings in precedence (by name for the family, by selector for the match).
-- `export clamp` exports the family (the export grammar is `export Name, Other as Alias`, by name). The export table records each selector.
-- `.telosc` `MODULE_WORLD` gains a function-family row per exported base name, with exact selectors and `MethodDecl` references.
+- A module maintains separate products for all lexically available functions and the exact
+  callable routes exposed through its module interface.
+- `from .math import clamp` may bind a compile-time family-shaped surface, but it contains
+  only the exact selectors exported by the provider under that base. A base-name import
+  never reconstructs a family from every Method on `Module⟨math⟩`.
+- Function exports reuse the existing selector specification and selector-pattern grammar.
+  `export parse` is the exact Getter selector; `export parse(_)` is the exact Method;
+  `export parse(...)` is a Method-only pattern; `export parse...` is the whole applicable
+  named-base pattern. Selector kinds and constrained slots retain their ordinary meanings.
+- Resolve export patterns once against the provider's closed module behavior set and retain
+  the deterministic exact callable routes in linked interface metadata. Do not represent an
+  exact export as a base-name family or create runtime `Family` values for imports/exports.
+- Export state is not part of `CallableId`. It is module-interface metadata and enters the
+  public-interface fingerprint through the resolved route set.
+- External qualified sends, callable references, and reflection must respect the same
+  exported route set. Same-module lexical resolution may call and reference unexported
+  functions. A failed external authorization is not a lookup miss and cannot reach
+  `doesNotUnderstand` or module value fallback.
+- `.telosc` `MODULE_WORLD` gains selector-aware function export routes with stable module and
+  callable identities; it must not store process-local `Method` handles.
 
 ## 7. Lowering
 
 | Call | Lowering |
 |---|---|
-| in-module or imported call, closed module | `CallFunction(target, arity)` to a validated linked module-function target; target supplies the module as hidden receiver, with no selector lookup or inline cache |
-| `math.clamp(…)` / `module.clamp(…)` | ordinary `Send` with inline cache; hits the real method on `Module⟨m⟩` |
+| in-module or imported call, closed module | `CallFunction(target, arity)` to a validated target; local calls may target internal functions, imported calls only exact exported routes |
+| qualified external module-function send | ordinary `Send` with inline cache; invokes a `Module⟨m⟩` Method only after exact export authorization |
+| same-module qualified module-function send | ordinary `Send` with inline cache; lexical module authority permits an internal function |
 | REPL module call | `Send` guarded by the override epoch |
 | `&clamp(_, min: _, max: _)` | exact ordinary bound Family capturing the lexically enclosing module value |
 
@@ -111,7 +131,8 @@ The `module` expression: in expression position the parser produces `Expr::Curre
 validated target supplies the module receiver out of band. There is no `SendExact` opcode
 today. `CallFunction` activates the selected method directly, like the cache-hit path of
 `Invoke` (`call_method_with_selector_as_and_environments`), but with no receiver-class
-lookup, no inline cache, and no export-table probe.
+lookup or inline cache. Imported targets must already have passed linked-export
+authorization; local lexical calls need not be exported.
 
 ## 8. Reflection
 

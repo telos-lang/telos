@@ -1,11 +1,11 @@
 # Type system and callables: implementation specification
 
-**Status:** Not normative. The language semantics are owned by [`docs/specs/`](../../specs/README.md), and the decisions by [`docs/decisions/accepted/`](../../decisions/README.md). This folder holds the implementation drafts, the implementation plans, and the implementation state for [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md) through [TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md).
+**Status:** Not normative. The language semantics are owned by [`docs/specs/`](../../specs/README.md), and the decisions by [`docs/decisions/accepted/`](../../decisions/README.md). This folder holds implementation drafts, plans, and state for [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md) through [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
 
 Authority order, highest first:
 
 1. the normative specifications in `docs/specs/`;
-2. the accepted decisions TDR-0095 … TDR-0101;
+2. the accepted decisions TDR-0095 … TDR-0103;
 3. the plans in [`plans/`](plans/);
 4. the drafts in this folder.
 
@@ -22,7 +22,7 @@ Progress is tracked in one place: [implementation state](implementation-state.md
 | [plans/P2-static-data-and-const.md](plans/P2-static-data-and-const.md) | Per-value static `data`, static terms leave the type store, the `const` contract |
 | [plans/P3-module-functions.md](plans/P3-module-functions.md) | Top-level `fn`, the per-module closed class, resolution, `CallFunction`, imports and exports |
 | [plans/P4-type-values.md](plans/P4-type-values.md) | `universe.typing` facades, the shared type algebra, runtime type values |
-| Plan not yet written; see [membership-kernel.md](membership-kernel.md) | `TypeTestPlan`, runtime right sides, type patterns, `catch` migration |
+| [plans/P5-membership-kernel.md](plans/P5-membership-kernel.md) | `TypeTestPlan`, runtime right sides, type patterns, `catch` migration |
 | [domains-kinds-and-packs.md](domains-kinds-and-packs.md) | Draft input to P1 |
 | [static-data-and-const-contract.md](static-data-and-const-contract.md) | Draft input to P2 |
 | [module-functions.md](module-functions.md) | Draft input to P3 |
@@ -35,9 +35,9 @@ Progress is tracked in one place: [implementation state](implementation-state.md
 |---|---|---|
 | [Domains, kinds, and packs](domains-kinds-and-packs.md) | TDR-0095, TDR-0101 | [Type-Level and Static Domains](../../specs/type-level-domains.md), [`type.kind`](../../specs/typing/type/type.kind.md) |
 | [Type values at runtime](type-values-runtime.md) | TDR-0096, TDR-0101 | [Type Values](../../specs/typing/type-values.md), [`type.type-value`](../../specs/typing/type/type.type-value.md) |
-| [Membership kernel](membership-kernel.md) | TDR-0097, TDR-0101 | [Type Tests](../../specs/typing/type-tests.md) |
+| [Membership kernel](membership-kernel.md) | TDR-0097, TDR-0101, TDR-0103 | [Type Tests](../../specs/typing/type-tests.md) |
 | [Static data and the `const` contract](static-data-and-const-contract.md) | TDR-0098, TDR-0100 | [Static Evaluation](../../specs/static-evaluation.md), [`type.data`](../../specs/typing/type/type.data.md), [`type.static-value`](../../specs/typing/type/type.static-value.md) |
-| [Module functions](module-functions.md) | TDR-0099 | [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md) |
+| [Module functions](module-functions.md) | TDR-0099, TDR-0102 | [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md) |
 
 ## Shared architecture decisions
 
@@ -49,9 +49,9 @@ A classifier is a `TypeId` in the compiler's `TypeStore`. The proper type `Type`
 
 Kinds remain interned `KindId`s for speed: every type formation checks a kind. A `Kind` data value (the Universe declaration) and a `KindId` are two encodings of one entity. The conversion functions `kind_to_value` and `value_to_kind` are total on closed kinds, cost O(size of the kind), and are used only at reflection, static `match`, and elaboration boundaries. No hot path converts.
 
-### AD-2. Type and static-value stores are paired siblings
+### AD-2. Type stores own their static-value stores
 
-After P2, the `TypeStore` holds no static terms. A static value argument in a type (`Vector<Float, 3>`, `Matrix<Layout::RowMajor>`, `exact(v)`) is a `StaticValueId` into the paired `StaticValueStore`. The stores receive one opaque process-local `SemanticStorePairId` when constructed as a pair; every cross-store operation validates both the concrete store identity and pair before accepting an id. Clones that preserve lineage copy the pair id, while independent worlds receive a fresh one. Artifact loading relocates both graphs into an explicitly created pair. Pair ids are neither serialized nor fingerprinted. Both stores hash-cons, so id equality is canonical identity within one lineage. A value argument is 4 bytes, so `StaticArgument` stays 8 bytes and `Copy`.
+After P2, the `TypeStore` holds no static terms and owns the `StaticValueStore` referenced by its value arguments (`Vector<Float, 3>`, `Matrix<Layout::RowMajor>`, `exact(v)`). This structural pairing needs no pair id. Values from another store are imported canonically; type-bearing values must retain or relocate their type identities into the destination lineage. Artifact loading must relocate both graphs consistently. Both stores hash-cons, so id equality is canonical within one lineage. A value argument is 4 bytes, so `StaticArgument` stays 8 bytes and `Copy`.
 
 ### AD-3. Builtin classifiers have one identity table
 

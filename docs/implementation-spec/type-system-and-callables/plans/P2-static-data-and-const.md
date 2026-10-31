@@ -109,36 +109,23 @@ Exact(StaticValueId),
 `TypeStore` loses `static_domains`, `static_domain_to_id`, `static_constructors`, `static_constructor_to_id`, `const_int_domain`, their frozen-prefix fields, `StaticDomainId`, `AlgebraicStaticConstructorId`, `AlgebraicStaticConstructorData`, `AlgebraicStaticTerm`, `StaticDomainData`, and `StaticDataFormationError`. It gains:
 
 ```rust
-/// Construction-time identity of the semantic type/static-value store pair.
-pair_id: SemanticStorePairId,
+/// The static values referenced by this type store.
+values: StaticValueStore,
 
-/// Converts a static value reference into a type argument; rejects a foreign lineage.
-pub fn value_argument(&mut self, values: &StaticValueStore, value: StaticValueRef) -> Result<StaticArgument, StorePairError>;
+/// Imports a static value into the owned store and returns its type argument.
+pub fn value_argument(&mut self, values: &StaticValueStore, value: StaticValueRef) -> Result<StaticArgument, StaticValueStoreError>;
 /// `exact(v)`.
-pub fn exact(&mut self, values: &StaticValueStore, value: StaticValueRef) -> Result<TypeId, StorePairError>;
+pub fn exact(&mut self, values: &StaticValueStore, value: StaticValueRef) -> Result<TypeId, StaticValueStoreError>;
 ```
 
-`SemanticStorePairId` is opaque and process-local. Create it when the paired semantic
-stores are constructed and store it immutably in both `TypeStore` and
-`StaticValueStore`. Keep `StaticValueStoreId` and `StaticValueRef { store, value }` for
-concrete static-value ownership; the pair id is a separate compatibility check. Validate
-in this order before inserting any id: (1) the reference's store id matches `values.id()`,
-(2) `self.pair_id()` equals `values.pair_id()`, then (3) accept the value id. A paired
-snapshot façade may own these checks. Independent standalone constructors, if retained for
-tests, require explicit pairing and cannot become compatible through first use. Clones
-that preserve lineage copy the pair id; independent worlds receive a fresh one. Frozen
-prefix/snapshot forks preserve it only with the same lineage. Artifact relocation creates
-a fresh pair and imports both graphs together. Pair ids are never serialized or included
-in stable fingerprints.
+The embedded value store gives each type store its pairing structurally. References retain
+their concrete store identity and are validated against their source store. Import into the
+embedded store canonicalizes values; type-bearing values require compatible type identities
+or explicit type-graph relocation. Frozen prefixes and artifact loading must preserve the
+correspondence between the two graphs. Independent-world relocation remains to be proven;
+the current import helper assumes a shared type-store lineage.
 
-The semantic snapshot/image constructor should allocate one fresh pair id and construct
-both stores with it, for example through `SemanticStores::new()` or
-`TypeStore::new_in_pair(pair)` / `StaticValueStore::new_in_pair(pair)`. Lower-level
-standalone constructors may remain for utilities only when the pairing is explicit; an
-ordinary semantic path must not allow unrelated stores to become compatible by whichever
-store is passed first.
-
-`StaticValueData` loses `StaticTerm(TypeId)`. `Type(TypeId)` accepts every type-level entity whose kind is a real kind (`Type`, `Row`, `Arrow`, `Bound`, `Parameter`), so `List` as a static value is `Type(id of List)` with classifier `TypeForm<Type -> Type>`. Packs of type-level entities keep P1's `TypePack(TypeId)`. The errors `NonProperType` and `ProperTypeAsStaticTerm` are deleted; a `PackRepr`-kinded id passed to `Type` is `StaticValueStoreError::PackRepresentationAsType`.
+`StaticValueData` loses `StaticTerm(TypeId)`. `Type(TypeId)` accepts every type-level entity whose kind is a real kind (`Type`, `Row`, `Arrow`, `Bound`, `Parameter`), so `List` as a static value is `Type(id of List)` with classifier `TypeForm<Type -> Type>`. Packs of type-level entities keep P1's `TypePack(TypeId)`. `ProperTypeAsStaticTerm` is deleted; `NonProperType` remains for operations that require proper types, and a `PackRepr`-kinded id passed to `Type` is `StaticValueStoreError::PackRepresentationAsType`.
 
 `KindData::StaticDomain` and P1's `legacy_term_classifier` are deleted. `argument_fits(Value(v), T)` (P1 §5.6) calls the new static membership function:
 
@@ -351,7 +338,7 @@ source map carries ranges, URIs, AST/session IDs used for diagnostics, call site
 presentation data. The semantic hash excludes source ranges/paths/line/column, comments,
 whitespace, diagnostics and note ordering, source-map entries, AST identity, session
 arena IDs, raw `CallableId`/`DeclarationId`, raw `TypeId`/`StaticValueId`/
-`StaticValueStoreId`/`SemanticStorePairId`, and query execution order. Encode references
+`StaticValueStoreId`, and query execution order. Encode references
 through stable identities, stable fingerprints, or canonical artifact references. The
 hash includes every semantic input that can change execution or static results.
 
@@ -383,7 +370,7 @@ hash includes every semantic input that can change execution or static results.
 #### T2. Static values leave the type store
 
 - **Files and anchors.** `types/store.rs:186`, `:207`–`:340`, `:356`–`:385`, `:470`–`:560` (deletions and additions of §5.1), `:1054`, `:1241`, `:1278`, `:2313`–`:2327` (producers and formatting of the deleted nodes); `types/kind.rs:25` (delete `StaticDomain`) and its 40 uses in 19 files; `types/fits.rs` (delete `legacy_term_classifier`, call `static_value_in_type`); new `static_value/membership.rs`; `static_value/store.rs:263` (delete `StaticTerm`; widen `Type`), `:298` (errors); `static_domain.rs` (no `StaticDomain` kinds); every producer of `ConstInt` (integer static arguments become `StaticArgument::Value(Int)`) and of `StaticData` (become `Data`/`Variant` values).
-- **Tests.** `size_of::<StaticArgument>() == 8`; `Vector<Float, 3>` and `Vector<Float, 3>` intern to one `TypeId`; mismatched concrete store IDs and semantic pair IDs are rejected before graph mutation; independent worlds receive fresh pair IDs, while lineage-preserving clones retain them; `exact(3) <: Int`; `static_value_in_type` table tests for every rule of §5.1; T0250–T0258 and T0261 named tests.
+- **Tests.** `size_of::<StaticArgument>() == 8`; `Vector<Float, 3>` and `Vector<Float, 3>` intern to one `TypeId`; source references are validated and imported values are canonical; type-bearing values retain correct identities across supported imports and artifact relocation; `exact(3) <: Int`; `static_value_in_type` table tests for every rule of §5.1; T0250–T0258 and T0261 named tests.
 - **Rustdoc.** All new items; deleted items' docs go with them.
 
 #### T3. Retire `type data`
@@ -496,6 +483,7 @@ Registry laws by name in tests: T0250–T0264, T0864–T0875.
 | On | For | Kind |
 |---|---|---|
 | P1 T2, T5, T6 | phase 2b (classifiers and `fits`) | hard |
+| P1 T9–T10 | final deletion of legacy pack and row facade domains | hard while those Universe declarations remain |
 | P3 T1–T5 | `const fn` targets and `StaticCallTarget::ModuleFunction` | hard for phase 7 |
 | P5 T2, T6 | static `is` and type patterns in static IR (`TypeTest` node) | hard for phase 7 |
 | — | P1 phase 3 needs T4 (static `Kind` values) | P2 provides |
@@ -507,7 +495,7 @@ Splitting option: `const` methods on `data` need T7–T10 but not P3 or P5. If a
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| Two-way references between type and value stores break relocation | medium | construction-time `SemanticStorePairId`; import both graphs into a fresh pair; T6 artifact round trip |
+| Two-way references between type and value stores break relocation | medium | embedded value store; relocate both graphs consistently; T6 artifact round trip |
 | Executing IR instead of AST loses diagnostics precision | medium | `OperationalNode` keeps source ranges for each call, construction, and throw (as `CanonicalCheckedStaticApplication.source_range` does today) |
 | Kernel adoption slows runtime arithmetic | medium | `i64` fast path inline; G9 bench gate |
 | Budget meter differs between cold and warm | low | charges are shape-derived and memo entries store cost; G7 |

@@ -9,6 +9,7 @@
 This file defines the laws of reified type values and the membership kernel
 ([TDR-0096](../../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md),
 [TDR-0097](../../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md),
+[TDR-0103](../../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md),
 [TDR-0101](../../../decisions/accepted/0101-classifiers-are-proper-types.md)).
 The surface and protocol are specified by [Type Values](../type-values.md). The `is`
 operator is specified by [Type Tests](../type-tests.md).
@@ -21,6 +22,7 @@ denote(t)           // the proper type a runtime type value t denotes
 TypeForm<k>         // reified type-level entities of kind k
 SubtypeOf<B>        // reified proper types whose denotation is <: B
 Testable<B>         // those that also carry complete runtime membership evidence
+TypeTest<B>         // trait capability; not a proper type or lattice constructor
 Meta<C>             // class objects k with instances(k) <: C
 instances(k)        // the proper type of instances of class object k's class and its subclasses
 classifier(e)       // the canonical classifier of static entity e
@@ -145,6 +147,12 @@ ApplyResultClassifier<t, P, R, *As> {
         apply(t, As) : substitute(R, As)
     }
 }
+
+@id(T1095)
+@name(type.type-value.testable.type-test-conformance)
+TestableConformsToTypeTest<B> {
+    Testable<B> |= TypeTest<B>
+}
 ```
 
 ## Law notes
@@ -227,6 +235,18 @@ example a `Bool`) for a value-returning type function.
 
 **Kind:** Cross-subsystem coherence invariant  
 **Depends on:** T0069, T1080
+
+### T1095 — `TestableConformsToTypeTest`
+
+`TypeTest<B>` is a trait capability, not a proper type or a type-lattice constructor.
+`Testable<B>` remains the proper refinement type and has the canonical conformance
+`Testable<B> |= TypeTest<B>`. Any trait operation uses the existing certified membership
+kernel; it cannot define an independent membership relation. Telos does not currently
+support existential trait-value annotations such as `TypeTest<B>`.
+
+**Kind:** Conformance invariant
+
+**Depends on:** T1085, TT-ONE-MEMBERSHIP-KERNEL
 
 ## Explicitly deferred laws
 

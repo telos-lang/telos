@@ -1,6 +1,6 @@
 ---
 kind: implementation-plan
-scope: TDR-0097 / TDR-0096 / TDR-0101 — P5 membership kernel
+scope: TDR-0096 / TDR-0097 / TDR-0101 / TDR-0103 — P5 membership kernel
 status: PROPOSED
 completion: NOT_STARTED
 verification: REPOSITORY_READ_AUDIT_ONLY
@@ -17,17 +17,17 @@ phase: 6
 
 This plan is based on a live read-only GitHub connector audit of `telos-lang/telos`, default branch `main`, on 2026-10-30. Code-search links resolved to commit `3217b23c7b41e365a434be9c623a1b9bcac50870`; individual file blobs were fetched from the default branch. Reconfirm HEAD, free opcodes, portable formats and affected files at implementation time. **No code was changed and no tests were executed.** This is an implementation plan, not completion certification. References to planned P4 interfaces below are **proposed contracts**, not verified existing implementations.
 
-**Critical discrepancy:** `docs/implementation-spec/type-system-and-callables/plans/` presently contains P1, P2, P3, **not** P4. The implementation ledger marks P5 `PROPOSED / NOT_STARTED / UNVERIFIED`, and its phase 6 `NOT_STARTED`. Do not treat the handoff's anticipated P4 file as integrated. P3 package-root membership consultation also remains in the ledger; it is a semantic dependency if package-root class membership reaches this kernel.
+**Amendment update:** The P4 plan is now present and integrated, but remains `PROPOSED / NOT_STARTED / UNVERIFIED`; P5 also remains not started. The P3 package-holder ancestry consultation is resolved normatively: ordinary-module holders inherit `Module`, package holders inherit `Package`, and `Package` inherits `Module`. Verify the implementation before relying on the hierarchy. TDR-0103 is now the accepted type-test surface decision. The audit observations below remain tied to the stated reference commit unless explicitly updated.
 
 ### Authority and reading order
 
 1. Normative `docs/specs/typing/type-tests.md`, `type-values.md`, `runtime-reflection.md`; `type/type.type-value.md`, `type.exact.md`, union/intersection/subtype/reflection-pattern specifications; objects/data/static-evaluation, callables, VM and artifact specifications.
-2. Ratified TDR-0096, TDR-0097 and TDR-0101; integrated amendments and corresponding implementation architecture.
+2. Ratified TDR-0096, TDR-0097, TDR-0101 and TDR-0103; integrated amendments and corresponding implementation architecture.
 3. Current P1–P3 plans and **P4 when actually present**; current implementation proves existence only, not semantics.
 
 ## 1. Objective and acceptance endpoint
 
-One certified, bounded, type-algebra-derived membership plan relation must support compiled static `x is T`, runtime `x is t` where `t: Testable<B>`, `is not`, type patterns, catch/handler matching, `Testable.admits` / `narrow`, reflection membership and static-evaluation agreement. No selector dispatch, no reflective authority checks for deciding truth, no per-test allocation, no public descriptor materialization. Keep the three concepts separate: semantic membership *truth*, static ability to *prove* a proposition, and runtime availability of *complete evidence* to execute it.
+One certified, bounded, type-algebra-derived membership plan relation must support compiled static `x is T`, runtime `x is t` where `t: Testable<B>`, `is not`, type patterns, catch/handler matching, `Testable.admits` / `narrow`, generic APIs constrained by `T |= TypeTest<B>`, reflection membership and static-evaluation agreement. `Testable<B>` remains the proper runtime refinement; `TypeTest<B>` is an orthogonal trait capability and never an existential value type. No selector dispatch, no reflective authority checks for deciding truth, no per-test allocation, no public descriptor materialization. Keep the three concepts separate: semantic membership *truth*, static ability to *prove* a proposition, and runtime availability of *complete evidence* to execute it.
 
 ```
 closed normalized semantic type + context evidence
@@ -58,7 +58,7 @@ Do not create another runtime type algebra or allow the VM to decide semantic te
 | Handler control | `telos-core/src/vm/control.rs`, `ControlPhase::OnBody` ~75, `OnMatch` ~77, selector send ~415 | Stop sending `error.is(class)`; test directly against certified plan and maintain GC roots. |
 | Handler primitive | `telos-core/src/primitive/block.rs`, `Closure.on(_,_)` ~337–374 | Replace class-shaped matcher acceptance with normative Testable-bound input and evidence. |
 | Proper type algebra | `telos-semantic/src/types/store.rs` (`TypeData`), `telos-semantic/src/diagnostic.rs` | Normalize/close proper types; reuse existing canonical store and diagnostics. |
-| Normative public value surface | `docs/specs/typing/type-values.md` §§2, Testable signatures ~175; `type/type.type-value.md` T1089–T1091 | Preserve identity, `Meta<C> <: Testable<C>`, `admits` and `narrow` laws. |
+| Normative public value surface | `docs/specs/typing/type-values.md`; `type/type.type-value.md`; TDR-0103 | Preserve `Testable<B>` identity and `.testable`, add `Testable<B> |= TypeTest<B>`, and keep runtime `is` RHS statically `Testable<B>`. Generic APIs may use concrete `T` with `T |= TypeTest<B>`; no existential trait value. |
 
 **Repository evidence:** [`type-tests.md`](https://github.com/telos-lang/telos/blob/main/docs/specs/typing/type-tests.md), [`membership-kernel.md`](https://github.com/telos-lang/telos/blob/main/docs/implementation-spec/type-system-and-callables/membership-kernel.md), [`semantic_lowering.rs`](https://github.com/telos-lang/telos/blob/main/telos-core/src/modules/semantic_lowering.rs), [`dispatch.rs`](https://github.com/telos-lang/telos/blob/main/telos-core/src/vm/dispatch.rs), [`control.rs`](https://github.com/telos-lang/telos/blob/main/telos-core/src/vm/control.rs), [`instruction.rs`](https://github.com/telos-lang/telos/blob/main/telos-compiler-artifact/src/executable/instruction.rs).
 
@@ -134,9 +134,16 @@ Only add a `Callable` node if callable signature evidence is normatively complet
 
 **Patterns:** Identify all type-pattern and exact-case pattern implementations (do not assume `Expr::TypeTest` covers them); compile their *acceptance* predicate into the same plan, then perform destructuring/binding as a distinct second operation. Exhaustiveness analysis remains semantic but must agree on type inclusion. Do not route ordinary value/collection pattern matching to the kernel unless it denotes type membership.
 
-**Catch/handler:** The existing `Closure.on(_,_)` primitive supplies `ControlPhase::OnBody { class, handler }`; `ControlPhase::OnMatch` currently sends `error.is(class)` from `telos-core/src/vm/control.rs` ~415. Change the contract to a certified `Testable<Error>` matcher/plan, retain all overlay evidence through traced control records, directly evaluate the incoming error and enter handler if true. Remove selector matching phase and reentrant VM send. Preserve existing unwind ordering, error propagation, stack cleanup, source locations and handler activation semantics. Audit Universe `Object.is(_)` and `Object.is!(_)` overrides separately: ordinary methods may remain ordinary methods, but may **never** define source operator or catch semantics.
+**Catch/handler:** The existing `Closure.on(_,_)` primitive supplies `ControlPhase::OnBody { class, handler }`; `ControlPhase::OnMatch` currently sends `error.is(class)` from `telos-core/src/vm/control.rs` ~415. Change the contract to certified `Testable<Error>` evidence/plan, retain all overlay evidence through traced control records, directly evaluate the incoming error and enter handler if true. Remove selector matching phase and reentrant VM send. Preserve existing unwind ordering, error propagation, stack cleanup, source locations and handler activation semantics. The canonical `Object.is(_)` and `Object.is!(_)` runtime methods are retired; migrate their semantic uses to infix `is`/`is not`, exact class identity, or an explicitly authorized reflection operation according to intent. User-defined selectors never define operator or catch semantics.
 
-**Public/Testable:** `t.testable` returns `Some(t)` on *exactly* the same plan compiler's success, else `None`; preserve represented type identity and subtype bound. `t.admits(v)` performs kernel membership. `t.narrow(v)` returns `Some(original_v)` with refined type on success (no cloning/wrapping) else `None`. Class objects retain `Meta<C> <: Testable<C>`. `Type`, `SubtypeOf<B>`, `AnyForm` do not implicitly certify runtime RHS; require statically typed `Testable<B>`.
+**Candidate membership decision, 2026-10-31:** The owner chose tuple-only,
+override-immune behavior for existing `is in` and `is! in` forms. General
+iterables and user-defined `is` methods do not determine these results. This
+decision concerns candidate membership, which the type-test specification
+§3.6 treats separately from semantic type membership. Locate or establish its
+normative owner before claiming specification closure.
+
+**Public capability:** `t.testable` returns `Some(t)` on *exactly* the same plan compiler's success, else `None`; preserve represented type identity and subtype bound. `t.admits(v)` performs kernel membership. `t.narrow(v)` returns `Some(original_v)` with refined type on success (no cloning/wrapping) else `None`. Class objects retain `Meta<C> <: Testable<C>`. `Testable<B> |= TypeTest<B>` is canonical; generic APIs may quantify concrete `T` under `T |= TypeTest<B>`. `Type`, `SubtypeOf<B>`, and `AnyForm` do not implicitly certify a runtime RHS; the operator requires static `Testable<B>` evidence.
 
 **Exactness:** `ExactValue(v)` must use the semantic exactness law for each category. Audit `telos-semantic/src/types/store.rs`, value equality machinery, enum/data case identity and VM object identity; introduce an internal `semantic_exact_match(candidate, portableConstant)` that is not user-overridable. Numeric canonicalization, data/tuple/record structural exactness, and class object identity must be tested independently. No user `==` invocation.
 
@@ -150,7 +157,7 @@ Tasks are intentionally ordered so no temporary second membership authority surv
 
 | Task | Dependencies | Concrete implementation work | Completion gate |
 |---|---|---|---|
-| P5.1 Normative/legacy inventory | P1–P3 audit | Inventory `Object.is/is!`, handler, patterns, reflection, static `is`; reconcile `type-tests.md` diagnostics and P3 package-root consultation | Written surface matrix with no ambiguous membership entrypoints. |
+| P5.1 Normative/legacy inventory | P1–P4 audit | Inventory legacy Object selectors, all Universe `.is(...)` call sites, handler, patterns, reflection, and static `is`; classify each call site for migration to infix membership, exact class identity, or authorized reflection; reconcile diagnostics and verify resolved package-holder ancestry | Written surface matrix with no ambiguous membership entrypoints or unexplained runtime selector uses. |
 | P5.2 P4 contract certification | **P4 landed** | Verify exact generic specialization, canonical intersections, type values, overlays, kind identity, runtime tuple/record evidence; revise matrix | Every runtime-testable form has explicit complete evidence or documented NotTestable. |
 | P5.3 Semantic plan DAG | P5.1–2 | Define semantic node algebra, interned IDs, normalizer hooks, stable reference projections in semantic/dependency-safe layer | Deterministic acyclic plan tests and golden plan identities. |
 | P5.4 Compiler testability + diagnostics | P5.3 | Central `compile_membership_plan`; static proof distinction; code diagnostics; runtime RHS `Testable<B>` typing | Unsupported generic/structural/open forms rejected precisely, never guessed false. |
@@ -161,9 +168,9 @@ Tasks are intentionally ordered so no temporary second membership authority surv
 | P5.9 Flow intersections | P5.2/4/7/8 | Positive `A & B`, conservative negatives, mutation invalidation and guards | Checker narrowing tests across all flow constructs. |
 | P5.10 Type patterns | P5.6/9 | Reuse canonical acceptance plans, then destructure | Pattern membership parity, exact-case and generic evidence tests. |
 | P5.11 Catch migration | P5.6/8 | Rewrite `Closure.on`, `ControlPhase`, tracing, direct evaluator | No `error.is(class)` send; override immunity and unwind tests. |
-| P5.12 Testable + reflection | P5.6/8 | Same value `.testable`, `.admits`, `.narrow`; type value and capability-neutral entrypoints | Identity/bound/caching/authority tests. |
+| P5.12 TypeTest + reflection | P5.6/8 | Same value `.testable`, `.admits`, `.narrow`; canonical `Testable<B> |= TypeTest<B>`; concrete generic `T |= TypeTest<B>` APIs; type value and capability-neutral entrypoints | Identity/bound/caching/authority tests; no existential `TypeTest<B>` type. |
 | P5.13 Static evaluator bridge | P5.3/12 and P2 | Reuse semantic plan interpretation/proofs over static-value adapter | Static/runtime differential corpus green. |
-| P5.14 Legacy retirement | P5.7–13 | Remove `TypeTestClasses` producer/consumer, legacy plan variants and membership selector assumptions; version old artifacts | Search and build prove no live parallel authority. |
+| P5.14 Legacy retirement | P5.7–13 | Remove `TypeTestClasses` producer/consumer, legacy plan variants and membership selector assumptions; ensure canonical `Object.is` facade has no runtime selector/callable; migrate all semantic `.is(...)` sends and remove `Object.is!` | Search and build prove no live parallel authority or semantic selector sends. |
 | P5.15 Release closure | All | Perf benchmarks, artifact compatibility, GC + corpus, docs/ledger, final CI | All release invariants green with reproducible commands/results. |
 
 **Milestone gates:** G0 P4 evidence review; G1 one semantic plan compiler; G2 portable/validator; G3 nonallocating evaluator; G4 source runtime RHS and flow; G5 patterns/handlers/reflection; G6 artifact + static parity; G7 legacy deletion and release certification. P5.11 (handlers) is release blocking, not an optional follow-up.
@@ -178,8 +185,8 @@ Existing status references `type-test.invalid-target`, `type-test.runtime-test-u
 |---|---|---|
 | Semantic checking | `Any`, `Never`, nominal ancestry, disjoint classes, `Dynamic` subject, invalid `Dynamic` target, kind/class object and `TypeForm<K>`, `Meta<C>`, exact class/case/value, applied generic evidence/no evidence, tuple/record, union/intersection, nested DAG, callable testability boundary | `telos-semantic/tests/semantic/...`; semantic type test/diagnostic cases |
 | Type test source/VM | One-time LHS and RHS with side effects, noncommutative order, `is not`, static proof side effects, exception propagation, `Type` rejected as RHS, positive `A & B`, negative branch conservative, mutation kills refinement | `telos-core/tests/core/...`; compile `Expr::TypeTest` probes |
-| Patterns/handlers | Same result as `is`; pattern binds only after successful acceptance; overridden `Object.is` cannot affect operator or catch; nested handlers, foreign errors, thrown-from-handler, unwind/finally | `telos-core/tests/core/...`; `vm/control.rs` tests |
-| Testable/reflection | `.testable` preserves identity/bound; repeated `.admits` no new plan; `.narrow` preserves object; RuntimePublic/privileged cache-order parity | Type values and reflection tests |
+| Patterns/handlers | Same result as `is`; pattern binds only after successful acceptance; no `Object.is` runtime method or reflective callable; no selector send can affect operator or catch; nested handlers, foreign errors, thrown-from-handler, unwind/finally | `telos-core/tests/core/...`; `vm/control.rs` tests |
+| Testable/TypeTest/reflection | `.testable` preserves identity/bound; `Testable<B> |= TypeTest<B>`; concrete generic conformance works; no existential `TypeTest<B>` annotation; repeated `.admits` no new plan; `.narrow` preserves object; RuntimePublic/privileged cache-order parity | Type values and reflection tests |
 | Artifact | Portable deterministic round-trip, source-free execution, invalid indices/tags/cycles/depth/fanout/truncated bytes, old-version rejection/migration | `telos-compiler-artifact` and `telos-core/src/artifact/validate.rs` tests |
 | GC/perf | Overlay-backed plan survives GC/control activation; no temporary plan allocation; no `Vec` on hot loop; nominal fast path throughput and union short-circuit | VM heap/GC and benchmark harness |
 | Static parity | Materialize each supported closed static type/value and compare static `is` vs runtime plan | P2 static evaluator and core integration |
@@ -199,8 +206,9 @@ Run focused `cargo test -p telos-semantic ...`, `cargo test -p telos-compiler-ar
 
 | Risk | Severity | Mitigation / owner |
 |---|---|---|
-| P4 missing on current main; no exact specialization evidence contract | **Blocker** | P4 owner must land/approve representation and guarantee before P5.2. |
-| P3 unresolved package-root class membership consultation | **Blocker if affected** | Obtain normative decision before certifying class ancestry for package values. |
+| P4 exists but runtime plan/evidence contract is not implemented | **Blocker** | P4 owner must land and verify representation guarantees before P5.2. |
+| Package-holder ancestry decision is resolved, implementation unverified | **Verify-first** | Confirm module/package holder superclass selection before certifying ancestry for package values. |
+| Legacy `Object.is` call sites remain across Universe sources | **Critical** | P5.1 classifies and migrates every call site before the canonical facade is treated as complete. |
 | Generic erasure produces misleading negative tests | Critical | Compile evidence proof, reject testability if unavailable; no runtime fallback `false`. |
 | Exact semantic matching routed through user equality | Critical | Internal exactness primitive per value category; override-attack tests. |
 | Handler control retains old selector send | Critical | Remove `OnMatch` send and certify direct plan/trace path. |
@@ -215,12 +223,12 @@ Run focused `cargo test -p telos-semantic ...`, `cargo test -p telos-compiler-ar
 
 1. **Location:** Semantic plan builder belongs with `telos-semantic` type algebra; stable *portable schema* belongs in dependency-neutral `telos-compiler-artifact` (or common type-metadata crate), linked runtime evaluator in `telos-core/src/typing/membership.rs`. No semantic→runtime dependency.
 2. **Shared nodes:** Share conceptual algebra, **not** compiler-local Rust IDs. Explicit semantic→portable projection is safer than serializing compiler intern nodes.
-3. **Runtime evidence:** Current P4 implementation cannot be certified: its plan does not exist on main. Require P4 to document generic, data, tuple, record, enum-case and type-value evidence shape before marking those forms testable.
+3. **Runtime evidence:** P4's plan now exists, but its implementation has not started and no runtime evidence contract is verified. Require P4 to establish generic, data, tuple, record, enum-case and type-value evidence shape before marking those forms testable.
 4. **GC overlay:** Type value owns/roots overlay plan and embedded values; use side-table/arena with stable owner tracing. Add GC stress for catch and repeated Testable access.
 5. **Flow structure:** `telos-core/src/modules/semantic_lowering.rs` carries type test lowering but is not necessarily semantic flow authority; inspect checker flow state on implementation. Attach `A & B` via canonical semantic type store and checker-certified branch refinements, not compiler-side reconstruction.
 6. **Patterns:** Not fully inventoried in read-only search; perform exhaustive `Expr::Match`, pattern lowering, data/variant extraction search and build a path matrix in P5.1. This is explicitly an unresolved audit subtask.
 7. **Handlers:** Verified `telos-core/src/vm/control.rs` ~415 sends `error.is(class)`; `primitive/block.rs` ~337 owns accepted matcher shape.
-8. **Overrides:** Normative status confirms Universe `Object.is(_)` / `Object.is!(_)` methods exist; precise override sites need fresh code-wide inventory in P5.1. Do not claim none exist.
+8. **Overrides and migration:** TDR-0103 retires the canonical runtime `Object.is(_)` / `Object.is!(_)` methods. The source facade has been updated, but the checker bootstrap and many Universe `.is(...)` call sites remain legacy implementation state. P5.1 must inventory all call sites and determine whether each is semantic membership, exact class identity, or an authority-checked reflection query; do not treat the facade as implemented merely because the source declaration exists.
 9. **Opcode/schema free values:** Existing in-memory `TypeTestClasses` index 128; portable `TypeTestClasses` tag 129. Free slots/schema versions **not certified**; allocate at landing with exhaustive manifest check.
 10. **Evaluator stack:** Prefer iterative evaluator with bounded reusable scratch/fixed local storage; choose based on validated max depth and observed VM frame conventions. The allocator gate is mandatory.
 11. **Exactness primitive:** No verified general internal primitive in this audit; P5.2 must map exactness laws to existing numeric/data/tuple/record/identity machinery and implement a single internal entrypoint if absent. Never substitute user equality.
@@ -231,10 +239,24 @@ Run focused `cargo test -p telos-semantic ...`, `cargo test -p telos-compiler-ar
 
 ## 13. Release invariants and definition of done
 
-**Release-blocking:** `P5-ONE-KERNEL`, `P5-RUNTIME-RHS-TESTABLE`, `P5-EVAL-ONCE`, `P5-POSITIVE-INTERSECTION`, `P5-NEGATIVE-SOUND`, `P5-EXACT-NOT-EQUALITY`, `P5-APPLIED-EVIDENCE`, `P5-MISSING-EVIDENCE-NOT-FALSE`, `P5-NO-SELECTOR-IS`, `P5-HANDLERS-KERNEL`, `P5-TESTABLE-SAME-VALUE`, `P5-PORTABLE`, `P5-CERTIFIED`, `P5-NO-ALLOC-HOT`, `P5-STATIC-RUNTIME-AGREEMENT`, `P5-AUTHORITY-NEUTRAL`.
+**Release-blocking:** `P5-ONE-KERNEL`, `P5-RUNTIME-RHS-TESTABLE`, `P5-EVAL-ONCE`, `P5-POSITIVE-INTERSECTION`, `P5-NEGATIVE-SOUND`, `P5-EXACT-NOT-EQUALITY`, `P5-APPLIED-EVIDENCE`, `P5-MISSING-EVIDENCE-NOT-FALSE`, `P5-NO-SELECTOR-IS`, `P5-NO-RUNTIME-OBJECT-IS`, `P5-HANDLERS-KERNEL`, `P5-TESTABLE-SAME-VALUE`, `P5-TYPETEST-CONFORMANCE`, `P5-NO-EXISTENTIAL-TYPETEST`, `P5-PORTABLE`, `P5-CERTIFIED`, `P5-NO-ALLOC-HOT`, `P5-STATIC-RUNTIME-AGREEMENT`, `P5-AUTHORITY-NEUTRAL`.
 
-Close only after: (a) P4 evidence/invariants actually landed; (b) all normative membership surfaces are traced to canonical plan; (c) both `.telos` source and source-free artifacts pass test matrix; (d) malformed plans fail before VM dispatch; (e) overridden `Object.is` has no effect; (f) zero-alloc and GC stress gates pass; (g) `TypeTestClasses` no longer exists as a live semantic producer/consumer; (h) documentation, diagnostic registry and implementation-state ledger are updated to **verified** completion with actual commands and results. Do not mark `COMPLETE` merely because plan documentation is written.
+The surface invariants are:
+
+```text
+P5-NO-RUNTIME-OBJECT-IS
+    The canonical Object facade creates no executable Method, selector,
+    callable-reference target, or reflection entry; Object.is! is absent.
+
+P5-TYPETEST-CONFORMANCE
+    Testable<B> |= TypeTest<B>; generic capability APIs quantify concrete T.
+
+P5-NO-EXISTENTIAL-TYPETEST
+    TypeTest<B> is not used as a proper type or existential annotation.
+```
+
+Close only after: (a) P4 evidence/invariants actually landed; (b) all normative membership surfaces are traced to canonical plan; (c) both `.telos` source and source-free artifacts pass the test matrix; (d) malformed plans fail before VM dispatch; (e) no runtime `Object.is`/`Object.is!` Method or semantic `is` selector send remains, and user-defined methods cannot affect the operator; (f) zero-allocation and GC stress gates pass; (g) `TypeTestClasses` no longer exists as a live semantic producer/consumer; (h) documentation, diagnostic registry and implementation-state ledger are updated to **verified** completion with actual commands and results. Do not mark `COMPLETE` merely because plan documentation is written.
 
 ## 14. P2/P3/P4 sequencing and next implementer handoff
 
-P2 supplies static closed-value semantics and static plan agreement. P3 must resolve class/package-root hierarchy semantics that could alter ancestry. P4 supplies type values, canonical intersection, and generic evidence; **its plan file was absent from main in this audit**. Start P5.1 as a safe read-only inventory, then make P5.2 a hard prerequisite before writing general plan or VM code. Land P5.3–6 infrastructure; migrate source `is`, runtime RHS, flow, pattern, catch, public/reflection and static evaluation; only then remove legacy opcodes/handler selector semantics and certify release. Every PR must report exact edited files, changed types, artifact compatibility, test commands, runtime allocation evidence, and invariant closures.
+P2 supplies static closed-value semantics and static plan agreement. P3's module/package holder ancestry rule is resolved normatively and must be verified in implementation. P4 supplies type values, canonical intersection, and generic evidence; its plan exists but is not implemented. Start P5.1 as a focused inventory and migration classification, then make P5.2 a hard prerequisite before writing general plan or VM code. Land P5.3–6 infrastructure; migrate source `is`, runtime RHS, flow, pattern, catch, public/reflection and static evaluation; only then remove legacy opcodes and handler selector semantics and certify release. Every PR must report exact edited files, changed types, artifact compatibility, test commands, runtime allocation evidence, and invariant closures.

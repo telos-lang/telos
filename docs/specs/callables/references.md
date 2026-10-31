@@ -219,6 +219,12 @@ specification written after `&`. It produces an ordinary bound `Family` as speci
 The module value is captured when the reference is constructed, as for any explicitly
 bound reference.
 
+An unqualified reference inside the defining module may target its internal functions.
+When a reference crosses a module boundary through an imported or qualified module, its
+candidate exact selectors are filtered by that module's exported callable routes. Pattern
+and whole-family references retain their ordinary selector semantics over the filtered
+set; they cannot expose an unexported sibling selector.
+
 Constructing the reference does not invoke `clamp`, perform a send to probe its current
 Method, or freeze a concrete Method. Family activation later uses the ordinary live
 bound-receiver rules. An ordinary unqualified call such as `clamp(value)` remains a

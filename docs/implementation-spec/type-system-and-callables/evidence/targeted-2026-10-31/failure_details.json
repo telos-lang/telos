@@ -1,0 +1,812 @@
+[
+ {
+  "log": "semantic__capabilities__aliases.log",
+  "test": "semantic::capabilities::aliases::single_type_pack_parameter_is_not_a_variadic_binder",
+  "loc": "telos-semantic/tests/semantic/capabilities/aliases.rs:198:5",
+  "msg": "assertion failed: fixture.analysis.snapshot.type_aliases.get(&fixture.decl(\"Forward\")).is_some()"
+ },
+ {
+  "log": "semantic__capabilities__aliases.log",
+  "test": "semantic::capabilities::aliases::nominal_binder_header_does_not_require_alias_dependent_constraints",
+  "loc": "telos-semantic/tests/semantic/capabilities/aliases.rs:214:5",
+  "msg": "assertion failed: fixture.analysis.snapshot.type_aliases.get(&fixture.decl(\"Forward\")).is_some()"
+ },
+ {
+  "log": "semantic__capabilities__aliases.log",
+  "test": "semantic::capabilities::aliases::variadic_aliases_forward_nominal_and_lambda_application_contracts",
+  "loc": "telos-semantic/tests/semantic/capabilities/aliases.rs:177:92",
+  "msg": "Forward alias"
+ },
+ {
+  "log": "semantic__capabilities__authority.log",
+  "test": "semantic::capabilities::authority::annotation_diagnostic_root_cause_marks_binding_without_erasing_value",
+  "loc": "telos-semantic/tests/semantic/capabilities/authority.rs:767:5",
+  "msg": "assertion failed: matches!(x.causal_invalidity, | telos_semantic::checker::CausalInvalidity::One(_))"
+ },
+ {
+  "log": "semantic__capabilities__flow_loops.log",
+  "test": "semantic::capabilities::flow_loops::field_mutation_through_loop_preserves_contract",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:334:9",
+  "msg": "assertion `left == right` failed: binding `count` should be established: BindingState { | binding: BindingId( | 0, | ), | name: \"count\", | parameter: None,"
+ },
+ {
+  "log": "semantic__capabilities__flow_loops.log",
+  "test": "semantic::capabilities::flow_loops::loop_fixpoint_preserves_mutated_integer_and_abrupt_edges",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:334:9",
+  "msg": "assertion `left == right` failed: binding `total` should be established: BindingState { | binding: BindingId( | 1, | ), | name: \"total\", | parameter: None,"
+ },
+ {
+  "log": "semantic__capabilities__generic_associated_constraints.log",
+  "test": "semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization",
+  "loc": "telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs:321:5",
+  "msg": "expected 0 diagnostics, got: [SemanticDiagnostic { code: AssociatedMemberMissing, severity: Error, message: \"no variant matching `nil` in expected owner(s) Option; check the case name, arguments and labels\", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 229, end: 232 } }, primary_range: CopyRange { start: 229, end: 232 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId("
+ },
+ {
+  "log": "semantic__capabilities__generics.log",
+  "test": "semantic::capabilities::generics::generic_pack_query_constructor_preserves_abstract_field_lane",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:400:9",
+  "msg": "unexpected semantic errors: [ | SemanticDiagnostic { | code: GenericInferenceUnderconstrained, | severity: Error, | message: \"generic inference has insufficient value-producing evidence\", | primary: SemanticSourceSpan {"
+ },
+ {
+  "log": "semantic__capabilities__generics.log",
+  "test": "semantic::capabilities::generics::higher_kinded_parameter_infers_list_constructor_and_element",
+  "loc": "telos-semantic/tests/semantic/capabilities/generics.rs:469:59",
+  "msg": "HKT result"
+ },
+ {
+  "log": "semantic__capabilities__generics.log",
+  "test": "semantic::capabilities::generics::universe_future_preserves_payload_types_through_async_map_then_and_await",
+  "loc": "telos-semantic/tests/semantic/capabilities/generics.rs:575:70",
+  "msg": "cs must retain a formal type"
+ },
+ {
+  "log": "semantic__capabilities__generics.log",
+  "test": "semantic::capabilities::generics::universe_future_rejects_incompatible_settlement_chaining_and_recovery",
+  "loc": "telos-semantic/tests/semantic/capabilities/generics.rs:616:9",
+  "msg": "cs.tryResolve(\"wrong\") must be rejected, diagnostics: {ModuleId { project: Universe, path: <root> }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unresolved type `CompletionSource`\", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 23010, end: 23026 } }, primary_range: CopyRange { start: 23010, end: 23026 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(Dia"
+ },
+ {
+  "log": "semantic__capabilities__patterns.log",
+  "test": "semantic::capabilities::patterns::collection_and_destructure_facts_preserve_element_shapes",
+  "loc": "telos-semantic/tests/semantic/capabilities/patterns.rs:108:52",
+  "msg": "rest binding type"
+ },
+ {
+  "log": "semantic__capabilities__structural.log",
+  "test": "semantic::capabilities::structural::contextual_product_components_propagate_to_nested_literals",
+  "loc": "telos-semantic/tests/semantic/capabilities/structural.rs:175:5",
+  "msg": "assertion `left == right` failed | left: Some(Established) | right: Some(Assumed)"
+ },
+ {
+  "log": "semantic__capabilities__traits.log",
+  "test": "semantic::capabilities::traits::source_universe_integer_constants_and_trait_defaults_publish_to_clients",
+  "loc": "telos-semantic/src/session.rs:123:33",
+  "msg": "failed to symbolically link canonical Universe semantic baseline: module universe:random does not export 'SecureRandom'"
+ },
+ {
+  "log": "semantic__capabilities__traits.log",
+  "test": "semantic::capabilities::traits::trait_default_replays_external_nominal_callable_dependencies",
+  "loc": "telos-semantic/tests/semantic/capabilities/traits.rs:2430:5",
+  "msg": "assertion failed: !analysis.semantic_dependencies.iter().any(|dependency| | { | matches!(dependency, | telos_semantic::checker::analysis::SemanticDependency::DeclarationShell(declaration) | if declaration.module.project == | telos_modules::ProjectIdentity::Universe)"
+ },
+ {
+  "log": "semantic__capabilities__traits.log",
+  "test": "semantic::capabilities::traits::trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities",
+  "loc": "telos-semantic/tests/semantic/capabilities/traits.rs:2376:9",
+  "msg": "assertion `left == right` failed: unknown must depend only on its trait contract surface | left: [DeclarationShell(DeclarationId { module: ModuleId { project: Universe, path: scalar.bool }, name: \"Bool\" }), TraitSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: \"Restricted\" })] | right: [TraitSurface(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, name: \"Restricted\" })]"
+ },
+ {
+  "log": "semantic__foundations__authority_boundaries.log",
+  "test": "semantic::foundations::authority_boundaries::contextual_empty_list_inherits_expected_contract_authority",
+  "loc": "telos-semantic/tests/semantic/foundations/authority_boundaries.rs:203:5",
+  "msg": "assertion `left == right` failed | left: Some(Established) | right: Some(Assumed)"
+ },
+ {
+  "log": "semantic__foundations__bidirectional_calls.log",
+  "test": "semantic::foundations::bidirectional_calls::test_bidirectional_empty_collections",
+  "loc": "telos-semantic/tests/semantic/foundations/bidirectional_calls.rs:104:5",
+  "msg": "assertion `left == right` failed | left: Some(Established) | right: Some(Assumed)"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_publication.log",
+  "test": "semantic::foundations::coll006_c1_p3_publication::static_incompatible_vector_annotation_publishes_no_sequence",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:210:10",
+  "msg": "semantic test analysis should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_publication.log",
+  "test": "semantic::foundations::coll006_c1_p3_publication::static_partial_vector_annotation_extracts_committed_sequence_after_solving",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:210:10",
+  "msg": "semantic test analysis should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_publication.log",
+  "test": "semantic::foundations::coll006_c1_p3_publication::successful_generic_and_partial_annotations_commit_sequences",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:400:9",
+  "msg": "unexpected semantic errors: [ | SemanticDiagnostic { | code: BindingInitializerMismatch, | severity: Error, | message: \"initializer expression is not assignable to declared type\", | primary: SemanticSourceSpan {"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_static_generics.log",
+  "test": "semantic::foundations::coll006_c1_p3_static_generics::static_domain_generic_binder_is_published_with_static_int_kind",
+  "loc": "telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:76:5",
+  "msg": "assertion failed: matches!(fixture.analysis.snapshot.store.get_kind(fixture.analysis.snapshot.store.type_parameter(signature.parameters[1]).kind), | KindData::StaticDomain(_))"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_static_generics.log",
+  "test": "semantic::foundations::coll006_c1_p3_static_generics::signed_large_static_generic_arguments_are_exact",
+  "loc": "telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:145:88",
+  "msg": "Sized application"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_static_generics.log",
+  "test": "semantic::foundations::coll006_c1_p3_static_generics::static_generic_argument_is_a_canonical_static_integer_term",
+  "loc": "telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:23:92",
+  "msg": "Sized application"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_static_generics.log",
+  "test": "semantic::foundations::coll006_c1_p3_static_generics::vector_invalid_literals_never_publish_construction_products",
+  "loc": "telos-semantic/tests/semantic/foundations/coll006_c1_p3_static_generics.rs:203:9",
+  "msg": "expected rejection: let value = <Int, 2>[1]"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p3_static_generics.log",
+  "test": "semantic::foundations::coll006_c1_p3_static_generics::vector_literal_explicit_and_contextual_holes_have_the_same_identity",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:400:9",
+  "msg": "unexpected semantic errors: [ | SemanticDiagnostic { | code: BindingInitializerMismatch, | severity: Error, | message: \"initializer expression is not assignable to declared type\", | primary: SemanticSourceSpan {"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p4_correctness.log",
+  "test": "semantic::foundations::coll006_c1_p4_correctness::spread_constraints_solve_partial_sequence_types_and_reject_contradictions",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:210:10",
+  "msg": "semantic test analysis should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p4_correctness.log",
+  "test": "semantic::foundations::coll006_c1_p4_correctness::spread_constraint_owner_rejection_discards_only_dependent_sequence",
+  "loc": "telos-semantic/tests/semantic/foundations/coll006_c1_p4_correctness.rs:69:5",
+  "msg": "ExpressionAnalysis { | id: ExpressionId { | owner: BodyId( | 0, | ), | local: LocalExpressionId("
+ },
+ {
+  "log": "semantic__foundations__coll006_c1_p4_cutover.log",
+  "test": "semantic::foundations::coll006_c1_p4_cutover::top_level_const_and_let_bindings_use_their_phase_default_families",
+  "loc": "telos-semantic/tests/semantic/foundations/coll006_c1_p4_cutover.rs:92:14",
+  "msg": "semantic test update should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__foundations__exact_static_int.log",
+  "test": "semantic::foundations::exact_static_int::type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_metadata",
+  "loc": "telos-semantic/tests/semantic/foundations/exact_static_int.rs:285:9",
+  "msg": "assertion `left == right` failed | left: TypeId(7) | right: TypeId(8)"
+ },
+ {
+  "log": "semantic__foundations__expression_composition.log",
+  "test": "semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_composition.rs:67:5",
+  "msg": "assertion `left == right` failed | left: Some(Established) | right: Some(Assumed)"
+ },
+ {
+  "log": "semantic__foundations__expression_composition.log",
+  "test": "semantic::foundations::expression_composition::assumed_expansion_weakens_aggregate",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_composition.rs:636:5",
+  "msg": "assertion `left == right` failed | left: Some(Established) | right: Some(Assumed)"
+ },
+ {
+  "log": "semantic__foundations__expression_composition.log",
+  "test": "semantic::foundations::expression_composition::incompatible_open_record_expansions_have_explicit_diagnostic",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_composition.rs:598:5",
+  "msg": "incompatible open tails must be invalid: ExpressionAnalysis { | id: ExpressionId { | owner: BodyId( | 0, | ), | local: LocalExpressionId("
+ },
+ {
+  "log": "semantic__foundations__expression_composition.log",
+  "test": "semantic::foundations::expression_composition::list_unknown_element_does_not_disappear",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_composition.rs:50:5",
+  "msg": "assertion `left == right` failed | left: Unknown(SuppressedByInvalidCause) | right: Unknown(UnresolvedName(\"missing\"))"
+ },
+ {
+  "log": "semantic__foundations__expression_composition.log",
+  "test": "semantic::foundations::expression_composition::map_expansion_does_not_fabricate_record_row",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_composition.rs:619:5",
+  "msg": "assertion failed: matches!(fixture.binding(run, \"result\").current, TypeKnowledge::Unknown(_))"
+ },
+ {
+  "log": "semantic__foundations__expression_composition.log",
+  "test": "semantic::foundations::expression_composition::unknown_expansions_do_not_disappear",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_composition.rs:657:9",
+  "msg": "assertion `left == right` failed: [*missing, 1] | left: Known(TypeEvidence { ty: TypeId(1068), status: Established, origin: Syntax, provenance: EvidenceSet { ranges: [CopyRange { start: 60, end: 73 }], descriptions: [] } }) | right: Unknown(UnresolvedName(\"missing\"))"
+ },
+ {
+  "log": "semantic__foundations__expression_engine.log",
+  "test": "semantic::foundations::expression_engine::test_block_and_control_flow_typing",
+  "loc": "telos-semantic/tests/semantic/foundations/expression_engine.rs:88:5",
+  "msg": "expected no errors, got: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unresolved type `Unit`\", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 71, end: 75 } }, primary_range: CopyRange { start: 71, end: 75 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"un"
+ },
+ {
+  "log": "semantic__foundations__kinds.log",
+  "test": "semantic::foundations::kinds::source_generic_binder_resolves_named_static_domain_kind",
+  "loc": "telos-semantic/tests/semantic/foundations/kinds.rs:329:5",
+  "msg": "assertion failed: matches!(analysis.snapshot.store.get_kind(analysis.snapshot.store.type_parameter(signature.parameters[1]).kind), | KindData::StaticDomain(_))"
+ },
+ {
+  "log": "semantic__foundations__kinds.log",
+  "test": "semantic::foundations::kinds::source_generic_binder_resolves_associated_static_domain_kind_through_type_form",
+  "loc": "telos-semantic/tests/semantic/foundations/kinds.rs:350:5",
+  "msg": "semantic diagnostics: {ModuleId { project: Universe, path: <root> }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `State` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 103, end: 108 } }, primary_range: CopyRange { start: 103, end: 108 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }]}"
+ },
+ {
+  "log": "semantic__foundations__kinds.log",
+  "test": "semantic::foundations::kinds::source_type_data_publishes_a_static_domain_kind",
+  "loc": "telos-semantic/tests/semantic/foundations/kinds.rs:309:5",
+  "msg": "assertion failed: matches!(analysis.snapshot.store.get_kind(analysis.snapshot.store.kind_of(form)), | KindData::StaticDomain(_))"
+ },
+ {
+  "log": "semantic__foundations__kinds.log",
+  "test": "semantic::foundations::kinds::type_data_case_cannot_be_used_as_a_runtime_value",
+  "loc": "telos-semantic/tests/semantic/foundations/kinds.rs:379:5",
+  "msg": "type-data case must be rejected in runtime value position: {}"
+ },
+ {
+  "log": "semantic__foundations__static_constants.log",
+  "test": "semantic::foundations::static_constants::test_bare_static_sequence_defaults_to_exact_vector",
+  "loc": "telos-semantic/tests/semantic/foundations/static_constants.rs:590:10",
+  "msg": "semantic test update should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__foundations__static_constants.log",
+  "test": "semantic::foundations::static_constants::test_static_sequence_constants_reduce_through_checked_array_and_vector_products",
+  "loc": "telos-semantic/tests/semantic/foundations/static_constants.rs:428:10",
+  "msg": "semantic test update should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__foundations__static_values_pack.log",
+  "test": "semantic::foundations::static_values_pack::static_pack_storage_slicing_and_equality",
+  "loc": "telos-semantic/tests/semantic/foundations/static_values_pack.rs:162:5",
+  "msg": "assertion `left == right` failed | left: Pack { positionals: [Int(Small(1)), Int(Small(2)), Int(Small(3))], labeled: [(\"x\", String(\"alpha\")), (\"y\", String(\"beta\"))] } | right: DeferredStructural(Pack)"
+ },
+ {
+  "log": "semantic__foundations__static_values_sequence.log",
+  "test": "semantic::foundations::static_values_sequence::static_sequence_materialization_is_recursive_and_truthfully_deferred",
+  "loc": "telos-semantic/tests/semantic/foundations/static_values_sequence.rs:232:5",
+  "msg": "assertion `left == right` failed | left: Sequence { kind: FrozenArray, elements: [Tuple([Int(Small(1))])] } | right: DeferredStructural(Sequence)"
+ },
+ {
+  "log": "semantic__foundations__type_annotations.log",
+  "test": "semantic::foundations::type_annotations::scoped_record_row_type_fields_substitute_and_alpha_normalize",
+  "loc": "telos-semantic/tests/semantic/foundations/type_annotations.rs:2383:5",
+  "msg": "assertion failed: matches!(bundle.kinds[bundle.scoped_types[row_argument.0 as usize].kind.0 as | usize].node, KindNode::RecordRow)"
+ },
+ {
+  "log": "semantic__foundations__type_members.log",
+  "test": "semantic::foundations::type_members::integer_type_member_arguments_use_canonical_const_int_terms",
+  "loc": "telos-semantic/tests/semantic/foundations/type_members.rs:159:18",
+  "msg": "abstract Tuple subscript should resolve symbolically, got Invalid(TypeArgumentKindMismatch)"
+ },
+ {
+  "log": "semantic__foundations__type_members.log",
+  "test": "semantic::foundations::type_members::source_type_member_projection_uses_surface_identity_and_checks_argument_domain",
+  "loc": "telos-semantic/tests/semantic/foundations/type_members.rs:231:5",
+  "msg": "assertion failed: matches!(resolve_type_form(&mut env.store, &env.declarations, &env.resolver, | &env.site, &wrong, &mut diagnostics), | TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch))"
+ },
+ {
+  "log": "semantic__foundations__type_members.log",
+  "test": "semantic::foundations::type_members::test_tuple_subscript_indexing",
+  "loc": "telos-semantic/tests/semantic/foundations/type_members.rs:746:5",
+  "msg": "assertion `left == right` failed | left: None | right: Some(TypeId(178))"
+ },
+ {
+  "log": "semantic__foundations__type_model.log",
+  "test": "semantic::foundations::type_model::artifact_parameter_type_rejects_mismatched_kind",
+  "loc": "telos-semantic/tests/semantic/foundations/type_model.rs:722:106",
+  "msg": "called `Option::unwrap()` on a `None` value"
+ },
+ {
+  "log": "semantic__foundations__type_model.log",
+  "test": "semantic::foundations::type_model::artifact_parameter_type_rejects_record_row_domain",
+  "loc": "telos-semantic/tests/semantic/foundations/type_model.rs:733:105",
+  "msg": "called `Option::unwrap()` on a `None` value"
+ },
+ {
+  "log": "semantic__golden__golden_07_unknown_authority.log",
+  "test": "semantic::golden::golden_07_unknown_authority",
+  "loc": "telos-semantic/tests/semantic/golden/mod.rs:246:5",
+  "msg": "assertion `left == right` failed | left: Some(Assumed) | right: Some(Established)"
+ },
+ {
+  "log": "semantic__impls__bodies.log",
+  "test": "semantic::impls::bodies::class_indexer_match_publishes_callable_body_and_proven_resolution",
+  "loc": "telos-semantic/tests/semantic/impls/bodies.rs:320:5",
+  "msg": "assertion `left == right` failed: the indexer body should be selected for source-body replay | left: Some(SemanticRevision(2)) | right: Some(SemanticRevision(3))"
+ },
+ {
+  "log": "semantic__incremental__coll006_c1_p3_publication.log",
+  "test": "semantic::incremental::coll006_c1_p3_publication::multi_hop_static_spread_dependencies_follow_extent_edits_and_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:367:10",
+  "msg": "semantic test update should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__incremental__coll006_c1_p3_publication.log",
+  "test": "semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_edits_match_cold_and_drop_stale_products",
+  "loc": "telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:180:14",
+  "msg": "semantic test update should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__incremental__coll006_c1_p3_publication.log",
+  "test": "semantic::incremental::coll006_c1_p3_publication::static_sequence_incremental_invalid_valid_invalid_and_spread_exactness_have_no_stale_value",
+  "loc": "telos-semantic/tests/semantic/incremental/coll006_c1_p3_publication.rs:293:10",
+  "msg": "semantic test update should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__incremental__derived_conformance.log",
+  "test": "semantic::incremental::derived_conformance::trait_contract_edit_invalidates_derived_evidence",
+  "loc": "telos-semantic/tests/semantic/incremental/derived_conformance.rs:834:5",
+  "msg": "editing Stream trait contract to require Bound on Element should invalidate derived conformance when Int does not conform to Bound; diags: {}"
+ },
+ {
+  "log": "semantic__incremental__pack_types.log",
+  "test": "semantic::incremental::pack_types::mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract",
+  "loc": "telos-semantic/tests/semantic/incremental/pack_types.rs:371:5",
+  "msg": "assertion `left != right` failed: Map constructor changes must invalidate the dependent Pack contract | left: \"List<Int>\" | right: \"List<Int>\""
+ },
+ {
+  "log": "semantic__incremental__recomputation_metrics.log",
+  "test": "semantic::incremental::recomputation_metrics::a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/recomputation_metrics.rs:236:10",
+  "msg": "semantic test update should succeed: Failed(\"query dependency HierarchyEdge(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(707)), path: b }, name: \\\"B\\\" }) is not Ready\")"
+ },
+ {
+  "log": "semantic__incremental__t12_6.log",
+  "test": "semantic::incremental::t12_6::t12_6_unit_empty_record_alias_consumer_edit_matches_cold_analysis",
+  "loc": "telos-semantic/src/session.rs:102:37",
+  "msg": "failed to load canonical Universe interface universe:<root>: Interface error in module universe:collections.record: Duplicate export: 'EmptyRecord' is exported more than once"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::alias_and_static_case_signature_cycle_is_rejected_as_one_component",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:423:5",
+  "msg": "assertion `left == right` failed: expected one mixed signature-cycle diagnostic: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"exact enum case syntax is only valid as an inherent impl target\", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 64, end: 93 } }, primary_range: CopyRange { start: 64, end:"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:339:5",
+  "msg": "initial diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `Scalar` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 110, end: 116 } }, primary_range: CopyRange { start: 110, end: 116 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes:"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::associated_generic_static_case_signature_dependencies_join_the_cycle_graph",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:461:5",
+  "msg": "assertion `left == right` failed: associated generic owner must select the same signature graph node: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `State` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 99, end: 104 } }, primary_range: CopyRange { start: 99, end: 1"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::associated_static_case_alias_uses_domain_catalog",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:511:5",
+  "msg": "diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `State` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 67, end: 72 } }, primary_range: CopyRange { start: 67, end: 72 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cau"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:849:53",
+  "msg": "ordered-map entry is present"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::associated_static_case_signature_edit_invalidates_and_matches_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:782:53",
+  "msg": "ordered-map entry is present"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::associated_static_domain_case_edit_invalidates_and_matches_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:710:76",
+  "msg": "initial State product"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::canonical_universe_intrinsic_type_members_match_evaluator_catalog",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:91:95",
+  "msg": "unexpected ValueType in intrinsic kind test"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:904:68",
+  "msg": "impl-owned catalog"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::recursive_static_domain_payload_depends_on_the_domain_header_only",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:401:69",
+  "msg": "Tree case catalog"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::source_type_members_publish_checked_signatures_without_changing_namespace_selection",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:154:5",
+  "msg": "assertion `left == right` failed | left: ValueType(TypeId(2287)) | right: Kind(KindId(0))"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::static_case_catalog_distinguishes_singleton_from_empty_constructor",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:371:5",
+  "msg": "diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `Scalar` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 65, end: 71 } }, primary_range: CopyRange { start: 65, end: 71 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_ca"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::static_case_rename_invalidates_alias_and_matches_cold_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:477:5",
+  "msg": "assertion failed: !incremental.update(single_module_input(module.clone(), before, | 1)).expect(\"semantic test update should succeed\").snapshot.has_errors()"
+ },
+ {
+  "log": "semantic__incremental__type_members.log",
+  "test": "semantic::incremental::type_members::test_incremental_tuple_at_edit_matches_cold_session",
+  "loc": "telos-semantic/tests/semantic/incremental/type_members.rs:958:5",
+  "msg": "diagnostics: {ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"type-member arguments do not match the selected declaration: ArgumentDomainMismatch { index: 0, expected: ValueType(TypeId(178)), actual: ValueType(TypeId(2306)) }\", primary: SemanticSourceSpan { module: ModuleId { project: Resolved(ResolvedProjectId(807)), path: type_members }, range: CopyRange { start: 35, end: 51 } }, primary_ra"
+ },
+ {
+  "log": "semantic__incremental__type_store_revisions.log",
+  "test": "semantic::incremental::type_store_revisions::nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelated_member",
+  "loc": "telos-semantic/tests/semantic/incremental/type_store_revisions.rs:665:5",
+  "msg": "assertion failed: first.snapshot.all_diagnostics().any(|diagnostic| | { | diagnostic.code == | telos_semantic::diagnostic::DiagnosticCode::TypeOnlyRuntimeValue | })"
+ },
+ {
+  "log": "semantic__incremental__type_store_revisions.log",
+  "test": "semantic::incremental::type_store_revisions::nominal_binder_contract_edit_recomputes_variadic_alias_to_cold_parity",
+  "loc": "telos-semantic/tests/semantic/incremental/type_store_revisions.rs:766:83",
+  "msg": "incremental Forward form"
+ },
+ {
+  "log": "semantic__incremental__type_store_revisions.log",
+  "test": "semantic::incremental::type_store_revisions::snapshot_metadata_catalog_excludes_stale_static_case_history",
+  "loc": "telos-semantic/tests/semantic/incremental/type_store_revisions.rs:601:57",
+  "msg": "revision A static domain"
+ },
+ {
+  "log": "semantic__incremental__type_store_revisions.log",
+  "test": "semantic::incremental::type_store_revisions::type_data_case_edit_matches_cold_static_domain_analysis",
+  "loc": "telos-semantic/tests/semantic/incremental/type_store_revisions.rs:566:5",
+  "msg": "adding a type-data case must extend the static constructor registry"
+ },
+ {
+  "log": "semantic__incremental__workspace_indexing.log",
+  "test": "semantic::incremental::workspace_indexing::alias_dual_relation",
+  "loc": "telos-semantic/tests/semantic/incremental/workspace_indexing.rs:564:5",
+  "msg": "assertion `left == right` failed: Bar.make() and Bar.new() | left: 0 | right: 2"
+ },
+ {
+  "log": "semantic__incremental__workspace_indexing.log",
+  "test": "semantic::incremental::workspace_indexing::imported_binding",
+  "loc": "telos-semantic/tests/semantic/incremental/workspace_indexing.rs:341:5",
+  "msg": "assertion `left == right` failed | left: 0 | right: 1"
+ },
+ {
+  "log": "semantic__incremental__workspace_indexing.log",
+  "test": "semantic::incremental::workspace_indexing::production_module_session_import_products_preserve_dual_identity",
+  "loc": "telos-semantic/tests/semantic/incremental/workspace_indexing.rs:423:5",
+  "msg": "assertion `left == right` failed | left: 0 | right: 1"
+ },
+ {
+  "log": "semantic__integration__advisory.log",
+  "test": "semantic::integration::advisory::analysis::binding_attachment_incident_does_not_hide_expression_attachment",
+  "loc": "telos-semantic/tests/semantic/integration/advisory_analysis.rs:511:5",
+  "msg": "fixture should retain binding attachment incident"
+ },
+ {
+  "log": "semantic__integration__advisory.log",
+  "test": "semantic::integration::advisory::analysis::formal_projection_preserves_causal_invalidity_and_binding_contracts",
+  "loc": "telos-semantic/tests/semantic/integration/advisory_analysis.rs:500:5",
+  "msg": "assertion failed: matches!(y_site.causal_invalidity, | telos_semantic::checker::CausalInvalidity::One(_))"
+ },
+ {
+  "log": "semantic__integration__canonical_image.log",
+  "test": "semantic::integration::canonical_image::canonical_universe_has_only_deferred_module_metadata_errors_and_retains_unordered_shape_intrinsics",
+  "loc": "telos-semantic/tests/semantic/integration/canonical_image.rs:69:13",
+  "msg": "assertion `left == right` failed: only Module reflection's currently unspecified metadata signature may remain: ApplicationTooManyArguments: too many type arguments: supplied 2, accepted 1 | left: ModuleId { project: Universe, path: functional.arrow } | right: ModuleId { project: Universe, path: reflection.module }"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::exported_global_and_top_level_binding_use_module_binding_target",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:1076:5",
+  "msg": "assertion `left == right` failed | left: Some(Binding(SourceSiteId { owner: Module(ModuleId { project: Resolved(ResolvedProjectId(1)), path: provider }), local: SourceSiteLocalId(1) })) | right: Some(ModuleBinding(SymbolId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: provider }, name: \"version\" }))"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::imported_alias_keeps_local_binding_and_separate_external_origin",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:86:5",
+  "msg": "assertion `left == right` failed | left: Some(Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: shapes }, name: \"Circle\" })) | right: Some(Binding(SourceSiteId { owner: Module(ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }), local: SourceSiteLocalId(0) }))"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::imported_binding_use_resolves_to_exported_declaration_not_local_import_site",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:53:5",
+  "msg": "assertion `left == right` failed | left: Some(Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: shapes }, name: \"Circle\" })) | right: Some(Binding(SourceSiteId { owner: Module(ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }), local: SourceSiteLocalId(0) }))"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::imported_associated_static_domain_retains_provider_owner_specialization",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:642:5",
+  "msg": "diagnostics: {ModuleId { project: Universe, path: app.consumer }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `State` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: app.consumer }, range: CopyRange { start: 59, end: 64 } }, primary_range: CopyRange { start: 59, end: 64 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: Annotatio"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::imported_nominal_binder_header_supports_variadic_alias_forwarding",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:802:5",
+  "msg": "{ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }: []}"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::imported_static_domain_case_publishes_provider_identity_before_runtime_rejection",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:342:5",
+  "msg": "type-data case remains invalid as a runtime value: {}"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::module_import_read_resolves_to_canonical_module_target",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:134:5",
+  "msg": "assertion `left == right` failed | left: Some(Module(ModuleId { project: Resolved(ResolvedProjectId(1)), path: shapes })) | right: Some(Binding(SourceSiteId { owner: Module(ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }), local: SourceSiteLocalId(0) }))"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::imported_static_domain_provider_edits_recompute_exact_consumer_and_match_cold",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:483:5",
+  "msg": "assertion failed: revision_a.snapshot.all_diagnostics().any(|diagnostic| | diagnostic.code == | telos_semantic::diagnostic::DiagnosticCode::TypeOnlyRuntimeValue)"
+ },
+ {
+  "log": "semantic__integration__imported_resolution.log",
+  "test": "semantic::integration::imported_resolution::p3_cross_module_provider_pack_alias_survives_and_recomputes_cold_parity",
+  "loc": "telos-semantic/tests/semantic/integration/imported_resolution.rs:1145:74",
+  "msg": "initial MyAlias"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::legacy_record_metadata_fails_closed_for_non_symbol_keys_and_domains",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:1571:9",
+  "msg": "assertion failed: matches!(exporter.export_type_form(record), | Err(MetadataExportError::NonExportableRecordKey(kind)) if kind != | FieldKeyKind::Symbol)"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::metadata_exports_complete_and_concat_pack_terms_with_binder_modes",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:1277:69",
+  "msg": "called `Result::unwrap()` on an `Err` value: Malformed(\"complete type pack node has wrong entry kind\")"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::p3_metadata_exports_scoped_pack_aliases_under_schema_v4",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:1429:69",
+  "msg": "called `Result::unwrap()` on an `Err` value: Malformed(\"Scoped TypePackConcat segment must have kind TypePack\")"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::parameter_mode_and_kind_metadata_round_trip_independently",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:1332:9",
+  "msg": "assertion `left == right` failed | left: PackRepr { lane: Labeled, element: TypeNodeId(0) } | right: LabeledTypePack"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::scoped_record_row_lambda_keeps_kind_and_mode_separate_through_fingerprinting",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:1374:13",
+  "msg": "expected exported type lambda"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::metadata_publishes_stable_algebraic_phase_and_shape",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:431:5",
+  "msg": "assertion `left == right` failed | left: Some(AlgebraicDeclarationRecord { phase: Runtime, shape: Sum }) | right: Some(AlgebraicDeclarationRecord { phase: TypeOnly, shape: Sum })"
+ },
+ {
+  "log": "semantic__integration__metadata.log",
+  "test": "semantic::integration::metadata::snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_identity",
+  "loc": "telos-semantic/tests/semantic/integration/metadata.rs:459:5",
+  "msg": "semantic diagnostics: {ModuleId { project: Universe, path: <root> }: [SemanticDiagnostic { code: AnnotationUnresolved, severity: Error, message: \"unknown type member `State` for subject\", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: <root> }, range: CopyRange { start: 288, end: 293 } }, primary_range: CopyRange { start: 288, end: 293 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: None }, SemanticDiagnostic { code: Annotati"
+ },
+ {
+  "log": "semantic__integration__native_conformance.log",
+  "test": "semantic::integration::native_conformance::test_native_surface_conformance",
+  "loc": "telos-semantic/tests/semantic/integration/native_conformance.rs:24:5",
+  "msg": "assertion `left == right` failed: Native surface conformance failed: [\"Pack: canonical source declaration is not marked native\", \"Pack: source superclass None disagrees with canonical runtime relation Some(\\\"Object\\\")\", \"Pack: native type-form generic arity 0 disagrees with canonical source arity 1\"] | left: [\"Pack: canonical source declaration is not marked native\", \"Pack: source superclass None disagrees with canonical runtime relation Some(\\\"Object\\\")\", \"Pack: native type-form generic arity 0"
+ },
+ {
+  "log": "semantic__integration__phase_evidence.log",
+  "test": "semantic::integration::phase_evidence::loop_control_error_reads_match_materialized_trap_paths",
+  "loc": "telos-semantic/tests/semantic/integration/phase_evidence.rs:862:5",
+  "msg": "assertion `left == right` failed: each for loop has its own canonical Error read | left: 1 | right: 2"
+ },
+ {
+  "log": "semantic__integration__record_row_polymorphism.log",
+  "test": "semantic::integration::record_row_polymorphism::repeated_row_parameter_conflict_is_rejected",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:412:9",
+  "msg": "assertion `left == right` failed: unexpected type.record.row_inference_conflict diagnostics | left: 0 | right: 1"
+ },
+ {
+  "log": "semantic__integration__record_row_polymorphism.log",
+  "test": "semantic::integration::record_row_polymorphism::row_conflict_message_does_not_expose_solver_variables",
+  "loc": "telos-semantic/tests/semantic/integration/record_row_polymorphism.rs:283:10",
+  "msg": "row conflict diagnostic"
+ },
+ {
+  "log": "semantic__integration__source_index.log",
+  "test": "semantic::integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index",
+  "loc": "telos-semantic/tests/semantic/integration/source_index.rs:1334:13",
+  "msg": "published module-body analysis; callables=[(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: \"<main>\" }), selector: Selector { base: Named(\"<main>\"), kind: Getter, slots: [] }, side: Instance }, None)]"
+ },
+ {
+  "log": "semantic__integration__source_index.log",
+  "test": "semantic::integration::source_index::type_data_and_associated_type_data_publish_static_domain_and_case_targets",
+  "loc": "telos-semantic/tests/semantic/integration/source_index.rs:120:5",
+  "msg": "assertion `left == right` failed | left: Data | right: TypeData"
+ },
+ {
+  "log": "semantic__integration__source_index.log",
+  "test": "semantic::integration::source_index::universe_numbers_runtime_binding_attaches_to_its_module_source_site",
+  "loc": "telos-semantic/tests/semantic/integration/source_index.rs:1397:10",
+  "msg": "published numbers module-body analysis"
+ },
+ {
+  "log": "semantic__integration__static_definition_bodies.log",
+  "test": "semantic::integration::static_definition_bodies::session_publishes_checked_static_body_with_stable_const_reads",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_definition_bodies.log",
+  "test": "semantic::integration::static_definition_bodies::symbolic_vector_identity_spread_stays_unreduced_before_reading_its_source",
+  "loc": "telos-semantic/tests/semantic/support/fixture.rs:210:10",
+  "msg": "semantic test analysis should succeed: Failed(\"non-exportable internal form: TypeId(4294967295)\")"
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::changing_composite_arguments_reach_budget_without_mutating_prior_snapshot",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::checked_structural_projection_residualizes_open_and_reduces_exact_subjects",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::direct_residual_escape_and_parity",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::exact_applications_are_memoized_but_distinct_arguments_are_not",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::iterative_static_type_pack_algorithm_uses_checked_mode_and_finite_arguments",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::iterative_static_type_pack_count_scales_with_entry_count",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::open_match_scrutinee_defers_without_losing_arm_order",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::open_parameter_reads_and_applications_produce_normalized_residuals",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::open_proof_goals_are_preserved_as_typed_proof_residuals",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::open_value_condition_defers_to_the_enclosing_application",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::partially_known_data_preserves_components_and_specializes",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::partially_known_pack_preserves_ordered_lanes_and_specializes",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::partially_known_record_preserves_canonical_keys_and_specializes",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::partially_known_tuple_construction_specializes_to_the_cold_value",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::partially_known_variant_preserves_constructor_and_specializes",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::proof_residuals_specialize_through_structural_and_user_conformance",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::recursive_activation_shadowing",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::recursive_cycle_is_observed_only_in_the_selected_match_arm",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::specialization_cancellation_and_budget",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__static_recursive_evaluation.log",
+  "test": "semantic::integration::static_recursive_evaluation::unresolved_associated_projection_becomes_member_projection_residual",
+  "loc": "telos-semantic/tests/semantic/support/workspace.rs:56:13",
+  "msg": "parse errors in `main`: [ | SyntaxError { | kind: UnrecognizedToken { | token: \",\", | expected: [ | \"\\\")\\\"\","
+ },
+ {
+  "log": "semantic__integration__type_member_closure.log",
+  "test": "semantic::integration::type_member_closure::test_index_boundaries_and_out_of_bounds",
+  "loc": "telos-semantic/tests/semantic/integration/type_member_closure.rs:1022:5",
+  "msg": "assertion `left == right` failed | left: None | right: Some(TypeId(178))"
+ },
+ {
+  "log": "semantic__integration__type_member_closure.log",
+  "test": "semantic::integration::type_member_closure::test_alias_identity_subscript_and_at_converge",
+  "loc": "telos-semantic/tests/semantic/integration/type_member_closure.rs:360:5",
+  "msg": "assertion `left == right` failed | left: None | right: Some(TypeId(178))"
+ },
+ {
+  "log": "semantic__integration__type_member_closure.log",
+  "test": "semantic::integration::type_member_closure::test_structural_map_at_composition_law",
+  "loc": "telos-semantic/tests/semantic/integration/type_member_closure.rs:957:9",
+  "msg": "assertion `left == right` failed: Composition law failed at index 0: (T::Map<List>)::At<0> != List<T::At<0>> | left: None | right: Some(TypeId(684))"
+ },
+ {
+  "log": "semantic__integration__type_member_closure.log",
+  "test": "semantic::integration::type_member_closure::test_moderate_density_tuple_indexing_and_mapping",
+  "loc": "telos-semantic/tests/semantic/integration/type_member_closure.rs:1223:9",
+  "msg": "assertion `left == right` failed: Dense indexing mismatch at 0 | left: None | right: Some(TypeId(178))"
+ },
+ {
+  "log": "semantic__integration__workspace.log",
+  "test": "semantic::integration::workspace::inheritance_cycle_is_rejected_in_workspace",
+  "loc": "telos-semantic/tests/semantic/integration/workspace.rs:797:87",
+  "msg": "semantic test analysis should succeed: Failed(\"query dependency HierarchyEdge(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: b }, name: \\\"B\\\" }) is not Ready\")"
+ },
+ {
+  "log": "semantic__integration__workspace.log",
+  "test": "semantic::integration::workspace::alias_cycle_quarantine_preserves_unaffected_products_and_removes_retained_forms",
+  "loc": "telos-semantic/tests/semantic/integration/workspace.rs:1318:5",
+  "msg": "assertion `left == right` failed | left: Some(TypeAliasInfo { declaration: DeclarationId { module: ModuleId { project: Universe, path: collections.interval }, name: \"LowerBound\" }, kind: KindId(5), kind_shape: \"(Type) -> Type\", generic_signature: Some(GenericSignature { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: collections.interval }, name: \"LowerBound\" }), parameters: [TypeParameterId(375)], parameter_kinds: [KindId(0)], parameter_kind_shapes: [\"Type\"], para"
+ }
+]

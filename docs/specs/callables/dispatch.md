@@ -66,17 +66,22 @@ A qualified call such as `math.clamp(value)` is an ordinary send to the module v
 Lookup begins at that value's compiler-generated behavior class `Module⟨math⟩` and follows
 the normal superclass chain. The source kind determines whether that holder directly
 inherits from `Module` or `Package` ([Module Functions](functions.md#the-module-class)).
+For a module-function selector, external invocation additionally requires authorization by
+the linked module export surface for that exact selector. A same-module caller with lexical
+authority may call an unexported module function.
 
-An exact accessible Method found on the module behavior hierarchy takes precedence over
-module export fallback. If lookup selects a Method that is inaccessible to the caller,
-dispatch raises an access error; it MUST NOT treat that selection as a miss or continue to
-the export table. This follows `DSP-ACCESS-NOT-MISS`.
+An exact module-function Method found on the module behavior hierarchy is invocable only
+when the caller has lexical authority or the exact selector is exported. Failure of module
+export authorization is an access failure, not a lookup miss. It MUST NOT fall through to
+`doesNotUnderstand`, probe a same-named export binding, search a sibling selector, or widen
+to a selector pattern. Ordinary Method visibility remains governed by `DSP-ACCESS-NOT-MISS`.
 
 Module export fallback remains available for exposed values and child modules after
 behavior lookup has a genuine miss. It does not replace or intercept an actual module
-function Method. A statically resolved unqualified or imported function call may use a
-direct executable edge, but that optimization preserves the same selected module
-function, access result, and function body semantics.
+function Method. A statically resolved local or imported function call may use a direct
+executable edge; local calls may target internal functions, while imported calls must target
+an exact exported route. The optimization preserves the same selected callable and access
+result.
 
 ## Evaluation order
 

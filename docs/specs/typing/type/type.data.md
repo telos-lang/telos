@@ -254,6 +254,10 @@ StaticDataValuesMaterialize<D, v> {
 
 ## Law notes
 
+The retired declaration spelling `type data` produces the error
+`data.retired-type-data`. Its fix removes the `type` prefix, leaving an ordinary
+`data` declaration. Associated declarations follow the same rule.
+
 ### T0850 / T0851 — Data identity
 
 A `data` declaration introduces a proper nominal type with declaration-based identity.

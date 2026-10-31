@@ -3,14 +3,15 @@
 **Status:** Normative  
 **Semantic ownership:** reified type values; the proper types `TypeForm<K>`, `AnyForm`,
 `Type`, `SubtypeOf<B>`, `Testable<B>`, `Meta<C>`, `Any`, and `Never`; class objects as
-type values; the type-value protocol and its sealed selectors; `TypeShape` and
+type values; the `TypeTest<B>` trait capability; the type-value protocol and its sealed selectors; `TypeShape` and
 `Argument`; type-value identity and hashing; type-valued expressions; and generic
 witnesses.
 
 **Decisions:** [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md),
 [TDR-0096](../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md),
 [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md),
-[TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md).
+[TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md),
+[TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
 **Registry:** [`type.type-value`](type/type.type-value.md).
 
 Classifiers and kinds are owned by [Type-Level and Static Domains](../type-level-domains.md).
@@ -61,6 +62,25 @@ intrinsic type Never
 that the represented type denotes a subtype of `B` and has a complete, total runtime
 membership procedure. It is not a second semantic descriptor whose identity differs from
 the represented type. Acquiring or reusing a membership plan does not change type identity.
+
+`TypeTest<B>` is a distinct trait capability, not a proper type and not an element of the
+type-value subtype lattice. It describes a concrete representation that can participate in
+the canonical membership kernel. The canonical conformance is:
+
+```telos
+trait TypeTest<B> {
+    admits(_ value: Any) -> Bool
+    narrow(_ value: Any) -> Option<B>
+}
+
+Testable<B> |= TypeTest<B>
+```
+
+The conformance carries no separate membership relation: any `TypeTest` operation delegates
+to the same certified membership plans and evaluator used by `is`, `Testable.admits`, and
+`Testable.narrow`. A trait application such as `TypeTest<B>` is not a parameter, field, or
+`Option` type because Telos does not currently provide existential trait values. Generic
+code that needs the concrete capability writes `where T |= TypeTest<B>`.
 
 The subtype lattice is compiler-derived and sealed:
 
@@ -293,6 +313,21 @@ explicit parameter:
 check(_ t: Testable<Number>, _ v: Any) -> Bool { v is t }
 ```
 
+An API that needs a concrete representation-level membership capability may quantify the
+representation and require trait evidence:
+
+```telos
+fn admits<T, B>(_ test: T, _ value: Any) -> Bool
+    where T |= TypeTest<B>
+{
+    test.admits(value)
+}
+```
+
+This does not make `TypeTest<B>` a first-class parameter type. The source `is` operator's
+runtime right side remains a value statically typed as `Testable<B>`; the trait is used for
+generic capability constraints.
+
 A `reified` binder form is deferred. If adopted, it lowers to an explicit type-value
 parameter and preserves selector identity and override agreement.
 
@@ -301,19 +336,21 @@ parameter and preserves selector identity and override agreement.
 | Module | Declarations |
 |---|---|
 | `universe.typing.domain` | `Kind`, `Parameter`, `BinderMode`, `BoundType` |
-| `universe.typing.type` | `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, protocol |
+| `universe.typing.type` | `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, `TypeTest` trait, protocol |
 | `universe.typing.boundary` | `Boundary` (`Dynamic`) |
 | `universe.typing.shape` | `TypeShape`, `Argument` |
 | `universe.reflection.typing` | `TypingContext`, results, evidence, capabilities |
 
-The prelude exports `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testable`, and
-`Meta`.
+The prelude exports `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testable`,
+`TypeTest`, and `Meta`.
 
 ## 12. Invariants
 
 | Invariant | Rule |
 |---|---|
 | **DOM-META** | A class object denotes `instances(k)`, and `Meta<C> <: Testable<C> <: SubtypeOf<C>` for every class `C`, generic or not. |
+| **TYPETEST-CAPABILITY** | `TypeTest<B>` is a trait capability, not a proper type; `Testable<B> |= TypeTest<B>` is the canonical conformance. |
+| **TYPETEST-NO-EXISTENTIAL** | `TypeTest<B>` is not used as an annotation or value type until existential trait values are specified. |
 | **DOM-CONSTRUCTOR** | A generic constructor's value is distinct from its class object and is reached by expected type or `constructor`. |
 | **RT-SEALED-PROTOCOL** | Class objects cannot redeclare type-value protocol selectors. |
 | **DOM-EXACT** | A static-evaluable type-level expression has its exact singleton as its static type. |

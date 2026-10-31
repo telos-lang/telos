@@ -429,6 +429,14 @@ all builtin declarations are public
 
 Root-level convenience re-exports do not change the defining declaration's identity.
 
+For module functions, an export item may use the existing exact selector or selector-pattern
+grammar from [Selectors](callables/selectors.md). The linked public interface retains the
+resolved exact callable routes. `export parse` selects the Getter `parse`; `export parse(_)`
+selects only that exact Method; `export parse(...)` selects matching Methods only; and
+`export parse...` selects the complete applicable named-base selector family. An exact
+selector is never widened to sibling overloads. Imports and re-exports consume those exact
+routes, preserving each function's defining module and `CallableId`.
+
 ---
 
 ## 6. Prelude semantics
@@ -874,6 +882,13 @@ intrinsic type Meta<C: Type>
 intrinsic type Any
 intrinsic type Never
 
+// universe.typing.type
+trait TypeTest<B> {
+    admits(_ value: Any) -> Bool
+    narrow(_ value: Any) -> Option<B>
+}
+impl<B> TypeTest<B> for Testable<B> {}
+
 // universe.typing.boundary
 intrinsic data Boundary { Dynamic }
 const Dynamic = Boundary::Dynamic
@@ -886,7 +901,9 @@ intrinsic data Argument { Static(_ value: Any)  Dynamic }
 Their semantics are owned by [Type-Level and Static Domains](type-level-domains.md)
 and [Type Values](typing/type-values.md). They are identified by canonical
 declaration identity, never by spelling (§18). Classifiers are proper types
-([TDR-0101](../decisions/accepted/0101-classifiers-are-proper-types.md)).
+([TDR-0101](../decisions/accepted/0101-classifiers-are-proper-types.md)). The
+`TypeTest<B>` trait capability and its `Testable<B>` conformance follow
+[TDR-0103](../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
 
 The `Module` class gains one compiler-made closed subclass per module,
 `Module⟨m⟩`, whose instance methods are the module's top-level `fn`

@@ -39,7 +39,12 @@ The modifier slots remain distinct: visibility states access authority, `const` 
 static-call contract, the implementation modifier states provenance, and the declaration
 keyword selects the category. A declaration category admits only the implementation kinds
 listed by its own grammar. In particular, module functions admit `native` and `intrinsic`
-but not `foreign`; see [Module Functions](callables/functions.md).
+but not `foreign`; see [Module Functions](callables/functions.md). Module functions do not
+admit declaration visibility modifiers. Their external exposure is controlled by the module
+export surface. Canonical `Visibility` remains authoritative for declaration categories
+that admit visibility, including ordinary behavioral members; canonical module-function
+representation as a Method does not make Method visibility syntax legal for source `fn`
+declarations.
 
 ```telos
 native class Buffer {
@@ -79,7 +84,7 @@ categories:
 
 | Source fact | Normalized value |
 | --- | --- |
-| no visibility modifier | `Public` |
+| no visibility modifier, for categories that admit visibility | `Public` |
 | `private`, `protected`, `module`, `package`, `internal` | corresponding visibility |
 | no implementation modifier | `Telos` |
 | `native`, `foreign`, `intrinsic` | corresponding implementation kind |
@@ -87,6 +92,10 @@ categories:
 
 Names identify declarations. No selector, type name, or field spelling implies
 visibility, implementation origin, or runtime privilege.
+
+This normalization is category-sensitive. Module functions do not admit the visibility
+slot and do not receive a synthesized `Public` `Visibility` product; their external
+availability is determined by module exports.
 
 ## 3. Access relation
 
@@ -169,6 +178,12 @@ is bodyless because it is a requirement, not because it is intrinsic.
 The existence of `intrinsic` as a lexical modifier does not mean every
 declaration category admits intrinsic implementation; target legality is
 defined by each owning declaration grammar and compiler rule.
+
+An owning language specification may designate a bodyless intrinsic declaration as a
+compiler-owned semantic facade with declaration identity but no executable selector or
+runtime callable. The `Object.is` facade is the narrow type-test example. This exception
+must be explicit for each such declaration; it does not make arbitrary intrinsic methods
+non-dispatching.
 
 `primitive` is declaration classification metadata, independent from the
 implementation category and the runtime's native-primitive registration

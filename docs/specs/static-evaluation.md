@@ -81,6 +81,10 @@ argument is static ([TDR-0098](../decisions/accepted/0098-static-data-is-decided
 Identity-bearing values (class instances, mutable collections, escaping closures) are
 never static values.
 
+When a static context requires a data construction to reduce and its constructor is
+ineligible or an argument is not static, the diagnostic is
+`static.non-static-construction`. Symbolic evaluation follows the outcome rules in §6.
+
 Static values are semantic values, not VM objects. They never depend on runtime heap
 identity, arena offsets, or process-local symbol IDs.
 
@@ -245,6 +249,9 @@ packs are legal static values. A memoized result is charged as if it had been co
 cache state never changes whether a computation exceeds its budget, and cold and
 incremental builds agree. The budget is the only resource bound on compile-time execution
 of dependency code: the static subset has no effects.
+
+Memory charges derive from semantic value shape, including integer limbs, string bytes,
+and collection elements. They do not depend on host allocator behavior.
 
 ## 11. Reflection recursion safety
 
@@ -459,6 +466,11 @@ class Grid<R: Int, C: Int> {
 }
 ```
 
+Generic value arguments admit qualified data constructor calls, unqualified static calls,
+and parenthesized static expressions. A bare qualified path is elaborated against its
+parameter classifier: a `TypeForm<_>` classifier selects the exact-case type; a value
+classifier selects the static value. The spelling of the path does not choose the meaning.
+
 - A call returning a value that cannot reduce because its arguments are symbolic is an
   **opaque residual** identified by its callee and canonical arguments (T0264). It is
   unfolded only once its arguments are concrete; it is never unfolded symbolically.
@@ -482,3 +494,15 @@ is classified by a `TypeForm<_>`, and which is never used at type level.
 | **SE-NO-HOST-NATIVES** | Only `const native` operations with a registered static implementation run at compile time. |
 | **SE-DETERMINISTIC-BUDGET** | Memoization and cache state never change outcomes or budget results. |
 | **SE-OPAQUE-RESIDUAL** | Unreduced value-returning calls in type positions are opaque residuals; `Type`-returning ones must reduce. |
+
+## 21. Diagnostics
+
+| Code | Condition |
+|---|---|
+| `static.non-static-construction` | A required static data construction has an ineligible constructor or non-static argument. |
+| `static.callee-not-const` | A static call crosses a package boundary to a callable not declared `const`. |
+| `static.escaping-closure` | A closure escapes static evaluation. |
+| `static.type-call-not-reduced` | A call returning `Type` in a type position cannot reduce fully. |
+| `const.body-not-static` | A declared `const` body contains a construct outside the static subset. |
+| `const.no-static-receiver` | A class instance method is declared `const`. |
+| `const.override-not-const` | An override of a `const` class-side method is not `const`. |

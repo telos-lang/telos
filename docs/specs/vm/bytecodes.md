@@ -573,6 +573,23 @@ A conforming linker MUST ensure that the referenced linked entry exists before e
 
 ---
 
+### `LoadStaticConstant(symbol)`
+
+Pushes the value of a source-owned static constant declared by the module recorded on the
+currently executing closure. `symbol` indexes a Symbol constant containing that local
+constant's name.
+
+```text
+[...] → [..., value]
+```
+
+Resolution MUST use the executing closure's declaring module and its canonical
+static-constant cache. A deferred value MAY be materialized on first read once its runtime
+dependencies are ready; all later reads of that owner/name pair MUST reuse the materialized
+value. Imported constants use the owner-qualified `GetLinked` path.
+
+---
+
 ### `GetField(slot)`
 
 Pushes the receiver instance field stored at the statically assigned field-slot offset.
@@ -1850,7 +1867,7 @@ A conforming VM may implement their mechanism differently, but it MUST preserve 
 
 ## 47. Catalog by category
 
-The current instruction set contains 101 logical variants.
+The current instruction set contains 130 logical variants.
 
 ### Constants and stack
 
@@ -1874,6 +1891,7 @@ DefineGlobal
 GetGlobal
 SetGlobal
 GetLinked
+LoadStaticConstant
 GetField
 SetField
 GetSelf
@@ -2327,6 +2345,8 @@ It is **not** a serialized ABI.
 | 125 | `FinishVectorLiteral` |
 | 126 | `BeginVectorLiteral` |
 | 127 | `CopyVector` |
+| 128 | `TypeTestClasses` |
+| 129 | `LoadStaticConstant` |
 
 ---
 

@@ -1,8 +1,11 @@
 # Module Functions
 
 > **Status:** Normative specification  
+>
 > **Semantic ownership:** top-level `fn` declarations, the per-module class that holds them, function activation, function selector identity, statically bound function calls, selector-aware resolution of unqualified calls to module functions, and the `module` expression.  
-> **Decisions:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md).  
+>
+> **Decisions:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md), [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md).
+>
 > **Related specifications:** [Selectors](selectors.md), [Dispatch](dispatch.md), [Methods](methods.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Static Evaluation](../static-evaluation.md).
 
 A **module function** is a method held by a module's class and activated without a
@@ -12,7 +15,7 @@ identity, method generics, and method reflection.
 ## Declaration
 
 ```text
-function_decl := { attribute } [ visibility ] [ "const" ] [ implementation ] "fn"
+function_decl := { attribute } [ "const" ] [ implementation ] "fn"
                  selector_signature [ generic_parameters ] [ "->" type ] [ where_clause ]
                  ( body | <none, for native/intrinsic> )
 
@@ -32,7 +35,7 @@ fn max<T>(_ a: T, _ b: T) -> T where T |= Comparable {
 
 fn pi -> Float { 3.141592653589793 }      // getter-form selector `pi`
 
-private const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
+const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
 ```
 
 - `fn` is legal only at module top level. It is required there because `name(x) { … }`
@@ -43,6 +46,9 @@ private const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
   arguments follow [Arguments and Parameters](arguments.md) and [Selectors](selectors.md).
 - Generic parameters and `where` clauses follow [Generic Constraints](../generic-constraints.md).
 - `native` and `intrinsic` functions are legal only in the canonical Universe project.
+- Module functions do not admit declaration visibility modifiers. A function is available
+  lexically inside its defining module; external availability is controlled by the module's
+  export surface.
 - `const` is the static-call contract of [Static Evaluation §15](../static-evaluation.md).
 - `foreign fn` is not admitted by this declaration grammar. The existence of a global
   `Foreign` implementation kind does not make it valid for every declaration category.
@@ -50,8 +56,8 @@ private const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
 ## Function implementation kinds
 
 A module function has exactly one implementation kind. Implementation kind records
-declaration provenance; it does not change selector identity, holder, visibility, generic
-signature, or module-function status.
+declaration provenance; it does not change selector identity, holder, generic signature,
+or module-function status.
 
 | Source form | Implementation provenance | Body |
 |---|---|---|
@@ -127,6 +133,27 @@ Ordinary compiled module behavior classes are closed. The REPL's module behavior
 open under the REPL redefinition rules; openness is independent of whether the module is
 a package.
 
+## Export surface
+
+A module function is lexically owned by its defining module. External exposure is controlled
+by the module's ordinary `export` declarations. Function exports reuse the selector
+specification and selector-pattern grammar defined by [Selectors](selectors.md), and expose
+exactly the selector or selector set denoted by the authored specification.
+
+```telos
+export parse       // exact Getter selector `parse`
+export parse(_)    // exact Method selector `parse(_)`
+export parse(...)  // Method-only selector pattern for base `parse`
+export parse...    // complete named-base selector pattern for `parse`
+```
+
+An exact export never widens to sibling selectors that share its base. Selector kind,
+structural slots, and pattern constraints retain their ordinary selector meanings. Export
+status is module-interface metadata: it does not change the function's holder or exact
+`CallableId`, and installing its Method on `Module⟨m⟩` does not itself publish it. Same-module
+lexical calls and references may target unexported functions. Imports, external qualified
+sends, and external callable references may target only exported exact callable routes.
+
 ### Runtime classification
 
 For a module value `m`:
@@ -187,15 +214,17 @@ receiver.
 |---|---|
 | `clamp(x, min: 0, max: 9)` inside the defining module | statically bound direct call |
 | `clamp(…)` after `from .math import clamp` | statically bound call through the linked entry |
-| `math.clamp(…)` | ordinary, inline-cached, typed send to the module value |
+| `math.clamp(…)` | ordinary, inline-cached, typed send to the module value, authorized by the exact exported route |
 | `module.clamp(…)` | ordinary send to the current module value |
 | `&clamp(_, min: _, max: _)` | exact Family bound to the module value |
 | `&clamp(...)` | pattern Family over the function family |
 | bare `pi` | send of the getter selector `pi`; never an implicit reference |
 
 In expression position the reserved word `module` denotes the current module value. The
-visibility modifier `module` is unaffected, because visibility appears only in front of
-declarations.
+module-function grammar has no visibility modifier slot.
+
+An imported function family is filtered to the exact selectors exposed by the provider's
+module export surface. A base-name import does not gain unexported sibling selectors.
 
 Static calls to module functions follow the `const` contract of
 [Static Evaluation §15](../static-evaluation.md).
@@ -222,13 +251,13 @@ module in which the block is written, not the module that declares the target ty
 
 ## Reflection
 
-`m.class.methods` lists the module's functions as `Method` values whose holder is
-`Module⟨m⟩`. `Method.bind(m)` yields a callable `Function`. Reflection of a function exposes
-the same selector, parameter shape, generic signature, visibility, and `const` status as
-the declaration. It reports implementation provenance separately from selector identity.
-The reported provenance comes from declaration metadata, not the final bytecode shape.
-Reflection of implementation provenance remains subject to the ordinary reflection
-authority rules for implementation metadata.
+The trusted/internal behavior view `m.class.methods` may list all Methods on the module's
+holder. External reflection must respect the module export boundary and must not expose an
+unexported function as an invocable capability. `Method.bind(m)` follows the ordinary
+reflection authority rules and cannot grant export authority. Reflection of an exported
+function exposes its holder, selector, parameter shape, generic signature, implementation
+provenance, and `const` status. Module functions have no independent declaration visibility
+field. Provenance comes from declaration metadata, not the final bytecode shape.
 
 ## Diagnostics
 
@@ -280,3 +309,15 @@ authority rules for implementation metadata.
 **`FN-SELECTOR-RESOLUTION`**
 
 > Unqualified resolution consults module functions by exact selector, after lexical locals and before module value bindings and implicit-receiver sends.
+
+**`FN-EXPORT-SELECTOR`**
+
+> A module-function export reuses the ordinary selector specification and exposes exactly its resolved selector set; an exact selector never widens to its base family.
+
+**`FN-EXPORT-IDENTITY-INDEPENDENT`**
+
+> Export reachability is module-interface metadata and is not part of module-function callable identity.
+
+**`FN-EXPORT-NOT-INSTALLATION`**
+
+> Installing a module-function Method on `Module⟨m⟩` does not itself expose it through the external module interface.

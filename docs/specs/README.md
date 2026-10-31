@@ -28,7 +28,7 @@ They include:
 - [`sequence-literals.md`](sequence-literals.md) — homogeneous bracket syntax, collection-family selection, contextual inference, and runtime/static defaults;
 - [`collection-families.md`](collection-families.md) — mutable hash-keyed collection semantics, including `MutableBag`, `IndexedDict`, and `OrderedSet`;
 - [`type-level-domains.md`](type-level-domains.md) — classifiers as proper types, the `Kind` language, bound telescope references, classifier elaboration, pack binder classifiers, telescopes and kind polymorphism, and canonical static terms;
-- [`typing/type-values.md`](typing/type-values.md) — reified type values, `TypeForm`/`Type`/`SubtypeOf`/`Testable`, the type-value protocol, and `TypeShape`;
+- [`typing/type-values.md`](typing/type-values.md) — reified type values, `TypeForm`/`Type`/`SubtypeOf`/`Testable`, the `TypeTest` trait capability, the type-value protocol, and `TypeShape`;
 - [`type-members.md`](type-members.md) — type-member declarations, ownership, identity, lookup, application, result domains, and projection normalization;
 - [`structural-products.md`](structural-products.md) — Pack/Product/OrderedProduct/UnorderedProduct semantics, ordered/unordered shapes, FieldKey, tails, lookup, and structural iteration (companion: [`tuple-and-record-typing.md`](tuple-and-record-typing.md));
 - [`structural-sums.md`](structural-sums.md) — Sum/Variant/Variants reflection, variant families, specialization, and GADT reflection boundary;

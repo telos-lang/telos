@@ -1,7 +1,18 @@
 # Membership kernel: implementation draft
 
+The `is` operator is compiler-owned from its dedicated type-test syntax through semantic
+classification and lowering. It never sends `Object.is(_)` or `Object.is!(_)`. The canonical
+`Object.is<B>(_ target: Testable<B>) -> Bool` declaration is a non-executable semantic
+facade with no runtime Method or reflective callable. `Testable<B>` remains a proper type;
+`TypeTest<B>` is an orthogonal trait capability with canonical conformance
+`Testable<B> |= TypeTest<B>`. Generic APIs may quantify a concrete `T` with
+`T |= TypeTest<B>`, but the trait application is not an existential value type. Both
+capability surfaces use the same certified plan compiler and evaluator below.
+
 **Status:** Draft  
-**Implements:** [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md)  
+
+**Implements:** [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md), as amended by [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md)
+
 **Normative owners:** [Type Tests](../../specs/typing/type-tests.md) (§4.4, §28.1, §28.2, §31.3, TT-I21, TT-I22), [`type.type-value`](../../specs/typing/type/type.type-value.md) (T1089–T1091)
 
 ## 1. Current state

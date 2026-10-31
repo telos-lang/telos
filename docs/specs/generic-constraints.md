@@ -72,6 +72,12 @@ They must not be conflated. In particular:
 - `+` creates no intersection type or synthetic trait;
 - `Dynamic` is not automatic proof of a static constraint.
 
+The `TypeTest<B>` trait used by runtime type values follows the same rule: a generic
+declaration requires concrete trait evidence with `where T |= TypeTest<B>`. Writing
+`TypeTest<B>` as a parameter, field, or return type would require existential trait values,
+which this specification does not introduce. See [Type Values](typing/type-values.md) and
+[Type Tests](typing/type-tests.md).
+
 Constraints in one `where` clause are conjunctive and source-order independent.
 
 ---

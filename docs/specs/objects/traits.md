@@ -90,6 +90,12 @@ A trait does not define a superclass relationship.
 
 A trait declaration also does not, by itself, define a first-class runtime existential or trait-object value type.
 
+The `TypeTest<B>` capability used by semantic type testing follows this rule. A concrete
+representation states conformance with ordinary syntax such as `T |= TypeTest<B>`; the trait
+application is not itself a proper type or an existential annotation. Its membership-facing
+requirements delegate to the canonical type-test kernel ([Type Values](../typing/type-values.md),
+[Type Tests](../typing/type-tests.md)).
+
 > **Representation invariant**
 >
 > Traits describe capabilities and type relationships. They never supply instance storage to conforming targets.
