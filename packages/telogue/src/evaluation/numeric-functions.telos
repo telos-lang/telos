@@ -24,12 +24,12 @@ class NumericFunctions {
 
       let base: Dynamic = arguments.at(1)
 
-      if not (first.is(Int) or first.is(Float)) or not (base.is(Int) or base.is(Float)) {
+      if not (Int.hasInstance(first) or Float.hasInstance(first)) or not (Int.hasInstance(base) or Float.hasInstance(base)) {
         return Result<Object, LogicError>::Error(LogicError.typeError("log requires numeric arguments"))
       }
 
-      let valueFloat = if first.is(Int) { Float.new(first) } else { first }
-      let baseFloat = if base.is(Int) { Float.new(base) } else { base }
+      let valueFloat = if Int.hasInstance(first) { Float.new(first) } else { first }
+      let baseFloat = if Int.hasInstance(base) { Float.new(base) } else { base }
 
       if valueFloat <= 0.0 or baseFloat <= 0.0 or baseFloat == 1.0 or
         valueFloat.isNaN or valueFloat.isInfinite or baseFloat.isNaN or baseFloat.isInfinite {
@@ -44,18 +44,18 @@ class NumericFunctions {
     }
 
     if name == #abs {
-      if first.is(Int) { return Result<Object, LogicError>::Ok(if first < 0 { -first } else { first }) }
+      if Int.hasInstance(first) { return Result<Object, LogicError>::Ok(if first < 0 { -first } else { first }) }
 
-      if first.is(Float) {
+      if Float.hasInstance(first) {
         return Result<Object, LogicError>::Ok(first.abs)
       }
     }
 
-    if not (first.is(Int) or first.is(Float)) {
+    if not (Int.hasInstance(first) or Float.hasInstance(first)) {
       return Result<Object, LogicError>::Error(LogicError.typeError("arithmetic function requires numbers"))
     }
 
-    let firstFloat = if first.is(Int) { Float.new(first) } else { first }
+    let firstFloat = if Int.hasInstance(first) { Float.new(first) } else { first }
 
     if name == #sqrt {
       if firstFloat < 0.0 or firstFloat.isNaN or firstFloat.isInfinite {

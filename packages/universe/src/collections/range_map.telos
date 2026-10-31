@@ -536,7 +536,7 @@ class RangeMap<K, V> is Collection {
   }
 
   ==(_ other) -> Bool {
-    if not (other.is(RangeMap)) { return false }
+    if not (RangeMap.hasInstance(other)) { return false }
     let a = self.entries
     let b = other.entries
     if a.size != b.size { return false }

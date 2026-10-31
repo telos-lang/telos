@@ -160,7 +160,7 @@ impl Timestamp {
 
   /// Returns `true` if `other` is a [`Timestamp`] at the same physical instant.
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(Timestamp) {
+    if not Timestamp.hasInstance(other) {
       return false
     }
     self.unixNanoseconds == other.unixNanoseconds

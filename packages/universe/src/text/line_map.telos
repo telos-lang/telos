@@ -53,7 +53,7 @@ class LineMap {
   /// @param source — Source text to index.
   @constructor
   new(_ source) {
-    let sub = if source.is(Substring) { source } else { source.asSubstring }
+    let sub = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _text = sub
     let starts = List<Dynamic>.new()
     starts.append(0)
@@ -89,7 +89,7 @@ class LineMap {
   /// @param index — Offset or index within the indexed text.
   /// @returns Corresponding [`SourceLocation`].
   location(of index) -> SourceLocation {
-    let target = if index.is(StringIndex) { index.offset } else { index }
+    let target = if StringIndex.hasInstance(index) { index.offset } else { index }
     let numLines = _lineStarts.size
     let mut low = 0
     let mut high = numLines - 1

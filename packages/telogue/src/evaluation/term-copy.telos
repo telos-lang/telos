@@ -20,7 +20,7 @@ class TermCopy {
   ) -> Unit {
     let term = substitution.dereference(ScopedTerm(value: value, scope: scope))
 
-    if term.raw.is(Variable) {
+    if Variable.hasInstance(term.raw) {
       let key = ScopedVariable(
         identity: term.raw.identity,
         scope: term.scope,
@@ -35,7 +35,7 @@ class TermCopy {
       return
     }
 
-    if term.raw.is(Relationship) or term.raw is Structure or term.raw is ResolvedStructure {
+    if Relationship.hasInstance(term.raw) or term.raw is Structure or term.raw is ResolvedStructure {
       let mut index = 0
 
       while index < term.raw.arity {
@@ -84,7 +84,7 @@ class TermCopy {
   ) -> Object {
     let term = substitution.dereference(ScopedTerm(value: value, scope: scope))
 
-    if term.raw.is(Variable) {
+    if Variable.hasInstance(term.raw) {
       let key = ScopedVariable(
         identity: term.raw.identity,
         scope: term.scope,

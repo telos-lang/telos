@@ -18,6 +18,15 @@ intrinsic data SubtypeOf<B: Type>
 /// Types testable against `B`.
 intrinsic data Testable<B: Type>
 
+/// Concrete representations that provide complete membership evidence bounded by `B`.
+/// Membership operations use the canonical type-test kernel.
+trait TypeTest<B> {
+  admits(_ value: Any) -> Bool
+  narrow(_ value: Any) -> Option<B>
+}
+
+impl<B> TypeTest<B> for Testable<B> {}
+
 /// The metatype of `C`.
 intrinsic data Meta<C: Type>
 
@@ -27,4 +36,4 @@ intrinsic data Any
 /// The bottom type.
 intrinsic data Never
 
-export TypeForm, AnyForm, Type, SubtypeOf, Testable, Meta, Any, Never
+export TypeForm, AnyForm, Type, SubtypeOf, Testable, TypeTest, Meta, Any, Never

@@ -144,7 +144,7 @@ impl Rational {
   }
 
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(Rational) { return false }
+    if not Rational.hasInstance(other) { return false }
     if self.numerator == other.numerator {
       return self.denominator == other.denominator
     }

@@ -35,7 +35,7 @@ native class Range is Collection {
 
   /// Reports whether a value is an integral numeric slice coordinate.
   private isSliceCoordinate(_ value) {
-    return value.is(Number) and value % 1 == 0
+    return Number.hasInstance(value) and value % 1 == 0
   }
 
   private sliceBoundary(_ coordinate, _ size) {
@@ -170,7 +170,7 @@ native class Range is Collection {
 
   /// Compares ranges by bounds and upper-bound inclusivity.
   ==(_ other) {
-    if not other.is(Range) {
+    if not Range.hasInstance(other) {
       return false
     }
     self.rawLower == other.rawLower and
@@ -237,14 +237,14 @@ class RangeIterator {
         throw ArgumentError.new("Range iteration unsupported when lower bound is absent")
       }
       let mut lower = lowerOpt.unwrapOr(0)
-      if (not lower.is(Number)) or lower % 1 != 0 {
+      if (not Number.hasInstance(lower)) or lower % 1 != 0 {
         throw ArgumentError.new("Range iteration unsupported: lower bound must be an integer")
       }
 
       let mut upperOpt = _range.rawUpper
       if upperOpt.isSome {
         let mut upper = upperOpt.unwrapOr(0)
-        if (not upper.is(Number)) or upper % 1 != 0 {
+        if (not Number.hasInstance(upper)) or upper % 1 != 0 {
           throw ArgumentError.new("Range iteration unsupported: upper bound must be an integer")
         }
         if lower > upper {

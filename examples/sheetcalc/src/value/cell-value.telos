@@ -71,7 +71,7 @@ class CellNum is CellValue {
       return other
     }
 
-    if (not (other.is(CellNum))) {
+    if (not (CellNum.hasInstance(other))) {
       return ErrorVal.typeError
     }
 
@@ -83,7 +83,7 @@ class CellNum is CellValue {
       return other
     }
 
-    if (not (other.is(CellNum))) {
+    if (not (CellNum.hasInstance(other))) {
       return ErrorVal.typeError
     }
 

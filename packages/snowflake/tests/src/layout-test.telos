@@ -30,7 +30,7 @@ let mut exhausted = false
 try {
   worker.generateAt(3)
 } catch error {
-  if not error.is(SnowflakeGenerationError) { throw error }
+  if not SnowflakeGenerationError.hasInstance(error) { throw error }
   exhausted = true
 }
 if not exhausted { throw Error.new("sequence exhaustion must raise") }
@@ -40,7 +40,7 @@ let mut rolledBack = false
 try {
   worker.generateAt(2)
 } catch error {
-  if not error.is(SnowflakeGenerationError) { throw error }
+  if not SnowflakeGenerationError.hasInstance(error) { throw error }
   rolledBack = true
 }
 if not rolledBack or worker.generateAt(4).value != 77 {
@@ -68,7 +68,7 @@ let mut invalidLayout = false
 try {
   SnowflakeLayout.configured(epochMillis: 0, nodeBits: 11, sequenceBits: 12)
 } catch error {
-  if not error.is(ArgumentError) { throw error }
+  if not ArgumentError.hasInstance(error) { throw error }
   invalidLayout = true
 }
 if not invalidLayout { throw Error.new("layout must reject more than 22 allocation bits") }
@@ -77,7 +77,7 @@ let mut invalidNode = false
 try {
   SnowflakeNode.new(1024)
 } catch error {
-  if not error.is(ArgumentError) { throw error }
+  if not ArgumentError.hasInstance(error) { throw error }
   invalidNode = true
 }
 if not invalidNode { throw Error.new("default node ID must fit ten bits") }
@@ -92,7 +92,7 @@ let mut overflow = false
 try {
   endNode.generateAt(lastTime + 1)
 } catch error {
-  if not error.is(SnowflakeGenerationError) { throw error }
+  if not SnowflakeGenerationError.hasInstance(error) { throw error }
   overflow = true
 }
 if not overflow or endNode.generateAt(lastTime).step != 1 {

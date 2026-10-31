@@ -14,10 +14,10 @@ class Substring {
 
   @constructor
   new(_ string: String, _ start: Int, _ end: Int) {
-    if not string.is(String) {
+    if not String.hasInstance(string) {
       throw ArgumentError.new("Substring: source must be a String")
     }
-    if not start.is(Number) or not end.is(Number) {
+    if not Number.hasInstance(start) or not Number.hasInstance(end) {
       throw ArgumentError.new("Substring: start and end must be integers")
     }
     let total = string.rawByteCount
@@ -86,7 +86,7 @@ class Substring {
 
   /// Advances a relative substring index to the next scalar boundary.
   index(after index: StringIndex) -> Option<StringIndex> {
-    if not index.is(StringIndex) {
+    if not StringIndex.hasInstance(index) {
       throw ArgumentError.new("index(after:): index must be a StringIndex")
     }
     let rel = index.offset
@@ -102,7 +102,7 @@ class Substring {
 
   /// Retreats a relative substring index to the previous scalar boundary.
   index(before index: StringIndex) -> Option<StringIndex> {
-    if not index.is(StringIndex) {
+    if not StringIndex.hasInstance(index) {
       throw ArgumentError.new("index(before:): index must be a StringIndex")
     }
     let rel = index.offset
@@ -170,13 +170,13 @@ class Substring {
 
   /// Determines whether the substring begins with the given prefix pattern.
   startsWith(_ prefix) -> Bool {
-    if prefix.is(Char) {
+    if Char.hasInstance(prefix) {
       if first.isSome {
         return first.unwrap == prefix
       }
       return false
     }
-    if prefix.is(String) {
+    if String.hasInstance(prefix) {
       let pLen = prefix.rawByteCount
       if pLen > byteCount { return false }
       if pLen == 0 { return true }
@@ -186,7 +186,7 @@ class Substring {
       }
       return false
     }
-    if prefix.is(Substring) {
+    if Substring.hasInstance(prefix) {
       let pLen = prefix.byteCount
       if pLen > byteCount { return false }
       if pLen == 0 { return true }
@@ -205,13 +205,13 @@ class Substring {
 
   /// Determines whether the substring terminates with the given suffix pattern.
   endsWith(_ suffix) -> Bool {
-    if suffix.is(Char) {
+    if Char.hasInstance(suffix) {
       if last.isSome {
         return last.unwrap == suffix
       }
       return false
     }
-    if suffix.is(String) {
+    if String.hasInstance(suffix) {
       let sLen = suffix.rawByteCount
       if sLen > byteCount { return false }
       if sLen == 0 { return true }
@@ -222,7 +222,7 @@ class Substring {
       }
       return false
     }
-    if suffix.is(Substring) {
+    if Substring.hasInstance(suffix) {
       let sLen = suffix.byteCount
       if sLen > byteCount { return false }
       if sLen == 0 { return true }
@@ -247,11 +247,11 @@ class Substring {
 
   /// Searches for the last occurrence of `pattern`, returning its start `StringIndex`.
   findLast(_ pattern) -> Option<StringIndex> {
-    let needle = if pattern.is(Char) {
+    let needle = if Char.hasInstance(pattern) {
       pattern.toString
-    } else if pattern.is(String) {
+    } else if String.hasInstance(pattern) {
       pattern
-    } else if pattern.is(Substring) {
+    } else if Substring.hasInstance(pattern) {
       pattern.toString
     } else {
       throw ArgumentError.new("findLast: unsupported pattern type")
@@ -373,11 +373,11 @@ class Substring {
     if not startsWith(prefix) {
       return None
     }
-    let len = if prefix.is(Char) {
+    let len = if Char.hasInstance(prefix) {
       prefix.utf8Length
-    } else if prefix.is(String) {
+    } else if String.hasInstance(prefix) {
       prefix.rawByteCount
-    } else if prefix.is(Substring) {
+    } else if Substring.hasInstance(prefix) {
       prefix.byteCount
     } else {
       return None
@@ -390,11 +390,11 @@ class Substring {
     if not endsWith(suffix) {
       return None
     }
-    let len = if suffix.is(Char) {
+    let len = if Char.hasInstance(suffix) {
       suffix.utf8Length
-    } else if suffix.is(String) {
+    } else if String.hasInstance(suffix) {
       suffix.rawByteCount
-    } else if suffix.is(Substring) {
+    } else if Substring.hasInstance(suffix) {
       suffix.byteCount
     } else {
       return None
@@ -481,7 +481,7 @@ class Substring {
 
   /// Subscript operator for Substring.
   [_ index] {
-    if index.is(StringIndex) {
+    if StringIndex.hasInstance(index) {
       let rel = index.offset
       let abs = _start + rel
       if rel < 0 or abs >= _end {
@@ -492,7 +492,7 @@ class Substring {
         return opt.unwrap
       }
       throw IndexError.new("Substring index is not a valid character boundary")
-    } else if index.is(Range) {
+    } else if Range.hasInstance(index) {
       return self.sliceByRange(index)
     } else {
       throw ArgumentError.new("Substring subscript requires StringIndex or Range")
@@ -501,9 +501,9 @@ class Substring {
 
   /// Slices a sub-view without allocating new string storage.
   slice(_ start, _ end) -> Substring {
-    let s = if start.is(StringIndex) { start.offset } else { start }
-    let e = if end.is(StringIndex) { end.offset } else { end }
-    if not s.is(Number) or not e.is(Number) {
+    let s = if StringIndex.hasInstance(start) { start.offset } else { start }
+    let e = if StringIndex.hasInstance(end) { end.offset } else { end }
+    if not Number.hasInstance(s) or not Number.hasInstance(e) {
       throw ArgumentError.new("slice: start and end must be integers or StringIndex")
     }
     let len = byteCount
@@ -519,11 +519,11 @@ class Substring {
     let len = byteCount
     let s = if lower.isSome {
       let v = lower.unwrapOr(0)
-      if v.is(StringIndex) { v.offset } else { v }
+      if StringIndex.hasInstance(v) { v.offset } else { v }
     } else { 0 }
     let e = if upper.isSome {
       let v = upper.unwrapOr(len)
-      let base = if v.is(StringIndex) { v.offset } else { v }
+      let base = if StringIndex.hasInstance(v) { v.offset } else { v }
       if range.rawUpperInclusive {
         let abs = _start + base
         match _string.decodeCharAt(abs) {
@@ -558,7 +558,7 @@ class Substring {
   }
 
   ==(_ other: Dynamic) -> Bool {
-    if other.is(Substring) {
+    if Substring.hasInstance(other) {
       if self.byteCount != other.byteCount { return false }
       let len = self.byteCount
       let mut i = 0
@@ -567,7 +567,7 @@ class Substring {
         i = i + 1
       }
       return true
-    } else if other.is(String) {
+    } else if String.hasInstance(other) {
       if self.byteCount != other.rawByteCount { return false }
       let len = self.byteCount
       let mut i = 0
@@ -581,9 +581,9 @@ class Substring {
   }
 
   compare(_ other) {
-    if other.is(Substring) {
+    if Substring.hasInstance(other) {
       return toString.compare(other.toString)
-    } else if other.is(String) {
+    } else if String.hasInstance(other) {
       return toString.compare(other)
     }
     throw ArgumentError.new("Substring.compare: unsupported comparison type")

@@ -136,7 +136,7 @@ native class IndexedDict<K, V> is Collection {
   }
 
   ==(_ other) {
-    if not (other.is(IndexedDict)) { return false }
+    if not (IndexedDict.hasInstance(other)) { return false }
     let mut left = List<Dynamic>.new()
     let mut i = 0
     while i < self.size {
@@ -156,7 +156,7 @@ native class IndexedDict<K, V> is Collection {
       let mut a = left.at(i)
       let mut b = right.at(i)
       let mut keyEqual = a.key == b.key
-      if not keyEqual and a.key.is(Float) and b.key.is(Float) {
+      if not keyEqual and Float.hasInstance(a.key) and Float.hasInstance(b.key) {
         keyEqual = a.key.isNaN and b.key.isNaN
       }
       same = keyEqual and a.value == b.value

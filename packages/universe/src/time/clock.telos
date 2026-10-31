@@ -95,7 +95,7 @@ class Instant {
 
   /// Returns `true` if `other` is an [`Instant`] with the same clock and tick value.
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(Instant) {
+    if not Instant.hasInstance(other) {
       return false
     }
     (_clock === other.clock) and (_ticks == other.ticks)

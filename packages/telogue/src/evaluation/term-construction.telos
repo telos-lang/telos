@@ -30,7 +30,7 @@ class TermConstruction {
       )
     }
 
-    if not functor.is(Symbol) {
+    if not Symbol.hasInstance(functor) {
       return Result<Object, LogicError>::Error(LogicError.typeError("compound functor must be an atom"))
     }
 
@@ -57,7 +57,7 @@ class TermConstruction {
       return Result<Object, LogicError>::Ok(functor)
     }
 
-    if not functor.is(Symbol) {
+    if not Symbol.hasInstance(functor) {
       return Result<Object, LogicError>::Error(LogicError.typeError("univ compound functor must be an atom"))
     }
 

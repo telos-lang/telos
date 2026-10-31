@@ -5,8 +5,9 @@
 
 /// Primordial root class for all objects in Telos.
 ///
-/// Provides basic object identity, string formatting, dynamic invocation, classification (`is`),
-/// and relational comparison operators derived from bilateral comparison.
+/// Provides basic object identity, string formatting, dynamic invocation, and relational
+/// comparison operators derived from bilateral comparison. Semantic type tests are owned by
+/// the compiler and exposed here only through a non-dispatching intrinsic facade.
 native primitive class Object {
   /// Returns the reflection name of this object's class.
   native name -> Dynamic
@@ -90,26 +91,9 @@ native primitive class Object {
 
   internal native freezeAttributes() -> Dynamic
 
-  /// Tests whether this object is an instance of `cls` or one of its subclasses.
-  ///
-  /// @param cls — The class to test against.
-  /// @returns `true` if `cls` is found in the ancestor chain; otherwise `false`.
-  is(_ cls) {
-    let mut c = self.class
-    while not (c === None) {
-      if c === cls {
-        return true
-      }
-      c = c.superclass
-    }
-    false
-  }
-
-  /// Tests whether this object is an exact, direct instance of `cls` (ignoring subclasses).
-  ///
-  /// @param cls — The class to test against.
-  /// @returns `true` if direct class equals `cls`; otherwise `false`.
-  is!(_ cls) { self.class === cls }
+  /// Compiler-owned semantic type-test facade. This declaration has no runtime Method,
+  /// selector dispatch, override point, or reflective callable representation.
+  intrinsic is<B>(_ target: Testable<B>) -> Bool
 
   /// Less-than comparison derived from `<=>`.
   ///

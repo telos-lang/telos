@@ -58,7 +58,7 @@ let limited = engine.solve(
 )
 match limited {
   Result::Ok(_) => { Test.expect(false, "step exhaustion should be an error") }
-  Result::Error(error) => { Test.expect(error.is(LogicResourceError), "step exhaustion error kind") }
+  Result::Error(error) => { Test.expect(LogicResourceError.hasInstance(error), "step exhaustion error kind") }
 }
 
 Test.pass("telogue-stream")

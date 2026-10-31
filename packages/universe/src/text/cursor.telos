@@ -16,7 +16,7 @@ class TextCursor {
   /// @param source — String or Substring to navigate.
   @constructor
   new(_ source) {
-    _source = if source.is(Substring) { source } else { source.asSubstring }
+    _source = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _offset = 0
   }
 
@@ -80,11 +80,11 @@ class TextCursor {
   /// @returns `true` if consumed, `false` otherwise.
   consume(_ prefix) -> Bool {
     if self.remaining.startsWith(prefix) {
-      let len = if prefix.is(Char) {
+      let len = if Char.hasInstance(prefix) {
         prefix.utf8Length
-      } else if prefix.is(String) {
+      } else if String.hasInstance(prefix) {
         prefix.rawByteCount
-      } else if prefix.is(Substring) {
+      } else if Substring.hasInstance(prefix) {
         prefix.byteCount
       } else {
         prefix.toString.rawByteCount

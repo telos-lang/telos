@@ -7,7 +7,7 @@ class ShapeOps {
     }
 }
 
-type data Retry {
+data Retry {
     Never
     Count
 }

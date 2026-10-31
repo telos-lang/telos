@@ -46,7 +46,7 @@ native class Bytes is Collection {
   }
 
   [_ index] {
-    if index.is(Range) {
+    if Range.hasInstance(index) {
       return index.rawSliceBounds(self.size).match(
         ok: |bounds| {
           let mut start = bounds[0]
@@ -96,7 +96,7 @@ native class Bytes is Collection {
 
   /// Writes an octet at `i` and returns the byte buffer.
   set(_ i, _ v) {
-    if (not v.is(Number)) or v < 0 or v > 255 or v % 1 != 0 {
+    if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
       throw ArgumentError.new("Bytes#set: value must be an integer in 0..255")
     }
     let mut len = self.size
@@ -117,7 +117,7 @@ native class Bytes is Collection {
 
   /// Fills the buffer with one octet and returns the buffer.
   fill(_ v) {
-    if (not v.is(Number)) or v < 0 or v > 255 or v % 1 != 0 {
+    if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
       throw ArgumentError.new("Bytes#fill: value must be an integer in 0..255")
     }
     self.rawFill(v)
@@ -146,7 +146,7 @@ native class Bytes is Collection {
 
   /// Copies this buffer into `dst` starting at `offset`.
   copyInto(_ dst, _ offset) {
-    if not dst.is(Bytes) {
+    if not Bytes.hasInstance(dst) {
       throw ArgumentError.new("Bytes#copyInto: destination must be a Bytes")
     }
     if offset < 0 or offset + self.size > dst.size {
@@ -158,7 +158,7 @@ native class Bytes is Collection {
 
   /// Returns a new buffer containing this buffer followed by `other`.
   concat(_ other) {
-    if not other.is(Bytes) {
+    if not Bytes.hasInstance(other) {
       throw ArgumentError.new("Bytes#concat: argument must be a Bytes")
     }
     let out = Bytes.new(self.size + other.size)
@@ -172,7 +172,7 @@ native class Bytes is Collection {
 
   /// Compares byte buffers by length and corresponding octets.
   ==(_ other) {
-    if other.is(Bytes) {
+    if Bytes.hasInstance(other) {
       let mut same = self.size == other.size
       let mut i = 0
       while same and i < self.size {
@@ -206,7 +206,7 @@ native class Bytes is Collection {
 
   @class
   fromString(_ s) {
-    if not s.is(String) {
+    if not String.hasInstance(s) {
       throw ArgumentError.new("Bytes.fromString: argument must be a String")
     }
     return Bytes.rawFromString(s)
@@ -215,7 +215,7 @@ native class Bytes is Collection {
   /// Builds a byte buffer from a list of octet values.
   @class
   fromList(_ list) {
-    if not list.is(List) {
+    if not List.hasInstance(list) {
       throw ArgumentError.new("Bytes.fromList: argument must be a List")
     }
     let out = Bytes.new(list.size)
@@ -279,7 +279,7 @@ class OpenMode {
   name { _name }
   /// Compares open modes by name.
   ==(_ other) {
-    if not other.is(OpenMode) {
+    if not OpenMode.hasInstance(other) {
       return false
     }
     _name == other.name
@@ -297,7 +297,7 @@ class Path {
   mut _hash
   @constructor
   of(_ s) {
-    if not s.is(String) {
+    if not String.hasInstance(s) {
       throw ArgumentError.new("Path.of: argument must be a String")
     }
     _bytes = Bytes.fromString(s)
@@ -306,7 +306,7 @@ class Path {
 
   @constructor
   ofBytes(_ b) {
-    if not b.is(Bytes) {
+    if not Bytes.hasInstance(b) {
       throw ArgumentError.new("Path.ofBytes: argument must be a Bytes")
     }
     _bytes = b.slice(0, b.size)
@@ -329,7 +329,7 @@ class Path {
 
   /// Compares paths by cached hash and byte contents.
   ==(_ other) {
-    if not other.is(Path) {
+    if not Path.hasInstance(other) {
       return false
     }
     if _hash != other.hash {
@@ -345,7 +345,7 @@ class Path {
   isAbsolute { _bytes.size > 0 and _bytes.at(0) == 47 }
 
   join(_ other) {
-    if not other.is(Path) {
+    if not Path.hasInstance(other) {
       throw ArgumentError.new("Path#join: argument must be a Path")
     }
     if other.isAbsolute {
@@ -470,7 +470,7 @@ class BytesReader is Resource {
   mut _pos
   @constructor
   new(_ source) {
-    if not source.is(Bytes) {
+    if not Bytes.hasInstance(source) {
       throw ArgumentError.new("BytesReader source must be a Bytes")
     }
     self.attach("BytesReader")
@@ -480,7 +480,7 @@ class BytesReader is Resource {
 
   /// Reads up to the destination capacity and returns the byte count.
   read(_ dst) {
-    if not dst.is(Bytes) {
+    if not Bytes.hasInstance(dst) {
       throw ArgumentError.new("dst must be a Bytes")
     }
     self.ensureOpen
@@ -510,7 +510,7 @@ class BytesWriter is Resource {
 
   /// Appends a copy of `src` and returns the number of bytes written.
   write(_ src) {
-    if not src.is(Bytes) {
+    if not Bytes.hasInstance(src) {
       throw ArgumentError.new("src must be a Bytes")
     }
     self.ensureOpen
@@ -594,7 +594,7 @@ class BufferedWriter is Resource {
       self.restorePending(chunk, offset)
       throw error
     }.then |count| {
-      if (not count.is(Number)) or count < 0 or count > remaining or count % 1 != 0 {
+      if (not Number.hasInstance(count)) or count < 0 or count > remaining or count % 1 != 0 {
         self.restorePending(chunk, offset)
         throw StreamProtocolError.new("writer returned an invalid byte count")
       }
@@ -622,7 +622,7 @@ class BufferedWriter is Resource {
 
   /// Writes `src`, buffering small writes and draining large writes.
   write(_ src) {
-    if not src.is(Bytes) {
+    if not Bytes.hasInstance(src) {
       throw ArgumentError.new("src must be a Bytes")
     }
     self.ensureOpen
@@ -645,7 +645,7 @@ class BufferedWriter is Resource {
         operation = self.drainBuffer.then |_| {
           _inner.write(owned)
         }.then |count| {
-          if (not count.is(Number)) or count < 0 or count > owned.size or count % 1 != 0 {
+          if (not Number.hasInstance(count)) or count < 0 or count > owned.size or count % 1 != 0 {
             throw StreamProtocolError.new("writer returned an invalid byte count")
           }
           count
@@ -777,7 +777,7 @@ class BufferedReader is Resource {
 
   /// Reads from the wrapped reader into `dst`.
   read(_ dst) {
-    if not dst.is(Bytes) {
+    if not Bytes.hasInstance(dst) {
       throw ArgumentError.new("dst must be a Bytes")
     }
     self.ensureOpen

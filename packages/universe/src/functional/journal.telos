@@ -80,7 +80,7 @@ impl<T> Journal<T> {
   /// Entry-wise equality makes combination associative under == regardless
   /// of tree grouping. Exact data identity (===) still includes the tree shape.
   ==(_ other) -> Bool {
-    if not other.is(Journal) { return false }
+    if not Journal.hasInstance(other) { return false }
     let mut left = self.entries
     let mut right = other.entries
     while not left.isEmpty and not right.isEmpty {

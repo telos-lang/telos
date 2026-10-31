@@ -28,7 +28,7 @@ impl<Domain, Format> TypedSnowflake<Domain, Format> {
   toString -> String { self.value.toString }
 
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(TypedSnowflake) { return false }
+    if not TypedSnowflake.hasInstance(other) { return false }
     self.value == other.value and
       self.layout.epochMillis == other.layout.epochMillis and
       self.layout.nodeBits == other.layout.nodeBits and

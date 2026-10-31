@@ -41,7 +41,7 @@ class StringBuilder {
   /// @param text — Text value to append.
   /// @returns This [`StringBuilder`] for chaining.
   append(_ text) -> StringBuilder {
-    if text.is(Char) {
+    if Char.hasInstance(text) {
       _chunks.append(text.toString)
       _byteCount = _byteCount + text.utf8Length
       return self

@@ -130,7 +130,7 @@ impl Date {
 
   /// Returns `true` if `other` is an identical calendar date.
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(Date) { return false }
+    if not Date.hasInstance(other) { return false }
     (self.year == other.year) and (self.month === other.month) and (self.day == other.day)
   }
 
@@ -144,11 +144,11 @@ impl Date {
   /// @returns Resulting [`Date`].
   /// @raises ArgumentError — When `overflowStrategy` is `Reject` and the day overflows.
   advance(_ period: Period, onOverflow overflowStrategy: DateOverflow) -> Date {
-    if not period.is(Period) {
+    if not Period.hasInstance(period) {
         ArgumentError.new("Date.advance: period must be a Period").raise()
     }
 
-    if not overflowStrategy.is(DateOverflow) {
+    if not DateOverflow.hasInstance(overflowStrategy) {
         ArgumentError.new("Date.advance: overflow must be a DateOverflow").raise()
     }
 

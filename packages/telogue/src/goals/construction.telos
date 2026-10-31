@@ -24,7 +24,7 @@ class ConstructionGoals {
       let branch = substitution.copy
       let indexTerm = branch.dereference(ScopedTerm(value: goal.index, scope: scope))
 
-      if indexTerm.raw.is(Variable) {
+      if Variable.hasInstance(indexTerm.raw) {
         return GoalOutcome::Error(LogicError.instantiation("arg index is unbound"))
       }
 
@@ -38,7 +38,7 @@ class ConstructionGoals {
 
       let term = branch.dereference(ScopedTerm(value: goal.term, scope: scope))
 
-      if term.raw.is(Variable) {
+      if Variable.hasInstance(term.raw) {
         return GoalOutcome::Error(LogicError.instantiation("arg term is unbound"))
       }
 
@@ -62,11 +62,11 @@ class ConstructionGoals {
     if goal is FunctorGoal {
       let branch = substitution.copy
       let term = branch.dereference(ScopedTerm(value: goal.term, scope: scope))
-      return if term.raw.is(Variable) {
+      return if Variable.hasInstance(term.raw) {
         let functor = branch.dereference(ScopedTerm(value: goal.functor, scope: scope))
         let arity = branch.dereference(ScopedTerm(value: goal.arity, scope: scope))
 
-        if functor.raw.is(Variable) or arity.raw.is(Variable) {
+        if Variable.hasInstance(functor.raw) or Variable.hasInstance(arity.raw) {
           return GoalOutcome::Error(LogicError.instantiation("functor construction requires functor and arity"))
         }
 
@@ -101,7 +101,7 @@ class ConstructionGoals {
       let branch = substitution.copy
       let term = branch.dereference(ScopedTerm(value: goal.term, scope: scope))
       let components = branch.dereference(ScopedTerm(value: goal.components, scope: scope))
-      return if not (term.raw.is(Variable)) {
+      return if not (Variable.hasInstance(term.raw)) {
         if branch.unify(
           ScopedTerm(value: goal.components, scope: scope),
           with: ScopedTerm(value: TermInspection.termComponents(term.raw), scope: term.scope)
@@ -109,7 +109,7 @@ class ConstructionGoals {
           GoalOutcome::Proved(branch)
         } else { GoalOutcome::Failed }
       } else {
-        if components.raw.is(Variable) {
+        if Variable.hasInstance(components.raw) {
           return GoalOutcome::Error(LogicError.instantiation("univ requires one instantiated side"))
         }
 

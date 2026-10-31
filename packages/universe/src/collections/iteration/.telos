@@ -169,7 +169,7 @@ trait Iterable
 
   /// Returns the element at zero-based iterator position `n`.
   nth(_ n) {
-    if (not n.is(Number)) or n < 0 or n % 1 != 0 {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError.new("nth: n must be a non-negative integer")
     }
     let mut it = self.iterator
@@ -612,7 +612,7 @@ class SkipIterator<I> {
   new(_ upstream: I, _ n)
     where I |= Iterator
   {
-    if (not n.is(Number)) or n < 0 or n % 1 != 0 {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError.new("skip: n must be a non-negative integer")
     }
     _upstream = upstream
@@ -703,7 +703,7 @@ class TakeIterator<I> {
   new(_ upstream: I, _ n)
     where I |= Iterator
   {
-    if (not n.is(Number)) or n < 0 or n % 1 != 0 {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError.new("take: n must be a non-negative integer")
     }
     _upstream = upstream

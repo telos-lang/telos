@@ -11,7 +11,7 @@ class StringIndex {
 
   @constructor
   new(_ offset: Int) {
-    if not offset.is(Number) or offset < 0 {
+    if not Number.hasInstance(offset) or offset < 0 {
       throw ArgumentError.new("StringIndex: offset must be a non-negative integer")
     }
     _offset = offset
@@ -27,20 +27,20 @@ class StringIndex {
 
   /// Compares this byte offset with another StringIndex's offset.
   compare(_ other: StringIndex) {
-    if not other.is(StringIndex) {
+    if not StringIndex.hasInstance(other) {
       throw ArgumentError.new("StringIndex.compare: argument must be a StringIndex")
     }
     _offset.compare(other.offset)
   }
 
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(StringIndex) { return false }
+    if not StringIndex.hasInstance(other) { return false }
     _offset == other.offset
   }
 
   /// Returns whether this byte offset is less than the other's.
   <(_ other: StringIndex) -> Bool {
-    if not other.is(StringIndex) {
+    if not StringIndex.hasInstance(other) {
       throw ArgumentError.new("<: argument must be a StringIndex")
     }
     _offset < other.offset
@@ -48,7 +48,7 @@ class StringIndex {
 
   /// Returns whether this byte offset is less than or equal to the other's.
   <=(_ other: StringIndex) -> Bool {
-    if not other.is(StringIndex) {
+    if not StringIndex.hasInstance(other) {
       throw ArgumentError.new("<=: argument must be a StringIndex")
     }
     _offset <= other.offset
@@ -56,7 +56,7 @@ class StringIndex {
 
   /// Returns whether this byte offset is greater than the other's.
   >(_ other: StringIndex) -> Bool {
-    if not other.is(StringIndex) {
+    if not StringIndex.hasInstance(other) {
       throw ArgumentError.new(">: argument must be a StringIndex")
     }
     _offset > other.offset
@@ -64,7 +64,7 @@ class StringIndex {
 
   /// Returns whether this byte offset is greater than or equal to the other's.
   >=(_ other: StringIndex) -> Bool {
-    if not other.is(StringIndex) {
+    if not StringIndex.hasInstance(other) {
       throw ArgumentError.new(">=: argument must be a StringIndex")
     }
     _offset >= other.offset

@@ -35,7 +35,7 @@ native primitive class String is Object {
   /// Converts valid UTF-8 bytes into a String, returning Error(Utf8Error) if invalid.
   @class
   fromUtf8(_ source) -> Result<String, Utf8Error> {
-    let b = if source.is(Bytes) { source } else { Bytes.fromList(source) }
+    let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
     if s == None {
       return Result::Error(Utf8Error.new(0, None))
@@ -46,7 +46,7 @@ native primitive class String is Object {
   /// Converts UTF-8 bytes lossily into a String, replacing invalid sequences with U+FFFD.
   @class
   fromUtf8Lossy(_ source) -> String {
-    let b = if source.is(Bytes) { source } else { Bytes.fromList(source) }
+    let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     b.rawUtf8Lossy
   }
 
@@ -63,7 +63,7 @@ native primitive class String is Object {
 
   /// Equality comparison supporting String and Substring operands.
   ==(_ other: Dynamic) -> Bool {
-    if other.is(Substring) {
+    if Substring.hasInstance(other) {
       return other == self
     }
     rawEquals(other)
@@ -112,7 +112,7 @@ native primitive class String is Object {
 
   /// Advances a string index to the next Unicode scalar boundary.
   index(after index: StringIndex) -> Option<StringIndex> {
-    if not index.is(StringIndex) {
+    if not StringIndex.hasInstance(index) {
       throw ArgumentError.new("index(after:): index must be a StringIndex")
     }
     let offset = index.offset
@@ -127,7 +127,7 @@ native primitive class String is Object {
 
   /// Retreats a string index to the previous Unicode scalar boundary.
   index(before index: StringIndex) -> Option<StringIndex> {
-    if not index.is(StringIndex) {
+    if not StringIndex.hasInstance(index) {
       throw ArgumentError.new("index(before:): index must be a StringIndex")
     }
     let offset = index.offset
@@ -143,7 +143,7 @@ native primitive class String is Object {
 
   /// Subscript operator for String.
   [_ index] {
-    if index.is(StringIndex) {
+    if StringIndex.hasInstance(index) {
       let offset = index.offset
       if offset < 0 or offset >= rawByteCount {
         throw IndexError.new("StringIndex out of range")
@@ -153,17 +153,17 @@ native primitive class String is Object {
         return opt.unwrap
       }
       throw IndexError.new("StringIndex is not a valid character boundary")
-    } else if index.is(Range) {
+    } else if Range.hasInstance(index) {
       let lower = index.rawLower
       let upper = index.rawUpper
       let len = rawByteCount
       let s = if lower.isSome {
         let v = lower.unwrapOr(0)
-        if v.is(StringIndex) { v.offset } else { v }
+        if StringIndex.hasInstance(v) { v.offset } else { v }
       } else { 0 }
       let e = if upper.isSome {
         let v = upper.unwrapOr(len)
-        let base = if v.is(StringIndex) { v.offset } else { v }
+        let base = if StringIndex.hasInstance(v) { v.offset } else { v }
         if index.rawUpperInclusive {
           let opt = decodeCharAt(base)
           if opt.isSome {
@@ -210,7 +210,7 @@ native primitive class String is Object {
   padStart(_ width: Int, with fill) -> String {
     let currentLen = charCount
     if currentLen >= width { return self }
-    let fillChar = if fill.is(Char) { fill.toString } else { fill.toString }
+    let fillChar = if Char.hasInstance(fill) { fill.toString } else { fill.toString }
     let padCount = width - currentLen
     let mut pad = ""
     let mut i = 0
@@ -229,7 +229,7 @@ native primitive class String is Object {
   padEnd(_ width: Int, with fill) -> String {
     let currentLen = charCount
     if currentLen >= width { return self }
-    let fillChar = if fill.is(Char) { fill.toString } else { fill.toString }
+    let fillChar = if Char.hasInstance(fill) { fill.toString } else { fill.toString }
     let padCount = width - currentLen
     let mut pad = ""
     let mut i = 0
@@ -292,8 +292,8 @@ native primitive class String is Object {
 
   /// Extracts a non-allocating Substring view by half-open byte or index range `[start, end)`.
   slice(_ start, _ end) -> Substring {
-    let s = if start.is(StringIndex) { start.offset } else { start }
-    let e = if end.is(StringIndex) { end.offset } else { end }
+    let s = if StringIndex.hasInstance(start) { start.offset } else { start }
+    let e = if StringIndex.hasInstance(end) { end.offset } else { end }
     Substring.new(self, s, e)
   }
 
@@ -368,7 +368,7 @@ native primitive class String is Object {
   /// @param needle The substring to find.
   /// @returns Byte index of the match or `-1`.
   indexOf(_ needle) -> Int {
-    if not needle.is(String) {
+    if not String.hasInstance(needle) {
       throw ArgumentError.new("indexOf: needle must be a String")
     }
     if needle.isEmpty {
@@ -399,7 +399,7 @@ native primitive class String is Object {
 
   /// Checks whether this string contains the given pattern.
   contains(_ pattern) -> Bool {
-    if pattern.is(Char) or pattern.is(String) or pattern.is(Substring) {
+    if Char.hasInstance(pattern) or String.hasInstance(pattern) or Substring.hasInstance(pattern) {
       return pattern.findIn(asSubstring, 0).isSome
     }
     let opt = pattern.findIn(asSubstring, 0)
@@ -414,13 +414,13 @@ native primitive class String is Object {
 
   /// Determines whether the string begins with the given prefix pattern.
   startsWith(_ prefix) -> Bool {
-    if prefix.is(Char) {
+    if Char.hasInstance(prefix) {
       if first.isSome {
         return first.unwrap == prefix
       }
       return false
     }
-    if prefix.is(String) {
+    if String.hasInstance(prefix) {
       let pLen = prefix.rawByteCount
       if pLen > rawByteCount { return false }
       if pLen == 0 { return true }
@@ -430,7 +430,7 @@ native primitive class String is Object {
       }
       return false
     }
-    if prefix.is(Substring) {
+    if Substring.hasInstance(prefix) {
       let pLen = prefix.byteCount
       if pLen > rawByteCount { return false }
       if pLen == 0 { return true }
@@ -449,13 +449,13 @@ native primitive class String is Object {
 
   /// Determines whether the string terminates with the given suffix pattern.
   endsWith(_ suffix) -> Bool {
-    if suffix.is(Char) {
+    if Char.hasInstance(suffix) {
       if last.isSome {
         return last.unwrap == suffix
       }
       return false
     }
-    if suffix.is(String) {
+    if String.hasInstance(suffix) {
       let sLen = suffix.rawByteCount
       if sLen > rawByteCount { return false }
       if sLen == 0 { return true }
@@ -466,7 +466,7 @@ native primitive class String is Object {
       }
       return false
     }
-    if suffix.is(Substring) {
+    if Substring.hasInstance(suffix) {
       let sLen = suffix.byteCount
       if sLen > rawByteCount { return false }
       if sLen == 0 { return true }
@@ -491,11 +491,11 @@ native primitive class String is Object {
 
   /// Searches for the last occurrence of `pattern`, returning its start `StringIndex`.
   findLast(_ pattern) -> Option<StringIndex> {
-    let needle = if pattern.is(Char) {
+    let needle = if Char.hasInstance(pattern) {
       pattern.toString
-    } else if pattern.is(String) {
+    } else if String.hasInstance(pattern) {
       pattern
-    } else if pattern.is(Substring) {
+    } else if Substring.hasInstance(pattern) {
       pattern.toString
     } else {
       throw ArgumentError.new("findLast: unsupported pattern type")
@@ -617,11 +617,11 @@ native primitive class String is Object {
     if not startsWith(prefix) {
       return None
     }
-    let len = if prefix.is(Char) {
+    let len = if Char.hasInstance(prefix) {
       prefix.utf8Length
-    } else if prefix.is(String) {
+    } else if String.hasInstance(prefix) {
       prefix.rawByteCount
-    } else if prefix.is(Substring) {
+    } else if Substring.hasInstance(prefix) {
       prefix.byteCount
     } else {
       return None
@@ -634,11 +634,11 @@ native primitive class String is Object {
     if not endsWith(suffix) {
       return None
     }
-    let len = if suffix.is(Char) {
+    let len = if Char.hasInstance(suffix) {
       suffix.utf8Length
-    } else if suffix.is(String) {
+    } else if String.hasInstance(suffix) {
       suffix.rawByteCount
-    } else if suffix.is(Substring) {
+    } else if Substring.hasInstance(suffix) {
       suffix.byteCount
     } else {
       return None
@@ -729,10 +729,10 @@ native primitive class String is Object {
   /// @param to Substring replacement.
   /// @returns Transformed string.
   replace(_ needle, _ to) -> String {
-    if not needle.is(String) {
+    if not String.hasInstance(needle) {
       throw ArgumentError.new("replace: from must be a String")
     }
-    if not to.is(String) {
+    if not String.hasInstance(to) {
       throw ArgumentError.new("replace: to must be a String")
     }
     if needle.isEmpty {
@@ -783,7 +783,7 @@ native primitive class String is Object {
   /// @param chars String containing characters to strip.
   /// @returns Trimmed string.
   trimStart(_ chars) -> String {
-    if not chars.is(String) {
+    if not String.hasInstance(chars) {
       throw ArgumentError.new("trimStart: chars must be a String")
     }
 
@@ -811,7 +811,7 @@ native primitive class String is Object {
   /// @param chars String containing characters to strip.
   /// @returns Trimmed string.
   trimEnd(_ chars) -> String {
-    if not chars.is(String) {
+    if not String.hasInstance(chars) {
       throw ArgumentError.new("trimEnd: chars must be a String")
     }
 
@@ -843,7 +843,7 @@ native primitive class String is Object {
   /// @param count Non-negative integer repetition count.
   /// @returns Repeated string.
   *(_ count) {
-    if not count.is(Number) {
+    if not Number.hasInstance(count) {
       throw ArgumentError.new("*: count must be a Number")
     }
     if count < 0 {

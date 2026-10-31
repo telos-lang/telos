@@ -54,7 +54,7 @@ native class Set<T> is Collection {
 
   /// Compares sets by size and membership, independent of insertion order.
   ==(_ other) {
-    if other.is(Set) {
+    if Set.hasInstance(other) {
       let mut same = self.size == other.size
       let mut i = 0
       while same and i < self.size {

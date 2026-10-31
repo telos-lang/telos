@@ -63,7 +63,7 @@ impl<T> Bound<T> {
   }
 
   ==(_ other) -> Bool {
-    if not other.is(Bound) { return false }
+    if not Bound.hasInstance(other) { return false }
     match self {
       Unbounded => {
         match other {
@@ -530,7 +530,7 @@ impl<T> Interval<T> {
   }
 
   ==(_ other) -> Bool {
-    if not other.is(Interval) { return false }
+    if not Interval.hasInstance(other) { return false }
     self.lower == other.lower and self.upper == other.upper
   }
 

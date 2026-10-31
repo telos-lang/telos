@@ -52,7 +52,7 @@ native primitive class Method is Object {
   ///
   /// @param cls — Target attribute class to filter by.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls) { self.rawAttributes.filter |a| { a.is(cls) } }
+  attributesOfType(_ cls) { self.rawAttributes.filter |a| { cls.hasInstance(a) } }
 }
 
 /// Method bound to a specific receiver instance, behaving as a [`Function`].

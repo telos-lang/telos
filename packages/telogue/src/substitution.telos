@@ -74,7 +74,7 @@ class Substitution {
 
     // Follow aliases without changing the persistent binding history.
 
-    while current.raw.is(Variable) {
+    while Variable.hasInstance(current.raw) {
       let variable = self.key(for: current)
 
       if seen.contains(variable) {
@@ -98,11 +98,11 @@ class Substitution {
 
     // Compare scoped identities, then descend into compound arguments or tails.
 
-    if term.raw.is(Variable) {
+    if Variable.hasInstance(term.raw) {
       return variable == self.key(for: term)
     }
 
-    if term.raw.is(Relationship) {
+    if Relationship.hasInstance(term.raw) {
       let mut index = 0
 
       while index < term.raw.arity {
@@ -231,7 +231,7 @@ class Substitution {
     let left = self.dereference(leftInput)
     let right = self.dereference(rightInput)
 
-    if left.raw.is(Variable) and right.raw.is(Variable) {
+    if Variable.hasInstance(left.raw) and Variable.hasInstance(right.raw) {
       let leftKey = self.key(for: left)
       let rightKey = self.key(for: right)
 
@@ -242,15 +242,15 @@ class Substitution {
       return self.bind(left, to: right)
     }
 
-    if left.raw.is(Variable) {
+    if Variable.hasInstance(left.raw) {
       return self.bind(left, to: right)
     }
 
-    if right.raw.is(Variable) {
+    if Variable.hasInstance(right.raw) {
       return self.bind(right, to: left)
     }
 
-    if left.raw.is(Relationship) and right.raw.is(Relationship) {
+    if Relationship.hasInstance(left.raw) and Relationship.hasInstance(right.raw) {
       return self.unifyRelationships(left, right)
     }
 
@@ -270,12 +270,12 @@ class Substitution {
 
     // Retain the identity of an unresolved variable without exposing the cursor.
 
-    if term.raw.is(Variable) {
+    if Variable.hasInstance(term.raw) {
       let answer: Dynamic = AnswerVariable.from(self.key(for: term))
       return answer
     }
 
-    if term.raw.is(Relationship) {
+    if Relationship.hasInstance(term.raw) {
       let arguments = List<Dynamic>.withCapacity(term.raw.arity)
       let mut index = 0
 

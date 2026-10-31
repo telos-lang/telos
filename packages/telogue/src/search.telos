@@ -321,7 +321,7 @@ class SearchSession {
       return Result<SearchSignal, LogicError>::Ok(SearchSignal::Continue)
     }
 
-    if goal.is(Relationship) or goal is Structure {
+    if Relationship.hasInstance(goal) or goal is Structure {
       let invocationBarrier = self.freshBarrier
       let mut clauses = _knowledgeBase.clauseSequence
 
@@ -335,7 +335,7 @@ class SearchSession {
         let mut head: Dynamic = clause
         let mut body = LogicSequence<Dynamic>.empty
 
-        if clause.is(Rule) {
+        if Rule.hasInstance(clause) {
           head = clause.head
           let mut bodyIndex = 0
 

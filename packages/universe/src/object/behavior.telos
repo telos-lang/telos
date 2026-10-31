@@ -30,11 +30,30 @@ native primitive class Behavior is Object {
   /// Returns all metadata attributes attached to this behavior.
   attributes { rawAttributes }
 
+  /// Tests whether `value` is a direct or inherited instance of this behavior.
+  ///
+  /// This is explicit class-ancestry reflection, not semantic type membership: it
+  /// walks `value.class` through its superclass chain and compares by identity, so
+  /// applied generic arguments are never consulted. Use `is` for type membership.
+  ///
+  /// @param value — The object to classify.
+  /// @returns `true` if this behavior appears in the ancestor chain of `value.class`.
+  hasInstance(_ value: Dynamic) -> Bool {
+    let mut c = value.class
+    while not (c === None) {
+      if c === self {
+        return true
+      }
+      c = c.superclass
+    }
+    false
+  }
+
   /// Filters attributes by type or class.
   ///
   /// @param cls — Target attribute class.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls) { rawAttributes.filter(|a| a.is(cls)) }
+  attributesOfType(_ cls) { rawAttributes.filter(|a| cls.hasInstance(a)) }
 }
 
 export Behavior

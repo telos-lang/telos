@@ -110,7 +110,7 @@ impl Time {
 
   /// Returns `true` if `other` is an identical [`Time`].
   ==(_ other: Dynamic) -> Bool {
-    if not other.is(Time) { return false }
+    if not Time.hasInstance(other) { return false }
     (self.hour == other.hour) and (self.minute == other.minute) and (self.second == other.second) and (self.nanosecond == other.nanosecond)
   }
 
