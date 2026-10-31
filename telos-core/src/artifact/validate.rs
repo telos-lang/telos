@@ -434,16 +434,20 @@ impl<'a> ExecutableValidationContext<'a> {
 /// primordial roles (those belong to Universe), and every eager module is
 /// package-owned. Every module and class reference owned by an upstream
 /// project must resolve to a row of one of `prefixes`, the Universe and
-/// dependency package images the package composes over; semantic owner
+/// dependency package images the package composes over. Every conformance
+/// owner named by its semantic pools must be in `admitted_conformance`, the
+/// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
 pub(crate) fn validate_package_executable_image(
     image: Arc<ExecutableImageV1>,
-    scope: &std::collections::BTreeSet<telos_type_meta::identity::StableModuleRef>,
+    scope: &BTreeSet<StableModuleRef>,
     prefixes: &[&ExecutableImageV1],
+    admitted_conformance: &BTreeSet<StableImplRef>,
     limits: &ExecutableImageLimitsV1,
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     image.validate_structure(limits)?;
     image.validate_upstream_over(prefixes)?;
+    image.validate_conformance_owners_over(admitted_conformance)?;
     image.validate_native_abi_digest()?;
     if image.compatibility.compilation_profile != CompilationProfileV1::Debug {
         return Err(ExecutableValidationError::UnsupportedProfile(image.compatibility.compilation_profile.clone()));
@@ -469,6 +473,24 @@ pub(crate) fn validate_package_executable_image(
         ));
     }
     Ok(ValidatedExecutableImage { image })
+}
+
+/// Conformance implementations published by admitted semantic snapshots: every
+/// conformance head, witness plan and derived rule. These are the only owners a
+/// conformance witness or trait invocation may name in a package image.
+pub(crate) fn admitted_conformance_owners<'a>(snapshots: impl IntoIterator<Item = &'a telos_semantic::SemanticSnapshot>) -> BTreeSet<StableImplRef> {
+    let mut owners = BTreeSet::new();
+    for snapshot in snapshots {
+        owners.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(implementation)));
+        owners.extend(
+            snapshot
+                .conformance_witness_plans
+                .iter()
+                .map(|(implementation, _)| to_stable_impl(implementation)),
+        );
+        owners.extend(snapshot.derived_conformance_rules.iter().map(|rule| to_stable_impl(&rule.impl_id)));
+    }
+    owners
 }
 
 pub(crate) fn validate_executable_image(

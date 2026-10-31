@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use telos_compiler_artifact::executable::compatibility::{CompilationProfileV1, ExecutableCompatibilityV1};
 use telos_compiler_artifact::executable::constant::{
     ConstantRecipeV1, ContractRecipeV1, MethodBodyV1, MethodOriginV1, MethodRecipeV1, MethodSignatureKindV1, MethodSignatureV1, SelectorBaseV1,
@@ -11,7 +13,10 @@ use telos_compiler_artifact::executable::prototype::{
     ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PrototypeId, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
     UpvalueCaptureV1,
 };
-use telos_compiler_artifact::executable::semantic::PortableSemanticPoolV1;
+use telos_compiler_artifact::executable::semantic::{
+    PortableCallEnvironmentV1, PortableConformanceSlotV1, PortableSemanticPoolV1, PortableTraitInvocationV1, PortableTraitRequirementSlotV1,
+    PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
+};
 use telos_compiler_artifact::executable::staging::StagedExecutableSectionV1;
 use telos_compiler_artifact::module_world::SpanV1;
 use telos_compiler_artifact::{
@@ -19,7 +24,9 @@ use telos_compiler_artifact::{
     TeloscCapabilities, TeloscContainerBuilder, TeloscContainerView, TeloscHeaderV2, TeloscPackageIdentity, ValidationLimits,
 };
 use telos_type_meta::allocation::AllocationBudget;
-use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+use telos_type_meta::identity::{
+    StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableModuleRef, StableProjectRef,
+};
 
 fn module_ref() -> StableModuleRef {
     StableModuleRef {
@@ -516,6 +523,88 @@ fn detached_method_references_must_be_foreign_and_resolve_in_a_prefix() {
         self_reference.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
         "self-reference is not a foreign recipe"
     );
+}
+
+fn conformance_owner(local_id: u32) -> StableImplRef {
+    StableImplRef {
+        module: module_ref(),
+        local_id,
+    }
+}
+
+#[test]
+fn conformance_witness_must_name_an_admitted_conformance_owner() {
+    let witness_owner = conformance_owner(7);
+    let mut witnessed = image();
+    witnessed.semantic_pools[0].call_environments.push(PortableCallEnvironmentV1 {
+        callable: dependency_callable(),
+        bindings: Vec::new(),
+        conformance_slots: vec![PortableConformanceSlotV1::Selection {
+            callable: StableCallableRef {
+                owner: StableCallableOwnerRef::Conformance(witness_owner.clone()),
+                side: StableDispatchSide::Instance,
+                selector: "read".into(),
+            },
+            selector: SelectorPatternV1 {
+                base: SelectorBaseV1::Named { name: "read".into() },
+                kind: SelectorKindPatternV1::AnyNamed,
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                has_gap: false,
+            },
+            nested: Vec::new(),
+        }],
+    });
+    witnessed
+        .validate_structure(&ExecutableImageLimitsV1::default())
+        .expect("witness row has valid structure");
+
+    witnessed
+        .validate_conformance_owners_over(&BTreeSet::from([witness_owner]))
+        .expect("admitted conformance owner resolves the witness");
+    let absent = witnessed.validate_conformance_owners_over(&BTreeSet::new()).unwrap_err();
+    assert!(absent.to_string().contains("is not a conformance of the admitted world"), "{absent}");
+    // The admitted set holds only conformance owners, so an inherent impl
+    // sharing the module is absent from it and must not satisfy the witness.
+    let not_conformance = witnessed.validate_conformance_owners_over(&BTreeSet::from([conformance_owner(3)])).unwrap_err();
+    assert!(
+        not_conformance.to_string().contains("is not a conformance of the admitted world"),
+        "{not_conformance}"
+    );
+}
+
+#[test]
+fn trait_invocation_source_must_name_an_admitted_conformance_owner() {
+    let source_owner = conformance_owner(7);
+    let requirement = PortableTraitRequirementV1 {
+        owner: StableDeclarationRef {
+            module: module_ref(),
+            path: Box::new(["Readable".into()]),
+        },
+        selector: "read".into(),
+        side: StableDispatchSide::Instance,
+    };
+    let mut invoked = image();
+    invoked.semantic_pools[0].trait_invocations.push(PortableTraitInvocationV1 {
+        source_impl: source_owner.clone(),
+        selection: PortableTraitSelectionTargetV1::Callable {
+            callable: dependency_callable(),
+        },
+        selection_is_trait_default: false,
+        requirement: requirement.clone(),
+        requirement_slot: 0,
+        requirement_slots: vec![PortableTraitRequirementSlotV1 { requirement, slot: 0 }],
+        requirement_targets: Vec::new(),
+        antecedent_slots: Vec::new(),
+        type_bindings: Vec::new(),
+        call_environment: None,
+    });
+
+    invoked
+        .validate_conformance_owners_over(&BTreeSet::from([source_owner]))
+        .expect("admitted conformance owner resolves the invocation source");
+    let absent = invoked.validate_conformance_owners_over(&BTreeSet::new()).unwrap_err();
+    assert!(absent.to_string().contains("is not a conformance of the admitted world"), "{absent}");
 }
 
 #[test]

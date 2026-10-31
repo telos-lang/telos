@@ -1,6 +1,8 @@
 //! Complete structurally decoded executable image. Decoding does not authorize
 //! execution; the core validator owns that later boundary.
 
+use std::collections::BTreeSet;
+
 use super::compatibility::{ExecutableCompatibilityV1, PortableNativeAnchorV1, PrimordialRoleV1, native_executable_abi_digest};
 use super::constant::ConstantRecipeV1;
 use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
@@ -10,6 +12,7 @@ use super::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, NATIVE_R
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
+use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableImplRef};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExecutableImageLimitsV1 {
@@ -543,6 +546,57 @@ impl ExecutableImageV1 {
                     }
                 }
                 _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Resolves every conformance-owner reference in this image's semantic
+    /// pools against `admitted`, the conformance implementations published by
+    /// the composed world: each admitted generation contributes its conformance
+    /// heads, witness plans and derived rules.
+    ///
+    /// Witness selections, derived-conditional selections, trait invocation
+    /// sources and conformance-owned callables name their owner by stable
+    /// identity alone. A reference that no admitted generation publishes as a
+    /// conformance is rejected here, before installation has to resolve it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ArtifactError`] naming the first conformance owner that
+    /// `admitted` does not contain.
+    pub fn validate_conformance_owners_over(&self, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+        for pool in &self.semantic_pools {
+            for environment in &pool.call_environments {
+                check_callable_owner(&environment.callable, admitted)?;
+                for slot in &environment.conformance_slots {
+                    check_conformance_slot_owner(slot, admitted)?;
+                }
+            }
+            for target in &pool.associated_targets {
+                check_invocation_target_owner(target, admitted)?;
+            }
+            for descriptor in &pool.family_descriptors {
+                for entry in &descriptor.entries {
+                    check_family_target_owner(&entry.target, admitted)?;
+                }
+            }
+            for candidates in &pool.family_candidate_sets {
+                for candidate in &candidates.candidates {
+                    if let Some(target) = &candidate.target {
+                        check_invocation_target_owner(target, admitted)?;
+                    }
+                }
+            }
+            for invocation in &pool.trait_invocations {
+                check_conformance_owner(&invocation.source_impl, admitted)?;
+                check_trait_selection_owner(&invocation.selection, admitted)?;
+                for target in &invocation.requirement_targets {
+                    check_trait_selection_owner(&target.target, admitted)?;
+                }
+                for antecedent in &invocation.antecedent_slots {
+                    check_trait_selection_owner(&antecedent.target, admitted)?;
+                }
             }
         }
         Ok(())
@@ -1188,6 +1242,55 @@ fn check_family_target(target: &PortableFamilyTargetV1, construction_len: usize)
             Err(invalid(format!("data construction reference {construction} is out of bounds")))
         }
         _ => Ok(()),
+    }
+}
+
+fn check_conformance_owner(owner: &StableImplRef, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+    if admitted.contains(owner) {
+        Ok(())
+    } else {
+        Err(invalid(format!("conformance owner {owner:?} is not a conformance of the admitted world")))
+    }
+}
+
+fn check_callable_owner(callable: &StableCallableRef, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+    match &callable.owner {
+        StableCallableOwnerRef::Conformance(owner) => check_conformance_owner(owner, admitted),
+        StableCallableOwnerRef::Declaration(_) | StableCallableOwnerRef::Variant(_) => Ok(()),
+    }
+}
+
+fn check_conformance_slot_owner(slot: &PortableConformanceSlotV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+    match slot {
+        PortableConformanceSlotV1::Selection { callable, nested, .. } | PortableConformanceSlotV1::DerivedConditional { callable, nested, .. } => {
+            check_callable_owner(callable, admitted)?;
+            for entry in nested {
+                check_conformance_slot_owner(&entry.recipe, admitted)?;
+            }
+        }
+        PortableConformanceSlotV1::Forwarded { .. } => {}
+    }
+    Ok(())
+}
+
+fn check_invocation_target_owner(target: &PortableInvocationTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+    match target {
+        PortableInvocationTargetV1::Behavioral { callable, .. } => check_callable_owner(callable, admitted),
+        PortableInvocationTargetV1::VariantConstructor { .. } | PortableInvocationTargetV1::DataConstructor { .. } => Ok(()),
+    }
+}
+
+fn check_family_target_owner(target: &PortableFamilyTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+    match target {
+        PortableFamilyTargetV1::Behavioral { target } => check_invocation_target_owner(target, admitted),
+        PortableFamilyTargetV1::Singleton { .. } | PortableFamilyTargetV1::VariantConstructor { .. } | PortableFamilyTargetV1::DataConstructor { .. } => Ok(()),
+    }
+}
+
+fn check_trait_selection_owner(target: &PortableTraitSelectionTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
+    match target {
+        PortableTraitSelectionTargetV1::Callable { callable } => check_callable_owner(callable, admitted),
+        PortableTraitSelectionTargetV1::DataComponent { .. } => Ok(()),
     }
 }
 

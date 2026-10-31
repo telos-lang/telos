@@ -259,7 +259,15 @@ fn freeze_full_package(
     let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
     let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
     let prefixes = prefix.executable_prefixes(universe, None)?;
-    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &executable_limits)
+    let admitted = crate::artifact::validate::admitted_conformance_owners(
+        prefix
+            .base
+            .generations()
+            .iter()
+            .map(|generation| generation.snapshot.as_ref())
+            .chain(std::iter::once(image.snapshot.as_ref())),
+    );
+    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &executable_limits)
         .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
 
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
@@ -545,6 +553,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     let root = universe.executable().ok_or(TeloscArtifactError::Capability(
         "package executable requires a Universe artifact with a portable executable",
     ))?;
+    let admitted = crate::artifact::validate::admitted_conformance_owners(base.generations().iter().map(|generation| generation.snapshot.as_ref()));
     let mut packages = Vec::with_capacity(blobs.len());
     for (index, (claim, (metadata, executable))) in claims.iter().zip(&decoded).enumerate() {
         let executable = match executable {
@@ -563,6 +572,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
                         Arc::clone(image),
                         &claim.scope,
                         &prefixes,
+                        &admitted,
                         &ExecutableImageLimitsV1::default(),
                     )
                     .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,

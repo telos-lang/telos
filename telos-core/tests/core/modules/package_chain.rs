@@ -6,48 +6,13 @@
 //! compiled once to `.telosc`; `top` then loads and runs from artifacts
 //! alone, whatever order its dependencies are given in.
 
+use super::modules_package_chain_support::{ImportTarget, authority_of, full_universe, module_named, package, remove_package_source};
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{
-    LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc,
-};
-use telos_core::modules::canonical_universe::canonical_universe_program;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::LoweringSiteKind;
 use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
 use telos_core::vm::{BufferedOutput, VM};
 use std::path::Path;
-use std::sync::Arc;
-
-fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUniverseArtifact> {
-    let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| scratch.join("universe.telosc"));
-    if path.is_file() {
-        return load_universe_telosc(&path, limits).expect("load reusable full Universe artifact");
-    }
-    let program = canonical_universe_program().expect("canonical universe program");
-    let built = build_full_universe_telosc(program, limits).expect("build full Universe artifact");
-    write_full_universe_telosc(&path, &built).expect("write reusable full Universe artifact");
-    load_universe_telosc_from_bytes(&built.bytes, limits).expect("load full Universe artifact")
-}
-
-/// Writes package `name` with `files` under `src/` and path dependencies on
-/// the sibling packages `dependencies`.
-fn package(root: &Path, name: &str, dependencies: &[&str], files: &[(&str, &str)]) -> std::path::PathBuf {
-    let directory = root.join(name);
-    std::fs::create_dir_all(directory.join("src")).expect("create package source root");
-    let mut manifest = format!(
-        "[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n"
-    );
-    for dependency in dependencies {
-        manifest.push_str(&format!("{dependency} = {{ path = \"{}\" }}\n", root.join(dependency).display()));
-    }
-    std::fs::write(directory.join("Archon.toml"), manifest).expect("write package manifest");
-    for (file, text) in files {
-        std::fs::write(directory.join("src").join(file), text).expect("write package source");
-    }
-    directory
-}
 
 #[test]
 fn nested_static_data_survives_source_free_package_loading() {
@@ -146,8 +111,8 @@ fn imported_static_data_survives_source_free_package_chain() {
         .expect("build provider artifact").bytes;
     let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
         .expect("build consumer against provider artifact").bytes;
-    std::fs::remove_dir_all(&root).expect("remove both packages before loading");
-    let loaded = load_package_telosc_from_bytes(&consumer, &universe, &[provider], &limits)
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits)
         .expect("load package chain without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
@@ -155,6 +120,23 @@ fn imported_static_data_survives_source_free_package_chain() {
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute package chain without source");
     assert_eq!(captured.bytes(), b"3\n11\ntrue\n");
+    // Canonical authority, not only output: the consumer's `bounds` is the provider's own
+    // `bounds` in the provider's `data` module, and the consumer owns no provider module.
+    let provider_authority = authority_of(&provider, &limits);
+    let consumer_authority = authority_of(&consumer, &limits);
+    let data = module_named(&provider_authority, "data");
+    let bounds: Vec<_> = consumer_authority.imports.iter().filter(|import| import.local_name.as_ref() == "bounds").collect();
+    assert_eq!(bounds.len(), 1, "one lexical `bounds` binding: {:?}", consumer_authority.imports);
+    assert_eq!(
+        bounds[0].target,
+        ImportTarget::Binding {
+            module: data.clone(),
+            name: "bounds".into(),
+        },
+        "the import keeps the provider's canonical binding",
+    );
+    assert!(consumer_authority.external_modules.contains(&data), "consumer references the provider data module");
+    assert!(!consumer_authority.modules.contains(&data), "consumer never owns the provider data module");
 }
 
 /// `Vector<Int, 3>` carries the value argument `3`; it reaches the consumer through
@@ -191,8 +173,8 @@ fn value_type_argument_survives_source_free_package_chain() {
         .expect("build provider artifact").bytes;
     let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
         .expect("build consumer against provider artifact").bytes;
-    std::fs::remove_dir_all(&root).expect("remove both packages before loading");
-    let loaded = load_package_telosc_from_bytes(&consumer, &universe, &[provider], &limits)
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits)
         .expect("load package chain without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
@@ -200,6 +182,20 @@ fn value_type_argument_survives_source_free_package_chain() {
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute package chain without source");
     assert_eq!(String::from_utf8_lossy(&captured.bytes()), "Vector([3, 5, 7])\n");
+    let provider_authority = authority_of(&provider, &limits);
+    let consumer_authority = authority_of(&consumer, &limits);
+    let shapes = module_named(&provider_authority, "shapes");
+    let corner: Vec<_> = consumer_authority.imports.iter().filter(|import| import.local_name.as_ref() == "corner").collect();
+    assert_eq!(corner.len(), 1, "one lexical `corner` binding: {:?}", consumer_authority.imports);
+    assert_eq!(
+        corner[0].target,
+        ImportTarget::Binding {
+            module: shapes.clone(),
+            name: "corner".into(),
+        },
+        "the value argument's binding resolves to the provider's `corner`",
+    );
+    assert!(!consumer_authority.modules.contains(&shapes), "consumer never owns the provider shapes module");
 }
 
 #[test]
@@ -312,10 +308,18 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     let right = build(&right, &[&keys]);
     // `left` and `right` were each built beside `keys` alone; `top` admits
     // them together, in an order unrelated to how either was built.
-    let top = build(&top, &[&right, &keys, &left]);
+    let top_dir = top.clone();
+    let top = build(&top_dir, &[&right, &keys, &left]);
+    // F04-E: admission order must not choose canonical authority. A rebuild over the same
+    // dependencies in another order observes the same stable authority.
+    let top_authority = authority_of(&top, &limits);
+    let reordered = build(&top_dir, &[&keys, &left, &right]);
+    assert_eq!(authority_of(&reordered, &limits), top_authority, "dependency order must not change canonical authority");
+    let unique: std::collections::BTreeSet<_> = top_authority.external_modules.iter().collect();
+    assert_eq!(unique.len(), top_authority.external_modules.len(), "each dependency module has one canonical owner");
 
     // Loading has no package sources available, including transitive ones.
-    std::fs::remove_dir_all(&root).expect("remove every package source before admission");
+    remove_package_source(&root);
     let missing = load_package_telosc_from_bytes(&top, &universe, &[left.clone(), right.clone()], &limits)
         .err()
         .expect("a missing transitive package must fail admission");
@@ -331,6 +335,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     for dependencies in [vec![&keys, &left, &right], vec![&right, &left, &keys]] {
         let dependencies = dependencies.into_iter().cloned().collect::<Vec<_>>();
         let loaded = load_package_telosc_from_bytes(&top, &universe, &dependencies, &limits).expect("load top over its dependency artifacts");
+        assert_eq!(loaded.modules(), top_authority.modules, "admitted identity equals build-time authority");
         assert!(loaded.is_executable(), "top artifact carries a portable executable");
         assert_eq!(
             loaded.project,
