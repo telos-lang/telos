@@ -27,7 +27,7 @@ use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use telos_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
-use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V4, SemanticWorldV4};
+use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V6, SemanticWorldV4};
 use telos_modules::{ModuleId, PackageAuthorityRegistrationError, ProjectError};
 use telos_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
@@ -464,7 +464,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     );
     builder.add_section(
         SectionKind::SemanticWorld,
-        SEMANTIC_WORLD_SCHEMA_V4,
+        SEMANTIC_WORLD_SCHEMA_V6,
         SectionFlags::REQUIRED,
         semantic_world_bytes.clone(),
     );
@@ -655,7 +655,7 @@ pub(crate) fn relower_full_universe_telosc(
     let mut builder = TeloscContainerBuilder::new(header);
     for (kind, schema) in [
         (SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V4),
-        (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V4),
+        (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V6),
         (SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V4),
     ] {
         let payload = compiler_view.require_section(kind).map_err(telos_compiler_artifact::ArtifactError::from)?;

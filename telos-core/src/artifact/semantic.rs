@@ -1136,6 +1136,12 @@ impl SemanticPoolProjector<'_> {
                                         );
                                     }
                                     telos_type_meta::type_node::StaticArgumentRef::DynamicType => PortableStaticTypeArgumentV1::DynamicType,
+                                    telos_type_meta::type_node::StaticArgumentRef::Value(_) => {
+                                        return fail(
+                                            "type_recipes",
+                                            "generic runtime template contains a static value argument that the executable recipe cannot represent",
+                                        );
+                                    }
                                 })
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?;
@@ -1241,6 +1247,12 @@ impl SemanticPoolProjector<'_> {
                                 crate::typing::overlay::RuntimeStaticArgument::DynamicType => {
                                     all_terms = false;
                                     portable_args.push(PortableStaticTypeArgumentV1::DynamicType);
+                                }
+                                crate::typing::overlay::RuntimeStaticArgument::Value { .. } => {
+                                    return fail(
+                                        "type_recipes",
+                                        "runtime type contains a static value argument that the executable recipe cannot represent",
+                                    );
                                 }
                             }
                         }

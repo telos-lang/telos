@@ -28,7 +28,7 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                     match argument {
                         RuntimeStaticArgument::Term(ty) => children.push(*ty),
                         RuntimeStaticArgument::RecordRow(row) => children.extend(row.fields.iter().map(|field| field.ty)),
-                        RuntimeStaticArgument::DynamicType => {}
+                        RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => {}
                     }
                 }
                 Some(children)
@@ -59,7 +59,8 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                                 children.extend(row.fields.iter().map(|field| RuntimeTypeRef::Base { pool, node: field.ty }));
                             }
                             telos_type_meta::type_node::StaticArgumentRef::GeneralRecordRow(_) => return None,
-                            telos_type_meta::type_node::StaticArgumentRef::DynamicType => {}
+                            // Values carry no type term of their own; their types are reached through `static_arguments`.
+                            telos_type_meta::type_node::StaticArgumentRef::DynamicType | telos_type_meta::type_node::StaticArgumentRef::Value(_) => {}
                         }
                     }
                     Some(children)
@@ -106,6 +107,7 @@ pub fn static_arguments(context: &TypingContextData, registry: &RuntimeTypingReg
                     }
                     telos_type_meta::type_node::StaticArgumentRef::GeneralRecordRow(_) => None,
                     telos_type_meta::type_node::StaticArgumentRef::DynamicType => Some(RuntimeStaticArgument::DynamicType),
+                    telos_type_meta::type_node::StaticArgumentRef::Value(value) => Some(RuntimeStaticArgument::Value { pool, node: *value }),
                 })
                 .collect()
         }
@@ -120,7 +122,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .into_iter()
                 .map(|argument| match argument {
                     RuntimeStaticArgument::Term(ty) => Some(ty),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType => None,
+                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
             RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
@@ -135,7 +137,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .into_iter()
                 .map(|argument| match argument {
                     RuntimeStaticArgument::Term(ty) => Some(ty),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType => None,
+                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
             TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
@@ -211,6 +213,24 @@ pub fn display(context: &TypingContextData, registry: &RuntimeTypingRegistry, he
     display_inner(context, registry, heap, handle, 0)
 }
 
+/// Renders a static value argument; compound values show only their shape.
+fn display_value(registry: &RuntimeTypingRegistry, pool: crate::typing::handle::MetadataPoolId, node: telos_type_meta::static_value::StaticValueNodeId) -> String {
+    use telos_type_meta::static_value::StaticValueNode;
+    let Some(entry) = registry.get_pool(pool).and_then(|loaded| loaded.bundle.static_values.get(node.0 as usize)) else {
+        return "<unresolved-value>".to_string();
+    };
+    match &entry.node {
+        StaticValueNode::Unit => "()".to_string(),
+        StaticValueNode::Bool(value) => value.to_string(),
+        StaticValueNode::Char(value) => format!("{value:?}"),
+        StaticValueNode::Int(value) => value.to_string(),
+        StaticValueNode::FloatBits(bits) => f64::from_bits(*bits).to_string(),
+        StaticValueNode::String(value) => format!("{value:?}"),
+        StaticValueNode::Symbol(value) => format!("#{value}"),
+        _ => "<value>".to_string(),
+    }
+}
+
 fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, heap: &Heap, handle: RuntimeTypeRef, depth: usize) -> String {
     if depth >= MAX_DISPLAY_DEPTH {
         return "…".to_string();
@@ -237,6 +257,7 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                             ))
                         ),
                         RuntimeStaticArgument::DynamicType => "Dynamic".to_string(),
+                        RuntimeStaticArgument::Value { pool, node } => display_value(registry, *pool, *node),
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
@@ -288,6 +309,7 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 TypeNode::BoundType(level) => format!("BoundType({level})"),
                 TypeNode::Unit => "()".to_string(),
                 TypeNode::ConstInt(value) => value.to_string(),
+                TypeNode::Exact(value) => format!("exact({})", display_value(registry, pool, *value)),
                 TypeNode::StaticData(data) => format!("StaticData::{}", data.constructor.case_name),
                 TypeNode::Nominal { declaration } => declaration.path.last().map_or_else(|| "<nominal>".to_string(), |name| name.to_string()),
                 TypeNode::Applied { origin, arguments } => {
@@ -319,6 +341,7 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                             }
                             telos_type_meta::type_node::StaticArgumentRef::GeneralRecordRow(_) => "<unpublished-row>".to_string(),
                             telos_type_meta::type_node::StaticArgumentRef::DynamicType => "Dynamic".to_string(),
+                            telos_type_meta::type_node::StaticArgumentRef::Value(value) => display_value(registry, pool, *value),
                         })
                         .collect::<Vec<_>>()
                         .join(", ");

@@ -10,6 +10,7 @@ use crate::typing::overlay::RuntimeOverlayTypeNode;
 use crate::typing::registry::RuntimeTypingRegistry;
 use telos_type_meta::kind::{KindNode, KindNodeId};
 use telos_type_meta::scoped_type::{ScopedTypeNode, ScopedTypeNodeId};
+use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeId};
 use telos_type_meta::type_node::{CallableParamRef, CallableTypeRef, RecordFieldRef, RecordRowRef, StaticArgumentRef, TupleElementRef, TypeNode, TypeNodeId};
 use std::collections::{HashMap, HashSet};
 
@@ -40,6 +41,9 @@ enum Shape {
 
 struct Projection {
     shape: Shape,
+    /// Value nodes reachable from the form's value arguments, in canonical post-order. Their child
+    /// and type edges are local: value edges index this list, type edges index `children`.
+    values: Vec<StaticValueNode>,
     children: Vec<RuntimeTypeRef>,
     kinds: Vec<RuntimeKindRef>,
     scoped: Option<(MetadataPoolId, ScopedTypeNodeId)>,
@@ -93,7 +97,7 @@ impl Comparison<'_> {
                 }
                 continue;
             }
-            if left.shape != right.shape || left.children.len() != right.children.len() || left.kinds.len() != right.kinds.len() {
+            if left.shape != right.shape || left.values != right.values || left.children.len() != right.children.len() || left.kinds.len() != right.kinds.len() {
                 return false;
             }
             pending.extend(left.children.into_iter().zip(right.children));
@@ -143,6 +147,8 @@ impl Comparison<'_> {
         let mut children = Vec::new();
         let mut kinds = Vec::new();
         let mut scoped = None;
+        let mut values = Vec::new();
+        let mut value_memo = HashMap::new();
         let form = match ty {
             RuntimeTypeRef::Base { pool, node } => {
                 let mut form = self.registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form.clone();
@@ -153,6 +159,24 @@ impl Comparison<'_> {
                     }
                     scoped = Some((pool, lambda.body));
                     lambda.body = ScopedTypeNodeId(0);
+                }
+                if let TypeNode::Applied { arguments, .. } = &mut form {
+                    for argument in arguments.iter_mut() {
+                        if let StaticArgumentRef::Value(value) = argument {
+                            let mut push_type = |ty: RuntimeTypeRef| {
+                                children.push(ty);
+                                TypeNodeId(children.len() as u32 - 1)
+                            };
+                            *value = self.localize_value(pool, *value, &mut values, &mut value_memo, &mut push_type)?;
+                        }
+                    }
+                }
+                if let TypeNode::Exact(value) = &mut form {
+                    let mut push_type = |ty: RuntimeTypeRef| {
+                        children.push(ty);
+                        TypeNodeId(children.len() as u32 - 1)
+                    };
+                    *value = self.localize_value(pool, *value, &mut values, &mut value_memo, &mut push_type)?;
                 }
                 map_type_children(&mut form, |node| {
                     children.push(RuntimeTypeRef::Base { pool, node: *node });
@@ -174,6 +198,7 @@ impl Comparison<'_> {
                         } else {
                             return Some(Projection {
                                 shape: Shape::RuntimeNominal(*class),
+                                values,
                                 children,
                                 kinds,
                                 scoped,
@@ -202,6 +227,16 @@ impl Comparison<'_> {
                                     remainder: None,
                                 })),
                                 crate::typing::overlay::RuntimeStaticArgument::DynamicType => Some(StaticArgumentRef::DynamicType),
+                                crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
+                                    let mut push_type = |ty: RuntimeTypeRef| child(ty);
+                                    Some(StaticArgumentRef::Value(self.localize_value(
+                                        *pool,
+                                        *node,
+                                        &mut values,
+                                        &mut value_memo,
+                                        &mut push_type,
+                                    )?))
+                                }
                             })
                             .collect::<Option<_>>()?,
                     },
@@ -248,6 +283,7 @@ impl Comparison<'_> {
                         kinds.extend(parameters.iter().map(|parameter| parameter.kind));
                         return Some(Projection {
                             shape,
+                            values,
                             children,
                             kinds,
                             scoped: None,
@@ -256,6 +292,7 @@ impl Comparison<'_> {
                     RuntimeOverlayTypeNode::Special(name) => {
                         return Some(Projection {
                             shape: Shape::RuntimeSpecial(name.clone()),
+                            values,
                             children,
                             kinds,
                             scoped,
@@ -264,6 +301,7 @@ impl Comparison<'_> {
                     RuntimeOverlayTypeNode::SelfType(owner) => {
                         return Some(Projection {
                             shape: Shape::RuntimeSelf(*owner),
+                            values,
                             children,
                             kinds,
                             scoped,
@@ -276,10 +314,45 @@ impl Comparison<'_> {
         // parameter/requirement identity, labels, presence, and static values).
         Some(Projection {
             shape: Shape::Metadata(Box::new(form)),
+            values,
             children,
             kinds,
             scoped,
         })
+    }
+
+    /// Copies the value DAG under `root` into `local` in canonical post-order and returns the local
+    /// id of `root`. Value edges become local ids; type edges become the ids `push_type` hands out.
+    fn localize_value(
+        &self,
+        pool: MetadataPoolId,
+        root: StaticValueNodeId,
+        local: &mut Vec<StaticValueNode>,
+        memo: &mut HashMap<(MetadataPoolId, StaticValueNodeId), StaticValueNodeId>,
+        push_type: &mut dyn FnMut(RuntimeTypeRef) -> TypeNodeId,
+    ) -> Option<StaticValueNodeId> {
+        let bundle = &self.registry.get_pool(pool)?.bundle;
+        let mut stack = vec![(root, false)];
+        while let Some((id, expanded)) = stack.pop() {
+            if memo.contains_key(&(pool, id)) {
+                continue;
+            }
+            let mut node = bundle.static_values.get(id.0 as usize)?.node.clone();
+            if !expanded {
+                stack.push((id, true));
+                for_each_value_child(&mut node, |child| {
+                    if !memo.contains_key(&(pool, *child)) {
+                        stack.push((*child, false));
+                    }
+                });
+                continue;
+            }
+            for_each_value_child(&mut node, |child| *child = memo[&(pool, *child)]);
+            for_each_value_type(&mut node, |ty| *ty = push_type(RuntimeTypeRef::Base { pool, node: *ty }));
+            local.push(node);
+            memo.insert((pool, id), StaticValueNodeId(local.len() as u32 - 1));
+        }
+        memo.get(&(pool, root)).copied()
     }
 
     fn kinds(&mut self, left: RuntimeKindRef, right: RuntimeKindRef) -> bool {
@@ -424,6 +497,7 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
         | TypeNode::BoundType(_)
         | TypeNode::Unit
         | TypeNode::ConstInt(_)
+        | TypeNode::Exact(_)
         | TypeNode::Nominal { .. }
         | TypeNode::Parameter(_)
         | TypeNode::SelfType(_)
@@ -544,6 +618,29 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
     }
 }
 
+fn for_each_value_child(node: &mut StaticValueNode, mut each: impl FnMut(&mut StaticValueNodeId)) {
+    match node {
+        StaticValueNode::Tuple(elements) => elements.iter_mut().for_each(&mut each),
+        StaticValueNode::Sequence { elements, .. } => elements.iter_mut().for_each(&mut each),
+        StaticValueNode::Record(fields) => fields.iter_mut().for_each(|(_, child)| each(child)),
+        StaticValueNode::Pack { positionals, labeled } => {
+            positionals.iter_mut().for_each(&mut each);
+            labeled.iter_mut().for_each(|(_, child)| each(child));
+        }
+        StaticValueNode::Data { components, .. } => components.iter_mut().for_each(|(_, child)| each(child)),
+        StaticValueNode::Variant { fields, .. } => fields.iter_mut().for_each(|(_, child)| each(child)),
+        _ => {}
+    }
+}
+
+fn for_each_value_type(node: &mut StaticValueNode, mut each: impl FnMut(&mut TypeNodeId)) {
+    match node {
+        StaticValueNode::Type(ty) | StaticValueNode::StaticTerm(ty) => each(ty),
+        StaticValueNode::Sequence { result_type, .. } | StaticValueNode::Data { result_type, .. } | StaticValueNode::Variant { result_type, .. } => each(result_type),
+        _ => {}
+    }
+}
+
 fn map_static_arguments(arguments: &mut [StaticArgumentRef], map: &mut impl FnMut(&mut TypeNodeId)) {
     for argument in arguments {
         match argument {
@@ -569,7 +666,7 @@ fn map_static_arguments(arguments: &mut [StaticArgumentRef], map: &mut impl FnMu
                     telos_type_meta::type_node::GeneralRecordTailRef::Closed | telos_type_meta::type_node::GeneralRecordTailRef::Parameter(_) => {}
                 }
             }
-            StaticArgumentRef::DynamicType => {}
+            StaticArgumentRef::DynamicType | StaticArgumentRef::Value(_) => {}
         }
     }
 }

@@ -60,6 +60,11 @@ pub enum RuntimeStaticArgument {
     Term(RuntimeTypeRef),
     RecordRow(RuntimeRecordRow),
     DynamicType,
+    /// A static value of a metadata pool's value table, e.g. the `3` of `Vector<Float, 3>`.
+    Value {
+        pool: crate::typing::handle::MetadataPoolId,
+        node: telos_type_meta::static_value::StaticValueNodeId,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

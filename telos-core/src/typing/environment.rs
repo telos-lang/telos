@@ -151,6 +151,9 @@ fn instantiate_type_ref(
                                 crate::typing::overlay::RuntimeStaticArgument::RecordRow(instantiate_record_row(row, env, context, registry, depth + 1)?)
                             }
                             crate::typing::overlay::RuntimeStaticArgument::DynamicType => crate::typing::overlay::RuntimeStaticArgument::DynamicType,
+                            crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
+                                crate::typing::overlay::RuntimeStaticArgument::Value { pool: *pool, node: *node }
+                            }
                         });
                     }
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
@@ -273,6 +276,10 @@ fn instantiate_type_ref(
                             }
                             telos_type_meta::type_node::StaticArgumentRef::GeneralRecordRow(_) => return None,
                             telos_type_meta::type_node::StaticArgumentRef::DynamicType => crate::typing::overlay::RuntimeStaticArgument::DynamicType,
+                            // A value argument is closed: it mentions no type parameter to substitute.
+                            telos_type_meta::type_node::StaticArgumentRef::Value(value) => {
+                                crate::typing::overlay::RuntimeStaticArgument::Value { pool, node: *value }
+                            }
                         });
                     }
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {

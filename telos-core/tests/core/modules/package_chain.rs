@@ -126,6 +126,51 @@ fn imported_static_data_survives_source_free_package_chain() {
     assert_eq!(captured.bytes(), b"3\n11\ntrue\n");
 }
 
+/// `Vector<Int, 3>` carries the value argument `3`; it reaches the consumer through
+/// the provider's type graph and its paired value graph (P2 §5.1).
+#[test]
+fn value_type_argument_survives_source_free_package_chain() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "extentprovider",
+        &[],
+        &[
+            (".telos", "expose .shapes\nexpose .main\n"),
+            ("shapes.telos", "const corner: Vector<Int, 3> = [3, 5, 7]\nexport corner\n"),
+            ("main.telos", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "extentconsumer",
+        &["extentprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                "from extentprovider.shapes import corner\nlet copy: Vector<Int, 3> = corner\nSystem.print(copy)\n",
+            ),
+        ],
+    );
+    let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build provider artifact").bytes;
+    let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
+        .expect("build consumer against provider artifact").bytes;
+    std::fs::remove_dir_all(&root).expect("remove both packages before loading");
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, &[provider], &limits)
+        .expect("load package chain without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute package chain without source");
+    assert_eq!(String::from_utf8_lossy(&captured.bytes()), "[3, 5, 7]\n");
+}
+
 #[test]
 fn cross_project_uuid_version_singleton_reexport_has_consumer_lowering() {
     let scratch = tempfile::tempdir().expect("scratch directory");
