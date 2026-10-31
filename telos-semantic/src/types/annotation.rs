@@ -609,29 +609,33 @@ fn legacy_kind_spelling(name: Option<&str>) -> Option<KindId> {
     }
 }
 
-/// Resolves a value-shaped generic argument in the parameter's declared static
-/// domain. The returned `TypeId` is the canonical static term, not the
-/// ordinary expression type of the source expression.
-pub fn resolve_static_generic_value(
+/// Resolves a value-shaped generic argument against the parameter's classifier.
+/// Returns a `StaticArgument::Value` (or `StaticArgument::Term` for legacy domains).
+pub fn resolve_static_generic_value_argument(
     store: &mut TypeStore,
+    parameter_classifier: Option<super::kind::ParameterClassifier>,
     expected_kind: KindId,
     expression: &Expr,
     range: telos_common::range::SourceRange,
     diagnostics: &mut Vec<SemanticDiagnostic>,
     current_module: &ModuleId,
-) -> TypeFormResolution {
-    let is_const_int_domain = matches!(
+) -> TypeFormationOutcome<StaticArgument> {
+    let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+    let is_int_classifier = parameter_classifier.is_some_and(|param| {
+        matches!(store.get(param.element), TypeData::Nominal { declaration } if declaration == &int_decl)
+            || matches!(store.get(param.element), TypeData::TypeForm(k) if matches!(store.get_kind(*k), KindData::StaticDomain(domain) if *domain == store.const_int_domain()))
+    }) || matches!(
         store.get_kind(expected_kind),
         KindData::StaticDomain(domain) if *domain == store.const_int_domain()
     );
-    if !is_const_int_domain {
+    if !is_int_classifier {
         diagnostics.push(SemanticDiagnostic::error_in(
             current_module.clone(),
             DiagnosticCode::ApplicationArgumentKindMismatch,
             "generic value argument requires a supported static domain",
             range,
         ));
-        return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
     }
 
     let value = match expression {
@@ -649,9 +653,27 @@ pub fn resolve_static_generic_value(
             "static Int generic arguments must be integer literals",
             range,
         ));
-        return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
     };
-    TypeFormResolution::Ready(store.const_int(StaticInt::new(value)))
+    TypeFormationOutcome::Ready(store.int_argument(StaticInt::new(value)))
+}
+
+/// Resolves a value-shaped generic argument in the parameter's declared static
+/// domain. The returned `TypeId` is the canonical static term, not the
+/// ordinary expression type of the source expression.
+pub fn resolve_static_generic_value(
+    store: &mut TypeStore,
+    expected_kind: KindId,
+    expression: &Expr,
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+    current_module: &ModuleId,
+) -> TypeFormResolution {
+    resolve_static_generic_value_argument(store, None, expected_kind, expression, range, diagnostics, current_module).map_ready(|arg| match arg {
+        StaticArgument::Value(val) => store.intern_with_kind(TypeData::Exact(val), KindId::TYPE),
+        StaticArgument::Term(ty) => ty,
+        _ => unreachable!(),
+    })
 }
 
 /// Lowers an AST variance marker into semantic [`Variance`].
@@ -904,7 +926,7 @@ fn resolve_static_case_form(
                 let actual = match static_argument {
                     StaticArgument::Term(term) => store.kind_of(term),
                     StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
-                    StaticArgument::DynamicType => KindId::TYPE,
+                    StaticArgument::DynamicType | StaticArgument::Value(_) => KindId::TYPE,
                 };
                 if actual != *expected {
                     diagnostics.push(SemanticDiagnostic::error_in(
@@ -3357,7 +3379,9 @@ pub fn resolve_type_form(
             let mut arg_tys = Vec::with_capacity(arguments.len());
             for (index, arg) in arguments.iter().enumerate() {
                 let arg_res = match arg {
-                    telos_ast::ast::GenericArgumentSyntax::Single(arg) => resolve_type_form(store, declarations, resolver, site, arg, diagnostics),
+                    telos_ast::ast::GenericArgumentSyntax::Single(arg) => {
+                        resolve_type_form(store, declarations, resolver, site, arg, diagnostics).map_ready(StaticArgument::Term)
+                    }
                     telos_ast::ast::GenericArgumentSyntax::Value(expression) => {
                         let Some(param) = parameter_kinds.get(index).copied() else {
                             diagnostics.push(SemanticDiagnostic::error_in(
@@ -3372,7 +3396,7 @@ pub fn resolve_type_form(
                             TypeData::TypeForm(k) => *k,
                             _ => KindId::TYPE,
                         };
-                        resolve_static_generic_value(store, expected_kind, expression, arg.range(), diagnostics, current_module)
+                        resolve_static_generic_value_argument(store, Some(param), expected_kind, expression, arg.range(), diagnostics, current_module)
                     }
                     _ => {
                         let message = match arg {
@@ -3391,15 +3415,15 @@ pub fn resolve_type_form(
                     }
                 };
                 match arg_res {
-                    TypeFormResolution::Ready(ty) => arg_tys.push(StaticArgument::Term(ty)),
-                    TypeFormResolution::Dynamic => arg_tys.push(StaticArgument::DynamicType),
-                    TypeFormResolution::Unresolved(reason) => return TypeFormResolution::Unresolved(reason),
-                    TypeFormResolution::Missing(reason) => return TypeFormResolution::Missing(reason),
-                    TypeFormResolution::Invalid(reason) => return TypeFormResolution::Invalid(reason),
-                    TypeFormResolution::Blocked(reason) => return TypeFormResolution::Blocked(reason),
-                    TypeFormResolution::Cancelled => return TypeFormResolution::Cancelled,
-                    TypeFormResolution::BudgetExceeded(report) => return TypeFormResolution::BudgetExceeded(report),
-                    TypeFormResolution::InternalFailure(failure) => return TypeFormResolution::InternalFailure(failure),
+                    TypeFormationOutcome::Ready(arg) => arg_tys.push(arg),
+                    TypeFormationOutcome::Dynamic => arg_tys.push(StaticArgument::DynamicType),
+                    TypeFormationOutcome::Unresolved(reason) => return TypeFormResolution::Unresolved(reason),
+                    TypeFormationOutcome::Missing(reason) => return TypeFormResolution::Missing(reason),
+                    TypeFormationOutcome::Invalid(reason) => return TypeFormResolution::Invalid(reason),
+                    TypeFormationOutcome::Blocked(reason) => return TypeFormResolution::Blocked(reason),
+                    TypeFormationOutcome::Cancelled => return TypeFormResolution::Cancelled,
+                    TypeFormationOutcome::BudgetExceeded(report) => return TypeFormResolution::BudgetExceeded(report),
+                    TypeFormationOutcome::InternalFailure(failure) => return TypeFormResolution::InternalFailure(failure),
                 }
             }
 
@@ -4175,7 +4199,7 @@ fn resolve_type_member_projection(
                 canonical_args.push(TypeMemberArgument::Type(arg_ty));
             }
             telos_ast::ast::TypeMemberArgumentSyntax::IntLiteral { value, .. } => {
-                canonical_args.push(TypeMemberArgument::Type(store.const_int(*value)));
+                canonical_args.push(TypeMemberArgument::Type(store.exact_int(*value)));
             }
             telos_ast::ast::TypeMemberArgumentSyntax::Name { name, range: arg_range } => {
                 let dummy_ann = TypeAnnotation {
@@ -4225,7 +4249,7 @@ fn resolve_type_member_projection(
         let expected_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.kind_of(*argument) == expected_kind)
     } else if at_operation {
-        matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if matches!(store.get(*argument), TypeData::ConstInt(_)))
+        matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.exact_int_value(*argument).is_some())
     } else {
         canonical_args.is_empty()
     };
@@ -4463,6 +4487,86 @@ pub fn resolve_generic_binder_header(
 /// declaration table is not available yet. Full signature formation supplies
 /// both the resolver and declaration table so `N: Int`/`S: Shape` can name a
 /// canonical static domain rather than being mistaken for `Type`.
+/// Resolves a classifier syntax node in a generic binder or `where` `KindFact`
+/// to `(KindId, Option<TypeId>)`, where `Some(ty)` is the proper value classifier
+/// when the binder classifies a static value parameter (`<N: Int>`, `<S: Shape>`).
+pub(crate) fn resolve_contextual_binder_classifier_at(
+    store: &mut TypeStore,
+    declarations: Option<&DeclarationTypeTable>,
+    resolver: Option<&dyn TypeResolver>,
+    site: &TypeFormationSite,
+    kind: &ClassifierSyntax,
+    position: ClassifierPosition,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormationOutcome<(KindId, Option<TypeId>)> {
+    let shadowed_type = kind.bare_name() == Some("Type") && resolver.is_some_and(|resolver| !super::classifier::type_spelling_is_builtin(resolver, site));
+    if !shadowed_type && let Some(resolved) = legacy_kind_spelling(kind.bare_name()) {
+        return TypeFormationOutcome::Ready((resolved, None));
+    }
+    if let (Some(declarations), Some(resolver)) = (declarations, resolver) {
+        if let ClassifierSyntax::Form(form) = kind
+            && let TypeAnnotationExpr::Reference(symbol) = &form.expr
+        {
+            let members = symbol.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+            if let Some(declaration) = resolver.resolve_type_name(&site.module, &symbol.root, &members)
+                && let Some(k) = declarations.intrinsic_static_domain_kind(&declaration)
+            {
+                return TypeFormationOutcome::Ready((k, None));
+            }
+        }
+        if let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() {
+            let mut cx = super::classifier::ClassifierContext {
+                store,
+                declarations,
+                resolver,
+                builtins: &builtins,
+                site,
+                telescope: &[],
+                position,
+                diagnostics,
+            };
+            return match super::classifier::elaborate_classifier(&mut cx, kind) {
+                TypeFormResolution::Ready(classifier) => match cx.store.split_classifier(classifier) {
+                    crate::static_domain::StaticValueDomain::Kind(k) => TypeFormationOutcome::Ready((k, None)),
+                    crate::static_domain::StaticValueDomain::ValueType(ty) => {
+                        let actual_kind = cx.store.kind_of(ty);
+                        if matches!(cx.store.get_kind(actual_kind), KindData::StaticDomain(_)) {
+                            TypeFormationOutcome::Ready((actual_kind, None))
+                        } else if actual_kind == KindId::TYPE {
+                            TypeFormationOutcome::Ready((KindId::TYPE, Some(ty)))
+                        } else {
+                            TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: actual_kind })
+                        }
+                    }
+                },
+                other => other.map_ready(|_| unreachable!("ready outcomes are handled above")),
+            };
+        }
+        if let ClassifierSyntax::Form(form) = kind {
+            return match resolve_type_form(store, declarations, resolver, site, form, diagnostics) {
+                TypeFormResolution::Ready(ty) => {
+                    let actual_kind = store.kind_of(ty);
+                    if matches!(store.get_kind(actual_kind), KindData::StaticDomain(_)) {
+                        TypeFormationOutcome::Ready((actual_kind, None))
+                    } else if actual_kind == KindId::TYPE {
+                        TypeFormationOutcome::Ready((KindId::TYPE, Some(ty)))
+                    } else {
+                        TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: actual_kind })
+                    }
+                }
+                other => other.map_ready(|_| unreachable!("ready outcomes are handled above")),
+            };
+        }
+    }
+    if let ClassifierSyntax::Form(form) = kind
+        && matches!(&form.expr, TypeAnnotationExpr::Reference(reference) if reference.root == "Int" && reference.members.is_empty())
+    {
+        let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+        return TypeFormationOutcome::Ready((KindId::TYPE, Some(store.nominal(int))));
+    }
+    resolve_kind_syntax(store, kind).map_ready(|k| (k, None))
+}
+
 pub fn resolve_generic_binder_header_with_context(
     store: &mut TypeStore,
     site: &TypeFormationSite,
@@ -4482,8 +4586,8 @@ pub fn resolve_generic_binder_header_with_context(
         for c in &clause.constraints {
             if let GenericConstraintSyntax::KindFact { subject, kind, range, .. } = c {
                 let resolved_kind =
-                    resolve_contextual_kind_syntax_at(store, declarations, resolver, site, kind, ClassifierPosition::WhereConstraint, diagnostics);
-                if let KindResolution::Invalid(reason) = &resolved_kind {
+                    resolve_contextual_binder_classifier_at(store, declarations, resolver, site, kind, ClassifierPosition::WhereConstraint, diagnostics);
+                if let TypeFormationOutcome::Invalid(reason) = &resolved_kind {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
                         DiagnosticCode::AnnotationUnresolved,
@@ -4538,11 +4642,11 @@ pub fn resolve_generic_binder_header_with_context(
             GenericParameterMode::CompletePack => complete_captured = true,
             GenericParameterMode::Single => {}
         }
-        let binder_kind = match p.kind.as_ref() {
+        let binder_classifier = match p.kind.as_ref() {
             None => None,
             Some(syntax) => {
-                let res = resolve_contextual_kind_syntax(store, declarations, resolver, site, syntax, diagnostics);
-                if let KindResolution::Invalid(reason) = &res {
+                let res = resolve_contextual_binder_classifier_at(store, declarations, resolver, site, syntax, ClassifierPosition::Binder, diagnostics);
+                if let TypeFormationOutcome::Invalid(reason) = &res {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
                         DiagnosticCode::AnnotationUnresolved,
@@ -4562,7 +4666,7 @@ pub fn resolve_generic_binder_header_with_context(
             GenericParameterMode::LabeledPack => KindId::RECORD_ROW,
             GenericParameterMode::CompletePack => KindId::COMPLETE_TYPE_PACK,
         };
-        let declared_kind = binder_kind.unwrap_or(default_kind);
+        let (declared_kind, declared_value_classifier) = binder_classifier.unwrap_or((default_kind, None));
 
         if !super::parameter::expansion_mode_accepts_kind(mode, declared_kind) {
             diagnostics.push(SemanticDiagnostic::error_in(
@@ -4574,10 +4678,11 @@ pub fn resolve_generic_binder_header_with_context(
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
         }
 
-        let kind = match (Some(declared_kind), where_kind_facts.get(&p.name)) {
-            (Some(k), None) => k,
-            (Some(k1), Some((k2, where_range))) => {
-                if k1 != *k2 {
+        let (kind, value_classifier) = match (p.kind.is_some(), where_kind_facts.get(&p.name)) {
+            (_, None) => (declared_kind, declared_value_classifier),
+            (false, Some(((k2, vc2), _))) => (*k2, *vc2),
+            (true, Some(((k2, vc2), where_range))) => {
+                if (declared_kind, declared_value_classifier) != (*k2, *vc2) {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
                         DiagnosticCode::AnnotationUnresolved,
@@ -4586,9 +4691,8 @@ pub fn resolve_generic_binder_header_with_context(
                     ));
                     return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
                 }
-                k1
+                (declared_kind, declared_value_classifier)
             }
-            _ => declared_kind,
         };
 
         let variance = lower_variance(p.variance);
@@ -4601,9 +4705,11 @@ pub fn resolve_generic_binder_header_with_context(
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::UnsupportedRecordRowBinderSite);
         }
+        let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
         let uses_user_static_domain = matches!(store.get_kind(kind), KindData::StaticDomain(domain)
             if matches!(store.static_domain(*domain),
-                Some(super::store::StaticDomainData::Nominal { .. } | super::store::StaticDomainData::Associated { .. })));
+                Some(super::store::StaticDomainData::Nominal { .. } | super::store::StaticDomainData::Associated { .. })))
+            || value_classifier.is_some_and(|ty| !matches!(store.get(ty), TypeData::Nominal { declaration } if declaration == &int_decl));
         if binder_site == GenericBinderSite::Trait && uses_user_static_domain {
             diagnostics.push(SemanticDiagnostic::error_in(
                 current_module.clone(),
@@ -4622,13 +4728,14 @@ pub fn resolve_generic_binder_header_with_context(
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::InvalidVariance);
         }
-        pending.push((p, kind, variance, mode));
+        pending.push((p, kind, value_classifier, variance, mode));
     }
 
     // Phase 2: Intern parameter identities.
     let mut param_ids = Vec::with_capacity(params.len());
-    for (idx, (p, kind, variance, mode)) in pending.iter().enumerate() {
+    for (idx, (p, kind, value_classifier, variance, mode)) in pending.iter().enumerate() {
         let data = TypeParameterData::new(owner.clone(), idx as u32, p.name.clone(), *kind)
+            .with_optional_value_classifier(*value_classifier)
             .with_variance(*variance)
             .with_mode(*mode)
             .with_source(crate::diagnostic::SemanticSourceSpan::new(current_module.clone(), p.range));
@@ -4639,9 +4746,9 @@ pub fn resolve_generic_binder_header_with_context(
     TypeFormationOutcome::Ready(GenericBinderHeader {
         owner,
         parameters: param_ids.into_boxed_slice(),
-        parameter_kinds: pending.iter().map(|(_, kind, _, _)| *kind).collect::<Vec<_>>().into_boxed_slice(),
-        parameter_variances: pending.iter().map(|(_, _, variance, _)| *variance).collect::<Vec<_>>().into_boxed_slice(),
-        parameter_modes: pending.iter().map(|(_, _, _, mode)| *mode).collect::<Vec<_>>().into_boxed_slice(),
+        parameter_kinds: pending.iter().map(|(_, kind, _, _, _)| *kind).collect::<Vec<_>>().into_boxed_slice(),
+        parameter_variances: pending.iter().map(|(_, _, _, variance, _)| *variance).collect::<Vec<_>>().into_boxed_slice(),
+        parameter_modes: pending.iter().map(|(_, _, _, _, mode)| *mode).collect::<Vec<_>>().into_boxed_slice(),
     })
 }
 

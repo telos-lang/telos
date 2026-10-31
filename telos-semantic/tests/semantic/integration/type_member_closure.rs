@@ -911,7 +911,7 @@ fn test_associated_type_compatibility_preserves_trait_projections() {
     let data = store.get(associated_proj);
     assert!(
         matches!(data, TypeData::AssociatedProjection { .. }),
-        "Trait associated projection must retain distinct AssociatedProjection type data"
+        "Trait associated projection must retain distinct AssociatedProjection data"
     );
 
     // Verify metadata export preserves AssociatedProjection structure

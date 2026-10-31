@@ -135,6 +135,7 @@ pub struct TypeParameterData {
     pub index: u32,
     pub name: Box<str>,
     pub kind: KindId,
+    pub value_classifier: Option<TypeId>,
     pub variance: Variance,
     pub mode: GenericParameterMode,
     pub source: Option<SemanticSourceSpan>,
@@ -147,10 +148,21 @@ impl TypeParameterData {
             index,
             name: name.into(),
             kind,
+            value_classifier: None,
             variance: Variance::Invariant,
             mode: GenericParameterMode::Single,
             source: None,
         }
+    }
+
+    pub fn with_value_classifier(mut self, classifier: TypeId) -> Self {
+        self.value_classifier = Some(classifier);
+        self
+    }
+
+    pub fn with_optional_value_classifier(mut self, classifier: Option<TypeId>) -> Self {
+        self.value_classifier = classifier;
+        self
     }
 
     pub fn with_variance(mut self, variance: Variance) -> Self {

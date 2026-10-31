@@ -710,6 +710,31 @@ fn check_subtype_impl(
             }
             (TypeData::ExactCase { enum_type, .. }, _) => check_subtype_impl(store, hierarchy, enum_type, sup, budget, cancellation, visited, depth + 1),
 
+            (TypeData::Exact(sub_val), TypeData::Exact(sup_val)) => {
+                if sub_val == sup_val {
+                    RelationOutcome::proven(())
+                } else {
+                    RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
+                }
+            }
+            (TypeData::Exact(sub_val), TypeData::TypeForm(expected_kind)) => {
+                if let Some(crate::static_value::StaticValueData::Type(term)) =
+                    store.value_data(sub_val).cloned()
+                    && store.kind_of(term) == expected_kind
+                {
+                    RelationOutcome::proven(())
+                } else {
+                    RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
+                }
+            }
+            (TypeData::Exact(sub_val), _) => {
+                if let Some(classifier) = store.value_classifier(sub_val) {
+                    check_subtype_impl(store, hierarchy, classifier, sup, budget, cancellation, visited, depth + 1)
+                } else {
+                    RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
+                }
+            }
+
             (TypeData::AssociatedProjection(sub_projection), TypeData::AssociatedProjection(sup_projection)) => {
                 if sub_projection == sup_projection {
                     RelationOutcome::proven(())

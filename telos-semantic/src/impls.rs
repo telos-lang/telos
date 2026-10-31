@@ -4822,7 +4822,7 @@ fn collect_impl_params_in_static_argument(store: &TypeStore, argument: StaticArg
     match argument {
         StaticArgument::Term(ty) => collect_impl_params_in_type(store, ty, impl_id, out),
         StaticArgument::RecordRow(row) => collect_impl_params_in_row(store, row, impl_id, out),
-        StaticArgument::DynamicType => {}
+        StaticArgument::DynamicType | StaticArgument::Value(_) => {}
     }
 }
 
@@ -4875,7 +4875,7 @@ fn direct_impl_parameter_in_static_argument(store: &TypeStore, argument: StaticA
                 RecordRowTail::Closed | RecordRowTail::Projection(_) | RecordRowTail::Anonymous(_) => return None,
             }
         }
-        StaticArgument::DynamicType => return None,
+        StaticArgument::DynamicType | StaticArgument::Value(_) => return None,
     };
     matches!(&store.type_parameter(parameter).owner, TypeParameterOwner::Impl(owner) if owner == impl_id).then_some(parameter)
 }

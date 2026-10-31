@@ -501,6 +501,7 @@ impl<'a> TypeGraphImporter<'a> {
 
     fn validate_and_intern_type(&mut self, data: TypeData, declared_kind: KindId) -> Result<TypeId, ArtifactError> {
         let id = match data {
+            TypeData::Exact(_) => return Err(referential("exact(v) types are not decodable until P2 T5")),
             TypeData::Never => self.store.never(),
             TypeData::Unit => self.store.unit(),
             TypeData::Any => self.store.any(),
@@ -525,6 +526,8 @@ impl<'a> TypeGraphImporter<'a> {
                         StaticArgument::Term(ty) => self.store.kind_of(*ty),
                         StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
                         StaticArgument::DynamicType => KindId::TYPE,
+                        // The type graph does not carry value arguments until P2 T5.
+                        StaticArgument::Value(_) => return Err(referential("static value type arguments are not decodable until P2 T5")),
                     });
                 }
                 let actual_kind = self

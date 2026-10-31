@@ -27,7 +27,7 @@ use crate::types::evidence::TypeKnowledge;
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::kind::KindData;
 use crate::types::store::TypeStore;
-use telos_ast::ast::{AlgebraicDef, AlgebraicPhase, CasePayloadSyntax, DataProductContributionSyntax, ProductShapeSyntax};
+use telos_ast::ast::{AlgebraicDef, CasePayloadSyntax, DataProductContributionSyntax, ProductShapeSyntax};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -163,7 +163,7 @@ pub fn build_algebraic_semantics_with_static_products(
                         &scoped_resolver,
                         &formation_site,
                         &comp.annotation,
-                        def.phase == AlgebraicPhase::TypeOnly,
+                        def.domain_facade,
                         &mut ann_diags,
                     );
                     diagnostics.extend(ann_diags);
@@ -540,7 +540,7 @@ pub fn build_algebraic_semantics_with_static_products(
                                 &variant_resolver,
                                 &formation_site,
                                 ann,
-                                def.phase == AlgebraicPhase::TypeOnly,
+                                def.domain_facade,
                                 &mut ann_diags,
                             );
                             diagnostics.extend(ann_diags);
@@ -592,7 +592,7 @@ pub fn build_algebraic_semantics_with_static_products(
                             &variant_resolver,
                             &formation_site,
                             &comp.annotation,
-                            def.phase == AlgebraicPhase::TypeOnly,
+                            def.domain_facade,
                             &mut ann_diags,
                         );
                         diagnostics.extend(ann_diags);
@@ -691,7 +691,7 @@ pub fn build_algebraic_semantics_with_static_products(
         }))
     };
 
-    let static_data = if def.phase == AlgebraicPhase::TypeOnly {
+    let static_data = if def.domain_facade {
         Some(register_static_declaration(
             owner,
             &representation,
@@ -708,7 +708,7 @@ pub fn build_algebraic_semantics_with_static_products(
 
     let decl_info = AlgebraicDeclarationInfo {
         owner: owner.clone(),
-        phase: def.phase,
+        domain_facade: def.domain_facade,
         implementation: def.implementation,
         generic_signature: generic_sig,
         representation,
@@ -756,7 +756,7 @@ pub fn build_associated_static_domain_declaration_with_static_products(
     signatures: &crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>,
 ) -> (Option<crate::db::product::AssociatedStaticDomainDeclarationProduct>, Vec<SemanticDiagnostic>) {
     let mut diagnostics = Vec::new();
-    if def.phase != AlgebraicPhase::TypeOnly || !def.generic_parameters.is_empty() || def.where_clause.is_some() {
+    if !def.domain_facade || !def.generic_parameters.is_empty() || def.where_clause.is_some() {
         diagnostics.push(SemanticDiagnostic::error_in(
             module_id.clone(),
             DiagnosticCode::KindExpectedType,

@@ -2620,6 +2620,12 @@ fn export_callable_analysis_record(
                                 telos_compiler_artifact::semantic::type_store::StaticArgumentV1::RecordRow { row: types.row(*row)? }
                             }
                             crate::types::store::StaticArgument::DynamicType => telos_compiler_artifact::semantic::type_store::StaticArgumentV1::DynamicType,
+                            // Value arguments are encoded once the type graph carries its paired values (P2 T5).
+                            crate::types::store::StaticArgument::Value(_) => {
+                                return Err(telos_compiler_artifact::ArtifactError::Codec(telos_compiler_artifact::CodecError::CorruptedData(
+                                    "static value type arguments are not encodable until P2 T5".into(),
+                                )));
+                            }
                         };
                         Ok(CallableStaticArgumentBindingV1 {
                             parameter: types.parameter(*parameter)?,
@@ -4763,7 +4769,11 @@ pub fn export_semantic_world_scoped(
     }
 
     let mut callable_signatures = Vec::new();
-    for (_, sig) in snapshot.callable_signatures.iter().filter(|(id, _)| scope.owns_callable(id)) {
+    for (_, sig) in snapshot
+        .callable_signatures
+        .iter()
+        .filter(|(id, _)| scope.owns_callable(id) && !super::projection::is_module_behavior_callable(id))
+    {
         callable_signatures.push(export_callable_signature(sig, types)?);
     }
     callable_signatures.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
@@ -7724,6 +7734,113 @@ mod package_owned_identity_tests {
         assert!(emitted.contains("Package"), "package-owned rows must use publishing identity");
         assert!(!emitted.contains("SourceArtifact"), "package exports must not leak source paths or provenance");
         assert!(!emitted.contains("Session"), "package export must not substitute a session identity");
+    }
+
+    #[test]
+    fn module_function_signatures_stay_out_of_package_exports() {
+        let project = ResolvedProjectId::from_raw(722);
+        let module = ModuleId::resolved(
+            project,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("artifact_functions").unwrap()]),
+        );
+        // Single-module interface extraction rejects module functions, so the
+        // fixture is built through the workspace session, which publishes them.
+        let source = "fn pi -> Int { 1 }\nclass Probe { @class run() { 1 } }\n";
+        let parsed = telos_ast::parse(source, 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let linked_module = telos_modules::linker::LinkedModule {
+            interface: telos_modules::interface::LinkedModuleInterface {
+                module: module.clone(),
+                kind: telos_modules::source::ModuleKind::Module,
+                exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                metadata: telos_modules::metadata::ModuleMetadata::default(),
+            },
+            bindings: telos_modules::linker::ModuleBindingLayout::default(),
+            linked_reads: Vec::new(),
+            runtime_dependencies: Vec::new(),
+        };
+        let linked = Arc::new(telos_modules::linker::LinkedProgram {
+            universe: Arc::new(ProjectUniverse::new()),
+            modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(module.clone(), linked_module)])),
+            graphs: telos_modules::graph::ModuleGraphs::default(),
+            entry: module.clone(),
+            initialization_order: vec![module.clone()],
+        });
+        let unit = Arc::new(crate::source::ParsedModuleUnit::new(
+            module.clone(),
+            telos_modules::source::ModuleKind::Module,
+            None,
+            Arc::from(source),
+            Arc::new(parsed.program),
+        ));
+        // Module-function interface extraction is fail-closed, so the fixture
+        // supplies an empty unlinked interface, as the advisory integration tests do.
+        let empty_interface = telos_modules::interface::UnlinkedModuleInterface {
+            id: module.clone(),
+            kind: telos_modules::source::ModuleKind::Module,
+            declarations: Default::default(),
+            exports: Default::default(),
+            imports: Vec::new(),
+            exposed_children: Default::default(),
+            metadata: telos_modules::metadata::ModuleMetadata::default(),
+        };
+        let interfaces = BTreeMap::from([(module.clone(), empty_interface)]);
+        let mut input = crate::workspace::SemanticWorkspaceInput::new(linked, BTreeMap::from([(module.clone(), unit)]), 1).with_interfaces(
+            interfaces.clone().into_iter().map(|(module, interface)| (module, Arc::new(interface))).collect(),
+        );
+        input.topology = Some(Arc::new(telos_modules::topology::ModuleTopology::from_parts(
+            telos_modules::stabilization::ResolverGeneration(input.generation),
+            &input.linked.universe,
+            &interfaces,
+            &BTreeMap::new(),
+        )));
+        let update = crate::session::SemanticWorkspaceSession::new().update(input).expect("module function fixture should analyze");
+        let snapshot = &update.snapshot;
+        let is_holder = |callable: &crate::identity::CallableId| crate::artifact::projection::is_module_behavior_callable(callable);
+        assert!(
+            snapshot.callable_signatures.iter().any(|(callable, _)| is_holder(callable)),
+            "fixture must publish a module-function signature"
+        );
+        let expected_rows = snapshot
+            .callable_signatures
+            .iter()
+            .filter(|(callable, _)| callable.module() == &module && !is_holder(callable))
+            .count();
+        assert!(expected_rows >= 1, "fixture must keep the class method signature exportable");
+
+        let project_universe = ProjectUniverse::new();
+        let package_identity = StableProjectRef::Package {
+            package: "artifact-functions".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([0x72; 16]),
+        };
+        let identity = StableIdentityContext::publishing(&project_universe, project, &package_identity);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
+        };
+        let semantic_world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+
+        assert_eq!(semantic_world.callable_signatures.len(), expected_rows);
+        let emitted = format!("{semantic_world:?}");
+        assert!(!emitted.contains("module-behavior"), "module-function holder rows must not enter package exports");
     }
 }
 

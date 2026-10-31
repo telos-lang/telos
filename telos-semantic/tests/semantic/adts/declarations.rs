@@ -324,131 +324,6 @@ const none_case = Option::None
 }
 
 #[test]
-fn class_owned_associated_type_data_publishes_stable_domain_and_cases() {
-    let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(
-        r#"
-class Container<T> {
-  type data State {
-    Start
-    Done
-  }
-}
-"#,
-    );
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let owner = DeclarationId::new(module, "Container".into());
-    let id = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(owner.clone(), "State");
-    let declaration = analysis.snapshot.associated_static_domains.get(&id).expect("published declaration product");
-    assert_eq!(declaration.constructors.len(), 2);
-    let surface = analysis.snapshot.associated_surfaces.surfaces.get(&owner).expect("associated surface");
-    let family = surface.families.get(&SelectorBase::Named("State".into())).expect("admitted static domain");
-    assert_eq!(family.kind, telos_semantic::associated::AssociatedFamilyKind::StaticDomain);
-    assert_eq!(family.members.as_ref(), &[telos_semantic::AssociatedMemberId::StaticDomain(id.clone())]);
-    assert!(matches!(
-        analysis.snapshot.store.static_domain(declaration.domain),
-        Some(telos_semantic::types::store::StaticDomainData::Associated { declaration: found, owner_arguments })
-            if found == &id && owner_arguments.len() == 1
-    ));
-}
-
-#[test]
-fn associated_static_domain_payload_uses_owner_generic_parameter_kind() {
-    let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(
-        r#"
-class Container<T: Type> {
-  type data State {
-    Box(_ value: T)
-  }
-}
-"#,
-    );
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let owner = DeclarationId::new(module, "Container".into());
-    let id = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(owner, "State");
-    let declaration = analysis.snapshot.associated_static_domains.get(&id).expect("published declaration");
-    assert_eq!(declaration.constructors.len(), 1);
-    let constructor = analysis
-        .snapshot
-        .store
-        .static_constructor(declaration.constructors[0])
-        .expect("constructor metadata");
-    assert_eq!(constructor.parameter_kinds.as_ref(), &[KindId::TYPE]);
-}
-
-#[test]
-fn runtime_data_inherent_impl_publishes_associated_static_domain() {
-    let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(
-        r#"
-data Packet(bytes: Int)
-impl Packet {
-  type data State {
-    Unread
-    Parsed
-  }
-}
-"#,
-    );
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let owner = DeclarationId::new(module, "Packet".into());
-    let id = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(owner.clone(), "State");
-    assert_eq!(
-        analysis
-            .snapshot
-            .associated_static_domains
-            .get(&id)
-            .expect("published declaration")
-            .constructors
-            .len(),
-        2
-    );
-    assert!(
-        analysis
-            .snapshot
-            .associated_surfaces
-            .surfaces
-            .get(&owner)
-            .unwrap()
-            .families
-            .contains_key(&SelectorBase::Named("State".into()))
-    );
-}
-
-#[test]
-fn associated_static_domain_duplicate_across_inherent_impl_fragments_is_rejected() {
-    let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(
-        r#"
-data Packet(bytes: Int)
-impl Packet { type data State { Unread } }
-impl Packet { type data State { Parsed } }
-"#,
-    );
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let owner = DeclarationId::new(module, "Packet".into());
-    let id = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(owner.clone(), "State");
-    assert!(!analysis.snapshot.associated_static_domains.contains_key(&id));
-    assert!(
-        analysis
-            .snapshot
-            .diagnostics
-            .values()
-            .flat_map(|diagnostics| diagnostics.iter())
-            .any(|diagnostic| diagnostic.code == DiagnosticCode::EnumFamilyCategoryConflict)
-    );
-}
-
-#[test]
 fn conformance_impl_cannot_introduce_associated_static_domain() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
@@ -456,7 +331,7 @@ fn conformance_impl_cannot_introduce_associated_static_domain() {
 trait Marker {}
 data Packet(bytes: Int)
 impl Marker for Packet {
-  type data State { Unread }
+  data State { Unread }
 }
 "#,
     );
@@ -473,93 +348,6 @@ impl Marker for Packet {
             .values()
             .flat_map(|diagnostics| diagnostics.iter())
             .any(|diagnostic| { diagnostic.message.contains("not permitted in a conformance impl") })
-    );
-}
-
-#[test]
-fn associated_static_domain_and_case_resolve_as_static_semantic_results() {
-    let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(
-        r#"
-class Parser {
-  type data State { Start Done }
-  @class status() { Parser::State::Done }
-}
-"#,
-    );
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let owner = DeclarationId::new(module.clone(), "Parser".into());
-    let status = CallableId::new(owner, Selector::method("status", []).expect("status selector"), DispatchSide::Class);
-    let callable = analysis.snapshot.callable_analyses.get(&status).expect("status analysis");
-    assert!(
-        callable
-            .associated_resolutions
-            .values()
-            .any(|resolution| matches!(resolution.kind, telos_semantic::checker::AssociatedResolutionKind::StaticDomain { .. }))
-    );
-    assert!(
-        callable
-            .associated_resolutions
-            .values()
-            .any(|resolution| matches!(resolution.kind, telos_semantic::checker::AssociatedResolutionKind::StaticTerm { .. }))
-    );
-    assert!(
-        !callable
-            .associated_resolutions
-            .values()
-            .any(|resolution| matches!(resolution.kind, telos_semantic::checker::AssociatedResolutionKind::StaticInvoke { .. }))
-    );
-}
-
-#[test]
-fn associated_static_domain_lookup_specializes_generic_owner_canonically() {
-    let module = test_module();
-    let source: Arc<str> = Arc::from(
-        r#"
-class Container<T: Type> {
-  type data State { Start }
-}
-class Probe {
-  @class intState() { Container<Int>::State::Start }
-  @class stringState() { Container<String>::State::Start }
-}
-"#,
-    );
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let owner = DeclarationId::new(module.clone(), "Container".into());
-    let declaration = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(owner.clone(), "State");
-    let probe = DeclarationId::new(module, "Probe".into());
-    let int_method = CallableId::new(probe.clone(), Selector::method("intState", []).expect("selector"), DispatchSide::Class);
-    let string_method = CallableId::new(probe, Selector::method("stringState", []).expect("selector"), DispatchSide::Class);
-    let domain_for = |callable: &CallableId| {
-        analysis
-            .snapshot
-            .callable_analyses
-            .get(callable)
-            .expect("callable analysis")
-            .associated_resolutions
-            .values()
-            .find_map(|resolution| match &resolution.kind {
-                telos_semantic::checker::AssociatedResolutionKind::StaticDomain {
-                    member: telos_semantic::AssociatedMemberId::StaticDomain(id),
-                    domain,
-                } if id == &declaration => Some(*domain),
-                _ => None,
-            })
-            .expect("specialized associated domain")
-    };
-    let int_domain = domain_for(&int_method);
-    let string_domain = domain_for(&string_method);
-    assert_ne!(int_domain, string_domain);
-    assert!(
-        matches!(analysis.snapshot.store.static_domain(int_domain), Some(telos_semantic::types::store::StaticDomainData::Associated { declaration: id, .. }) if id == &declaration)
-    );
-    assert!(
-        matches!(analysis.snapshot.store.static_domain(string_domain), Some(telos_semantic::types::store::StaticDomainData::Associated { declaration: id, .. }) if id == &declaration)
     );
 }
 
@@ -798,91 +586,36 @@ fn record_payload_case_produces_labeled_constructor_and_fields() {
 }
 
 #[test]
-fn associated_static_domain_and_case_paths_have_stable_source_index_targets() {
+fn nominal_data_case_path_is_ordinary_runtime_use() {
     let module = test_module();
-    let source: Arc<str> = Arc::from("class Parser {\n  type data State { Start; Done }\n  @class status() { Parser::State::Done }\n}\n");
+    let source: Arc<str> = Arc::from("data Shape { Scalar }\nclass Probe {\n  @class status() { Shape::Scalar }\n}\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    let index = analysis.snapshot.source_index.module(&module).expect("module source index");
-    let domain_id = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(DeclarationId::new(module, "Parser".into()), "State");
-
-    let state_offset = source.find("State::Done").expect("associated domain path") + 1;
-    let state_target = index.occurrences.occurrence_at(state_offset).and_then(|occurrence| occurrence.target.cloned());
-    assert_eq!(
-        state_target,
-        Some(telos_semantic::identity::SemanticTargetId::StaticDomain(
-            telos_semantic::identity::StaticDomainDeclarationId::Associated(domain_id.clone())
-        ))
-    );
-
-    let case_offset = source.rfind("Done").expect("static case path") + 1;
-    let case_target = index.occurrences.occurrence_at(case_offset).and_then(|occurrence| occurrence.target.cloned());
-    assert_eq!(
-        case_target,
-        Some(telos_semantic::identity::SemanticTargetId::StaticCase(
-            telos_semantic::identity::StaticCaseId::new(telos_semantic::identity::StaticDomainDeclarationId::Associated(domain_id), "Done",)
-        ))
-    );
-}
-
-#[test]
-fn nominal_static_case_publishes_canonical_target_before_runtime_rejection() {
-    use telos_semantic::identity::{SemanticTargetId, StaticCaseId, StaticDomainDeclarationId};
-
-    let module = test_module();
-    let source: Arc<str> = Arc::from("type data Shape { Scalar }\nclass Probe {\n  @class status() { Shape::Scalar }\n}\n");
-    let parsed = telos_ast::parse(&source, 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-    let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+    let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     assert!(
-        analysis
+        !analysis
             .snapshot
             .all_diagnostics()
             .any(|diagnostic| { diagnostic.code == DiagnosticCode::TypeOnlyRuntimeValue }),
-        "runtime use must remain rejected: {:?}",
+        "`data` is no longer type-only: {:?}",
         analysis.snapshot.diagnostics
-    );
-
-    let index = analysis.snapshot.source_index.module(&module).expect("module source index");
-    let case_offset = source.rfind("Scalar").expect("case path") + 1;
-    let case_target = index.occurrences.occurrence_at(case_offset).and_then(|occurrence| occurrence.target.cloned());
-    assert_eq!(
-        case_target,
-        Some(SemanticTargetId::StaticCase(StaticCaseId::new(
-            StaticDomainDeclarationId::Nominal(DeclarationId::new(module, "Shape".into())),
-            "Scalar",
-        )))
-    );
-
-    let owner = DeclarationId::new(test_module(), "Probe".into());
-    let status = CallableId::new(owner, Selector::method("status", []).expect("selector"), DispatchSide::Class);
-    let callable = analysis.snapshot.callable_analyses.get(&status).expect("status analysis");
-    assert!(
-        callable
-            .associated_resolutions
-            .values()
-            .any(|resolution| matches!(resolution.kind, AssociatedResolutionKind::StaticTerm { .. })),
-        "canonical static-term resolution must coexist with the runtime diagnostic"
     );
 }
 
 #[test]
-fn missing_nominal_static_case_has_no_source_target() {
+fn missing_data_case_reports_missing_family_without_source_target() {
     let module = test_module();
-    let source: Arc<str> = Arc::from("type data Shape { Scalar }\nclass Probe {\n  @class status() { Shape::Missing }\n}\n");
+    let source: Arc<str> = Arc::from("data Shape { Scalar }\nclass Probe {\n  @class status() { Shape::Missing }\n}\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+    let diagnostics = analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
     assert!(
-        analysis
-            .snapshot
-            .all_diagnostics()
-            .any(|diagnostic| { diagnostic.code == DiagnosticCode::AssociatedMemberMissing }),
-        "missing case must be diagnosed: {:?}",
-        analysis.snapshot.diagnostics
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == DiagnosticCode::AssociatedFamilyMissing && diagnostic.message.contains("Missing")
+        }),
+        "unknown data case should report AssociatedFamilyMissing: {diagnostics:#?}"
     );
-
     let index = analysis.snapshot.source_index.module(&module).expect("module source index");
     let case_offset = source.rfind("Missing").expect("missing case path") + 1;
     let case_target = index.occurrences.occurrence_at(case_offset).and_then(|occurrence| occurrence.target.cloned());

@@ -581,7 +581,7 @@ impl<'a> MetadataExporter<'a> {
                     let actual = match argument {
                         StaticArgument::Term(term) => self.store.kind_of(term),
                         StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
-                        StaticArgument::DynamicType => KindId::TYPE,
+                        StaticArgument::DynamicType | StaticArgument::Value(_) => KindId::TYPE,
                     };
                     if actual != expected {
                         return Err(MetadataExportError::InvalidStaticDomainCatalog {
@@ -706,6 +706,8 @@ impl<'a> MetadataExporter<'a> {
                 }))
             }
             StaticArgument::DynamicType => Ok(StaticArgumentRef::DynamicType),
+            // Metadata value arguments land with the paired value graph in P2 T5.
+            StaticArgument::Value(_) => Err(MetadataExportError::NonExportableForm(TypeId::DUMMY)),
         }
     }
 
@@ -2040,6 +2042,8 @@ impl<'a> MetadataExporter<'a> {
                 })
             }
             TypeData::ConstInt(value) => TypeNode::ConstInt(value.clone()),
+            // Metadata gains `TypeNode::Exact` with the paired value graph in P2 T5.
+            TypeData::Exact(_) => return Err(MetadataExportError::NonExportableForm(ty)),
             TypeData::StaticData(term) => {
                 let domain = self.export_static_domain(term.domain)?;
                 let constructor = self

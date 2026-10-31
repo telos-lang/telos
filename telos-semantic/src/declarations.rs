@@ -195,12 +195,7 @@ impl NominalDeclarationHeader {
             .as_ref()
             .map(|signature| GenericBinderHeader::from_signature(store, signature));
         let kind = generic_signature.as_ref().map_or(KindId::TYPE, |signature| {
-            let parameter_kinds = signature
-                .parameters
-                .iter()
-                .map(|&parameter| store.type_parameter(parameter).kind)
-                .collect::<Vec<_>>();
-            store.arrow_kind_from_kinds(&parameter_kinds, result_kind)
+            store.arrow_kind_for_parameters(&signature.parameters, result_kind)
         });
         let kind = if generic_signature.is_some() { kind } else { result_kind };
         let form = store.nominal_form(declaration.clone(), kind);
@@ -681,22 +676,36 @@ impl DeclarationTypeTable {
     }
 }
 
-/// Helper function to lower a `KindSpec` into a canonical `KindId`.
-pub fn lower_kind_spec(store: &mut TypeStore, spec: &KindSpec) -> KindId {
+/// Helper function to lower a `KindSpec` into a canonical `KindId` and optional value classifier.
+pub fn lower_kind_spec_with_classifier(store: &mut TypeStore, spec: &KindSpec) -> (KindId, Option<TypeId>) {
     match spec {
-        KindSpec::Type => KindId::TYPE,
+        KindSpec::Type => (KindId::TYPE, None),
         KindSpec::StaticDomain { form } => match form {
             telos_native_meta::types::TypeExprSpec::Universe(telos_native_meta::universe::UniverseKey::Int) => {
-                store.static_domain_kind(store.const_int_domain())
+                let int = crate::core_surface::universe_declaration(telos_native_meta::universe::UniverseKey::Int);
+                (KindId::TYPE, Some(store.nominal(int)))
             }
             _ => panic!("unsupported native static-domain metadata: {form:?}"),
         },
         KindSpec::Arrow { parameters, result } => {
-            let param_kinds: Vec<KindId> = parameters.iter().map(|p| lower_kind_spec(store, p)).collect();
-            let res_kind = lower_kind_spec(store, result);
-            store.arrow_kind_from_kinds(&param_kinds, res_kind)
+            let param_classifiers: Vec<crate::types::kind::ParameterClassifier> = parameters
+                .iter()
+                .map(|p| {
+                    let (kind, value_classifier) = lower_kind_spec_with_classifier(store, p);
+                    let classifier = value_classifier.unwrap_or_else(|| store.classifier_of_kind(kind));
+                    crate::types::kind::ParameterClassifier::single(classifier)
+                })
+                .collect();
+            let (res_kind, res_classifier) = lower_kind_spec_with_classifier(store, result);
+            let result_classifier = res_classifier.unwrap_or_else(|| store.classifier_of_kind(res_kind));
+            (store.arrow_kind(param_classifiers.into_boxed_slice(), result_classifier), None)
         }
     }
+}
+
+/// Helper function to lower a `KindSpec` into a canonical `KindId`.
+pub fn lower_kind_spec(store: &mut TypeStore, spec: &KindSpec) -> KindId {
+    lower_kind_spec_with_classifier(store, spec).0
 }
 
 fn source_module_id(path: &[&str]) -> ModuleId {
@@ -707,33 +716,39 @@ fn source_module_id(path: &[&str]) -> ModuleId {
     ModuleId::universe(ModulePath::from_components(components))
 }
 
-fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSyntax) -> KindId {
+fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSyntax) -> (KindId, Option<TypeId>) {
     if let Some(syntax) = parameter.kind.as_ref() {
+        if let telos_ast::ast::ClassifierSyntax::Form(form) = syntax
+            && matches!(&form.expr, telos_ast::ast::TypeAnnotationExpr::Reference(reference) if reference.root == "Int" && reference.members.is_empty())
+        {
+            let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+            return (KindId::TYPE, Some(store.nominal(int)));
+        }
         match resolve_kind_syntax(store, syntax) {
-            KindResolution::Ready(kind) => return kind,
+            KindResolution::Ready(kind) => return (kind, None),
             other => panic!(
                 "canonical Universe generic parameter {} has non-ready kind during bootstrap: {other:?}",
                 parameter.name
             ),
         }
     }
-    match parameter.mode {
+    let kind = match parameter.mode {
         Some(ExpansionMode::Positional) => KindId::TYPE_PACK,
         // `**` defaults to RecordFields. LabeledTypePack remains available as
         // an explicit kind annotation under the same expansion mode.
         Some(ExpansionMode::Labeled) => KindId::RECORD_ROW,
         Some(ExpansionMode::Complete) => KindId::COMPLETE_TYPE_PACK,
         None => KindId::TYPE,
-    }
+    };
+    (kind, None)
 }
 
 fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore, declaration: DeclarationId, parameters: &[GenericParameterSyntax]) {
     let mut parameter_ids = Vec::with_capacity(parameters.len());
-    let mut parameter_kinds = Vec::with_capacity(parameters.len());
 
     let mut parameter_modes = Vec::with_capacity(parameters.len());
     for (index, parameter) in parameters.iter().enumerate() {
-        let kind = source_parameter_kind(store, parameter);
+        let (kind, value_classifier) = source_parameter_kind(store, parameter);
         let mode = match parameter.mode {
             None => GenericParameterMode::Single,
             Some(ExpansionMode::Positional) => GenericParameterMode::PositionalPack,
@@ -741,17 +756,18 @@ fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore
             Some(ExpansionMode::Complete) => GenericParameterMode::CompletePack,
         };
         let parameter_id = store.intern_type_parameter(
-            TypeParameterData::new(TypeParameterOwner::Declaration(declaration.clone()), index as u32, parameter.name.clone(), kind).with_mode(mode),
+            TypeParameterData::new(TypeParameterOwner::Declaration(declaration.clone()), index as u32, parameter.name.clone(), kind)
+                .with_optional_value_classifier(value_classifier)
+                .with_mode(mode),
         );
         parameter_ids.push(parameter_id);
-        parameter_kinds.push(kind);
         parameter_modes.push(mode);
     }
 
     let (form, kind, generic_signature) = if parameter_ids.is_empty() {
         (store.nominal_type(declaration.clone()), KindId::TYPE, None)
     } else {
-        let kind = store.arrow_kind_from_kinds(&parameter_kinds, KindId::TYPE);
+        let kind = store.arrow_kind_for_parameters(&parameter_ids, KindId::TYPE);
         let form = store.nominal_form(declaration.clone(), kind);
         let signature = GenericSignature::new(TypeParameterOwner::Declaration(declaration.clone()), parameter_ids.into_boxed_slice())
             .with_parameter_modes(parameter_modes.into_boxed_slice());
@@ -828,7 +844,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                 Statement::Data(data_def) => {
                     let declaration = source_declaration_identity(&module, &data_def.name, universe_resolver);
                     if data_def.implementation == telos_common::modifier::ImplementationKind::Intrinsic {
-                        if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                        if data_def.domain_facade {
                             if let Some(kind) = intrinsic_static_facade_kind(&module, &data_def.name) {
                                 table.register_intrinsic_static_domain(declaration, kind);
                             }

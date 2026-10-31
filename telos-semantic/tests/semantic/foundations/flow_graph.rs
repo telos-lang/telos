@@ -190,7 +190,7 @@ fn test_predicate_extraction_from_ast() {
     let is_expr = parse_expr_helper("x is Int");
     let pred_is = extract_predicate_shape(&mut ctx, &is_expr, true);
     assert_eq!(pred_is, None);
-    assert_eq!(extract_predicate_shape(&mut ctx, &parse_expr_helper("x.is(Int)"), true), None);
+    assert_eq!(extract_predicate_shape(&mut ctx, &parse_expr_helper("Int.hasInstance(x)"), true), None);
 
     // 2. != None test
     let not_nil_expr = parse_expr_helper("x != None");
@@ -224,17 +224,17 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
 
     // Spec §29: refinement comes only from a checker-certified type test. A
     // parsed test with no certified analysis grants nothing, and an ordinary
-    // send of a method named `is` never does.
+    // class-ancestry query (`String.hasInstance(x)`) never does.
     let is_string = parse_expr_helper("x is String");
     let is_not_string = parse_expr_helper("x is not String");
-    let is_send = parse_expr_helper("x.is(String)");
+    let is_send = parse_expr_helper("String.hasInstance(x)");
     let condition_typed = telos_semantic::checker::typed_expr::TypedExpression::new(TypeKnowledge::Unknown(UnknownReason::UncheckedExpression));
     for expression in [&is_string, &is_not_string, &is_send] {
         for truth in [true, false] {
             assert_eq!(
                 extract_trusted_predicate(&mut ctx, expression, &condition_typed, truth),
                 None,
-                "uncertified type tests and `is` sends must not refine"
+                "uncertified type tests and ordinary ancestry queries must not refine"
             );
         }
     }

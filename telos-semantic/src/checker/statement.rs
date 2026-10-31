@@ -405,6 +405,18 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             StatementControl::FallsThrough
         }
         Statement::Data(_data_def) => StatementControl::FallsThrough,
+        Statement::Function(function) => {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::AnalysisBlocked,
+                "module function declaration reached executable body checking before canonical function semantics are available",
+                function.fn_range,
+            ));
+            ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                UnknownReason::UncheckedExpression,
+            )));
+            StatementControl::FallsThrough
+        }
         Statement::For(for_stmt) => {
             let mut lane_facts = Vec::new();
             let mut static_exact_items: Option<Box<[TypeKnowledge]>> = None;

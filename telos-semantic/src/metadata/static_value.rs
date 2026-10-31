@@ -68,11 +68,6 @@ impl<'a> StaticValueTableExporter<'a> {
                 self.type_fingerprints.insert(node_id, fp);
                 StaticValueNode::Type(node_id)
             }
-            StaticValueData::StaticTerm(ty) => {
-                let (node_id, fp) = export_type(*ty)?;
-                self.type_fingerprints.insert(node_id, fp);
-                StaticValueNode::StaticTerm(node_id)
-            }
             StaticValueData::Tuple(id) => {
                 let elements = self.store.get_tuple(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?.to_vec();
                 let mut child_ids = Vec::with_capacity(elements.len());

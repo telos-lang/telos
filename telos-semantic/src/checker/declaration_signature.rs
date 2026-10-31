@@ -9,14 +9,15 @@ use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::dispatch::{CallableParameter, CallableParameterContract, CallableSemanticKind, CallableSignature, RestValueContractKnowledge};
 use crate::identity::{CallableId, CallableOwnerId, CallableParameterId, DeclarationId, DispatchSide, FieldId};
+use crate::module_functions::callable_id_for_function;
 use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, FieldSemanticSignature, ParameterContract, RestValueContract};
 use crate::types::annotation::{TypeFormResolution, TypeFormationOutcome, TypeFormationSite, type_level_binding_for_parameter};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::KindId;
 use crate::types::parameter::{TypeParameterOwner, TypeTerm};
 use telos_ast::ast::{
-    BehaviorMember, ClassMember, DelegatedAccessorDef, DelegatedAccessorKind, ExpansionMode, GetterDef, IndexAccessor, IndexMethodDef, MethodDef,
-    ParameterAnnotationSyntax, ParameterDef, RestMode, SetterDef,
+    BehaviorMember, ClassMember, DelegatedAccessorDef, DelegatedAccessorKind, ExpansionMode, FunctionDef, GetterDef, IndexAccessor, IndexMethodDef,
+    MethodDef, ParameterAnnotationSyntax, ParameterDef, RestMode, SetterDef,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
@@ -665,7 +666,21 @@ pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
     let callable = callable_id_for_syntax(owner, syntax, declared_side)?;
+    signature_for_callable_syntax(ctx, callable, declaration_owner, declaration_resolver, formation_site, syntax)
+}
 
+/// Builds the canonical signature for one source callable whose identity has
+/// already been derived. Callers own identity construction, so a syntax form
+/// that is shared by several selector kinds (for example a module getter and
+/// a zero-argument method) keeps its own selector.
+fn signature_for_callable_syntax(
+    ctx: &mut CheckingContext<'_>,
+    callable: CallableId,
+    declaration_owner: &DeclarationId,
+    declaration_resolver: &dyn crate::types::annotation::TypeResolver,
+    formation_site: &TypeFormationSite,
+    syntax: CallableSyntaxRef<'_>,
+) -> Option<CallableSemanticSignature> {
     let (generics, parameters, declared_return) = match syntax {
         CallableSyntaxRef::Method(method) => {
             let generic_signature = resolve_callable_local_generics(
@@ -912,6 +927,32 @@ pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
     })
+}
+
+/// Builds the canonical signature for one accepted, receiverless module function.
+///
+/// Identity comes from [`callable_id_for_function`], so the getter and
+/// zero-argument method forms stay distinct. The formation site is
+/// [`TypeFormationSite::module`], which carries no `Self` term: a module
+/// function has no receiver for `Self` to denote. Bodies are not checked here.
+pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'_>, function: &FunctionDef) -> Option<CallableSemanticSignature> {
+    let module = ctx.current_module.clone();
+    let callable = callable_id_for_function(module.clone(), function)?;
+    let holder = callable.declaration_owner().clone();
+    let parent_resolver = ctx.resolver.clone();
+    let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: &parent_resolver,
+        type_parameters: HashMap::new(),
+    };
+    let formation_site = TypeFormationSite::module(module);
+    signature_for_callable_syntax(
+        ctx,
+        callable,
+        &holder,
+        &declaration_resolver,
+        &formation_site,
+        CallableSyntaxRef::Method(&function.method),
+    )
 }
 
 pub(crate) fn semantic_signature_for_conformance_syntax(

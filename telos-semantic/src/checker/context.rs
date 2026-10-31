@@ -10,7 +10,7 @@ use crate::db::budget::{BudgetReport, CancellationToken, QueryBudget};
 use crate::db::key::QueryKey;
 use crate::declarations::{DeclarationTypeInfo, DeclarationTypeTable};
 use crate::diagnostic::SemanticDiagnostic;
-use crate::dispatch::{CallableParameter, CallableSignature, DispatchResult, ResolvedDispatch, ResolvedDispatchResult, SurfaceDispatchResolver};
+use crate::dispatch::{DispatchResult, ResolvedDispatch, ResolvedDispatchResult, SurfaceDispatchResolver};
 use crate::identity::{
     AnalysisIncidentId, BindingId, BodyId, CallableId, DeclarationId, DiagnosticCauseId, DispatchSide, ExpressionId, LocalExpressionId, ModuleId,
 };
@@ -168,14 +168,13 @@ fn is_bootstrap_declaration(declaration: &DeclarationId) -> bool {
     declaration.module == ModuleId::universe_root() || crate::checker::proof_predicate::is_proof_predicate_declaration(declaration).is_some()
 }
 
-/// Built-in type-test callables are represented by the standalone bootstrap
-/// surface, not by source-owned `CallableSignature` query products. They can
-/// still be consumed during body checking, but must not create a dependency
-/// on a query product that cannot exist for their source-less module.
+/// The compiler-owned `Object.is` type-test facade (TDR-0103 §1) is not a
+/// runtime selector. It may be consumed during body checking, but it must not
+/// create a dependency on a query product, because it has no runtime owner.
 fn is_builtin_type_test_callable(callable: &CallableId) -> bool {
     callable.side == DispatchSide::Instance
         && callable.declaration_owner() == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object)
-        && matches!(&callable.selector.base, telos_common::selector::SelectorBase::Named(name) if matches!(name.as_str(), "is" | "is!"))
+        && matches!(&callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name.as_str() == "is")
         && matches!(callable.selector.kind, telos_common::selector::SelectorKind::Method)
         && callable.selector.slots.len() == 1
 }
@@ -352,7 +351,12 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         let declaration = self.inner.resolve_type_name(current_module, root, members);
 
         if let Some(declaration) = &declaration {
-            record_declaration_shell_dependency(&self.dependencies, declaration);
+            // `Dynamic` is a static constant with no declaration shell, and type position reads only its identity.
+            let is_dynamic_constant = crate::typing_builtins::TypingBuiltins::shared()
+                .is_some_and(|builtins| builtins.classify(declaration) == Some(crate::typing_builtins::TypingBuiltin::Dynamic));
+            if !is_dynamic_constant {
+                record_declaration_shell_dependency(&self.dependencies, declaration);
+            }
         }
 
         declaration
@@ -4576,28 +4580,17 @@ pub(crate) fn ensure_core_object_type_tests(store: &mut TypeStore, declarations:
     }
     dispatch.register_surface(class, class_surface);
 
+    // TDR-0103 §1: `Object.is` is a compiler-owned facade declared by Universe
+    // source, and `is!` is retired. Standalone checking therefore injects no
+    // `is` or `is!` runtime selector, so `value.is(target)` never becomes an
+    // alternate spelling of the type-test operator.
     let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
     let bool_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bool);
-    if let Some(bool_ty) = declarations.form(&bool_decl) {
-        let mut surface = dispatch
+    if declarations.form(&bool_decl).is_some() {
+        let surface = dispatch
             .get_surface(&object)
             .cloned()
             .unwrap_or_else(|| DeclarationSurface::new(Some(object.clone())));
-        for method in ["is", "is!"] {
-            let Ok(selector) = Selector::method(method, [telos_common::selector::SelectorSlot::Positional]) else {
-                continue;
-            };
-            if surface.instance.get_callable(&selector).is_some() {
-                continue;
-            }
-            let parameter = CallableParameter::new("class", TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence));
-            let signature = CallableSignature::new(
-                selector,
-                vec![parameter],
-                TypeKnowledge::established(bool_ty, EvidenceOrigin::DeclarationSemantics),
-            );
-            surface.add_callable(DispatchSide::Instance, signature);
-        }
         if let Some(object_form) = declarations.form(&object) {
             dispatch.register_type(object_form, object.clone());
         }

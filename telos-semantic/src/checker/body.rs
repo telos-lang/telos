@@ -21,6 +21,7 @@ use std::sync::Arc;
 #[allow(deprecated)]
 fn stmt_range(stmt: &Statement) -> SourceRange {
     match stmt {
+        Statement::Function(function) => function.fn_range,
         Statement::Class(c) => c.range,
         Statement::Data(d) => d.range,
         Statement::Trait(t) => t.range,
@@ -361,18 +362,36 @@ fn analyze_callable_body_with_attribute_context(
         callable.selector.kind,
         telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet
     );
-    if attribute_context.is_none()
+    // Class invariants run against fully constructed instances, so every
+    // instance field is seeded as already initialized.
+    if matches!(attribute_context, None | Some(crate::attribute_analysis::AttributeAnalysisContext::ClassInvariant))
         && let Some(field_lifecycle) = field_lifecycle
     {
         ctx.attach_field_lifecycle(field_lifecycle);
         if let Some(owner) = callable.try_declaration_owner() {
-            field_lifecycle.seed_flow_for_owner(&mut ctx.flow, owner, constructor_body);
+            if attribute_context == Some(crate::attribute_analysis::AttributeAnalysisContext::ClassInvariant) {
+                field_lifecycle.seed_flow_for_constructed_owner(&mut ctx.flow, owner);
+            } else {
+                field_lifecycle.seed_flow_for_owner(&mut ctx.flow, owner, constructor_body);
+            }
         }
     }
 
     if let Some((signature_id, signature)) = declared_signature {
         if trait_surface.is_none() {
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::CallableSignature(signature_id.clone()));
+        }
+        // Method contracts (`@requires`/`@ensures`) see the callable's own
+        // parameters; other attribute contexts do not.
+        let contract_attribute = matches!(
+            attribute_context,
+            Some(crate::attribute_analysis::AttributeAnalysisContext::RequiresContract | crate::attribute_analysis::AttributeAnalysisContext::EnsuresContract)
+        );
+        if contract_attribute {
+            ctx.push_scope();
+            for parameter in &signature.parameters {
+                ctx.bind_canonical_callable_parameter(parameter, body_range);
+            }
         }
         if attribute_context.is_none() {
             for parameter in signature.parameters.iter() {

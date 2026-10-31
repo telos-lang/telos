@@ -420,6 +420,12 @@ impl<'identity> ExportIds<'identity> {
                     StaticArgument::Term(ty) => StaticArgumentV1::Term { term: self.ty(*ty)? },
                     StaticArgument::RecordRow(row) => StaticArgumentV1::RecordRow { row: self.row(*row)? },
                     StaticArgument::DynamicType => StaticArgumentV1::DynamicType,
+                    // Value arguments are encoded once the type graph carries its paired values (P2 T5).
+                    StaticArgument::Value(_) => {
+                        return Err(ArtifactError::Codec(telos_compiler_artifact::CodecError::CorruptedData(
+                            "static value type arguments are not encodable until P2 T5".into(),
+                        )));
+                    }
                 })
             })
             .collect()
@@ -622,6 +628,12 @@ impl<'identity> ExportIds<'identity> {
                 },
             },
             TypeData::ConstInt(value) => TypeV1::ConstInt { decimal: value.to_string() },
+            // The paired value graph is not yet part of the type graph section (P2 T5).
+            TypeData::Exact(_) => {
+                return Err(ArtifactError::Codec(telos_compiler_artifact::CodecError::CorruptedData(
+                    "exact(v) types are not encodable until the type graph carries its paired values (P2 T5)".into(),
+                )));
+            }
             TypeData::StaticData(value) => TypeV1::StaticData {
                 domain: self.domain(value.domain)?,
                 constructor: self.constructor(value.constructor)?,
@@ -900,7 +912,7 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         match value {
             StaticArgument::Term(value) => self.visit_type(value),
             StaticArgument::RecordRow(value) => self.visit_row(value),
-            StaticArgument::DynamicType => Ok(()),
+            StaticArgument::DynamicType | StaticArgument::Value(_) => Ok(()),
         }
     }
 
@@ -939,7 +951,7 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         let result = (|| {
             self.visit_kind(self.store.kind_of(value))?;
             match self.store.get(value).clone() {
-                TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::BoundType(_) => {}
+                TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::BoundType(_) => {}
                 TypeData::TypeForm(kind) => self.visit_kind(kind)?,
                 TypeData::StaticDomainForm { domain } => self.visit_domain(domain)?,
                 TypeData::Applied { origin, arguments } => {
@@ -2183,6 +2195,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             index: data.index,
             name,
             kind,
+            value_classifier: None,
             variance: variance_in(&data.variance),
             mode: mode_in(&data.mode),
             source: None,
@@ -2693,7 +2706,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     let actual = match argument {
                         StaticArgument::Term(ty) => self.kind_of(*ty)?,
                         StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
-                        StaticArgument::DynamicType => KindId::TYPE,
+                        StaticArgument::DynamicType | StaticArgument::Value(_) => KindId::TYPE,
                     };
                     if &actual != expected {
                         return Err(invalid("static constructor argument kind mismatch"));

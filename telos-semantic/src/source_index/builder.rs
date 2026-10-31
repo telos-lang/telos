@@ -14,8 +14,8 @@ use crate::source_index::site::{SourceSite, SourceSiteKind};
 use crate::traits::AssociatedTypeRequirementId;
 use crate::types::annotation::TypeResolver;
 use telos_ast::ast::{
-    BehaviorMember, BindingKind, BlockExpr, ClassDef, ClassMember, EnumDef, Expr, ForStatement, GenericConstraintSyntax, LetBinding, MemberBody, Pattern,
-    Program, Statement, TypeAnnotation, TypeAnnotationExpr, WhereClauseSyntax,
+    BehaviorMember, BindingKind, BlockExpr, ClassDef, ClassMember, EnumDef, Expr, ForStatement, FunctionDef, GenericConstraintSyntax, LetBinding,
+    MemberBody, Pattern, Program, Statement, TypeAnnotation, TypeAnnotationExpr, WhereClauseSyntax,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
@@ -302,6 +302,17 @@ impl TypeReferenceTargetCollector<'_> {
                 if let Some(body) = alias.type_form_body() {
                     self.annotation(body, &alias_bound);
                 }
+            }
+            Statement::Function(function) => {
+                let method = &function.method;
+                let function_bound = self.generic_parameters(bound, &method.generic_parameters);
+                for parameter in &method.params {
+                    self.parameter_annotation(parameter, &function_bound);
+                }
+                if let Some(annotation) = &method.return_annotation {
+                    self.annotation(annotation, &function_bound);
+                }
+                self.where_clause(method.where_clause.as_ref(), &function_bound);
             }
             Statement::Let(binding) => {
                 if let Some(annotation) = &binding.annotation {
@@ -1040,11 +1051,12 @@ impl SourceScopeBuilder<'_> {
     fn visit_statements(&mut self, scope: SourceScopeId, statements: &[Statement], top_level: bool) {
         for (statement_index, statement) in statements.iter().enumerate() {
             match statement {
+                Statement::Function(function) => self.visit_function_syntax(scope, function),
                 Statement::Class(class) => self.visit_class(scope, class),
                 #[allow(deprecated)]
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => self.visit_type_alias(scope, alias),
                 Statement::Data(data_def) => {
-                    if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                    if data_def.domain_facade {
                         self.type_data_definition(data_def);
                     } else if data_def.is_sum() {
                         self.visit_sum_data(scope, data_def);
@@ -2071,7 +2083,40 @@ impl SourceScopeBuilder<'_> {
             | Expr::SuperVar { .. }
             | Expr::Symbol { .. }
             | Expr::Ellipsis { .. }
+            | Expr::CurrentModule { .. }
             | Expr::TypeForm(_) => {}
+        }
+    }
+
+    /// Indexes module-function syntax before P3.2 publishes its canonical callable identity.
+    /// The local scope and parameter bindings remain source-local module facts; this does not
+    /// manufacture a `CallableId` or a resolved function declaration target.
+    fn visit_function_syntax(&mut self, parent: SourceScopeId, function: &FunctionDef) {
+        let method = &function.method;
+        for parameter in &method.params {
+            if let Some(annotation) = parameter.type_annotation() {
+                self.visit_annotation_projection_targets(annotation);
+            } else if let Some(lane) = parameter.rest_lane_annotation() {
+                self.visit_annotation_projection_targets(&lane.operand);
+            }
+        }
+        if let Some(annotation) = &method.return_annotation {
+            self.visit_annotation_projection_targets(annotation);
+        }
+
+        let scope = self.new_scope(parent, method.range);
+        for parameter in &method.params {
+            self.declare_with_annotation(
+                scope,
+                parameter.name.clone(),
+                SourceBindingKind::MethodParameter,
+                parameter.name_range,
+                false,
+                parameter.annotation.is_some(),
+            );
+        }
+        if let Some(statements) = method.body.statements() {
+            self.visit_statements(scope, statements, false);
         }
     }
 
@@ -2125,6 +2170,7 @@ pub(crate) fn statements_range(statements: &[Statement]) -> SourceRange {
 #[allow(deprecated)]
 pub(crate) fn statement_range(statement: &Statement) -> SourceRange {
     match statement {
+        Statement::Function(function) => function.fn_range,
         Statement::Class(class) => class.range,
         Statement::Data(data_def) => data_def.range,
         Statement::Trait(trait_def) => trait_def.range,

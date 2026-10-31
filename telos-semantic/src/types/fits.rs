@@ -7,6 +7,7 @@
 
 #![deny(missing_docs)]
 
+use crate::static_value::{StaticValueData, StaticValueId};
 use super::id::{KindId, StaticDomainId, TypeId};
 use crate::identity::DeclarationId;
 use super::kind::{KindApplicationError, KindData};
@@ -86,10 +87,41 @@ pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argum
             StaticValueDomain::ValueType(expected) => Fit::No(FitFailure::NotInClassifier { expected }),
         },
         StaticArgument::Term(term) => term_fits(store, hierarchy, term, classifier),
+        StaticArgument::Value(value) => value_fits(store, hierarchy, value, classifier),
+    }
+}
+
+/// A static value of the paired store against `classifier` (P2 §5.1): a type-level value fits
+/// as its type-level entity; any other value fits a value classifier through its own type.
+fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: StaticValueId, classifier: TypeId) -> Fit {
+    if let Some(StaticValueData::Type(term)) = store.value_data(value).cloned() {
+        return term_fits(store, hierarchy, term, classifier);
+    }
+    match store.split_classifier(classifier) {
+        StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
+        StaticValueDomain::ValueType(expected) => match store.value_classifier(value) {
+            Some(actual) if is_subtype(store, hierarchy, actual, expected) => Fit::Yes,
+            Some(_) => Fit::No(FitFailure::NotInClassifier { expected }),
+            None => Fit::Unknown,
+        },
     }
 }
 
 fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId, classifier: TypeId) -> Fit {
+    if let super::store::TypeData::Parameter(param_id) = store.get(term)
+        && let Some(actual_value_ty) = store.type_parameter(*param_id).value_classifier
+    {
+        return match store.split_classifier(classifier) {
+            StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
+            StaticValueDomain::ValueType(expected) => {
+                if is_subtype(store, hierarchy, actual_value_ty, expected) {
+                    Fit::Yes
+                } else {
+                    Fit::No(FitFailure::NotInClassifier { expected })
+                }
+            }
+        };
+    }
     let actual = store.kind_of(term);
     let actual_data = store.get_kind(actual).clone();
     if matches!(actual_data, KindData::Parameter(_) | KindData::Bound { .. }) {

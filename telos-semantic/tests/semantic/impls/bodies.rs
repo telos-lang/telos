@@ -121,7 +121,7 @@ impl ImplParameterGraph<'_> {
             }
             TypeData::StaticDomainForm { domain } => self.contains_domain(*domain),
             TypeData::StaticData(term) => self.contains_domain(term.domain) || term.arguments.iter().any(|argument| self.contains_argument(*argument)),
-            TypeData::Never | TypeData::Any | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
+            TypeData::Never | TypeData::Any | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
         }
     }
 
@@ -136,7 +136,7 @@ impl ImplParameterGraph<'_> {
         match argument {
             StaticArgument::Term(ty) => self.contains_type(ty),
             StaticArgument::RecordRow(row) => self.contains_row(row),
-            StaticArgument::DynamicType => false,
+            StaticArgument::DynamicType | StaticArgument::Value(_) => false,
         }
     }
 

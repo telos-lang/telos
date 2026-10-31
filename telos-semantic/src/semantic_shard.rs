@@ -1,6 +1,7 @@
 //! Retained source-local semantic structure for incremental workspace updates.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId, ImplId, ImplLocalId, ModuleId};
+use crate::module_functions::{ModuleFunctionTable, callable_id_for_function};
 use crate::source::ParsedModuleUnit;
 use telos_ast::ast::{BehaviorMember, ClassMember, MemberBody, Statement, TypeAliasDef};
 use telos_modules::declaration::{DeclarationBlueprint, DeclarationKind};
@@ -34,6 +35,16 @@ pub struct ModuleSemanticStructureShard {
     pub field_signature_fingerprints: Arc<BTreeMap<FieldId, u64>>,
     /// Callable body input fingerprints keyed by callable identity.
     pub callable_body_fingerprints: Arc<BTreeMap<CallableId, u64>>,
+    /// Module-function signature fingerprints, kept separate until their
+    /// canonical signatures participate in ordinary callable scheduling.
+    pub module_function_signature_fingerprints: Arc<BTreeMap<CallableId, u64>>,
+    /// Module-function body fingerprints, kept separate until body checking
+    /// is supported by the ordinary callable work queue.
+    pub module_function_body_fingerprints: Arc<BTreeMap<CallableId, u64>>,
+    /// Canonical selector identities and source metadata for module functions.
+    pub module_functions: Arc<ModuleFunctionTable>,
+    /// Diagnostics for rejected or colliding module-function declarations.
+    pub module_function_diagnostics: Arc<[crate::diagnostic::SemanticDiagnostic]>,
     /// Retained alias source descriptors, avoiding a workspace-wide AST scan
     /// when only a different module changes.
     pub alias_sources: Arc<BTreeMap<DeclarationId, TypeAliasDef>>,
@@ -52,7 +63,10 @@ impl ModuleSemanticStructureShard {
         let mut callable_signature_fingerprints = BTreeMap::new();
         let mut field_signature_fingerprints = BTreeMap::new();
         let mut callable_body_fingerprints = BTreeMap::new();
+        let mut module_function_signature_fingerprints = BTreeMap::new();
+        let mut module_function_body_fingerprints = BTreeMap::new();
         let mut alias_sources = BTreeMap::new();
+        let module_function_collection = ModuleFunctionTable::collect(source.id.clone(), &source.program);
         for statement in &source.program.statements {
             let (name, kind) = match statement {
                 Statement::Class(class_def) => (&class_def.name, DeclarationKind::Class),
@@ -119,6 +133,25 @@ impl ModuleSemanticStructureShard {
             }
         }
 
+        for statement in &source.program.statements {
+            let Statement::Function(function) = statement else { continue };
+            let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
+            if !module_function_collection
+                .table
+                .by_selector(&callable.selector)
+                .is_some_and(|declaration| declaration.callable == callable)
+            {
+                continue;
+            }
+            module_function_signature_fingerprints.insert(
+                callable.clone(),
+                hash_range_without_bodies(&source, function.method.range, vec![function.method.range]),
+            );
+            if function.method.body.statements().is_some() {
+                module_function_body_fingerprints.insert(callable, hash_range(&source, function.method.range));
+            }
+        }
+
         let source_fingerprint = Self::structural_fingerprint(&source);
         Arc::new(Self {
             module: source.id.clone(),
@@ -130,6 +163,10 @@ impl ModuleSemanticStructureShard {
             callable_signature_fingerprints: Arc::new(callable_signature_fingerprints),
             field_signature_fingerprints: Arc::new(field_signature_fingerprints),
             callable_body_fingerprints: Arc::new(callable_body_fingerprints),
+            module_function_signature_fingerprints: Arc::new(module_function_signature_fingerprints),
+            module_function_body_fingerprints: Arc::new(module_function_body_fingerprints),
+            module_functions: Arc::new(module_function_collection.table),
+            module_function_diagnostics: Arc::from(module_function_collection.diagnostics.into_boxed_slice()),
             alias_sources: Arc::new(alias_sources),
             source_fingerprint,
         })
@@ -164,6 +201,9 @@ impl ModuleSemanticStructureShard {
                         }
                     }
                 }
+                Statement::Function(function) if function.method.body.statements().is_some() => {
+                    body_ranges.push(function.method.range);
+                }
                 _ => {}
             }
         }
@@ -191,6 +231,17 @@ impl ModuleSemanticStructureShard {
     /// must not force declaration-shard reconstruction.
     pub fn with_source(previous: &Arc<Self>, source: Arc<ParsedModuleUnit>) -> Arc<Self> {
         let source_fingerprint = Self::structural_fingerprint(&source);
+        let module_function_collection = ModuleFunctionTable::collect(source.id.clone(), &source.program);
+        let module_functions = if previous.module_functions.as_ref() == &module_function_collection.table {
+            previous.module_functions.clone()
+        } else {
+            Arc::new(module_function_collection.table)
+        };
+        let module_function_diagnostics = if previous.module_function_diagnostics.as_ref() == module_function_collection.diagnostics.as_slice() {
+            previous.module_function_diagnostics.clone()
+        } else {
+            Arc::from(module_function_collection.diagnostics.into_boxed_slice())
+        };
         Arc::new(Self {
             module: previous.module.clone(),
             source: source.clone(),
@@ -201,6 +252,10 @@ impl ModuleSemanticStructureShard {
             callable_signature_fingerprints: previous.callable_signature_fingerprints.clone(),
             field_signature_fingerprints: previous.field_signature_fingerprints.clone(),
             callable_body_fingerprints: Arc::new(callable_body_fingerprints_for_source(&source)),
+            module_function_signature_fingerprints: Arc::new(module_function_signature_fingerprints_for_source(&source, &module_functions)),
+            module_function_body_fingerprints: Arc::new(module_function_body_fingerprints_for_source(&source, &module_functions)),
+            module_functions,
+            module_function_diagnostics,
             alias_sources: previous.alias_sources.clone(),
             source_fingerprint,
         })
@@ -262,6 +317,42 @@ fn callable_body_fingerprints_for_source(source: &ParsedModuleUnit) -> BTreeMap<
         }
     }
     callable_bodies
+}
+
+fn module_function_signature_fingerprints_for_source(
+    source: &ParsedModuleUnit,
+    module_functions: &ModuleFunctionTable,
+) -> BTreeMap<CallableId, u64> {
+    let mut fingerprints = BTreeMap::new();
+    for statement in &source.program.statements {
+        let Statement::Function(function) = statement else { continue };
+        let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
+        if module_functions
+            .by_selector(&callable.selector)
+            .is_some_and(|declaration| declaration.callable == callable)
+        {
+            fingerprints.insert(callable, hash_range_without_bodies(source, function.method.range, vec![function.method.range]));
+        }
+    }
+    fingerprints
+}
+
+fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable) -> BTreeMap<CallableId, u64> {
+    let mut fingerprints = BTreeMap::new();
+    for statement in &source.program.statements {
+        let Statement::Function(function) = statement else { continue };
+        if function.method.body.statements().is_none() {
+            continue;
+        }
+        let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
+        if module_functions
+            .by_selector(&callable.selector)
+            .is_some_and(|declaration| declaration.callable == callable)
+        {
+            fingerprints.insert(callable, hash_range(source, function.method.range));
+        }
+    }
+    fingerprints
 }
 
 fn collect_impl_member_fingerprints(
@@ -643,5 +734,70 @@ trait Surface {
                 assert!(source_index.callable_sources.contains_key(&callable), "source index must retain {callable:?}");
             }
         }
+    }
+
+    #[test]
+    fn module_function_signatures_survive_body_edits_and_refresh_source_metadata() {
+        let first = source("fn ping(_ value: Int) -> Int { value }\nfn pi -> Int { 1 }\n");
+        let shard = ModuleSemanticStructureShard::from_source(first.clone());
+        let ping_selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let ping = shard.module_functions.by_selector(&ping_selector).expect("module function").callable.clone();
+        let signature_before = shard.module_function_signature_fingerprints[&ping];
+        let body_before = shard.module_function_body_fingerprints[&ping];
+
+        let second = source("fn ping(_ value: Int) -> Int { value + 1 }\nfn pi -> Int { 1 }\n");
+        assert_eq!(
+            ModuleSemanticStructureShard::structural_fingerprint(&first),
+            ModuleSemanticStructureShard::structural_fingerprint(&second),
+            "module function bodies do not change declaration structure",
+        );
+        let refreshed = ModuleSemanticStructureShard::with_source(&shard, second.clone());
+        assert_eq!(refreshed.module_function_signature_fingerprints[&ping], signature_before);
+        assert_ne!(refreshed.module_function_body_fingerprints[&ping], body_before);
+        assert_eq!(refreshed.module_functions.by_selector(&ping_selector).unwrap().callable, ping);
+
+        let Statement::Function(updated_ping) = &second.program.statements[0] else {
+            panic!("fixture must start with a module function");
+        };
+        assert_eq!(
+            refreshed.module_functions.by_selector(&ping_selector).unwrap().source_range,
+            updated_ping.method.range,
+            "retained canonical identity must carry current source provenance",
+        );
+    }
+
+    #[test]
+    fn module_function_parameter_annotation_edits_change_the_signature_fingerprint() {
+        let first = source("fn ping(_ value: Int) -> Int { value }\n");
+        let shard = ModuleSemanticStructureShard::from_source(first);
+        let selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = shard.module_functions.by_selector(&selector).unwrap().callable.clone();
+        let before = shard.module_function_signature_fingerprints[&callable];
+
+        let body_only = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Int) -> Int { value + 2 }\n"));
+        assert_eq!(body_only.module_function_signature_fingerprints[&callable], before, "body edits keep the signature fingerprint");
+
+        let annotated = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Bool) -> Int { 1 }\n"));
+        assert_eq!(annotated.module_functions.by_selector(&selector).unwrap().callable, callable);
+        assert_ne!(annotated.module_function_signature_fingerprints[&callable], before, "parameter annotations change the signature fingerprint");
+    }
+
+    #[test]
+    fn module_function_selector_edits_invalidate_the_old_callable_identity() {
+        let first = source("fn parse(_ value: Int) -> Int { value }\n");
+        let shard = ModuleSemanticStructureShard::from_source(first);
+        let old_selector = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let old_callable = shard.module_functions.by_selector(&old_selector).unwrap().callable.clone();
+
+        let revised = source("fn parse(_ value: Int, mode: Bool) -> Int { value }\n");
+        let revised_shard = ModuleSemanticStructureShard::from_source(revised);
+        let new_selector = telos_common::selector::Selector::method(
+            "parse",
+            [telos_common::selector::SelectorSlot::Positional, telos_common::selector::SelectorSlot::Label("mode".into())],
+        )
+        .unwrap();
+        assert!(revised_shard.module_functions.by_selector(&old_selector).is_none());
+        assert!(revised_shard.module_function_signature_fingerprints.get(&old_callable).is_none());
+        assert!(revised_shard.module_functions.by_selector(&new_selector).is_some());
     }
 }

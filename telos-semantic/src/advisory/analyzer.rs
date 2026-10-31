@@ -470,7 +470,7 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
             }
             unknown_at(context, range)
         }
-        Expr::SuperVar { .. } | Expr::Ellipsis { .. } | Expr::TypeForm(_) => unknown_at(context, range),
+        Expr::SuperVar { .. } | Expr::Ellipsis { .. } | Expr::TypeForm(_) | Expr::CurrentModule { .. } => unknown_at(context, range),
     }
 }
 

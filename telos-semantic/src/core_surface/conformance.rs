@@ -180,12 +180,13 @@ fn validate_source_declaration_conformance(
 
         if let (Some(native_form), Some(signature)) = (native_form, info.generic_signature.as_ref()) {
             for (index, (native_parameter, semantic_parameter)) in native_form.parameters.iter().zip(signature.parameters.iter()).enumerate() {
-                let native_kind = lower_kind_spec(store, &native_parameter.kind);
-                let semantic_kind = store.type_parameter(*semantic_parameter).kind;
-                if native_kind != semantic_kind {
+                let (native_kind, native_value_classifier) =
+                    crate::declarations::lower_kind_spec_with_classifier(store, &native_parameter.kind);
+                let semantic_data = store.type_parameter(*semantic_parameter);
+                if native_kind != semantic_data.kind || native_value_classifier != semantic_data.value_classifier {
                     failures.push(format!(
-                        "{:?}: generic parameter {index} native kind {:?} disagrees with source-derived semantic kind {:?}",
-                        binding.key, native_kind, semantic_kind
+                        "{:?}: generic parameter {index} native kind {:?} (classifier {:?}) disagrees with source-derived semantic kind {:?} (classifier {:?})",
+                        binding.key, native_kind, native_value_classifier, semantic_data.kind, semantic_data.value_classifier
                     ));
                 }
             }

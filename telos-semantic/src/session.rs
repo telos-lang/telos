@@ -406,7 +406,7 @@ fn resolve_missing_nominal_binder_headers(
                     ),
                     Statement::Data(data_def) => {
                         let declaration = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                        let result_kind = if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                        let result_kind = if data_def.domain_facade {
                             let domain = store.nominal_static_domain(declaration.clone());
                             store.static_domain_kind(domain)
                         } else {
@@ -425,7 +425,7 @@ fn resolve_missing_nominal_binder_headers(
                 let Some(header) = predeclare_nominal_binder_header(store, declarations, resolver, module_id, &declaration, parameters, where_clause) else {
                     continue;
                 };
-                let kind = store.arrow_kind_from_kinds(&header.parameter_kinds, result_kind);
+                let kind = store.arrow_kind_for_parameters(&header.parameters, result_kind);
                 info.kind = kind;
                 info.form = store.nominal_form(declaration, kind);
                 info.generic_binder_header = Some(header);
@@ -441,7 +441,16 @@ fn resolve_missing_nominal_binder_headers(
     any_progress
 }
 
-pub(crate) fn ready_kind_for_predeclaration(store: &mut TypeStore, parameter: &telos_ast::ast::GenericParameterSyntax) -> Option<KindId> {
+pub(crate) fn ready_kind_for_predeclaration(
+    store: &mut TypeStore,
+    parameter: &telos_ast::ast::GenericParameterSyntax,
+) -> Option<(KindId, Option<TypeId>)> {
+    if let Some(telos_ast::ast::ClassifierSyntax::Form(form)) = parameter.kind.as_ref()
+        && matches!(&form.expr, telos_ast::ast::TypeAnnotationExpr::Reference(reference) if reference.root == "Int" && reference.members.is_empty())
+    {
+        let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+        return Some((KindId::TYPE, Some(store.nominal(int))));
+    }
     let kind_resolution = parameter.kind.as_ref().map_or_else(
         || {
             let kind = match parameter.mode {
@@ -455,7 +464,7 @@ pub(crate) fn ready_kind_for_predeclaration(store: &mut TypeStore, parameter: &t
         |kind| resolve_kind_syntax(store, kind),
     );
     match kind_resolution {
-        crate::types::annotation::KindResolution::Ready(kind) => Some(kind),
+        crate::types::annotation::KindResolution::Ready(kind) => Some((kind, None)),
         crate::types::annotation::KindResolution::Dynamic
         | crate::types::annotation::KindResolution::Missing(_)
         | crate::types::annotation::KindResolution::Unresolved(_)
@@ -2629,7 +2638,7 @@ impl SemanticWorkspaceSession {
                     if retain_previous_header {
                         continue;
                     }
-                    let result_kind = if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                    let result_kind = if data_def.domain_facade {
                         let domain = Arc::make_mut(&mut self.store).nominal_static_domain(decl_id.clone());
                         Arc::make_mut(&mut self.store).static_domain_kind(domain)
                     } else {
@@ -2728,7 +2737,7 @@ impl SemanticWorkspaceSession {
                     ),
                     Statement::Data(data_def) => {
                         let declaration = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                        let result_kind = if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                        let result_kind = if data_def.domain_facade {
                             let domain = Arc::make_mut(&mut self.store).nominal_static_domain(declaration.clone());
                             Arc::make_mut(&mut self.store).static_domain_kind(domain)
                         } else {
@@ -2761,7 +2770,7 @@ impl SemanticWorkspaceSession {
                     // become resolvable after an alias/member dependency.
                     continue;
                 };
-                let kind = Arc::make_mut(&mut self.store).arrow_kind_from_kinds(&header.parameter_kinds, result_kind);
+                let kind = Arc::make_mut(&mut self.store).arrow_kind_for_parameters(&header.parameters, result_kind);
                 info.kind = kind;
                 info.form = Arc::make_mut(&mut self.store).nominal_form(declaration, kind);
                 info.generic_binder_header = Some(header);
@@ -2866,6 +2875,14 @@ impl SemanticWorkspaceSession {
                     .extend(semantic_diagnostics_from_module_diagnostics(mod_diags));
             }
         }
+        for (module_id, shard) in &self.semantic_structure_shards {
+            if diagnostic_work_modules.contains(module_id) {
+                diags_by_module
+                    .entry(module_id.clone())
+                    .or_default()
+                    .extend(shard.module_function_diagnostics.iter().cloned());
+            }
+        }
         // Publish the complete namespace from stable declaration shells before
         // checking any alias or source type-member signature. Checked member
         // products are added to the resolver independently as the signature
@@ -2943,7 +2960,7 @@ impl SemanticWorkspaceSession {
             let mut candidates = BTreeMap::<crate::identity::StaticDomainDeclarationId, Vec<&telos_ast::ast::AlgebraicDef>>::new();
             for statement in &shard.source.program.statements {
                 match statement {
-                    Statement::Data(definition) if definition.phase == telos_ast::ast::AlgebraicPhase::TypeOnly => {
+                    Statement::Data(definition) if definition.domain_facade => {
                         if matches!(&definition.shape, telos_ast::ast::AlgebraicShapeSyntax::IntrinsicFacade(_)) {
                             continue;
                         }
@@ -3594,7 +3611,7 @@ impl SemanticWorkspaceSession {
                     .and_then(|shard| {
                         shard.source.program.statements.iter().find_map(|statement| match statement {
                             Statement::Data(definition) if definition.name == declaration.name.as_ref() => {
-                                Some(if definition.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                                Some(if definition.domain_facade {
                                     let domain = Arc::make_mut(&mut self.store).nominal_static_domain(declaration.clone());
                                     Arc::make_mut(&mut self.store).static_domain_kind(domain)
                                 } else {
@@ -4158,7 +4175,7 @@ impl SemanticWorkspaceSession {
                             "final data signature must complete its predeclared binder header"
                         );
                     }
-                    let result_kind = if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                    let result_kind = if data_def.domain_facade {
                         let domain = Arc::make_mut(&mut self.store).nominal_static_domain(decl_id.clone());
                         Arc::make_mut(&mut self.store).static_domain_kind(domain)
                     } else {
@@ -4707,6 +4724,48 @@ impl SemanticWorkspaceSession {
             dispatch.remove_module(module);
             callable_signatures.remove_module(module);
             field_signatures.remove_module(module);
+        }
+
+        // P3.2: publish canonical signatures for accepted module functions.
+        // Their holder is the synthetic module-behavior owner, which is not a
+        // declaration, so the rows bypass the declaration-signature query. Each
+        // snapshot rebuilds a module's rows from its current table; that keeps
+        // type-resolution dependencies current without a per-function DB edge.
+        // Bodies stay unchecked, and aggregate products remain Partial.
+        for module_id in &current_modules {
+            let Some(shard) = self.semantic_structure_shards.get(module_id) else {
+                continue;
+            };
+            let holder = crate::identity::CallableOwnerId::Declaration(crate::identity::module_behavior_declaration(module_id.clone()));
+            let stale = callable_signatures
+                .iter_module(module_id)
+                .filter(|(callable, _)| callable.owner == holder)
+                .map(|(callable, _)| callable.clone())
+                .collect::<Vec<_>>();
+            for callable in &stale {
+                callable_signatures.remove(callable);
+            }
+            if shard.module_functions.is_empty() {
+                continue;
+            }
+            let mut context = crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+            for statement in &shard.source.program.statements {
+                let Statement::Function(function) = statement else {
+                    continue;
+                };
+                let Some(callable) = crate::module_functions::callable_id_for_function(module_id.clone(), function) else {
+                    continue;
+                };
+                if !shard.module_functions.by_selector(&callable.selector).is_some_and(|declaration| declaration.callable == callable) {
+                    continue;
+                }
+                if let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) {
+                    callable_signatures.insert(signature);
+                }
+            }
+            if diagnostic_work_modules.contains(module_id) {
+                diags_by_module.entry(module_id.clone()).or_default().extend(context.diagnostics.drain(..));
+            }
         }
 
         // A retained effective definition is still the canonical input when
@@ -5428,7 +5487,7 @@ impl SemanticWorkspaceSession {
                         continue;
                     }
                     let decl_id = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                    let static_catalog = (data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly)
+                    let static_catalog = (data_def.domain_facade)
                         .then(|| static_case_catalogs.get(&crate::identity::StaticDomainDeclarationId::Nominal(decl_id.clone())))
                         .flatten()
                         .map(Arc::as_ref);
@@ -8013,7 +8072,12 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let analysis = ctx.finalize(callable_id.clone(), body_range, crate::checker::CallableAnalysisStatus::Complete);
+            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+                crate::checker::CallableAnalysisStatus::Partial
+            } else {
+                crate::checker::CallableAnalysisStatus::Complete
+            };
+            let analysis = ctx.finalize(callable_id.clone(), body_range, status);
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
@@ -8156,7 +8220,12 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let analysis = ctx.finalize(callable_id.clone(), body_range, crate::checker::CallableAnalysisStatus::Complete);
+            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+                crate::checker::CallableAnalysisStatus::Partial
+            } else {
+                crate::checker::CallableAnalysisStatus::Complete
+            };
+            let analysis = ctx.finalize(callable_id.clone(), body_range, status);
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
@@ -9594,9 +9663,24 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_trait_headers(Arc::new(trait_headers));
         snapshot_obj = snapshot_obj.with_trait_surfaces(Arc::new(trait_surfaces));
         snapshot_obj = snapshot_obj.with_semantic_structure_shards(Arc::new(self.semantic_structure_shards.clone()));
+        let module_function_tables = self
+            .semantic_structure_shards
+            .iter()
+            .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
+            .collect();
+        snapshot_obj = snapshot_obj.with_module_function_tables(Arc::new(module_function_tables));
         snapshot_obj.advisory = Arc::new(advisory);
         snapshot_obj.module_products = module_products;
         if !input.blocked_modules.is_empty() {
+            snapshot_obj.status = crate::snapshot::SnapshotStatus::Partial {
+                blocked_modules: input.blocked_modules.len() as u32,
+            };
+        }
+        if self
+            .semantic_structure_shards
+            .values()
+            .any(|shard| module_function_products_pending(&shard.source.program.statements))
+        {
             snapshot_obj.status = crate::snapshot::SnapshotStatus::Partial {
                 blocked_modules: input.blocked_modules.len() as u32,
             };
@@ -10390,14 +10474,16 @@ fn collect_static_case_sources(
         catalogs: &BTreeMap<crate::identity::StaticDomainDeclarationId, Arc<crate::static_case::StaticDomainCaseCatalogProduct>>,
         sources: &mut BTreeMap<crate::identity::StaticCaseId, StaticCaseSource>,
     ) {
-        let domain = match definition.phase {
-            telos_ast::ast::AlgebraicPhase::TypeOnly if owner.name.as_ref() == definition.name => {
-                crate::identity::StaticDomainDeclarationId::Nominal(owner.clone())
-            }
-            telos_ast::ast::AlgebraicPhase::TypeOnly => crate::identity::StaticDomainDeclarationId::Associated(
-                crate::identity::AssociatedStaticDomainDeclarationId::new(owner.clone(), definition.name.clone()),
-            ),
-            telos_ast::ast::AlgebraicPhase::Runtime => return,
+        if !definition.domain_facade {
+            return;
+        }
+        let domain = if owner.name.as_ref() == definition.name {
+            crate::identity::StaticDomainDeclarationId::Nominal(owner.clone())
+        } else {
+            crate::identity::StaticDomainDeclarationId::Associated(crate::identity::AssociatedStaticDomainDeclarationId::new(
+                owner.clone(),
+                definition.name.clone(),
+            ))
         };
         let Some(catalog) = catalogs.get(&domain) else { return };
         for case in catalog.cases.iter() {
@@ -10411,7 +10497,7 @@ fn collect_static_case_sources(
     for (module, shard) in shards {
         for statement in &shard.source.program.statements {
             match statement {
-                Statement::Data(definition) if definition.phase == telos_ast::ast::AlgebraicPhase::TypeOnly => {
+                Statement::Data(definition) if definition.domain_facade => {
                     let owner = DeclarationId::new(module.clone(), definition.name.clone().into());
                     add_definition(module, &owner, definition, catalogs, &mut sources);
                 }
@@ -10759,7 +10845,7 @@ fn declaration_signature_source_fingerprints<'a>(
                         fingerprints.insert(TypeSignatureDependencyNode::Member(id), hash_text(range_text(shard, definition.range)));
                     }
                     for definition in &class_def.associated_type_data {
-                        if definition.phase != telos_ast::ast::AlgebraicPhase::TypeOnly {
+                        if !definition.domain_facade {
                             continue;
                         }
                         let domain = crate::identity::StaticDomainDeclarationId::Associated(crate::identity::AssociatedStaticDomainDeclarationId::new(
@@ -10794,7 +10880,7 @@ fn declaration_signature_source_fingerprints<'a>(
                             header_hash((&data_def.generic_parameters, &data_def.where_clause)),
                         );
                     }
-                    if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                    if data_def.domain_facade {
                         if matches!(&data_def.shape, telos_ast::ast::AlgebraicShapeSyntax::IntrinsicFacade(_)) {
                             continue;
                         }
@@ -10848,7 +10934,7 @@ fn declaration_signature_source_fingerprints<'a>(
                         )
                     {
                         for definition in &impl_def.associated_type_data {
-                            if definition.phase != telos_ast::ast::AlgebraicPhase::TypeOnly {
+                            if !definition.domain_facade {
                                 continue;
                             }
                             let domain = crate::identity::StaticDomainDeclarationId::Associated(crate::identity::AssociatedStaticDomainDeclarationId::new(
@@ -11586,7 +11672,7 @@ fn associated_static_domain_shell(
     definition: &telos_ast::ast::AlgebraicDef,
     module: &ModuleId,
 ) -> Option<crate::associated::AssociatedMemberShell> {
-    if definition.phase != telos_ast::ast::AlgebraicPhase::TypeOnly || !definition.generic_parameters.is_empty() || definition.where_clause.is_some() {
+    if !definition.domain_facade || !definition.generic_parameters.is_empty() || definition.where_clause.is_some() {
         return None;
     }
     let id = crate::identity::AssociatedStaticDomainDeclarationId::new(owner.clone(), definition.name.clone());
@@ -12365,7 +12451,7 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
             let mut bindings = BTreeMap::new();
             let mut parameters = BTreeMap::new();
             let mut targets = BTreeMap::new();
-            let mut module_partial = false;
+            let mut module_partial = module_function_products_pending(&source.program.statements);
 
             for (site, target) in &scope_index.targets {
                 targets.insert(site.clone(), advisory_target_resolution(site, target));
@@ -12814,6 +12900,12 @@ fn advisory_target_resolution(site: &SourceSiteId, target: &SemanticTargetId) ->
         confidence: AdvisoryConfidence::Exact,
         provenance: vec![origin],
     }
+}
+
+/// Module-function identities exist, but signature and body products are not
+/// yet complete. Keep aggregates partial until those canonical products exist.
+fn module_function_products_pending(statements: &[Statement]) -> bool {
+    statements.iter().any(|statement| matches!(statement, Statement::Function(_)))
 }
 
 fn advisory_status(status: crate::checker::CallableAnalysisStatus) -> AdvisoryProductStatus {

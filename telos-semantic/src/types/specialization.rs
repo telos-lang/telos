@@ -70,6 +70,7 @@ fn bind_owner_parameters(store: &TypeStore, owner: &DeclarationId, args: &[Stati
             StaticArgument::Term(ty) => environment.bind_param(parameter, *ty).expect("specialization environment is source mutable"),
             StaticArgument::RecordRow(row) => environment.bind_row(parameter, *row).expect("specialization environment is source mutable"),
             StaticArgument::DynamicType => environment.bind_dynamic(parameter).expect("specialization environment is source mutable"),
+            StaticArgument::Value(value) => environment.bind_value(parameter, *value).expect("specialization environment is source mutable"),
         }
     }
     true
@@ -115,7 +116,16 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
     if current_args.is_empty() && matches!(store.get(receiver), TypeData::Nominal { .. } | TypeData::ClassObject { .. }) {
         let mut index = 0;
         while let Some(parameter) = store.find_type_parameter_id(&super::parameter::TypeParameterOwner::Declaration(receiver_owner.clone()), index) {
-            current_args.push(StaticArgument::Term(store.parameter_form(parameter)));
+            // Row-kinded parameters have no `TypeData::Parameter` form; their
+            // symbolic stand-in is an otherwise-empty row with the parameter as tail.
+            if store.type_parameter(parameter).kind == super::id::KindId::RECORD_ROW {
+                let row = store
+                    .record_row_checked(Vec::new(), super::row::RecordRowTail::Parameter(parameter))
+                    .map_err(|_| ReceiverSpecializationFailure::InvalidSupertypeTemplate)?;
+                current_args.push(StaticArgument::RecordRow(row));
+            } else {
+                current_args.push(StaticArgument::Term(store.parameter_form(parameter)));
+            }
             index += 1;
         }
     }
@@ -170,5 +180,35 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
         current_owner = next_owner;
         current_args = next_args;
         current_form = next_form;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::id::KindId;
+    use crate::types::parameter::{GenericParameterMode, TypeParameterData, TypeParameterOwner};
+    use crate::types::Variance;
+    use telos_modules::identity::ModuleId;
+
+    #[test]
+    fn owner_specialization_preserves_static_value_arguments() {
+        let mut store = TypeStore::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Sized".into());
+        let parameter = store.intern_type_parameter(TypeParameterData {
+            owner: TypeParameterOwner::Declaration(owner.clone()),
+            index: 0,
+            name: "N".into(),
+            kind: KindId::TYPE,
+            variance: Variance::Invariant,
+            mode: GenericParameterMode::Single,
+            source: None,
+            value_classifier: None,
+        });
+        let argument = store.int_argument(3);
+        let mut environment = TypeEnvironment::new();
+
+        assert!(bind_owner_parameters(&store, &owner, &[argument], &mut environment));
+        assert_eq!(environment.argument(parameter), Some(argument));
     }
 }

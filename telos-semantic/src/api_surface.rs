@@ -619,6 +619,9 @@ fn type_signature_tokens(
                         "Dynamic",
                         Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)),
                     )),
+                    crate::types::store::StaticArgument::Value(value) => {
+                        tokens.push(signature_token(ApiTokenKind::Literal, store.format_value(*value), None))
+                    }
                 }
             }
             tokens.push(punctuation(">"));
@@ -899,6 +902,7 @@ fn type_signature_tokens(
             tokens
         }
         TypeData::ConstInt(value) => vec![signature_token(ApiTokenKind::Literal, format!("{value}#const"), None)],
+        TypeData::Exact(value) => vec![signature_token(ApiTokenKind::Literal, format!("exact({})", store.format_value(*value)), None)],
         TypeData::StaticData(term) => {
             let constructor = store.static_constructor(term.constructor);
             let domain = stable_static_domain(term.domain, store, identity_context);
@@ -1461,6 +1465,8 @@ enum StablePresentationStaticArgument {
     Term(StablePresentationTypeTermKey),
     RecordRow(Vec<StablePresentationTokenKey>),
     DynamicType,
+    /// A static value argument, keyed by its rendered canonical value.
+    Value(Box<str>),
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -1504,6 +1510,7 @@ fn presentation_static_argument_key(
             StablePresentationStaticArgument::RecordRow(presentation_token_key(&row_signature_tokens(row, store, identity_context, snapshot)))
         }
         StaticArgument::DynamicType => StablePresentationStaticArgument::DynamicType,
+        StaticArgument::Value(value) => StablePresentationStaticArgument::Value(store.format_value(value).into()),
     }
 }
 

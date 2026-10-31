@@ -5,9 +5,80 @@ use telos_semantic::checker::analysis::AnalysisStatus;
 use telos_semantic::checker::context::CheckerControl;
 use telos_semantic::explain::ExplanationStep;
 use telos_semantic::identity::DispatchSide;
+use telos_semantic::types::instantiation::{
+    GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type,
+};
 use telos_semantic::types::parameter::TypeParameterOwner;
 use telos_semantic::types::specialization::specialize_receiver_to_owner;
 use telos_semantic::types::store::StaticArgument;
+
+#[test]
+fn value_binding_is_not_dynamic_and_survives_nested_type_application() {
+    let fixture = Fixture::new("data Packet<N: Int>(bytes: Int)\n");
+    let owner = fixture.decl("Packet");
+    let mut store = (*fixture.analysis.snapshot.store).clone();
+    let parameter = store
+        .find_type_parameter_id(&TypeParameterOwner::Declaration(owner.clone()), 0)
+        .expect("Packet value parameter");
+    let parameter_form = store.parameter_form(parameter);
+    let result_template = fixture
+        .analysis
+        .snapshot
+        .data_semantics
+        .data_info(&owner)
+        .expect("Packet data semantics")
+        .constructor
+        .result_type_template;
+    let StaticArgument::Value(value) = store.int_argument(3_i64) else {
+        unreachable!("int_argument produces a value argument");
+    };
+
+    let mut value_instantiation = GenericInstantiation::default();
+    value_instantiation.bind_value(parameter, value);
+    assert_eq!(
+        materialize_type(
+            &mut store,
+            parameter_form,
+            &value_instantiation,
+            RowMaterializationMode::PreserveUnboundStableTail,
+        ),
+        Err(TypeMaterializationError::ValueAsType(parameter))
+    );
+    let value_result = materialize_type(
+        &mut store,
+        result_template,
+        &value_instantiation,
+        RowMaterializationMode::PreserveUnboundStableTail,
+    )
+    .expect("value arguments remain materializable inside applied types");
+    assert_eq!(
+        store.applied_nominal_static_parts(value_result).expect("specialized Packet").1,
+        vec![StaticArgument::Value(value)]
+    );
+
+    let mut dynamic_instantiation = GenericInstantiation::default();
+    dynamic_instantiation.bind_dynamic(parameter);
+    assert_eq!(
+        materialize_type(
+            &mut store,
+            parameter_form,
+            &dynamic_instantiation,
+            RowMaterializationMode::PreserveUnboundStableTail,
+        ),
+        Err(TypeMaterializationError::DynamicBoundary(parameter))
+    );
+    let dynamic_result = materialize_type(
+        &mut store,
+        result_template,
+        &dynamic_instantiation,
+        RowMaterializationMode::PreserveUnboundStableTail,
+    )
+    .expect("Dynamic remains materializable inside applied types");
+    assert_eq!(
+        store.applied_nominal_static_parts(dynamic_result).expect("Packet<Dynamic>").1,
+        vec![StaticArgument::DynamicType]
+    );
+}
 
 #[test]
 fn direct_generic_receiver_specializes_member_contract() {

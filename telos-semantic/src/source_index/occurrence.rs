@@ -445,6 +445,18 @@ impl OccurrenceBuilder<'_> {
     #[allow(deprecated)]
     fn statement(&mut self, statement: &Statement) {
         match statement {
+            Statement::Function(function) => {
+                self.record_targeted(
+                    function.method.name_range,
+                    OccurrenceKind::Declaration,
+                    OccurrenceRole::Declaration,
+                    Some(OccurrenceHint::Name(function.method.name.clone().into())),
+                    None,
+                );
+                if let Some(body) = function.method.body.statements() {
+                    self.statements(body);
+                }
+            }
             Statement::Class(class) => {
                 for member in &class.members {
                     match member {
@@ -565,6 +577,15 @@ impl OccurrenceBuilder<'_> {
             Expr::SelfVar { range } => {
                 let site = self.record(*range, OccurrenceKind::Binding, role, None, None);
                 self.scopes.register_receiver_kind(site, SourceReceiverKind::SelfValue);
+            }
+            Expr::CurrentModule { range } => {
+                self.record_targeted(
+                    *range,
+                    OccurrenceKind::Module,
+                    role,
+                    None,
+                    Some(SemanticTargetId::Module(self.scopes.module.clone())),
+                );
             }
             Expr::SuperVar { range } => {
                 let site = self.record(*range, OccurrenceKind::Binding, role, None, None);
@@ -918,6 +939,7 @@ impl OccurrenceBuilder<'_> {
                 SourceNameResolution::Target(target) => Some(target),
                 SourceNameResolution::ImplicitSelf | SourceNameResolution::Unresolved => None,
             },
+            Expr::CurrentModule { .. } => Some(SemanticTargetId::Module(self.scopes.module.clone())),
             Expr::GetProperty(property) => self.member_target(&property.object, &property.property, &[]),
             _ => None,
         }

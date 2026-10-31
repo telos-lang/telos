@@ -213,6 +213,22 @@ pub(crate) fn canonical_collection_arguments(
     }
 }
 
+pub(crate) fn canonical_collection_static_arguments(
+    store: &crate::types::store::TypeStore,
+    ty: TypeId,
+    collection_decl: &DeclarationId,
+    arity: usize,
+) -> Option<Vec<crate::types::store::StaticArgument>> {
+    let (declaration, _) = store.applied_nominal_parts(ty)?;
+    if &declaration != collection_decl {
+        return None;
+    }
+    match store.get(ty) {
+        crate::types::store::TypeData::Applied { arguments, .. } if arguments.len() == arity => Some(arguments.to_vec()),
+        _ => None,
+    }
+}
+
 pub(crate) fn inference_origin_matches(store: &crate::types::store::TypeStore, expected: &ExpectedType, collection_decl: &DeclarationId) -> bool {
     let ExpectedType::Inference {
         term: InferenceTerm::Applied { origin, .. },

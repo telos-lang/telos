@@ -858,12 +858,13 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                         StaticArgument::Term(argument) => StaticArgument::Term(normalize(store, substitution, *argument, states)),
                         StaticArgument::RecordRow(row) => StaticArgument::RecordRow(*row),
                         StaticArgument::DynamicType => StaticArgument::DynamicType,
+                        StaticArgument::Value(value) => StaticArgument::Value(*value),
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
             }
-            TypeData::ConstInt(_) => ty,
+            TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
             TypeData::Never
             | TypeData::Unit
             | TypeData::Any
@@ -987,7 +988,7 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
                 }
             }
         }
-        TypeData::ConstInt(_) => {}
+        TypeData::ConstInt(_) | TypeData::Exact(_) => {}
         TypeData::Never
         | TypeData::Unit
         | TypeData::Any

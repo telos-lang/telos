@@ -48,6 +48,27 @@ fn test_literal_const() {
 }
 
 #[test]
+fn product_constant_reduces_to_canonical_data_value() {
+    let module = test_module();
+    let (_root, projects) = registered_query_projects();
+    let _identity = telos_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(&projects, None);
+    let source = "data Point(_ x: Int, _ y: Int)\nconst point = Point(3, 5)\n";
+    let snapshot = SemanticWorkspaceSession::new()
+        .update(single_module_input(module.clone(), source, 1))
+        .expect("semantic test update succeeds")
+        .snapshot;
+    assert!(!snapshot.has_errors(), "diagnostics: {:?}", snapshot.diagnostics);
+    let product = snapshot.static_constant(&StaticConstantId::new(module, "point")).expect("constant product");
+    assert!(product.is_successful(), "constant did not reduce: {:?}", product.outcome);
+    let StaticValueData::Data(id) = snapshot.static_values().get(product.value().expect("static value")).expect("value data") else {
+        panic!("point must be a canonical static Data value");
+    };
+    let data = snapshot.static_values().get_data(*id).expect("Data value");
+    let values = data.components.iter().map(|(_, value)| snapshot.static_values().get(*value).unwrap().clone()).collect::<Vec<_>>();
+    assert_eq!(values, vec![StaticValueData::Int(StaticInt::Small(3)), StaticValueData::Int(StaticInt::Small(5))]);
+}
+
+#[test]
 fn symbolic_constant_fingerprint_does_not_depend_on_residual_allocation() {
     let module = test_module();
     let mut session = SemanticWorkspaceSession::new();

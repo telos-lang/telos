@@ -173,6 +173,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                 let contract_context = match (callable.as_ref(), attribute.name.as_str()) {
                     (Some(_), "requires") => Some(AttributeAnalysisContext::RequiresContract),
                     (Some(_), "ensures") => Some(AttributeAnalysisContext::EnsuresContract),
+                    (Some(_), "invariant") => Some(AttributeAnalysisContext::ClassInvariant),
                     _ => None,
                 };
                 if let Some(context) = contract_context {

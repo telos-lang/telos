@@ -3030,6 +3030,7 @@ fn import_callable_type_environment_with_budget(
     })?;
     Ok(crate::types::environment::TypeEnvironment {
         bindings,
+        value_bindings: crate::checker::analysis_map::AnalysisMap::new(),
         dynamic_bindings,
         row_bindings,
         self_binding: environment.self_binding.map(|ty| relocation.ty(ty)).transpose()?,
@@ -7705,6 +7706,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     let snap_static_constants = allocations.arc(static_constants).map_err(allocation_error)?;
     let snap_module_static_bindings = allocations.arc(module_static_bindings).map_err(allocation_error)?;
     let snap_semantic_structure_shards = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
+    let snap_module_function_tables = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_import_phase_products = allocations.arc(import_phase_products).map_err(allocation_error)?;
     let snap_generated_runtime_requirements = allocations.arc_slice(generated_runtime_requirements).map_err(allocation_error)?;
     let snap_documentation = allocations.arc(crate::documentation::DocumentationIndex::new()).map_err(allocation_error)?;
@@ -7752,6 +7754,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         static_values: Arc::clone(&static_values),
         module_static_bindings: snap_module_static_bindings,
         semantic_structure_shards: snap_semantic_structure_shards,
+        module_function_tables: snap_module_function_tables,
         import_phase_products: snap_import_phase_products,
         generated_runtime_requirements: snap_generated_runtime_requirements,
         // Imported rows are not promoted to Complete until every canonical

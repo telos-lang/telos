@@ -337,19 +337,12 @@ export Consumer
         assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
     }
 
-    // The production record module intentionally does not export EmptyRecord.
-    // This test-only source override keeps the canonical module/source identity
-    // while making that existing declaration importable in the controlled edit.
     let record_module = ModuleId::universe(ModulePath::from_components(vec![
         ModuleComponent::from_identifier("collections").expect("valid component"),
         ModuleComponent::from_identifier("record").expect("valid component"),
     ]));
     let base_provider = UniverseSourceProvider::new();
-    let canonical_record_source = base_provider.source_text(&record_module).expect("canonical Record source");
-    let test_record_source: Arc<str> = Arc::from(format!("{canonical_record_source}\nexport EmptyRecord\n"));
-    let test_universe_source = UniverseSourceProvider::with_test_source_override(record_module.clone(), test_record_source.clone())
-        .expect("test override keeps a valid canonical Universe module identity");
-    let new_session = || SemanticWorkspaceSession::with_universe_source_provider(WorkspaceId::from_raw(1), test_universe_source.clone());
+    let new_session = || SemanticWorkspaceSession::with_universe_source_provider(WorkspaceId::from_raw(1), base_provider.clone());
 
     let mut incremental = new_session();
     let first = incremental

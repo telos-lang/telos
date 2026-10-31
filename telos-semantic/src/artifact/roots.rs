@@ -99,7 +99,7 @@ pub(super) fn register_callable_analysis_roots(
                         let lineage = roots.types.expected_lineage();
                         roots.types.register_row_root(lineage, key, *row)?;
                     }
-                    crate::types::store::StaticArgument::DynamicType => {}
+                    crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {}
                 }
             }
             for conformance in specialization.conformances.iter() {
@@ -1318,7 +1318,7 @@ pub fn register_semantic_world_roots_scoped(
         }
     }
     for (id, sig) in snapshot.callable_signatures.iter() {
-        if !scope.owns_callable(id) {
+        if !scope.owns_callable(id) || super::projection::is_module_behavior_callable(id) {
             continue;
         }
         if &sig.callable != id {

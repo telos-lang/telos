@@ -1160,7 +1160,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         }
         // Ellipsis is a compiler/runtime singleton, not a statically declared
         // value in the semantic universe surface.
-        Expr::Ellipsis { .. } => TypedExpression::unknown(UnknownReason::UncheckedExpression),
+        Expr::Ellipsis { .. } | Expr::CurrentModule { .. } => TypedExpression::unknown(UnknownReason::UncheckedExpression),
         Expr::TypeForm(annotation) => {
             if let Some(static_application) = analyze_checked_static_application(ctx, annotation) {
                 return static_application;
@@ -1491,6 +1491,9 @@ fn specialize_data_constructor_target(
                     .expect("expression specialization environment is source mutable"),
                 crate::types::store::StaticArgument::DynamicType => environment
                     .bind_dynamic(parameter)
+                    .expect("expression specialization environment is source mutable"),
+                crate::types::store::StaticArgument::Value(value) => environment
+                    .bind_value(parameter, *value)
                     .expect("expression specialization environment is source mutable"),
             }
         }
@@ -2008,6 +2011,12 @@ fn synthesize_associated_lookup_with_receiver(
                 .associated_surface(&owner.lookup_owner)
                 .is_some_and(|surface| surface.families.contains_key(&base));
             if !has_associated_base {
+                // Keep existing recovery for non-data owners, but report an
+                // unknown case on a known runtime data declaration. The
+                // normal family resolver owns this diagnostic.
+                if ctx.enum_info(&owner.lookup_owner).is_some() || ctx.data_info(&owner.lookup_owner).is_some() {
+                    let _ = resolve_effective_associated_family(ctx, &owner, &base, lookup.range);
+                }
                 return TypedExpression::unknown(UnknownReason::UncheckedExpression);
             }
             let Ok(family) = resolve_effective_associated_family(ctx, &owner, &base, lookup.range) else {
@@ -2694,6 +2703,9 @@ fn synthesize_associated_invoke_with_receiver(
                         crate::types::store::StaticArgument::RecordRow(row) => {
                             env.bind_row(param_id, row).expect("expression specialization environment is source mutable")
                         }
+                        crate::types::store::StaticArgument::Value(value) => {
+                            env.bind_value(param_id, value).expect("expression specialization environment is source mutable")
+                        }
                         crate::types::store::StaticArgument::DynamicType => {
                             env.bind_dynamic(param_id).expect("expression specialization environment is source mutable")
                         }
@@ -2780,6 +2792,9 @@ fn synthesize_associated_invoke_with_receiver(
                         }
                         crate::types::store::StaticArgument::RecordRow(row) => {
                             env.bind_row(param_id, row).expect("expression specialization environment is source mutable")
+                        }
+                        crate::types::store::StaticArgument::Value(value) => {
+                            env.bind_value(param_id, value).expect("expression specialization environment is source mutable")
                         }
                         crate::types::store::StaticArgument::DynamicType => {
                             env.bind_dynamic(param_id).expect("expression specialization environment is source mutable")

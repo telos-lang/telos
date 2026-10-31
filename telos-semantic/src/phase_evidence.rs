@@ -877,6 +877,7 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
                 }
             }
         }
+        Expr::CurrentModule { .. } => *complete = false,
         Expr::Char { .. }
         | Expr::Int { .. }
         | Expr::Float { .. }
@@ -924,6 +925,7 @@ fn collect_attribute_block_roots(statements: &[Statement], roots: &mut Vec<Strin
                 collect_attribute_block_roots(&for_stmt.body, roots, complete);
                 *complete = false;
             }
+            Statement::Function(_) => *complete = false,
             Statement::Break { .. } | Statement::Continue { .. } => {}
             _ => *complete = false,
         }
@@ -970,6 +972,11 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                     loop_depths.push(function_depth);
                     scan_statements(&for_statement.body, function_depth, loop_depths, traps);
                     loop_depths.pop();
+                }
+                Statement::Function(function) => {
+                    if let Some(body) = function.method.body.statements() {
+                        scan_statements(body, function_depth + 1, loop_depths, traps);
+                    }
                 }
                 Statement::Break { range } | Statement::Continue { range } => {
                     if loop_depths.last().is_some_and(|target_depth| function_depth > *target_depth) {
@@ -1168,7 +1175,8 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
             | Expr::SuperVar { .. }
             | Expr::Symbol(_)
             | Expr::Ellipsis { .. }
-            | Expr::TypeForm(_) => {}
+            | Expr::TypeForm(_)
+            | Expr::CurrentModule { .. } => {}
         }
     }
 
@@ -1296,6 +1304,7 @@ fn add_lowering_runtime_requirements(
             // every module incomplete because declarations are not executable
             // statements in that context.
             Statement::Class(_)
+            | Statement::Function(_)
             | Statement::Trait(_)
             | Statement::Impl(_)
             | Statement::Data(_)
@@ -1334,6 +1343,13 @@ fn add_lowering_runtime_requirements(
                         ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {}
                     }
                 }
+            }
+            Statement::Function(function) => {
+                collect_body(&function.method.body, &mut roots, &mut ignored_complete);
+                // P3.2 owns the canonical module-function callable and runtime
+                // body dependency products. Keep source evidence incomplete
+                // until those products exist.
+                ignored_complete = false;
             }
             Statement::Trait(trait_def) => {
                 for member in &trait_def.members {
@@ -1379,6 +1395,7 @@ fn add_lowering_runtime_requirements(
 fn statement_attributes(statement: &Statement) -> Vec<&Attribute> {
     let mut attributes = Vec::new();
     match statement {
+        Statement::Function(function) => attributes.extend(function.method.attributes.iter()),
         Statement::Class(class) => {
             attributes.extend(class.attributes.iter());
             for associated_type_data in &class.associated_type_data {
@@ -1669,6 +1686,18 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         } = &realization.operation
                         {
                             add_selection(one);
+                        }
+                    }
+                }
+
+                // A runtime type test reads each class object it compares against.
+                for (_, test) in analysis.type_tests.iter() {
+                    if let crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                        classes,
+                    }) = &test.classification
+                    {
+                        for declaration in classes.iter() {
+                            push_declaration_read_requirement(module_id, declaration, test.source_range, &mut generated_requirements);
                         }
                     }
                 }
@@ -1999,6 +2028,19 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                                 }
                                 _ => {}
                             }
+                        }
+                    }
+                    Statement::Function(function) => {
+                        for parameter in &function.method.params {
+                            if let Some(annotation) = parameter.type_annotation() {
+                                collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                            }
+                        }
+                        if let Some(annotation) = &function.method.return_annotation {
+                            collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                        }
+                        if let Some(where_clause) = &function.method.where_clause {
+                            collect_where_clause_roots(where_clause, &mut decl_type_roots);
                         }
                     }
                     Statement::Data(data_def) => {

@@ -1688,11 +1688,7 @@ impl<'a> StaticEvaluator<'a> {
 
     pub(crate) fn intern_kinded_static_value(&mut self, ty: TypeId) -> Result<StaticValueRef, Stop> {
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        if types.kind_of(ty) == KindId::TYPE {
-            self.values.intern_type(ty, types).map_err(Stop::from)
-        } else {
-            self.values.intern_static_term(ty, types).map_err(Stop::from)
-        }
+        self.values.intern_type(ty, types).map_err(Stop::from)
     }
 
     pub(crate) fn intern_data_static_value(
@@ -2863,19 +2859,17 @@ impl<'a> StaticEvaluator<'a> {
                                     if canonical_vector_extent(types, resolution.result_type) != Some(extent) {
                                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                                     }
-                                    if !is_static_int_type(types, extent) {
+                                    if let Some(value) = types.exact_int_value(extent) {
+                                        if value.to_bigint().sign() == num_bigint::Sign::Minus {
+                                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                        }
+                                    } else if matches!(types.get(extent), crate::types::store::TypeData::Parameter(p) if types.try_type_parameter(*p).is_some_and(|d| d.value_classifier.is_some()))
+                                        || is_static_int_type(types, extent)
+                                    {
+                                        let r = self.make_symbolic_residual()?;
+                                        return Err(Stop::Symbolic(r));
+                                    } else {
                                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-                                    }
-                                    match types.get(extent) {
-                                        crate::types::store::TypeData::ConstInt(value) => {
-                                            if value.to_bigint().sign() == num_bigint::Sign::Minus {
-                                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-                                            }
-                                        }
-                                        _ => {
-                                            let r = self.make_symbolic_residual()?;
-                                            return Err(Stop::Symbolic(r));
-                                        }
                                     }
                                 }
                             }
@@ -2996,6 +2990,25 @@ impl<'a> StaticEvaluator<'a> {
                                 expressions.push(source);
                             }
                             work.push(Work::ConstructionNext(id, expressions, 0, Vec::new()));
+                        }
+                        Expr::AssociatedLookup(_) => {
+                            let id = self.expression_id(expression.range())?;
+                            let analysis = self.body.expressions().get(&id).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            let (Some(crate::types::denotation::SemanticDenotation::AssociatedValue(denotation)), Some(result_type)) =
+                                (analysis.denotation.as_ref(), analysis.knowledge.ty())
+                            else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            // A getter-shaped variant lookup names a payload-free variant of its enum.
+                            let crate::types::denotation::AssociatedValueDenotation::Exact {
+                                member: crate::associated::AssociatedMemberId::Variant(variant),
+                                ..
+                            } = denotation.as_ref()
+                            else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let variant = variant.clone();
+                            stack.push(self.intern_variant_static_value(&variant, result_type, Vec::new())?);
                         }
                         Expr::Match(match_expr) => {
                             let expression_id = self.expression_id(match_expr.range)?;
@@ -3238,7 +3251,6 @@ impl<'a> StaticEvaluator<'a> {
                                     | StaticIterationMode::UnorderedProductFields,
                                 StaticValueData::Type(_)
                             )
-                            | (StaticIterationMode::TypePackTerms, StaticValueData::StaticTerm(_))
                     ) {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     }
@@ -3384,26 +3396,6 @@ impl<'a> StaticEvaluator<'a> {
                             }
                         }
                         StaticValueData::Unit => StaticIterationCursor::Empty,
-                        StaticValueData::StaticTerm(ty) if matches!(mode, StaticIterationMode::TypePackTerms) => {
-                            let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                            let len = match types.get(*ty) {
-                                crate::types::store::TypeData::TypePack(elements) => elements.len(),
-                                crate::types::store::TypeData::Parameter(parameter) => {
-                                    let residual = self.intern_parameter_residual(*parameter)?;
-                                    return Err(Stop::Symbolic(residual));
-                                }
-                                _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
-                            };
-                            StaticIterationCursor::TypePackTerms {
-                                ty: *ty,
-                                len,
-                                current_index: 0,
-                            }
-                        }
-                        StaticValueData::StaticTerm(_) => {
-                            let r = self.make_symbolic_residual()?;
-                            return Err(Stop::Symbolic(r));
-                        }
                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                     };
                     work.push(Work::ForNext(container, statement_index, for_stmt, cursor));
@@ -5847,41 +5839,62 @@ fn canonical_sequence_family(types: &crate::types::store::TypeStore, ty: TypeId)
         }
         declaration if *declaration == core.vector => (arguments.len() == 2
             && matches!(arguments.first(), Some(crate::types::store::StaticArgument::Term(_)))
-            && matches!(arguments.get(1), Some(crate::types::store::StaticArgument::Term(_))))
+            && matches!(arguments.get(1), Some(crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::Value(_))))
         .then_some(SequenceLiteralFamily::Vector),
         _ => None,
     }
 }
 
-fn canonical_vector_extent(types: &crate::types::store::TypeStore, ty: TypeId) -> Option<TypeId> {
+/// Returns the extent argument (as a `StaticArgument`) for a canonical `Vector<E, N>` type.
+fn canonical_vector_extent_argument(types: &crate::types::store::TypeStore, ty: TypeId) -> Option<crate::types::store::StaticArgument> {
     if canonical_sequence_family(types, ty) != Some(SequenceLiteralFamily::Vector) {
         return None;
     }
     let crate::types::store::TypeData::Applied { arguments, .. } = types.get(ty) else {
         return None;
     };
-    match arguments.get(1) {
-        Some(crate::types::store::StaticArgument::Term(extent)) => Some(*extent),
+    arguments.get(1).cloned()
+}
+
+fn canonical_vector_extent(types: &crate::types::store::TypeStore, ty: TypeId) -> Option<TypeId> {
+    match canonical_vector_extent_argument(types, ty)? {
+        crate::types::store::StaticArgument::Term(extent) => Some(extent),
         _ => None,
     }
 }
 
 fn static_extent_matches_count(types: &crate::types::store::TypeStore, extent: TypeId, count: usize) -> bool {
-    if extent.index() >= types.len() {
-        return false;
-    }
-    matches!(types.get(extent), crate::types::store::TypeData::ConstInt(value) if value.to_bigint() == BigInt::from(count))
+    types.exact_int_value(extent).is_some_and(|value| value.to_bigint() == BigInt::from(count))
 }
 
 fn is_static_int_type(types: &crate::types::store::TypeStore, ty: TypeId) -> bool {
     if ty.index() >= types.len() {
         return false;
     }
-    let kind = types.kind_of(ty);
-    matches!(
-        types.get_kind(kind),
-        crate::types::KindData::StaticDomain(domain) if *domain == types.const_int_domain()
-    )
+    // Check for exact int values, legacy ConstInt, or parameters with Int value classifiers.
+    match types.get(ty) {
+        crate::types::store::TypeData::Exact(val) => {
+            matches!(types.value_data(*val), Some(crate::static_value::StaticValueData::Int(_)))
+        }
+        crate::types::store::TypeData::ConstInt(_) => true,
+        crate::types::store::TypeData::Parameter(param_id) => {
+            if let Some(data) = types.try_type_parameter(*param_id) {
+                data.value_classifier.is_some_and(|cls| {
+                    let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+                    matches!(types.get(cls), crate::types::store::TypeData::Nominal { declaration } if *declaration == int_decl)
+                })
+            } else {
+                false
+            }
+        }
+        _ => {
+            let kind = types.kind_of(ty);
+            matches!(
+                types.get_kind(kind),
+                crate::types::KindData::StaticDomain(domain) if *domain == types.const_int_domain()
+            )
+        }
+    }
 }
 
 pub(crate) enum Stop {

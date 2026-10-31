@@ -2,6 +2,9 @@
 
 use super::support::analyze_adt;
 use crate::semantic::support::{Fixture, applied};
+use telos_ast::ast::{
+    ClassMember, Expr, GenericArgumentSyntax, Statement, TypeAnnotationExpr,
+};
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_semantic::checker::AssociatedResolutionKind;
 use telos_semantic::checker::analysis::AnalysisStatus;
@@ -9,7 +12,7 @@ use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::DispatchSide;
 use telos_semantic::types::evidence::{TypeKnowledge, UnknownReason};
-use telos_semantic::types::store::TypeData;
+use telos_semantic::types::store::{StaticArgument, TypeData};
 
 #[test]
 fn singleton_nullary_and_payload_constructors_remain_distinct() {
@@ -225,6 +228,80 @@ class Probe {
         family.status
     );
     fixture.assert_diagnostic(DiagnosticCode::AssociatedMemberMissing, 1);
+}
+
+#[test]
+fn adt_constr_12_value_specialized_data_constructor_preserves_static_argument() {
+    let source = r#"
+data Packet<N: Int>(bytes: Int)
+
+class Probe {
+  @class
+  run() {
+    Packet<3>(3)
+  }
+}
+"#;
+    let parsed = telos_ast::parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+    let run_expression = parsed
+        .program
+        .statements
+        .iter()
+        .find_map(|statement| {
+            let Statement::Class(class) = statement else {
+                return None;
+            };
+            if class.name != "Probe" {
+                return None;
+            }
+            class.members.iter().find_map(|member| {
+                let ClassMember::Method(method) = member else {
+                    return None;
+                };
+                if method.name != "run" {
+                    return None;
+                }
+                method.body.statements()?.iter().find_map(|statement| match statement {
+                    Statement::Expr { expr, .. } => Some(expr),
+                    _ => None,
+                })
+            })
+        })
+        .expect("Probe.run expression");
+    let Expr::MethodCall(primary_call) = run_expression else {
+        panic!("expected primary applied-form call, got {run_expression:#?}");
+    };
+    assert_eq!(primary_call.method, "call");
+    assert!(primary_call.method_range.is_none());
+    let Expr::TypeForm(receiver) = &primary_call.object else {
+        panic!("expected TypeForm receiver, got {:#?}", primary_call.object);
+    };
+    let TypeAnnotationExpr::Application { origin, arguments, .. } = &receiver.expr else {
+        panic!("expected applied Packet type form, got {:#?}", receiver.expr);
+    };
+    assert!(matches!(&origin.expr, TypeAnnotationExpr::Reference(reference) if reference.root == "Packet"));
+    assert!(matches!(
+        arguments.as_slice(),
+        [GenericArgumentSyntax::Value(value)]
+            if matches!(&**value, Expr::Int { digits, .. } if digits == "3")
+    ));
+
+    let fixture = Fixture::new(source);
+    let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    let call = fixture.expression(run, "Packet<3>(3)");
+    let result_type = call.knowledge.ty().unwrap_or_else(|| {
+        let diagnostics = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
+        panic!("specialized data constructor result is absent; call={call:#?}; diagnostics={diagnostics:#?}");
+    });
+    let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(result_type) else {
+        panic!("expected an applied Packet result, got {:?}", fixture.analysis.snapshot.store.get(result_type));
+    };
+    assert_eq!(arguments.len(), 1);
+    let StaticArgument::Value(value) = arguments[0] else {
+        panic!("expected Packet's static value argument to remain canonical, got {:?}", arguments[0]);
+    };
+    assert_eq!(fixture.analysis.snapshot.store.format_value(value), "3");
 }
 
 #[test]

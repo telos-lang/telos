@@ -297,7 +297,7 @@ fn static_data_is_canonical_and_rejects_wrong_domain_or_payload_kind() {
 #[test]
 fn source_type_data_publishes_a_static_domain_kind() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from("type data Width(_ value: Int)\n");
+    let source: Arc<str> = Arc::from("data Width(_ value: Int)\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
@@ -305,7 +305,7 @@ fn source_type_data_publishes_a_static_domain_kind() {
     assert!(!analysis.snapshot.has_errors(), "semantic diagnostics: {:?}", analysis.snapshot.diagnostics);
 
     let declaration = DeclarationId::new(module, "Width".into());
-    let form = analysis.snapshot.declarations.form(&declaration).expect("type data declaration form");
+    let form = analysis.snapshot.declarations.form(&declaration).expect("data declaration form");
     assert!(matches!(
         analysis.snapshot.store.get_kind(analysis.snapshot.store.kind_of(form)),
         KindData::StaticDomain(_)
@@ -317,7 +317,7 @@ fn source_type_data_publishes_a_static_domain_kind() {
 #[test]
 fn source_generic_binder_resolves_named_static_domain_kind() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from("type data Shape { Scalar }\ndata Tensor<T: Type, S: Shape>()\n");
+    let source: Arc<str> = Arc::from("data Shape { Scalar }\ndata Tensor<T: Type, S: Shape>()\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
@@ -339,8 +339,8 @@ fn source_generic_binder_resolves_named_static_domain_kind() {
 fn source_generic_binder_resolves_associated_static_domain_kind_through_type_form() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
-        "type data Shape { Scalar }\n\
-         class Container<T: Type> { type data State { Ready } }\n\
+        "data Shape { Scalar }\n\
+         class Container<T: Type> { data State { Ready } }\n\
          data Holder<S: Container<Int>::State>()\n",
     );
     let parsed = telos_ast::parse(&source, 0);
@@ -365,7 +365,7 @@ fn source_generic_binder_resolves_associated_static_domain_kind_through_type_for
 fn type_data_case_cannot_be_used_as_a_runtime_value() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
-        "type data Shape { Scalar }\n\
+        "data Shape { Scalar }\n\
          class Probe {\n\
            @class run() {\n\
              let value = Shape::Scalar\n\

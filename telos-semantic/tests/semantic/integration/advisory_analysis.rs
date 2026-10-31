@@ -3,13 +3,15 @@ use std::sync::Arc;
 
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
-use telos_modules::interface::LinkedModuleInterface;
+use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface, UnlinkedModuleInterface};
 use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
+use telos_modules::stabilization::ResolverGeneration;
+use telos_modules::topology::ModuleTopology;
 use telos_semantic::advisory::{AdvisoryAgreement, AdvisoryModuleProduct, AdvisoryProductStatus, AdvisoryWorkspace, compare_expression};
 use telos_semantic::checker::BindingConsistency;
-use telos_semantic::checker::analysis::{AnalysisStatus, ExpressionAnalysis};
+use telos_semantic::checker::analysis::{AnalysisStatus, CallableAnalysisStatus, ExpressionAnalysis};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, SourceOwner, SourceSiteId, SourceSiteLocalId};
 use telos_semantic::request::SemanticProductRequest;
 use telos_semantic::session::SemanticWorkspaceSession;
@@ -53,6 +55,28 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
         Arc::new(parsed.program),
     ));
     SemanticWorkspaceInput::new(linked, BTreeMap::from([(module, unit)]), generation)
+}
+
+fn module_function_input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceInput {
+    let mut workspace_input = input(module.clone(), source, generation);
+    let empty_interface = UnlinkedModuleInterface {
+        id: module.clone(),
+        kind: ModuleKind::Module,
+        declarations: Default::default(),
+        exports: Default::default(),
+        imports: Vec::new(),
+        exposed_children: Default::default(),
+        metadata: ModuleMetadata::default(),
+    };
+    let interfaces = BTreeMap::from([(module.clone(), empty_interface.clone())]);
+    workspace_input = workspace_input.with_interfaces(interfaces.clone().into_iter().map(|(module, interface)| (module, Arc::new(interface))).collect());
+    workspace_input.topology = Some(Arc::new(ModuleTopology::from_parts(
+        ResolverGeneration(workspace_input.generation),
+        &workspace_input.linked.universe,
+        &interfaces,
+        &BTreeMap::new(),
+    )));
+    workspace_input
 }
 
 #[test]
@@ -107,6 +131,252 @@ fn snapshot_publishes_formal_source_and_advisory_products_together() {
         ValueShape::Instance(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int))
     );
     assert_eq!(update.snapshot.id().workspace(), session.workspace());
+}
+
+#[test]
+fn module_functions_mark_aggregate_products_partial_without_losing_other_facts() {
+    let module = module_id();
+    let source = "fn pi() { 1 }\nlet top = 1\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(module_function_input(module.clone(), source, 1))
+        .expect("semantic test update should succeed");
+
+    let main = CallableId::new(
+        DeclarationId::new(module.clone(), "<main>".into()),
+        Selector::getter("<main>").unwrap(),
+        DispatchSide::Instance,
+    );
+    let main_analysis = update.snapshot.callable_analyses.get(&main).expect("synthetic module body analysis");
+    assert_eq!(main_analysis.status, CallableAnalysisStatus::Partial);
+
+    let advisory_module = update.snapshot.advisory().module(&module).expect("advisory module product");
+    assert_eq!(advisory_module.status, AdvisoryProductStatus::Partial);
+    assert!(!update.snapshot.advisory().is_complete());
+    assert!(matches!(update.snapshot.status, telos_semantic::snapshot::SnapshotStatus::Partial { .. }));
+    let module_functions = update.snapshot.module_function_tables.get(&module).expect("module function selector table");
+    let pi = module_functions.by_selector(&Selector::method("pi", []).unwrap()).expect("zero-argument method selector");
+    assert_eq!(
+        pi.callable.owner,
+        telos_semantic::identity::CallableOwnerId::Declaration(telos_semantic::identity::module_behavior_declaration(module.clone()))
+    );
+
+    let top_literal = source.rfind('1').expect("top-level initializer literal");
+    assert_eq!(
+        update.snapshot.formal_fact_at(&module, top_literal).map(|site| site.status),
+        Some(FormalFactStatus::Ready),
+    );
+    let top_binding = update
+        .snapshot
+        .source_index()
+        .module(&module)
+        .unwrap()
+        .structure
+        .bindings
+        .values()
+        .find(|binding| binding.name.as_ref() == "top")
+        .expect("top-level binding source");
+    assert!(update.snapshot.advisory().binding(&top_binding.declaration_site).is_some());
+}
+
+#[test]
+fn module_function_snapshot_refreshes_body_metadata_and_invalidates_changed_selectors_or_bases() {
+    let module = module_id();
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session
+        .update(module_function_input(module.clone(), "fn parse(_ value: Int) -> Int { value }\n", 1))
+        .expect("initial function collection should succeed");
+    let first_table = first.snapshot.module_function_tables.get(&module).unwrap().clone();
+    let first_selector = Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let first_callable = first_table.by_selector(&first_selector).unwrap().callable.clone();
+
+    let body_edit_source = "fn parse(_ value: Int) -> Int { value + 1 }\n";
+    let body_edit = session
+        .update(module_function_input(module.clone(), body_edit_source, 2))
+        .expect("body-only update should succeed");
+    let body_edit_table = body_edit.snapshot.module_function_tables.get(&module).unwrap();
+    assert_eq!(body_edit_table.by_selector(&first_selector).unwrap().callable, first_callable);
+    assert_ne!(body_edit_table.by_selector(&first_selector).unwrap().source_range, first_table.by_selector(&first_selector).unwrap().source_range);
+    assert!(!Arc::ptr_eq(body_edit_table, &first_table), "changed source offsets must refresh declaration metadata");
+
+    let selector_edit = session
+        .update(module_function_input(module.clone(), "fn parse(_ value: Int, mode: Bool) -> Int { value }\n", 3))
+        .expect("selector update should succeed");
+    let selector_table = selector_edit.snapshot.module_function_tables.get(&module).unwrap();
+    let changed_selector = Selector::method(
+        "parse",
+        [
+            telos_common::selector::SelectorSlot::Positional,
+            telos_common::selector::SelectorSlot::Label("mode".into()),
+        ],
+    )
+    .unwrap();
+    assert!(selector_table.by_selector(&first_selector).is_none());
+    assert!(selector_table.by_selector(&changed_selector).is_some());
+
+    let base_collision = session
+        .update(module_function_input(
+            module.clone(),
+            "fn parse(_ value: Int) -> Int { value }\nlet parse = 1\n",
+            4,
+        ))
+        .expect("base namespace collision should produce a semantic diagnostic");
+    assert!(base_collision.snapshot.module_function_tables[&module].by_base("parse").is_none());
+    assert!(base_collision.snapshot.diagnostics[&module]
+        .iter()
+        .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::DeclarationDuplicateName));
+}
+
+fn module_function_signature(
+    snapshot: &telos_semantic::snapshot::SemanticSnapshot,
+    callable: &CallableId,
+) -> Option<telos_semantic::signature::CallableSemanticSignature> {
+    snapshot.callable_signatures.get(callable).cloned()
+}
+
+fn module_function_callable(snapshot: &telos_semantic::snapshot::SemanticSnapshot, module: &ModuleId, selector: &Selector) -> Option<CallableId> {
+    snapshot.module_function_tables.get(module)?.by_selector(selector).map(|declaration| declaration.callable.clone())
+}
+
+#[test]
+fn module_function_getter_and_zero_argument_method_publish_distinct_signatures() {
+    let module = module_id();
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(module_function_input(module.clone(), "fn pi -> Int { 1 }\nfn pi() -> Int { 2 }\n", 1))
+        .expect("module function signature update should succeed");
+
+    let getter_selector = Selector::getter("pi").unwrap();
+    let method_selector = Selector::method("pi", []).unwrap();
+    let getter = module_function_callable(&update.snapshot, &module, &getter_selector).expect("getter callable");
+    let method = module_function_callable(&update.snapshot, &module, &method_selector).expect("method callable");
+    assert_ne!(getter, method, "getter and zero-argument method are distinct callables");
+
+    let getter_signature = module_function_signature(&update.snapshot, &getter).expect("getter canonical signature");
+    let method_signature = module_function_signature(&update.snapshot, &method).expect("method canonical signature");
+    assert_eq!(getter_signature.selector, getter_selector);
+    assert_eq!(method_signature.selector, method_selector);
+    for signature in [&getter_signature, &method_signature] {
+        assert_eq!(signature.side, DispatchSide::Instance);
+        assert_eq!(signature.owner, telos_semantic::identity::module_behavior_declaration(module.clone()));
+        assert_eq!(signature.parameter_count(), 0);
+    }
+
+    // Products stay partial: signatures are published without body checking.
+    let advisory_module = update.snapshot.advisory().module(&module).expect("advisory module product");
+    assert_eq!(advisory_module.status, AdvisoryProductStatus::Partial);
+    assert!(!update.snapshot.advisory().is_complete());
+}
+
+#[test]
+fn module_function_overload_family_publishes_each_exact_selector() {
+    let module = module_id();
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(module_function_input(
+            module.clone(),
+            "fn parse(_ value: Int) -> Int { value }\nfn parse(_ value: Int, mode: Bool) -> Int { value }\n",
+            1,
+        ))
+        .expect("overload signature update should succeed");
+
+    let one_argument = Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let two_arguments = Selector::method(
+        "parse",
+        [
+            telos_common::selector::SelectorSlot::Positional,
+            telos_common::selector::SelectorSlot::Label("mode".into()),
+        ],
+    )
+    .unwrap();
+    for (selector, arity) in [(one_argument, 1), (two_arguments, 2)] {
+        let callable = module_function_callable(&update.snapshot, &module, &selector).expect("overload callable");
+        let signature = module_function_signature(&update.snapshot, &callable).expect("overload canonical signature");
+        assert_eq!(signature.selector, selector);
+        assert_eq!(signature.parameter_count(), arity);
+        assert!(signature.parameters.iter().all(|parameter| parameter.local_name.as_ref() != "self"));
+    }
+}
+
+#[test]
+fn module_function_duplicate_exact_selector_publishes_no_signature_while_others_publish() {
+    let module = module_id();
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(module_function_input(
+            module.clone(),
+            "fn parse(_ value: Int) -> Int { value }\nfn parse(_ value: Bool) -> Bool { value }\nfn pi -> Int { 1 }\n",
+            1,
+        ))
+        .expect("duplicate selector update should produce diagnostics");
+
+    let duplicate = Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    assert!(update.snapshot.module_function_tables[&module].by_selector(&duplicate).is_none());
+    let duplicate_callable = CallableId::new(
+        telos_semantic::identity::module_behavior_declaration(module.clone()),
+        duplicate,
+        DispatchSide::Instance,
+    );
+    assert!(module_function_signature(&update.snapshot, &duplicate_callable).is_none());
+
+    let getter = module_function_callable(&update.snapshot, &module, &Selector::getter("pi").unwrap()).expect("unrelated getter callable");
+    assert!(module_function_signature(&update.snapshot, &getter).is_some());
+}
+
+#[test]
+fn module_function_signature_identity_ignores_bodies_and_tracks_contract_edits() {
+    let module = module_id();
+    let selector = Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session
+        .update(module_function_input(module.clone(), "fn parse(_ value: Int) -> Int { value }\n", 1))
+        .expect("initial signature update should succeed");
+    let callable = module_function_callable(&first.snapshot, &module, &selector).expect("initial callable");
+    let first_signature = module_function_signature(&first.snapshot, &callable).expect("initial signature");
+
+    let body = session
+        .update(module_function_input(module.clone(), "fn parse(_ value: Int) -> Int { value + 1 }\n", 2))
+        .expect("body-only update should succeed");
+    assert_eq!(module_function_callable(&body.snapshot, &module, &selector), Some(callable.clone()));
+    let body_signature = module_function_signature(&body.snapshot, &callable).expect("signature after body edit");
+    assert_eq!(body_signature.parameters[0].declared_type, first_signature.parameters[0].declared_type);
+    assert_eq!(body_signature.declared_return, first_signature.declared_return);
+    assert_eq!(body_signature.selector, first_signature.selector);
+
+    let annotation = session
+        .update(module_function_input(module.clone(), "fn parse(_ value: Bool) -> Int { 1 }\n", 3))
+        .expect("parameter annotation update should succeed");
+    assert_eq!(module_function_callable(&annotation.snapshot, &module, &selector), Some(callable.clone()));
+    let annotation_signature = module_function_signature(&annotation.snapshot, &callable).expect("signature after annotation edit");
+    assert_ne!(annotation_signature.parameters[0].declared_type, first_signature.parameters[0].declared_type);
+
+    let selector_edit = session
+        .update(module_function_input(module.clone(), "fn parse(_ value: Int, mode: Bool) -> Int { value }\n", 4))
+        .expect("selector update should succeed");
+    assert!(module_function_signature(&selector_edit.snapshot, &callable).is_none(), "old selector identity must be retired");
+    let new_selector = Selector::method(
+        "parse",
+        [
+            telos_common::selector::SelectorSlot::Positional,
+            telos_common::selector::SelectorSlot::Label("mode".into()),
+        ],
+    )
+    .unwrap();
+    let new_callable = module_function_callable(&selector_edit.snapshot, &module, &new_selector).expect("new selector callable");
+    assert!(module_function_signature(&selector_edit.snapshot, &new_callable).is_some());
+}
+
+#[test]
+fn module_function_interface_extraction_remains_explicitly_unsupported() {
+    let module = module_id();
+    let parsed = telos_ast::parse("fn pi() { 1 }\n", 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+
+    let error = InterfaceBuilder::build(module, ModuleKind::Module, &parsed.program).expect_err("module function extraction must fail closed");
+    assert!(matches!(
+        error,
+        telos_modules::InterfaceError::ModuleFunctionUnsupported { name, .. } if name == "pi"
+    ));
 }
 
 #[test]

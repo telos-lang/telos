@@ -167,6 +167,18 @@ pub(crate) fn synthesize_type_test(ctx: &mut CheckingContext<'_>, test: &TypeTes
         },
     };
 
+    if matches!(classification, TypeTestClassification::Runtime(_)) {
+        // Runtime membership reads the class object of every imported root in
+        // the target, which upgrades the annotation's interface-only use.
+        let mut roots = Vec::new();
+        crate::phase_evidence::collect_type_annotation_roots(&test.target, &mut roots);
+        for root in roots {
+            if let Some(import_id) = crate::types::annotation::TypeResolver::resolve_import_binding_id(&ctx.resolver, &ctx.current_module, &root) {
+                ctx.record_import_phase(&import_id, telos_modules::graph::DependencyPhase::Runtime);
+            }
+        }
+    }
+
     if let Some(expression) = expression {
         ctx.type_tests
             .insert_source(

@@ -243,6 +243,19 @@ pub struct ArtifactSemanticProjection<'a> {
     identity: StableIdentityContext<'a>,
 }
 
+/// Whether a callable belongs to a module's receiverless function holder.
+///
+/// Module-function signatures are canonical rows, but their holder is the
+/// synthetic module-behavior owner rather than an exportable declaration.
+/// Artifact projections exclude these rows until the P3 interface slice
+/// defines their export and import, so export stays fail-closed for them.
+pub fn is_module_behavior_callable(callable: &CallableId) -> bool {
+    matches!(
+        &callable.owner,
+        crate::identity::CallableOwnerId::Declaration(owner) if owner == &crate::identity::module_behavior_declaration(callable.module().clone())
+    )
+}
+
 impl<'a> ArtifactSemanticProjection<'a> {
     /// Projects `snapshot` through `scope`.
     pub fn new(snapshot: &'a SemanticSnapshot, scope: &'a ArtifactProjectionScope, identity: StableIdentityContext<'a>) -> Self {

@@ -33,7 +33,9 @@ class SourceSequence {
   nextU64 -> Int { WORD_MASK }
 }
 impl SourceGenerator for SourceSequence {}
-export SourceGenerator, SourceSequence, WORD_MASK
+class SecureRandom {}
+class EntropyError {}
+export SourceGenerator, SourceSequence, WORD_MASK, SecureRandom, EntropyError
 "#,
         ),
     )
@@ -202,7 +204,7 @@ fn user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_eviden
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            r#"type data Shape { Scalar }
+            r#"data Shape { Scalar }
 trait Tagged<S: Shape> {}
 class Box {}
 impl Tagged<Shape::Scalar> for Box {}

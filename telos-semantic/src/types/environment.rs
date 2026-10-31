@@ -12,6 +12,7 @@ use crate::identity::CallableId;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FrozenTypeEnvironmentMutation {
     Bindings,
+    ValueBindings,
     DynamicBindings,
     RowBindings,
 }
@@ -20,6 +21,7 @@ pub enum FrozenTypeEnvironmentMutation {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TypeEnvironment {
     pub bindings: AnalysisMap<TypeParameterId, TypeId>,
+    pub value_bindings: AnalysisMap<TypeParameterId, crate::static_value::StaticValueId>,
     pub dynamic_bindings: AnalysisSet<TypeParameterId>,
     pub row_bindings: AnalysisMap<TypeParameterId, RecordRowId>,
     pub self_binding: Option<TypeId>,
@@ -34,6 +36,9 @@ impl TypeEnvironment {
         if self.bindings.is_frozen() {
             return Err(FrozenTypeEnvironmentMutation::Bindings);
         }
+        if self.value_bindings.is_frozen() {
+            return Err(FrozenTypeEnvironmentMutation::ValueBindings);
+        }
         if self.dynamic_bindings.is_frozen() {
             return Err(FrozenTypeEnvironmentMutation::DynamicBindings);
         }
@@ -45,6 +50,9 @@ impl TypeEnvironment {
 
     pub fn bind_param(&mut self, param: TypeParameterId, ty: TypeId) -> Result<(), FrozenTypeEnvironmentMutation> {
         self.ensure_source_mutable()?;
+        self.value_bindings
+            .remove_source(&param)
+            .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::ValueBindings)?;
         self.dynamic_bindings
             .remove_source(&param)
             .map_err(|FrozenAnalysisSetMutation| FrozenTypeEnvironmentMutation::DynamicBindings)?;
@@ -57,11 +65,31 @@ impl TypeEnvironment {
         Ok(())
     }
 
+    pub fn bind_value(&mut self, param: TypeParameterId, value: crate::static_value::StaticValueId) -> Result<(), FrozenTypeEnvironmentMutation> {
+        self.ensure_source_mutable()?;
+        self.bindings
+            .remove_source(&param)
+            .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::Bindings)?;
+        self.dynamic_bindings
+            .remove_source(&param)
+            .map_err(|FrozenAnalysisSetMutation| FrozenTypeEnvironmentMutation::DynamicBindings)?;
+        self.row_bindings
+            .remove_source(&param)
+            .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::RowBindings)?;
+        self.value_bindings
+            .insert_source(param, value)
+            .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::ValueBindings)?;
+        Ok(())
+    }
+
     pub fn bind_dynamic(&mut self, param: TypeParameterId) -> Result<(), FrozenTypeEnvironmentMutation> {
         self.ensure_source_mutable()?;
         self.bindings
             .remove_source(&param)
             .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::Bindings)?;
+        self.value_bindings
+            .remove_source(&param)
+            .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::ValueBindings)?;
         self.row_bindings
             .remove_source(&param)
             .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::RowBindings)?;
@@ -80,6 +108,9 @@ impl TypeEnvironment {
         self.bindings
             .remove_source(&param)
             .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::Bindings)?;
+        self.value_bindings
+            .remove_source(&param)
+            .map_err(|FrozenAnalysisMapMutation| FrozenTypeEnvironmentMutation::ValueBindings)?;
         self.dynamic_bindings
             .remove_source(&param)
             .map_err(|FrozenAnalysisSetMutation| FrozenTypeEnvironmentMutation::DynamicBindings)?;
@@ -95,6 +126,7 @@ impl TypeEnvironment {
             .get(&param)
             .copied()
             .map(super::store::StaticArgument::Term)
+            .or_else(|| self.value_bindings.get(&param).copied().map(super::store::StaticArgument::Value))
             .or_else(|| self.dynamic_bindings.contains(&param).then_some(super::store::StaticArgument::DynamicType))
             .or_else(|| self.row_bindings.get(&param).copied().map(super::store::StaticArgument::RecordRow))
     }
@@ -109,6 +141,10 @@ impl TypeEnvironment {
         self.bindings.get(&param).copied()
     }
 
+    pub fn get_value(&self, param: TypeParameterId) -> Option<crate::static_value::StaticValueId> {
+        self.value_bindings.get(&param).copied()
+    }
+
     pub fn get_row(&self, param: TypeParameterId) -> Option<RecordRowId> {
         self.row_bindings.get(&param).copied()
     }
@@ -118,13 +154,20 @@ impl TypeEnvironment {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bindings.is_empty() && self.dynamic_bindings.is_empty() && self.row_bindings.is_empty() && self.self_binding.is_none()
+        self.bindings.is_empty()
+            && self.value_bindings.is_empty()
+            && self.dynamic_bindings.is_empty()
+            && self.row_bindings.is_empty()
+            && self.self_binding.is_none()
     }
 
     pub fn to_substitution(&self) -> TypeSubstitution {
         let mut subst = TypeSubstitution::new();
         for (&p, &t) in &self.bindings {
             subst.bind(p, t);
+        }
+        for (&p, &v) in &self.value_bindings {
+            subst.bind_value(p, v);
         }
         subst
     }
@@ -133,6 +176,9 @@ impl TypeEnvironment {
         let mut instantiation = GenericInstantiation::default();
         for (&parameter, &ty) in &self.bindings {
             instantiation.bind_type(parameter, ty);
+        }
+        for (&parameter, &val) in &self.value_bindings {
+            instantiation.bind_value(parameter, val);
         }
         for (&parameter, &row) in &self.row_bindings {
             instantiation.bind_row(parameter, row);
@@ -317,11 +363,15 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                             if env.is_dynamic(*param) {
                                 return super::store::StaticArgument::DynamicType;
                             }
+                            if let Some(value) = env.get_value(*param) {
+                                return super::store::StaticArgument::Value(value);
+                            }
                         }
                         super::store::StaticArgument::Term(materialize_view(store, *arg, env))
                     }
                     super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(materialize_view_row_id(store, *row, env)),
                     super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                    super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                 })
                 .collect::<Vec<_>>();
             store.apply_static_form(subst_origin, &subst_args).unwrap_or(ty)
@@ -476,12 +526,13 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                     super::store::StaticArgument::Term(argument) => super::store::StaticArgument::Term(materialize_view(store, *argument, env)),
                     super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(materialize_view_row_id(store, *row, env)),
                     super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                    super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                 })
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
             store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
         }
-        TypeData::ConstInt(_) => ty,
+        TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
         TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
     }
 }
@@ -532,6 +583,7 @@ mod tests {
         let dynamic_bindings = AnalysisSet::from_budgeted_entries(entries, &mut allocations).unwrap();
         let mut environment = TypeEnvironment {
             bindings: AnalysisMap::from([(parameter, TypeId(2))]),
+            value_bindings: AnalysisMap::new(),
             dynamic_bindings,
             row_bindings: AnalysisMap::new(),
             self_binding: None,

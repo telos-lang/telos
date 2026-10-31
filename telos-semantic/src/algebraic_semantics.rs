@@ -5,7 +5,7 @@ use crate::enum_semantics::{EnumInfo, VariantInfo};
 use crate::identity::{DeclarationId, SemanticSourceSpan, VariantId};
 use crate::types::id::{AlgebraicStaticConstructorId, StaticDomainId};
 use crate::types::parameter::GenericSignature;
-use telos_ast::ast::{AlgebraicPhase, ImplementationKind};
+use telos_ast::ast::ImplementationKind;
 use std::sync::Arc;
 
 pub type AlgebraicCaseId = VariantId;
@@ -36,7 +36,8 @@ pub struct StaticAlgebraicDeclarationInfo {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AlgebraicDeclarationInfo {
     pub owner: DeclarationId,
-    pub phase: AlgebraicPhase,
+    /// Whether the declaration is a bodiless `intrinsic type data` pack or row domain facade.
+    pub domain_facade: bool,
     pub implementation: ImplementationKind,
     pub generic_signature: Option<GenericSignature>,
     pub representation: AlgebraicRepresentation,

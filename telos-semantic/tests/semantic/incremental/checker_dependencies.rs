@@ -170,7 +170,10 @@ fn legacy_universe_core_path_is_not_a_dependency_sentinel() {
 }
 
 #[test]
-fn builtin_type_test_dispatch_does_not_require_source_signature_product() {
+fn standalone_object_surface_publishes_no_runtime_is_selector() {
+    // TDR-0103 §1: `is` and `is!` are not runtime selectors on Object. Standalone
+    // checking injects no such callable, so neither resolves, and no
+    // source-signature dependency can be recorded for them.
     let current = user_module(1, "client");
     let object_decl = telos_semantic::core_surface::universe_declaration(UniverseKey::Object);
     let owner = DeclarationId::new(current.clone(), "Client".into());
@@ -179,10 +182,13 @@ fn builtin_type_test_dispatch_does_not_require_source_signature_product() {
     let resolver = SimpleTypeResolver::new();
     let declarations = bootstrap_universe_declarations(&mut store, &telos_semantic::core_surface::universe_declaration);
     let object_ty = declarations.form(&object_decl).expect("bootstrap Object declaration form");
-    let selector = Selector::method("is", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let is_selector = Selector::method("is", [telos_common::selector::SelectorSlot::Positional]).unwrap();
 
     let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, current.clone());
-    assert!(ctx.resolve_dispatch(object_ty, &selector, DispatchLookup::Normal).is_found());
+    assert!(!ctx.resolve_dispatch(object_ty, &is_selector, DispatchLookup::Normal).is_found());
+    if let Ok(is_bang_selector) = Selector::method("is!", [telos_common::selector::SelectorSlot::Positional]) {
+        assert!(!ctx.resolve_dispatch(object_ty, &is_bang_selector, DispatchLookup::Normal).is_found());
+    }
     let analysis = ctx.finalize(callable(owner), SourceRange::default(), CallableAnalysisStatus::Complete);
     assert!(
         !analysis

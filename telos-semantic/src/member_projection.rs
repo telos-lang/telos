@@ -189,7 +189,7 @@ pub fn validate_member_projection_arguments(
                 }
                 (crate::types::type_member::TypeMemberDomain::ValueType(expected_ty), TypeMemberArgument::Type(ty)) => {
                     if *ty != expected_ty {
-                        if matches!(types.get(*ty), TypeData::ConstInt(_)) {
+                        if types.exact_int_value(*ty).is_some() {
                             let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
                             if !matches!(types.get(expected_ty), TypeData::Nominal { declaration } if declaration == &int_decl) {
                                 return Err(MemberProjectionApplicationError::DomainMismatch {

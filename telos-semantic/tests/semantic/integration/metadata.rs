@@ -390,7 +390,7 @@ fn metadata_publishes_stable_algebraic_phase_and_shape() {
     let source: Arc<str> = Arc::from(
         "data MetaProduct(_ value: Int)\n\
          data MetaSum { A; B(_ value: Int) }\n\
-         type data MetaShape { Scalar; Vector(_ size: Int) }\n",
+         data MetaShape { Scalar; Vector(_ size: Int) }\n",
     );
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
@@ -445,12 +445,12 @@ fn snapshot_metadata_round_trip_preserves_static_alias_and_associated_term_ident
 
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
-        "type data Shape { Scalar; Empty() }\n\
-         type data ShapeSingleton { Empty }\n\
+        "data Shape { Scalar; Empty() }\n\
+         data ShapeSingleton { Empty }\n\
          type Current: Shape = Shape::Scalar\n\
          type EmptyShape: Shape = Shape::Empty()\n\
          type SingletonShape: ShapeSingleton = ShapeSingleton::Empty\n\
-         class Container<T: Type> { type data State { Ready; Done } }\n\
+         class Container<T: Type> { data State { Ready; Done } }\n\
          type CurrentState: Container<Int>::State = Container<Int>::State::Ready\n",
     );
     let parsed = telos_ast::parse(&source, 0);

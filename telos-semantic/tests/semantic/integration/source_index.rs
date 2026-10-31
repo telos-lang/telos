@@ -100,7 +100,7 @@ fn intrinsic_static_facade_source_site_targets_authored_declaration() {
 fn type_data_and_associated_type_data_publish_static_domain_and_case_targets() {
     let module = ModuleId::universe_root();
     let parsed = parse(
-        "type data State { Ready Failed(_ code: Int) }\nclass Owner { type data Local { Here } }\nimpl Owner { type data ImplState { There } }\n",
+        "data State { Ready Failed(_ code: Int) }\nclass Owner { data Local { Here } }\nimpl Owner { data ImplState { There } }\n",
         0,
     );
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);

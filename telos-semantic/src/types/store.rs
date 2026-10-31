@@ -16,6 +16,7 @@ use super::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDecla
 use super::variance::Variance;
 use crate::identity::{AssociatedStaticDomainDeclarationId, DeclarationId, VariantId};
 use crate::scalar::StaticInt;
+use crate::static_value::{StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError};
 use crate::traits::{AssociatedTypeRequirementId, TraitRef};
 use im::Vector;
 use telos_common::selector::{SelectorKind, SelectorSlot};
@@ -284,6 +285,9 @@ pub enum TypeData {
     /// domain. Has kind `KindData::StaticDomain(domain_id)` and must never be
     /// accepted by `ProperTypeId`-guarded APIs.
     StaticData(AlgebraicStaticTerm),
+    /// `exact(v)`: the singleton type of a static value of this store's paired value
+    /// store (P2 §5.1, TDR-0098 §5). Kind `Type`.
+    Exact(StaticValueId),
 }
 
 /// Semantic canonical data for a nominal static domain.
@@ -329,6 +333,9 @@ pub enum StaticArgument {
     RecordRow(RecordRowId),
     /// Dynamic type argument (represented explicitly in generic application without making Dynamic a proper TypeId).
     DynamicType,
+    /// A static value of this store's paired value store (P2 §5.1, AD-2), e.g. the `3` of
+    /// `Vector<Float, 3>`.
+    Value(StaticValueId),
 }
 
 impl StaticArgument {
@@ -336,7 +343,7 @@ impl StaticArgument {
     pub fn as_type_id(self) -> Option<TypeId> {
         match self {
             Self::Term(ty) => Some(ty),
-            Self::RecordRow(_) | Self::DynamicType => None,
+            Self::RecordRow(_) | Self::DynamicType | Self::Value(_) => None,
         }
     }
 }
@@ -474,6 +481,9 @@ pub struct TypeStore {
     never_id: TypeId,
     unit_id: TypeId,
     any_id: TypeId,
+    /// The paired static-value store (P2 AD-2, amended): value arguments and `exact(v)`
+    /// refer to values interned here, so a type and the values it mentions share one owner.
+    values: StaticValueStore,
     #[cfg(feature = "perf-observability")]
     forked_from_baseline: bool,
 }
@@ -529,6 +539,28 @@ impl IntoParameterClassifiers for &[KindId] {
             })
             .collect::<Vec<_>>()
             .into_boxed_slice()
+    }
+}
+
+impl IntoParameterClassifiers for &[TypeParameterId] {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.iter()
+            .map(|&param_id| {
+                let data = store.type_parameter(param_id).clone();
+                let classifier = match data.value_classifier {
+                    Some(ty) => ty,
+                    None => store.classifier_of_kind(data.kind),
+                };
+                ParameterClassifier::single(classifier)
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    }
+}
+
+impl IntoParameterClassifiers for Box<[TypeParameterId]> {
+    fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        self.as_ref().into_parameter_classifiers(store)
     }
 }
 
@@ -631,6 +663,7 @@ impl TypeStore {
             never_id: TypeId::DUMMY,
             unit_id: TypeId::DUMMY,
             any_id: TypeId::DUMMY,
+            values: StaticValueStore::new(),
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
         };
@@ -705,6 +738,7 @@ impl TypeStore {
             never_id: prefix.never_id,
             unit_id: prefix.unit_id,
             any_id: prefix.any_id,
+            values: StaticValueStore::new(),
             frozen: Some(prefix),
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
@@ -860,7 +894,11 @@ impl TypeStore {
 
         if let Some(id) = self.find_type_parameter_id(&data.owner, data.index) {
             let existing = self.type_parameter(id);
-            let same_semantics = existing.name == data.name && existing.kind == data.kind && existing.variance == data.variance && existing.mode == data.mode;
+            let same_semantics = existing.name == data.name
+                && existing.kind == data.kind
+                && existing.value_classifier == data.value_classifier
+                && existing.variance == data.variance
+                && existing.mode == data.mode;
 
             if same_semantics {
                 let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
@@ -1002,7 +1040,7 @@ impl TypeStore {
             .iter()
             .map(|argument| match argument {
                 super::type_member::TypeMemberArgument::Const(super::type_member::ConstTerm::Int(value)) => {
-                    super::type_member::TypeMemberArgument::Type(self.const_int(value.clone()))
+                    super::type_member::TypeMemberArgument::Type(self.exact_int(value.clone()))
                 }
                 other => other.clone(),
             })
@@ -1212,6 +1250,11 @@ impl TypeStore {
 
     /// Helper for constructing arrow kinds from kind IDs (where parameters are Single-mode TypeForms).
     pub fn arrow_kind_from_kinds(&mut self, parameters: &[KindId], result: KindId) -> KindId {
+        self.arrow_kind(parameters, result)
+    }
+
+    /// Helper for constructing arrow kinds from type parameter IDs, preserving `value_classifier` when present.
+    pub fn arrow_kind_for_parameters(&mut self, parameters: &[TypeParameterId], result: impl IntoClassifier) -> KindId {
         self.arrow_kind(parameters, result)
     }
 
@@ -1442,6 +1485,127 @@ impl TypeStore {
             .collect()
     }
 
+    /// The paired static-value store that owns every value this store's types mention.
+    pub fn values(&self) -> &StaticValueStore {
+        &self.values
+    }
+
+    /// The paired value data of a value argument or `exact(v)` node.
+    pub fn value_data(&self, value: StaticValueId) -> Option<&StaticValueData> {
+        self.values.get_value(value)
+    }
+
+    /// Converts a static value into a type argument (P2 §5.1).
+    ///
+    /// A value of the paired store is used as is; a value of another store is imported
+    /// canonically into the paired store first, so identity stays value identity.
+    pub fn value_argument(&mut self, source: &StaticValueStore, value: StaticValueRef) -> Result<StaticArgument, StaticValueStoreError> {
+        Ok(StaticArgument::Value(self.paired_value(source, value)?))
+    }
+
+    /// `exact(v)`: the singleton type of `value` (P2 §5.1, TDR-0098 §5). Kind `Type`.
+    pub fn exact(&mut self, source: &StaticValueStore, value: StaticValueRef) -> Result<TypeId, StaticValueStoreError> {
+        let value = self.paired_value(source, value)?;
+        Ok(self.intern_with_kind(TypeData::Exact(value), KindId::TYPE))
+    }
+
+    /// A static `Int` type argument, e.g. the extent of `Vector<Float, 3>`.
+    pub fn int_argument(&mut self, value: impl Into<StaticInt>) -> StaticArgument {
+        let value: StaticInt = value.into();
+        StaticArgument::Value(self.values.intern_int(value.to_bigint()).value_id())
+    }
+
+    /// Interns `exact(n)` for a static `Int` value, e.g. a concrete sequence extent.
+    pub fn exact_int(&mut self, value: impl Into<StaticInt>) -> TypeId {
+        let value: StaticInt = value.into();
+        let value_id = self.values.intern_int(value.to_bigint()).value_id();
+        self.intern_with_kind(TypeData::Exact(value_id), KindId::TYPE)
+    }
+
+    /// The `Int` carried by an `Exact` (or legacy `ConstInt`) type node, if it is one.
+    pub fn exact_int_value(&self, ty: TypeId) -> Option<StaticInt> {
+        match self.get(ty) {
+            TypeData::Exact(value) => match self.value_data(*value)? {
+                StaticValueData::Int(int) => Some(int.clone()),
+                _ => None,
+            },
+            TypeData::ConstInt(int) => Some(int.clone()),
+            _ => None,
+        }
+    }
+
+    /// The `Int` carried by a value argument, if it is one.
+    pub fn int_argument_value(&self, argument: StaticArgument) -> Option<StaticInt> {
+        match argument {
+            StaticArgument::Value(value) => match self.value_data(value)? {
+                StaticValueData::Int(value) => Some(value.clone()),
+                _ => None,
+            },
+            StaticArgument::Term(term) => match self.get(term) {
+                TypeData::ConstInt(value) => Some(value.clone()),
+                _ => None,
+            },
+            StaticArgument::RecordRow(_) | StaticArgument::DynamicType => None,
+        }
+    }
+
+    /// The proper type classifying a non-type static value of the paired store, if it has one
+    /// here: scalars by their Universe class, data and variants by their recorded result type.
+    pub fn value_classifier(&mut self, value: StaticValueId) -> Option<TypeId> {
+        use telos_native_meta::UniverseKey;
+        let key = match self.value_data(value)?.clone() {
+            StaticValueData::Unit => return Some(self.unit()),
+            StaticValueData::Bool(_) => UniverseKey::Bool,
+            StaticValueData::Char(_) => UniverseKey::Char,
+            StaticValueData::Int(_) => UniverseKey::Int,
+            StaticValueData::Float(_) => UniverseKey::Float,
+            StaticValueData::String(_) => UniverseKey::String,
+            StaticValueData::Symbol(_) => UniverseKey::Symbol,
+            StaticValueData::Data(id) => return self.values.get_data(id).ok().map(|data| data.result_type),
+            StaticValueData::Variant(id) => return self.values.get_variant(id).ok().map(|variant| variant.result_type),
+            _ => return None,
+        };
+        Some(self.nominal(crate::core_surface::universe_declaration(key)))
+    }
+
+    fn paired_value(&mut self, source: &StaticValueStore, value: StaticValueRef) -> Result<StaticValueId, StaticValueStoreError> {
+        if value.store_id() == self.values.id() {
+            self.values.get(value)?;
+            return Ok(value.value_id());
+        }
+        Ok(self.values.import_value(source, value)?.value_id())
+    }
+
+    /// Renders a static value of the paired store for type display.
+    pub fn format_value(&self, value: StaticValueId) -> String {
+        match self.value_data(value) {
+            Some(StaticValueData::Unit) => "()".to_string(),
+            Some(StaticValueData::Bool(value)) => value.to_string(),
+            Some(StaticValueData::Char(value)) => format!("{value:?}"),
+            Some(StaticValueData::Int(value)) => value.to_string(),
+            Some(StaticValueData::Float(value)) => value.to_f64().to_string(),
+            Some(StaticValueData::String(id)) => format!("{:?}", self.values.get_string(*id).unwrap_or_default()),
+            Some(StaticValueData::Symbol(id)) => format!("#{}", self.values.get_symbol(*id).unwrap_or_default()),
+            Some(StaticValueData::Type(ty)) => self.format_type(*ty),
+            Some(StaticValueData::Variant(id)) => match self.values.get_variant(*id) {
+                Ok(variant) if variant.fields.is_empty() => format!("{}::{}", variant.variant.owner.name, variant.variant.selector),
+                Ok(variant) => {
+                    let fields = variant.fields.iter().map(|(_, field)| self.format_value(field.value_id())).collect::<Vec<_>>();
+                    format!("{}::{}({})", variant.variant.owner.name, variant.variant.selector, fields.join(", "))
+                }
+                Err(_) => format!("value#{}", value.raw()),
+            },
+            Some(StaticValueData::Data(id)) => match self.values.get_data(*id) {
+                Ok(data) => {
+                    let components = data.components.iter().map(|(_, component)| self.format_value(component.value_id())).collect::<Vec<_>>();
+                    format!("{}({})", data.owner.name, components.join(", "))
+                }
+                Err(_) => format!("value#{}", value.raw()),
+            },
+            _ => format!("value#{}", value.raw()),
+        }
+    }
+
     /// Forms a canonical compile-time integer term.
     pub fn const_int(&mut self, value: impl Into<StaticInt>) -> TypeId {
         let kind = self.static_domain_kind(self.const_int_domain);
@@ -1474,7 +1638,7 @@ impl TypeStore {
             let actual = match argument {
                 StaticArgument::Term(ty) => self.kind_of(*ty),
                 StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
-                StaticArgument::DynamicType => KindId::TYPE,
+                StaticArgument::DynamicType | StaticArgument::Value(_) => KindId::TYPE,
             };
             if actual != expected {
                 return Err(StaticDataFormationError::ArgumentKindMismatch { index, expected, actual });
@@ -2536,6 +2700,7 @@ impl TypeStore {
             TypeData::BoundType(level) => format!("BoundType({level})"),
             TypeData::ConstInt(value) => format!("{value}#const"),
             TypeData::StaticData(term) => format!("StaticData({:?}, {:?})", term.domain, term.constructor),
+            TypeData::Exact(value) => format!("exact({})", self.format_value(*value)),
             TypeData::ClassObject { declaration } => format!("class {}", declaration.name),
             TypeData::Nominal { declaration } => declaration.name.to_string(),
             TypeData::StaticDomainForm { domain } => format!("StaticDomain({domain:?})"),
@@ -2547,6 +2712,7 @@ impl TypeStore {
                         StaticArgument::Term(argument) => self.format_type(*argument),
                         StaticArgument::RecordRow(row) => format!("{row:?}"),
                         StaticArgument::DynamicType => "Dynamic".to_string(),
+                        StaticArgument::Value(value) => self.format_value(*value),
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
@@ -3043,6 +3209,29 @@ mod tests {
     }
 
     #[test]
+    fn type_parameter_value_classifier_participates_in_semantic_identity() {
+        let mut store = TypeStore::new();
+        let owner = TypeParameterOwner::Declaration(test_decl("ClassifierOwner"));
+        let int = store.nominal(test_decl("Int"));
+        let bool_ = store.nominal(test_decl("Bool"));
+
+        let int_parameter = store.intern_type_parameter(
+            TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(int),
+        );
+        let same_int_parameter = store.intern_type_parameter(
+            TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(int),
+        );
+        let bool_parameter = store.intern_type_parameter(
+            TypeParameterData::new(owner, 0, "N", KindId::TYPE).with_value_classifier(bool_),
+        );
+
+        assert_eq!(same_int_parameter, int_parameter);
+        assert_ne!(bool_parameter, int_parameter);
+        assert_eq!(store.type_parameter(bool_parameter).value_classifier, Some(bool_));
+        assert_ne!(store.parameter_form(int_parameter), store.parameter_form(bool_parameter));
+    }
+
+    #[test]
     fn nominal_interning_is_canonical() {
         let mut store = TypeStore::new();
         let decl = test_decl("User");
@@ -3366,6 +3555,7 @@ mod tests {
             index: 0,
             name: "K".into(),
             kind: KindId::TYPE,
+            value_classifier: None,
             variance: crate::types::Variance::Invariant,
             mode: crate::types::parameter::GenericParameterMode::Single,
             source: None,

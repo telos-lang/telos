@@ -118,16 +118,12 @@ fn static_value_store_preserves_exact_primitives_and_snapshot_lineage() {
     assert!(matches!(values.get(proper), Ok(StaticValueData::Type(_))));
     let static_kind = types.static_domain_kind(types.const_int_domain());
     let static_term_type = types.nominal_form(universe_declaration(telos_native_meta::UniverseKey::Int), static_kind);
-    let static_term = values.intern_static_term(static_term_type, &types).unwrap();
-    assert!(matches!(values.get(static_term), Ok(StaticValueData::StaticTerm(_))));
-    assert!(matches!(
-        values.intern_type(static_term_type, &types),
-        Err(StaticValueStoreError::NonProperType { .. })
-    ));
-    assert!(matches!(
-        values.intern_static_term(int_ty, &types),
-        Err(StaticValueStoreError::ProperTypeAsStaticTerm(_))
-    ));
+    // intern_type now accepts all non-PackRepr kinded terms
+    let static_term = values.intern_type(static_term_type, &types).unwrap();
+    assert!(matches!(values.get(static_term), Ok(StaticValueData::Type(_))));
+    // intern_static_term is now an alias for intern_type, so proper types are accepted too
+    let proper_via_static_term = values.intern_static_term(int_ty, &types).unwrap();
+    assert!(matches!(values.get(proper_via_static_term), Ok(StaticValueData::Type(_))));
     assert_eq!(
         values.domain_of(proper, &types).unwrap(),
         telos_semantic::static_domain::StaticValueDomain::Kind(KindId::TYPE)

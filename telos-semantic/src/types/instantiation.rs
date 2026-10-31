@@ -8,19 +8,29 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GenericInstantiation {
     type_bindings: HashMap<TypeParameterId, TypeId>,
+    value_bindings: HashMap<TypeParameterId, crate::static_value::StaticValueId>,
     row_bindings: HashMap<TypeParameterId, RecordRowId>,
     dynamic_bindings: HashSet<TypeParameterId>,
 }
 
 impl GenericInstantiation {
     pub fn bind_type(&mut self, parameter: TypeParameterId, ty: TypeId) {
+        self.value_bindings.remove(&parameter);
         self.row_bindings.remove(&parameter);
         self.dynamic_bindings.remove(&parameter);
         self.type_bindings.insert(parameter, ty);
     }
 
+    pub fn bind_value(&mut self, parameter: TypeParameterId, value: crate::static_value::StaticValueId) {
+        self.type_bindings.remove(&parameter);
+        self.row_bindings.remove(&parameter);
+        self.dynamic_bindings.remove(&parameter);
+        self.value_bindings.insert(parameter, value);
+    }
+
     pub fn bind_row(&mut self, parameter: TypeParameterId, row: RecordRowId) {
         self.type_bindings.remove(&parameter);
+        self.value_bindings.remove(&parameter);
         self.dynamic_bindings.remove(&parameter);
         self.row_bindings.insert(parameter, row);
     }
@@ -28,12 +38,17 @@ impl GenericInstantiation {
     /// Binds a parameter to the explicit Dynamic boundary.
     pub fn bind_dynamic(&mut self, parameter: TypeParameterId) {
         self.type_bindings.remove(&parameter);
+        self.value_bindings.remove(&parameter);
         self.row_bindings.remove(&parameter);
         self.dynamic_bindings.insert(parameter);
     }
 
     pub fn type_binding(&self, parameter: TypeParameterId) -> Option<TypeId> {
         self.type_bindings.get(&parameter).copied()
+    }
+
+    pub fn value_binding(&self, parameter: TypeParameterId) -> Option<crate::static_value::StaticValueId> {
+        self.value_bindings.get(&parameter).copied()
     }
 
     pub fn row_binding(&self, parameter: TypeParameterId) -> Option<RecordRowId> {
@@ -49,12 +64,17 @@ impl GenericInstantiation {
     pub fn argument(&self, parameter: TypeParameterId) -> Option<StaticArgument> {
         self.type_binding(parameter)
             .map(StaticArgument::Term)
+            .or_else(|| self.value_binding(parameter).map(StaticArgument::Value))
             .or_else(|| self.row_binding(parameter).map(StaticArgument::RecordRow))
             .or_else(|| self.is_dynamic(parameter).then_some(StaticArgument::DynamicType))
     }
 
     pub fn type_bindings(&self) -> &HashMap<TypeParameterId, TypeId> {
         &self.type_bindings
+    }
+
+    pub fn value_bindings(&self) -> &HashMap<TypeParameterId, crate::static_value::StaticValueId> {
+        &self.value_bindings
     }
 
     pub fn row_bindings(&self) -> &HashMap<TypeParameterId, RecordRowId> {
@@ -77,6 +97,8 @@ pub enum RowMaterializationMode {
 pub enum TypeMaterializationError {
     #[error("type parameter is explicitly Dynamic and has no proper type term")]
     DynamicBoundary(TypeParameterId),
+    #[error("a static value argument cannot materialize as a proper type")]
+    ValueAsType(TypeParameterId),
     #[error("record row parameter has no solved row binding")]
     UnresolvedRowParameter(TypeParameterId),
     #[error("recursive record row substitution")]
@@ -109,6 +131,7 @@ fn materialize_type_inner(
         TypeData::Parameter(parameter) => match instantiation.argument(parameter) {
             Some(StaticArgument::Term(ty)) => Ok(ty),
             Some(StaticArgument::DynamicType) => Err(TypeMaterializationError::DynamicBoundary(parameter)),
+            Some(StaticArgument::Value(_)) => Err(TypeMaterializationError::ValueAsType(parameter)),
             Some(StaticArgument::RecordRow(_)) => Err(TypeMaterializationError::TypeApplication),
             None => Ok(ty),
         },
@@ -126,6 +149,7 @@ fn materialize_type_inner(
                         visiting_rows,
                     )?)),
                     super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                    super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                 })
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
             store
@@ -361,6 +385,7 @@ fn materialize_type_inner(
                         visiting_rows,
                     )?)),
                     super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                    super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                 })
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?
                 .into_boxed_slice();
@@ -368,7 +393,7 @@ fn materialize_type_inner(
                 .static_data(term.domain, term.constructor, arguments)
                 .map_err(|_| TypeMaterializationError::TypeApplication)
         }
-        TypeData::ConstInt(_) => Ok(ty),
+        TypeData::ConstInt(_) | TypeData::Exact(_) => Ok(ty),
         TypeData::Lambda(_)
         | TypeData::SelfType(_)
         | TypeData::Never
@@ -389,10 +414,13 @@ fn materialize_term_argument(
     row_mode: RowMaterializationMode,
     visiting_rows: &mut HashSet<TypeParameterId>,
 ) -> Result<StaticArgument, TypeMaterializationError> {
-    if let TypeData::Parameter(parameter) = store.get(ty)
-        && instantiation.is_dynamic(*parameter)
-    {
-        return Ok(StaticArgument::DynamicType);
+    if let TypeData::Parameter(parameter) = store.get(ty) {
+        if instantiation.is_dynamic(*parameter) {
+            return Ok(StaticArgument::DynamicType);
+        }
+        if let Some(value) = instantiation.value_binding(*parameter) {
+            return Ok(StaticArgument::Value(value));
+        }
     }
     Ok(StaticArgument::Term(materialize_type_inner(store, ty, instantiation, row_mode, visiting_rows)?))
 }

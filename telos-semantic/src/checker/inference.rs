@@ -116,6 +116,8 @@ pub enum InferenceStaticArgument {
     Term(InferenceTerm),
     RecordRow(InferenceRecord),
     DynamicType,
+    /// A static value argument of the paired value store; a closed leaf for inference.
+    Value(crate::static_value::StaticValueId),
 }
 
 /// Subject lane for a solver-local type-member projection.
@@ -137,7 +139,7 @@ impl InferenceStaticArgument {
     pub fn term(&self) -> Option<&InferenceTerm> {
         match self {
             Self::Term(term) => Some(term),
-            Self::RecordRow(_) | Self::DynamicType => None,
+            Self::RecordRow(_) | Self::DynamicType | Self::Value(_) => None,
         }
     }
 }
@@ -441,7 +443,7 @@ fn inference_static_argument_contains_row_variable(
     match argument {
         InferenceStaticArgument::Term(term) => inference_term_contains_row_variable(term, target, row_solver, var_terms, aliases, visiting),
         InferenceStaticArgument::RecordRow(record) => inference_record_contains_row_variable(record, target, row_solver, var_terms, aliases, visiting),
-        InferenceStaticArgument::DynamicType => false,
+        InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
     }
 }
 
@@ -529,6 +531,7 @@ pub struct InferenceConstraint {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InferenceSolution {
     pub substitutions: HashMap<InferVarId, TypeId>,
+    pub value_substitutions: HashMap<InferVarId, crate::static_value::StaticValueId>,
     pub support: HashMap<InferVarId, InferenceSupport>,
 }
 
@@ -632,6 +635,7 @@ pub struct InferenceSession {
     variables: Vec<InferenceVariable>,
     constraints: Vec<InferenceConstraint>,
     substitutions: HashMap<InferVarId, TypeId>,
+    value_substitutions: HashMap<InferVarId, crate::static_value::StaticValueId>,
     lower_bounds: HashMap<InferVarId, Vec<TypeId>>,
     upper_bounds: HashMap<InferVarId, Vec<TypeId>>,
     var_aliases: HashMap<InferVarId, InferVarId>,
@@ -670,6 +674,7 @@ impl Default for InferenceSession {
             variables: Vec::new(),
             constraints: Vec::new(),
             substitutions: HashMap::new(),
+            value_substitutions: HashMap::new(),
             lower_bounds: HashMap::new(),
             upper_bounds: HashMap::new(),
             var_aliases: HashMap::new(),
@@ -917,6 +922,14 @@ impl InferenceSession {
         solution.substitutions.get(&self.find_var(variable)).copied()
     }
 
+    pub fn solved_value_for(&self, solution: &InferenceSolution, variable: InferVarId) -> Option<crate::static_value::StaticValueId> {
+        solution.value_substitutions.get(&self.find_var(variable)).copied()
+    }
+
+    pub fn solved_value_for_var(&self, variable: InferVarId) -> Option<crate::static_value::StaticValueId> {
+        self.value_substitutions.get(&self.find_var(variable)).copied()
+    }
+
     /// Adds a constraint to the session.
     pub fn add_constraint(&mut self, relation: InferenceRelation, origin: ConstraintOrigin, explanation: Option<ExplanationId>) {
         let role = Self::role_for_origin(&origin);
@@ -1085,6 +1098,16 @@ impl InferenceSession {
     ) -> Option<TypeId> {
         let term = parameters.get(&parameter)?;
         self.materialize(term, store).ok()
+    }
+
+    pub fn projected_static_argument(
+        &mut self,
+        parameter: TypeParameterId,
+        parameters: &HashMap<TypeParameterId, InferenceTerm>,
+        store: &mut TypeStore,
+    ) -> Option<crate::types::store::StaticArgument> {
+        let term = parameters.get(&parameter)?;
+        self.materialize_static_argument(&InferenceStaticArgument::Term(term.clone()), store).ok()
     }
 
     fn variable_by_representative(&self, variable: InferVarId) -> Option<&InferenceVariable> {
@@ -1611,6 +1634,7 @@ impl InferenceSession {
                 })
             }
             crate::types::store::StaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
+            crate::types::store::StaticArgument::Value(value) => InferenceStaticArgument::Value(*value),
         }
     }
 
@@ -1827,7 +1851,14 @@ impl InferenceSession {
         store: &mut TypeStore,
     ) -> Option<crate::types::store::StaticArgument> {
         match argument {
-            InferenceStaticArgument::Term(term) => self.materialize_for_expected(term, store).map(crate::types::store::StaticArgument::Term),
+            InferenceStaticArgument::Term(term) => {
+                if let InferenceTerm::Var(variable) = term
+                    && let Some(value) = self.solved_value_for_var(*variable)
+                {
+                    return Some(crate::types::store::StaticArgument::Value(value));
+                }
+                self.materialize_for_expected(term, store).map(crate::types::store::StaticArgument::Term)
+            }
             InferenceStaticArgument::RecordRow(row) => {
                 let fields = row
                     .fields
@@ -1852,6 +1883,7 @@ impl InferenceSession {
                 store.record_row_checked(fields, tail).ok().map(crate::types::store::StaticArgument::RecordRow)
             }
             InferenceStaticArgument::DynamicType => Some(crate::types::store::StaticArgument::DynamicType),
+            InferenceStaticArgument::Value(value) => Some(crate::types::store::StaticArgument::Value(*value)),
         }
     }
 
@@ -2520,7 +2552,14 @@ impl InferenceSession {
 
     fn static_argument_for_expected(&self, argument: &InferenceStaticArgument) -> InferenceStaticArgument {
         match argument {
-            InferenceStaticArgument::Term(term) => InferenceStaticArgument::Term(self.term_for_expected(term)),
+            InferenceStaticArgument::Term(term) => {
+                if let InferenceTerm::Var(variable) = term
+                    && let Some(value) = self.solved_value_for_var(*variable)
+                {
+                    return InferenceStaticArgument::Value(value);
+                }
+                InferenceStaticArgument::Term(self.term_for_expected(term))
+            }
             InferenceStaticArgument::RecordRow(row) => InferenceStaticArgument::RecordRow(InferenceRecord {
                 fields: row
                     .fields
@@ -2534,6 +2573,7 @@ impl InferenceSession {
                 tail: row.tail.clone(),
             }),
             InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
+            InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(value.clone()),
         }
     }
 
@@ -2796,6 +2836,9 @@ impl InferenceSession {
             if let Some(&ty) = self.substitutions.get(&rep) {
                 self.substitutions.insert(var.id, ty);
             }
+            if let Some(&value) = self.value_substitutions.get(&rep) {
+                self.value_substitutions.insert(var.id, value);
+            }
         }
 
         Ok(any_changed)
@@ -2805,7 +2848,7 @@ impl InferenceSession {
     pub fn finish_frame(&self, frame: InferenceFrameId) -> InferenceOutcome {
         let mut unsolved = Vec::new();
         for var in &self.variables {
-            if var.frame == frame && !self.substitutions.contains_key(&var.id) {
+            if var.frame == frame && !self.substitutions.contains_key(&var.id) && !self.value_substitutions.contains_key(&var.id) {
                 unsolved.push(var.id);
             }
         }
@@ -2815,6 +2858,7 @@ impl InferenceSession {
         } else {
             InferenceOutcome::Solved(InferenceSolution {
                 substitutions: self.substitutions.clone(),
+                value_substitutions: self.value_substitutions.clone(),
                 support: self
                     .variables
                     .iter()
@@ -2829,7 +2873,7 @@ impl InferenceSession {
     pub fn finish_root(&self) -> InferenceOutcome {
         let mut unsolved = Vec::new();
         for var in &self.variables {
-            if !self.substitutions.contains_key(&var.id) {
+            if !self.substitutions.contains_key(&var.id) && !self.value_substitutions.contains_key(&var.id) {
                 unsolved.push(var.id);
             }
         }
@@ -2839,6 +2883,7 @@ impl InferenceSession {
         } else {
             InferenceOutcome::Solved(InferenceSolution {
                 substitutions: self.substitutions.clone(),
+                value_substitutions: self.value_substitutions.clone(),
                 support: self
                     .variables
                     .iter()
@@ -2871,9 +2916,17 @@ impl InferenceSession {
                 arguments: arguments
                     .iter()
                     .map(|arg| match arg {
-                        InferenceStaticArgument::Term(t) => InferenceStaticArgument::Term(self.term_substitute_variables(t)),
+                        InferenceStaticArgument::Term(t) => {
+                            if let InferenceTerm::Var(v) = t
+                                && let Some(value) = self.solved_value_for_var(*v)
+                            {
+                                return InferenceStaticArgument::Value(value);
+                            }
+                            InferenceStaticArgument::Term(self.term_substitute_variables(t))
+                        }
                         InferenceStaticArgument::RecordRow(r) => InferenceStaticArgument::RecordRow(r.clone()),
                         InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
+                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(value.clone()),
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
@@ -2891,6 +2944,7 @@ impl InferenceSession {
                         InferenceStaticArgument::Term(t) => InferenceStaticArgument::Term(self.term_substitute_variables(t)),
                         InferenceStaticArgument::RecordRow(r) => InferenceStaticArgument::RecordRow(r.clone()),
                         InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
+                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(value.clone()),
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
@@ -3056,12 +3110,12 @@ impl InferenceSession {
                 self.term_contains_projection(origin)
                     || arguments.iter().any(|arg| match arg {
                         InferenceStaticArgument::Term(t) => self.term_contains_projection(t),
-                        InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType => false,
+                        InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
                     })
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|arg| match arg {
                 InferenceStaticArgument::Term(t) => self.term_contains_projection(t),
-                InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType => false,
+                InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
             }),
             InferenceTerm::Union(members) => members.iter().any(|m| self.term_contains_projection(m)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_contains_projection(&e.term)),
@@ -3323,7 +3377,7 @@ impl InferenceSession {
         match term {
             InferenceTerm::Var(variable) => {
                 let representative = self.find_var(*variable);
-                !self.substitutions.contains_key(&representative)
+                !self.substitutions.contains_key(&representative) && !self.value_substitutions.contains_key(&representative)
             }
             InferenceTerm::Applied { origin, arguments } => {
                 self.term_has_unresolved_variables(origin) || arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument))
@@ -3385,7 +3439,7 @@ impl InferenceSession {
         match argument {
             InferenceStaticArgument::Term(term) => self.term_has_unresolved_variables(term),
             InferenceStaticArgument::RecordRow(row) => self.record_row_has_unresolved_variables(row),
-            InferenceStaticArgument::DynamicType => false,
+            InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
         }
     }
 
@@ -3542,7 +3596,7 @@ impl InferenceSession {
         match argument {
             InferenceStaticArgument::Term(term) => self.collect_term_variables(term, variables),
             InferenceStaticArgument::RecordRow(row) => self.collect_record_variables(row, variables),
-            InferenceStaticArgument::DynamicType => {}
+            InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => {}
         }
     }
 
@@ -3670,7 +3724,7 @@ impl InferenceSession {
         match argument {
             InferenceStaticArgument::Term(term) => self.record_term_proof_state(term, proof),
             InferenceStaticArgument::RecordRow(row) => self.record_record_proof_state(row, proof),
-            InferenceStaticArgument::DynamicType => {}
+            InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => {}
         }
     }
 
@@ -3789,7 +3843,7 @@ impl InferenceSession {
         match argument {
             InferenceStaticArgument::Term(term) => self.record_term_support(term, support),
             InferenceStaticArgument::RecordRow(row) => self.record_record_support(row, support),
-            InferenceStaticArgument::DynamicType => {}
+            InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => {}
         }
     }
 
@@ -3948,7 +4002,7 @@ impl InferenceSession {
         match argument {
             InferenceStaticArgument::Term(term) => self.occurs_in_term(variable, term),
             InferenceStaticArgument::RecordRow(row) => self.occurs_in_record(variable, row),
-            InferenceStaticArgument::DynamicType => false,
+            InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
         }
     }
 
@@ -4018,7 +4072,7 @@ impl InferenceSession {
                 .fields
                 .iter()
                 .any(|field| self.term_has_projection(&field.ty, store)),
-            InferenceStaticArgument::DynamicType => false,
+            InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
         }
     }
 
@@ -4073,6 +4127,39 @@ impl InferenceSession {
     ) -> Result<SolveEffect, InferenceFailureReason> {
         match (left, right) {
             (InferenceStaticArgument::Term(left), InferenceStaticArgument::Term(right)) => self.unify_terms(left, right, store),
+            (InferenceStaticArgument::Value(left), InferenceStaticArgument::Value(right)) => {
+                if left == right {
+                    Ok(SolveEffect::Unchanged)
+                } else {
+                    Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(outer_left.clone()),
+                        right: Box::new(outer_right.clone()),
+                    })
+                }
+            }
+            (InferenceStaticArgument::Term(InferenceTerm::Var(variable)), InferenceStaticArgument::Value(value))
+            | (InferenceStaticArgument::Value(value), InferenceStaticArgument::Term(InferenceTerm::Var(variable))) => {
+                let rep = self.find_var(*variable);
+                if self.substitutions.contains_key(&rep) {
+                    return Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(outer_left.clone()),
+                        right: Box::new(outer_right.clone()),
+                    });
+                }
+                if let Some(&existing) = self.value_substitutions.get(&rep) {
+                    if existing == *value {
+                        Ok(SolveEffect::Unchanged)
+                    } else {
+                        Err(InferenceFailureReason::StructuralMismatch {
+                            left: Box::new(outer_left.clone()),
+                            right: Box::new(outer_right.clone()),
+                        })
+                    }
+                } else {
+                    self.value_substitutions.insert(rep, *value);
+                    Ok(SolveEffect::Changed)
+                }
+            }
             (InferenceStaticArgument::RecordRow(left), InferenceStaticArgument::RecordRow(right)) => {
                 Ok(self.enqueue_row_equation(left, right, outer_left, outer_right))
             }
@@ -4129,6 +4216,15 @@ impl InferenceSession {
                     let canon = InferenceTerm::Canonical(ty2);
                     return self.unify_terms(left, &canon, store);
                 }
+                if let (Some(&val1), Some(&val2)) = (self.value_substitutions.get(&rep1), self.value_substitutions.get(&rep2)) {
+                    if val1 == val2 {
+                        return Ok(SolveEffect::Unchanged);
+                    }
+                    return Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(left.clone()),
+                        right: Box::new(right.clone()),
+                    });
+                }
                 let kind1 = self
                     .variables
                     .iter()
@@ -4168,6 +4264,9 @@ impl InferenceSession {
                     .filter_map(|candidate| candidate.proof.clone())
                     .reduce(InferenceProofState::meet);
                 self.var_aliases.insert(rep1, rep2);
+                if let Some(val1) = self.value_substitutions.remove(&rep1) {
+                    self.value_substitutions.entry(rep2).or_insert(val1);
+                }
                 if let Some(support) = support {
                     self.record_variable_support(rep2, support);
                 }
@@ -4216,6 +4315,20 @@ impl InferenceSession {
                 } else if !self.term_has_projection(term, store)
                     && let Ok(ty) = self.materialize(term, store)
                 {
+                    if let TypeData::Exact(value) = store.get(ty) {
+                        let value = *value;
+                        if let Some(&existing) = self.value_substitutions.get(&rep) {
+                            if existing == value {
+                                return Ok(SolveEffect::Unchanged);
+                            }
+                            return Err(InferenceFailureReason::StructuralMismatch {
+                                left: Box::new(left.clone()),
+                                right: Box::new(right.clone()),
+                            });
+                        }
+                        self.value_substitutions.insert(rep, value);
+                        return Ok(SolveEffect::Changed);
+                    }
                     self.bind(rep, ty, store)
                 } else {
                     // Constraint replay is expected to revisit the same
@@ -5388,7 +5501,14 @@ impl InferenceSession {
         store: &mut TypeStore,
     ) -> Result<crate::types::store::StaticArgument, InferenceMaterializationFailure> {
         match argument {
-            InferenceStaticArgument::Term(term) => self.materialize(term, store).map(crate::types::store::StaticArgument::Term),
+            InferenceStaticArgument::Term(term) => {
+                if let InferenceTerm::Var(variable) = term
+                    && let Some(value) = self.solved_value_for_var(*variable)
+                {
+                    return Ok(crate::types::store::StaticArgument::Value(value));
+                }
+                self.materialize(term, store).map(crate::types::store::StaticArgument::Term)
+            }
             InferenceStaticArgument::RecordRow(row) => {
                 let normalized = self.normalized_record_row(row);
                 let fields = normalized
@@ -5415,6 +5535,7 @@ impl InferenceSession {
                     .map_err(|_| InferenceMaterializationFailure::UnsupportedDomain)
             }
             InferenceStaticArgument::DynamicType => Ok(crate::types::store::StaticArgument::DynamicType),
+            InferenceStaticArgument::Value(value) => Ok(crate::types::store::StaticArgument::Value(*value)),
         }
     }
 
@@ -5430,7 +5551,7 @@ impl InferenceSession {
             InferenceProjectionSubject::Type(term) => ProjectionSubject::Type(self.materialize(term, store)?),
             InferenceProjectionSubject::RecordRow(row) => match self.materialize_static_argument(&InferenceStaticArgument::RecordRow(row.clone()), store)? {
                 crate::types::store::StaticArgument::RecordRow(row) => ProjectionSubject::RecordRow(row),
-                crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::DynamicType => {
+                crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {
                     return Err(InferenceMaterializationFailure::InternalInvariant);
                 }
             },
@@ -5443,7 +5564,7 @@ impl InferenceSession {
                 InferenceTypeMemberArgument::RecordRow(row) => {
                     match self.materialize_static_argument(&InferenceStaticArgument::RecordRow(row.clone()), store)? {
                         crate::types::store::StaticArgument::RecordRow(row) => Ok(TypeMemberArgument::RecordRow(row)),
-                        crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::DynamicType => {
+                        crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {
                             Err(InferenceMaterializationFailure::InternalInvariant)
                         }
                     }

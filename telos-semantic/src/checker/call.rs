@@ -3302,6 +3302,15 @@ fn record_generic_return_materialization_failure(ctx: &mut CheckingContext<'_>, 
             ctx.record_call_status(AnalysisStatus::DynamicBoundary(reason.clone()));
             return TypeKnowledge::Dynamic(reason);
         }
+        TypeMaterializationError::ValueAsType(parameter) => record_internal_row_failure(
+            ctx,
+            "generic return type could not be materialized after inference",
+            format!(
+                "value-bound parameter `{}` appeared in a proper-type position during generic return materialization",
+                ctx.store.type_parameter(parameter).name
+            ),
+            range,
+        ),
         TypeMaterializationError::UnresolvedRowParameter(parameter) => record_blocked_row_diagnostic(
             ctx,
             DiagnosticCode::RecordRowInferenceUnderconstrained,
@@ -3604,7 +3613,7 @@ impl<'a> ParameterUseWalker<'a> {
                     })
             }
             TypeData::Lambda(lambda) => self.visit_lambda(lambda),
-            TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
+            TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
         }
     }
 
@@ -3612,7 +3621,7 @@ impl<'a> ParameterUseWalker<'a> {
         match argument {
             StaticArgument::Term(ty) => self.visit_type(ty),
             StaticArgument::RecordRow(row) => self.visit_row(row),
-            StaticArgument::DynamicType => false,
+            StaticArgument::DynamicType | StaticArgument::Value(_) => false,
         }
     }
 
@@ -3813,6 +3822,7 @@ fn discharge_generic_conformance_obligations(
         match argument {
             crate::types::store::StaticArgument::Term(ty) => instantiation.bind_type(param, ty),
             crate::types::store::StaticArgument::RecordRow(row) => instantiation.bind_row(param, row),
+            crate::types::store::StaticArgument::Value(value) => instantiation.bind_value(param, value),
             crate::types::store::StaticArgument::DynamicType => instantiation.bind_dynamic(param),
         }
     }
@@ -4156,14 +4166,14 @@ fn publish_call_specialization(
         if ctx.store.type_parameter(parameter).kind == crate::types::id::KindId::RECORD_ROW {
             return;
         }
-        let ty = {
+        let argument = {
             let mut session = session_handle.borrow_mut();
-            session.projected_solution(parameter, type_terms, ctx.store)
+            session.projected_static_argument(parameter, type_terms, ctx.store)
         };
-        let Some(ty) = ty else {
+        let Some(argument) = argument else {
             return;
         };
-        bindings.insert(parameter, crate::types::store::StaticArgument::Term(ty));
+        bindings.insert(parameter, argument);
     }
     bindings.extend(
         exact_conformance_arguments(ctx.store, domains, exact_argument_bindings)
@@ -4262,12 +4272,14 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
             ctx.publish_analysis_incident("receiver specialization is missing a required owner binding");
             return;
         };
-        let parameter_kind = ctx.store.type_parameter(parameter).kind;
-        let category_matches = match argument {
-            crate::types::store::StaticArgument::Term(ty) => ctx.store.kind_of(ty) == parameter_kind,
-            crate::types::store::StaticArgument::RecordRow(_) => parameter_kind == KindId::RECORD_ROW,
-            crate::types::store::StaticArgument::DynamicType => parameter_kind == KindId::TYPE,
-        };
+        let parameter_data = ctx.store.type_parameter(parameter).clone();
+        let parameter_classifier = parameter_data
+            .value_classifier
+            .unwrap_or_else(|| ctx.store.classifier_of_kind(parameter_data.kind));
+        let category_matches = !matches!(
+            crate::types::fits::argument_fits(ctx.store, ctx.hierarchy.inner(), argument, parameter_classifier),
+            crate::types::fits::Fit::No(_)
+        );
         if !category_matches {
             ctx.publish_analysis_incident("receiver specialization argument category does not match its owner parameter kind");
             return;

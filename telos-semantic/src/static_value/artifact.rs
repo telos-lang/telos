@@ -159,7 +159,7 @@ impl StaticExportContext {
             let data = store.get_value(value.value_id()).ok_or_else(|| referential("unknown static root"))?;
             let mut children = Vec::new();
             let ty = match data {
-                StaticValueData::Type(ty) | StaticValueData::StaticTerm(ty) => Some(*ty),
+                StaticValueData::Type(ty) => Some(*ty),
                 StaticValueData::Tuple(id) => {
                     children.extend(store.get_tuple(*id).map_err(store_error)?.iter().copied());
                     None
@@ -265,7 +265,7 @@ impl StaticExportContext {
                             self.context.symbol_order.push(*sym);
                         }
                     }
-                    StaticValueData::Type(ty) | StaticValueData::StaticTerm(ty) => {
+                    StaticValueData::Type(ty) => {
                         self.type_export.ty(*ty)?;
                     }
                     StaticValueData::Tuple(tid) => {
@@ -565,7 +565,6 @@ impl StaticExportContext {
                         id: *self.symbol_ids.get(sym).ok_or_else(|| referential("missing symbol id"))?,
                     },
                     StaticValueData::Type(ty) => StaticValueV1::Type { ty: type_export.ty(*ty)? },
-                    StaticValueData::StaticTerm(ty) => StaticValueV1::StaticTerm { ty: type_export.ty(*ty)? },
                     StaticValueData::Tuple(tid) => StaticValueV1::Tuple {
                         id: *self.tuple_ids.get(tid).ok_or_else(|| referential("missing tuple id"))?,
                     },
@@ -950,7 +949,8 @@ pub fn import_static_value_graph_with_allocation_budget(
             StaticValueV1::String { id } => StaticValueData::String(StaticStringId(id.0)),
             StaticValueV1::Symbol { id } => StaticValueData::Symbol(StaticSymbolId(id.0)),
             StaticValueV1::Type { ty } => StaticValueData::Type(type_relocation.ty(*ty)?),
-            StaticValueV1::StaticTerm { ty } => StaticValueData::StaticTerm(type_relocation.ty(*ty)?),
+            // Legacy: imported StaticTerm values are now unified into Type.
+            StaticValueV1::StaticTerm { ty } => StaticValueData::Type(type_relocation.ty(*ty)?),
             StaticValueV1::Tuple { id } => StaticValueData::Tuple(StaticTupleId(id.0)),
             StaticValueV1::Sequence { id } => StaticValueData::Sequence(StaticSequenceId(id.0)),
             StaticValueV1::Record { id } => StaticValueData::Record(StaticRecordId(id.0)),

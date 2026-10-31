@@ -303,7 +303,7 @@ pub fn validate_type_member_arguments(
                 let actual = match argument {
                     TypeMemberArgument::Type(ty) => store.kind_of(*ty),
                     TypeMemberArgument::Const(ConstTerm::Int(value)) => {
-                        let integer = store.const_int(value.clone());
+                        let integer = store.exact_int(value.clone());
                         store.kind_of(integer)
                     }
                     TypeMemberArgument::RecordRow(_) => KindId::RECORD_ROW,
@@ -326,7 +326,7 @@ pub fn validate_type_member_arguments(
                         }
                     }
                     TypeMemberArgument::Const(ConstTerm::Int(value)) => {
-                        let integer = store.const_int(value.clone());
+                        let integer = store.exact_int(value.clone());
                         TypeMemberDomain::Kind(store.kind_of(integer))
                     }
                     TypeMemberArgument::RecordRow(_) => TypeMemberDomain::Kind(KindId::RECORD_ROW),

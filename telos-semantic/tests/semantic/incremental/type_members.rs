@@ -134,9 +134,9 @@ fn source_type_members_publish_checked_signatures_without_changing_namespace_sel
 
     let module = module();
     let source_a =
-        "type data Shape { Scalar }\ntype data Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  type Preserve<T: Shape>: Shape\n}\n";
+        "data Shape { Scalar }\ndata Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  type Preserve<T: Shape>: Shape\n}\n";
     let source_b =
-        "type data Shape { Scalar }\ntype data Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Other\n  type Preserve<T: Shape>: Shape\n}\n";
+        "data Shape { Scalar }\ndata Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Other\n  type Preserve<T: Shape>: Shape\n}\n";
     let mut session = SemanticWorkspaceSession::new();
 
     let initial = session
@@ -330,8 +330,8 @@ fn alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysi
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source_a = "type data Shape { Scalar }\ntype data Other { Point }\ndata Tensor<T: Type, S: Shape>()\ntype V: Type = Tensor<Int, Shape::Scalar>\ntype Unrelated = Int\n";
-    let source_b = "type data Shape { Scalar }\ntype data Other { Point }\ndata Tensor<T: Type, S: Other>()\ntype V: Type = Tensor<Int, Shape::Scalar>\ntype Unrelated = Int\n";
+    let source_a = "data Shape { Scalar }\ndata Other { Point }\ndata Tensor<T: Type, S: Shape>()\ntype V: Type = Tensor<Int, Shape::Scalar>\ntype Unrelated = Int\n";
+    let source_b = "data Shape { Scalar }\ndata Other { Point }\ndata Tensor<T: Type, S: Other>()\ntype V: Type = Tensor<Int, Shape::Scalar>\ntype Unrelated = Int\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), source_a, 1))
@@ -364,7 +364,7 @@ fn static_case_catalog_distinguishes_singleton_from_empty_constructor() {
     use telos_semantic::identity::StaticDomainDeclarationId;
 
     let module = module();
-    let source = "type data Shape { Scalar; Empty() }\ntype DefaultShape: Shape = Shape::Scalar\ntype EmptyShape: Shape = Shape::Empty()\n";
+    let source = "data Shape { Scalar; Empty() }\ntype DefaultShape: Shape = Shape::Scalar\ntype EmptyShape: Shape = Shape::Empty()\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
@@ -388,7 +388,7 @@ fn recursive_static_domain_payload_depends_on_the_domain_header_only() {
     use telos_semantic::identity::StaticDomainDeclarationId;
 
     let module = module();
-    let source = "type data Tree { Leaf; Branch(_ subtree: Tree) }\n";
+    let source = "data Tree { Leaf; Branch(_ subtree: Tree) }\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
@@ -411,7 +411,7 @@ fn alias_and_static_case_signature_cycle_is_rejected_as_one_component() {
     use telos_semantic::identity::StaticDomainDeclarationId;
 
     let module = module();
-    let source = "type data Shape { Scalar; Wrap(_ value: Alias) }\ntype Alias: Shape = Shape::Wrap<Shape::Scalar>(_)\n";
+    let source = "data Shape { Scalar; Wrap(_ value: Alias) }\ntype Alias: Shape = Shape::Wrap<Shape::Scalar>(_)\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
@@ -449,7 +449,7 @@ fn associated_generic_static_case_signature_dependencies_join_the_cycle_graph() 
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source = "class Container<T: Type> { type data State { Ready; Box(_ value: Alias) } }\ntype Alias: Container<Int>::State = Container<Int>::State::Box<Container<Int>::State::Ready>(_)\n";
+    let source = "class Container<T: Type> { data State { Ready; Box(_ value: Alias) } }\ntype Alias: Container<Int>::State = Container<Int>::State::Box<Container<Int>::State::Ready>(_)\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module, source, 1))
         .expect("semantic test update should succeed");
@@ -471,8 +471,8 @@ fn static_case_rename_invalidates_alias_and_matches_cold_analysis() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let before = "type data Shape { Scalar }\ntype DefaultShape: Shape = Shape::Scalar\n";
-    let after = "type data Shape { Vector }\ntype DefaultShape: Shape = Shape::Scalar\n";
+    let before = "data Shape { Scalar }\ntype DefaultShape: Shape = Shape::Scalar\n";
+    let after = "data Shape { Vector }\ntype DefaultShape: Shape = Shape::Scalar\n";
     let mut incremental = SemanticWorkspaceSession::new();
     assert!(
         !incremental
@@ -499,7 +499,7 @@ fn associated_static_case_alias_uses_domain_catalog() {
     use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId};
 
     let module = module();
-    let source = "class Parser { type data State { Start; Done } }\ntype Initial = Parser::State::Start\n";
+    let source = "class Parser { data State { Start; Done } }\ntype Initial = Parser::State::Start\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
@@ -560,7 +560,7 @@ fn associated_surface_rejects_type_member_collision_with_owner_behavior() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source = "type data Shape { Scalar }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  Transform() -> Int { 1 }\n}\n";
+    let source = "data Shape { Scalar }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  Transform() -> Int { 1 }\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let result = session
         .update(single_module_input(module.clone(), source, 1))
@@ -583,8 +583,8 @@ fn associated_collision_introduction_and_removal_refresh_incrementally_with_cold
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source_a = "type data Shape { Scalar }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n}\n";
-    let source_b = "type data Shape { Scalar }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  Transform() -> Int { 1 }\n}\n";
+    let source_a = "data Shape { Scalar }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n}\n";
+    let source_b = "data Shape { Scalar }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  Transform() -> Int { 1 }\n}\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let revision_a = incremental
         .update(single_module_input(module.clone(), source_a, 1))
@@ -676,7 +676,7 @@ fn wrong_user_static_domain_argument_is_rejected() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source = "type data Shape { Scalar }\ndata Tensor<S: Shape>()\ntype Bad = Tensor<Int>\n";
+    let source = "data Shape { Scalar }\ndata Tensor<S: Shape>()\ntype Bad = Tensor<Int>\n";
     let mut session = SemanticWorkspaceSession::new();
     let result = session
         .update(single_module_input(module, source, 1))
@@ -697,8 +697,8 @@ fn associated_static_domain_case_edit_invalidates_and_matches_cold_analysis() {
     use std::sync::Arc;
 
     let module = module();
-    let source_a = "data Packet(bytes: Int)\nimpl Packet { type data State { Unread; Parsed } }\nclass Geometry { type Keep<T: Type>: Type }\n";
-    let source_b = "data Packet(bytes: Int)\nimpl Packet { type data State { Unread; Ready } }\nclass Geometry { type Keep<T: Type>: Type }\n";
+    let source_a = "data Packet(bytes: Int)\nimpl Packet { data State { Unread; Parsed } }\nclass Geometry { type Keep<T: Type>: Type }\n";
+    let source_b = "data Packet(bytes: Int)\nimpl Packet { data State { Unread; Ready } }\nclass Geometry { type Keep<T: Type>: Type }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), source_a, 1))
@@ -767,8 +767,8 @@ fn associated_static_case_signature_edit_invalidates_and_matches_cold_analysis()
     use std::sync::Arc;
 
     let module = module();
-    let source_a = "type data Shape { Scalar }\ntype data Other { Point }\nclass Parser { type data State { Value(_ shape: Shape); Stay(_ shape: Shape) } }\n";
-    let source_b = "type data Shape { Scalar }\ntype data Other { Point }\nclass Parser { type data State { Value(_ shape: Other); Stay(_ shape: Shape) } }\n";
+    let source_a = "data Shape { Scalar }\ndata Other { Point }\nclass Parser { data State { Value(_ shape: Shape); Stay(_ shape: Shape) } }\n";
+    let source_b = "data Shape { Scalar }\ndata Other { Point }\nclass Parser { data State { Value(_ shape: Other); Stay(_ shape: Shape) } }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let initial = incremental
         .update(single_module_input(module.clone(), source_a, 1))
@@ -834,8 +834,8 @@ fn associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parit
     use std::sync::Arc;
 
     let module = module();
-    let source_type = "type data Shape { Scalar }\nclass Container<T: Type> { type data State { Box(_ value: T) } }\n";
-    let source_shape = "type data Shape { Scalar }\nclass Container<T: Shape> { type data State { Box(_ value: T) } }\n";
+    let source_type = "data Shape { Scalar }\nclass Container<T: Type> { data State { Box(_ value: T) } }\n";
+    let source_shape = "data Shape { Scalar }\nclass Container<T: Shape> { data State { Box(_ value: T) } }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let initial = incremental
         .update(single_module_input(module.clone(), source_type, 1))
@@ -889,9 +889,9 @@ fn inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysi
 
     let module = module();
     let source_a =
-        "type data Shape { Scalar }\ntype data Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { type data State { Value(_ shape: Shape) } }\n";
+        "data Shape { Scalar }\ndata Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { data State { Value(_ shape: Shape) } }\n";
     let source_b =
-        "type data Shape { Scalar }\ntype data Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { type data State { Value(_ shape: Other) } }\n";
+        "data Shape { Scalar }\ndata Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { data State { Value(_ shape: Other) } }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), source_a, 1))

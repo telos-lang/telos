@@ -87,6 +87,31 @@ impl FieldLifecycleTable {
         }
     }
 
+    /// Seeds every instance field of `owner` as initialized at its declared
+    /// contract. Used for code that runs on fully constructed instances, such
+    /// as class invariants, where constructor completion is a precondition.
+    pub fn seed_flow_for_constructed_owner(&self, flow: &mut FlowState, owner: &DeclarationId) {
+        for fact in self
+            .fields
+            .values()
+            .filter(|fact| fact.field.owner == *owner && fact.field.side == DispatchSide::Instance)
+        {
+            let validity = match fact.validity {
+                FieldContractValidity::Unchecked => FieldContractValidity::Assumed,
+                ref other => other.clone(),
+            };
+            flow.seed_field(FieldState {
+                field: fact.field.clone(),
+                contract: fact.contract.clone(),
+                current: lifecycle_read_knowledge(&fact.contract, FieldInitialization::DefinitelyInitialized, &validity, fact.causal_invalidity),
+                initialization: FieldInitialization::DefinitelyInitialized,
+                validity,
+                causal_invalidity: fact.causal_invalidity,
+                version: 0,
+            });
+        }
+    }
+
     pub fn extend(&mut self, other: Self) {
         for (field, fact) in other.fields {
             self.insert(field, fact);

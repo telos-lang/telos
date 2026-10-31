@@ -2,23 +2,29 @@ use crate::semantic::support::{Fixture, assert_source_contract, assert_validated
 use telos_semantic::identity::DispatchSide;
 use telos_semantic::types::evidence::{EvidenceStatus, TypeKnowledge, UnknownReason};
 
-/// LAW: legacy generic-family queries remain ordinary Bool sends without refinement authority.
+/// LAW: an ordinary Bool-returning query on a generic-family input never gains refinement
+/// authority, so applied facts survive branch and loop joins.
 #[test]
-fn bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins() {
+fn ordinary_bool_queries_preserve_applied_facts_through_branch_and_loop_joins() {
     let f = Fixture::new(
         r#"
+class Ancestry {
+  @class
+  matches(_ value: Dynamic) -> Bool { true }
+}
+
 class Probe {
   @class
   check(_ flag: Bool, _ input: List<Int>) -> List<Int> {
-    let positive = input.is(List)
-    let negative = not input.is(List)
-    if flag and input.is(List) {
+    let positive = Ancestry.matches(input)
+    let negative = not Ancestry.matches(input)
+    if flag and Ancestry.matches(input) {
       let positive_branch = input
     } else {
       let negative_branch = input
     }
     let mut keep_going = flag
-    while keep_going and not input.is(List) {
+    while keep_going and not Ancestry.matches(input) {
       keep_going = false
     }
     input
@@ -29,8 +35,8 @@ class Probe {
 
     let run = f.callable("Probe", "check", DispatchSide::Class);
     let bool_ty = f.ty("Bool");
-    assert_eq!(f.expression_n(run, "input.is(List)", 0).knowledge.ty(), Some(bool_ty));
-    assert_eq!(f.expression_n(run, "input.is(List)", 1).knowledge.ty(), Some(bool_ty));
+    assert_eq!(f.expression_n(run, "Ancestry.matches(input)", 0).knowledge.ty(), Some(bool_ty));
+    assert_eq!(f.expression_n(run, "Ancestry.matches(input)", 1).knowledge.ty(), Some(bool_ty));
 
     let input = f.binding(run, "input");
     let declared = input.declared_type().expect("List<Int> input contract");

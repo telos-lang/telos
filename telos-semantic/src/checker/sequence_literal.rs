@@ -10,14 +10,16 @@ use std::rc::Rc;
 use super::analysis::{SequenceConstructionPlan, SequenceExpansionResolution, SequenceLiteralFamily, SequenceLiteralResolution};
 use super::annotation_elaboration::{AnnotationElaboration, elaborate_annotation};
 use super::context::{CheckingContext, EvaluationPhase};
-use super::expected::{ExpectationOrigin, ExpectedType, canonical_collection_arguments, inference_origin_matches};
+use super::expected::{
+    ExpectationOrigin, ExpectedType, canonical_collection_arguments, canonical_collection_static_arguments, inference_origin_matches,
+};
 use super::expression::{analyze_expression, check_typed_expr_with_publication};
-use super::inference::{ConstraintOrigin, InferenceRelation, InferenceTerm};
+use super::inference::{ConstraintOrigin, InferenceRelation, InferenceStaticArgument, InferenceTerm};
 use super::typed_expr::TypedExpression;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
-use crate::types::id::TypeId;
-use crate::types::store::{AnonymousTupleRemainder, TypeData};
+use crate::types::id::{KindId, TypeId};
+use crate::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
 use num_bigint::BigInt;
 use telos_ast::ast::{BracketLiteralElement, BracketLiteralExpr, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr};
 use telos_common::range::SourceRange;
@@ -36,7 +38,7 @@ fn family(ctx: &CheckingContext<'_>, expected: &ExpectedType) -> Option<Sequence
     .find_map(|(family, declaration, arity)| {
         (expected
             .ty()
-            .is_some_and(|ty| canonical_collection_arguments(ctx.store, ty, declaration, arity).is_some())
+            .is_some_and(|ty| canonical_collection_static_arguments(ctx.store, ty, declaration, arity).is_some())
             || inference_origin_matches(ctx.store, expected, declaration))
         .then_some(family)
     })
@@ -49,31 +51,40 @@ fn default_family(ctx: &CheckingContext<'_>) -> SequenceLiteralFamily {
     }
 }
 
-fn argument(ctx: &CheckingContext<'_>, expected: &ExpectedType, family: SequenceLiteralFamily, index: usize) -> ExpectedType {
+fn argument(ctx: &mut CheckingContext<'_>, expected: &ExpectedType, family: SequenceLiteralFamily, index: usize) -> ExpectedType {
     let (declaration, arity) = match family {
-        SequenceLiteralFamily::List => (&ctx.core_ids.list, 1),
-        SequenceLiteralFamily::Array => (&ctx.core_ids.array, 1),
-        SequenceLiteralFamily::Vector => (&ctx.core_ids.vector, 2),
+        SequenceLiteralFamily::List => (ctx.core_ids.list.clone(), 1),
+        SequenceLiteralFamily::Array => (ctx.core_ids.array.clone(), 1),
+        SequenceLiteralFamily::Vector => (ctx.core_ids.vector.clone(), 2),
     };
     if let Some(ty) = expected.ty() {
-        return canonical_collection_arguments(ctx.store, ty, declaration, arity)
+        return canonical_collection_static_arguments(ctx.store, ty, &declaration, arity)
             .and_then(|arguments| arguments.get(index).copied())
+            .and_then(|arg| match arg {
+                StaticArgument::Term(ty) => Some(ty),
+                StaticArgument::Value(val) => Some(ctx.store.intern_with_kind(TypeData::Exact(val), KindId::TYPE)),
+                StaticArgument::RecordRow(_) | StaticArgument::DynamicType => None,
+            })
             .map(|ty| ExpectedType::proper_from(ty, ExpectationOrigin::CollectionElement))
             .unwrap_or(ExpectedType::None);
     }
-    if inference_origin_matches(ctx.store, expected, declaration)
+    if inference_origin_matches(ctx.store, expected, &declaration)
         && let ExpectedType::Inference {
             context,
             term: InferenceTerm::Applied { arguments, .. },
             ..
         } = expected
     {
-        return arguments
-            .get(index)
-            .and_then(|argument| argument.term())
-            .cloned()
-            .map(|term| ExpectedType::inference_from(*context, term, ExpectationOrigin::CollectionElement))
-            .unwrap_or(ExpectedType::None);
+        return match arguments.get(index) {
+            Some(InferenceStaticArgument::Term(term)) => {
+                ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::CollectionElement)
+            }
+            Some(InferenceStaticArgument::Value(val)) => {
+                let ty = ctx.store.intern_with_kind(TypeData::Exact(*val), KindId::TYPE);
+                ExpectedType::proper_from(ty, ExpectationOrigin::CollectionElement)
+            }
+            _ => ExpectedType::None,
+        };
     }
     ExpectedType::None
 }
@@ -250,19 +261,28 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                         match ctx.store.get(source_ty).clone() {
                             TypeData::Unit => {
                                 exact = Some(SequenceExpansionResolution::TuplePositionals {
-                                    extent: ctx.store.const_int(0),
+                                    extent: ctx.store.exact_int(0),
                                 })
                             }
                             TypeData::Tuple(tuple) if tuple.positional_remainder == AnonymousTupleRemainder::None => {
                                 items.extend(tuple.elements.iter().filter(|entry| entry.label.is_none()).map(|entry| entry.ty));
                                 exact = Some(SequenceExpansionResolution::TuplePositionals {
-                                    extent: ctx.store.const_int(BigInt::from(items.len())),
+                                    extent: ctx.store.exact_int(BigInt::from(items.len())),
                                 });
                             }
                             _ => {
-                                if let Some(arguments) = canonical_collection_arguments(ctx.store, source_ty, &ctx.core_ids.vector, 2) {
-                                    items.push(arguments[0]);
-                                    exact = Some(SequenceExpansionResolution::VectorStorage { extent: arguments[1] });
+                                if let Some(arguments) = canonical_collection_static_arguments(ctx.store, source_ty, &ctx.core_ids.vector, 2) {
+                                    if let Some(elem_ty) = arguments[0].as_type_id() {
+                                        items.push(elem_ty);
+                                        let extent_ty = match arguments[1] {
+                                            StaticArgument::Term(ty) => Some(ty),
+                                            StaticArgument::Value(val) => Some(ctx.store.intern_with_kind(TypeData::Exact(val), KindId::TYPE)),
+                                            StaticArgument::RecordRow(_) | StaticArgument::DynamicType => None,
+                                        };
+                                        if let Some(extent) = extent_ty {
+                                            exact = Some(SequenceExpansionResolution::VectorStorage { extent });
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -299,10 +319,12 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                         let extent = match exact {
                             SequenceExpansionResolution::TuplePositionals { extent } | SequenceExpansionResolution::VectorStorage { extent } => extent,
                         };
-                        match ctx.store.get(extent) {
-                            TypeData::ConstInt(value) => concrete_count += value.to_bigint(),
-                            _ if symbolic_extent.is_none() => symbolic_extent = Some(extent),
-                            _ => valid = false,
+                        if let Some(value) = ctx.store.exact_int_value(extent) {
+                            concrete_count += value.to_bigint();
+                        } else if symbolic_extent.is_none() {
+                            symbolic_extent = Some(extent);
+                        } else {
+                            valid = false;
                         }
                         exact_expansions.insert(*range, exact);
                     }
@@ -357,7 +379,7 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                 }
                 symbolic
             } else {
-                ctx.store.const_int(concrete_count)
+                ctx.store.exact_int(concrete_count)
             };
             match constrain(ctx, &extent_expected, extent, true) {
                 ConstraintApplication::ConcreteSatisfied | ConstraintApplication::InferenceRegistered => {}
@@ -429,8 +451,9 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                 None
             };
             if let Some(solved) = solved {
-                element_type = canonical_collection_arguments(ctx.store, solved, &declaration, if extent.is_some() { 2 } else { 1 })
-                    .and_then(|args| args.first().copied());
+                element_type = canonical_collection_static_arguments(ctx.store, solved, &declaration, if extent.is_some() { 2 } else { 1 })
+                    .and_then(|args| args.first().copied())
+                    .and_then(|arg| arg.as_type_id());
             } else {
                 for hole in holes {
                     error(
@@ -446,9 +469,13 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         let Some(element_type) = element_type else {
             return TypedExpression::unknown(UnknownReason::NoTypeEvidence);
         };
-        let mut arguments = vec![element_type];
-        arguments.extend(extent);
-        let Ok(result_type) = ctx.store.apply_type_form(form, &arguments) else {
+        let extent_arg = extent.map(|ext| match ctx.store.get(ext) {
+            TypeData::Exact(val) => StaticArgument::Value(*val),
+            _ => StaticArgument::Term(ext),
+        });
+        let mut arguments = vec![StaticArgument::Term(element_type)];
+        arguments.extend(extent_arg);
+        let Ok(result_type) = ctx.store.apply_static_form(form, &arguments) else {
             return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
         };
         let mut result = TypedExpression::established(result_type, EvidenceOrigin::Syntax, literal.range);

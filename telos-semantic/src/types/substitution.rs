@@ -13,10 +13,11 @@ use crate::declarations::DeclarationTypeTable;
 use telos_type_meta::allocation::AllocationBudget;
 use std::collections::HashMap;
 
-/// A map of type parameter replacements (`T -> Type`).
+/// A map of type parameter replacements (`T -> Type`, `N -> StaticValueId`).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TypeSubstitution {
     bindings: AnalysisMap<TypeParameterId, TypeId>,
+    value_bindings: AnalysisMap<TypeParameterId, crate::static_value::StaticValueId>,
 }
 
 /// Errors made explicit when C2 pack terms are re-canonicalized after substitution.
@@ -36,7 +37,10 @@ impl TypeSubstitution {
     }
 
     pub fn from_bindings(bindings: HashMap<TypeParameterId, TypeId>) -> Self {
-        Self { bindings: bindings.into() }
+        Self {
+            bindings: bindings.into(),
+            value_bindings: AnalysisMap::default(),
+        }
     }
 
     /// Constructs an imported substitution directly from an allocation-budgeted,
@@ -44,6 +48,7 @@ impl TypeSubstitution {
     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self, AnalysisMapBuildError> {
         Ok(Self {
             bindings: AnalysisMap::from_budgeted_entries(entries, allocations)?,
+            value_bindings: AnalysisMap::default(),
         })
     }
 
@@ -52,10 +57,20 @@ impl TypeSubstitution {
         &self.bindings
     }
 
+    /// Reads static value bindings for value generic parameters.
+    pub fn value_bindings(&self) -> &AnalysisMap<TypeParameterId, crate::static_value::StaticValueId> {
+        &self.value_bindings
+    }
+
     /// Mutates source-side substitutions. Imported frozen substitutions reject
     /// writes with a typed error.
     pub fn bind_source(&mut self, param: TypeParameterId, ty: TypeId) -> Result<(), FrozenAnalysisMapMutation> {
         self.bindings.insert_source(param, ty).map(|_| ())
+    }
+
+    /// Mutates source-side value substitutions.
+    pub fn bind_value_source(&mut self, param: TypeParameterId, value: crate::static_value::StaticValueId) -> Result<(), FrozenAnalysisMapMutation> {
+        self.value_bindings.insert_source(param, value).map(|_| ())
     }
 
     /// Preserves the source-checker construction API. This is intentionally
@@ -64,16 +79,25 @@ impl TypeSubstitution {
         self.bind_source(param, ty).expect("type substitution is source mutable");
     }
 
+    /// Binds a value generic parameter to a canonical static value in the paired store.
+    pub fn bind_value(&mut self, param: TypeParameterId, value: crate::static_value::StaticValueId) {
+        self.bind_value_source(param, value).expect("type substitution is source mutable");
+    }
+
     pub fn get(&self, param: TypeParameterId) -> Option<TypeId> {
         self.bindings.get(&param).copied()
     }
 
+    pub fn get_value(&self, param: TypeParameterId) -> Option<crate::static_value::StaticValueId> {
+        self.value_bindings.get(&param).copied()
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.bindings.is_empty()
+        self.bindings.is_empty() && self.value_bindings.is_empty()
     }
 
     pub fn len(&self) -> usize {
-        self.bindings.len()
+        self.bindings.len() + self.value_bindings.len()
     }
 
     /// Applies substitution through C2 pack composition terms without hiding a
@@ -120,6 +144,7 @@ impl TypeSubstitution {
                         }
                         super::store::StaticArgument::RecordRow(row) => Ok(super::store::StaticArgument::RecordRow(*row)),
                         super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                        super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?
                     .into_boxed_slice();
@@ -147,12 +172,18 @@ impl TypeSubstitution {
                     .iter()
                     .map(|argument| match argument {
                         super::store::StaticArgument::Term(argument) => {
+                            if let TypeData::Parameter(param_id) = store.get(*argument)
+                                && let Some(&value) = self.value_bindings.get(param_id)
+                            {
+                                return Ok(super::store::StaticArgument::Value(value));
+                            }
                             Ok(super::store::StaticArgument::Term(self.try_apply_with_arena(store, arena, *argument)?))
                         }
                         super::store::StaticArgument::RecordRow(row) => {
                             Ok(super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row)))
                         }
                         super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                        super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
                 Ok(store.apply_static_form_with_arena(arena, subst_origin, &subst_args)?)
@@ -287,11 +318,19 @@ impl TypeSubstitution {
                 let subst_args = arguments
                     .iter()
                     .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument)),
+                        super::store::StaticArgument::Term(argument) => {
+                            if let TypeData::Parameter(param_id) = store.get(*argument)
+                                && let Some(&value) = self.value_bindings.get(param_id)
+                            {
+                                return super::store::StaticArgument::Value(value);
+                            }
+                            super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument))
+                        }
                         super::store::StaticArgument::RecordRow(row) => {
                             super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row))
                         }
                         super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                        super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                     })
                     .collect::<Vec<_>>();
                 store.apply_static_form_with_arena(arena, subst_origin, &subst_args).unwrap_or(ty)
@@ -489,12 +528,13 @@ impl TypeSubstitution {
                         super::store::StaticArgument::Term(argument) => super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument)),
                         super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
                         super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                        super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
             }
-            TypeData::ConstInt(_) => ty,
+            TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
             TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
         }
     }
@@ -521,8 +561,10 @@ pub fn substitution_for_applied(declarations: &DeclarationTypeTable, store: &Typ
             if let Some(sig) = &info.generic_signature {
                 let mut subst = TypeSubstitution::new();
                 for (&param_id, argument) in sig.parameters.iter().zip(arguments.iter()) {
-                    if let Some(arg_ty) = argument.as_type_id() {
-                        subst.bind(param_id, arg_ty);
+                    match argument {
+                        super::store::StaticArgument::Term(arg_ty) => subst.bind(param_id, *arg_ty),
+                        super::store::StaticArgument::Value(value) => subst.bind_value(param_id, *value),
+                        _ => {}
                     }
                 }
                 return Some(subst);
@@ -623,6 +665,7 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                         super::store::StaticArgument::RecordRow(specialize_self_row(store, declarations, receiver, *row))
                     }
                     super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                    super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                 })
                 .collect::<Vec<_>>();
             store.apply_static_form(subst_origin, &subst_args).unwrap_or(ty)
@@ -824,12 +867,13 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                         super::store::StaticArgument::RecordRow(specialize_self_row(store, declarations, receiver, *row))
                     }
                     super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                    super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                 })
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
             store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
         }
-        TypeData::ConstInt(_) => ty,
+        TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
         TypeData::Parameter(_)
         | TypeData::Lambda(_)
         | TypeData::Never

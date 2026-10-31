@@ -275,10 +275,8 @@ pub enum StaticValueData {
     String(StaticStringId),
     /// Symbol spelling in the owning store.
     Symbol(StaticSymbolId),
-    /// Proper type value.
+    /// Type-level value (proper type or other kinded term).
     Type(TypeId),
-    /// C3 static term that is not a proper type.
-    StaticTerm(TypeId),
     /// Ordered immutable tuple value.
     Tuple(StaticTupleId),
     /// Immutable homogeneous `Array` or `Vector` value.
@@ -308,9 +306,12 @@ pub enum StaticValueStoreError {
     /// A Type-valued static value must have proper kind `Type`.
     #[error("type id {ty:?} has kind {kind:?}, expected proper kind Type")]
     NonProperType { ty: TypeId, kind: KindId },
-    /// A StaticTerm must not be a proper type.
-    #[error("type id {0:?} has proper kind Type and must be stored as StaticValueData::Type")]
-    ProperTypeAsStaticTerm(TypeId),
+    /// A type-level static value must not be a pack representation.
+    #[error("type id {0:?} is a pack representation and cannot be stored as a static type value")]
+    PackRepresentationAsType(TypeId),
+    /// The value's shape cannot be a type argument (P2 §5.1).
+    #[error("static value of this shape cannot be a type argument")]
+    NotATypeArgument,
     /// A structural value needs declaration products to derive its ordinary type.
     #[error("structural static value type requires semantic declaration products")]
     StructuralValueNeedsSemanticProducts,
@@ -506,6 +507,58 @@ impl StaticValueStore {
                 .all(|i| self.get_pack_backing(StaticPackBackingId(i as u32)) == prefix.get_pack_backing(StaticPackBackingId(i as u32)))
             && self.pack_count() >= prefix.pack_count()
             && (0..prefix.pack_count()).all(|i| self.get_pack_data(StaticPackId(i as u32)) == prefix.get_pack_data(StaticPackId(i as u32)))
+    }
+
+    /// Imports `reference` from `source` into this store, preserving value identity.
+    ///
+    /// Both stores must classify their `TypeId`s against the same `TypeStore` lineage; this
+    /// is how a value evaluated in a scratch store becomes a type argument of its paired
+    /// store (P2 §5.1). Collections, records, and packs are not type arguments yet.
+    pub fn import_value(&mut self, source: &StaticValueStore, reference: StaticValueRef) -> Result<StaticValueRef, StaticValueStoreError> {
+        if reference.store == self.id {
+            self.get(reference)?;
+            return Ok(reference);
+        }
+        Ok(match source.get(reference)?.clone() {
+            StaticValueData::Unit => self.intern_unit(),
+            StaticValueData::Bool(value) => self.intern_bool(value),
+            StaticValueData::Char(value) => self.intern_char(value),
+            StaticValueData::Int(value) => self.intern_int(value.to_bigint()),
+            StaticValueData::Float(value) => self.intern_float(value),
+            StaticValueData::String(id) => self.intern_string(source.get_string(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
+            StaticValueData::Symbol(id) => self.intern_symbol(source.get_symbol(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
+            StaticValueData::Type(ty) => self.intern(StaticValueData::Type(ty)),
+            StaticValueData::Tuple(id) => {
+                let elements = source
+                    .get_tuple(id)?
+                    .to_vec()
+                    .into_iter()
+                    .map(|element| self.import_value(source, element))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.intern_tuple(elements)?
+            }
+            StaticValueData::Data(id) => {
+                let data = source.get_data(id)?.clone();
+                let components = data
+                    .components
+                    .iter()
+                    .map(|(component, value)| Ok((component.clone(), self.import_value(source, *value)?)))
+                    .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                self.intern_data_reconstructed(data.owner, data.constructor, data.result_type, components)?
+            }
+            StaticValueData::Variant(id) => {
+                let variant = source.get_variant(id)?.clone();
+                let fields = variant
+                    .fields
+                    .iter()
+                    .map(|(field, value)| Ok((field.clone(), self.import_value(source, *value)?)))
+                    .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                self.intern_variant_reconstructed(variant.variant, variant.result_type, fields)?
+            }
+            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) => {
+                return Err(StaticValueStoreError::NotATypeArgument);
+            }
+        })
     }
 
     /// Creates a fresh store lineage.
@@ -786,28 +839,15 @@ impl StaticValueStore {
             if arguments.len() != 2 {
                 return Err(StaticValueStoreError::InvalidSequenceType(result_type));
             }
-            let extent_type = match arguments[1] {
-                crate::types::store::StaticArgument::Term(extent_type) => extent_type,
-                crate::types::store::StaticArgument::RecordRow(_) | crate::types::store::StaticArgument::DynamicType => {
-                    return Err(StaticValueStoreError::InvalidSequenceExtent(result_type));
-                }
-            };
-            let extent_kind = self.checked_kind(extent_type, types)?;
-            let crate::types::store::TypeData::ConstInt(extent) = types.get(extent_type) else {
+            let Some(extent) = types.int_argument_value(arguments[1].clone()) else {
                 return Err(StaticValueStoreError::InvalidSequenceExtent(result_type));
             };
-            if !matches!(
-                types.get_kind(extent_kind),
-                crate::types::KindData::StaticDomain(domain) if *domain == types.const_int_domain()
-            ) {
-                return Err(StaticValueStoreError::InvalidSequenceExtent(result_type));
-            }
             if extent.to_bigint().sign() == num_bigint::Sign::Minus {
                 return Err(StaticValueStoreError::NegativeSequenceExtent(extent.clone()));
             }
             if extent.to_bigint() != BigInt::from(elements.len()) {
                 return Err(StaticValueStoreError::SequenceExtentMismatch {
-                    extent: extent.clone(),
+                    extent,
                     actual: elements.len(),
                 });
             }
@@ -1362,7 +1402,7 @@ impl StaticValueStore {
             StaticValueData::Float(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Float)?,
             StaticValueData::String(_) => self.builtin_type(types, telos_native_meta::UniverseKey::String)?,
             StaticValueData::Symbol(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?,
-            StaticValueData::Type(ty) | StaticValueData::StaticTerm(ty) => {
+            StaticValueData::Type(ty) => {
                 self.checked_kind(ty, types)?;
                 ty
             }
@@ -1447,22 +1487,22 @@ impl StaticValueStore {
         })
     }
 
-    /// Interns a proper type after validating it against the supplied type store.
+    /// Interns a type-level value (proper type or other kinded term) after
+    /// validating it against the supplied type store.  Rejects pack
+    /// representations, which are not first-class type-level values.
     pub fn intern_type(&mut self, ty: TypeId, types: &TypeStore) -> Result<StaticValueRef, StaticValueStoreError> {
         let kind = self.checked_kind(ty, types)?;
-        if kind != KindId::TYPE {
-            return Err(StaticValueStoreError::NonProperType { ty, kind });
+        if matches!(types.get_kind(kind), crate::types::KindData::PackRepr { .. }) {
+            return Err(StaticValueStoreError::PackRepresentationAsType(ty));
         }
         Ok(self.intern(StaticValueData::Type(ty)))
     }
 
-    /// Interns a non-proper C3 static term after validating its kind.
+    /// Compatibility alias — redirects to `intern_type` which now accepts all
+    /// non-PackRepr kinded terms.
+    #[inline]
     pub fn intern_static_term(&mut self, ty: TypeId, types: &TypeStore) -> Result<StaticValueRef, StaticValueStoreError> {
-        let kind = self.checked_kind(ty, types)?;
-        if kind == KindId::TYPE {
-            return Err(StaticValueStoreError::ProperTypeAsStaticTerm(ty));
-        }
-        Ok(self.intern(StaticValueData::StaticTerm(ty)))
+        self.intern_type(ty, types)
     }
 
     /// Looks up a value, rejecting refs from another store lineage.
@@ -1532,11 +1572,7 @@ impl StaticValueStore {
             StaticValueData::Float(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Float)?),
             StaticValueData::String(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::String)?),
             StaticValueData::Symbol(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?),
-            StaticValueData::Type(ty) => {
-                self.checked_kind(*ty, types)?;
-                StaticValueDomain::Kind(KindId::TYPE)
-            }
-            StaticValueData::StaticTerm(ty) => StaticValueDomain::Kind(self.checked_kind(*ty, types)?),
+            StaticValueData::Type(ty) => StaticValueDomain::Kind(self.checked_kind(*ty, types)?),
             StaticValueData::Tuple(_)
             | StaticValueData::Sequence(_)
             | StaticValueData::Record(_)
@@ -1561,7 +1597,7 @@ impl StaticValueStore {
             (StaticValueData::Float(a), StaticValueData::Float(b)) => static_float_eq(a, b),
             (StaticValueData::String(a), StaticValueData::String(b)) => self.get_string(*a) == self.get_string(*b),
             (StaticValueData::Symbol(a), StaticValueData::Symbol(b)) => self.get_symbol(*a) == self.get_symbol(*b),
-            (StaticValueData::Type(a), StaticValueData::Type(b)) | (StaticValueData::StaticTerm(a), StaticValueData::StaticTerm(b)) => a == b,
+            (StaticValueData::Type(a), StaticValueData::Type(b)) => a == b,
             (StaticValueData::Tuple(a), StaticValueData::Tuple(b)) => {
                 let left = self.get_tuple(*a)?;
                 let right = self.get_tuple(*b)?;
@@ -1676,10 +1712,6 @@ impl StaticValueStore {
                 hash.byte(6);
                 hash.u32(ty.0);
             }
-            StaticValueData::StaticTerm(ty) => {
-                hash.byte(7);
-                hash.u32(ty.0);
-            }
             StaticValueData::Tuple(id) => {
                 hash.byte(8);
                 let children = self.get_tuple(*id)?;
@@ -1780,10 +1812,6 @@ impl StaticValueStore {
             }
             StaticValueData::Type(ty) => {
                 hash.byte(6);
-                hash.u32(ty.0);
-            }
-            StaticValueData::StaticTerm(ty) => {
-                hash.byte(7);
                 hash.u32(ty.0);
             }
             StaticValueData::Tuple(id) => {

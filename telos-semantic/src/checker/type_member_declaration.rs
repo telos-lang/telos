@@ -66,15 +66,7 @@ pub fn build_type_member_declaration(
                 match crate::static_domain::resolve_static_domain(store, declarations, resolver, &site, &syntax, &mut diagnostics) {
                     crate::types::annotation::TypeFormationOutcome::Ready(domain) => {
                         let member_domain = match domain {
-                            crate::static_domain::StaticValueDomain::ValueType(ty) => {
-                                if let crate::types::store::TypeData::Nominal { declaration } = store.get(ty)
-                                    && declaration == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int)
-                                {
-                                    TypeMemberDomain::Kind(store.static_domain_kind(store.const_int_domain()))
-                                } else {
-                                    TypeMemberDomain::ValueType(ty)
-                                }
-                            }
+                            crate::static_domain::StaticValueDomain::ValueType(ty) => TypeMemberDomain::ValueType(ty),
                             crate::static_domain::StaticValueDomain::Kind(k) => TypeMemberDomain::Kind(k),
                         };
                         Some(member_domain)
@@ -183,6 +175,24 @@ pub fn build_type_member_declaration(
                         DiagnosticCode::AnnotationUnresolved,
                         format!(
                             "intrinsic type member `{}` has parameters/result {:?} -> {:?}; expected 1 value parameter and value result",
+                            selector.name(),
+                            parameters,
+                            result_domain,
+                        ),
+                        definition.range,
+                    ));
+                    valid = false;
+                }
+            }
+            IntrinsicTypeOperation::TupleAt => {
+                let param_ok = parameters.len() == 1 && matches!(parameters[0].domain, TypeMemberDomain::ValueType(_));
+                let result_ok = matches!(result_domain, None | Some(TypeMemberDomain::Kind(KindId::TYPE)));
+                if !param_ok || !result_ok {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        module.clone(),
+                        DiagnosticCode::AnnotationUnresolved,
+                        format!(
+                            "intrinsic type member `{}` has parameters/result {:?} -> {:?}; expected 1 value parameter and a `Type` result",
                             selector.name(),
                             parameters,
                             result_domain,

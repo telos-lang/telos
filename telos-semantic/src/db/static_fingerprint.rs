@@ -562,10 +562,6 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 hash.write_u8(7);
                 hash.write_fingerprint(self.ty(ty)?);
             }
-            StaticValueData::StaticTerm(ty) => {
-                hash.write_u8(8);
-                hash.write_fingerprint(self.ty(ty)?);
-            }
             StaticValueData::Tuple(id) => {
                 hash.write_u8(9);
                 let children = self.values.get_tuple(id).map_err(|error| error.to_string())?.to_vec();

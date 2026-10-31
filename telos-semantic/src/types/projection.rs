@@ -202,6 +202,9 @@ pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut Projectio
                     StaticArgument::DynamicType => {
                         normalized_arguments.push(StaticArgument::DynamicType);
                     }
+                    StaticArgument::Value(value) => {
+                        normalized_arguments.push(StaticArgument::Value(value));
+                    }
                 }
             }
             let normalized = store.apply_static_form(origin, &normalized_arguments).unwrap_or(ty);
@@ -923,7 +926,7 @@ fn normalize_type_member_projection(
                 normalized_arguments.push(TypeMemberArgument::Type(norm_ty));
             }
             TypeMemberArgument::Const(super::type_member::ConstTerm::Int(value)) => {
-                normalized_arguments.push(TypeMemberArgument::Type(store.const_int(value.clone())));
+                normalized_arguments.push(TypeMemberArgument::Type(store.exact_int(value.clone())));
             }
             TypeMemberArgument::RecordRow(r) => normalized_arguments.push(TypeMemberArgument::RecordRow(*r)),
         }
@@ -1114,9 +1117,9 @@ fn normalize_intrinsic_projection(
         }
         IntrinsicTypeOperation::TupleAt => {
             let idx = match arguments.first()? {
-                TypeMemberArgument::Type(argument) => match store.get(*argument) {
-                    TypeData::ConstInt(value) => value.to_bigint(),
-                    _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                TypeMemberArgument::Type(argument) => match store.exact_int_value(*argument) {
+                    Some(value) => value.to_bigint(),
+                    None => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
                 },
                 _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
             };

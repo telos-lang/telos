@@ -50,6 +50,7 @@ pub mod materialization;
 pub mod member_projection;
 pub mod metadata;
 pub mod module_bindings;
+pub mod module_functions;
 pub mod module_product;
 mod ordered_map;
 pub mod parent_map;
@@ -155,6 +156,7 @@ pub use invalidation::{DeclarationFingerprint, InvalidationIndex};
 pub use match_semantics::*;
 pub use member_projection::*;
 pub use module_bindings::{ModuleBindingFact, ModuleBindingPhase, ModuleStaticBindingCatalog, ModuleStaticBindingIndex, ModuleStaticBindingSeed};
+pub use module_functions::{ModuleFunctionCollection, ModuleFunctionDecl, ModuleFunctionFamily, ModuleFunctionTable, callable_id_for_function, selector_for_function};
 pub use telos_modules::WorkspaceSourceBatchMutation;
 pub use prelude::PreludeTypeMap;
 pub use presentation::{

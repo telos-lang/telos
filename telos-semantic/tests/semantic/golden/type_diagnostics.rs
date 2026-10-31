@@ -110,7 +110,7 @@ fn rich_diagnostic_d_refined_branch_return_mismatch_keeps_refinement_and_return_
 class Probe {
   @class
   run(_ value: Object) -> String {
-    if (value.is(Int)) {
+    if (value is Int) {
       return value
     } else {
       return "ok"

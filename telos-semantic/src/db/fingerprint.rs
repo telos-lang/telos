@@ -4882,7 +4882,8 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
             identity.ty(*ty).hash(hasher);
             identity.kind(*kind).hash(hasher);
         }
-        E::ProperTypeAsStaticTerm(ty) => {
+        E::NotATypeArgument => 250u8.hash(hasher),
+        E::PackRepresentationAsType(ty) => {
             4u8.hash(hasher);
             identity.ty(*ty).hash(hasher);
         }

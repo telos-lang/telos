@@ -1,6 +1,6 @@
 use num_bigint::BigInt;
 use telos_semantic::StaticInt;
-use telos_semantic::types::store::{TypeData, TypeStore};
+use telos_semantic::types::store::{StaticArgument, TypeData, TypeStore};
 use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
 use telos_type_meta::header::MetadataProfile;
 use telos_type_meta::type_node::TypeNode;
@@ -147,6 +147,89 @@ fn nested_heterogeneous_application_infers_and_substitutes_exact_signed_terms() 
         );
         assert!(!contradiction.solve(&mut store, &MapTypeHierarchy::new()).is_solved());
     }
+}
+
+#[test]
+fn projection_normalization_preserves_value_and_dynamic_arguments() {
+    use telos_semantic::types::kind::ParameterClassifier;
+    use telos_semantic::types::projection::{
+        ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type,
+    };
+    use telos_semantic::{CancellationToken, DeclarationTypeTable, KindId, MapTypeHierarchy, QueryBudget};
+
+    let mut store = TypeStore::new();
+    let int = store.nominal_type(telos_semantic::core_surface::CoreDeclarationIds::default().int);
+    let element = store.nominal_type(declaration("Element"));
+    let type_classifier = store.type_classifier();
+    let carrier_kind = store.arrow_kind(
+        vec![
+            ParameterClassifier::single(type_classifier),
+            ParameterClassifier::single(int),
+        ]
+        .into_boxed_slice(),
+        KindId::TYPE,
+    );
+    let carrier = store.nominal_form(declaration("Carrier"), carrier_kind);
+    let StaticArgument::Value(value) = store.int_argument(3_i64) else {
+        unreachable!("int_argument produces a value argument");
+    };
+    let concrete = store
+        .apply_static_form(
+            carrier,
+            &[StaticArgument::Term(element), StaticArgument::Value(value)],
+        )
+        .expect("Carrier<Element, 3>");
+    let dynamic = store
+        .apply_static_form(
+            carrier,
+            &[StaticArgument::Term(element), StaticArgument::DynamicType],
+        )
+        .expect("Carrier<Element, Dynamic>");
+
+    let conformance_index = Default::default();
+    let witnesses = Default::default();
+    let traits = Default::default();
+    let declarations = DeclarationTypeTable::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let cancel = CancellationToken::new();
+    let normalize = |store: &mut TypeStore, ty| {
+        let mut budget = QueryBudget::new(100);
+        let mode = ProjectionNormalizationMode::Exact {
+            conformance_index: &conformance_index,
+            witness_plans: &witnesses,
+            trait_surfaces: &traits,
+            derived_rules: None,
+            declarations: &declarations,
+            hierarchy: &hierarchy,
+        };
+        normalize_type(store, ty, &mut ProjectionNormalizationContext::new(mode, &mut budget, &cancel))
+    };
+
+    let normalized_concrete = match normalize(&mut store, concrete) {
+        ProjectionNormalizationResult::Normalized(ty) => ty,
+        other => panic!("concrete application did not normalize: {other:#?}"),
+    };
+    assert_eq!(normalized_concrete, concrete);
+    assert_eq!(
+        store
+            .applied_nominal_static_parts(normalized_concrete)
+            .expect("normalized Carrier")
+            .1,
+        vec![StaticArgument::Term(element), StaticArgument::Value(value)]
+    );
+
+    let normalized_dynamic = match normalize(&mut store, dynamic) {
+        ProjectionNormalizationResult::Normalized(ty) => ty,
+        other => panic!("Dynamic application did not normalize: {other:#?}"),
+    };
+    assert_eq!(normalized_dynamic, dynamic);
+    assert_eq!(
+        store
+            .applied_nominal_static_parts(normalized_dynamic)
+            .expect("normalized Carrier<Dynamic>")
+            .1,
+        vec![StaticArgument::Term(element), StaticArgument::DynamicType]
+    );
 }
 
 #[test]

@@ -260,7 +260,7 @@ fn imported_static_domain_case_publishes_provider_identity_before_runtime_reject
     let project = ResolvedProjectId::from_raw(707);
     let shapes_module = module(project, &["app", "shapes"]);
     let consumer_module = module(project, &["app", "consumer"]);
-    let shape_source: Arc<str> = Arc::from("type data Shape { Scalar }\nexport Shape\n");
+    let shape_source: Arc<str> = Arc::from("data Shape { Scalar }\nexport Shape\n");
     let consumer_source: Arc<str> = Arc::from("import app.shapes.Shape\nclass Probe { @class status() { Shape::Scalar } }\n");
     let shape_parsed = telos_ast::parse(&shape_source, 0);
     let consumer_parsed = telos_ast::parse(&consumer_source, 0);
@@ -471,7 +471,7 @@ fn imported_static_domain_provider_edits_recompute_exact_consumer_and_match_cold
     use telos_type_meta::identity::StableStaticDomainDeclarationRef;
     use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
 
-    let provider = |cases: &str| format!("type data Shape {{ {cases} }}\nexport Shape\n");
+    let provider = |cases: &str| format!("data Shape {{ {cases} }}\nexport Shape\n");
     let consumer = "import app.shapes.Shape\n\
                    type Selected: Shape = Shape::Vector<Shape::Scalar>(_)\n\
                    class Probe { @class status() { Shape::Scalar } }\n";
@@ -633,7 +633,7 @@ fn imported_associated_static_domain_retains_provider_owner_specialization() {
     use telos_type_meta::type_node::TypeNode;
     use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
 
-    let provider_source = "class Container<T: Type> { type data State { Ready } }\nexport Container\n";
+    let provider_source = "class Container<T: Type> { data State { Ready } }\nexport Container\n";
     let consumer_source = "import app.shapes.Container\ntype Selected: Container<Int>::State = Container<Int>::State::Ready\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session

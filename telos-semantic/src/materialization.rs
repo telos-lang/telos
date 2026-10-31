@@ -15,6 +15,11 @@ pub enum MaterializationCapability {
     DeferredStructural,
     /// Immutable sequence recursively materializable by the collections runtime path.
     Sequence,
+    /// Payload-free enum variant materializable as an immediate runtime singleton.
+    NullaryVariant,
+    /// Enum variant with a payload, materialized as one immutable instance (or the
+    /// immediate `Some` encoding for `Option`) over its materialized fields (TDR-0098 §2).
+    Variant,
     /// Non-materializable runtime value (e.g. Type / StaticTerm without runtime term form).
     Unsupported,
 }
@@ -57,6 +62,15 @@ pub enum MaterializationDescriptor {
         positionals: Arc<[MaterializationDescriptor]>,
         labeled: Arc<[(Arc<str>, MaterializationDescriptor)]>,
     },
+    /// Payload-free variant, resolved to its runtime singleton by semantic identity.
+    NullaryVariant(crate::identity::VariantId),
+    /// Variant with a payload: the exact variant and its fields in declaration order.
+    Variant {
+        /// Exact semantic variant identity, resolved through the runtime ADT registry.
+        variant: crate::identity::VariantId,
+        /// Field descriptors ordered by declared field index.
+        payload: Arc<[MaterializationDescriptor]>,
+    },
     DeferredStructural(DeferredStructuralKind),
     Unsupported(String),
 }
@@ -68,6 +82,8 @@ impl MaterializationDescriptor {
                 MaterializationCapability::P2Primitive
             }
             Self::Sequence { .. } | Self::Tuple(_) | Self::Record(_) | Self::Pack { .. } => MaterializationCapability::Sequence,
+            Self::NullaryVariant(_) => MaterializationCapability::NullaryVariant,
+            Self::Variant { .. } => MaterializationCapability::Variant,
             Self::DeferredStructural(_) => MaterializationCapability::DeferredStructural,
             Self::Unsupported(_) => MaterializationCapability::Unsupported,
         }
@@ -134,7 +150,30 @@ impl MaterializationDescriptor {
                 Self::Record(Arc::from(descs))
             }
             StaticValueData::Data(_) => Self::DeferredStructural(DeferredStructuralKind::Data),
-            StaticValueData::Variant(_) => Self::DeferredStructural(DeferredStructuralKind::Variant),
+            StaticValueData::Variant(id) => {
+                let variant = store.get_variant(*id).ok()?;
+                if variant.fields.is_empty() {
+                    Self::NullaryVariant(variant.variant.clone())
+                } else {
+                    let mut fields = variant.fields.iter().collect::<Vec<_>>();
+                    fields.sort_by_key(|(field, _)| field.index);
+                    let mut payload = Vec::with_capacity(fields.len());
+                    for (_, value) in fields {
+                        let descriptor = Self::from_static_value(store, *value)?;
+                        if matches!(
+                            descriptor.capability(),
+                            MaterializationCapability::DeferredStructural | MaterializationCapability::Unsupported
+                        ) {
+                            return Some(Self::DeferredStructural(DeferredStructuralKind::Variant));
+                        }
+                        payload.push(descriptor);
+                    }
+                    Self::Variant {
+                        variant: variant.variant.clone(),
+                        payload: Arc::from(payload),
+                    }
+                }
+            }
             StaticValueData::Pack(id) => {
                 let pos_slice = store.pack_positionals(*id).ok()?;
                 let lab_slice = store.pack_labeled(*id).ok()?;
@@ -154,7 +193,6 @@ impl MaterializationDescriptor {
                 }
             }
             StaticValueData::Type(ty) => Self::Unsupported(format!("type value {ty:?} cannot be materialized at runtime in P2")),
-            StaticValueData::StaticTerm(ty) => Self::Unsupported(format!("static term {ty:?} cannot be materialized at runtime in P2")),
         };
         Some(descriptor)
     }

@@ -529,7 +529,8 @@ impl CfgBuilder {
                     incoming = self.build_expression_flow(expr, *range, idx, incoming);
                 }
                 #[allow(deprecated)]
-                Statement::Class(_)
+                Statement::Function(_)
+                | Statement::Class(_)
                 | Statement::Data(_)
                 | Statement::Trait(_)
                 | Statement::Impl(_)
@@ -795,6 +796,7 @@ fn has_labeled_arg(args: &[PackItem], label_name: &str) -> bool {
 #[allow(deprecated)]
 fn stmt_range(stmt: &Statement) -> SourceRange {
     match stmt {
+        Statement::Function(function) => function.fn_range,
         Statement::Class(c) => c.range,
         Statement::Data(d) => d.range,
         Statement::Trait(t) => t.range,

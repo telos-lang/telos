@@ -358,6 +358,10 @@ impl<'store> PortableIdentity<'store> {
                 26u8.hash(&mut hasher);
                 value.hash(&mut hasher);
             }
+            TypeData::Exact(value) => {
+                40u8.hash(&mut hasher);
+                self.static_value(*value).hash(&mut hasher);
+            }
             TypeData::StaticData(term) => {
                 27u8.hash(&mut hasher);
                 self.algebraic_static_term(term).hash(&mut hasher);
@@ -519,6 +523,99 @@ impl<'store> PortableIdentity<'store> {
                 self.record_row(*row).hash(&mut hasher);
             }
             StaticArgument::DynamicType => 2u8.hash(&mut hasher),
+            StaticArgument::Value(value) => {
+                3u8.hash(&mut hasher);
+                self.static_value(*value).hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
+    /// Digests one canonical static value in the paired store.
+    pub(crate) fn static_value(&self, id: crate::static_value::StaticValueId) -> u64 {
+        use crate::static_value::StaticValueData;
+
+        let Some(data) = self.store.value_data(id) else {
+            return unresolved("static value", id.raw());
+        };
+        let mut hasher = StableHasher::new();
+        match data {
+            StaticValueData::Unit => 0u8.hash(&mut hasher),
+            StaticValueData::Bool(value) => {
+                1u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            StaticValueData::Char(value) => {
+                2u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            StaticValueData::Int(value) => {
+                3u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            StaticValueData::Float(value) => {
+                4u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            StaticValueData::String(sid) => match self.store.values().get_string(*sid) {
+                Some(text) => {
+                    5u8.hash(&mut hasher);
+                    text.hash(&mut hasher);
+                }
+                None => return unresolved("static string", sid.raw()),
+            },
+            StaticValueData::Symbol(sid) => match self.store.values().get_symbol(*sid) {
+                Some(text) => {
+                    6u8.hash(&mut hasher);
+                    text.hash(&mut hasher);
+                }
+                None => return unresolved("static symbol", sid.raw()),
+            },
+            StaticValueData::Type(ty) => {
+                7u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+            }
+            StaticValueData::Tuple(tid) => match self.store.values().get_tuple(*tid) {
+                Ok(elements) => {
+                    8u8.hash(&mut hasher);
+                    sequence(elements.iter().map(|elem| self.static_value(elem.value_id()))).hash(&mut hasher);
+                }
+                Err(_) => return unresolved("static tuple", tid.raw()),
+            },
+            StaticValueData::Data(did) => match self.store.values().get_data(*did) {
+                Ok(data) => {
+                    9u8.hash(&mut hasher);
+                    data.owner.hash(&mut hasher);
+                    data.constructor.hash(&mut hasher);
+                    self.ty(data.result_type).hash(&mut hasher);
+                    sequence(data.components.iter().map(|(name, elem)| {
+                        let mut entry = StableHasher::new();
+                        name.hash(&mut entry);
+                        self.static_value(elem.value_id()).hash(&mut entry);
+                        entry.finish()
+                    }))
+                    .hash(&mut hasher);
+                }
+                Err(_) => return unresolved("static data", did.raw()),
+            },
+            StaticValueData::Variant(vid) => match self.store.values().get_variant(*vid) {
+                Ok(variant) => {
+                    10u8.hash(&mut hasher);
+                    variant.variant.hash(&mut hasher);
+                    self.ty(variant.result_type).hash(&mut hasher);
+                    sequence(variant.fields.iter().map(|(label, elem)| {
+                        let mut entry = StableHasher::new();
+                        label.hash(&mut entry);
+                        self.static_value(elem.value_id()).hash(&mut entry);
+                        entry.finish()
+                    }))
+                    .hash(&mut hasher);
+                }
+                Err(_) => return unresolved("static variant", vid.raw()),
+            },
+            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) => {
+                return unresolved("static value", id.raw());
+            }
         }
         hasher.finish()
     }
@@ -617,6 +714,7 @@ impl<'store> PortableIdentity<'store> {
                     index,
                     name,
                     kind,
+                    value_classifier,
                     variance,
                     mode,
                     source: _,
@@ -628,6 +726,7 @@ impl<'store> PortableIdentity<'store> {
                     name.hash(&mut hasher);
                 }
                 self.kind(*kind).hash(&mut hasher);
+                optional(value_classifier.map(|ty| self.ty(ty))).hash(&mut hasher);
                 variance.hash(&mut hasher);
                 mode.hash(&mut hasher);
                 hasher.finish()
@@ -1183,6 +1282,7 @@ impl<'store> PortableIdentity<'store> {
     pub(crate) fn type_environment(&self, environment: &TypeEnvironment) -> u64 {
         let TypeEnvironment {
             bindings,
+            value_bindings,
             dynamic_bindings,
             row_bindings,
             self_binding,
@@ -1192,6 +1292,13 @@ impl<'store> PortableIdentity<'store> {
             let mut entry = StableHasher::new();
             self.type_parameter(*parameter).hash(&mut entry);
             self.ty(*ty).hash(&mut entry);
+            entry.finish()
+        }))
+        .hash(&mut hasher);
+        unordered(value_bindings.iter().map(|(parameter, value)| {
+            let mut entry = StableHasher::new();
+            self.type_parameter(*parameter).hash(&mut entry);
+            self.static_value(*value).hash(&mut entry);
             entry.finish()
         }))
         .hash(&mut hasher);

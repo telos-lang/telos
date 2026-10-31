@@ -434,6 +434,7 @@ fn structural_family_substitution_rewrites_member_types() {
         variance: telos_semantic::types::Variance::Invariant,
         mode: telos_semantic::types::parameter::GenericParameterMode::Single,
         source: None,
+        value_classifier: None,
     });
     let param_ty = store.parameter_form(param_id);
     let int_ty = store.nominal(decl("Int"));

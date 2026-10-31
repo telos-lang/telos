@@ -89,11 +89,8 @@ pub fn elaborate_annotation(
         if let Some(ty) = knowledge.ty() {
             if let Some((declaration, arguments)) = ctx.store.applied_nominal_static_parts(ty)
                 && declaration == ctx.core_ids.vector
-                && let [
-                    crate::types::store::StaticArgument::Term(_element),
-                    crate::types::store::StaticArgument::Term(extent),
-                ] = arguments[..]
-                && let crate::types::store::TypeData::ConstInt(value) = ctx.store.get(extent)
+                && let [crate::types::store::StaticArgument::Term(_element), extent] = arguments[..]
+                && let Some(value) = ctx.store.int_argument_value(extent)
                 && value.to_bigint() < 0.into()
             {
                 return Err(vec![SemanticDiagnostic::error_in(
@@ -222,9 +219,26 @@ fn elaborate_annotation_inner(
                     }
                     GenericArgumentSyntax::Value(expr) => {
                         let mut diagnostics = Vec::new();
-                        let value = resolve_static_generic_value(ctx.store, param_kind, expr, arg.range(), &mut diagnostics, &ctx.current_module);
-                        let ty = value.into_ready().ok_or(diagnostics)?;
-                        static_args.push(InferenceStaticArgument::Term(InferenceTerm::Canonical(ty)));
+                        let param_classifier = arrow_param_kinds.as_ref().and_then(|p| p.get(idx).copied());
+                        let value = crate::types::annotation::resolve_static_generic_value_argument(
+                            ctx.store,
+                            param_classifier,
+                            param_kind,
+                            expr,
+                            arg.range(),
+                            &mut diagnostics,
+                            &ctx.current_module,
+                        );
+                        let static_arg = value.into_ready().ok_or(diagnostics)?;
+                        match static_arg {
+                            crate::types::store::StaticArgument::Value(val) => {
+                                static_args.push(InferenceStaticArgument::Value(val));
+                            }
+                            crate::types::store::StaticArgument::Term(ty) => {
+                                static_args.push(InferenceStaticArgument::Term(InferenceTerm::Canonical(ty)));
+                            }
+                            _ => return Err(Vec::new()),
+                        }
                     }
                     GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) => {
                         return Err(Vec::new());
@@ -232,17 +246,25 @@ fn elaborate_annotation_inner(
                 }
             }
 
-            if origin_ty.and_then(|ty| ctx.store.nominal_origin_declaration(ty)) == Some(&ctx.core_ids.vector)
-                && let Some(InferenceStaticArgument::Term(InferenceTerm::Canonical(extent))) = static_args.get(1)
-                && let crate::types::store::TypeData::ConstInt(value) = ctx.store.get(*extent)
-                && value.to_bigint() < 0.into()
-            {
-                return Err(vec![SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::GenericInferenceConflict,
-                    "Vector extent must be nonnegative",
-                    annotation.range,
-                )]);
+            if origin_ty.and_then(|ty| ctx.store.nominal_origin_declaration(ty)) == Some(&ctx.core_ids.vector) {
+                let negative_extent = match static_args.get(1) {
+                    Some(InferenceStaticArgument::Value(val)) => matches!(
+                        ctx.store.value_data(*val),
+                        Some(crate::static_value::StaticValueData::Int(value)) if value.to_bigint() < 0.into()
+                    ),
+                    Some(InferenceStaticArgument::Term(InferenceTerm::Canonical(extent))) => {
+                        ctx.store.exact_int_value(*extent).is_some_and(|value| value.to_bigint() < 0.into())
+                    }
+                    _ => false,
+                };
+                if negative_extent {
+                    return Err(vec![SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::GenericInferenceConflict,
+                        "Vector extent must be nonnegative",
+                        annotation.range,
+                    )]);
+                }
             }
 
             Ok(InferenceTerm::Applied {

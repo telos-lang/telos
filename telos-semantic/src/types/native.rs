@@ -221,8 +221,10 @@ fn import_native_generic_signature(
     let mut parameter_forms = HashMap::with_capacity(spec.type_params.len());
     let mut parameter_kinds = Vec::with_capacity(spec.type_params.len());
     for (index, parameter) in spec.type_params.iter().enumerate() {
-        let kind = crate::declarations::lower_kind_spec(store, &parameter.kind);
-        let parameter_id = store.intern_type_parameter(TypeParameterData::new(owner.clone(), index as u32, parameter.name, kind));
+        let (kind, value_classifier) = crate::declarations::lower_kind_spec_with_classifier(store, &parameter.kind);
+        let parameter_id = store.intern_type_parameter(
+            TypeParameterData::new(owner.clone(), index as u32, parameter.name, kind).with_optional_value_classifier(value_classifier),
+        );
         let form = store.parameter_form(parameter_id);
         parameter_ids.push(parameter_id);
         parameter_kinds.push(kind);

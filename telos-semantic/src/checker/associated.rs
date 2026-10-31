@@ -719,7 +719,7 @@ pub fn contains_any_type_parameter(store: &TypeStore, ty: TypeId) -> bool {
                         crate::types::row::RecordRowTail::Projection(projection) => contains_any_type_parameter(store, projection),
                     }
             }
-            crate::types::store::StaticArgument::DynamicType => false,
+            crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => false,
         }
     }
 
@@ -1029,7 +1029,7 @@ fn contextualize_exact_case_owner(ctx: &mut CheckingContext<'_>, value_type: Typ
             }
             (_, crate::types::store::StaticArgument::Term(_)) => {}
             (_, crate::types::store::StaticArgument::RecordRow(_)) => return None,
-            (_, crate::types::store::StaticArgument::DynamicType) => {}
+            (_, crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_)) => {}
         }
     }
 

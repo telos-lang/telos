@@ -204,7 +204,7 @@ impl CanonicalUniverseSemanticBaseline {
                     let mut parameter_kinds = Vec::new();
                     let mut parameter_modes = Vec::new();
                     for (index, parameter) in data_def.generic_parameters.iter().enumerate() {
-                        let Some(kind) = ready_kind_for_predeclaration(&mut store, parameter) else {
+                        let Some((kind, value_classifier)) = ready_kind_for_predeclaration(&mut store, parameter) else {
                             parameter_ids.clear();
                             break;
                         };
@@ -216,6 +216,7 @@ impl CanonicalUniverseSemanticBaseline {
                         };
                         let parameter_id = store.intern_type_parameter(
                             TypeParameterData::new(TypeParameterOwner::Declaration(decl_id.clone()), index as u32, parameter.name.clone(), kind)
+                                .with_optional_value_classifier(value_classifier)
                                 .with_mode(mode),
                         );
                         parameter_ids.push(parameter_id);
@@ -227,7 +228,7 @@ impl CanonicalUniverseSemanticBaseline {
                         continue;
                     }
 
-                    let result_kind = if data_def.phase == telos_ast::ast::AlgebraicPhase::TypeOnly {
+                    let result_kind = if data_def.domain_facade {
                         let domain = store.nominal_static_domain(decl_id.clone());
                         store.static_domain_kind(domain)
                     } else {
@@ -236,7 +237,7 @@ impl CanonicalUniverseSemanticBaseline {
                     let (form, kind, generic_signature) = if parameter_ids.is_empty() {
                         (store.nominal_form(decl_id.clone(), result_kind), result_kind, None)
                     } else {
-                        let kind = store.arrow_kind_from_kinds(&parameter_kinds, result_kind);
+                        let kind = store.arrow_kind_for_parameters(&parameter_ids, result_kind);
                         let form = store.nominal_form(decl_id.clone(), kind);
                         let signature =
                             crate::types::parameter::GenericSignature::new(TypeParameterOwner::Declaration(decl_id.clone()), parameter_ids.into_boxed_slice())

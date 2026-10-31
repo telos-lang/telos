@@ -150,6 +150,10 @@ pub enum DiagnosticCode {
     MatchAnalysisBlocked,
     /// A refutable pattern was used in a declaration binding (let/var).
     DeclarationPatternRefutable,
+    /// Two module functions declare the same exact selector.
+    DeclarationDuplicateSelector,
+    /// A module function family conflicts with another binding in its module.
+    DeclarationDuplicateName,
     DataDuplicateComponent,
     DataComponentImmutable,
     DataUsedAsSuperclass,
@@ -256,6 +260,8 @@ impl DiagnosticCode {
             Self::StaticConstantCycle => "static.constant.cycle",
             Self::TypeDynamicBoundary => "type.dynamic_boundary",
             Self::TypeOnlyRuntimeValue => "type.type_only_runtime_value",
+            Self::DeclarationDuplicateSelector => "declaration.duplicate-selector",
+            Self::DeclarationDuplicateName => "declaration.duplicate-name",
             Self::EnumVariantDuplicate => "enum.variant.duplicate",
             Self::EnumVariantResultWrongOwner => "enum.variant.result_wrong_owner",
             Self::EnumVariantResultUnsaturated => "enum.variant.result_unsaturated",
@@ -419,6 +425,8 @@ impl DiagnosticCode {
             "static.constant.cycle" => Self::StaticConstantCycle,
             "type.dynamic_boundary" => Self::TypeDynamicBoundary,
             "type.type_only_runtime_value" => Self::TypeOnlyRuntimeValue,
+            "declaration.duplicate-selector" => Self::DeclarationDuplicateSelector,
+            "declaration.duplicate-name" => Self::DeclarationDuplicateName,
             "enum.variant.duplicate" => Self::EnumVariantDuplicate,
             "enum.variant.result_wrong_owner" => Self::EnumVariantResultWrongOwner,
             "enum.variant.result_unsaturated" => Self::EnumVariantResultUnsaturated,

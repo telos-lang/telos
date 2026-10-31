@@ -1,6 +1,7 @@
 //! Snapshot-safe semantic values used by compile-time evaluation.
 
 mod artifact;
+pub mod membership;
 mod store;
 
 pub use artifact::{

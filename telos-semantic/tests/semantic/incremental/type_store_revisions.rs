@@ -522,8 +522,8 @@ fn type_data_case_edit_matches_cold_static_domain_analysis() {
         ResolvedProjectId::from_raw(107),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("type_data_edit").unwrap()]),
     );
-    let initial = "type data Shape { Scalar }\n";
-    let final_source = "type data Shape { Scalar; Vector(_ size: Int) }\n";
+    let initial = "data Shape { Scalar }\n";
+    let final_source = "data Shape { Scalar; Vector(_ size: Int) }\n";
 
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
@@ -590,7 +590,7 @@ fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
     let owner = DeclarationId::new(module.clone(), "Shape".into());
     let mut session = SemanticWorkspaceSession::new();
     let revision_a = session
-        .update(single_module_input(module.clone(), "type data Shape { Old }\n", 1))
+        .update(single_module_input(module.clone(), "data Shape { Old }\n", 1))
         .expect("semantic test update should succeed");
     assert!(
         !revision_a.snapshot.has_errors(),
@@ -601,7 +601,7 @@ fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
     let old_constructor = old_info.static_data.as_ref().expect("revision A static domain").constructors[0];
 
     let revision_b = session
-        .update(single_module_input(module, "type data Shape { New }\n", 2))
+        .update(single_module_input(module, "data Shape { New }\n", 2))
         .expect("semantic test update should succeed");
     assert!(
         !revision_b.snapshot.has_errors(),
@@ -656,8 +656,8 @@ fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelat
         ResolvedProjectId::from_raw(109),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("nominal_case_target_edit").unwrap()]),
     );
-    let initial = "class Geometry { type Keep<T: Type>: Type }\ntype data Shape { Scalar }\nclass Probe { @class status() { Shape::Scalar } }\n";
-    let final_source = "class Geometry { type Keep<T: Type>: Type }\ntype data Shape { Atom }\nclass Probe { @class status() { Shape::Atom } }\n";
+    let initial = "class Geometry { type Keep<T: Type>: Type }\ndata Shape { Scalar }\nclass Probe { @class status() { Shape::Scalar } }\n";
+    let final_source = "class Geometry { type Keep<T: Type>: Type }\ndata Shape { Atom }\nclass Probe { @class status() { Shape::Atom } }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), initial, 1))

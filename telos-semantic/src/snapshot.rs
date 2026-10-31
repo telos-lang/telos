@@ -6,6 +6,7 @@ use crate::dispatch::SurfaceDispatchResolver;
 use crate::identity::{DeclarationId, ModuleId, SemanticRevision, SnapshotId, SourceSiteId, SourceSiteRef, TypeId, WorkspaceId};
 use crate::impls::{ConformanceEvidence, ConformanceIndex, ConformanceResolution, EffectiveCallableDefinition};
 use crate::module_bindings::ModuleStaticBindingIndex;
+use crate::module_functions::ModuleFunctionTable;
 use crate::presentation::{FormalFactRef, FormalFactSite, FormalSemanticProjection, SemanticSiteView};
 use crate::semantic_shard::ModuleSemanticStructureShard;
 use crate::signature::{CallableSignatureTable, ConstructorInitializationTable, FieldSignatureTable};
@@ -407,6 +408,9 @@ pub struct SemanticSnapshot {
     pub module_static_bindings: Arc<crate::parent_map::ParentMap<ModuleId, Arc<ModuleStaticBindingIndex>>>,
     /// Retained source-local semantic structure shards for incremental reuse.
     pub semantic_structure_shards: Arc<BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>>,
+    /// Canonical module-function selector products keyed by source module.
+    /// Callable signatures remain authoritative in `callable_signatures`.
+    pub module_function_tables: Arc<BTreeMap<ModuleId, Arc<ModuleFunctionTable>>>,
     /// Observed and inferred dependency use-phases for each imported source binding.
     pub import_phase_products: Arc<telos_modules::authority::ModuleAuthorityMap<ModuleId, telos_modules::linker::ModuleImportPhaseProduct>>,
     /// Runtime dependency requirements discovered during semantic analysis.
@@ -527,6 +531,7 @@ impl SemanticSnapshot {
             static_values: Arc::new(StaticValueStore::new()),
             module_static_bindings: Arc::new(crate::parent_map::ParentMap::default()),
             semantic_structure_shards: Arc::new(BTreeMap::new()),
+            module_function_tables: Arc::new(BTreeMap::new()),
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
             status: SnapshotStatus::Complete,
@@ -597,6 +602,7 @@ impl SemanticSnapshot {
             static_values: Arc::new(StaticValueStore::new()),
             module_static_bindings: Arc::new(crate::parent_map::ParentMap::default()),
             semantic_structure_shards: Arc::new(BTreeMap::new()),
+            module_function_tables: Arc::new(BTreeMap::new()),
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
             status: SnapshotStatus::Complete,
@@ -692,6 +698,12 @@ impl SemanticSnapshot {
     /// Attaches retained source-local semantic structure shards.
     pub fn with_semantic_structure_shards(mut self, shards: Arc<BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>>) -> Self {
         self.semantic_structure_shards = shards;
+        self
+    }
+
+    /// Publishes canonical module-function selector products by source module.
+    pub fn with_module_function_tables(mut self, tables: Arc<BTreeMap<ModuleId, Arc<ModuleFunctionTable>>>) -> Self {
+        self.module_function_tables = tables;
         self
     }
 

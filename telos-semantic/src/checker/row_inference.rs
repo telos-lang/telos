@@ -266,7 +266,7 @@ impl<'a> StableRowLackCollector<'a> {
             | TypeData::Nominal { .. }
             | TypeData::Parameter(_)
             | TypeData::SelfType(_)
-            | TypeData::ConstInt(_)
+            | TypeData::ConstInt(_) | TypeData::Exact(_)
             | TypeData::TypeForm(_)
             | TypeData::BoundType(_) => {}
         }
@@ -276,7 +276,7 @@ impl<'a> StableRowLackCollector<'a> {
         match argument {
             crate::types::store::StaticArgument::Term(ty) => self.visit_type(ty),
             crate::types::store::StaticArgument::RecordRow(row) => self.visit_row(row),
-            crate::types::store::StaticArgument::DynamicType => {}
+            crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {}
         }
     }
 
@@ -626,7 +626,7 @@ fn static_argument_row_variables(argument: &super::inference::InferenceStaticArg
     match argument {
         super::inference::InferenceStaticArgument::Term(term) => row_variables_in_term(term, variables),
         super::inference::InferenceStaticArgument::RecordRow(row) => record_row_variables(row, variables),
-        super::inference::InferenceStaticArgument::DynamicType => {}
+        super::inference::InferenceStaticArgument::DynamicType | super::inference::InferenceStaticArgument::Value(_) => {}
     }
 }
 
@@ -641,7 +641,7 @@ fn static_argument_has_row_variables(argument: &super::inference::InferenceStati
     match argument {
         super::inference::InferenceStaticArgument::Term(term) => term_has_row_variables(term),
         super::inference::InferenceStaticArgument::RecordRow(row) => record_has_row_variables(row),
-        super::inference::InferenceStaticArgument::DynamicType => false,
+        super::inference::InferenceStaticArgument::DynamicType | super::inference::InferenceStaticArgument::Value(_) => false,
     }
 }
 
@@ -726,10 +726,16 @@ fn query_instantiation(
                 let Some(term) = type_terms.get(&parameter) else {
                     return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
                 };
-                let ty = session
-                    .materialize(term, store)
-                    .map_err(|_| CombinedInferenceFailure::UnderconstrainedType(parameter))?;
-                result.bind_type(parameter, ty);
+                if let InferenceTerm::Var(var) = term
+                    && let Some(val) = session.solved_value_for_var(*var)
+                {
+                    result.bind_value(parameter, val);
+                } else {
+                    let ty = session
+                        .materialize(term, store)
+                        .map_err(|_| CombinedInferenceFailure::UnderconstrainedType(parameter))?;
+                    result.bind_type(parameter, ty);
+                }
             }
             GenericInferenceBinding::RecordRow(variable) => {
                 let Some(term) = row_solution.term_for(*variable) else {
@@ -1194,10 +1200,16 @@ impl GenericApplicationSession {
                     let Some(term) = type_terms.get(&parameter) else {
                         return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
                     };
-                    let ty = session
-                        .materialize(term, store)
-                        .map_err(|_| CombinedInferenceFailure::UnderconstrainedType(parameter))?;
-                    result.bind_type(parameter, ty);
+                    if let InferenceTerm::Var(var) = term
+                        && let Some(val) = session.solved_value_for_var(*var)
+                    {
+                        result.bind_value(parameter, val);
+                    } else {
+                        let ty = session
+                            .materialize(term, store)
+                            .map_err(|_| CombinedInferenceFailure::UnderconstrainedType(parameter))?;
+                        result.bind_type(parameter, ty);
+                    }
                 }
                 GenericInferenceBinding::RecordRow(variable) => {
                     let Some(_) = row_solution.term_for(*variable) else {
@@ -1234,10 +1246,13 @@ impl GenericApplicationSession {
         for (&parameter, binding) in &self.parameter_bindings {
             match binding {
                 GenericInferenceBinding::Type(variable) => {
-                    let Some(ty) = types.solved_type_for(type_solution, *variable) else {
+                    if let Some(val) = types.solved_value_for(type_solution, *variable) {
+                        result.bind_value(parameter, val);
+                    } else if let Some(ty) = types.solved_type_for(type_solution, *variable) {
+                        result.bind_type(parameter, ty);
+                    } else {
                         return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
-                    };
-                    result.bind_type(parameter, ty);
+                    }
                 }
                 GenericInferenceBinding::FixedType(ty) => result.bind_type(parameter, *ty),
                 GenericInferenceBinding::UntrackedType => return Err(CombinedInferenceFailure::UnderconstrainedType(parameter)),
