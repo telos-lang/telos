@@ -107,6 +107,19 @@ pub fn string_raw_byte_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> 
     Ok(Value::int(s.len() as i64))
 }
 
+/// Signature: `String::size` — the byte length of the UTF-8 encoding.
+#[telos_native_macros::primitive(String, "size", params = [], returns = Int, types = "() -> Int", effects = pure)]
+pub fn string_size(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    string_raw_byte_count(vm, receiver, args)
+}
+
+/// Signature: `String::toString` — the string itself.
+#[telos_native_macros::primitive(String, "toString", params = [], returns = String, types = "() -> String", effects = pure)]
+pub fn string_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    expect_string(vm, receiver)?;
+    Ok(*receiver)
+}
+
 /// Signature: `String::rawByteAt(_)` — read a single raw byte from the buffer.
 #[telos_native_macros::primitive(
     String,
@@ -252,6 +265,44 @@ pub fn string_lowercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 pub fn string_uppercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let s = expect_string(vm, receiver)?;
     Ok(vm.alloc_string_value(s.to_uppercase()))
+}
+
+/// Signature: `String::==(_)` — content equality; a `Substring` operand
+/// delegates to `other == self`.
+///
+/// The static evaluator implements the `String` operand case through the
+/// shared `const native` registry; no static value is ever a `Substring`.
+#[telos_native_macros::primitive(
+    String,
+    "==(_)",
+    params = [Object],
+    returns = Bool,
+    types = "(Object) -> Bool",
+    effects = pure
+)]
+pub fn string_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let other = args[0];
+    let is_string = other.as_obj().is_some_and(|id| vm.heap.as_string(id).is_some());
+    if !is_string && is_substring_instance(vm, other) {
+        return Ok(Value::bool(crate::primitive::send_eq(vm, other, *receiver)?));
+    }
+    Ok(Value::bool(receiver.value_eq(&other, &vm.heap)))
+}
+
+/// `Substring.hasInstance(value)`: walks the class chain of `value` against the
+/// canonical Universe `Substring` class, when that module has been loaded.
+fn is_substring_instance(vm: &VM, value: Value) -> bool {
+    let Some(substring) = vm.universe_global(&["text", "substring"], "Substring").and_then(|class| class.as_obj()) else {
+        return false;
+    };
+    let mut class = Some(value.class(vm));
+    while let Some(current) = class {
+        if current == substring {
+            return true;
+        }
+        class = vm.heap.class(current).superclass;
+    }
+    false
 }
 
 /// Signature: `String::rawEquals(_)` — tests string content equality.

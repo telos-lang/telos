@@ -177,8 +177,18 @@ pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, clas
         let Some(signature) = signatures.get(&callable) else {
             continue;
         };
-        if signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst && callable.side == crate::identity::DispatchSide::Instance {
-            let range = signature.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
+        if signature.static_call_contract != crate::signature::StaticCallContract::DeclaredConst {
+            continue;
+        }
+        let range = signature.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
+        if signature.implementation == telos_common::modifier::ImplementationKind::Native {
+            // A `const native` member follows the native row of Static
+            // Evaluation §15.4: Universe only, with a registered static
+            // implementation. Its receiver side is not restricted.
+            validate_const_native(ctx, &callable, range);
+            continue;
+        }
+        if callable.side == crate::identity::DispatchSide::Instance {
             ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 DiagnosticCode::ConstNoStaticReceiver,
@@ -191,6 +201,25 @@ pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, clas
             ));
         }
     }
+}
+
+/// Reports `const.body-not-static` for a `const native` callable outside the
+/// Universe or without a registered static implementation (Static Evaluation
+/// §15.4, §16).
+fn validate_const_native(ctx: &mut CheckingContext<'_>, callable: &crate::identity::CallableId, range: telos_common::range::SourceRange) {
+    let reason = if !ctx.current_module.project.is_universe() {
+        "`const native` is reserved for the Universe"
+    } else if crate::const_native::ConstNativeRegistry::canonical().operation(callable).is_none() {
+        "`const native` has no registered static implementation"
+    } else {
+        return;
+    };
+    ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+        ctx.current_module.clone(),
+        DiagnosticCode::ConstBodyNotStatic,
+        format!("{reason}: `{}`", callable.selector.encode()),
+        range,
+    ));
 }
 
 /// Alpha-aligns corresponding method-generic binders for one override relation.

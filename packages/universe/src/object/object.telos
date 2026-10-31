@@ -30,19 +30,19 @@ native primitive class Object {
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if this object equals `other`; otherwise `false`.
-  native ==(_ other: Dynamic) -> Bool
+  const native ==(_ other: Dynamic) -> Bool
 
   /// Tests inequality between this object and `other`.
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if this object is not equal to `other`; otherwise `false`.
-  native !=(_ other: Dynamic) -> Bool
+  const native !=(_ other: Dynamic) -> Bool
 
   /// Tests exact reference identity between this object and `other`.
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if both operands refer to the exact same runtime object.
-  native primitive ===(_ other: Dynamic) -> Bool
+  const native primitive ===(_ other: Dynamic) -> Bool
 
   /// Tests pattern or classification matching against `other`.
   ///

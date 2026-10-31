@@ -60,6 +60,14 @@ fn instance_const_members_of_a_class_are_rejected() {
 }
 
 #[test]
+fn const_native_instance_members_of_a_class_follow_the_native_row() {
+    let errors = errors_of("class Grid {\n  const native size -> Int\n  const native ==(_ other: Object) -> Bool\n}\n");
+    let placement = errors.iter().filter(|error| error.contains("const.no-static-receiver")).count();
+
+    assert_eq!(placement, 0, "a `const native` member is checked by the native rule: {errors:?}");
+}
+
+#[test]
 fn const_members_of_data_impl_blocks_are_legal() {
     let parsed = parse("impl Ratio {\n  const scale(_ n: Int) -> Int { n }\n  const size -> Int { 0 }\n}\n", 0);
     assert!(parsed.errors.is_empty(), "impl const members should parse: {:?}", parsed.errors);

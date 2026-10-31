@@ -6412,17 +6412,23 @@ impl<'source> Parser<'source> {
     /// Runs after attribute attachment, because a class-side member carries its
     /// side in a `@class` or `@constructor` attribute. A `const` class-side
     /// method, getter, setter, or index member is legal (Static Evaluation §15.4).
+    /// A `const native` member is governed by the native row of that table
+    /// (Universe only, with a registered static implementation), which the
+    /// semantic checker enforces.
     fn check_class_member_const_placement(&mut self, member: &ClassMember) {
-        let (const_range, attributes, is_constructor) = match member {
-            ClassMember::Method(method) => (method.const_range, &method.attributes, method.is_constructor),
-            ClassMember::Getter(getter) => (getter.const_range, &getter.attributes, false),
-            ClassMember::Setter(setter) => (setter.const_range, &setter.attributes, false),
-            ClassMember::Index(index) => (index.const_range, &index.attributes, false),
+        let (const_range, attributes, is_constructor, implementation) = match member {
+            ClassMember::Method(method) => (method.const_range, &method.attributes, method.is_constructor, method.implementation),
+            ClassMember::Getter(getter) => (getter.const_range, &getter.attributes, false, getter.implementation),
+            ClassMember::Setter(setter) => (setter.const_range, &setter.attributes, false, setter.implementation),
+            ClassMember::Index(index) => (index.const_range, &index.attributes, false, index.implementation),
             _ => return,
         };
         let Some(range) = const_range else {
             return;
         };
+        if implementation == ImplementationKind::Native {
+            return;
+        }
         let is_class_side = is_constructor
             || attributes
                 .iter()

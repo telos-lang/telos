@@ -190,6 +190,8 @@ pub enum DiagnosticCode {
     StaticIterationOpenTailNotFinite,
     ConstNoStaticReceiver,
     ConstOverrideNotConst,
+    ConstBodyNotStatic,
+    StaticCalleeNotConst,
 }
 
 impl DiagnosticCode {
@@ -353,6 +355,8 @@ impl DiagnosticCode {
             Self::StaticIterationOpenTailNotFinite => "static.iteration_open_tail_not_finite",
             Self::ConstNoStaticReceiver => "const.no-static-receiver",
             Self::ConstOverrideNotConst => "const.override-not-const",
+            Self::ConstBodyNotStatic => "const.body-not-static",
+            Self::StaticCalleeNotConst => "static.callee-not-const",
         }
     }
 
@@ -521,6 +525,8 @@ impl DiagnosticCode {
             "static.iteration_open_tail_not_finite" => Self::StaticIterationOpenTailNotFinite,
             "const.no-static-receiver" => Self::ConstNoStaticReceiver,
             "const.override-not-const" => Self::ConstOverrideNotConst,
+            "const.body-not-static" => Self::ConstBodyNotStatic,
+            "static.callee-not-const" => Self::StaticCalleeNotConst,
             _ => return None,
         })
     }

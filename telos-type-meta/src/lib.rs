@@ -12,6 +12,7 @@ pub mod fingerprint;
 pub mod generic;
 pub mod header;
 pub mod identity;
+pub mod int_kernel;
 pub mod kind;
 pub mod scalar;
 pub mod scoped_type;

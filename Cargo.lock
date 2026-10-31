@@ -1954,6 +1954,7 @@ name = "telos-type-meta"
 version = "0.1.0"
 dependencies = [
  "num-bigint",
+ "num-integer",
  "serde",
  "serde_json",
  "telos-type-meta-derive",

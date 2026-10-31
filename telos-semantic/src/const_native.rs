@@ -1,0 +1,308 @@
+//! Registered static implementations of Universe `const native` callables.
+//!
+//! The registry is keyed by exact canonical [`CallableId`]. Operator syntax,
+//! selector spelling, and receiver types never select a row: a static call
+//! reaches a native implementation only when ordinary checking selected the
+//! exact callable and the callable's declaration carries the `const native`
+//! contract (§15.4, §16). Integer kernels are shared with the runtime
+//! primitives through [`telos_type_meta::int_kernel`].
+
+use crate::core_surface::{CoreDeclarationIds, universe_declaration};
+use crate::identity::{CallableId, DispatchSide, VariantId};
+use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
+use crate::types::id::TypeId;
+use num_bigint::BigInt;
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+use telos_common::selector::Selector;
+use telos_native_meta::{NativeDispatch, UniverseKey};
+use telos_type_meta::int_kernel::{self, DEFAULT_MAX_INTEGER_BITS, IntKernelError};
+
+/// A static implementation registered for one exact `const native` callable.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ConstNativeOperation {
+    /// `Number.+(_)`.
+    NumberAdd,
+    /// `Number.-(_)`.
+    NumberSubtract,
+    /// `Number.*(_)`.
+    NumberMultiply,
+    /// `Number.%(_)`, floor remainder.
+    NumberRemainder,
+    /// `Number.~/(_)`, floor quotient.
+    NumberFloorDivide,
+    /// `Number.<(_)`.
+    NumberLess,
+    /// `Number.<=(_)`.
+    NumberLessEqual,
+    /// `Number.>(_)`.
+    NumberGreater,
+    /// `Number.>=(_)`.
+    NumberGreaterEqual,
+    /// `Number.compare(_)`, producing an `Ordering` variant.
+    NumberCompare,
+    /// Prefix `Number.-`.
+    NumberNegate,
+    /// `Number.toString`.
+    NumberToString,
+    /// `Object.==(_)` over value-identified operands.
+    ObjectEqual,
+    /// `Object.!=(_)` over value-identified operands.
+    ObjectNotEqual,
+    /// `Object.===(_)` over operands whose runtime identity is their value.
+    ObjectSame,
+    /// `String.+(_)`.
+    StringConcat,
+    /// `String.==(_)` against a `String` operand.
+    StringEqual,
+    /// `String.rawByteCount` and `String.size`: the UTF-8 byte length.
+    StringByteCount,
+    /// `String.toString`: the receiver itself.
+    StringIdentity,
+    /// `Bool.not`.
+    BoolNot,
+}
+
+/// Fail-closed reasons a registered static implementation did not produce a value.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ConstNativeFailure {
+    /// The runtime implementation raises for these operands.
+    Raise(&'static str),
+    /// The operands lie outside the domain this static implementation covers.
+    /// The runtime result is not reproduced, so the call is not static.
+    UnsupportedOperands,
+}
+
+/// Compiler-owned table of `const native` static implementations.
+#[derive(Clone, Debug, Default)]
+pub struct ConstNativeRegistry {
+    operations: BTreeMap<CallableId, ConstNativeOperation>,
+}
+
+const ROWS: &[(UniverseKey, &str, ConstNativeOperation)] = &[
+    (UniverseKey::Number, "+(_)", ConstNativeOperation::NumberAdd),
+    (UniverseKey::Number, "-(_)", ConstNativeOperation::NumberSubtract),
+    (UniverseKey::Number, "*(_)", ConstNativeOperation::NumberMultiply),
+    (UniverseKey::Number, "%(_)", ConstNativeOperation::NumberRemainder),
+    (UniverseKey::Number, "~/(_)", ConstNativeOperation::NumberFloorDivide),
+    (UniverseKey::Number, "<(_)", ConstNativeOperation::NumberLess),
+    (UniverseKey::Number, "<=(_)", ConstNativeOperation::NumberLessEqual),
+    (UniverseKey::Number, ">(_)", ConstNativeOperation::NumberGreater),
+    (UniverseKey::Number, ">=(_)", ConstNativeOperation::NumberGreaterEqual),
+    (UniverseKey::Number, "compare(_)", ConstNativeOperation::NumberCompare),
+    (UniverseKey::Number, "-", ConstNativeOperation::NumberNegate),
+    (UniverseKey::Number, "toString", ConstNativeOperation::NumberToString),
+    (UniverseKey::Object, "==(_)", ConstNativeOperation::ObjectEqual),
+    (UniverseKey::Object, "!=(_)", ConstNativeOperation::ObjectNotEqual),
+    (UniverseKey::Object, "===(_)", ConstNativeOperation::ObjectSame),
+    (UniverseKey::String, "+(_)", ConstNativeOperation::StringConcat),
+    (UniverseKey::String, "==(_)", ConstNativeOperation::StringEqual),
+    (UniverseKey::String, "rawByteCount", ConstNativeOperation::StringByteCount),
+    (UniverseKey::String, "size", ConstNativeOperation::StringByteCount),
+    (UniverseKey::String, "toString", ConstNativeOperation::StringIdentity),
+    (UniverseKey::Bool, "not", ConstNativeOperation::BoolNot),
+];
+
+impl ConstNativeRegistry {
+    /// The canonical registry built from the trusted native surface.
+    ///
+    /// A row whose canonical native surface record is missing is omitted, so
+    /// the corresponding callable is simply not static; no row is ever keyed
+    /// by spelling alone.
+    pub fn canonical() -> &'static Self {
+        static REGISTRY: OnceLock<ConstNativeRegistry> = OnceLock::new();
+        REGISTRY.get_or_init(|| {
+            let mut operations = BTreeMap::new();
+            for (owner, selector, operation) in ROWS {
+                let Some(row) = telos_native_surface::find_native_surface(*owner, NativeDispatch::Instance, selector) else {
+                    continue;
+                };
+                let Ok(selector) = Selector::try_decode_exact(row.selector()) else {
+                    continue;
+                };
+                operations.insert(CallableId::method(universe_declaration(*owner), selector, DispatchSide::Instance), *operation);
+            }
+            Self { operations }
+        })
+    }
+
+    /// The static implementation registered for this exact callable.
+    pub fn operation(&self, callable: &CallableId) -> Option<ConstNativeOperation> {
+        self.operations.get(callable).copied()
+    }
+}
+
+fn int(values: &StaticValueStore, value: StaticValueRef) -> Option<BigInt> {
+    match values.get(value).ok()? {
+        StaticValueData::Int(value) => Some(value.to_bigint()),
+        _ => None,
+    }
+}
+
+fn string(values: &StaticValueStore, value: StaticValueRef) -> Option<String> {
+    match values.get(value).ok()? {
+        StaticValueData::String(id) => values.get_string(*id).map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn kernel_failure(error: IntKernelError) -> ConstNativeFailure {
+    match error {
+        IntKernelError::DivideByZero => ConstNativeFailure::Raise("division by zero"),
+        IntKernelError::BitLimit => ConstNativeFailure::Raise("integer bit length exceeds the configured limit"),
+    }
+}
+
+/// Value equality restricted to operands whose runtime equality is decided by
+/// their value alone. Other operands (data products, records, floats) may run
+/// user equality or host-specific comparison at runtime and stay non-static.
+fn value_identified_equal(values: &StaticValueStore, left: StaticValueRef, right: StaticValueRef) -> Option<bool> {
+    let left_data = values.get(left).ok()?;
+    let right_data = values.get(right).ok()?;
+    let value_identified = |data: &StaticValueData| match data {
+        StaticValueData::Unit
+        | StaticValueData::Bool(_)
+        | StaticValueData::Char(_)
+        | StaticValueData::Int(_)
+        | StaticValueData::String(_)
+        | StaticValueData::Symbol(_) => true,
+        StaticValueData::Variant(id) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),
+        _ => false,
+    };
+    if !value_identified(left_data) || !value_identified(right_data) {
+        return None;
+    }
+    Some(match (left_data, right_data) {
+        (StaticValueData::String(_), StaticValueData::String(_)) => string(values, left)? == string(values, right)?,
+        (StaticValueData::Int(left), StaticValueData::Int(right)) => left.to_bigint() == right.to_bigint(),
+        (StaticValueData::Variant(left), StaticValueData::Variant(right)) => {
+            values.get_variant(*left).ok()?.variant == values.get_variant(*right).ok()?.variant
+        }
+        _ => left_data == right_data,
+    })
+}
+
+/// Identity sameness for operands whose runtime identity is their value:
+/// immediates and payload-free variants. Heap-identified values are not static.
+fn value_identified_same(values: &StaticValueStore, left: StaticValueRef, right: StaticValueRef) -> Option<bool> {
+    let immediate = |value: StaticValueRef| match values.get(value).ok() {
+        Some(StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Symbol(_)) => true,
+        Some(StaticValueData::Variant(id)) => values.get_variant(*id).is_ok_and(|variant| variant.fields.is_empty()),
+        _ => false,
+    };
+    if !immediate(left) || !immediate(right) {
+        return None;
+    }
+    value_identified_equal(values, left, right)
+}
+
+fn ordering_variant(ordering: std::cmp::Ordering) -> VariantId {
+    let name = match ordering {
+        std::cmp::Ordering::Less => "Less",
+        std::cmp::Ordering::Equal => "Equal",
+        std::cmp::Ordering::Greater => "Greater",
+    };
+    VariantId::new(CoreDeclarationIds::default().ordering, Selector::getter(name).expect("valid Ordering variant selector"))
+}
+
+/// Applies a registered static implementation to static operands.
+///
+/// `result_type` is the checked result type of the call site; it supplies the
+/// exact nominal type for results such as `Ordering` variants.
+pub fn apply(
+    operation: ConstNativeOperation,
+    receiver: StaticValueRef,
+    arguments: &[StaticValueRef],
+    result_type: Option<TypeId>,
+    values: &mut StaticValueStore,
+) -> Result<StaticValueRef, ConstNativeFailure> {
+    use ConstNativeOperation as Op;
+    let unsupported = || ConstNativeFailure::UnsupportedOperands;
+    let argument = |index: usize| arguments.get(index).copied().ok_or(ConstNativeFailure::UnsupportedOperands);
+    let limit = DEFAULT_MAX_INTEGER_BITS;
+    match operation {
+        Op::NumberAdd | Op::NumberSubtract | Op::NumberMultiply => {
+            let right = argument(0)?;
+            let (Some(left), Some(right)) = (int(values, receiver), int(values, right)) else {
+                return Err(unsupported());
+            };
+            let result = match operation {
+                Op::NumberAdd => int_kernel::add(&left, &right, limit),
+                Op::NumberSubtract => int_kernel::subtract(&left, &right, limit),
+                _ => int_kernel::multiply(&left, &right, limit),
+            }
+            .map_err(kernel_failure)?;
+            Ok(values.intern_int(result))
+        }
+        Op::NumberRemainder | Op::NumberFloorDivide => {
+            let right = argument(0)?;
+            let (Some(left), Some(right)) = (int(values, receiver), int(values, right)) else {
+                return Err(unsupported());
+            };
+            let (quotient, remainder) = int_kernel::floor_divide_remainder(&left, &right, limit).map_err(kernel_failure)?;
+            Ok(values.intern_int(if operation == Op::NumberFloorDivide { quotient } else { remainder }))
+        }
+        Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare => {
+            let right = argument(0)?;
+            let (Some(left), Some(right)) = (int(values, receiver), int(values, right)) else {
+                return Err(unsupported());
+            };
+            let ordering = int_kernel::compare(&left, &right);
+            match operation {
+                Op::NumberLess => Ok(values.intern_bool(ordering.is_lt())),
+                Op::NumberLessEqual => Ok(values.intern_bool(ordering.is_le())),
+                Op::NumberGreater => Ok(values.intern_bool(ordering.is_gt())),
+                Op::NumberGreaterEqual => Ok(values.intern_bool(ordering.is_ge())),
+                _ => {
+                    let result_type = result_type.ok_or_else(unsupported)?;
+                    values
+                        .intern_variant_reconstructed(ordering_variant(ordering), result_type, Vec::new())
+                        .map_err(|_| unsupported())
+                }
+            }
+        }
+        Op::NumberNegate => {
+            let value = int(values, receiver).ok_or_else(unsupported)?;
+            Ok(values.intern_int(int_kernel::negate(&value, limit).map_err(kernel_failure)?))
+        }
+        Op::NumberToString => {
+            let value = int(values, receiver).ok_or_else(unsupported)?;
+            Ok(values.intern_string(value.to_string()))
+        }
+        Op::ObjectEqual | Op::ObjectNotEqual => {
+            let equal = value_identified_equal(values, receiver, argument(0)?).ok_or_else(unsupported)?;
+            Ok(values.intern_bool(if operation == Op::ObjectEqual { equal } else { !equal }))
+        }
+        Op::ObjectSame => {
+            let same = value_identified_same(values, receiver, argument(0)?).ok_or_else(unsupported)?;
+            Ok(values.intern_bool(same))
+        }
+        Op::StringConcat => {
+            let (Some(left), Some(right)) = (string(values, receiver), string(values, argument(0)?)) else {
+                return Err(unsupported());
+            };
+            Ok(values.intern_string(left + &right))
+        }
+        Op::StringEqual => {
+            let (Some(left), Some(right)) = (string(values, receiver), string(values, argument(0)?)) else {
+                return Err(unsupported());
+            };
+            Ok(values.intern_bool(left == right))
+        }
+        Op::StringByteCount => {
+            let value = string(values, receiver).ok_or_else(unsupported)?;
+            Ok(values.intern_int(BigInt::from(value.len())))
+        }
+        Op::StringIdentity => {
+            string(values, receiver).ok_or_else(unsupported)?;
+            Ok(receiver)
+        }
+        Op::BoolNot => match values.get(receiver).map_err(|_| unsupported())? {
+            StaticValueData::Bool(value) => {
+                let value = !*value;
+                Ok(values.intern_bool(value))
+            }
+            _ => Err(unsupported()),
+        },
+    }
+}

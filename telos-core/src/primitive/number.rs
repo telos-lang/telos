@@ -115,11 +115,7 @@ fn cooperative_pair(a: &Value, b: &Value, vm: &VM) -> PhResult<Option<PromotedPa
 }
 
 fn check_limit_bigint(n: &BigInt, vm: &mut VM) -> PhResult<()> {
-    let limit = vm.numeric_policy.max_integer_bits.unwrap_or(8_388_608);
-    if integer_bits(n) > limit {
-        return Err(vm.raise_numeric_error(RuntimeError::NumericLimit("Integer bit length exceeds configured limit".to_string())));
-    }
-    Ok(())
+    telos_type_meta::int_kernel::check_bit_limit(n, integer_bit_limit(vm)).map_err(|error| raise_int_kernel_error(error, vm))
 }
 
 fn checked_int_to_float(value: &BigInt, operation: &'static str, vm: &mut VM) -> PhResult<f64> {
@@ -142,16 +138,36 @@ fn floor_div_rational(an: BigInt, ad_power: usize, bn: BigInt, bd_power: usize) 
     (an << bd_power).div_floor(&(bn << ad_power))
 }
 
-fn exact_integer_division(a: BigInt, b: BigInt, vm: &mut VM) -> PhResult<(Value, Value)> {
-    if b.is_zero() {
-        return Err(vm.raise_numeric_error(RuntimeError::DivideByZero));
+/// Maps a shared integer-kernel failure to the runtime numeric error.
+fn raise_int_kernel_error(error: telos_type_meta::int_kernel::IntKernelError, vm: &mut VM) -> crate::error::PhError {
+    match error {
+        telos_type_meta::int_kernel::IntKernelError::DivideByZero => vm.raise_numeric_error(RuntimeError::DivideByZero),
+        telos_type_meta::int_kernel::IntKernelError::BitLimit => {
+            vm.raise_numeric_error(RuntimeError::NumericLimit("Integer bit length exceeds configured limit".to_string()))
+        }
     }
+}
 
-    // Operate on BigInt before division so i64::MIN / -1 cannot reach a
+fn integer_bit_limit(vm: &VM) -> usize {
+    vm.numeric_policy.max_integer_bits.unwrap_or(telos_type_meta::int_kernel::DEFAULT_MAX_INTEGER_BITS)
+}
+
+/// Applies one exact binary kernel shared with the static evaluator.
+fn apply_int_kernel(
+    a: &BigInt,
+    b: &BigInt,
+    kernel: fn(&BigInt, &BigInt, usize) -> Result<BigInt, telos_type_meta::int_kernel::IntKernelError>,
+    vm: &mut VM,
+) -> PhResult<Value> {
+    let result = kernel(a, b, integer_bit_limit(vm)).map_err(|error| raise_int_kernel_error(error, vm))?;
+    Ok(normalize_bigint(result, &mut vm.heap))
+}
+
+fn exact_integer_division(a: BigInt, b: BigInt, vm: &mut VM) -> PhResult<(Value, Value)> {
+    // The shared kernel operates on BigInt, so i64::MIN / -1 cannot reach a
     // fixed-width host operation that would panic or wrap.
-    let (quotient, remainder) = a.div_mod_floor(&b);
-    check_limit_bigint(&quotient, vm)?;
-    check_limit_bigint(&remainder, vm)?;
+    let (quotient, remainder) =
+        telos_type_meta::int_kernel::floor_divide_remainder(&a, &b, integer_bit_limit(vm)).map_err(|error| raise_int_kernel_error(error, vm))?;
     Ok((normalize_bigint(quotient, &mut vm.heap), normalize_bigint(remainder, &mut vm.heap)))
 }
 
@@ -378,16 +394,10 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
             if let Some(res) = a.checked_add(b) {
                 Ok(Value::int(res))
             } else {
-                let res = BigInt::from(a) + BigInt::from(b);
-                check_limit_bigint(&res, vm)?;
-                Ok(normalize_bigint(res, &mut vm.heap))
+                apply_int_kernel(&BigInt::from(a), &BigInt::from(b), telos_type_meta::int_kernel::add, vm)
             }
         }
-        PromotedPair::Big(a, b) => {
-            let res = a + b;
-            check_limit_bigint(&res, vm)?;
-            Ok(normalize_bigint(res, &mut vm.heap))
-        }
+        PromotedPair::Big(a, b) => apply_int_kernel(&a, &b, telos_type_meta::int_kernel::add, vm),
         PromotedPair::Float(a, b) => Ok(Value::float(a + b)),
     }
 }
@@ -411,16 +421,10 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
             if let Some(res) = a.checked_sub(b) {
                 Ok(Value::int(res))
             } else {
-                let res = BigInt::from(a) - BigInt::from(b);
-                check_limit_bigint(&res, vm)?;
-                Ok(normalize_bigint(res, &mut vm.heap))
+                apply_int_kernel(&BigInt::from(a), &BigInt::from(b), telos_type_meta::int_kernel::subtract, vm)
             }
         }
-        PromotedPair::Big(a, b) => {
-            let res = a - b;
-            check_limit_bigint(&res, vm)?;
-            Ok(normalize_bigint(res, &mut vm.heap))
-        }
+        PromotedPair::Big(a, b) => apply_int_kernel(&a, &b, telos_type_meta::int_kernel::subtract, vm),
         PromotedPair::Float(a, b) => Ok(Value::float(a - b)),
     }
 }
@@ -444,16 +448,10 @@ pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
             if let Some(res) = a.checked_mul(b) {
                 Ok(Value::int(res))
             } else {
-                let res = BigInt::from(a) * BigInt::from(b);
-                check_limit_bigint(&res, vm)?;
-                Ok(normalize_bigint(res, &mut vm.heap))
+                apply_int_kernel(&BigInt::from(a), &BigInt::from(b), telos_type_meta::int_kernel::multiply, vm)
             }
         }
-        PromotedPair::Big(a, b) => {
-            let res = a * b;
-            check_limit_bigint(&res, vm)?;
-            Ok(normalize_bigint(res, &mut vm.heap))
-        }
+        PromotedPair::Big(a, b) => apply_int_kernel(&a, &b, telos_type_meta::int_kernel::multiply, vm),
         PromotedPair::Float(a, b) => Ok(Value::float(a * b)),
     }
 }

@@ -29,7 +29,7 @@ native primitive class Bool is Object {
 
   native and(_ other: Bool) -> Bool
   native or(_ other: Bool) -> Bool
-  native not -> Bool
+  const native not -> Bool
   native ifTrue(_ then: Dynamic) -> Dynamic
   native ifFalse(_ otherwise: Dynamic) -> Dynamic
   native ifTrue(_ then: Dynamic, ifFalse: Dynamic) -> Dynamic

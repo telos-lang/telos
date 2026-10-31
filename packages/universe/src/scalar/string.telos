@@ -20,7 +20,7 @@ from universe.text.substring import (
 /// are specified at byte granularity, while codepoint accessors provide decoded
 /// Unicode scalar values.
 native primitive class String is Object {
-  native +(_ other: String) -> String
+  const native +(_ other: String) -> String
   native hash -> Int
 
   @class
@@ -50,7 +50,7 @@ native primitive class String is Object {
     b.rawUtf8Lossy
   }
 
-  internal native primitive rawByteCount -> Int
+  internal const native primitive rawByteCount -> Int
   internal native primitive rawByteAt(_ index: Int) -> Option<Int>
   internal native rawSlice(_ start: Int, _ end: Int) -> String
   internal native rawEquals(_ other: Object) -> Bool
@@ -62,18 +62,16 @@ native primitive class String is Object {
   native uppercase() -> String
 
   /// Equality comparison supporting String and Substring operands.
-  ==(_ other: Dynamic) -> Bool {
-    if Substring.hasInstance(other) {
-      return other == self
-    }
-    rawEquals(other)
-  }
+  ///
+  /// A `Substring` operand delegates to `other == self`; any other operand
+  /// compares string contents.
+  const native ==(_ other: Dynamic) -> Bool
 
   /// Returns the string itself as its string representation.
-  toString { self }
+  const native toString -> String
 
   /// Length of the UTF-8 encoded string in bytes.
-  size { rawByteCount }
+  const native size -> Int
 
   /// Length of the UTF-8 encoded string in bytes (O(1)).
   byteCount -> Int { rawByteCount }
