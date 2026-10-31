@@ -50,7 +50,7 @@ impl Dimension {
   @class
   base(_ axis: String) -> Dimension {
     if axis.size == 0 {
-      ArgumentError.new("dimension axis cannot be empty").raise()
+      throw ArgumentError.new("dimension axis cannot be empty")
     }
 
     Dimension(

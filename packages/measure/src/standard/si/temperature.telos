@@ -3,7 +3,7 @@
 from ...exact.rational import Rational
 from ...unit.affine import AffineUnit
 from ...unit.linear import LinearUnit
-from .base import s, min
+from .base import s, min, deltaK
 from ..kinds import Temperature, TemperatureDifference, TemperatureRate
 
 let K = AffineUnit<Temperature>.define(

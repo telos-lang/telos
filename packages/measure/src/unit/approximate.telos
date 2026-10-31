@@ -20,22 +20,24 @@ impl<K> ApproximateUnit<K>
   @class
   define(_ kind: K, _ symbol: String, scale: Float) -> ApproximateUnit<K> {
     if not scale.isFinite or scale <= 0.0 {
-      UnitDefinitionError.new("approximate unit scale must be finite and positive").raise()
+      throw UnitDefinitionError.new("approximate unit scale must be finite and positive")
     }
     ApproximateUnit(kind, symbol, scale)
   }
 
   call(_ magnitude: Float) -> Quantity<K, Float> {
-    Quantity.reference(self.kind, magnitude * self.scale)
+    Quantity<K, Float>.reference(self.kind, magnitude * self.scale)
   }
 
-  symbol -> String { self.symbol }
 
 }
 
 impl<K> FloatUnitFor<K> for ApproximateUnit<K>
   where K |= QuantityKind
 {
+  fromReferenceFloat(_ magnitude: Float) -> Float {
+    magnitude / self.scale
+  }
 }
 
 export ApproximateUnit

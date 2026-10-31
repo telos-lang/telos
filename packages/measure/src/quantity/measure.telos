@@ -15,8 +15,6 @@ where K |= QuantityKind
 impl<K> Measure<K>
   where K |= QuantityKind
 {
-  magnitude -> Rational { self.magnitude }
-  unit -> LinearUnit<K> { self.unit }
   quantity -> Quantity<K, Rational> { self.unit.exact(self.magnitude) }
   toString -> String { "\(self.magnitude) \(self.unit.symbol)" }
 }
@@ -29,10 +27,10 @@ data PointMeasure<P>(
 where P |= PointKind
 
 impl<P> PointMeasure<P>
-  where P |= PointKind
+  where
+    P |= PointKind,
+    <P as PointKind>::Difference |= QuantityKind
 {
-  magnitude -> Rational { self.magnitude }
-  unit -> AffineUnit<P> { self.unit }
   point -> Point<P, Rational> { self.unit.exact(self.magnitude) }
   toString -> String { "\(self.magnitude) \(self.unit.symbol)" }
 }

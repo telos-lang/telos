@@ -23,14 +23,11 @@ impl UnitExpr {
   @class
   define(_ dimension: Dimension, scale: Rational, symbol: String) -> UnitExpr {
     if scale <= Rational.zero {
-      UnitDefinitionError.new("linear unit scale must be positive").raise()
+      throw UnitDefinitionError.new("linear unit scale must be positive")
     }
     UnitExpr(dimension, scale, symbol)
   }
 
-  dimension -> Dimension { self.dimension }
-  scale -> Rational { self.scale }
-  symbol -> String { self.symbol }
   expression -> UnitExpr { self }
 
   /// Constructs an exact structural quantity without assigning a nominal kind.
@@ -39,11 +36,11 @@ impl UnitExpr {
   }
 
   exact(_ magnitude: Rational) -> DimQuantity<Rational> {
-    DimQuantity.reference(self.dimension, magnitude * self.scale)
+    DimQuantity<Rational>.reference(self.dimension, magnitude * self.scale)
   }
 
   approx(_ magnitude: Float) -> DimQuantity<Float> {
-    DimQuantity.reference(self.dimension, magnitude * self.scale.toFloat)
+    DimQuantity<Float>.reference(self.dimension, magnitude * self.scale.toFloat)
   }
 
   *<U>(_ other: U) -> UnitExpr
@@ -78,7 +75,7 @@ impl UnitExpr {
 
   scaled(by factor: Rational, symbol: String) -> UnitExpr {
     if factor <= Rational.zero {
-      UnitDefinitionError.new("linear unit scale factor must be positive").raise()
+      throw UnitDefinitionError.new("linear unit scale factor must be positive")
     }
     UnitExpr(self.dimension, self.scale * factor, symbol)
   }

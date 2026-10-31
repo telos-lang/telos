@@ -1,4 +1,4 @@
-from ..algebra.kind import PointKind
+from ..algebra.kind import PointKind, QuantityKind
 from ..algebra.unit import ExactPointUnitFor, FloatPointUnitFor
 from ..exact.rational import Rational
 from ..errors import UnitDefinitionError
@@ -17,7 +17,9 @@ data AffineUnit<P> private(
 where P |= PointKind
 
 impl<P> AffineUnit<P>
-  where P |= PointKind
+  where
+    P |= PointKind,
+    <P as PointKind>::Difference |= QuantityKind
 {
   @class
   define(
@@ -27,7 +29,7 @@ impl<P> AffineUnit<P>
     offset: Rational
   ) -> AffineUnit<P> {
     if scale.isZero {
-      UnitDefinitionError.new("affine unit scale cannot be zero").raise()
+      throw UnitDefinitionError.new("affine unit scale cannot be zero")
     }
     AffineUnit(kind, symbol, scale, offset)
   }
@@ -37,17 +39,16 @@ impl<P> AffineUnit<P>
   }
 
   exact(_ magnitude: Rational) -> Point<P, Rational> {
-    Point.reference(self.kind, magnitude * self.scale + self.offset)
+    Point<P, Rational>.reference(self.kind, magnitude * self.scale + self.offset)
   }
 
   approx(_ magnitude: Float) -> Point<P, Float> {
-    Point.reference(
+    Point<P, Float>.reference(
       self.kind,
       magnitude * self.scale.toFloat + self.offset.toFloat
     )
   }
 
-  symbol -> String { self.symbol }
 }
 
 impl<P> ExactPointUnitFor<P> for AffineUnit<P>

@@ -25,14 +25,13 @@ impl<P, N> Point<P, N>
     Point(kind, magnitude)
   }
 
-  kind -> P { self.kind }
   magnitude -> N { self.referenceMagnitude }
 
   -(_ other: Point<P, N>)
     -> Quantity<<P as PointKind>::Difference, N>
     where N |= QuantityScalar
   {
-    Quantity.reference(
+    Quantity(
       self.kind.differenceKind,
       self.referenceMagnitude.subtractScalar(other.referenceMagnitude)
     )
@@ -43,7 +42,7 @@ impl<P, N> Point<P, N>
   ) -> Point<P, N>
     where N |= QuantityScalar
   {
-    Point.reference(
+    Point<P, N>.reference(
       self.kind,
       self.referenceMagnitude.addScalar(difference.magnitude)
     )
@@ -54,7 +53,7 @@ impl<P, N> Point<P, N>
   ) -> Point<P, N>
     where N |= QuantityScalar
   {
-    Point.reference(
+    Point<P, N>.reference(
       self.kind,
       self.referenceMagnitude.subtractScalar(difference.magnitude)
     )

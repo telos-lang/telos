@@ -1,5 +1,3 @@
-import universe.math as math
-
 /// Exact rational number backed by arbitrary-precision `Int`.
 ///
 /// ## Invariants
@@ -9,7 +7,7 @@ import universe.math as math
 /// - zero is represented uniquely as `0/1`.
 ///
 /// Public arithmetic never routes through Float.
-data Rational private(
+data Rational module(
   _ numerator: Int,
   _ denominator: Int
 )
@@ -44,11 +42,27 @@ const rationalOctillion = Rational(1_000_000_000_000_000_000_000_000_000, 1)
 const rationalNonillion = Rational(1_000_000_000_000_000_000_000_000_000_000, 1)
 
 impl Rational {
+  /// Nonnegative greatest common divisor; `gcd(0, 0)` is zero.
+  ///
+  /// Package-local so static evaluation never reads the runtime
+  /// `universe.math.gcd` module binding.
+  @class
+  gcd(_ a: Int, _ b: Int) -> Int {
+    let mut x = if a < 0 { -a } else { a }
+    let mut y = if b < 0 { -b } else { b }
+    while y != 0 {
+      let next = x % y
+      x = y
+      y = next
+    }
+    return x
+  }
+
   /// Constructs and canonicalizes `numerator / denominator`.
   @class
   of(_ numerator: Int, over denominator: Int) -> Rational {
     if denominator == 0 {
-      ArgumentError.new("Rational denominator cannot be zero").raise()
+      throw ArgumentError.new("Rational denominator cannot be zero")
     }
     if numerator == 0 { return Rational(0, 1) }
 
@@ -59,7 +73,7 @@ impl Rational {
       d = -d
     }
 
-    let divisor = math.gcd(n, d)
+    let divisor = Rational.gcd(n, d)
     Rational(n ~/ divisor, d ~/ divisor)
   }
 
@@ -70,7 +84,7 @@ impl Rational {
   @class
   decimal(_ significand: Int, places: Int) -> Rational {
     if places < 0 {
-      ArgumentError.new("Rational.decimal places must be non-negative").raise()
+      throw ArgumentError.new("Rational.decimal places must be non-negative")
     }
     Rational.of(significand, over: Rational.powerOfTen(places))
   }
@@ -79,7 +93,7 @@ impl Rational {
   @class
   powerOfTen(_ exponent: Int) -> Int {
     if exponent < 0 {
-      ArgumentError.new("Rational.powerOfTen exponent must be non-negative").raise()
+      throw ArgumentError.new("Rational.powerOfTen exponent must be non-negative")
     }
     let mut result = 1
     let mut base = 10
@@ -95,8 +109,6 @@ impl Rational {
   @class zero -> Rational { Rational(0, 1) }
   @class one -> Rational { Rational(1, 1) }
 
-  numerator -> Int { self.numerator }
-  denominator -> Int { self.denominator }
   isZero -> Bool { self.numerator == 0 }
   isWhole -> Bool { self.denominator == 1 }
 
@@ -116,7 +128,7 @@ impl Rational {
 
   reciprocal -> Rational {
     if self.numerator == 0 {
-      ArgumentError.new("zero has no reciprocal").raise()
+      throw ArgumentError.new("zero has no reciprocal")
     }
     Rational.of(self.denominator, over: self.numerator)
   }
@@ -124,7 +136,7 @@ impl Rational {
   +(_ other: Rational) -> Rational {
     // Reduce the denominator cross-factor first to avoid unnecessarily large
     // arbitrary-precision intermediate values.
-    let g = math.gcd(self.denominator, other.denominator)
+    let g = Rational.gcd(self.denominator, other.denominator)
     let leftFactor = other.denominator ~/ g
     let rightFactor = self.denominator ~/ g
 
@@ -139,8 +151,8 @@ impl Rational {
   }
 
   *(_ other: Rational) -> Rational {
-    let g1 = math.gcd(self.numerator, other.denominator)
-    let g2 = math.gcd(other.numerator, self.denominator)
+    let g1 = Rational.gcd(self.numerator, other.denominator)
+    let g2 = Rational.gcd(other.numerator, self.denominator)
     Rational.of(
       (self.numerator ~/ g1) * (other.numerator ~/ g2),
       over: (self.denominator ~/ g2) * (other.denominator ~/ g1)
@@ -149,7 +161,7 @@ impl Rational {
 
   /(_ other: Rational) -> Rational {
     if other.numerator == 0 {
-      ArgumentError.new("cannot divide Rational by zero").raise()
+      throw ArgumentError.new("cannot divide Rational by zero")
     }
     self * other.reciprocal
   }
@@ -198,7 +210,7 @@ impl Rational {
 
   toIntExact -> Int {
     if self.denominator != 1 {
-      ArgumentError.new("Rational is not an integer").raise()
+      throw ArgumentError.new("Rational is not an integer")
     }
     self.numerator
   }

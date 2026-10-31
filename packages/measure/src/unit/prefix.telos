@@ -16,13 +16,11 @@ impl Prefix {
   @class
   define(_ symbol: String, scale: Rational) -> Prefix {
     if scale <= Rational.zero {
-      UnitDefinitionError.new("prefix scale must be positive").raise()
+      throw UnitDefinitionError.new("prefix scale must be positive")
     }
     Prefix(symbol, scale)
   }
 
-  symbol -> String { self.symbol }
-  scale -> Rational { self.scale }
 
   call<K>(_ unit: LinearUnit<K>) -> LinearUnit<K>
     where K |= QuantityKind

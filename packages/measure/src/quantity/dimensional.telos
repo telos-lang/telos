@@ -23,13 +23,12 @@ impl<N> DimQuantity<N> {
     DimQuantity(dimension, magnitude)
   }
 
-  dimension -> Dimension { self.dimension }
   magnitude -> N { self.referenceMagnitude }
 
   *(_ other: DimQuantity<N>) -> DimQuantity<N>
     where N |= QuantityScalar
   {
-    DimQuantity.reference(
+    DimQuantity<N>.reference(
       self.dimension * other.dimension,
       self.referenceMagnitude.multiplyScalar(other.referenceMagnitude)
     )
@@ -38,7 +37,7 @@ impl<N> DimQuantity<N> {
   /(_ other: DimQuantity<N>) -> DimQuantity<N>
     where N |= QuantityScalar
   {
-    DimQuantity.reference(
+    DimQuantity<N>.reference(
       self.dimension / other.dimension,
       self.referenceMagnitude.divideScalar(other.referenceMagnitude)
     )
@@ -47,7 +46,7 @@ impl<N> DimQuantity<N> {
   scaled(by scalar: N) -> DimQuantity<N>
     where N |= QuantityScalar
   {
-    DimQuantity.reference(
+    DimQuantity<N>.reference(
       self.dimension,
       self.referenceMagnitude.multiplyScalar(scalar)
     )
@@ -58,9 +57,9 @@ impl<N> DimQuantity<N> {
     where K |= QuantityKind
   {
     if not self.dimension.equivalent(kind.dimension) {
-      DimensionMismatchError.new("DimQuantity dimension does not match requested kind").raise()
+      throw DimensionMismatchError.new("DimQuantity dimension does not match requested kind")
     }
-    Quantity.reference(kind, self.referenceMagnitude)
+    Quantity<K, N>.reference(kind, self.referenceMagnitude)
   }
 
   /// Expresses an exact structural quantity in a compatible structural unit.
@@ -68,7 +67,7 @@ impl<N> DimQuantity<N> {
     where N == Rational, U |= ExactStructuralUnit
   {
     if not self.dimension.equivalent(unit.dimension) {
-      DimensionMismatchError.new("structural unit has incompatible dimension").raise()
+      throw DimensionMismatchError.new("structural unit has incompatible dimension")
     }
     self.referenceMagnitude / unit.scale
   }
@@ -78,7 +77,7 @@ impl<N> DimQuantity<N> {
     where N == Float, U |= ExactStructuralUnit
   {
     if not self.dimension.equivalent(unit.dimension) {
-      DimensionMismatchError.new("structural unit has incompatible dimension").raise()
+      throw DimensionMismatchError.new("structural unit has incompatible dimension")
     }
     self.referenceMagnitude / unit.scale.toFloat
   }

@@ -8,7 +8,7 @@ from ..errors import InvalidSemanticLawError
 ///
 /// `referenceMagnitude` is already expressed in the reference scale of `K`.
 /// Source units and prefixes are eliminated at construction.
-data Quantity<K, N> private(
+data Quantity<K, N> package(
   _ kind: K,
   _ referenceMagnitude: N
 )
@@ -22,13 +22,12 @@ impl<K, N> Quantity<K, N>
     Quantity(kind, magnitude)
   }
 
-  kind -> K { self.kind }
   magnitude -> N { self.referenceMagnitude }
 
   +(_ other: Quantity<K, N>) -> Quantity<K, N>
     where N |= QuantityScalar
   {
-    Quantity.reference(
+    Quantity<K, N>.reference(
       self.kind,
       self.referenceMagnitude.addScalar(other.referenceMagnitude)
     )
@@ -37,7 +36,7 @@ impl<K, N> Quantity<K, N>
   -(_ other: Quantity<K, N>) -> Quantity<K, N>
     where N |= QuantityScalar
   {
-    Quantity.reference(
+    Quantity<K, N>.reference(
       self.kind,
       self.referenceMagnitude.subtractScalar(other.referenceMagnitude)
     )
@@ -46,7 +45,7 @@ impl<K, N> Quantity<K, N>
   - -> Quantity<K, N>
     where N |= QuantityScalar
   {
-    Quantity.reference(self.kind, self.referenceMagnitude.negateScalar)
+    Quantity<K, N>.reference(self.kind, self.referenceMagnitude.negateScalar)
   }
 
   /// Scales a quantity without changing semantic kind.
@@ -56,7 +55,7 @@ impl<K, N> Quantity<K, N>
   scaled(by scalar: N) -> Quantity<K, N>
     where N |= QuantityScalar
   {
-    Quantity.reference(
+    Quantity<K, N>.reference(
       self.kind,
       self.referenceMagnitude.multiplyScalar(scalar)
     )
@@ -65,7 +64,7 @@ impl<K, N> Quantity<K, N>
   divided(by scalar: N) -> Quantity<K, N>
     where N |= QuantityScalar
   {
-    Quantity.reference(
+    Quantity<K, N>.reference(
       self.kind,
       self.referenceMagnitude.divideScalar(scalar)
     )
@@ -117,9 +116,9 @@ impl<K, N> Quantity<K, N>
     let outputKind = self.kind.productKind(other.kind)
     let expected = self.kind.dimension * other.kind.dimension
     if not outputKind.dimension.equivalent(expected) {
-      InvalidSemanticLawError.new("ProductKind result dimension does not match operand product").raise()
+      throw InvalidSemanticLawError.new("ProductKind result dimension does not match operand product")
     }
-    Quantity.reference(
+    Quantity(
       outputKind,
       self.referenceMagnitude.multiplyScalar(other.referenceMagnitude)
     )
@@ -136,9 +135,9 @@ impl<K, N> Quantity<K, N>
     let outputKind = self.kind.quotientKind(other.kind)
     let expected = self.kind.dimension / other.kind.dimension
     if not outputKind.dimension.equivalent(expected) {
-      InvalidSemanticLawError.new("QuotientKind result dimension does not match operand quotient").raise()
+      throw InvalidSemanticLawError.new("QuotientKind result dimension does not match operand quotient")
     }
-    Quantity.reference(
+    Quantity(
       outputKind,
       self.referenceMagnitude.divideScalar(other.referenceMagnitude)
     )
