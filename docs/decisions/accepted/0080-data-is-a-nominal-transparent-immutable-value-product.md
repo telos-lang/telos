@@ -7,7 +7,7 @@
 - Date: 2026-09-12
 - Supersedes: none
 - Amends: none
-- Related: LANG005.C1; PDR-0033 (immediate `Option` representation); ADR-0010 (`Value` representation); ADR-0050 (precise tracing); SEMA005 runtime typing metadata and reflection; legacy `@data` decorator specification
+- Related: LANG005.C1; PDR-0033 (immediate `Option` representation); ADR-0010 (`Value` representation); ADR-0050 (precise tracing); SEMA005 runtime typing metadata and reflection; legacy `@data` decorator specification; [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) (identity-bearing `object` singletons are distinct from nullary data values)
 - Repository evidence revision: `aureat/telos-lang@40910f65fed02edc03dbb1ada4a789da98451f1f` (`main`, remote repository state inspected 2026-09-12)
 
 ## Context
@@ -206,6 +206,15 @@ Signal<Connected>() === Signal<Connected>()
 No heap allocation is required for an ordinary materialized nullary data value. The physical encoding may be an immediate VM-local exact-type/descriptor identity.
 
 This ruling applies to `data`. It does not silently change the existing erased/special-case semantics of `Option::None` or other enum variants; enum specialization behavior remains governed by the enum/GADT model and later explicit rulings.
+
+[TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md)
+introduces identity-bearing `object` singletons. They are not nullary data
+values. A nullary data singleton's uniqueness belongs to its exact applied data
+type and does not require one heap allocation or an identity-bearing object
+instance. An `object` singleton owns one ordinary nominal attached class and
+one canonical identity-bearing runtime instance per VM; it may contain mutable
+state and participates in the ordinary class/metaclass tower. The features are
+complementary, not aliases.
 
 ### 8. Data has value semantics and no observable allocation identity
 

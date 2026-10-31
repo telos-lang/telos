@@ -46,6 +46,17 @@ that admit visibility, including ordinary behavioral members; canonical module-f
 representation as a Method does not make Method visibility syntax legal for source `fn`
 declarations.
 
+`object` is a declaration category, not a modifier. Its accepted design is
+recorded in [TDR-0104](../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md);
+the detailed [Object Declarations specification draft](../implementation-spec/_todo/object-declarations.md)
+is pending integration into the canonical specification corpus. An object
+declaration may use the ordinary visibility/access modifiers. It does not
+admit `native`, `foreign`, `intrinsic`, or `primitive`; none of these modifiers
+grants authority to create its canonical instance. In
+`object O for C`, the object and attached-class bindings are distinct
+declaration identities that share the declaration's access domain. The hidden
+class in `object O` has no separate lexical binding or modifier.
+
 ```telos
 native class Buffer {
   private mut _storage: Bytes

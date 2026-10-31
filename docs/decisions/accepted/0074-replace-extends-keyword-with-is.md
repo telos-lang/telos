@@ -5,6 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-22
+- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — the `is` superclass clause also appears in `object` declarations and establishes the attached class's ordinary superclass.
 - Related: [statements and declarations specification](../../spec/current/syntax/statements-and-declarations.md), [grammar specification](../../spec/current/syntax/grammar.md), [classes specification](../../spec/current/classes.md)
 
 ## Context
@@ -27,3 +28,14 @@ The language already uses `is` as a reserved keyword (`Token::Is`) for type-test
 3. **Dual Role for `is`**:
    - In class header position (`class IDENT is IDENT`), `is` specifies single superclass inheritance.
    - In expression position (`expr is Type`), `is` performs runtime type/class testing.
+
+The `is` inheritance spelling is also used by object declarations:
+
+```telos
+object Runtime is Service {}
+object Runtime for RuntimeType is Service {}
+```
+
+In both forms, `is Service` applies to the object's attached nominal class.
+No separate `extends`, `of`, or singleton-specific inheritance operator is
+introduced.

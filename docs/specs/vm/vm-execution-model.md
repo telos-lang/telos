@@ -799,6 +799,23 @@ Compiled-program initialization and module-loading subsystems may establish entr
 
 **Implementation anchor:** `telos-core/src/interpret.rs::run_in_module`.
 
+### 26.1 Object declaration materialization
+
+Module initialization eagerly materializes each `object` declaration in its
+declared order. The runtime creates its attached class and metaclass, obtains
+the canonical instance through the privileged declaration path, runs parent
+initialization, field defaults, and the one-shot `init` body, then publishes
+the source bindings.
+
+The runtime records the canonical instance as initializing before running
+user-authored initialization code. Reentrant access to the declaration cannot
+allocate another instance. Source-level bindings do not expose the object or
+named attached class until initialization succeeds. A failure prevents
+successful module publication under the ordinary module-failure rules.
+
+The exact logical bytecode sequence is compiler-owned. Allocation and identity
+requirements are detailed in the proposed [VM Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+
 ---
 
 ## 27. `run`

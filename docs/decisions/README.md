@@ -10,7 +10,7 @@ This is Telos's single decision registry. A Telos Decision Record (TDR) records 
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The registry contains 101 accepted TDRs, 10 proposed records, and 11 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The registry contains 102 accepted TDRs, 10 proposed records, and 11 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
 
 `accepted/` describes the current design. When a later decision supersedes an accepted record's central ruling, the record moves to `retired/` and keeps its former number as provenance (`Former number: TDR-NNNN`); accepted numbers are never reused, so the accepted sequence may have gaps. A record whose central ruling survives stays accepted; the amending record names it under `Amends`.
 
@@ -121,6 +121,7 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0101](./accepted/0101-classifiers-are-proper-types.md) | 2026-10-30 | Classifiers are proper types; class objects denote their instances | Type-system design 2026-10 | Accepted |
 | [TDR-0102](./accepted/0102-module-function-exports-are-selector-aware-routes.md) | 2026-10-30 | Module-function exports are selector-aware routes | Callable design 2026-10 | Accepted |
 | [TDR-0103](./accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md) | 2026-10-30 | Type tests are compiler-owned; `Testable` remains the runtime refinement | Type-system design 2026-10 | Accepted |
+| [TDR-0104](./accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) | 2026-10-31 | Object declarations pair one canonical instance with one attached non-inheritable class; singleton cardinality is a VM invariant | Object declarations 2026-10 | Accepted |
 
 ## Proposed registry
 

@@ -70,6 +70,12 @@ so resolution is unambiguous:
 Runtime type values are accepted only as `is` right sides and in type patterns, never in
 annotations (`let y: t` stays invalid).
 
+Membership in an object-attached singleton class uses the same kernel as every
+other class type value. No identity-special-case membership surface is
+introduced. For singleton class `C` with canonical object `O`, acceptance of
+`x is C` entails `x === O` only because TDR-0104 establishes that `O` is the
+sole inhabitant of `C`.
+
 ### 4. Kind tests are type tests
 
 `Type`, `AnyForm`, and `TypeForm<k>` are proper types, so `v is Type`, `List is

@@ -9,6 +9,7 @@
   origin, and implementation-namespace rules
 - Amends: `docs/specs/source-declarations.md`; `docs/specs/universe.md` where
   it describes native declaration ownership
+- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — adds `object` as a declaration category with ordinary access modifiers. The object and named attached-class bindings share one access domain.
 - Related: LANG006.C1; TDR-0011 (selector identity); TDR-0038 (module
   identity); TDR-0053 (closed classes)
 - Repository evidence revision: `aureat/telos-lang@bf4e12ba`
@@ -46,6 +47,16 @@ LANG006.C1 establishes one source-to-runtime model for these facts.
    Standardized `__name__` protocol identifiers remain unchanged.
 7. `is_universe` remains an independent bootstrap/provenance fact. It is not
    ordinary Internal authorization.
+
+8. `object` is a module-level declaration category. It admits the ordinary
+   visibility/access modifiers, but does not introduce `native`, `foreign`,
+   `intrinsic`, or `primitive` object declarations. For `object O for C`, `O`
+   and `C` are distinct semantic identities introduced by one declaration and
+   share its access domain. No independent visibility modifier applies to the
+   attached class binding. The hidden class of `object O` remains semantically
+   identifiable but has no lexical name to which a separate source modifier
+   could attach. TDR-0104 owns the runtime singleton authority; implementation
+   modifiers do not grant it.
 
 ## Consequences
 

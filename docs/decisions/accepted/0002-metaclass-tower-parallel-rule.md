@@ -5,6 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-11
+- Extended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — an object's attached class and metaclass are ordinary participants in the parallel tower.
 - Related: `docs/object-model.md` §metaclass tower; `telos-core/src/universe.rs`, `class.rs`
 
 ## Context
@@ -54,6 +55,13 @@ This is wired during bootstrap as an explicit ordered step:
   required for static-method inheritance to work at all.
 - Requires `Metaclass` to be modeled as an instance of itself, resolved via the
   allocate-then-wire ordering above (`PhRef::new_cyclic`).
+
+An `object` declaration does not create a singleton-specific metaclass. If its
+attached class `C` has superclass `B`, the existing rule applies unchanged:
+
+```text
+C.class.superclass == B.class
+```
 
 > **Superseded (U2, 2026-07-11):** [TDR-0008](./0008-handle-arena-heap.md)
 > replaced `Rc<RefCell<T>>`/`PhRef::new_cyclic` with a `slotmap`-backed `Heap`

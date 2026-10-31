@@ -5,6 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-11
+- Extended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — `@class` members in an `object` declaration use the same metaclass storage model.
 - Related: [TDR-0010](./0010-static-instance-slot-layout.md); [TDR-0002](./0002-metaclass-tower-parallel-rule.md); [TDR-0006](./0006-option-as-abstract-with-some-none.md); [TDR-0009](./0009-tagged-value-enum.md); `docs/spec/current/classes.md` §2–3; `docs/spec/current/units/U/7-fields-and-construct.md` (DEC-D, as-built)
 
 ## Context
@@ -95,6 +96,10 @@ mechanism, two levels.
   or method lookup.
 - **Hazard — identity-dispatch ⊗ optional arity:** unchanged. Static stored fields add
   no selectors, so the default-args ⊗ selector-identity trap does not apply here.
+
+The `@class` side of an `object` declaration uses this same storage model.
+Singleton instance state and attached-class/metaclass state remain distinct;
+one ordinary instance does not collapse the two storage planes.
 
 ## Alternatives considered
 

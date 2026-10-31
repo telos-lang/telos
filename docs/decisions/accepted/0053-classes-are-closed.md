@@ -5,6 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-19
+- Extended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — attached singleton classes are closed declarations too. REPL redeclaration creates a fresh object/class pair that shadows the previous bindings; it never reopens or rematerializes the old object.
 - Supersedes: [TDR — Methods are open; superclass reparenting is sealed](../retired/class-hierarchy-mutability.md) — reverses its
   **Axis 1** ("methods are open"). Axis 2 (superclass reparenting is sealed) is kept
   unchanged and strengthened.
@@ -136,7 +137,8 @@ definition.**
    and deleting it closes the nested-runtime-patch hole structurally.
 
 5. **Class declarations are module top-level only.** Nested declarations are rejected at the
-   parser, so the grammar states the invariant and the error is positional. Implementer note:
+   parser, so the grammar states the invariant and the error is positional. `object`
+   declarations are likewise module-top-level only under TDR-0104. Implementer note:
    `@variant` synthesizes sibling `Statement::Class` nodes
    ([`attributes.rs:1407`](../../../telos-core/src/compiler/attributes.rs)) compiled recursively
    from inside `compile_class` — the ban must not trip on those.
@@ -159,6 +161,10 @@ definition.**
    `compiler/lib/expr.rs:302`). Class declarations never insert into them — they emit
    `Bytecode::DefineGlobal` directly (`compiler/lib/class_decl.rs:719`). The two rulings govern
    disjoint code paths.
+
+   The same shadow-not-reopen principle applies to an object declaration. A
+   later-cell `object O ...` creates a new attached class identity and a new
+   canonical instance. Existing references retain the old pair.
 
    > **Coordination.** As of 2026-07-19 the U-REPL plan is **not on `main`** — it lives on the
    > unmerged worktree branch `worktree-repl-cell-model` (tip `7ac0b5a`, built on `301044e`),

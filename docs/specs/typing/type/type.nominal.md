@@ -2,7 +2,7 @@
 
 **Status:** Normative specification  
 **Registry family:** `type.nominal`  
-**Identifier range used here:** `T0750–T0766`
+**Identifier range used here:** `T0750–T0769`
 
 ## Purpose
 
@@ -19,6 +19,11 @@ Unless stated otherwise:
 - `decl(T)` denotes the nominal declaration that defines `T`.
 - `shape(T)` denotes a structural view of `T` when one exists.
 - `args(T)` denotes the ordered static argument tuple of a nominal instantiation; it is empty for a non-generic nominal type.
+- `nonInheritable(C)` means `C` has no proper nominal class descendants.
+- `strictDescendant(D, C)` means `D` is a proper nominal subclass of `C`.
+- `class(x)` denotes the exact runtime class object of the identity-bearing value `x`.
+- `canonicalObject(C)` denotes the object declaration's canonical instance when `C` is object-attached.
+- `instances(C)` denotes the ordinary class-object denotation: instances of `C` and its subclasses.
 - `A`, `B`, and `C` denote proper nominal types.
 - `==` means semantic type identity.
 - `<:` means semantic subtype.
@@ -169,6 +174,30 @@ NominalTypeNotAny<A> {
         A != Any
     }
 }
+
+@id(T0767)
+@name(type.nominal.non-inheritable.no-subclasses)
+NonInheritableClassHasNoStrictSubclasses<C, D> {
+    if nonInheritable(C) {
+        not strictDescendant(D, C)
+    }
+}
+
+@id(T0768)
+@name(type.nominal.object.has-one-exact-instance)
+ObjectAttachedClassHasOneExactInstance<C, O, X> {
+    if canonicalObject(C) === O and class(X) == C {
+        X === O
+    }
+}
+
+@id(T0769)
+@name(type.nominal.object.denotation-is-singleton)
+ObjectAttachedClassDenotesCanonicalObject<C, O, X> {
+    if canonicalObject(C) === O and X ∈ instances(C) {
+        X === O
+    }
+}
 ```
 
 ## Law notes
@@ -252,11 +281,37 @@ A nominal type is not `Any` when there exists some proper type not beneath it.
 **Kind:** Derived semantic law  
 **Depends on:** T0201–T0203
 
+### T0767 — `NonInheritableClassHasNoStrictSubclasses`
+
+An object-attached class is non-inheritable. No distinct nominal class may be
+its subclass, so ordinary class denotation cannot gain inhabitants through
+subclassing. This law constrains nominal class inheritance; it does not erase
+other subtype or conformance relationships.
+
+**Kind:** Nominal hierarchy law
+**Depends on:** T0100–T0103; [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md); proposed [Class Model specification](../../../implementation-spec/_todo/class-model.md)
+
+### T0768 — `ObjectAttachedClassHasOneExactInstance`
+
+The canonical object is the only runtime object whose exact class is its
+attached class.
+
+**Kind:** Runtime cardinality law
+**Depends on:** T0767; [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md); proposed [Object Declarations specification](../../../implementation-spec/_todo/object-declarations.md)
+
+### T0769 — `ObjectAttachedClassDenotesCanonicalObject`
+
+Because the attached class has no distinct subtypes and exactly one exact-class
+instance, its ordinary nominal denotation contains only the canonical object.
+
+**Kind:** Derived nominal cardinality law
+**Depends on:** T0767–T0768
+
 ## Explicitly deferred laws
 
 - trait/interface conformance evidence
 - class/metaclass reflection
-- sealed/final nominal domains
+- a general sealed/final nominal-domain policy for classes that are not object-attached
 - nominal representation transparency
 - ABI/layout identity
 - object/class distinction

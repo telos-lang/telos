@@ -67,7 +67,7 @@ Implementation status is tracked separately in PERF003.C2.
 
 [`vm/`](vm/) defines the authoritative implementation contract of the Telos VM and runtime.
 
-These specifications may intentionally prescribe internal invariants that are not observable source-language semantics, including bytecode behavior, execution machinery, runtime value/object representation, and internal product representation.
+These specifications may intentionally prescribe internal invariants that are not observable source-language semantics, including bytecode behavior, execution machinery, runtime value/object representation, internal product representation, and singleton-object enforcement.
 
 An implementation-internals rule must not silently redefine language semantics owned by a language specification.
 

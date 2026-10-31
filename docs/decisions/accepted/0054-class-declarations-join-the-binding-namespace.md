@@ -5,6 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-19
+- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — `object` declarations join the module binding namespace. The named form atomically reserves both bindings; the unnamed form reserves only the object name and keeps a hidden semantic class identity.
 - Amends: [TDR-0053](./0053-classes-are-closed.md) — narrows ruling 8 (its import half is
   already shipped) and fixes the mechanism and diagnostic shape behind ruling 2. Does not
   reverse anything in 0065.
@@ -148,6 +149,26 @@ differs (delete a block, not a line) and the guidance differs (no shadowing esca
 for classes). Note that decision 1 above makes the split fall out naturally: the cross-kind case
 is reported by the import side as `binding.redeclared` with no work from us, and
 `class.already_defined` covers class-vs-class.
+
+### Object declaration bindings
+
+`object O { ... }` introduces one module binding named `O`.
+
+`object O for C { ... }` introduces two module bindings from one declaration:
+the canonical object binding `O` and the attached class binding `C`. Both names
+are checked against the shared module namespace before materialization begins.
+A collision on either name rejects the declaration; the compiler must not
+publish one binding before discovering that the other conflicts.
+
+The attached class of an unnamed object declaration has semantic identity but
+no lexical binding, so it contributes no synthetic source name to collision
+checking. `object Same for Same` is invalid because one module name cannot
+denote both the object instance and its attached class object.
+
+Object conflicts may use `object.already_defined` or
+`object.class_name_already_defined`. The diagnostic taxonomy is implementation
+and specification work; collision behavior and reporting of both declaration
+sites follow this decision's two-site principle.
 
 ## Consequences
 

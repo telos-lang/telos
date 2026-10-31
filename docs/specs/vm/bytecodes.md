@@ -1104,6 +1104,11 @@ Instance storage is allocated according to the object-layout rules. This
 instruction does not evaluate field defaults or run a constructor. Private
 unread field storage MUST not expose `Nil` or the uninitialized marker.
 
+For a class whose allocation policy is `SingletonManaged`, `NewInstance` MUST
+fail before allocating an instance. The canonical object is allocated only by
+the privileged declaration-materialization path specified in
+[proposed VM Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+
 This opcode performs allocation only; constructor method semantics and
 field-default evaluation remain governed by constructor lowering and
 invocation. See [Class Instance Fields and Construction](../objects/classes.md).
@@ -1577,6 +1582,20 @@ Representation-aware optimization MAY scalarize or specialize construction only 
 Extracts a statically selected data component from a compatible data value.
 
 The component identity is determined by executable semantic metadata rather than by ad-hoc runtime string lookup.
+
+### Object declaration materialization
+
+The logical bytecode effect for an `object` declaration is to create its
+attached class and metaclass, allocate exactly one canonical instance through
+the privileged declaration path, run one-shot initialization, and publish the
+successful source bindings. Reentrant initialization must reuse the recorded
+canonical instance; ordinary `NewInstance` remains subject to the
+`SingletonManaged` rejection above.
+
+This specification fixes the effect and ordering contract, not a dedicated
+opcode or exact instruction sequence. A compiler may use existing instructions
+or a future construction instruction only if class policy, initialization,
+reentrancy, and publication remain equivalent.
 
 ---
 

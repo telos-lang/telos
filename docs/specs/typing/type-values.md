@@ -118,6 +118,13 @@ let k = item.class               // k : Meta<Shape>, possibly a generic origin
 if other is k { … }              // tests instances(k)
 ```
 
+For an object-attached class `C`, this class-object rule still applies: `C` is
+an ordinary runtime type value denoting `instances(C)`. Because `C` is
+non-inheritable and has one canonical instance `O`, that denotation contains
+only `O`. The named form exposes `C` as a binding; the unnamed form exposes the
+same class object through `O.class`. This singleton denotation does not make
+`O` a static value or an `exact(O)` type.
+
 ### 3.1 Generic constructors
 
 The constructor of a generic class `G` is a distinct type-level entity

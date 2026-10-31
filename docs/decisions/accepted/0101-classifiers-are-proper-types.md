@@ -4,6 +4,7 @@
 - Ratified: 2026-10-30
 - Status: Accepted
 - Date: 2026-10-30
+- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — object-attached classes remain ordinary class-object type values. Their denotation uses the existing `instances(k)` rule and is singleton-valued because the attached class is non-inheritable and has one canonical exact-class instance.
 - Supersedes: none
 - Amends: [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md) §1–§4, §7–§9, §11 (the `Domain` data type, the carrier law, DOM-ETA, classifier elaboration, arrow components); [TDR-0080](./0080-data-is-a-nominal-transparent-immutable-value-product.md) (withdraws the `Domain::Values` canonicalizing exception); [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md) §1, §2, §7, §8 (metaclass lattice, protocol declarations, `TypeShape`); [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md) §2 (positive refinement); [TDR-0098](./0098-static-data-is-decided-per-value.md) §3–§4 and [TDR-0100](./0100-const-is-the-static-call-contract.md) §10 (vocabulary)
 - Depends on: [TDR-0002](./0002-metaclass-tower-parallel-rule.md), [TDR-0054](./0054-class-declarations-join-the-binding-namespace.md), [TDR-0089](./0089-intrinsic-is-a-first-class-implementation-keyword.md), [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md), [TDR-0100](./0100-const-is-the-static-call-contract.md)
@@ -186,6 +187,20 @@ Consequently `List.kind` is `Kind::Type` (the class object denotes `instances(Li
 while `List.constructor.kind` is `Type -> Type`. A static `value is List` stays a kind
 error, because the static spelling names the constructor; `value is List<Int>` and a
 runtime `value is k` with `k : Meta<Collection>` are accepted.
+
+#### Singleton attached classes
+
+For `object O for C {}`, `C` remains an ordinary class object and type value.
+No singleton-specific classifier is introduced. The general rule
+`denote(C) = instances(C)` still applies. TDR-0104 establishes
+`exactInstances(C) = { O }` and `subclasses(C) = ∅`, therefore
+`instances(C) = { O }`.
+
+This is a cardinality property of the nominal class, not a change to class
+object denotation. Because an attached singleton class is non-inheritable, the
+`Meta<C>` slice is extensionally singleton-valued: its only class-object
+inhabitant is `C`. This does not introduce a new metatype constructor or make
+`Meta<C>` intensionally identical to an exact-value type.
 
 ### 5. The protocol is `const native`, bound-preserving, and sealed
 

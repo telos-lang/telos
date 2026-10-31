@@ -7,6 +7,7 @@
 - Status: **Accepted** (ratified 2026-07-14, DEC-GC-A option A — collection ships
   **on by default**; no `gc_enabled` soak flag)
 - Date: 2026-07-13
+- Extended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — canonical object references are traced through the collector's ordinary object-graph rules.
 - Related: [TDR-0008](./0008-handle-arena-heap.md) (handle/arena heap — this ADR
   lands the collector it deferred); [TDR-0009](./0009-tagged-value-enum.md)
   (`Value` repr; NaN-boxing deferral); [TDR-0011](./0011-selector-signature-encoding-and-dispatch.md)
@@ -131,6 +132,11 @@ built directly on the existing `SlotMap`, in safe Rust, behind the current
 The self-tuning threshold is Wren's: after a collection, `next_gc = live * grow`
 (grow ≈ 1.5, floored). See `../../__unstructured__/spec/current/memory-management.md` for the
 normative root set, invariants, and phase contract.
+
+Runtime metadata that holds a canonical object reference for an attached
+singleton class contributes an ordinary traced heap edge or root under the
+collector's existing object-graph rules. TDR-0104 introduces no finalization
+or separate singleton lifetime model.
 
 ## Consequences
 

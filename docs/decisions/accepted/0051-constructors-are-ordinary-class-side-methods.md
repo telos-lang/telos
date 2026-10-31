@@ -5,6 +5,7 @@
 
 - Status: **Accepted** (ratified by the user 2026-07-15, DEC-CTOR-B "ratify in full")
 - Date: 2026-07-15
+- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — raw allocation is class-policy-governed. Object-attached singleton classes reject fresh raw allocation even when an inherited allocator or constructor selector is reachable; constructor dispatch remains ordinary class-side dispatch.
 - **Amended 2026-07-15, same day, before any implementation** (DEC-CTOR-F/G/H/I). Amended
   in place rather than superseded because nothing was built against the original text —
   there is no implementation to strand, and a second document would only need
@@ -189,6 +190,11 @@ is deleted with `ConstructDef`.
 
 `@class @constructor` together is an error, not a redundant no-op — a constructor is
 already class-side.
+
+`@constructor` is invalid in an `object` declaration because that declaration
+owns its canonical one-shot materialization.
+[TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md)
+owns this source restriction.
 
 ### 2.1 `@class` is one decorator for both members and fields (supersedes §2.1's `@classField`)
 
@@ -399,6 +405,10 @@ a `Number` while every arithmetic primitive expects the immediate `Value::Number
 | Native-heap-backed | `Str`, `List`, `Map`, `Set`, `Tuple`, `Range`, `Fiber`, `Method`, `Module`, `Block`/`Closure`, `BoundMethod`, `Upvalue`, `Family`, `Class` | ✗ no native payload |
 | Instance-backed | user classes, `Error` | ✓ |
 
+The checkmark describes representation eligibility, not complete allocation
+authorization. Under TDR-0104, an instance-backed class marked
+`SingletonManaged` still rejects fresh raw allocation.
+
 Most native rows already register their own `new` where it means something — `List.new()`
 → empty list, `Number.new()` → `0` (verified: `Number.new()` then `+ 1` → `1`), so they
 never reach the generic allocator today. The **exposed** ones are those registering no
@@ -409,6 +419,27 @@ would inherit the allocator and hand back broken objects.
 unit adds `native_repr: bool`, set at bootstrap for the kernel rows above, checked by
 `class_new_` on a cold path. This is new machinery, named here so it is not mistaken
 for free.
+
+#### Allocation authorization is class-policy-governed
+
+`new_` is a raw-allocation operation, not an unconditional promise that every
+class object can manufacture a fresh instance. A class may carry an allocation
+policy that rejects fresh allocation. In particular, an object-attached class
+is `SingletonManaged` under
+[TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md).
+Its sole instance is created only by the declaration-owned materialization path.
+
+```text
+ordinary class + raw allocator
+    -> fresh instance, subject to existing class restrictions
+
+singleton-managed attached class + raw allocator
+    -> runtime allocation error
+```
+
+This does not special-case constructor lookup. Constructors remain ordinary
+class-side methods; the allocation boundary decides whether a fresh instance
+may exist.
 
 ### 7. `new()` is an ordinary inherited method — no tombstone, no arity guard
 

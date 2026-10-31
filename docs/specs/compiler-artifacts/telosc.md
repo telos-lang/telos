@@ -284,3 +284,17 @@ remain unverified; their implementation records are authoritative for progress.
 
 Declaration/signature-dependent type formation and full cross-section consistency
 remain responsibilities of completed semantic-world import before image publication.
+
+## Object declaration recipes
+
+Portable executable artifacts retain stable object-declaration and attached-
+class identities plus the recipe needed to materialize each canonical object in
+a receiving VM. They MUST NOT store `ObjRef`, `ClassId`, heap snapshots, GC
+state, or the mutable state of a live singleton object.
+
+Each receiving VM materializes one canonical instance per declaration during
+module initialization. Validation rejects duplicate recipes, mismatched object
+and class identities, subclassable attached classes, and recipes that inherit
+from a non-inheritable class. Any serialized reference to an object declaration
+resolves to the receiving VM's canonical instance rather than allocating a new
+one. The artifact format does not transport singleton identity across VMs.

@@ -4,7 +4,10 @@
 
 This specification defines declared instance fields and their initialization
 lifecycle. It does not define the class/metaclass tower, method lookup, static
-class fields, or physical object layout.
+class fields, or physical object layout. Object declarations reuse the field
+and parent-initialization rules here. Their accepted design is recorded in
+[TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md),
+with detailed semantics in the proposed [Object Declarations specification](../../implementation-spec/_todo/object-declarations.md).
 
 ## Declared instance fields
 
@@ -71,3 +74,15 @@ Raw allocation is distinct from normal construction. It allocates storage but
 does not evaluate defaults or establish immutable fields. Such an instance is
 incomplete; reads of its uninitialized immutable fields fail as described
 above.
+
+## Object-owned initialization
+
+An object declaration allocates its canonical instance through a privileged
+declaration path and then runs its one-shot `init` block. That initializer uses
+the same superclass initialization, field defaults, and definite-initialization
+rules as an ordinary class initializer. Parent initialization runs on the
+already allocated object and does not allocate a separate parent instance.
+
+The object becomes source-visible only after initialization completes. VM
+cardinality and allocation enforcement are detailed in the proposed
+[Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).

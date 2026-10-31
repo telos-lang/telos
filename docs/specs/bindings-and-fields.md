@@ -143,6 +143,18 @@ at module scope. Reads that semantic analysis cannot prove initialized remain ch
 Local proof does not imply a requirement for interprocedural or whole-module definite
 initialization.
 
+### 6.1 Object declaration bindings
+
+An `object` declaration introduces an immutable module binding for its canonical
+instance. The `for C` form also introduces an immutable binding for the attached
+class object. Both names are reserved atomically before declaration
+materialization, and neither source binding exposes the instance/class pair
+until one-shot initialization succeeds. Reads through either binding before
+publication remain uninitialized declaration reads. The detailed declaration
+and runtime contracts are collected in the proposed [Object Declarations](../implementation-spec/_todo/object-declarations.md)
+and [VM Singleton Objects](../implementation-spec/_todo/singleton-objects.md)
+specifications, pending integration into the canonical specification corpus.
+
 ## 7. Invariants
 
 - **BIND-PHASE-SEPARATION** — runtime immutability and compile-time staticness are

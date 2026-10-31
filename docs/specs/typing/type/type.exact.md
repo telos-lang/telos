@@ -128,6 +128,10 @@ UnitExactIdentity {
 
 `exact(v)` is well formed exactly for values admitted to the static-value universe. Arbitrary runtime objects do not automatically induce exact types.
 
+An object-attached class may have one runtime inhabitant without making that
+identity-bearing object a static value. Its singleton nominal denotation does
+not widen the admissible values of `exact(v)`.
+
 **Kind:** Well-formedness law  
 **Depends on:** `type.static-value`
 

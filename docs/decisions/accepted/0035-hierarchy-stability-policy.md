@@ -5,6 +5,7 @@
 
 - Status: Accepted
 - Date: 2026-07-12
+- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — adds a non-inheritable class policy for object-attached singleton classes. This is stronger than immutable superclass links: a non-inheritable class cannot be selected as the superclass of a new class.
 - Related: [TDR — Methods are open; superclass reparenting is sealed](../retired/class-hierarchy-mutability.md) (prior art — already
   ships the sealed-reparent / open-methods split this ADR ratifies as unit
   policy), [TDR-0010](./0010-static-instance-slot-layout.md) (static per-class
@@ -73,6 +74,19 @@ exactly one `superclass` per class with `Object` as the tower root
 multiple superclasses; there is no surface grammar for `class C with T1, T2`
 and none is added by this ADR). Traits/mixins/full multiple inheritance are
 **out of scope for this unit and this ADR** — deferred, not rejected.
+
+### Non-inheritable classes
+
+This decision fixes the shape and mutability of an existing superclass graph;
+it does not require every class to be eligible as a superclass.
+
+[TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md)
+introduces the semantic property `nonInheritable(C)` for an object-attached
+class. Such a class may itself have one superclass, but no distinct class may
+use it as a direct or transitive ancestor.
+
+This is distinct from both fixed superclass identity and a sealed or closed
+subclass family. TDR-0104 owns the cardinality reason and runtime enforcement.
 
 ## Forward path for the deferred options (pre-approved, not built here)
 

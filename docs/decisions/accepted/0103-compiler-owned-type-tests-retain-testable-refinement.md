@@ -4,6 +4,7 @@
 - Ratified: 2026-10-30
 - Status: Accepted
 - Date: 2026-10-30
+- Related: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) (attached singleton classes remain ordinary `Testable` class-object cases)
 - Supersedes: none
 - Amends: [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md) type-test facade details; [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md) runtime type-test ownership and surface details
 - Depends on: [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md), [TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md), [TDR-0101](./0101-classifiers-are-proper-types.md)
@@ -43,6 +44,10 @@ membership evidence. `.testable -> Option<Testable<B>>` remains representable an
 preserves the denoted type value's identity and bound. The runtime RHS of `is` must have
 static type `Testable<B>` (or a subtype that entails it); a plain `Type` or
 `SubtypeOf<B>` value is not implicitly accepted.
+
+An attached singleton class remains an ordinary `Testable<C>` class-object
+case. Singleton cardinality may strengthen downstream reasoning, but it does
+not create a second test or refinement mechanism.
 
 ### 3. `TypeTest<B>` is an orthogonal trait capability
 

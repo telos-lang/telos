@@ -64,6 +64,13 @@ runtime object exists for nominal types.
 membership kernel ([TDR-0097](./0097-one-membership-kernel-and-runtime-type-values-in-is.md)),
 exactly as for `Any` and `Never`.
 
+An object-attached class is an ordinary class object and participates in this
+runtime type-value model. Its denotation may have one inhabitant without
+changing its representation. The canonical object does not become a
+static/reified type entity merely because its attached nominal class is
+singleton-valued; TDR-0104 does not broaden `exact(v)` to arbitrary identity-
+bearing runtime objects.
+
 ### 3. Static type-level expressions have exact singleton types (DOM-EXACT)
 
 A static-evaluable expression whose domain is `Kind(k)` has its exact singleton as its

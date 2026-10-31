@@ -1277,6 +1277,13 @@ A class may be a valid behavioral class without being representable through the 
 
 This is another reason runtime class identity must not imply one universal physical instance layout.
 
+An object-attached class has a logical `SingletonManaged` allocation policy and
+a relationship to its one canonical instance. The VM MUST reject fresh
+ordinary allocation of that class and permit allocation only through
+declaration materialization. The policy and relationship may use
+implementation-owned fields; no new `Value` representation is required. See
+[proposed VM Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+
 ---
 
 # Part XIII — Normalized multi-form values
@@ -1945,6 +1952,10 @@ Tracing a `ClassObject` marks at least:
 - rest-method handles;
 - heap references in static slots;
 - heap references in attached attributes.
+
+If the class metadata retains its object declaration's canonical instance,
+that handle is also traced as an ordinary heap edge. It must keep the object
+alive while the class/declaration remains live.
 
 Symbol-keyed maps and Rust strings are not heap edges.
 
