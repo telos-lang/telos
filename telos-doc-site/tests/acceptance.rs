@@ -1914,6 +1914,7 @@ fn bundle_retains_source_free_signature_graph_and_roots() {
         scoped: vec![],
         lambdas: vec![],
         variance_overrides: vec![],
+        values: Default::default(),
     });
     section.type_roots.push(SignatureTypeRootV1 {
         owner: owner.clone(),

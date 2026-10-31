@@ -4,6 +4,8 @@ use crate::fingerprint::Fingerprint128;
 use serde::{Deserialize, Serialize};
 
 pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
+/// Schema v16 adds `StaticArgumentRef::Value`, so generic applications can carry static values
+/// of the durable value table, and `TypeNode::Exact` for the singleton type of one such value.
 /// Schema v15 reshapes KindNode to classify by proper types (Row, Arrow over ParameterNode,
 /// Bound, PackRepr, StaticDomain) and adds TypeNode::TypeForm and BoundType.
 /// Schema v14 canonicalizes global Union structural fingerprints over stable
@@ -18,7 +20,7 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema v10 adds structural member presence and anonymous Tuple/Record remainders;
 /// v9 adds scoped heterogeneous `RecordFields` arguments; v8 adds a
 /// typed static-domain catalog and v7 retains selected source member identity.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 15;
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 16;
 pub const SEMANTIC_MODEL_VERSION: u32 = 1;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;
 

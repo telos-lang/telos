@@ -242,7 +242,7 @@ fn argument_kind_id(argument: &StaticArgumentRef, bundle: &SemanticMetadataBundl
         StaticArgumentRef::GeneralRecordRow(_) => Err(MetadataValidationError::Malformed(
             "query-only RecordRow argument cannot be published in a versioned bundle".to_string(),
         )),
-        StaticArgumentRef::DynamicType => Ok(bundle
+        StaticArgumentRef::DynamicType | StaticArgumentRef::Value(_) => Ok(bundle
             .kinds
             .iter()
             .position(|entry| matches!(entry.node, KindNode::Type))
@@ -262,7 +262,7 @@ fn argument_matches_kind(
     let actual = argument_kind_id(argument, bundle)?;
     match (argument, actual) {
         (StaticArgumentRef::RecordRow(_), _) if is_record_row_kind(&expected_entry.node) => Ok(Some(expected)),
-        (StaticArgumentRef::DynamicType, _) => Ok(matches!(expected_entry.node, KindNode::Type).then_some(expected)),
+        (StaticArgumentRef::DynamicType | StaticArgumentRef::Value(_), _) => Ok(matches!(expected_entry.node, KindNode::Type).then_some(expected)),
         (_, Some(actual_id)) if actual_id == expected => Ok(Some(actual_id)),
         _ => Ok(None),
     }
@@ -930,7 +930,7 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=15 => validate_schema_v5_feature_floor(bundle)?,
+        8..=16 => validate_schema_v5_feature_floor(bundle)?,
         _ => unreachable!("version range checked above"),
     }
 
@@ -1119,6 +1119,7 @@ pub fn validate_metadata_bundle_with_budget(
         .max()
         .unwrap_or(0);
     let mut actual_kinds_scratch = budget.vector::<KindNodeId>(max_application_arguments)?;
+    let value_type_bounds = compute_value_type_bounds(bundle);
 
     // Index parameters by (owner, index) -> param_entry for fast tail lookup
     let mut param_map =
@@ -1181,6 +1182,12 @@ pub fn validate_metadata_bundle_with_budget(
                     return Err(MetadataValidationError::Malformed(
                         "TypeNode::Any requires schema 15+".to_string(),
                     ));
+                }
+            }
+            TypeNode::Exact(value) => {
+                validate_value_argument(bundle, *value, i as u32, &value_type_bounds)?;
+                if !matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::Type) {
+                    return Err(MetadataValidationError::Malformed(format!("exact type node {i} must have proper kind Type")));
                 }
             }
             TypeNode::TypeForm(kind) => {
@@ -1310,6 +1317,7 @@ pub fn validate_metadata_bundle_with_budget(
                             ));
                         }
                         StaticArgumentRef::DynamicType => {}
+                        StaticArgumentRef::Value(value) => validate_value_argument(bundle, *value, i as u32, &value_type_bounds)?,
                     }
                 }
             }
@@ -1341,6 +1349,7 @@ pub fn validate_metadata_bundle_with_budget(
                                 }
                             }
                         }
+                        StaticArgumentRef::Value(value) => validate_value_argument(bundle, *value, i as u32, &value_type_bounds)?,
                         _ => {}
                     }
                 }
@@ -2473,6 +2482,63 @@ pub fn validate_metadata_bundle_with_budget(
     validate_static_constants(bundle)?;
     validate_static_definitions(bundle)?;
 
+    Ok(())
+}
+
+/// For each value node, one past the highest type index it references, directly or through
+/// its children (`0` when it references no type). Malformed child indices contribute nothing:
+/// `validate_static_values` rejects them.
+fn compute_value_type_bounds(bundle: &SemanticMetadataBundle) -> Vec<u32> {
+    use crate::static_value::StaticValueNode;
+    let mut bounds = Vec::with_capacity(bundle.static_values.len());
+    for (i, entry) in bundle.static_values.iter().enumerate() {
+        let child = |id: &crate::static_value::StaticValueNodeId, bounds: &[u32]| if (id.0 as usize) < i { bounds[id.0 as usize] } else { 0 };
+        let own = |ty: &crate::type_node::TypeNodeId| ty.0.saturating_add(1);
+        let bound = match &entry.node {
+            StaticValueNode::Type(ty) | StaticValueNode::StaticTerm(ty) => own(ty),
+            StaticValueNode::Tuple(elements) => elements.iter().map(|id| child(id, &bounds)).max().unwrap_or(0),
+            StaticValueNode::Sequence { result_type, elements, .. } => elements.iter().map(|id| child(id, &bounds)).fold(own(result_type), u32::max),
+            StaticValueNode::Record(fields) => fields.iter().map(|(_, id)| child(id, &bounds)).max().unwrap_or(0),
+            StaticValueNode::Pack { positionals, labeled } => positionals
+                .iter()
+                .chain(labeled.iter().map(|(_, id)| id))
+                .map(|id| child(id, &bounds))
+                .max()
+                .unwrap_or(0),
+            StaticValueNode::Data { result_type, components, .. } => components.iter().map(|(_, id)| child(id, &bounds)).fold(own(result_type), u32::max),
+            StaticValueNode::Variant { result_type, fields, .. } => fields.iter().map(|(_, id)| child(id, &bounds)).fold(own(result_type), u32::max),
+            _ => 0,
+        };
+        bounds.push(bound);
+    }
+    bounds
+}
+
+/// A value argument of type node `type_index` must name a value whose type references all precede
+/// `type_index`, so the type graph and the value graph stay jointly acyclic.
+fn validate_value_argument(
+    bundle: &SemanticMetadataBundle,
+    value: crate::static_value::StaticValueNodeId,
+    type_index: u32,
+    value_type_bounds: &[u32],
+) -> Result<(), MetadataValidationError> {
+    if bundle.header.schema_version < 16 {
+        return Err(MetadataValidationError::Malformed(
+            "value static arguments require metadata schema 16 or newer".to_string(),
+        ));
+    }
+    let Some(&bound) = value_type_bounds.get(value.0 as usize) else {
+        return Err(MetadataValidationError::Malformed(format!(
+            "type node {type_index} value argument {} out of bounds",
+            value.0
+        )));
+    };
+    if bound > type_index {
+        return Err(MetadataValidationError::TopologicalOrderViolation {
+            index: type_index,
+            target: bound - 1,
+        });
+    }
     Ok(())
 }
 

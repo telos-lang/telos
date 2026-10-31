@@ -230,6 +230,8 @@ pub enum StaticArgumentRef {
     /// In-process query projection; versioned metadata bundles reject it.
     GeneralRecordRow(GeneralRecordTypeRef),
     DynamicType,
+    /// A static value of the bundle's value table, e.g. the `3` of `Vector<Float, 3>`.
+    Value(crate::static_value::StaticValueNodeId),
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
@@ -312,6 +314,8 @@ pub enum TypeNode {
         positionals: TypeNodeId,
         labeled: TypeNodeId,
     },
+    /// The singleton type `exact(v)` of one value of the bundle's value table.
+    Exact(crate::static_value::StaticValueNodeId),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
