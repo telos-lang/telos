@@ -675,10 +675,15 @@ impl ExecutableImageCapture {
                 owner: Box::new(owner),
             });
         }
-        let source = *self
-            .source_ids
-            .get(&module_id)
-            .ok_or_else(|| ExecutableCaptureError::MissingInitializer { module: stable_module.clone() })?;
+        let source = *self.source_ids.get(&module_id).ok_or_else(|| {
+            if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
+                eprintln!("[CAPTURE] missing source for {module_id} owner={owner:?} sources={:?}", self.source_ids.keys().map(|m| m.to_string()).collect::<Vec<_>>());
+                for (i, p) in self.image.prototypes.iter().enumerate() {
+                    eprintln!("  proto {i}: {:?}", p.owner);
+                }
+            }
+            ExecutableCaptureError::MissingInitializer { module: stable_module.clone() }
+        })?;
         let callable = closure.callable;
         let prototype_id =
             PrototypeId(u32::try_from(self.image.prototypes.len()).map_err(|_| ExecutableCaptureError::Codec("prototype index exceeds u32".into()))?);

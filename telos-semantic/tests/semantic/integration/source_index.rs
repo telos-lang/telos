@@ -301,6 +301,7 @@ fn type_member_product(
             result_domain: TypeMemberDomain::Kind(result_kind),
             intrinsic: Some(intrinsic),
             implementation: telos_common::modifier::ImplementationKind::Intrinsic,
+            associated_data: None,
         },
         id,
         source_range: SourceRange { start: 0, end: 0 },

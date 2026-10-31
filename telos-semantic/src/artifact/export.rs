@@ -4599,14 +4599,26 @@ pub fn export_semantic_world_scoped(
             return Err(referential("module static-binding table key disagrees with its index owner"));
         }
         let mut bindings = Vec::with_capacity(index.len());
+        let mut exported_symbols = std::collections::BTreeSet::new();
         for (symbol, fact) in index.iter() {
             if symbol != &fact.symbol {
                 return Err(referential("module static-binding key disagrees with its fact symbol"));
             }
+            // An imported fact from another project is owned (and exported)
+            // by that project's artifact; consumers re-seed it on import.
+            if !scope.owns_module(&fact.symbol.module) {
+                continue;
+            }
+            exported_symbols.insert(symbol.clone());
             let analysis = snapshot
                 .callable_analyses
                 .get(&fact.source_body)
-                .ok_or_else(|| referential("module static binding references an absent callable analysis"))?;
+                .ok_or_else(|| {
+                    referential(format!(
+                        "module static binding `{}` in `{module}` references an absent callable analysis `{:?}`",
+                        symbol.name, fact.source_body
+                    ))
+                })?;
             if analysis.bindings.get(&fact.source_binding) != Some(&fact.state) {
                 return Err(referential("module static binding state disagrees with its callable owner row"));
             }
@@ -4630,6 +4642,7 @@ pub fn export_semantic_world_scoped(
         }
         let visible_names = index
             .visible_symbol_bindings()
+            .filter(|(_, symbol)| exported_symbols.contains(*symbol))
             .map(|(name, symbol)| wire::ModuleStaticBindingVisibleNameV1 {
                 name: name.into(),
                 symbol: export_static_constant_symbol(&crate::static_constant::StaticConstantId(symbol.clone()), projection.identity_context()),

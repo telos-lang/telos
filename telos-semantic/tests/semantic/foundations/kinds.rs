@@ -295,7 +295,7 @@ fn static_data_is_canonical_and_rejects_wrong_domain_or_payload_kind() {
 }
 
 #[test]
-fn source_type_data_publishes_a_static_domain_kind() {
+fn source_type_data_publishes_a_nominal_type_kind() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from("data Width(_ value: Int)\n");
     let parsed = telos_ast::parse(&source, 0);
@@ -306,16 +306,12 @@ fn source_type_data_publishes_a_static_domain_kind() {
 
     let declaration = DeclarationId::new(module, "Width".into());
     let form = analysis.snapshot.declarations.form(&declaration).expect("data declaration form");
-    assert!(matches!(
-        analysis.snapshot.store.get_kind(analysis.snapshot.store.kind_of(form)),
-        KindData::StaticDomain(_)
-    ));
-    assert!(!analysis.snapshot.store.is_proper_type(form));
-    assert_eq!(analysis.snapshot.store.static_constructor_count(), 1);
+    assert_eq!(analysis.snapshot.store.kind_of(form), KindId::TYPE);
+    assert!(analysis.snapshot.store.is_proper_type(form));
 }
 
 #[test]
-fn source_generic_binder_resolves_named_static_domain_kind() {
+fn source_generic_binder_resolves_named_data_bound_as_value_classifier() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from("data Shape { Scalar }\ndata Tensor<T: Type, S: Shape>()\n");
     let parsed = telos_ast::parse(&source, 0);
@@ -326,17 +322,13 @@ fn source_generic_binder_resolves_named_static_domain_kind() {
     let tensor = DeclarationId::new(module, "Tensor".into());
     let signature = analysis.snapshot.declarations.generic_signature(&tensor).expect("Tensor generic signature");
     assert_eq!(analysis.snapshot.store.type_parameter(signature.parameters[0]).kind, KindId::TYPE);
-    assert!(matches!(
-        analysis
-            .snapshot
-            .store
-            .get_kind(analysis.snapshot.store.type_parameter(signature.parameters[1]).kind),
-        KindData::StaticDomain(_)
-    ));
+    let s_param = analysis.snapshot.store.type_parameter(signature.parameters[1]);
+    assert_eq!(s_param.kind, KindId::TYPE);
+    assert!(s_param.value_classifier.is_some(), "S should have a value classifier");
 }
 
 #[test]
-fn source_generic_binder_resolves_associated_static_domain_kind_through_type_form() {
+fn source_generic_binder_resolves_associated_nested_data_as_nominal_type_member() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         "data Shape { Scalar }\n\
@@ -350,15 +342,16 @@ fn source_generic_binder_resolves_associated_static_domain_kind_through_type_for
     assert!(!analysis.snapshot.has_errors(), "semantic diagnostics: {:?}", analysis.snapshot.diagnostics);
     let holder = DeclarationId::new(module, "Holder".into());
     let signature = analysis.snapshot.declarations.generic_signature(&holder).expect("Holder generic signature");
-    let kind = analysis.snapshot.store.type_parameter(signature.parameters[0]).kind;
-    let telos_semantic::types::kind::KindData::StaticDomain(domain) = analysis.snapshot.store.get_kind(kind) else {
-        panic!("expected associated static-domain kind, got {}", analysis.snapshot.store.format_kind(kind));
-    };
-    assert!(matches!(
-        analysis.snapshot.store.static_domain(*domain),
-        Some(telos_semantic::types::store::StaticDomainData::Associated { declaration, owner_arguments })
-            if declaration.owner.name.as_ref() == "Container" && owner_arguments.len() == 1
-    ));
+    let s_param = analysis.snapshot.store.type_parameter(signature.parameters[0]);
+    assert_eq!(s_param.kind, KindId::TYPE, "S should have kind TYPE, got {}", analysis.snapshot.store.format_kind(s_param.kind));
+    let value_classifier = s_param.value_classifier.expect("S should have a value classifier");
+    let (decl, args) = analysis
+        .snapshot
+        .store
+        .applied_nominal_static_parts(value_classifier)
+        .expect("value_classifier should be an applied nominal");
+    assert_eq!(decl.name.as_ref(), "Container::State");
+    assert_eq!(args.len(), 1, "owner arguments should carry the Int specialization");
 }
 
 #[test]

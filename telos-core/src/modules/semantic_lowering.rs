@@ -1813,6 +1813,11 @@ pub(crate) fn project_module_lowering_with_source(
                         telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
                     let requirement_slot = generic_evidence
                         .slot_for(&slot_key)
+                        .or_else(|| {
+                            let conformance = impl_subject_as_declaration_parameter(&selection.conformance, callable_id, snapshot)?;
+                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance, selection.requirement.clone());
+                            generic_evidence.slot_for(&slot_key)
+                        })
                         .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
                     let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
@@ -4564,6 +4569,40 @@ fn data_constructor_operation(snapshot: &SemanticSnapshot, constructor: &DataCon
         })
         .collect::<Vec<_>>();
     Ok(FamilyOperationShape::method(slots.into_boxed_slice()))
+}
+
+/// Re-keys an assumed conformance whose subject is an inherent-impl parameter
+/// onto the owner declaration parameter at the same position and name.
+///
+/// Bodies inside `impl<N> Owner<N>` are checked against impl-owned binders,
+/// while the published callable signature states its `where` clauses over the
+/// declaration's binders; both name the same receiver argument.
+fn impl_subject_as_declaration_parameter(
+    conformance: &telos_semantic::generic_evidence::GenericConformanceKey,
+    callable_id: &CallableId,
+    snapshot: &SemanticSnapshot,
+) -> Option<telos_semantic::generic_evidence::GenericConformanceKey> {
+    use telos_semantic::types::parameter::{TypeParameterOwner, TypeTerm};
+    let TypeTerm::Canonical(subject) = &conformance.subject else {
+        return None;
+    };
+    let telos_semantic::types::store::TypeData::Parameter(parameter) = snapshot.store.get(*subject) else {
+        return None;
+    };
+    let data = snapshot.store.type_parameter(*parameter);
+    if !matches!(data.owner, TypeParameterOwner::Impl(_)) {
+        return None;
+    }
+    let owner = snapshot.declarations.generic_signature(callable_id.try_declaration_owner()?)?;
+    let &declaration_parameter = owner.parameters.get(data.index as usize)?;
+    if snapshot.store.type_parameter(declaration_parameter).name != data.name {
+        return None;
+    }
+    let declaration_subject = snapshot.store.find_parameter_form(declaration_parameter)?;
+    Some(telos_semantic::generic_evidence::GenericConformanceKey::new(
+        TypeTerm::Canonical(declaration_subject),
+        conformance.trait_ref.clone(),
+    ))
 }
 
 #[cfg(test)]

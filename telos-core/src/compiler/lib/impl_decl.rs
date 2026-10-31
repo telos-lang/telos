@@ -461,8 +461,12 @@ impl<'vm> Compiler<'vm> {
                     if &member_lowering.callable == callable {
                         if let Some(impl_def) = self.inherent_impl_defs.get(&spec.id).cloned() {
                             if let Some(member) = impl_def.members.get(member_lowering.source_member_index).and_then(|member| member.behavior()) {
+                                let is_conditional = spec.is_conditional;
                                 let compiled = self.compile_behavior_member(member, callable)?;
                                 self.conditional_method_objects.insert(callable.clone(), compiled.method_obj);
+                                if is_conditional {
+                                    self.register_detached_method_metadata(callable, compiled.method_obj)?;
+                                }
                                 return Ok(compiled.method_obj);
                             }
                         }
@@ -476,8 +480,12 @@ impl<'vm> Compiler<'vm> {
                     if &member_lowering.callable == callable {
                         if let Some(impl_def) = self.inherent_impl_defs.get(&spec.id).cloned() {
                             if let Some(member) = impl_def.members.get(member_lowering.source_member_index).and_then(|member| member.behavior()) {
+                                let is_conditional = spec.is_conditional;
                                 let compiled = self.compile_behavior_member(member, callable)?;
                                 self.conditional_method_objects.insert(callable.clone(), compiled.method_obj);
+                                if is_conditional {
+                                    self.register_detached_method_metadata(callable, compiled.method_obj)?;
+                                }
                                 return Ok(compiled.method_obj);
                             }
                         }
@@ -541,6 +549,14 @@ impl<'vm> Compiler<'vm> {
             for member_lowering in spec.members.iter() {
                 if member_lowering.callable.owner != CallableOwnerId::Declaration(target.clone()) {
                     return Err(CompilerError::ImplCallableMismatch(impl_def.range));
+                }
+                // A conditional member already compiled on demand by an
+                // earlier conditional call site keeps that one method object.
+                if spec.is_conditional
+                    && let Some(&existing) = self.conditional_method_objects.get(&member_lowering.callable)
+                {
+                    self.register_detached_method_metadata(&member_lowering.callable, existing)?;
+                    continue;
                 }
 
                 let compiled = if let Some(member) = impl_def.members.get(member_lowering.source_member_index).and_then(|member| member.behavior()) {

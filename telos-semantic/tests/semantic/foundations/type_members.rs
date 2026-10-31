@@ -150,7 +150,7 @@ fn subscript_ann(subject: TypeAnnotation, index: i64) -> TypeAnnotation {
 }
 
 #[test]
-fn integer_type_member_arguments_use_canonical_const_int_terms() {
+fn integer_type_member_arguments_use_canonical_exact_values() {
     let mut env = setup();
     let ann = subscript_ann(ref_ann("Tuple"), 3);
     let mut diags = Vec::new();
@@ -165,7 +165,8 @@ fn integer_type_member_arguments_use_canonical_const_int_terms() {
     let [telos_semantic::types::type_member::TypeMemberArgument::Type(argument)] = projection_data.arguments.as_ref() else {
         panic!("integer subscript argument should be represented by a canonical type term");
     };
-    assert!(matches!(env.store.get(*argument), TypeData::ConstInt(telos_semantic::StaticInt::Small(3))));
+    assert!(matches!(env.store.get(*argument), TypeData::Exact(_)));
+    assert_eq!(env.store.exact_int_value(*argument), Some(telos_semantic::StaticInt::Small(3)));
     assert!(diags.is_empty());
 }
 
@@ -195,6 +196,7 @@ fn source_type_member_projection_uses_surface_identity_and_checks_argument_domai
             result_domain: TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE),
             intrinsic: None,
             implementation: ImplementationKind::Telos,
+            associated_data: None,
         },
         source_range: RANGE,
     });
@@ -270,6 +272,18 @@ fn intrinsic_type_member_source_products_match_the_evaluator_catalog() {
                     selected.signature.result_domain,
                     telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
                 ));
+            }
+            IntrinsicTypeOperation::TupleAt => {
+                let param_ok = selected.signature.parameters.len() == 1
+                    && matches!(
+                        selected.signature.parameters[0].domain,
+                        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                    );
+                let result_ok = matches!(
+                    selected.signature.result_domain,
+                    telos_semantic::types::type_member::TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE)
+                );
+                assert!(param_ok && result_ok, "{} parameter/result domains", operation.name());
             }
             IntrinsicTypeOperation::UnorderedShapeView | IntrinsicTypeOperation::UnorderedShapeTail => {
                 assert_eq!(selected.signature.parameters.len(), 0);
@@ -477,44 +491,8 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
         parameters: Vec<(&str, KindId)>,
         result_kind: KindId,
     ) {
-        let base = match &selector {
-            TypeMemberSelector::Named(name) => SelectorBase::Named(name.to_string()),
-            TypeMemberSelector::Subscript => SelectorBase::Subscript,
-        };
-        let id = TypeMemberDeclarationId::new(owner.clone(), selector.clone());
-        let product = std::sync::Arc::new(TypeMemberDeclarationProduct {
-            id: id.clone(),
-            signature: TypeMemberSignature {
-                selector,
-                parameters: parameters
-                    .into_iter()
-                    .map(|(name, kind)| TypeMemberParameter {
-                        name: name.into(),
-                        domain: TypeMemberDomain::Kind(kind),
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-                result_domain: TypeMemberDomain::Kind(result_kind),
-                intrinsic: Some(operation),
-                implementation: ImplementationKind::Intrinsic,
-            },
-            source_range: RANGE,
-        });
-        let mut surface = resolver
-            .associated_surfaces
-            .get(&owner)
-            .map(|surface| (**surface).clone())
-            .unwrap_or_else(|| AssociatedSurface::new(owner.clone()));
-        surface.families.insert(
-            base.clone(),
-            AssociatedFamilyInfo {
-                id: telos_semantic::identity::AssociatedFamilyId::new(owner.clone(), base),
-                kind: AssociatedFamilyKind::IntrinsicTypeMember,
-                members: Box::new([AssociatedMemberId::TypeMember(id.clone())]),
-            },
-        );
-        resolver.associated_surfaces.insert(owner, std::sync::Arc::new(surface));
-        resolver.type_member_declarations.insert(id, product);
+        let parameters = parameters.into_iter().map(|(name, kind)| (name, TypeMemberDomain::Kind(kind))).collect();
+        add_domain(resolver, owner, selector, operation, parameters, TypeMemberDomain::Kind(result_kind));
     }
 
     let type_to_type = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
@@ -529,14 +507,14 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
         let parameters = if name == "Map" { vec![("F", type_to_type)] } else { Vec::new() };
         add(&mut *resolver, tuple.clone(), TypeMemberSelector::named(name), operation, parameters, result);
     }
-    let const_int = store.static_domain_kind(store.const_int_domain());
-    add(
+    let int_value = TypeMemberDomain::ValueType(store.nominal(decl("Int")));
+    add_domain(
         resolver,
         tuple,
         TypeMemberSelector::subscript(),
         IntrinsicTypeOperation::TupleAt,
-        vec![("index", const_int)],
-        KindId::TYPE,
+        vec![("index", int_value)],
+        TypeMemberDomain::Kind(KindId::TYPE),
     );
 
     let record = decl("Record");
@@ -607,6 +585,7 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
                 result_domain,
                 intrinsic: Some(operation),
                 implementation: ImplementationKind::Intrinsic,
+                associated_data: None,
             },
             source_range: RANGE,
         });
@@ -1142,6 +1121,7 @@ fn domain_neutral_member_projections_validate_values_and_keep_type_store_clean()
         }]),
         result_domain: TypeMemberDomain::ValueType(field_lookup_ty),
         implementation: ImplementationKind::Intrinsic,
+        associated_data: None,
     };
 
     let sym_val = values.intern_symbol("age");

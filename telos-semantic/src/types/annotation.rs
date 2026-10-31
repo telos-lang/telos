@@ -4290,6 +4290,32 @@ fn resolve_type_member_projection(
             ));
             return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
         }
+        // Associated data shortcut: resolve directly to the applied nominal
+        // rather than creating a symbolic projection term.
+        if let Some(nested_decl) = &product.signature.associated_data {
+            let Some(nested_form) = declarations.form(nested_decl) else {
+                return TypeFormResolution::Missing(TypeFormationMissing::DeclarationProduct(nested_decl.clone()));
+            };
+            if let Some(subject_ty) = subject_ty {
+                if let Some((_, owner_args)) = store.applied_nominal_static_parts(subject_ty) {
+                    if !owner_args.is_empty() {
+                        match store.apply_static_form(nested_form, &owner_args) {
+                            Ok(applied) => return TypeFormResolution::Ready(applied),
+                            Err(error) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::AnnotationUnresolved,
+                                    format!("associated data `{}` cannot be specialized with its owner arguments: {error:?}", nested_decl.name),
+                                    range,
+                                ));
+                                return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                            }
+                        }
+                    }
+                }
+            }
+            return TypeFormResolution::Ready(nested_form);
+        }
         match product.signature.result_domain {
             super::type_member::TypeMemberDomain::Kind(result_kind) => {
                 kind = result_kind;

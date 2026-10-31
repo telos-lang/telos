@@ -3217,6 +3217,12 @@ impl SemanticWorldValidationView<'_> {
             StableCallableOwnerRef::Variant(variant) if variant.owner == selection.declaring_owner => {}
             _ => return Err(invalid("conditional dispatch selection callable does not belong to its declaring owner")),
         }
+        // A conditional member contributed by a dependency's impl is
+        // serialized (and validated) by that dependency's artifact.
+        let impl_project = &selection.impl_id.module.project;
+        if !self.module_static_bindings.iter().any(|index| &index.module.project == impl_project) {
+            return Ok(());
+        }
         if self.conditional_inherent_sets.iter().any(|set| {
             let target_matches = match (&set.target, &selection.callable.owner) {
                 (InherentImplTargetV1::Declaration { declaration }, StableCallableOwnerRef::Declaration(decl)) => declaration == decl,

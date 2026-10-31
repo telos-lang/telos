@@ -880,17 +880,7 @@ impl<'vm> Compiler<'vm> {
                         // the pack; treating the already-pushed value as a local
                         // would instead capture that earlier operand.
                         let receiver_slot = self.reserve_pack_scratch("$pack_receiver", call.range)?;
-                        match resolution {
-                            BareNameResolution::Local(slot) => self.emit_bare_local_read(slot, name_sym, call.range)?,
-                            BareNameResolution::Upvalue(upvalue) => self.emit_bare_upvalue_read(upvalue, name_sym, call.range)?,
-                            BareNameResolution::Linked(binding) => self.emit(Bytecode::GetLinked(binding.0 as u16), call.range),
-                            BareNameResolution::Global => {
-                                let name_idx = self.add_constant(Value::symbol(name_sym), call.range)?;
-                                self.emit(Bytecode::GetGlobal(name_idx), call.range);
-                            }
-                            BareNameResolution::Unresolved => self.emit_global_reference(name_sym, call.range)?,
-                            BareNameResolution::ImplicitSelf => unreachable!("handled above"),
-                        }
+                        self.emit_unqualified_callee(&call.name, call.name_range.unwrap_or(call.range), resolution, call.range)?;
                         self.emit(Bytecode::SetLocal(receiver_slot), call.range);
                         self.emit(Bytecode::Pop, call.range);
 
@@ -916,14 +906,13 @@ impl<'vm> Compiler<'vm> {
                     }
                 }
                 match resolution {
-                    BareNameResolution::Local(slot) => self.emit_bare_local_read(slot, name_sym, call.range)?,
-                    BareNameResolution::Upvalue(upvalue) => self.emit_bare_upvalue_read(upvalue, name_sym, call.range)?,
-                    BareNameResolution::Linked(binding) => self.emit(Bytecode::GetLinked(binding.0 as u16), call.range),
-                    BareNameResolution::Global => {
-                        let name_idx = self.add_constant(Value::symbol(name_sym), call.range)?;
-                        self.emit(Bytecode::GetGlobal(name_idx), call.range);
+                    BareNameResolution::Local(_)
+                    | BareNameResolution::Upvalue(_)
+                    | BareNameResolution::Linked(_)
+                    | BareNameResolution::Global
+                    | BareNameResolution::Unresolved => {
+                        self.emit_unqualified_callee(&call.name, call.name_range.unwrap_or(call.range), resolution, call.range)?;
                     }
-                    BareNameResolution::Unresolved => self.emit_global_reference(name_sym, call.range)?,
                     BareNameResolution::ImplicitSelf => {
                         let arity = checked_send_arity("implicit message send", call.args.len(), call.range)?;
                         let labels = self.pack_labels(&call.args)?;
@@ -995,7 +984,11 @@ impl<'vm> Compiler<'vm> {
                 let selector = encode_selector("call", &labels, SignatureKind::Method(arity));
                 let selector_sym = self.vm.interner.intern(&selector);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), call.range)?;
-                self.emit_invoke(arity, selector_idx, call.range, InvocationAuthority::Ordinary)?;
+                // `value(args)` is a `call(...)` send; a trait-selected or
+                // conditional `call` member needs its semantic dispatch edge.
+                if !self.emit_proven_invoke_if_present(arity, selector_idx, call.range)? {
+                    self.emit_invoke(arity, selector_idx, call.range, InvocationAuthority::Ordinary)?;
+                }
             }
             Expr::MethodCall(method_call) => {
                 self.check_bounded_method_call(&method_call)?;
@@ -2018,7 +2011,7 @@ impl<'vm> Compiler<'vm> {
                 }
                 let name_sym = self.vm.interner.intern(&value);
                 let is_static_constant = self.is_static_constant(name_sym);
-                let is_module_static_constant = self.global_static_constants.contains(&name_sym);
+                let is_module_static_constant = self.is_module_static_constant(name_sym);
                 let is_lexical_static_constant = self.static_const_scopes.iter().any(|scope| scope.contains(&name_sym));
                 let mut resolved_name = None;
                 if is_static_constant {
@@ -2492,8 +2485,7 @@ impl<'vm> Compiler<'vm> {
                     .cloned();
                 match type_form_value {
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { declaration }) => {
-                        let symbol = self.vm.interner.intern(&declaration.name);
-                        self.emit_global_reference(symbol, type_annotation.range)?;
+                        self.emit_declaration_class_reference(&declaration, type_annotation.range)?;
                     }
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. }) => {
                         self.emit(Bytecode::Nil, type_annotation.range);
@@ -2731,6 +2723,23 @@ impl<'vm> Compiler<'vm> {
     /// exact runtime lookup and the existing missing/Unsupported fallback paths.
     fn emit_bilateral_candidate(&mut self, selector: u16, range: SourceRange) -> Result<Option<usize>, CompilerError> {
         if self.emit_proven_invoke_if_present(1, selector, range)? {
+            return Ok(None);
+        }
+        // A generic operator member selected by semantic analysis needs its
+        // call environment (type and conformance evidence). The member is
+        // proven present, so the exact-miss probe is unnecessary; an
+        // `Unsupported` result still falls through to the next candidate.
+        let selector_symbol = self.functions.last().expect("active compiler function").chunk.constants[selector as usize]
+            .symbol_value()
+            .ok_or_else(|| CompilerError::Message("operator selector is not a symbol".into()))?;
+        let selector_text = self.vm.resolve_symbol(selector_symbol).to_owned();
+        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+        if self
+            .lowering()
+            .and_then(|lowering| lowering.call_environment_recipes.get(&site))
+            .is_some_and(|recipe| recipe.callable.selector.as_ref() == selector_text)
+        {
+            self.emit_invoke(1, selector, range, InvocationAuthority::Ordinary)?;
             return Ok(None);
         }
         let instruction = self.chunk_len();
@@ -2975,6 +2984,39 @@ impl<'vm> Compiler<'vm> {
             SymbolLiteralKind::Pattern(_) => return Err(CompilerError::Message("selector patterns are not product labels".into())),
         };
         Ok(self.vm.interner.intern(&canonical))
+    }
+
+    /// Pushes the receiver of an unqualified call `name(...)`. A static
+    /// constant callee is read through the ordinary variable path so a
+    /// same-module `const` materializes instead of becoming a missing global.
+    fn emit_unqualified_callee(&mut self, name: &str, name_range: SourceRange, resolution: BareNameResolution, range: SourceRange) -> Result<(), CompilerError> {
+        let name_sym = self.vm.interner.intern(name);
+        match resolution {
+            BareNameResolution::Local(slot) => self.emit_bare_local_read(slot, name_sym, range)?,
+            BareNameResolution::Upvalue(upvalue) => self.emit_bare_upvalue_read(upvalue, name_sym, range)?,
+            BareNameResolution::Linked(_) | BareNameResolution::Global | BareNameResolution::Unresolved if self.is_static_constant(name_sym) => {
+                self.compile_expr(Expr::Var {
+                    value: name.to_string(),
+                    range: name_range,
+                })?;
+            }
+            BareNameResolution::Linked(binding) => self.emit(Bytecode::GetLinked(binding.0 as u16), range),
+            BareNameResolution::Global => {
+                if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
+                    eprintln!("[CALLEE-GLOBAL] {name} module={} range={range:?}", self.vm.heap.module(self.module).id);
+                }
+                let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
+                self.emit(Bytecode::GetGlobal(name_idx), range);
+            }
+            BareNameResolution::Unresolved => {
+                if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
+                    eprintln!("[CALLEE-UNRESOLVED] {name} module={} range={range:?}", self.vm.heap.module(self.module).id);
+                }
+                self.emit_global_reference(name_sym, range)?
+            }
+            BareNameResolution::ImplicitSelf => unreachable!("implicit-self calls are compiled as message sends"),
+        }
+        Ok(())
     }
 
     fn emit_bare_local_read(&mut self, slot: usize, name_sym: Symbol, range: SourceRange) -> Result<(), CompilerError> {

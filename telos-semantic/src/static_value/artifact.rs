@@ -234,9 +234,13 @@ impl StaticExportContext {
             active.remove(&value.value_id());
             Ok(())
         }
+        // Nested type roots share the `StaticValue` family and owner with the
+        // per-constant roots allocated densely from zero, so they number from a
+        // disjoint upper range instead of colliding with those subkeys.
+        const NESTED_TYPE_ROOT_BASE: u32 = 1 << 31;
         let mut ordinals = BTreeMap::new();
         for (key, &value) in &self.roots {
-            let ordinal = ordinals.entry(key.owner.clone()).or_insert(0);
+            let ordinal = ordinals.entry(key.owner.clone()).or_insert(NESTED_TYPE_ROOT_BASE);
             visit(store, value, key, ordinal, types, &mut BTreeSet::new(), 0, limits)?;
         }
         Ok(())

@@ -1364,7 +1364,13 @@ impl ExternalSemanticQueryCatalogue {
     }
 
     pub fn dependency_fingerprint(&self, key: &QueryKey) -> Option<ProductFingerprint> {
-        self.dependency_fingerprints.get(key).copied()
+        self.dependency_fingerprints.get(key).copied().or_else(|| {
+            // Aggregate-only evidence (e.g. a universe hierarchy edge with no
+            // frozen row) is derivable from the owning generation's snapshot.
+            self.generations
+                .iter()
+                .find_map(|generation| aggregate_structural_fingerprint(&generation.snapshot, key))
+        })
     }
 
     pub fn world_for_query(&self, key: &QueryKey) -> Option<&CanonicalSemanticWorldId> {

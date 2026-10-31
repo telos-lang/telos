@@ -80,6 +80,37 @@ fn nested_static_data_survives_source_free_package_loading() {
     );
 }
 
+/// `Vector<Int, 3>` carries the value argument `3` through a single package's
+/// own type graph and paired value graph, without traversing imported
+/// module-static bindings (P2 §5.1 codec proof independent of Item B).
+#[test]
+fn value_type_argument_survives_source_free_package_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let package = package(
+        &root,
+        "extent",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", "const corner: Vector<Int, 3> = [3, 5, 7]\nSystem.print(corner)\n"),
+        ],
+    );
+    let artifact = build_full_package_telosc(&package, &universe, &[], &limits)
+        .expect("build package with a value type argument");
+    std::fs::remove_dir_all(package.join("src")).expect("remove source before loading");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits)
+        .expect("load package without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute package without source");
+    assert_eq!(String::from_utf8_lossy(&captured.bytes()), "Vector([3, 5, 7])\n");
+}
+
 #[test]
 fn imported_static_data_survives_source_free_package_chain() {
     let limits = ValidationLimits::default();
@@ -168,7 +199,7 @@ fn value_type_argument_survives_source_free_package_chain() {
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute package chain without source");
-    assert_eq!(String::from_utf8_lossy(&captured.bytes()), "[3, 5, 7]\n");
+    assert_eq!(String::from_utf8_lossy(&captured.bytes()), "Vector([3, 5, 7])\n");
 }
 
 #[test]

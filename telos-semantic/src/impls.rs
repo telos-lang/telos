@@ -5187,6 +5187,21 @@ pub fn check_impl_domain_applicability_with_proofs(
         if signature.owner != TypeParameterOwner::Impl(domain.impl_id.clone()) {
             return ImplApplicabilityResult::InternalFailure("conditional impl generic signature has the wrong owner".into());
         }
+        // Inside the impl's own bodies a receiver such as `Owner<K>` names the
+        // impl's rigid binder itself; head matching leaves that identity
+        // unbound. Bind it to itself so lexical evidence discharges its bounds.
+        let mut mentioned = HashSet::new();
+        collect_impl_params_in_type(store, receiver, &domain.impl_id, &mut mentioned);
+        for &parameter in signature.parameters.iter() {
+            if !specialization.bindings.contains_key(&parameter)
+                && mentioned.contains(&parameter)
+                && let Some(form) = store.find_parameter_form(parameter)
+            {
+                if specialization.bindings.insert_source(parameter, form).is_err() || specialization.environment.bind_param(parameter, form).is_err() {
+                    return ImplApplicabilityResult::Unknown(UnknownReason::UnderconstrainedTypeVariable);
+                }
+            }
+        }
         if signature.parameters.iter().any(|parameter| !specialization.bindings.contains_key(parameter)) {
             return ImplApplicabilityResult::Unknown(UnknownReason::UnderconstrainedTypeVariable);
         }
@@ -5206,6 +5221,16 @@ pub fn check_impl_domain_applicability_with_proofs(
             TypeTerm::SelfType(self_ty) => TypeTerm::SelfType(self_ty.clone()),
             TypeTerm::Infer(_) => return ImplApplicabilityResult::Blocked(BlockReason::InvalidAnnotation(DiagnosticCode::AnnotationUnresolved)),
         };
+        // A projection subject such as `<Temperature as PointKind>::Difference`
+        // is proven against its normalized type. The binding key keeps the
+        // substituted projection so runtime recipe lookup matches the callee's
+        // evidence slots.
+        let proof_subject = match &subject {
+            TypeTerm::Canonical(ty) if matches!(store.get(*ty), crate::types::TypeData::AssociatedProjection(_)) => {
+                TypeTerm::Canonical(normalize_applicability_subject(store, hierarchy, *ty, proof_context))
+            }
+            other => other.clone(),
+        };
         let arguments = trait_ref
             .arguments
             .iter()
@@ -5213,7 +5238,7 @@ pub fn check_impl_domain_applicability_with_proofs(
             .collect::<Vec<_>>();
         let instantiated_trait_ref = TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice());
         let proof = crate::generic_evidence::query_generic_conformance_proof(
-            &subject,
+            &proof_subject,
             &instantiated_trait_ref,
             proof_context.lexical_evidence,
             proof_context.conformance_index,
@@ -5260,6 +5285,36 @@ pub fn check_impl_domain_applicability_with_proofs(
     }
     specialization.conformance_provenance = Some(provenance.into_boxed_slice());
     ImplApplicabilityResult::Applicable(specialization)
+}
+
+/// Normalizes an associated-projection proof subject with the same evidence
+/// the conformance proof uses. Unresolvable projections stay as written.
+fn normalize_applicability_subject(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    ty: TypeId,
+    proof_context: &ConditionalImplProofContext<'_>,
+) -> TypeId {
+    let (Some(trait_surfaces), Some(declarations)) = (proof_context.trait_surfaces, proof_context.declarations) else {
+        return ty;
+    };
+    let empty_evidence = crate::generic_evidence::GenericEvidenceEnvironment::default();
+    let mut budget = QueryBudget::default();
+    let cancel = CancellationToken::new();
+    let mut context = crate::types::ProjectionNormalizationContext::new(
+        crate::types::ProjectionNormalizationMode::Generic {
+            evidence: proof_context.lexical_evidence.unwrap_or(&empty_evidence),
+            conformance_index: proof_context.conformance_index,
+            witness_plans: proof_context.witness_plans,
+            trait_surfaces,
+            derived_rules: proof_context.derived_rules,
+            declarations,
+            hierarchy,
+        },
+        &mut budget,
+        &cancel,
+    );
+    crate::types::normalize_type(store, ty, &mut context).type_id().unwrap_or(ty)
 }
 
 fn target_reference_decl(resolver: &dyn TypeResolver, module: &ModuleId, expr: &TypeAnnotationExpr) -> Option<DeclarationId> {

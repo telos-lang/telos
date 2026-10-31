@@ -64,7 +64,7 @@ fn proof_reason(proof: &GenericConformanceProof, range: SourceRange) -> Unresolv
     }
 }
 
-fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) -> ProjectionNormalizationResult {
+pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) -> ProjectionNormalizationResult {
     let empty_surfaces = crate::traits::TraitSurfaceTable::new();
     let view = ctx.conformance_semantics;
     ctx.control.relation(|budget, cancellation| {

@@ -2256,6 +2256,9 @@ impl VM {
                             Some(slot) => (module_id, slot),
                             None => {
                                 let name = self.resolve_symbol(name_sym).to_string();
+                                if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
+                                    eprintln!("[UNDEF] {name} module={} span={:?}", self.heap.module(module_id).id, callable.chunk.span_at(ip));
+                                }
                                 return Err(RuntimeError::UndefinedVariable { name }.into());
                             }
                         };
@@ -2302,6 +2305,9 @@ impl VM {
                             Some(slot) => (module_id, slot),
                             None => {
                                 let name = self.resolve_symbol(name_sym).to_string();
+                                if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
+                                    eprintln!("[UNDEF] {name} module={} span={:?}", self.heap.module(module_id).id, callable.chunk.span_at(ip));
+                                }
                                 return Err(RuntimeError::UndefinedVariable { name }.into());
                             }
                         };

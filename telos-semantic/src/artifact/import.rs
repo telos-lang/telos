@@ -6169,6 +6169,7 @@ pub(super) fn import_associated_authority(
                 result_domain: import_type_member_domain(&rec.result_domain, type_relocation)?,
                 intrinsic: rec.intrinsic.as_ref().map(import_intrinsic_type_operation),
                 implementation: import_type_member_implementation(&rec.implementation),
+                associated_data: None,
             },
             source_range: telos_common::range::SourceRange::default(),
         };
@@ -9636,6 +9637,7 @@ mod tests {
                 result_domain: TypeMemberDomain::Kind(crate::types::id::KindId::TYPE),
                 intrinsic: Some(IntrinsicTypeOperation::RecordMap),
                 implementation: ImplementationKind::Intrinsic,
+                associated_data: None,
             },
             source_range: SourceRange::default(),
         });

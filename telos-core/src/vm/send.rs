@@ -1543,6 +1543,10 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> PhResult<()> {
         let receiver = self.stack[receiver_idx];
+        if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
+            let class = receiver.class(self);
+            eprintln!("[DNU] selector={} class={:?} name={:?} range={:?}", self.resolve_symbol(selector), class, self.heap.class(class).name, source_range);
+        }
         let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
         self.stack.truncate(receiver_idx + 1);
         let message = self.new_message(selector, &args);

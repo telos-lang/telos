@@ -1931,6 +1931,9 @@ impl<'a> CheckingContext<'a> {
         if matches!(status, AnalysisStatus::Ready) {
             return;
         }
+        if std::env::var_os("TELOS_DEBUG_TY").is_some() {
+            eprintln!("[CALLSTATUS] {status:?} {}", std::backtrace::Backtrace::force_capture().to_string().lines().filter(|l| l.contains("telos_semantic::checker")).take(6).collect::<Vec<_>>().join(" | "));
+        }
         if let Some(frame) = self.call_dependency_frames.last_mut() {
             frame.status = Some(status);
         } else {

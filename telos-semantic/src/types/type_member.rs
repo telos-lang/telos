@@ -266,6 +266,11 @@ pub struct TypeMemberSignature {
     pub result_domain: TypeMemberDomain,
     pub intrinsic: Option<IntrinsicTypeOperation>,
     pub implementation: ImplementationKind,
+    /// When set, this type member denotes an associated data declaration whose
+    /// nominal type is specialised by the owner's type arguments. The projection
+    /// resolves directly to `Applied(nominal(associated_data), owner_args)` and
+    /// never persists as a symbolic projection term.
+    pub associated_data: Option<DeclarationId>,
 }
 
 /// A checked member application failed its declared arity or argument-domain contract.
@@ -280,6 +285,26 @@ pub enum TypeMemberApplicationError {
         expected: TypeMemberDomain,
         actual: TypeMemberDomain,
     },
+}
+
+/// The value-classifier domain a type term occupies when applied to a value parameter.
+///
+/// An exact value fits through its value classifier, and legacy `ConstInt` carriers
+/// classify as `Int` values; a non-type term reports its kind instead.
+fn value_term_domain(store: &mut TypeStore, ty: TypeId) -> TypeMemberDomain {
+    if store.kind_of(ty) != KindId::TYPE {
+        return TypeMemberDomain::Kind(store.kind_of(ty));
+    }
+    match store.get(ty) {
+        crate::types::store::TypeData::Exact(value) => {
+            TypeMemberDomain::ValueType(store.value_classifier(*value).unwrap_or(ty))
+        }
+        crate::types::store::TypeData::ConstInt(_) => {
+            let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+            TypeMemberDomain::ValueType(store.nominal(int))
+        }
+        _ => TypeMemberDomain::ValueType(ty),
+    }
 }
 
 /// Validates arguments against an already-selected declaration signature.
@@ -300,12 +325,17 @@ pub fn validate_type_member_arguments(
     for (index, (parameter, argument)) in signature.parameters.iter().zip(arguments).enumerate() {
         match &parameter.domain {
             TypeMemberDomain::Kind(expected) => {
+                // An exact integer value is a value term, not a type term: it classifies
+                // under the legacy static Int domain, never under a proper kind by
+                // `kind_of` alone.
                 let actual = match argument {
-                    TypeMemberArgument::Type(ty) => store.kind_of(*ty),
-                    TypeMemberArgument::Const(ConstTerm::Int(value)) => {
-                        let integer = store.exact_int(value.clone());
-                        store.kind_of(integer)
-                    }
+                    TypeMemberArgument::Type(ty) => match store.get(*ty) {
+                        crate::types::store::TypeData::Exact(_) => {
+                            store.static_domain_kind(store.const_int_domain())
+                        }
+                        _ => store.kind_of(*ty),
+                    },
+                    TypeMemberArgument::Const(ConstTerm::Int(_)) => store.static_domain_kind(store.const_int_domain()),
                     TypeMemberArgument::RecordRow(_) => KindId::RECORD_ROW,
                 };
                 if actual != *expected {
@@ -318,16 +348,10 @@ pub fn validate_type_member_arguments(
             }
             TypeMemberDomain::ValueType(expected_ty) => {
                 let actual = match argument {
-                    TypeMemberArgument::Type(ty) => {
-                        if store.kind_of(*ty) == KindId::TYPE {
-                            TypeMemberDomain::ValueType(*ty)
-                        } else {
-                            TypeMemberDomain::Kind(store.kind_of(*ty))
-                        }
-                    }
+                    TypeMemberArgument::Type(ty) => value_term_domain(store, *ty),
                     TypeMemberArgument::Const(ConstTerm::Int(value)) => {
                         let integer = store.exact_int(value.clone());
-                        TypeMemberDomain::Kind(store.kind_of(integer))
+                        value_term_domain(store, integer)
                     }
                     TypeMemberArgument::RecordRow(_) => TypeMemberDomain::Kind(KindId::RECORD_ROW),
                 };

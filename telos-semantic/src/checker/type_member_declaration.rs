@@ -266,6 +266,7 @@ pub fn build_type_member_declaration(
         result_domain: result_domain.unwrap_or(TypeMemberDomain::Kind(KindId::TYPE)),
         intrinsic,
         implementation: definition.implementation,
+        associated_data: None,
     };
     (
         Some(TypeMemberDeclarationProduct {

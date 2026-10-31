@@ -62,6 +62,17 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
         // name `FieldKey`/`FieldInfo`-style value types rather than kinds, so
         // `signature_kinds` does not describe them.
         match operation {
+            IntrinsicTypeOperation::TupleAt => {
+                assert_eq!(product.signature.parameters.len(), 1, "{} parameters", operation.name());
+                assert!(matches!(
+                    product.signature.parameters[0].domain,
+                    telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                ));
+                assert!(matches!(
+                    product.signature.result_domain,
+                    telos_semantic::types::type_member::TypeMemberDomain::Kind(telos_semantic::types::id::KindId::TYPE)
+                ));
+            }
             IntrinsicTypeOperation::UnorderedShapeLookup => {
                 assert_eq!(product.signature.parameters.len(), 1, "{} parameters", operation.name());
                 assert!(matches!(

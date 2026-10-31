@@ -196,6 +196,18 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
         parameters: Vec<(&str, KindId)>,
         result_kind: KindId,
     ) {
+        let parameters = parameters.into_iter().map(|(name, kind)| (name, TypeMemberDomain::Kind(kind))).collect();
+        add_domain(resolver, owner, selector, operation, parameters, TypeMemberDomain::Kind(result_kind));
+    }
+
+    fn add_domain(
+        resolver: &mut SimpleTypeResolver,
+        owner: DeclarationId,
+        selector: TypeMemberSelector,
+        operation: IntrinsicTypeOperation,
+        parameters: Vec<(&str, TypeMemberDomain)>,
+        result_domain: TypeMemberDomain,
+    ) {
         let base = match &selector {
             TypeMemberSelector::Named(name) => SelectorBase::Named(name.to_string()),
             TypeMemberSelector::Subscript => SelectorBase::Subscript,
@@ -207,15 +219,16 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
                 selector,
                 parameters: parameters
                     .into_iter()
-                    .map(|(name, kind)| TypeMemberParameter {
+                    .map(|(name, domain)| TypeMemberParameter {
                         name: name.into(),
-                        domain: TypeMemberDomain::Kind(kind),
+                        domain,
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
-                result_domain: TypeMemberDomain::Kind(result_kind),
+                result_domain,
                 intrinsic: Some(operation),
                 implementation: ImplementationKind::Intrinsic,
+                associated_data: None,
             },
             source_range: RANGE,
         });
@@ -237,7 +250,7 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
     }
 
     let type_to_type = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
-    let const_int = store.static_domain_kind(store.const_int_domain());
+    let int_value = TypeMemberDomain::ValueType(store.nominal(decl("Int")));
     let tuple = decl("Tuple");
     for (name, operation, result) in [
         ("Positionals", IntrinsicTypeOperation::TuplePositionals, KindId::TYPE_PACK),
@@ -249,21 +262,21 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
         let parameters = if name == "Map" { vec![("F", type_to_type)] } else { Vec::new() };
         add(&mut *resolver, tuple.clone(), TypeMemberSelector::named(name), operation, parameters, result);
     }
-    add(
+    add_domain(
         resolver,
         tuple.clone(),
         TypeMemberSelector::named("At"),
         IntrinsicTypeOperation::TupleAt,
-        vec![("index", const_int)],
-        KindId::TYPE,
+        vec![("index", int_value.clone())],
+        TypeMemberDomain::Kind(KindId::TYPE),
     );
-    add(
+    add_domain(
         resolver,
         tuple,
         TypeMemberSelector::subscript(),
         IntrinsicTypeOperation::TupleAt,
-        vec![("index", const_int)],
-        KindId::TYPE,
+        vec![("index", int_value)],
+        TypeMemberDomain::Kind(KindId::TYPE),
     );
 
     let record = decl("Record");

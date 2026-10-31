@@ -823,6 +823,104 @@ fn retire_blocked_declaration_shell_queries(db: &mut SemanticDb, blocked_declara
     }
 }
 
+/// Collects the canonical binding facts a module imports, keyed by the local
+/// source name, from the facts published so far for the exporting modules.
+fn imported_module_binding_facts(
+    input: &SemanticWorkspaceInput,
+    module_id: &ModuleId,
+    module_static_bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+) -> Vec<(String, crate::module_bindings::ModuleBindingFact)> {
+    if let Some(semantic_linked) = input.semantic_linked.as_ref() {
+        let Some(sem_mod) = semantic_linked.modules.get(module_id) else {
+            return Vec::new();
+        };
+        return sem_mod
+            .imports
+            .bindings
+            .values()
+            .filter_map(|import_binding| {
+                let telos_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
+                    return None;
+                };
+                let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
+                Some((import_binding.local_name.to_string(), fact))
+            })
+            .collect();
+    }
+    let Some(linked_module) = input.linked.modules.get(module_id) else {
+        return Vec::new();
+    };
+    linked_module
+        .bindings
+        .imports
+        .iter()
+        .filter_map(|(local_name, import_id)| {
+            let telos_modules::linker::LinkedReadSpec::Binding(symbol) = linked_module.linked_reads.get(import_id.0 as usize)? else {
+                return None;
+            };
+            let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
+            Some((local_name.to_string(), fact))
+        })
+        .collect()
+}
+
+/// Modules whose value bindings `module_id` imports.
+fn module_value_import_dependencies(input: &SemanticWorkspaceInput, module_id: &ModuleId) -> BTreeSet<ModuleId> {
+    if let Some(sem_mod) = input.semantic_linked.as_ref().and_then(|linked| linked.modules.get(module_id)) {
+        return sem_mod
+            .imports
+            .bindings
+            .values()
+            .filter_map(|import_binding| match &import_binding.target {
+                telos_modules::linker::SymbolicImportTarget::Binding(symbol) => Some(symbol.module.clone()),
+                _ => None,
+            })
+            .collect();
+    }
+    let Some(linked_module) = input.linked.modules.get(module_id) else {
+        return BTreeSet::new();
+    };
+    linked_module
+        .bindings
+        .imports
+        .values()
+        .filter_map(|import_id| match linked_module.linked_reads.get(import_id.0 as usize)? {
+            telos_modules::linker::LinkedReadSpec::Binding(symbol) => Some(symbol.module.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Orders `modules` so each follows the modules whose value bindings it
+/// imports. Members of an import cycle keep their relative key order.
+fn module_value_import_order<'a>(modules: impl Iterator<Item = &'a ModuleId>, input: &SemanticWorkspaceInput) -> Vec<ModuleId> {
+    fn visit(
+        module_id: &ModuleId,
+        input: &SemanticWorkspaceInput,
+        members: &BTreeSet<ModuleId>,
+        visited: &mut BTreeSet<ModuleId>,
+        order: &mut Vec<ModuleId>,
+    ) {
+        if !visited.insert(module_id.clone()) {
+            return;
+        }
+        for dependency in module_value_import_dependencies(input, module_id) {
+            if members.contains(&dependency) {
+                visit(&dependency, input, members, visited, order);
+            }
+        }
+        order.push(module_id.clone());
+    }
+
+    let members = modules.cloned().collect::<BTreeSet<_>>();
+    let mut visited = BTreeSet::new();
+    let mut order = Vec::with_capacity(members.len());
+    for module_id in &members {
+        visit(module_id, input, &members, &mut visited, &mut order);
+    }
+    order
+}
+
 fn canonical_topology_for_input(input: &SemanticWorkspaceInput) -> Arc<telos_modules::topology::ModuleTopology> {
     if let Some(topology) = &input.topology {
         return topology.clone();
@@ -2947,6 +3045,16 @@ impl SemanticWorkspaceSession {
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
+        publish_associated_nested_data_type_members(
+            &mut self.db,
+            Arc::make_mut(&mut self.store),
+            &mut declarations,
+            &resolver,
+            &associated_surfaces_table,
+            &mut type_member_declarations_table,
+            &self.semantic_structure_shards,
+            &structural_recomputed_modules,
+        )?;
         resolver.update_associated_type_members(&associated_surfaces_table, &type_member_declarations_table);
         // Case identity is structural source authority. Publish it before the
         // alias/header/member signature scheduler reads any annotation.
@@ -6522,6 +6630,67 @@ impl SemanticWorkspaceSession {
                         let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
                         let mut static_domain_candidates = Vec::<crate::db::product::AssociatedStaticDomainDeclarationProduct>::new();
                         for definition in &class_def.associated_type_data {
+                            // Non-facade nested data → nominal TypeMember path.
+                            if !definition.domain_facade
+                                && definition.generic_parameters.is_empty()
+                                && definition.where_clause.is_none()
+                            {
+                                let selector = crate::types::type_member::TypeMemberSelector::named(definition.name.as_str());
+                                let member_id = crate::types::type_member::TypeMemberDeclarationId::new(declaration.clone(), selector.clone());
+                                if !associated_surface_admits(
+                                    &associated_surfaces_table,
+                                    &declaration,
+                                    &crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
+                                ) {
+                                    continue;
+                                }
+                                // Register nested data as a nominal declaration.
+                                // The nested data's kind mirrors the owner's parameter kinds
+                                // (Arrow([owner param kinds], TYPE)) for generic owners, or
+                                // plain TYPE for non-generic owners.
+                                let nested_name: Box<str> = format!("{}::{}", declaration.name, definition.name).into_boxed_str();
+                                let nested_decl = DeclarationId::new(module_id.clone(), nested_name);
+                                let nested_kind = if let Some(header) = declarations.generic_binder_header(&declaration) {
+                                    Arc::make_mut(&mut self.store).arrow_kind_from_kinds(&header.parameter_kinds, KindId::TYPE)
+                                } else {
+                                    KindId::TYPE
+                                };
+                                let form = Arc::make_mut(&mut self.store).nominal_form(nested_decl.clone(), nested_kind);
+                                let class_object_type = Arc::make_mut(&mut self.store).class_object_type(nested_decl.clone());
+                                declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
+                                    declaration: nested_decl.clone(),
+                                    form,
+                                    class_object_type,
+                                    kind: nested_kind,
+                                    binding: crate::declarations::DeclarationTypeBinding::ordinary(),
+                                    generic_binder_header: None,
+                                    generic_signature: None,
+                                    supertype_template: None,
+                                });
+                                // Create TypeMemberDeclarationProduct with associated_data marker.
+                                let product = Arc::new(crate::db::product::TypeMemberDeclarationProduct {
+                                    id: member_id.clone(),
+                                    signature: crate::types::type_member::TypeMemberSignature {
+                                        selector,
+                                        parameters: Box::new([]),
+                                        result_domain: crate::types::type_member::TypeMemberDomain::Kind(KindId::TYPE),
+                                        intrinsic: None,
+                                        implementation: telos_common::modifier::ImplementationKind::Telos,
+                                        associated_data: Some(nested_decl),
+                                    },
+                                    source_range: definition.range,
+                                });
+                                match crate::db::query::query_type_member_declaration(&mut self.db, Some(parsed_unit), product) {
+                                    QueryOutcome::Ready(product) => {
+                                        type_member_declarations_table.insert(member_id, product);
+                                    }
+                                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                }
+                                continue;
+                            }
                             let domain_id = crate::identity::AssociatedStaticDomainDeclarationId::new(declaration.clone(), definition.name.clone());
                             if !associated_surface_admits(
                                 &associated_surfaces_table,
@@ -6590,6 +6759,62 @@ impl SemanticWorkspaceSession {
                                 continue;
                             }
                             for definition in &impl_def.associated_type_data {
+                                // Non-facade nested data in impl → same TypeMember path.
+                                if !definition.domain_facade
+                                    && definition.generic_parameters.is_empty()
+                                    && definition.where_clause.is_none()
+                                {
+                                    let selector = crate::types::type_member::TypeMemberSelector::named(definition.name.as_str());
+                                    let member_id = crate::types::type_member::TypeMemberDeclarationId::new(declaration.clone(), selector.clone());
+                                    if !associated_surface_admits(
+                                        &associated_surfaces_table,
+                                        &declaration,
+                                        &crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
+                                    ) {
+                                        continue;
+                                    }
+                                    let nested_name: Box<str> = format!("{}::{}", declaration.name, definition.name).into_boxed_str();
+                                    let nested_decl = DeclarationId::new(module_id.clone(), nested_name);
+                                    let nested_kind = if let Some(header) = declarations.generic_binder_header(&declaration) {
+                                        Arc::make_mut(&mut self.store).arrow_kind_from_kinds(&header.parameter_kinds, KindId::TYPE)
+                                    } else {
+                                        KindId::TYPE
+                                    };
+                                    let form = Arc::make_mut(&mut self.store).nominal_form(nested_decl.clone(), nested_kind);
+                                    let class_object_type = Arc::make_mut(&mut self.store).class_object_type(nested_decl.clone());
+                                    declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
+                                        declaration: nested_decl.clone(),
+                                        form,
+                                        class_object_type,
+                                        kind: nested_kind,
+                                        binding: crate::declarations::DeclarationTypeBinding::ordinary(),
+                                        generic_binder_header: None,
+                                        generic_signature: None,
+                                        supertype_template: None,
+                                    });
+                                    let product = Arc::new(crate::db::product::TypeMemberDeclarationProduct {
+                                        id: member_id.clone(),
+                                        signature: crate::types::type_member::TypeMemberSignature {
+                                            selector,
+                                            parameters: Box::new([]),
+                                            result_domain: crate::types::type_member::TypeMemberDomain::Kind(KindId::TYPE),
+                                            intrinsic: None,
+                                            implementation: telos_common::modifier::ImplementationKind::Telos,
+                                            associated_data: Some(nested_decl),
+                                        },
+                                        source_range: definition.range,
+                                    });
+                                    match crate::db::query::query_type_member_declaration(&mut self.db, Some(parsed_unit), product) {
+                                        QueryOutcome::Ready(product) => {
+                                            type_member_declarations_table.insert(member_id, product);
+                                        }
+                                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                    }
+                                    continue;
+                                }
                                 let domain_id = crate::identity::AssociatedStaticDomainDeclarationId::new(declaration.clone(), definition.name.clone());
                                 if !associated_surface_admits(
                                     &associated_surfaces_table,
@@ -6677,6 +6902,62 @@ impl SemanticWorkspaceSession {
                                 continue;
                             }
                             for definition in &impl_def.associated_type_data {
+                                // Non-facade nested data in impl → TypeMember path.
+                                if !definition.domain_facade
+                                    && definition.generic_parameters.is_empty()
+                                    && definition.where_clause.is_none()
+                                {
+                                    let selector = crate::types::type_member::TypeMemberSelector::named(definition.name.as_str());
+                                    let member_id = crate::types::type_member::TypeMemberDeclarationId::new(declaration.clone(), selector.clone());
+                                    if !associated_surface_admits(
+                                        &associated_surfaces_table,
+                                        &declaration,
+                                        &crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
+                                    ) {
+                                        continue;
+                                    }
+                                    let nested_name: Box<str> = format!("{}::{}", declaration.name, definition.name).into_boxed_str();
+                                    let nested_decl = DeclarationId::new(module_id.clone(), nested_name);
+                                    let nested_kind = if let Some(header) = declarations.generic_binder_header(&declaration) {
+                                        Arc::make_mut(&mut self.store).arrow_kind_from_kinds(&header.parameter_kinds, KindId::TYPE)
+                                    } else {
+                                        KindId::TYPE
+                                    };
+                                    let form = Arc::make_mut(&mut self.store).nominal_form(nested_decl.clone(), nested_kind);
+                                    let class_object_type = Arc::make_mut(&mut self.store).class_object_type(nested_decl.clone());
+                                    declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
+                                        declaration: nested_decl.clone(),
+                                        form,
+                                        class_object_type,
+                                        kind: nested_kind,
+                                        binding: crate::declarations::DeclarationTypeBinding::ordinary(),
+                                        generic_binder_header: None,
+                                        generic_signature: None,
+                                        supertype_template: None,
+                                    });
+                                    let product = Arc::new(crate::db::product::TypeMemberDeclarationProduct {
+                                        id: member_id.clone(),
+                                        signature: crate::types::type_member::TypeMemberSignature {
+                                            selector,
+                                            parameters: Box::new([]),
+                                            result_domain: crate::types::type_member::TypeMemberDomain::Kind(KindId::TYPE),
+                                            intrinsic: None,
+                                            implementation: telos_common::modifier::ImplementationKind::Telos,
+                                            associated_data: Some(nested_decl),
+                                        },
+                                        source_range: definition.range,
+                                    });
+                                    match crate::db::query::query_type_member_declaration(&mut self.db, Some(parsed_unit), product) {
+                                        QueryOutcome::Ready(product) => {
+                                            type_member_declarations_table.insert(member_id, product);
+                                        }
+                                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                    }
+                                    continue;
+                                }
                                 let domain_id = crate::identity::AssociatedStaticDomainDeclarationId::new(declaration.clone(), definition.name.clone());
                                 if !associated_surface_admits(
                                     &associated_surfaces_table,
@@ -8113,44 +8394,11 @@ impl SemanticWorkspaceSession {
                 )),
             );
         }
-        if let Some(semantic_linked) = input.semantic_linked.as_ref() {
-            for (module_id, sem_mod) in &semantic_linked.modules {
-                let imported_facts = sem_mod
-                    .imports
-                    .bindings
-                    .values()
-                    .filter_map(|import_binding| {
-                        let telos_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
-                            return None;
-                        };
-                        let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
-                        Some((import_binding.local_name.to_string(), fact))
-                    })
-                    .collect::<Vec<_>>();
-                if let Some(bindings) = module_static_bindings.get_mut(module_id) {
-                    for (local_name, fact) in imported_facts {
-                        Arc::make_mut(bindings).insert_imported_binding(&local_name, fact);
-                    }
-                }
-            }
-        } else {
-            for (module_id, linked_module) in &input.linked.modules {
-                let imported_facts = linked_module
-                    .bindings
-                    .imports
-                    .iter()
-                    .filter_map(|(local_name, import_id)| {
-                        let telos_modules::linker::LinkedReadSpec::Binding(symbol) = linked_module.linked_reads.get(import_id.0 as usize)? else {
-                            return None;
-                        };
-                        let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
-                        Some((local_name.to_string(), fact))
-                    })
-                    .collect::<Vec<_>>();
-                if let Some(bindings) = module_static_bindings.get_mut(module_id) {
-                    for (local_name, fact) in imported_facts {
-                        Arc::make_mut(bindings).insert_imported_binding(&local_name, fact);
-                    }
+        for module_id in input.linked.modules.keys() {
+            let imported_facts = imported_module_binding_facts(&input, module_id, &module_static_bindings);
+            if let Some(bindings) = module_static_bindings.get_mut(module_id) {
+                for (local_name, fact) in imported_facts {
+                    Arc::make_mut(bindings).insert_imported_binding(&local_name, fact);
                 }
             }
         }
@@ -8169,7 +8417,14 @@ impl SemanticWorkspaceSession {
             module_static_bindings.insert(module_id, bindings);
         }
 
-        for (module_id, shard) in &self.semantic_structure_shards {
+        // Check in value-import order and republish each module's binding
+        // facts as soon as it is checked, so a binding derived from an import
+        // (`let b = imported`) is typed for the modules that import it in turn.
+        let value_import_order = module_value_import_order(self.semantic_structure_shards.keys(), &input);
+        for module_id in &value_import_order {
+            let Some(shard) = self.semantic_structure_shards.get(module_id).cloned() else {
+                continue;
+            };
             if !semantic_work_modules.contains(module_id) {
                 continue;
             }
@@ -8226,6 +8481,18 @@ impl SemanticWorkspaceSession {
                 crate::checker::CallableAnalysisStatus::Complete
             };
             let analysis = ctx.finalize(callable_id.clone(), body_range, status);
+            let mut refreshed = crate::module_bindings::ModuleStaticBindingIndex::from_module_analysis(module_id, &parsed_unit.program, &analysis);
+            for (local_name, fact) in imported_module_binding_facts(&input, module_id, &module_static_bindings) {
+                refreshed.insert_imported_binding(&local_name, fact);
+            }
+            let refreshed = match crate::db::query::query_module_static_bindings(&mut self.db, Arc::new(refreshed), &self.store) {
+                QueryOutcome::Ready(product) => product,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            module_static_bindings.insert(module_id.clone(), refreshed);
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
@@ -11388,6 +11655,8 @@ fn build_source_associated_surfaces(
                 for definition in &implementation.associated_type_data {
                     if let Some(shell) = associated_static_domain_shell(&owner, definition, module_id) {
                         shells.push(shell);
+                    } else if let Some(shell) = associated_nested_data_shell(&owner, definition, module_id) {
+                        shells.push(shell);
                     }
                 }
             }
@@ -11441,7 +11710,10 @@ fn build_source_associated_surfaces(
                     class_def
                         .associated_type_data
                         .iter()
-                        .filter_map(|definition| associated_static_domain_shell(owner, definition, module_id)),
+                        .filter_map(|definition| {
+                            associated_static_domain_shell(owner, definition, module_id)
+                                .or_else(|| associated_nested_data_shell(owner, definition, module_id))
+                        }),
                 );
                 let mut behavior_bases = class_def
                     .members
@@ -11501,6 +11773,157 @@ fn associated_surface_admits(
             .values()
             .any(|family| family.members.iter().any(|candidate| candidate == member))
     })
+}
+
+/// Publishes owner-backed nested-data members as soon as their associated
+/// surfaces and owner generic headers are available. Generic binder headers
+/// can themselves refer to these members, so waiting for the later structural
+/// declaration pass would make the declaration order affect resolution.
+fn publish_associated_nested_data_type_members(
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    declarations: &mut DeclarationTypeTable,
+    resolver: &LinkedTypeResolver,
+    surfaces: &crate::associated::AssociatedFamilyTable,
+    members: &mut crate::parent_map::ParentMap<
+        crate::types::type_member::TypeMemberDeclarationId,
+        Arc<crate::db::product::TypeMemberDeclarationProduct>,
+    >,
+    shards: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    recomputed_modules: &BTreeSet<ModuleId>,
+) -> Result<(), QueryOutcome<()>> {
+    for module_id in recomputed_modules {
+        let Some(shard) = shards.get(module_id) else {
+            continue;
+        };
+        for statement in &shard.source.program.statements {
+            match statement {
+                Statement::Class(class_def) => {
+                    let owner = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                    for definition in &class_def.associated_type_data {
+                        publish_associated_nested_data_type_member(
+                            db,
+                            store,
+                            declarations,
+                            surfaces,
+                            members,
+                            module_id,
+                            &shard.source,
+                            &owner,
+                            !class_def.generic_parameters.is_empty(),
+                            definition,
+                        )?;
+                    }
+                }
+                Statement::Impl(implementation)
+                    if matches!(implementation.kind, telos_ast::ast::ImplKind::Inherent)
+                        && implementation.generic_parameters.is_empty()
+                        && implementation
+                            .where_clause
+                            .as_ref()
+                            .is_none_or(|where_clause| where_clause.constraints.is_empty()) =>
+                {
+                    let Some(owner) = implementation_owner(module_id, implementation, resolver, declarations, store) else {
+                        continue;
+                    };
+                    let owner_is_generic = shards.get(&owner.module).is_some_and(|owner_shard| {
+                        owner_shard.source.program.statements.iter().any(|owner_statement| match owner_statement {
+                            Statement::Class(class_def) if class_def.name == owner.name.as_ref() => !class_def.generic_parameters.is_empty(),
+                            Statement::Data(data_def) if data_def.name == owner.name.as_ref() => !data_def.generic_parameters.is_empty(),
+                            _ => false,
+                        })
+                    });
+                    for definition in &implementation.associated_type_data {
+                        publish_associated_nested_data_type_member(
+                            db,
+                            store,
+                            declarations,
+                            surfaces,
+                            members,
+                            module_id,
+                            &shard.source,
+                            &owner,
+                            owner_is_generic,
+                            definition,
+                        )?;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn publish_associated_nested_data_type_member(
+    db: &mut SemanticDb,
+    store: &mut TypeStore,
+    declarations: &mut DeclarationTypeTable,
+    surfaces: &crate::associated::AssociatedFamilyTable,
+    members: &mut crate::parent_map::ParentMap<
+        crate::types::type_member::TypeMemberDeclarationId,
+        Arc<crate::db::product::TypeMemberDeclarationProduct>,
+    >,
+    module_id: &ModuleId,
+    parsed_unit: &crate::source::ParsedModuleUnit,
+    owner: &DeclarationId,
+    owner_is_generic: bool,
+    definition: &telos_ast::ast::AlgebraicDef,
+) -> Result<(), QueryOutcome<()>> {
+    if definition.domain_facade || !definition.generic_parameters.is_empty() || definition.where_clause.is_some() {
+        return Ok(());
+    }
+    let selector = crate::types::type_member::TypeMemberSelector::named(definition.name.as_str());
+    let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
+    if !associated_surface_admits(
+        surfaces,
+        owner,
+        &crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
+    ) {
+        return Ok(());
+    }
+    let nested_kind = match declarations.generic_binder_header(owner) {
+        Some(header) => store.arrow_kind_from_kinds(&header.parameter_kinds, KindId::TYPE),
+        None if owner_is_generic => return Ok(()),
+        None => KindId::TYPE,
+    };
+    let nested_name: Box<str> = format!("{}::{}", owner.name, definition.name).into_boxed_str();
+    let nested_decl = DeclarationId::new(module_id.clone(), nested_name);
+    let form = store.nominal_form(nested_decl.clone(), nested_kind);
+    let class_object_type = store.class_object_type(nested_decl.clone());
+    declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
+        declaration: nested_decl.clone(),
+        form,
+        class_object_type,
+        kind: nested_kind,
+        binding: crate::declarations::DeclarationTypeBinding::ordinary(),
+        generic_binder_header: None,
+        generic_signature: None,
+        supertype_template: None,
+    });
+    let product = Arc::new(crate::db::product::TypeMemberDeclarationProduct {
+        id: member_id.clone(),
+        signature: crate::types::type_member::TypeMemberSignature {
+            selector,
+            parameters: Box::new([]),
+            result_domain: crate::types::type_member::TypeMemberDomain::Kind(KindId::TYPE),
+            intrinsic: None,
+            implementation: telos_common::modifier::ImplementationKind::Telos,
+            associated_data: Some(nested_decl),
+        },
+        source_range: definition.range,
+    });
+    match query_type_member_declaration(db, Some(parsed_unit), product) {
+        QueryOutcome::Ready(product) => {
+            members.insert(member_id, product);
+            Ok(())
+        }
+        QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+        QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+        QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+    }
 }
 
 enum TypeMemberDemandService {
@@ -11680,6 +12103,33 @@ fn associated_static_domain_shell(
         base: telos_common::selector::SelectorBase::Named(definition.name.clone()),
         kind: crate::associated::AssociatedFamilyKind::StaticDomain,
         member: crate::associated::AssociatedMemberId::StaticDomain(id),
+        module: module.clone(),
+        source_range: definition.range,
+    })
+}
+
+/// Produces an associated TypeMember shell for a non-facade nested `data` declaration.
+///
+/// This registers the nested data as a nominal associated type on the owner's surface.
+/// The corresponding `TypeMemberDeclarationProduct` and nominal `DeclarationId` are
+/// created during the structural-work phase.
+fn associated_nested_data_shell(
+    owner: &DeclarationId,
+    definition: &telos_ast::ast::AlgebraicDef,
+    module: &ModuleId,
+) -> Option<crate::associated::AssociatedMemberShell> {
+    // Domain facades are handled by `associated_static_domain_shell`.
+    // Own generic parameters and where clauses on the nested data itself are
+    // not yet supported; only owner-level generics specialise the nested type.
+    if definition.domain_facade || !definition.generic_parameters.is_empty() || definition.where_clause.is_some() {
+        return None;
+    }
+    let selector = crate::types::type_member::TypeMemberSelector::named(definition.name.as_str());
+    let id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector);
+    Some(crate::associated::AssociatedMemberShell {
+        base: telos_common::selector::SelectorBase::Named(definition.name.clone()),
+        kind: crate::associated::AssociatedFamilyKind::TypeMember,
+        member: crate::associated::AssociatedMemberId::TypeMember(id),
         module: module.clone(),
         source_range: definition.range,
     })

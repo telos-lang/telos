@@ -164,6 +164,7 @@ fn reconstruct_type_member_product(
                 result_domain: type_member_domain(&row.result_domain, types)?,
                 intrinsic,
                 implementation,
+                associated_data: None,
             },
             // P7 serializes checked semantics, not presentation/source slices.
             // Source-backed overlays therefore derive a different input

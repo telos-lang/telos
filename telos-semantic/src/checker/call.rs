@@ -1021,6 +1021,27 @@ fn derive_fixed_return(target: &CallableApplicationTarget, premise: &CallPremise
     weaken_known_to_status(return_type, authority, origin, range)
 }
 
+/// Returns `parameters` with associated projections in their types
+/// normalized, borrowing the originals when none mention a projection.
+fn normalized_parameters<'a>(ctx: &mut CheckingContext<'_>, parameters: &'a [CallableParameter]) -> std::borrow::Cow<'a, [CallableParameter]> {
+    if !parameters
+        .iter()
+        .any(|parameter| parameter.ty.ty().is_some_and(|ty| mentions_associated_projection(ctx.store, ty)))
+    {
+        return std::borrow::Cow::Borrowed(parameters);
+    }
+    let mut normalized = parameters.to_vec();
+    for parameter in &mut normalized {
+        if let Some(ty) = parameter.ty.ty()
+            && mentions_associated_projection(ctx.store, ty)
+            && let Some(resolved) = crate::checker::iteration::normalize_projection(ctx, ty).type_id()
+        {
+            parameter.ty = parameter.ty.map_type(|_| resolved);
+        }
+    }
+    std::borrow::Cow::Owned(normalized)
+}
+
 fn parameter_for_argument<'a>(plan: &ArgumentBindingPlan, argument_index: usize, parameters: &'a [CallableParameter]) -> Option<&'a CallableParameter> {
     let parameter_index = plan.bindings.iter().find(|binding| binding.argument_index == argument_index)?.parameter_index;
     parameters.get(parameter_index)
@@ -1430,11 +1451,13 @@ fn apply_non_generic_callable(
     };
 
     let mut analyzed_arguments = Vec::with_capacity(arguments.len());
+    // Receiver specialization can leave a formal such as
+    // `Quantity<<Temperature as PointKind>::Difference, N>`; check arguments
+    // against its normalized form.
+    let parameters = normalized_parameters(ctx, &target.signature.parameters);
 
     for (argument_index, argument) in arguments.iter().copied().enumerate() {
-        let parameter = plan
-            .as_ref()
-            .and_then(|plan| parameter_for_argument(plan, argument_index, &target.signature.parameters));
+        let parameter = plan.as_ref().and_then(|plan| parameter_for_argument(plan, argument_index, &parameters));
         let expected = parameter
             .and_then(|parameter| parameter.ty.ty())
             .map(|ty| ExpectedType::proper_from(ty, ExpectationOrigin::CallableSignature))
@@ -3214,6 +3237,10 @@ fn publish_generic_return_with_rows(
                 Ok(ty) => ty,
                 Err(error) => return record_generic_return_materialization_failure(ctx, error, call_range),
             };
+            // A return such as `Quantity<<K as ProductKind<R>>::Output, N>`
+            // is concrete once `K` and `R` are; publish the normalized type so
+            // later dispatch and conformance proofs see `Quantity<Length, N>`.
+            let ty = crate::checker::iteration::normalize_projection(ctx, ty).type_id().unwrap_or(ty);
             match proof {
                 crate::checker::inference::InferenceProofState::Established => {
                     TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
@@ -3798,13 +3825,14 @@ fn apply_generic_callable(
         declaration: declaration_generics.as_ref(),
         callable: target.signature.generics.as_ref(),
     };
+    let fixed_generics = fixed_generics_with_impl_parameters(ctx, target);
     apply_generic_callable_inner(
         ctx,
         target,
         &target.signature,
         target.callable.clone(),
         domains,
-        &target.fixed_generics,
+        &fixed_generics,
         arguments,
         expected,
         call_range,
@@ -3903,8 +3931,18 @@ fn discharge_generic_obligations_with_instantiation(
                         _ => None,
                     };
 
+                    // An instantiated associated output such as
+                    // `<Velocity as ProductKind<ElapsedTime>>::Output` is proven
+                    // against its selected binding; the binding key keeps the
+                    // instantiated projection that runtime recipe lookup forms.
+                    let proof_subject = match &instantiated_subject {
+                        TypeTerm::Canonical(ty) if matches!(ctx.store.get(*ty), TypeData::AssociatedProjection(_)) => {
+                            TypeTerm::Canonical(crate::checker::iteration::normalize_projection(ctx, *ty).type_id().unwrap_or(*ty))
+                        }
+                        _ => instantiated_subject.clone(),
+                    };
                     let proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
-                        &instantiated_subject,
+                        &proof_subject,
                         &instantiated_trait_ref,
                         Some(&ctx.generic_evidence),
                         ctx.conformance_semantics.map(|cs| cs.conformance_index),
@@ -4171,6 +4209,9 @@ fn publish_call_specialization(
             session.projected_static_argument(parameter, type_terms, ctx.store)
         };
         let Some(argument) = argument else {
+            if std::env::var_os("TELOS_DEBUG_TY").is_some() {
+                eprintln!("[SPEC] no projected argument for {} at {call_range:?}", ctx.store.type_parameter(parameter).name);
+            }
             return;
         };
         bindings.insert(parameter, argument);
@@ -4182,6 +4223,9 @@ fn publish_call_specialization(
     );
 
     let Some(conformances) = discharge_generic_conformance_obligations(ctx, domains, &bindings, call_range) else {
+        if std::env::var_os("TELOS_DEBUG_TY").is_some() {
+            eprintln!("[SPEC] discharge failed at {call_range:?}");
+        }
         return;
     };
 
@@ -4215,7 +4259,11 @@ fn publish_call_specialization(
         }
     }
 
-    let bindings = bindings.into_iter().collect::<Vec<_>>().into_boxed_slice();
+    let bindings = bindings
+        .into_iter()
+        .filter(|(parameter, _)| !matches!(ctx.store.type_parameter(*parameter).owner, crate::types::parameter::TypeParameterOwner::Impl(_)))
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
     ctx.publish_call_specialization(
         expression,
         crate::checker::analysis::CallSpecialization {
@@ -4229,6 +4277,105 @@ fn publish_call_specialization(
 fn target_has_generic_domains(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> bool {
     effective_declaration_generics(ctx, target).is_some_and(|signature| !signature.parameters.is_empty())
         || target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty())
+}
+
+/// Maps impl-block parameters mentioned by a method's `where` clauses to the
+/// owner declaration parameters they stand for.
+///
+/// `impl<K, N> Quantity<K, N> { m() where N |= T }` records `N` as an
+/// impl-owned parameter, while receiver dispatch binds the declaration's own
+/// parameters. An impl parameter corresponds to the owner parameter at the
+/// same position with the same name; anything else stays unmapped so the
+/// obligation fails closed rather than being guessed.
+fn impl_parameters_for_owner(
+    ctx: &CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    owner: &GenericSignature,
+) -> Vec<(TypeParameterId, TypeParameterId)> {
+    let Some(callable) = target.signature.generics.as_ref() else {
+        return Vec::new();
+    };
+    let direct_parameter = |term: &TypeTerm| match term {
+        TypeTerm::Canonical(ty) => match ctx.store.get(*ty) {
+            crate::types::store::TypeData::Parameter(parameter) => Some(*parameter),
+            _ => None,
+        },
+        TypeTerm::SelfType(_) | TypeTerm::Infer(_) => None,
+    };
+    let mut impl_owners = Vec::new();
+    for constraint in callable.constraints.iter() {
+        let terms: [Option<&TypeTerm>; 2] = match constraint {
+            GenericConstraint::Conforms { subject, .. } => [Some(subject), None],
+            GenericConstraint::Equivalent { left, right } => [Some(left), Some(right)],
+            GenericConstraint::Subtype { lower, upper } => [Some(lower), Some(upper)],
+        };
+        for parameter in terms.into_iter().flatten().filter_map(direct_parameter) {
+            let data_owner = &ctx.store.type_parameter(parameter).owner;
+            if matches!(data_owner, crate::types::parameter::TypeParameterOwner::Impl(_)) && !impl_owners.contains(data_owner) {
+                impl_owners.push(data_owner.clone());
+            }
+        }
+    }
+    let mut mapping = Vec::new();
+    for impl_owner in impl_owners {
+        for parameter in ctx.store.type_parameters_for_owner(&impl_owner) {
+            let data = ctx.store.type_parameter(parameter);
+            let Some(&owner_parameter) = owner.parameters.get(data.index as usize) else {
+                continue;
+            };
+            if ctx.store.type_parameter(owner_parameter).name == data.name {
+                mapping.push((parameter, owner_parameter));
+            }
+        }
+    }
+    mapping
+}
+
+/// Binds impl-block parameters to the receiver bindings of their owner parameters.
+fn bind_impl_parameters_to_owner(
+    ctx: &CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    owner: &GenericSignature,
+    bindings: &mut std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
+) {
+    for (parameter, owner_parameter) in impl_parameters_for_owner(ctx, target, owner) {
+        if !bindings.contains_key(&parameter)
+            && let Some(&argument) = bindings.get(&owner_parameter)
+        {
+            bindings.insert(parameter, argument);
+        }
+    }
+}
+
+/// Receiver-fixed generics extended with the impl-block parameters they determine.
+fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> Vec<(TypeParameterId, TypeId)> {
+    let mut fixed = target.fixed_generics.clone();
+    let owner = target
+        .callable
+        .as_ref()
+        .and_then(|callable| callable.try_declaration_owner())
+        .and_then(|owner| ctx.declaration_generic_signature(owner));
+    if let Some(owner) = owner {
+        for (parameter, owner_parameter) in impl_parameters_for_owner(ctx, target, &owner) {
+            if fixed.iter().any(|(fixed_parameter, _)| *fixed_parameter == parameter) {
+                continue;
+            }
+            let receiver = fixed
+                .iter()
+                .find(|(fixed_parameter, _)| *fixed_parameter == owner_parameter)
+                .map(|&(_, ty)| ty)
+                .or_else(|| {
+                    match target.specialization.as_ref().and_then(|dispatch| dispatch.environment.argument(owner_parameter)) {
+                        Some(crate::types::store::StaticArgument::Term(ty)) => Some(ty),
+                        _ => None,
+                    }
+                });
+            if let Some(ty) = receiver {
+                fixed.push((parameter, ty));
+            }
+        }
+    }
+    fixed
 }
 
 /// Complete the callee's lexical evidence contract without adding receiver-owned
@@ -4262,6 +4409,9 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
     let existing = ctx.take_call_specialization(expression);
     let callable_has_generic_domains = target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty());
     if ctx.call_status_is_recorded() || (callable_has_generic_domains && existing.is_none()) {
+        if std::env::var_os("TELOS_DEBUG_TY").is_some() {
+            eprintln!("[OWNERSPEC] {} skipped status_recorded={} at {call_range:?}", callable.selector.encode(), ctx.call_status_is_recorded());
+        }
         return;
     }
     let mut bindings = existing
@@ -4289,11 +4439,18 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
             return;
         }
     }
+    // Impl-block bindings only discharge `where` obligations; the published
+    // specialization stays in the owner and callable domains.
+    let mut obligation_bindings = bindings.clone();
+    bind_impl_parameters_to_owner(ctx, target, &owner, &mut obligation_bindings);
     let domains = GenericApplicationDomains {
         declaration: Some(&owner),
         callable: target.signature.generics.as_ref(),
     };
-    let Some(conformances) = discharge_generic_conformance_obligations(ctx, &domains, &bindings, call_range) else {
+    let Some(conformances) = discharge_generic_conformance_obligations(ctx, &domains, &obligation_bindings, call_range) else {
+        if std::env::var_os("TELOS_DEBUG_TY").is_some() {
+            eprintln!("[OWNERSPEC] {} discharge failed at {call_range:?}", callable.selector.encode());
+        }
         return;
     };
     ctx.publish_call_specialization(
@@ -4307,6 +4464,50 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
 }
 
 pub(crate) fn apply_resolved_callable(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    premise: &CallPremise,
+    arguments: &[ApplicationArgument<'_>],
+    expected: &ExpectedType,
+    call_range: SourceRange,
+) -> CallCheckResult {
+    let mut result = apply_resolved_callable_unnormalized(ctx, target, premise, arguments, expected, call_range);
+    if std::env::var_os("TELOS_DEBUG_TY").is_some() && target.signature.selector.encode().starts_with('*') {
+        eprintln!("[APPLY *] {:?} {:?}", result.knowledge.ty().map(|t| (ctx.store.format_type(t), ctx.store.get(t).clone())), result.knowledge);
+    }
+    // A result such as `Quantity<<K as ProductKind<R>>::Output, N>` is
+    // concrete once its projection subjects are; publish the normalized
+    // type so later dispatch and conformance proofs see `Quantity<Length, N>`.
+    if let Some(ty) = result.knowledge.ty()
+        && mentions_associated_projection(ctx.store, ty)
+        && let Some(normalized) = {
+            let normalized = crate::checker::iteration::normalize_projection(ctx, ty);
+            if std::env::var_os("TELOS_DEBUG_TY").is_some() {
+                eprintln!("[NORM] {} -> {:?}", ctx.store.format_type(ty), normalized);
+            }
+            normalized.type_id()
+        }
+        && normalized != ty
+    {
+        result.knowledge = result.knowledge.map_type(|_| normalized);
+    }
+    result
+}
+
+/// Reports whether `ty` is, or applies an argument that is, an associated
+/// projection that normalization may resolve.
+fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
+    match store.get(ty) {
+        crate::types::TypeData::AssociatedProjection(_) => true,
+        crate::types::TypeData::Applied { arguments, .. } => arguments.iter().any(|argument| match argument {
+            crate::types::store::StaticArgument::Term(argument_ty) => mentions_associated_projection(store, *argument_ty),
+            _ => false,
+        }),
+        _ => false,
+    }
+}
+
+fn apply_resolved_callable_unnormalized(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
     premise: &CallPremise,

@@ -131,6 +131,10 @@ pub(crate) struct Compiler<'vm> {
     pub(crate) static_const_scopes: Vec<std::collections::HashSet<Symbol>>,
     /// Global-level static constants.
     pub(crate) global_static_constants: std::collections::HashSet<Symbol>,
+    /// Top-level `const` names of this unit, inventoried before member
+    /// lowering so impl members compiled ahead of the declaring statement
+    /// still read them as static constants.
+    pub(crate) predeclared_static_constants: std::collections::HashSet<Symbol>,
     /// Whether the current method/scope context is static (metaclass-side) (ADR-0017).
     is_static_context: bool,
     /// The stack of enclosing `for`-loop contexts, innermost last (ADR-0035 §3,
@@ -251,6 +255,7 @@ impl<'vm> Compiler<'vm> {
             product_optimization_mode,
             static_const_scopes: vec![std::collections::HashSet::new()],
             global_static_constants: std::collections::HashSet::new(),
+            predeclared_static_constants: std::collections::HashSet::new(),
         }
     }
 
@@ -258,13 +263,19 @@ impl<'vm> Compiler<'vm> {
     /// (T6 / P1-INV-05, P1-INV-28).
     pub(crate) fn is_static_constant(&self, name: Symbol) -> bool {
         self.static_const_scopes.iter().any(|scope| scope.contains(&name))
-            || self.global_static_constants.contains(&name)
+            || self.is_module_static_constant(name)
             || self.linked_bindings.as_ref().is_some_and(|b| {
                 let name_str = self.vm.resolve_symbol(name);
                 b.entries
                     .get(name_str)
                     .is_some_and(|info| matches!(info.kind, crate::modules::linkage::TopLevelBindingKind::StaticConstant))
             })
+    }
+
+    /// Reports whether `name` is a top-level `const` of this unit, whether or
+    /// not its declaring statement has been compiled yet.
+    pub(crate) fn is_module_static_constant(&self, name: Symbol) -> bool {
+        self.global_static_constants.contains(&name) || self.predeclared_static_constants.contains(&name)
     }
 
     /// Returns lowering semantics if attached.
@@ -781,7 +792,15 @@ impl<'vm> Compiler<'vm> {
         for statement in &program.statements {
             match statement {
                 Statement::Class(class) => collect_class_global_names(class, &mut names),
-                Statement::Let(binding) => collect_pattern(&binding.pattern, &mut names),
+                Statement::Let(binding) => {
+                    if binding.kind == BindingKind::Const
+                        && let telos_ast::ast::Pattern::Name { name, .. } = &binding.pattern
+                    {
+                        let symbol = self.vm.interner.intern(name);
+                        self.predeclared_static_constants.insert(symbol);
+                    }
+                    collect_pattern(&binding.pattern, &mut names);
+                }
                 _ => {}
             }
         }
