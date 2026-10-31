@@ -6,6 +6,7 @@ mod lexer;
 mod lexer_trivia;
 mod match_patterns;
 mod match_syntax;
+mod module_functions;
 mod parser;
 mod probe_continuation;
 mod record_field_key;

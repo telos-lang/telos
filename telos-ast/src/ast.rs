@@ -33,6 +33,8 @@ pub enum Statement {
     TypeDefinition(TypeDefinitionDef),
     #[deprecated(note = "use Statement::TypeDefinition")]
     TypeAlias(TypeDefinitionDef),
+    /// A module-level receiverless callable declaration.
+    Function(FunctionDef),
     Let(LetBinding),
     Return(ReturnStatement),
     Expr {
@@ -292,15 +294,6 @@ impl ClassDef {
     }
 }
 
-/// The semantic phase of an algebraic declaration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AlgebraicPhase {
-    /// Runtime value domain (`data`).
-    Runtime,
-    /// Type-system-only static domain (`type data`).
-    TypeOnly,
-}
-
 /// The syntax shape of an algebraic declaration, or an intrinsic declaration
 /// whose representation is supplied by compiler authority.
 #[derive(Debug, Clone)]
@@ -466,12 +459,13 @@ impl AlgebraicCaseSyntax {
     }
 }
 
-/// A unified first-class algebraic declaration (`data` or `type data`).
+/// A unified first-class algebraic declaration (`data`).
 #[derive(Debug, Clone)]
 pub struct AlgebraicDef {
     pub name: String,
     pub name_range: SourceRange,
-    pub phase: AlgebraicPhase,
+    /// Whether this is a bodiless `intrinsic type data` pack or row domain facade awaiting deletion by the classifier plan.
+    pub domain_facade: bool,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
     pub generic_parameters: Vec<GenericParameterSyntax>,
@@ -2075,6 +2069,33 @@ pub struct MethodDef {
     pub name_range: SourceRange,
 }
 
+/// The source selector shape of a module function.
+///
+/// An empty parameter list alone cannot distinguish a getter (`fn size`) from
+/// a zero-argument Method (`fn size()`). Both forms reuse [`MethodDef`] for
+/// their signature and body, so this field preserves the selector kind for
+/// semantic identity construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FunctionSelectorForm {
+    Getter,
+    Method,
+}
+
+/// A top-level function declaration, represented with the shared Method
+/// signature/body structure while keeping function-only syntax explicit.
+///
+/// The embedded [`MethodDef::visibility`] is the shared record's neutral
+/// default only; module-function visibility is not source syntax or semantic
+/// access authority.
+#[derive(Debug, Clone)]
+pub struct FunctionDef {
+    pub method: MethodDef,
+    pub selector_form: FunctionSelectorForm,
+    pub is_const: bool,
+    pub const_range: Option<SourceRange>,
+    pub fn_range: SourceRange,
+}
+
 #[derive(Debug, Clone)]
 pub struct GetterDef {
     pub name: String,
@@ -2506,6 +2527,10 @@ pub enum Expr {
     SelfVar {
         range: SourceRange,
     },
+    /// The value of the module in which the current expression is defined.
+    CurrentModule {
+        range: SourceRange,
+    },
     SuperVar {
         range: SourceRange,
     },
@@ -2592,6 +2617,7 @@ impl Expr {
             | Expr::Var { range, .. }
             | Expr::Field { range, .. }
             | Expr::SelfVar { range }
+            | Expr::CurrentModule { range }
             | Expr::SuperVar { range } => *range,
             Expr::Assignment(e) => e.range,
             Expr::Range(e) => e.range,

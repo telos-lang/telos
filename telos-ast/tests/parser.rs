@@ -169,26 +169,24 @@ fn class_inherits_from_qualified_static_symbol() {
 }
 
 #[test]
-fn associated_type_data_parses_in_class_body_and_inherent_impl() {
+fn associated_data_parses_in_class_body_and_inherent_impl() {
     let program = parse_source(
-        "class Parser { type data State { Start Done } }\ndata Packet(bytes: ByteArray)\nimpl Packet { type data State { Unread Parsed } }\n",
+        "class Parser { data State { Start Done } }\ndata Packet(bytes: ByteArray)\nimpl Packet { data State { Unread Parsed } }\n",
         0,
     )
-    .expect("associated type-data declarations parse at their accepted sites");
+    .expect("associated data declarations parse at their accepted sites");
 
     let Statement::Class(class) = &program.statements[0] else {
         panic!("expected class declaration")
     };
     assert_eq!(class.associated_type_data.len(), 1);
     assert_eq!(class.associated_type_data[0].name, "State");
-    assert_eq!(class.associated_type_data[0].phase, telos_ast::ast::AlgebraicPhase::TypeOnly);
 
     let Statement::Impl(implementation) = &program.statements[2] else {
         panic!("expected inherent implementation")
     };
     assert_eq!(implementation.associated_type_data.len(), 1);
     assert_eq!(implementation.associated_type_data[0].name, "State");
-    assert_eq!(implementation.associated_type_data[0].phase, telos_ast::ast::AlgebraicPhase::TypeOnly);
 
     let nested = parse_source("Parser::State::Done\n", 0).expect("nested associated static-case path parses");
     assert!(matches!(
@@ -202,7 +200,7 @@ fn associated_type_data_parses_in_class_body_and_inherent_impl() {
 
 #[test]
 fn associated_type_data_is_not_part_of_runtime_data_representation_body() {
-    let error = parse_source("data Packet { type data State { Unread } }\n", 0).expect_err("runtime data representation bodies reject nested type data");
+    let error = parse_source("data Packet { data State { Unread } }\n", 0).expect_err("runtime data representation bodies reject nested data");
     assert!(error.to_string().contains("case name"), "unexpected parser diagnostic: {error}");
 }
 

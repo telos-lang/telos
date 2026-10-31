@@ -1,0 +1,162 @@
+use std::hash::{DefaultHasher, Hasher};
+
+use telos_ast::{
+    StructuralHash, parse_source,
+    ast::{Expr, FunctionDef, FunctionSelectorForm, ImplementationKind, MemberBody, Statement},
+};
+
+fn parse_function(source: &str) -> FunctionDef {
+    let program = parse_source(source, 0).unwrap_or_else(|error| panic!("{source:?} should parse: {error:?}"));
+    let [Statement::Function(function)] = program.statements.as_slice() else {
+        panic!("expected one module function, got {:?}", program.statements);
+    };
+    function.clone()
+}
+
+fn structural_hash(value: &impl StructuralHash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash_structure(&mut hasher);
+    hasher.finish()
+}
+
+#[test]
+fn parse_top_level_function_reuses_method_signature_and_body() {
+    let source = "fn clamp(_ value: Int, min: Int, max: Int) -> Int { value }\n";
+    let function = parse_function(source);
+
+    assert_eq!(function.method.name, "clamp");
+    assert_eq!(function.selector_form, FunctionSelectorForm::Method);
+    assert_eq!(function.method.params.len(), 3);
+    assert_eq!(function.method.params[0].label, None);
+    assert_eq!(function.method.params[1].label.as_deref(), Some("min"));
+    assert_eq!(function.method.implementation, ImplementationKind::Telos);
+    assert!(matches!(function.method.body, MemberBody::Block(_)));
+    assert!(!function.method.is_static);
+    assert!(!function.method.is_constructor);
+    assert!(!function.method.is_primitive);
+    assert_eq!(&source[function.fn_range.start..function.fn_range.end], "fn");
+}
+
+#[test]
+fn parse_generic_module_function() {
+    let function = parse_function("fn identity<T>(_ value: T) -> T { value }\n");
+
+    assert_eq!(function.method.generic_parameters.len(), 1);
+    assert_eq!(function.method.generic_parameters[0].name, "T");
+    assert_eq!(function.method.params.len(), 1);
+    assert!(function.method.return_annotation.is_some());
+}
+
+#[test]
+fn getter_and_zero_argument_method_functions_keep_distinct_selector_forms() {
+    let getter = parse_function("fn pi -> Float { 3.14 }\n");
+    let method = parse_function("fn pi() -> Float { 3.14 }\n");
+
+    assert_eq!(getter.selector_form, FunctionSelectorForm::Getter);
+    assert_eq!(method.selector_form, FunctionSelectorForm::Method);
+    assert!(getter.method.params.is_empty());
+    assert!(method.method.params.is_empty());
+    assert_ne!(structural_hash(&getter), structural_hash(&method));
+}
+
+#[test]
+fn const_and_implementation_modifiers_are_preserved_independently() {
+    let const_function = parse_function("const fn cells(rows: Int, columns: Int) -> Int { rows * columns }\n");
+    assert!(const_function.is_const);
+    assert!(const_function.const_range.is_some());
+    assert_eq!(const_function.method.implementation, ImplementationKind::Telos);
+    assert_ne!(
+        structural_hash(&const_function),
+        structural_hash(&parse_function("fn cells(rows: Int, columns: Int) -> Int { rows * columns }\n"))
+    );
+
+    let native_getter = parse_function("native fn platformName -> String\n");
+    assert!(!native_getter.is_const);
+    assert_eq!(native_getter.method.implementation, ImplementationKind::Native);
+    assert!(matches!(native_getter.method.body, MemberBody::Declaration));
+    assert_eq!(native_getter.selector_form, FunctionSelectorForm::Getter);
+
+    let const_native = parse_function("const native fn pageSize() -> Int\n");
+    assert!(const_native.is_const);
+    assert_eq!(const_native.method.implementation, ImplementationKind::Native);
+    assert!(matches!(const_native.method.body, MemberBody::Declaration));
+
+    let intrinsic = parse_function("intrinsic fn typeTag() -> Type\n");
+    assert_eq!(intrinsic.method.implementation, ImplementationKind::Intrinsic);
+    assert!(matches!(intrinsic.method.body, MemberBody::Declaration));
+}
+
+#[test]
+fn module_expression_has_a_distinct_ast_node() {
+    let program = parse_source("module\n", 0).expect("module expression parses at top level");
+    assert!(matches!(
+        &program.statements[0],
+        Statement::Expr {
+            expr: Expr::CurrentModule { .. },
+            ..
+        }
+    ));
+
+    let function = parse_function("fn owner() { module }\n");
+    let MemberBody::Block(body) = function.method.body else {
+        panic!("expected function body");
+    };
+    assert!(matches!(
+        &body[0],
+        Statement::Expr {
+            expr: Expr::CurrentModule { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn function_hash_ignores_source_ranges_but_includes_selector_form() {
+    let compact = parse_function("fn pi() -> Float { 3.14 }\n");
+    let shifted = parse_function("\nfn pi() -> Float { 3.14 }\n");
+    let getter = parse_function("fn pi -> Float { 3.14 }\n");
+
+    assert_eq!(structural_hash(&compact), structural_hash(&shifted));
+    assert_ne!(structural_hash(&compact), structural_hash(&getter));
+}
+
+#[test]
+fn module_expression_hash_ignores_its_source_range() {
+    let compact = parse_source("module\n", 0).expect("module expression parses");
+    let shifted = parse_source("\nmodule\n", 0).expect("module expression parses after a blank line");
+    assert_eq!(structural_hash(&compact), structural_hash(&shifted));
+}
+
+#[test]
+fn module_functions_reject_unsupported_modifiers_and_body_forms() {
+    for source in [
+        "private fn hidden() {}\n",
+        "protected fn hidden() {}\n",
+        "module fn hidden() {}\n",
+        "package fn hidden() {}\n",
+        "internal fn hidden() {}\n",
+        "foreign fn external()\n",
+        "primitive fn raw()\n",
+        "fn missing_body()\n",
+        "native fn has_body() {}\n",
+        "intrinsic fn has_body() {}\n",
+    ] {
+        assert!(parse_source(source, 0).is_err(), "expected function rejection: {source:?}");
+    }
+}
+
+#[test]
+fn functions_are_rejected_outside_module_scope() {
+    for source in [
+        "fn outer() {\n  fn inner() {}\n}\n",
+        "class C {\n  fn method() {}\n}\n",
+        "impl C {\n  fn method() {}\n}\n",
+        "data D {\n  fn method() {}\n}\n",
+    ] {
+        assert!(parse_source(source, 0).is_err(), "function outside module scope should fail: {source:?}");
+    }
+
+    let error = parse_source("fn outer() {\n  fn inner() {}\n}\n", 0).expect_err("nested function must fail");
+    assert!(error.to_string().contains("declaration.fn-not-top-level"), "unexpected nested-function diagnostic: {error}");
+}
+

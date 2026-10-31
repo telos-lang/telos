@@ -266,6 +266,14 @@ pub enum SyntaxErrorKind {
     #[error("data.mixed_body: algebraic declaration body cannot mix product components and sum cases")]
     MixedAlgebraicBody,
 
+    /// The legacy `type data` declaration spelling, with the byte range to
+    /// remove to recover the equivalent ordinary `data` declaration.
+    #[error("`type data` is retired; delete the `type ` prefix and declare ordinary `data`")]
+    RetiredTypeData {
+        /// Source range covering the `type` token and following whitespace.
+        fix_range: Range<usize>,
+    },
+
     /// The retired strict type-test spelling `x is! T` (type-tests.md §3.5,
     /// §35.12). `is!` is not a semantic type-test operator; exact runtime
     /// class identity is written `x.class === C`.
@@ -322,6 +330,7 @@ impl SyntaxErrorKind {
             Self::EnumBehaviorUnsupported => "syntax.enum.behavior_unsupported",
             Self::DataVariantMarkerRetired => "syntax.data.variant_marker_retired",
             Self::MixedAlgebraicBody => "syntax.algebraic.mixed_body",
+            Self::RetiredTypeData { .. } => "data.retired-type-data",
             Self::LegacyStrictTypeTest => "type-test.legacy-is-bang",
             Self::ChainedTypeTest => "type-test.chained",
             Self::Unknown => "syntax.unknown",

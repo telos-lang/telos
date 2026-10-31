@@ -1,5 +1,5 @@
 use telos_ast::{
-    ast::{AlgebraicPhase, Statement},
+    ast::Statement,
     lexer::Lexer,
     parse_source,
     token::Token,
@@ -24,7 +24,6 @@ fn data_retains_sum_and_gadt_syntax() {
     let Statement::Data(data) = &program.statements[0] else {
         panic!("expected data declaration");
     };
-    assert_eq!(data.phase, AlgebraicPhase::Runtime);
     assert!(data.is_sum());
     assert_eq!(data.cases().expect("cases").len(), 2);
 }

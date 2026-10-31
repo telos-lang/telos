@@ -1,5 +1,5 @@
 use telos_ast::{
-    ast::{AlgebraicPhase, Expr, ImplementationKind, Statement, Visibility},
+    ast::{Expr, ImplementationKind, Statement, Visibility},
     error::SyntaxErrorKind,
     parse_source,
 };
@@ -223,11 +223,11 @@ fn data_impossible_empty_sum() {
 
 #[test]
 fn intrinsic_type_data_facade_has_no_algebraic_shape() {
-    let program = parse_source("intrinsic type data CompleteTypePack\n", 0).expect("intrinsic facade parses");
+    let program = parse_source("intrinsic type data CompleteTypePack\n", 0).expect("intrinsic facade parses without retirement error");
     let Statement::Data(definition) = &program.statements[0] else {
         panic!("expected data declaration");
     };
-    assert_eq!(definition.phase, AlgebraicPhase::TypeOnly);
+    assert!(definition.domain_facade);
     assert_eq!(definition.implementation, ImplementationKind::Intrinsic);
     assert!(!definition.is_product());
     assert!(!definition.is_sum());
@@ -235,20 +235,19 @@ fn intrinsic_type_data_facade_has_no_algebraic_shape() {
 }
 
 #[test]
-fn ordinary_bodiless_type_data_is_rejected() {
-    assert!(parse_source("type data NotIntrinsic\n", 0).is_err());
+fn ordinary_bodiless_data_is_rejected() {
+    assert!(parse_source("data NotIntrinsic\n", 0).is_err());
 }
 
 #[test]
-fn type_data_shape_syntax() {
-    let source = "type data Shape {\n  Scalar\n  Vector(_ size: Int)\n}\n";
-    let program = parse_source(source, 0).expect("type data parses");
+fn data_sum_shape_syntax() {
+    let source = "data Shape {\n  Scalar\n  Vector(_ size: Int)\n}\n";
+    let program = parse_source(source, 0).expect("data parses");
     let Statement::Data(data_def) = &program.statements[0] else {
         panic!("expected data");
     };
     assert_eq!(data_def.name, "Shape");
-    assert_eq!(data_def.phase, AlgebraicPhase::TypeOnly);
-    assert!(data_def.is_sum());
+        assert!(data_def.is_sum());
     let cases = data_def.cases().expect("expected cases");
     assert_eq!(cases.len(), 2);
     assert_eq!(cases[0].name, "Scalar");
@@ -263,34 +262,31 @@ fn intrinsic_product_data_syntax() {
         panic!("expected data");
     };
     assert_eq!(data_def.name, "Probe");
-    assert_eq!(data_def.phase, AlgebraicPhase::Runtime);
-    assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
+        assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
     assert!(data_def.is_product());
     let components = data_def.components().unwrap();
     assert!(components.is_empty());
 }
 
 #[test]
-fn intrinsic_type_data_syntax() {
-    let source = "intrinsic type data ShapeKind {\n  Dimension\n}\n";
-    let program = parse_source(source, 0).expect("intrinsic type data parses");
+fn intrinsic_sum_data_syntax() {
+    let source = "intrinsic data ShapeKind {\n  Dimension\n}\n";
+    let program = parse_source(source, 0).expect("intrinsic sum data parses");
     let Statement::Data(data_def) = &program.statements[0] else {
         panic!("expected data");
     };
     assert_eq!(data_def.name, "ShapeKind");
-    assert_eq!(data_def.phase, AlgebraicPhase::TypeOnly);
-    assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
+        assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
     assert!(data_def.is_sum());
 }
 
 #[test]
-fn runtime_sum_data_uses_runtime_phase() {
+fn sum_data_parses() {
     let program = parse_source("data State {\n  Ready\n  Failed(_ error: Error)\n}\n", 0).expect("data sum parses");
     let Statement::Data(data_def) = &program.statements[0] else {
         panic!("expected data");
     };
-    assert_eq!(data_def.phase, AlgebraicPhase::Runtime);
-    assert!(data_def.is_sum());
+        assert!(data_def.is_sum());
     assert_eq!(data_def.cases().unwrap().len(), 2);
 }
 
@@ -407,4 +403,49 @@ fn legacy_data_class_attribute_still_parses() {
     assert_eq!(class_def.name, "Legacy");
     assert_eq!(class_def.attributes.len(), 1);
     assert_eq!(class_def.attributes[0].name, "data");
+}
+
+#[test]
+fn type_data_is_retired_and_parses_as_data() {
+    let source = "type data Shape {\n  Scalar\n}\n";
+    let result = telos_ast::parse(source, 0);
+    let error = result
+        .errors
+        .iter()
+        .find(|error| matches!(&error.kind, SyntaxErrorKind::RetiredTypeData { .. }))
+        .expect("expected data.retired-type-data");
+    assert_eq!(error.code(), "data.retired-type-data");
+    assert_eq!(&source[error.range.start..error.range.end], "type");
+    let SyntaxErrorKind::RetiredTypeData { fix_range } = &error.kind else {
+        unreachable!();
+    };
+    assert_eq!(&source[fix_range.clone()], "type ");
+
+    let Statement::Data(data_def) = &result.program.statements[0] else {
+        panic!("expected data");
+    };
+    assert_eq!(data_def.name, "Shape");
+    assert!(data_def.is_sum());
+}
+
+#[test]
+fn associated_type_data_uses_the_same_typed_retirement_fix() {
+    let source = "class Box { type data State { Ready } }\n";
+    let result = telos_ast::parse(source, 0);
+    let error = result
+        .errors
+        .iter()
+        .find(|error| matches!(&error.kind, SyntaxErrorKind::RetiredTypeData { .. }))
+        .expect("associated type data reports data.retired-type-data");
+    assert_eq!(error.code(), "data.retired-type-data");
+    let SyntaxErrorKind::RetiredTypeData { fix_range } = &error.kind else {
+        unreachable!();
+    };
+    assert_eq!(&source[fix_range.clone()], "type ");
+
+    let Statement::Class(class) = &result.program.statements[0] else {
+        panic!("expected class");
+    };
+    assert_eq!(class.associated_type_data.len(), 1);
+    assert_eq!(class.associated_type_data[0].name, "State");
 }

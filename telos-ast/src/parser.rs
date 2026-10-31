@@ -149,6 +149,7 @@ fn primary_expected() -> Vec<String> {
         "\"true\"",
         "\"false\"",
         "\"nil\"",
+        "\"module\"",
         "\"self\"",
         "\"super\"",
         "identifier",
@@ -349,6 +350,8 @@ struct Parser<'source> {
 pub struct ParsedModifiers {
     pub visibility: Visibility,
     pub visibility_range: Option<SourceRange>,
+    pub is_const: bool,
+    pub const_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
     pub is_primitive: bool,
@@ -360,6 +363,8 @@ impl Default for ParsedModifiers {
         Self {
             visibility: Visibility::Public,
             visibility_range: None,
+            is_const: false,
+            const_range: None,
             implementation: ImplementationKind::Telos,
             implementation_range: None,
             is_primitive: false,
@@ -482,7 +487,24 @@ impl<'source> Parser<'source> {
     fn at_top_level_item_boundary(&self) -> bool {
         matches!(
             self.peek(),
-            Token::At | Token::Class | Token::Data | Token::Trait | Token::Impl | Token::TypeKw | Token::Let | Token::Const | Token::Return
+            Token::At
+                | Token::Class
+                | Token::Data
+                | Token::Trait
+                | Token::Impl
+                | Token::TypeKw
+                | Token::Let
+                | Token::Const
+                | Token::Fn
+                | Token::Native
+                | Token::Foreign
+                | Token::Intrinsic
+                | Token::Private
+                | Token::Protected
+                | Token::Package
+                | Token::Internal
+                | Token::Primitive
+                | Token::Return
         )
     }
 
@@ -1394,11 +1416,21 @@ impl<'source> Parser<'source> {
             header_attrs.push(self.parse_attribute()?);
             self.skip_newlines();
         }
-        let modifiers = if self.is_modifier_start() {
+        let modifiers = if self.is_module_function_start()
+            || (self.is_modifier_start() && !self.module_expression_starts_here())
+        {
             self.parse_declaration_modifiers()?
         } else {
             ParsedModifiers::default()
         };
+        if matches!(self.peek(), Token::Fn) {
+            let function = self.parse_module_function(header_attrs, modifiers)?;
+            out.push(function);
+            // Module functions follow other compound declarations and require
+            // the same explicit newline boundary at module scope.
+            self.expect(&Token::Newline, &["newline"])?;
+            return Ok(());
+        }
         if !header_attrs.is_empty()
             || modifiers.implementation_range.is_some()
             || modifiers.visibility_range.is_some()
@@ -1437,7 +1469,7 @@ impl<'source> Parser<'source> {
                         range: modifiers.implementation_range.map(|r| r.start..r.end).unwrap_or(0..0),
                     });
                 }
-                self.parse_data(header_attrs, modifiers, AlgebraicPhase::Runtime)?
+                self.parse_data(header_attrs, modifiers)?
             } else if matches!(self.peek(), Token::TypeKw) {
                 if matches!(self.peek_next(), Token::Data) {
                     if modifiers.implementation == ImplementationKind::Native || modifiers.implementation == ImplementationKind::Foreign {
@@ -1447,7 +1479,7 @@ impl<'source> Parser<'source> {
                             range: modifiers.implementation_range.map(|r| r.start..r.end).unwrap_or(0..0),
                         });
                     }
-                    self.parse_type_data(header_attrs, modifiers)?
+                    self.parse_retired_type_data(header_attrs, modifiers)?
                 } else {
                     if modifiers.implementation == ImplementationKind::Native || modifiers.implementation == ImplementationKind::Foreign {
                         let k = modifiers.implementation.as_str();
@@ -1535,15 +1567,18 @@ impl<'source> Parser<'source> {
     ///
     /// Propagates any error from the underlying statement parser.
     fn parse_small_statement(&mut self) -> ParserResult<Statement> {
+        if self.is_module_function_start() {
+            return Err(self.function_not_top_level_error());
+        }
         match self.peek() {
             Token::TypeKw => {
                 if matches!(self.peek_next(), Token::Data) {
-                    self.parse_type_data(Vec::new(), ParsedModifiers::default())
+                    self.parse_retired_type_data(Vec::new(), ParsedModifiers::default())
                 } else {
                     self.parse_type_definition()
                 }
             }
-            Token::Data => self.parse_data(Vec::new(), ParsedModifiers::default(), AlgebraicPhase::Runtime),
+            Token::Data => self.parse_data(Vec::new(), ParsedModifiers::default()),
             Token::Let => self.parse_binding(BindingKind::Let),
             Token::Const => self.parse_binding(BindingKind::Const),
             Token::Return => self.parse_return(),
@@ -1597,6 +1632,118 @@ impl<'source> Parser<'source> {
             }
             _ => self.parse_expr_statement(),
         }
+    }
+
+    fn parse_module_function(&mut self, attributes: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
+        let declaration_start = modifiers
+            .visibility_range
+            .or(modifiers.const_range)
+            .or(modifiers.implementation_range)
+            .or(modifiers.primitive_range)
+            .map(|range| range.start)
+            .unwrap_or_else(|| self.cur_start());
+
+        if let Some(range) = modifiers.visibility_range {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "modifier.illegal_target: module functions do not admit declaration visibility modifiers".to_string(),
+                ),
+                range: range.start..range.end,
+            });
+        }
+        if let Some(range) = modifiers.primitive_range {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "primitive.illegal_target: module functions cannot be marked 'primitive'".to_string(),
+                ),
+                range: range.start..range.end,
+            });
+        }
+        if modifiers.implementation == ImplementationKind::Foreign {
+            let range = modifiers.implementation_range.unwrap_or_else(|| (self.cur_start()..self.tokens[self.pos].end).into());
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "declaration.function-implementation-not-supported: module functions do not support 'foreign'".to_string(),
+                ),
+                range: range.start..range.end,
+            });
+        }
+
+        let fn_start = self.cur_start();
+        self.expect(&Token::Fn, &["\"fn\""])?;
+        let fn_range: SourceRange = (fn_start..self.prev_end).into();
+        let name_start = self.cur_start();
+        let name = self.parse_method_name()?;
+        let name_range = (name_start..self.prev_end).into();
+        let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::Callable)?;
+
+        let (params, selector_form) = if self.eat(&Token::LParen) {
+            let params = self.parse_selector_params(Token::RParen)?;
+            self.expect(&Token::RParen, &["\")\""])?;
+            (params, FunctionSelectorForm::Method)
+        } else {
+            (Vec::new(), FunctionSelectorForm::Getter)
+        };
+
+        self.skip_newlines_if_followed_by(&Token::Arrow);
+        let return_annotation = if self.eat(&Token::Arrow) {
+            Some(self.parse_type_after_arrow()?)
+        } else {
+            None
+        };
+        self.skip_newlines_if_followed_by(&Token::Where);
+        let where_clause = if matches!(self.peek(), Token::Where) {
+            Some(self.parse_where_clause()?)
+        } else {
+            None
+        };
+        self.skip_newlines_if_followed_by(&Token::LBrace);
+        let body = self.parse_member_body()?;
+        match (modifiers.implementation, &body) {
+            (ImplementationKind::Telos, MemberBody::Declaration) => {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message(
+                        "declaration.function-body-required: a Telos function must have a body".to_string(),
+                    ),
+                    range: fn_range.start..fn_range.end,
+                });
+            }
+            (ImplementationKind::Native | ImplementationKind::Intrinsic, MemberBody::Block(_)) => {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message(
+                        "declaration.implementation-body-forbidden: native and intrinsic functions cannot have a Telos body".to_string(),
+                    ),
+                    range: declaration_start..self.prev_end,
+                });
+            }
+            _ => {}
+        }
+
+        let method = MethodDef {
+            name,
+            generic_parameters,
+            params,
+            visibility: Visibility::Public,
+            visibility_range: None,
+            implementation: modifiers.implementation,
+            implementation_range: modifiers.implementation_range,
+            is_primitive: false,
+            return_annotation,
+            where_clause,
+            body,
+            is_static: false,
+            is_constructor: false,
+            attributes,
+            range: (declaration_start..self.prev_end).into(),
+            name_range,
+        };
+        Ok(Statement::Function(FunctionDef {
+            method,
+            selector_form,
+            is_const: modifiers.is_const,
+            const_range: modifiers.const_range,
+            fn_range,
+        }))
     }
 
     /// Parses a static definition declaration (Spec 04 §7.5, §13, C4):
@@ -2401,6 +2548,46 @@ impl<'source> Parser<'source> {
                     false
                 }
             }
+            // Rule 1: `A::B::...::Z(` — qualified static data constructor call
+            Token::Identifier(_) => {
+                let mut offset = 1;
+                let mut has_path = false;
+                while let Some(tok) = self.tokens.get(self.pos + offset) {
+                    if tok.token == Token::ColonColon {
+                        offset += 1;
+                        if let Some(next) = self.tokens.get(self.pos + offset) {
+                            if matches!(next.token, Token::Identifier(_)) {
+                                offset += 1;
+                                has_path = true;
+                                continue;
+                            }
+                        }
+                        return false;
+                    }
+                    break;
+                }
+                // Only accept if there is a qualified path followed by `(`
+                has_path && self.tokens.get(self.pos + offset).is_some_and(|t| t.token == Token::LParen)
+            }
+            // Rule 3: `(` followed by a literal or unary `-` (not a type)
+            Token::LParen => {
+                if let Some(next) = self.tokens.get(self.pos + 1) {
+                    matches!(
+                        next.token,
+                        Token::Int { .. }
+                            | Token::Float(..)
+                            | Token::String(..)
+                            | Token::Char(..)
+                            | Token::True
+                            | Token::False
+                            | Token::Hash
+                            | Token::QuotedSymbol(..)
+                    ) || (next.token == Token::Minus
+                        && self.tokens.get(self.pos + 2).is_some_and(|t| matches!(t.token, Token::Int { .. } | Token::Float(..))))
+                } else {
+                    false
+                }
+            }
             _ => false,
         }
     }
@@ -2968,7 +3155,10 @@ impl<'source> Parser<'source> {
     /// Parses a kind expression (Spec 04 §3.3): `Type`, `RecordFields`, `TypePack`, `LabeledTypePack`, `CompleteTypePack`, `Kind -> Kind`, `(Kind)`.
     pub fn parse_classifier_expression(&mut self) -> ParserResult<ClassifierSyntax> {
         let start = self.cur_start();
-        if matches!(self.peek(), Token::LParen) && !self.kind_static_domain_form_ahead() {
+        if matches!(self.peek(), Token::LParen)
+            && !self.kind_static_domain_form_ahead()
+            && (self.arrow_follows_matching_paren() || !self.tuple_type_form_ahead())
+        {
             if self.arrow_follows_matching_paren() {
                 self.advance(); // '('
                 let mut parameters = Vec::new();
@@ -3018,7 +3208,7 @@ impl<'source> Parser<'source> {
             });
         }
 
-        if !matches!(self.peek(), Token::Identifier(_) | Token::LParen) {
+        if !matches!(self.peek(), Token::Identifier(_) | Token::LParen | Token::LBrace) {
             let err = self.error_here(vec!["classifier".to_string()]);
             self.advance();
             return Ok(ClassifierSyntax::Invalid {
@@ -3073,17 +3263,51 @@ impl<'source> Parser<'source> {
     /// from a parenthesized kind such as `(Type) -> Type`.
     fn kind_static_domain_form_ahead(&self) -> bool {
         let mut depth = 0usize;
-        for lexeme in self.tokens.iter().skip(self.pos) {
+        for (offset, lexeme) in self.tokens.iter().enumerate().skip(self.pos) {
             match &lexeme.token {
                 Token::LParen => depth += 1,
                 Token::RParen => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
-                        return self.tokens.get(self.pos + 1).is_some_and(|next| matches!(next.token, Token::ColonColon));
+                        return self.tokens.get(offset + 1).is_some_and(|next| matches!(next.token, Token::ColonColon));
                     }
                 }
                 Token::Eof => return false,
                 _ => {}
+            }
+        }
+        false
+    }
+
+    /// Reports whether the parenthesis at the cursor encloses a Tuple type
+    /// such as `(Int, Int)`, `(Int,)` or `()`, which is a type form and not a
+    /// grouped classifier.
+    fn tuple_type_form_ahead(&self) -> bool {
+        let mut depth = 0usize;
+        let mut saw_comma = false;
+        let mut empty = true;
+        for (offset, lexeme) in self.tokens.iter().enumerate().skip(self.pos) {
+            match &lexeme.token {
+                Token::LParen => {
+                    if depth > 0 {
+                        empty = false;
+                    }
+                    depth += 1;
+                }
+                Token::RParen => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return saw_comma || (empty && offset > self.pos);
+                    }
+                    empty = false;
+                }
+                Token::Comma if depth == 1 => {
+                    saw_comma = true;
+                    empty = false;
+                }
+                Token::Newline => {}
+                Token::Eof => return false,
+                _ => empty = false,
             }
         }
         false
@@ -4158,6 +4382,7 @@ impl<'source> Parser<'source> {
                 | Token::Hash
                 | Token::SelfKw
                 | Token::Super
+                | Token::Module
                 | Token::LParen
                 | Token::LBracket
                 | Token::Not
@@ -4275,6 +4500,71 @@ impl<'source> Parser<'source> {
         )
     }
 
+    fn is_declaration_modifier_token(token: &Token) -> bool {
+        matches!(
+            token,
+            Token::Const
+                | Token::Native
+                | Token::Foreign
+                | Token::Intrinsic
+                | Token::Primitive
+                | Token::Private
+                | Token::Protected
+                | Token::Module
+                | Token::Package
+                | Token::Internal
+        )
+    }
+
+    /// Recognizes a module-function declaration prefix without consuming it.
+    /// `const` is included here rather than in `is_modifier_start`, since a
+    /// plain `const name = value` remains a binding declaration.
+    fn is_module_function_start(&self) -> bool {
+        let mut lookahead = 0;
+        loop {
+            match self.peek_at(lookahead) {
+                Token::Fn => return true,
+                token if Self::is_declaration_modifier_token(token) => lookahead += 1,
+                _ => return false,
+            }
+        }
+    }
+
+    fn function_not_top_level_error(&self) -> SyntaxError {
+        let mut lookahead = 0;
+        while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
+            lookahead += 1;
+        }
+        let keyword = if matches!(self.peek_at(lookahead), Token::Fn) {
+            &self.tokens[self.pos + lookahead]
+        } else {
+            &self.tokens[self.pos]
+        };
+        SyntaxError {
+            kind: SyntaxErrorKind::Message(
+                "declaration.fn-not-top-level: function declarations are only allowed at module top level".to_string(),
+            ),
+            range: keyword.start..keyword.end,
+        }
+    }
+
+    /// `module` is both a visibility modifier in declaration prefixes and the
+    /// current-module expression. At top level, treat it as an expression
+    /// unless the following modifier sequence ends in a declaration keyword.
+    fn module_expression_starts_here(&self) -> bool {
+        if !matches!(self.peek(), Token::Module) {
+            return false;
+        }
+        let mut lookahead = 0;
+        while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
+            lookahead += 1;
+        }
+        !matches!(
+            self.peek_at(lookahead),
+            Token::Class | Token::Data | Token::Trait | Token::Impl | Token::TypeKw | Token::Fn
+        )
+    }
+
     fn parse_declaration_modifiers(&mut self) -> ParserResult<ParsedModifiers> {
         let mut modifiers = ParsedModifiers::default();
         loop {
@@ -4387,6 +4677,27 @@ impl<'source> Parser<'source> {
                     modifiers.visibility = Visibility::Internal;
                     modifiers.visibility_range = Some(range);
                 }
+                Token::Const => {
+                    let start = self.cur_start();
+                    self.advance();
+                    let range = (start..self.prev_end).into();
+                    if modifiers.const_range.is_some() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::Message("modifier.duplicate_const: duplicate 'const' modifier".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.implementation_range.is_some() || modifiers.primitive_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: 'const' must precede implementation and primitive modifiers".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    modifiers.is_const = true;
+                    modifiers.const_range = Some(range);
+                }
                 Token::Native => {
                     let start = self.cur_start();
                     self.advance();
@@ -4471,6 +4782,14 @@ impl<'source> Parser<'source> {
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message("primitive.requires_native: 'primitive' declarations must also be marked 'native'".to_string()),
                 range: range.start..range.end,
+            });
+        }
+        if let (Some(visibility), Some(is_const)) = (modifiers.visibility_range, modifiers.const_range)
+            && is_const.start < visibility.start
+        {
+            self.errors.push(SyntaxError {
+                kind: SyntaxErrorKind::Message("modifier.order: visibility modifier must precede 'const'".to_string()),
+                range: is_const.start..is_const.end,
             });
         }
         Ok(modifiers)
@@ -4635,9 +4954,15 @@ impl<'source> Parser<'source> {
                 Token::Eof => return Err(self.error_here(strs(&["\"}\""]))),
                 _ => {}
             }
-            if matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data) {
-                let Statement::Data(declaration) = self.parse_type_data(std::mem::take(&mut pending_attrs), ParsedModifiers::default())? else {
-                    unreachable!("parse_type_data always returns a data declaration")
+            if matches!(self.peek(), Token::Data) || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) {
+                let attrs = std::mem::take(&mut pending_attrs);
+                let statement = if matches!(self.peek(), Token::Data) {
+                    self.parse_data(attrs, ParsedModifiers::default())?
+                } else {
+                    self.parse_retired_type_data(attrs, ParsedModifiers::default())?
+                };
+                let Statement::Data(declaration) = statement else {
+                    unreachable!("data parsing always returns a data declaration")
                 };
                 associated_type_data.push(declaration);
                 continue;
@@ -4651,31 +4976,59 @@ impl<'source> Parser<'source> {
         Ok((members, class_attributes, class_invariants, associated_type_data))
     }
 
-    fn parse_type_data(&mut self, mut header_attrs: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
+    /// Parses a retired `type data` declaration as ordinary `data`, reporting `data.retired-type-data` at the `type` keyword.
+    ///
+    /// A bodiless `intrinsic type data` is the pack and row domain facade (`TypePack`, `RecordFields`, ...). Its
+    /// replacement is owned by the classifier plan (P1 T10), so it parses without the retirement diagnostic and is
+    /// marked [`AlgebraicDef::domain_facade`] until that plan deletes the facades.
+    fn parse_retired_type_data(&mut self, mut header_attrs: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
         while matches!(self.peek(), Token::At) {
             header_attrs.push(self.parse_attribute()?);
             self.skip_newlines();
         }
         let kw_start = self.cur_start();
         self.expect(&Token::TypeKw, &["\"type\""])?;
+        let type_range = kw_start..self.prev_end;
         self.skip_newlines();
-        self.parse_data_inner(header_attrs, modifiers, AlgebraicPhase::TypeOnly, kw_start)
+        let mut fix_end = type_range.end;
+        let gap_start = type_range.end.saturating_sub(self.offset);
+        let gap_end = self.cur_start().saturating_sub(self.offset);
+        if let Some(gap) = self.source.get(gap_start..gap_end) {
+            for (relative_start, ch) in gap.char_indices() {
+                if matches!(ch, ' ' | '\t') {
+                    fix_end = type_range.end + relative_start + ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+        let fix_range = kw_start..fix_end;
+        let mut statement = self.parse_data_inner(header_attrs, modifiers, kw_start)?;
+        match &mut statement {
+            Statement::Data(definition) if matches!(definition.shape, AlgebraicShapeSyntax::IntrinsicFacade(_)) => {
+                definition.domain_facade = true;
+            }
+            _ => self.errors.push(SyntaxError {
+                kind: SyntaxErrorKind::RetiredTypeData { fix_range },
+                range: type_range,
+            }),
+        }
+        Ok(statement)
     }
 
-    fn parse_data(&mut self, mut header_attrs: Vec<Attribute>, modifiers: ParsedModifiers, phase: AlgebraicPhase) -> ParserResult<Statement> {
+    fn parse_data(&mut self, mut header_attrs: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
         while matches!(self.peek(), Token::At) {
             header_attrs.push(self.parse_attribute()?);
             self.skip_newlines();
         }
         let kw_start = self.cur_start();
-        self.parse_data_inner(header_attrs, modifiers, phase, kw_start)
+        self.parse_data_inner(header_attrs, modifiers, kw_start)
     }
 
     fn parse_data_inner(
         &mut self,
         header_attrs: Vec<Attribute>,
         modifiers: ParsedModifiers,
-        phase: AlgebraicPhase,
         kw_start: usize,
     ) -> ParserResult<Statement> {
         let start = modifiers.implementation_range.map(|r| r.start).unwrap_or(kw_start);
@@ -4728,7 +5081,7 @@ impl<'source> Parser<'source> {
         Ok(Statement::Data(AlgebraicDef {
             name,
             name_range,
-            phase,
+            domain_facade: false,
             implementation: modifiers.implementation,
             implementation_range: modifiers.implementation_range,
             generic_parameters,
@@ -4840,9 +5193,15 @@ impl<'source> Parser<'source> {
                     range: start..end,
                 });
             }
-            if matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data) {
-                let Statement::Data(declaration) = self.parse_type_data(std::mem::take(&mut pending_attrs), ParsedModifiers::default())? else {
-                    unreachable!("parse_type_data always returns a data declaration")
+            if matches!(self.peek(), Token::Data) || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) {
+                let attrs = std::mem::take(&mut pending_attrs);
+                let statement = if matches!(self.peek(), Token::Data) {
+                    self.parse_data(attrs, ParsedModifiers::default())?
+                } else {
+                    self.parse_retired_type_data(attrs, ParsedModifiers::default())?
+                };
+                let Statement::Data(declaration) = statement else {
+                    unreachable!("data parsing always returns a data declaration")
                 };
                 associated_type_data.push(declaration);
                 self.skip_newlines();
@@ -5720,6 +6079,9 @@ impl<'source> Parser<'source> {
     /// are admitted only for trait-like abstract contexts; ordinary impl
     /// parsing keeps the historical body-required rule.
     fn parse_behavior_member(&mut self, pending_attrs: Vec<Attribute>, allow_index_declaration: bool) -> ParserResult<BehaviorMember> {
+        if self.is_module_function_start() {
+            return Err(self.function_not_top_level_error());
+        }
         let modifiers = if self.is_modifier_start() {
             self.parse_declaration_modifiers()?
         } else {
@@ -6106,6 +6468,9 @@ impl<'source> Parser<'source> {
     /// Returns an error if the member name, parameter list, or body is
     /// malformed.
     fn parse_class_member(&mut self) -> ParserResult<ClassMember> {
+        if self.is_module_function_start() {
+            return Err(self.function_not_top_level_error());
+        }
         let modifiers = if self.is_modifier_start() {
             self.parse_declaration_modifiers()?
         } else {
@@ -7017,6 +7382,9 @@ impl<'source> Parser<'source> {
         let mut stmts = Vec::new();
         loop {
             self.skip_newlines();
+            if self.is_module_function_start() {
+                return Err(self.function_not_top_level_error());
+            }
             match self.peek() {
                 Token::RBrace | Token::Eof => break,
                 // `Token::At` also dispatches here — a nested class may carry
@@ -7039,14 +7407,17 @@ impl<'source> Parser<'source> {
                         header_attrs.push(self.parse_attribute()?);
                         self.skip_newlines();
                     }
+                    if self.is_module_function_start() {
+                        return Err(self.function_not_top_level_error());
+                    }
                     let is_data = matches!(self.peek(), Token::Data);
                     let is_type_data = matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data);
                     let is_trait = matches!(self.peek(), Token::Trait);
                     let is_impl = matches!(self.peek(), Token::Impl);
                     let stmt = if is_type_data {
-                        self.parse_type_data(header_attrs, ParsedModifiers::default())?
+                        self.parse_retired_type_data(header_attrs, ParsedModifiers::default())?
                     } else if is_data {
-                        self.parse_data(header_attrs, ParsedModifiers::default(), AlgebraicPhase::Runtime)?
+                        self.parse_data(header_attrs, ParsedModifiers::default())?
                     } else if is_impl {
                         self.parse_impl(header_attrs)?
                     } else if is_trait {
@@ -7056,13 +7427,7 @@ impl<'source> Parser<'source> {
                     };
                     let (keyword_start, kw_len, decl_kind) = match &stmt {
                         Statement::Class(class_def) => (class_def.range.start, "class".len(), "class"),
-                        Statement::Data(data_def) => {
-                            if data_def.phase == AlgebraicPhase::TypeOnly {
-                                (data_def.range.start, "type data".len(), "type data")
-                            } else {
-                                (data_def.range.start, "data".len(), "data")
-                            }
-                        }
+                        Statement::Data(data_def) => (data_def.range.start, if is_type_data { "type data".len() } else { "data".len() }, "data"),
                         Statement::Trait(trait_def) => (trait_def.range.start, "trait".len(), "trait"),
                         Statement::Impl(impl_def) => (impl_def.range.start, "impl".len(), "impl"),
                         _ => unreachable!(),
@@ -9415,6 +9780,10 @@ impl<'source> Parser<'source> {
             Token::SelfKw => {
                 self.advance();
                 Ok(Expr::SelfVar { range })
+            }
+            Token::Module => {
+                self.advance();
+                Ok(Expr::CurrentModule { range })
             }
             Token::Class => {
                 self.advance();
