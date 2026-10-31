@@ -1,0 +1,363 @@
+//! Static execution of checked Telos-bodied callables from `const` initializers
+//! (Static Evaluation §15–§18).
+//!
+//! Every assertion reads the compiler's published constant product: its
+//! outcome, its exact static value, and its diagnostics.
+
+use crate::semantic::support::Fixture;
+use telos_semantic::diagnostic::DiagnosticCode;
+use telos_semantic::static_constant::StaticConstantId;
+use telos_semantic::static_eval::StaticEvalOutcome;
+use telos_semantic::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
+
+/// Renders a static value structurally: `Owner(components…)` for data,
+/// `Selector(fields…)` for variants, quoted strings, and plain scalars.
+fn render(values: &StaticValueStore, value: StaticValueRef) -> String {
+    match values.get(value).expect("published static value") {
+        StaticValueData::Unit => "()".into(),
+        StaticValueData::Bool(value) => value.to_string(),
+        StaticValueData::Int(value) => value.to_bigint().to_string(),
+        StaticValueData::String(id) => format!("{:?}", values.get_string(*id).expect("string")),
+        StaticValueData::Data(id) => {
+            let data = values.get_data(*id).expect("data value");
+            let components = data.components.iter().map(|(_, component)| render(values, *component)).collect::<Vec<_>>();
+            format!("{}({})", data.owner.name, components.join(", "))
+        }
+        StaticValueData::Variant(id) => {
+            let variant = values.get_variant(*id).expect("variant value");
+            let fields = variant.fields.iter().map(|(_, field)| render(values, *field)).collect::<Vec<_>>();
+            format!("{}::{}({})", variant.variant.owner.name, variant.variant.selector.encode(), fields.join(", "))
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+/// The reduced value of `const name`, rendered.
+fn reduced(fixture: &Fixture, name: &str) -> String {
+    let id = StaticConstantId::new(fixture.module.clone(), name);
+    let product = fixture.analysis.snapshot.static_constant(&id).unwrap_or_else(|| panic!("missing constant `{name}`"));
+    let StaticEvalOutcome::Reduced(value) = product.outcome else {
+        panic!("`const {name}` did not reduce: {:?}\ndiagnostics: {:#?}", product.outcome, product.diagnostics);
+    };
+    render(&fixture.analysis.snapshot.static_values, value)
+}
+
+/// Messages of every published diagnostic with `code`.
+fn diagnostics(fixture: &Fixture, code: DiagnosticCode) -> Vec<String> {
+    fixture
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == code)
+        .map(|diagnostic| diagnostic.message.clone())
+        .collect()
+}
+
+#[test]
+fn data_methods_and_constructions_run_through_checked_callables() {
+    let fixture = Fixture::new(
+        r#"
+data Pair(_ left: Int, _ right: Int)
+
+impl Pair {
+  @class of(_ a: Int) -> Pair { Pair(a, a % 3) }
+  sum -> Int { self.left + self.right }
+}
+
+const p = Pair.of(7)
+const s = p.sum
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "p"), "Pair(7, 1)");
+    assert_eq!(reduced(&fixture, "s"), "8");
+}
+
+#[test]
+fn interpolation_runs_its_checked_getters_and_concatenation() {
+    let fixture = Fixture::new(
+        r#"
+data Pair(_ left: Int, _ right: Int)
+
+impl Pair {
+  label -> String { "\(self.left)/\(self.right)" }
+}
+
+const l = Pair(7, -1).label
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "l"), "\"7/-1\"");
+}
+
+#[test]
+fn while_loops_update_mutable_locals() {
+    let fixture = Fixture::new(
+        r#"
+data Math()
+
+impl Math {
+  @class gcd(_ a: Int, _ b: Int) -> Int {
+    let mut x = a
+    let mut y = b
+    while y != 0 {
+      let next = x % y
+      x = y
+      y = next
+    }
+    return x
+  }
+}
+
+const g = Math.gcd(12, 18)
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "g"), "6");
+}
+
+#[test]
+fn operator_syntax_runs_the_selected_user_overload() {
+    let fixture = Fixture::new(
+        r#"
+data Digits(_ value: Int)
+
+impl Digits {
+  +(_ other: Digits) -> Digits { Digits(self.value * 10 + other.value) }
+}
+
+const joined = Digits(1) + Digits(2) + Digits(3)
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "joined"), "Digits(123)");
+}
+
+#[test]
+fn recursion_over_a_sum_type_runs_checked_match_arms() {
+    let fixture = Fixture::new(
+        r#"
+data Nat {
+  Zero
+  Succ(_ previous: Nat)
+}
+
+impl Nat {
+  @class count(_ n: Nat) -> Int {
+    match n {
+      Nat::Zero => 0
+      Nat::Succ(previous) => 1 + Nat.count(previous)
+    }
+  }
+}
+
+const three = Nat.count(Nat::Succ(Nat::Succ(Nat::Succ(Nat::Zero))))
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "three"), "3");
+}
+
+#[test]
+fn int_operations_use_the_shared_floor_kernel() {
+    let fixture = Fixture::new(
+        r#"
+const negativeRemainder = -7 % 3
+const negativeDivisorRemainder = 7 % -3
+const floorQuotient = -7 ~/ 2
+const ordered = 3.compare(5) === Ordering::Less
+const wide = 123456789012345678901234567890 * 123456789012345678901234567890
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "negativeRemainder"), "2");
+    assert_eq!(reduced(&fixture, "negativeDivisorRemainder"), "-2");
+    assert_eq!(reduced(&fixture, "floorQuotient"), "-4");
+    assert_eq!(reduced(&fixture, "ordered"), "true");
+    assert_eq!(reduced(&fixture, "wide"), "15241578753238836750495351562536198787501905199875019052100");
+}
+
+#[test]
+fn reaching_throw_reports_a_static_raise() {
+    let fixture = Fixture::new(
+        r#"
+data Check()
+
+impl Check {
+  @class positive(_ n: Int) -> Int {
+    if n < 0 {
+      throw Error.new("negative")
+    }
+    n
+  }
+}
+
+const accepted = Check.positive(2)
+const rejected = Check.positive(-1)
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "accepted"), "2");
+    assert_eq!(
+        diagnostics(&fixture, DiagnosticCode::StaticRaise),
+        ["`const rejected` does not reduce statically: static evaluation reached `throw` in `positive(_)`"]
+    );
+}
+
+#[test]
+fn reading_a_runtime_binding_blocks_the_static_call() {
+    let fixture = Fixture::new(
+        r#"
+let factor = 3
+
+data Scale(_ value: Int)
+
+impl Scale {
+  scaled -> Int { self.value * factor }
+}
+
+const tripled = Scale(2).scaled
+"#,
+    );
+
+    assert_eq!(
+        diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic),
+        ["`const tripled` does not reduce statically: static call reaches `scaled`: reads runtime module binding `factor`"]
+    );
+}
+
+#[test]
+fn a_declared_const_body_outside_the_static_subset_is_rejected_at_its_definition() {
+    let fixture = Fixture::new(
+        r#"
+data Probe()
+
+impl Probe {
+  const reflect(_ value: Dynamic) -> Int { value.size }
+}
+"#,
+    );
+
+    assert_eq!(
+        diagnostics(&fixture, DiagnosticCode::ConstBodyNotStatic),
+        ["`const` callable `reflect(_)` is not static: a Dynamic send is not static"]
+    );
+}
+
+#[test]
+fn generic_impl_members_run_with_the_callers_conformance_evidence() {
+    let fixture = Fixture::new(
+        r#"
+trait Kind {
+  weight -> Int
+}
+
+data Heavy()
+
+impl Kind for Heavy {
+  weight -> Int { 10 }
+}
+
+data Scale<K> private(_ kind: K, _ factor: Int)
+  where K |= Kind
+
+impl<K> Scale<K>
+  where K |= Kind
+{
+  @class base(_ kind: K) -> Scale<K> { Scale(kind, kind.weight * 2) }
+  factor -> Int { self.factor }
+}
+
+const heavy = Scale<Heavy>.base(Heavy())
+const factor = heavy.factor
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "heavy"), "Scale(Heavy(), 20)");
+    assert_eq!(reduced(&fixture, "factor"), "20");
+}
+
+#[test]
+fn an_associated_output_selects_the_witness_of_the_normalized_kind() {
+    let fixture = Fixture::new(
+        r#"
+trait Kind {
+  weight -> Int
+}
+
+trait Combine<R> {
+  type Output
+  combine(_ other: R) -> Self::Output
+}
+
+data Left()
+data Right()
+data Joined()
+
+impl Kind for Left { weight -> Int { 1 } }
+impl Kind for Right { weight -> Int { 2 } }
+impl Kind for Joined { weight -> Int { 100 } }
+
+impl Combine<Right> for Left {
+  type Output = Joined
+  combine(_ other: Right) -> Joined { Joined() }
+}
+
+data Measure<K>(_ kind: K, _ amount: Int)
+  where K |= Kind
+
+impl<K> Measure<K>
+  where K |= Kind
+{
+  *<R>(_ other: Measure<R>) -> Measure<<K as Combine<R>>::Output>
+    where
+      R |= Kind,
+      K |= Combine<R>,
+      <K as Combine<R>>::Output |= Kind
+  {
+    let joined = self.kind.combine(other.kind)
+    Measure(joined, self.amount * other.amount + joined.weight)
+  }
+}
+
+const product = Measure(Left(), 3) * Measure(Right(), 5)
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "product"), "Measure(Joined(), 115)");
+    let id = StaticConstantId::new(fixture.module.clone(), "product");
+    let product = fixture.analysis.snapshot.static_constant(&id).expect("product constant");
+    let StaticEvalOutcome::Reduced(value) = product.outcome else { unreachable!("reduced above") };
+    let values = &fixture.analysis.snapshot.static_values;
+    let StaticValueData::Data(data) = values.get(value).expect("value") else {
+        panic!("expected data value");
+    };
+    let data = values.get_data(*data).expect("data");
+    assert_eq!(
+        fixture.analysis.snapshot.store.format_type(data.result_type),
+        "Measure<Joined>",
+        "the constructed value carries its normalized specialization"
+    );
+}
+
+#[test]
+fn a_relation_operand_of_or_runs_its_own_checked_call() {
+    let fixture = Fixture::new(
+        r#"
+data Ratio(_ n: Int, _ d: Int)
+
+impl Ratio {
+  compare(_ other: Ratio) -> Ordering {
+    (self.n * other.d).compare(other.n * self.d)
+  }
+  <=(_ other: Ratio) -> Bool {
+    let order = self.compare(other)
+    order === Ordering::Less or order === Ordering::Equal
+  }
+}
+
+const le = Ratio(1, 2) <= Ratio(2, 3)
+"#,
+    );
+    assert_eq!(reduced(&fixture, "le"), "true");
+}

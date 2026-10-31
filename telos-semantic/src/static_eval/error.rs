@@ -46,6 +46,14 @@ pub enum StaticEvalError {
     StaticIterationNotFinite,
     #[error("exhaustive static match had no matching branch")]
     UnmatchedExhaustiveStaticMatch,
+    #[error("static evaluation reached `throw`{}", .callable.as_ref().map(|callable| format!(" in `{}`", callable.selector.encode())).unwrap_or_default())]
+    StaticRaise { callable: Option<crate::identity::CallableId> },
+    #[error("static call reaches `{}`: {}", .0.callable.selector.encode(), .0.reason)]
+    CallableBlocked(Box<crate::static_callable::StaticBlock>),
+    #[error("static call `{}` has no conformance evidence for its assumed trait dispatch", .0.selector.encode())]
+    MissingConformanceEvidence(crate::identity::CallableId),
+    #[error("static call `{}` recurses with identical arguments", .0.selector.encode())]
+    InfiniteRecursion(crate::identity::CallableId),
     #[error("static specialization environment error: {0}")]
     SpecializationEnvironment(#[from] crate::static_eval::application::StaticSpecializationEnvironmentError),
 }

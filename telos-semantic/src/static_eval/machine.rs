@@ -380,6 +380,30 @@ pub struct StaticEvaluator<'a> {
     trace: Vec<StaticEvalTraceFrame>,
     residuals: Option<&'a mut StaticResidualStore>,
     owned_residuals: Option<StaticResidualStore>,
+    callable_programs: Option<&'a crate::static_callable::StaticCallableProgramTable>,
+    callable_frame: Option<CallableFrame<'a>>,
+    active_calls: BTreeSet<StaticCallKey>,
+    call_memo: BTreeMap<StaticCallKey, StaticValueRef>,
+}
+
+/// Execution frame of one static callable program.
+#[derive(Clone)]
+struct CallableFrame<'a> {
+    program: &'a crate::static_callable::StaticCallableProgram,
+    receiver: Option<StaticValueRef>,
+    environment: StaticSpecializationEnvironmentKey,
+    evidence: std::sync::Arc<BTreeMap<crate::generic_evidence::GenericConformanceKey, std::sync::Arc<crate::impls::ConformanceEvidence>>>,
+}
+
+/// Memo identity of one static call: the executing callable, its receiver and
+/// arguments, its specialization, and the evidence it executes under.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct StaticCallKey {
+    callable: crate::identity::CallableId,
+    receiver: Option<StaticValueRef>,
+    arguments: Vec<StaticValueRef>,
+    type_bindings: Vec<(crate::types::id::TypeParameterId, TypeId)>,
+    evidence: Vec<(crate::generic_evidence::GenericConformanceKey, crate::db::key::ProductFingerprint)>,
 }
 
 enum EvaluatorTypeStore<'a> {
@@ -523,6 +547,7 @@ struct SavedFrame<'a> {
     application_key: Option<StaticApplicationKey>,
     inherited_specialization_environment: StaticSpecializationEnvironmentKey,
     inherited_trusted_branch_context: StaticTrustedBranchContext,
+    callable_frame: Option<CallableFrame<'a>>,
 }
 
 #[derive(Clone, Copy)]
@@ -727,6 +752,13 @@ enum Work<'a> {
     EnterStaticApplication(&'a CheckedStaticApplication),
     FinishStaticApplication(StaticApplicationId, StaticApplicationKey, usize),
     AbortStaticApplication(StaticApplicationId),
+    /// Receiver (when present) and arguments are on the stack; enter the call.
+    EnterStaticCall(std::borrow::Cow<'a, crate::static_callable::StaticCallSite>, bool, usize),
+    FinishStaticCall(StaticCallKey, usize),
+    FinishComponentProjection(u32),
+    AfterOperationalWhileCondition(&'a OperationalNode, &'a OperationalNode, usize),
+    AfterOperationalWhileBody(&'a OperationalNode, &'a OperationalNode, usize),
+    AfterOperationalMatchScrutinee(&'a [crate::static_definition::OperationalMatchArm]),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -862,6 +894,10 @@ impl<'a> StaticEvaluator<'a> {
             trace: Vec::new(),
             residuals: None,
             owned_residuals: None,
+            callable_programs: None,
+            callable_frame: None,
+            active_calls: BTreeSet::new(),
+            call_memo: BTreeMap::new(),
         }
     }
 
@@ -937,6 +973,10 @@ impl<'a> StaticEvaluator<'a> {
             trace: Vec::new(),
             residuals: None,
             owned_residuals: None,
+            callable_programs: None,
+            callable_frame: None,
+            active_calls: BTreeSet::new(),
+            call_memo: BTreeMap::new(),
         }
     }
 
@@ -989,6 +1029,10 @@ impl<'a> StaticEvaluator<'a> {
             trace: Vec::new(),
             residuals: None,
             owned_residuals: None,
+            callable_programs: None,
+            callable_frame: None,
+            active_calls: BTreeSet::new(),
+            call_memo: BTreeMap::new(),
         }
     }
 
@@ -1042,6 +1086,10 @@ impl<'a> StaticEvaluator<'a> {
             trace: Vec::new(),
             residuals: None,
             owned_residuals: None,
+            callable_programs: None,
+            callable_frame: None,
+            active_calls: BTreeSet::new(),
+            call_memo: BTreeMap::new(),
         }
     }
 
@@ -1074,6 +1122,13 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     /// Supplies the snapshot's evaluated static constants for constant-read evaluation.
+    /// Supplies the executable programs of static-callable bodies. Without
+    /// them every call to a Telos-bodied callable blocks.
+    pub fn with_callable_programs(mut self, programs: &'a crate::static_callable::StaticCallableProgramTable) -> Self {
+        self.callable_programs = Some(programs);
+        self
+    }
+
     pub fn with_static_constants(mut self, constants: &'a StaticConstantTable) -> Self {
         self.constants = Some(constants);
         self
@@ -2688,6 +2743,8 @@ impl<'a> StaticEvaluator<'a> {
                         | Work::FinishRoot
                         | Work::FinishStaticApplication(..)
                         | Work::AbortStaticApplication(_)
+                        | Work::FinishStaticCall(..)
+                        | Work::AfterOperationalWhileBody(..)
                         | Work::AfterWhileBody(_)
                         | Work::FinishMatchArm(_)
                         | Work::AfterForBody(..)
@@ -2699,6 +2756,9 @@ impl<'a> StaticEvaluator<'a> {
                 Work::Evaluate(expression) => {
                     self.push_trace(StaticEvalTraceFrame::Expression(expression.range()))?;
                     work.push(Work::PopTrace);
+                    if self.callable_frame.is_none() && self.bridge_checked_call(expression, &mut work)? {
+                        continue;
+                    }
                     match expression {
                         Expr::Int { digits, radix, .. } => {
                             self.charge_variable_work(digits.len())?;
@@ -4138,6 +4198,12 @@ impl<'a> StaticEvaluator<'a> {
                             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                         stack.push(constant);
                     }
+                    OperationalNode::ReadParameter(index) if self.callable_frame.is_some() => {
+                        let Some(StaticArgument::Value(value)) = self.canonical_arguments.get(*index as usize).copied() else {
+                            return Err(Stop::invalid(StaticEvalError::InvalidArgumentKind { index: *index }));
+                        };
+                        stack.push(value);
+                    }
                     OperationalNode::ReadParameter(index) => {
                         let mut found = false;
                         match self.body {
@@ -4304,7 +4370,144 @@ impl<'a> StaticEvaluator<'a> {
                             pending_control = Some(EvalControl::Return(StaticEvalResult::Value(self.values.intern_unit())));
                         }
                     }
+                    OperationalNode::ReadReceiver => {
+                        let receiver = self
+                            .callable_frame
+                            .as_ref()
+                            .and_then(|frame| frame.receiver)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        stack.push(receiver);
+                    }
+                    OperationalNode::Call { site, receiver, arguments } => {
+                        let program = self
+                            .callable_frame
+                            .as_ref()
+                            .map(|frame| frame.program)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        let call_site = program
+                            .calls
+                            .get(*site as usize)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        work.push(Work::EnterStaticCall(std::borrow::Cow::Borrowed(call_site), receiver.is_some(), arguments.len()));
+                        for argument in arguments.iter().rev() {
+                            work.push(Work::EvaluateOperational(argument));
+                        }
+                        if let Some(receiver) = receiver {
+                            work.push(Work::EvaluateOperational(receiver));
+                        }
+                    }
+                    OperationalNode::ComponentProjection { target, index } => {
+                        work.push(Work::FinishComponentProjection(*index));
+                        work.push(Work::EvaluateOperational(target));
+                    }
+                    OperationalNode::While { condition, body } => {
+                        work.push(Work::AfterOperationalWhileCondition(condition, body, stack.len()));
+                        work.push(Work::EvaluateOperational(condition));
+                    }
+                    OperationalNode::Break => pending_control = Some(EvalControl::Break),
+                    OperationalNode::Continue => pending_control = Some(EvalControl::Continue),
+                    OperationalNode::Match { scrutinee, arms } => {
+                        work.push(Work::AfterOperationalMatchScrutinee(arms));
+                        work.push(Work::EvaluateOperational(scrutinee));
+                    }
+                    OperationalNode::Raise => {
+                        let callable = self.callable_frame.as_ref().map(|frame| frame.program.callable.clone());
+                        return Err(Stop::invalid(StaticEvalError::StaticRaise { callable }));
+                    }
                 },
+                Work::EnterStaticCall(site, has_receiver, argc) => {
+                    if self.completed_kinded_result.is_some() || self.completed_residual_result.is_some() {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    let operand_count = argc + usize::from(has_receiver);
+                    let Some(start) = stack.len().checked_sub(operand_count) else {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    };
+                    let mut arguments = stack.split_off(start);
+                    let receiver = if has_receiver { Some(arguments.remove(0)) } else { None };
+                    self.enter_static_call(&site, receiver, arguments, &mut work, &mut stack)?;
+                }
+                Work::FinishStaticCall(key, stack_base) => {
+                    let result = match pending_control.take() {
+                        Some(EvalControl::Return(StaticEvalResult::Value(value))) => value,
+                        None if stack.len() == stack_base.saturating_add(1) => stack[stack_base],
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    };
+                    if self.completed_kinded_result.is_some() || self.completed_residual_result.is_some() {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    self.active_calls.remove(&key);
+                    self.trace.pop();
+                    self.restore_frame()?;
+                    stack.truncate(stack_base);
+                    stack.push(result);
+                    self.call_memo.insert(key, result);
+                }
+                Work::FinishComponentProjection(index) => {
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let component = self.project_component(value, index)?;
+                    stack.push(component);
+                }
+                Work::AfterOperationalWhileCondition(condition, body, stack_base) => {
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let StaticValueData::Bool(proceed) = self.values.get(value).map_err(Stop::from)? else {
+                        return Err(Stop::invalid(StaticEvalError::ExpectedBool));
+                    };
+                    if *proceed {
+                        work.push(Work::AfterOperationalWhileBody(condition, body, stack_base));
+                        work.push(Work::EvaluateOperational(body));
+                    } else {
+                        stack.push(self.values.intern_unit());
+                    }
+                }
+                Work::AfterOperationalWhileBody(condition, body, stack_base) => match pending_control.take() {
+                    None | Some(EvalControl::Continue) => {
+                        stack.truncate(stack_base);
+                        work.push(Work::AfterOperationalWhileCondition(condition, body, stack_base));
+                        work.push(Work::EvaluateOperational(condition));
+                    }
+                    Some(EvalControl::Break) => {
+                        stack.truncate(stack_base);
+                        stack.push(self.values.intern_unit());
+                    }
+                    Some(control) => pending_control = Some(control),
+                },
+                Work::AfterOperationalMatchScrutinee(arms) => {
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let program = self
+                        .callable_frame
+                        .as_ref()
+                        .map(|frame| frame.program)
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let mut selected = None;
+                    for arm in arms {
+                        let pattern = program
+                            .patterns
+                            .get(arm.pattern as usize)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        match match_pattern_against_value(&pattern.pattern, value, self.values, self.budget, self.cancellation) {
+                            StaticPatternMatchOutcome::Matched(bindings) => {
+                                for (binding, slot) in pattern.bindings.iter() {
+                                    let bound = bindings.get(binding).copied().ok_or_else(|| Stop::invalid(StaticEvalError::UnboundBinding(*binding)))?;
+                                    let local = self
+                                        .locals
+                                        .get_mut(*slot as usize)
+                                        .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidLocalSlot { slot: *slot }))?;
+                                    *local = Some(bound);
+                                }
+                                selected = Some(&arm.body);
+                                break;
+                            }
+                            StaticPatternMatchOutcome::NoMatch => {}
+                            StaticPatternMatchOutcome::Symbolic => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                            StaticPatternMatchOutcome::Invalid(error) => return Err(Stop::invalid(error)),
+                            StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
+                            StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                        }
+                    }
+                    let body = selected.ok_or_else(|| Stop::invalid(StaticEvalError::UnmatchedExhaustiveStaticMatch))?;
+                    work.push(Work::EvaluateOperational(body));
+                }
                 Work::ApplyOperationalBinary(op) => {
                     let right = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let left = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -4521,6 +4724,13 @@ impl<'a> StaticEvaluator<'a> {
                     let Some(start) = stack.len().checked_sub(count) else {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     };
+                    let result_type = match self.callable_frame.as_ref().map(|frame| frame.environment.clone()) {
+                        Some(environment) => {
+                            let specialized = self.substitute_specialization_type(result_type, &environment)?;
+                            self.normalize_specialized_type(specialized)?
+                        }
+                        None => result_type,
+                    };
                     let values = stack.split_off(start);
                     let (data, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -4655,6 +4865,334 @@ impl<'a> StaticEvaluator<'a> {
             return Err(Stop::Cancelled);
         }
         Ok(result)
+    }
+
+    /// Bridges a call-shaped expression of an AST-evaluated body into the
+    /// static call path when the checker recorded exact authority for it.
+    /// Operands evaluate on the AST path; the call itself runs on the same
+    /// work stack. Returns `false` when the expression is not such a call.
+    fn bridge_checked_call(&mut self, expression: &'a Expr, work: &mut Vec<Work<'a>>) -> Result<bool, Stop> {
+        enum Operand<'e> {
+            Expression(&'e Expr),
+            Binding(ExpressionId),
+        }
+        fn pack<'e>(items: &'e [telos_ast::ast::PackItem]) -> Option<Vec<&'e Expr>> {
+            items
+                .iter()
+                .map(|item| match item {
+                    telos_ast::ast::PackItem::Positional { expr, .. } => Some(expr),
+                    telos_ast::ast::PackItem::Labeled { value, .. } => Some(value),
+                    telos_ast::ast::PackItem::Expand { .. } => None,
+                })
+                .collect()
+        }
+        let range = expression.range();
+        let (object, arguments): (Option<Operand<'a>>, Vec<&'a Expr>) = match expression {
+            Expr::MethodCall(call) => (Some(Operand::Expression(&call.object)), pack(&call.args).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?),
+            Expr::GetProperty(get) => (Some(Operand::Expression(&get.object)), Vec::new()),
+            Expr::Binary(binary) if !matches!(binary.op, BinaryOp::And | BinaryOp::Or) => (Some(Operand::Expression(&binary.left)), vec![&binary.right]),
+            Expr::Unary(unary) => (Some(Operand::Expression(&unary.expr)), Vec::new()),
+            Expr::UnqualifiedCall(call) => {
+                let Ok(id) = self.expression_id(range) else {
+                    return Ok(false);
+                };
+                if self.body.static_constructions().contains_key(&id) {
+                    return Ok(false);
+                }
+                let receiver = call
+                    .name_range
+                    .and_then(|name| self.expression_id(name).ok())
+                    .filter(|name| self.body.expressions().get(name).is_some_and(|analysis| analysis.binding_read.is_some()))
+                    .map(Operand::Binding);
+                (receiver, pack(&call.args).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?)
+            }
+            _ => return Ok(false),
+        };
+        let Ok(id) = self.expression_id(range) else {
+            return Ok(false);
+        };
+        let body = self.body;
+        let Some(analysis) = body.expressions().get(&id) else {
+            return Ok(false);
+        };
+        if let Some(resolution) = body.associated_resolutions().get(&id)
+            && let crate::checker::associated::AssociatedResolutionKind::ExactValue {
+                member: crate::associated::AssociatedMemberId::DataComponent(component),
+                ..
+            } = &resolution.kind
+            && let (Some(Operand::Expression(object)), true) = (&object, arguments.is_empty())
+        {
+            work.push(Work::FinishComponentProjection(component.index));
+            work.push(Work::Evaluate(object));
+            return Ok(true);
+        }
+        if analysis.callable.is_none() {
+            return Ok(false);
+        }
+        let call = crate::static_callable::checked_call(analysis, range).map_err(|reason| {
+            Stop::invalid(StaticEvalError::CallableBlocked(Box::new(crate::static_callable::StaticBlock {
+                callable: analysis.callable.clone().unwrap_or_else(|| unreachable!("checked above")),
+                range,
+                reason,
+            })))
+        })?;
+        let class_side = analysis.callable.as_ref().is_some_and(|callable| callable.side == crate::identity::DispatchSide::Class);
+        let receiver = if class_side { None } else { object };
+        match call {
+            crate::static_callable::CheckedCall::Component(index) => {
+                let (Some(receiver), true) = (receiver, arguments.is_empty()) else {
+                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                };
+                work.push(Work::FinishComponentProjection(index));
+                match receiver {
+                    Operand::Expression(object) => work.push(Work::Evaluate(object)),
+                    Operand::Binding(binding) => work.push(Work::EvaluateBinding(binding)),
+                }
+            }
+            crate::static_callable::CheckedCall::Site(site) => {
+                if !class_side && receiver.is_none() {
+                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                }
+                work.push(Work::EnterStaticCall(std::borrow::Cow::Owned(site), receiver.is_some(), arguments.len()));
+                for argument in arguments.iter().rev() {
+                    work.push(Work::Evaluate(argument));
+                }
+                match receiver {
+                    Some(Operand::Expression(object)) => work.push(Work::Evaluate(object)),
+                    Some(Operand::Binding(binding)) => work.push(Work::EvaluateBinding(binding)),
+                    None => {}
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// Normalizes the associated projections of a specialized type through
+    /// published conformance evidence. Without conformance tables the type is
+    /// returned unchanged and value interning validates it as before.
+    fn normalize_specialized_type(&mut self, ty: TypeId) -> Result<TypeId, Stop> {
+        let (Some((conformance_index, witness_plans, trait_surfaces, declarations)), Some(hierarchy)) = (self.conformance, self.hierarchy) else {
+            return Ok(ty);
+        };
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let mut context = crate::types::ProjectionNormalizationContext::new(
+            crate::types::ProjectionNormalizationMode::Exact {
+                conformance_index,
+                witness_plans,
+                trait_surfaces,
+                derived_rules: None,
+                declarations,
+                hierarchy,
+            },
+            &mut *self.budget,
+            self.cancellation,
+        );
+        match crate::types::normalize_type(types, ty, &mut context) {
+            crate::types::ProjectionNormalizationResult::Normalized(normalized) => Ok(normalized),
+            crate::types::ProjectionNormalizationResult::Cancelled => Err(Stop::Cancelled),
+            crate::types::ProjectionNormalizationResult::BudgetExceeded(report) => Err(Stop::Budget(report)),
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+    }
+
+    /// Closes a conformance proposition over `environment` and normalizes its
+    /// projections, giving the key a callee frame's evidence is stored under.
+    fn canonical_conformance_key(
+        &mut self,
+        key: &crate::generic_evidence::GenericConformanceKey,
+        environment: &StaticSpecializationEnvironmentKey,
+    ) -> Result<crate::generic_evidence::GenericConformanceKey, Stop> {
+        let subject = match &key.subject {
+            crate::types::parameter::TypeTerm::Canonical(ty) => {
+                let substituted = self.substitute_specialization_type(*ty, environment)?;
+                crate::types::parameter::TypeTerm::Canonical(self.normalize_specialized_type(substituted)?)
+            }
+            other => other.clone(),
+        };
+        let mut arguments = Vec::with_capacity(key.trait_ref.arguments.len());
+        for &argument in key.trait_ref.arguments.iter() {
+            let substituted = self.substitute_specialization_type(argument, environment)?;
+            arguments.push(self.normalize_specialized_type(substituted)?);
+        }
+        Ok(crate::generic_evidence::GenericConformanceKey::new(
+            subject,
+            crate::traits::TraitRef::new(key.trait_ref.declaration.clone(), arguments),
+        ))
+    }
+
+    /// Projects the declared data component at `index` of a data value.
+    fn project_component(&self, value: StaticValueRef, index: u32) -> Result<StaticValueRef, Stop> {
+        let StaticValueData::Data(data) = self.values.get(value).map_err(Stop::from)? else {
+            return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
+        };
+        let data = self.values.get_data(*data).map_err(|error| Stop::invalid(StaticEvalError::ValueStore(error.to_string())))?;
+        data.components
+            .get(index as usize)
+            .map(|(_, component)| *component)
+            .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))
+    }
+
+    /// Enters one checked static call. The executing callable is the site's
+    /// exact target or, for an assumed trait dispatch, the witness named by
+    /// the caller frame's conformance evidence. A registered `const native`
+    /// target applies its static implementation; a Telos-bodied target runs
+    /// its program in a new frame. Nothing is resolved by name.
+    fn enter_static_call(
+        &mut self,
+        site: &crate::static_callable::StaticCallSite,
+        receiver: Option<StaticValueRef>,
+        arguments: Vec<StaticValueRef>,
+        work: &mut Vec<Work<'a>>,
+        stack: &mut Vec<StaticValueRef>,
+    ) -> Result<(), Stop> {
+        use crate::impls::RequirementSelectionTemplate as Witness;
+        use crate::static_callable::{StaticBlock, StaticBlockReason, StaticCallDispatch, StaticCallableLowering};
+
+        let caller_evidence = self.callable_frame.as_ref().map(|frame| frame.evidence.clone()).unwrap_or_default();
+        let caller_environment = self
+            .callable_frame
+            .as_ref()
+            .map(|frame| frame.environment.clone())
+            .unwrap_or_else(|| self.inherited_specialization_environment.clone());
+        let callable = match &site.dispatch {
+            StaticCallDispatch::Exact => site.target.clone(),
+            StaticCallDispatch::Assumed { conformance, requirement } => {
+                let missing = || Stop::invalid(StaticEvalError::MissingConformanceEvidence(site.target.clone()));
+                let conformance = self.canonical_conformance_key(conformance, &caller_environment)?;
+                let evidence = caller_evidence.get(&conformance).ok_or_else(missing)?;
+                match evidence.requirements.get(requirement).ok_or_else(missing)? {
+                    Witness::ConformanceCallable { callable } | Witness::TraitDefault { callable } => callable.clone(),
+                    Witness::InherentCallable {
+                        callable,
+                        conditional_impl: None,
+                        ..
+                    } => callable.clone(),
+                    Witness::DataComponent { component, .. } => {
+                        let receiver = receiver.ok_or_else(missing)?;
+                        stack.push(self.project_component(receiver, component.index)?);
+                        return Ok(());
+                    }
+                    Witness::InherentCallable { .. } | Witness::ConditionalInherent { .. } => return Err(missing()),
+                }
+            }
+        };
+
+        if let Some(operation) = crate::const_native::ConstNativeRegistry::canonical().operation(&callable) {
+            let receiver = receiver.ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
+            let mut bits = 0usize;
+            for operand in std::iter::once(receiver).chain(arguments.iter().copied()) {
+                if let StaticValueData::Int(value) = self.values.get(operand).map_err(Stop::from)? {
+                    bits = bits.saturating_add(integer_bits(value));
+                }
+            }
+            self.charge_variable_work(bits)?;
+            let result_type = match site.result_type {
+                Some(ty) => Some(self.substitute_specialization_type(ty, &caller_environment)?),
+                None => None,
+            };
+            let value = crate::const_native::apply(operation, receiver, &arguments, result_type, self.values).map_err(|failure| match failure {
+                crate::const_native::ConstNativeFailure::Raise(_) => Stop::invalid(StaticEvalError::StaticRaise {
+                    callable: Some(callable.clone()),
+                }),
+                crate::const_native::ConstNativeFailure::UnsupportedOperands => Stop::invalid(StaticEvalError::InvalidOperationOperands),
+            })?;
+            stack.push(value);
+            return Ok(());
+        }
+
+        let blocked = |reason: StaticBlockReason| {
+            Stop::invalid(StaticEvalError::CallableBlocked(Box::new(StaticBlock {
+                callable: callable.clone(),
+                range: site.source_range,
+                reason,
+            })))
+        };
+        let program = match self.callable_programs.and_then(|programs| programs.get(&callable)) {
+            Some(StaticCallableLowering::Program(program)) => program.as_ref(),
+            Some(StaticCallableLowering::Blocked(block)) => return Err(Stop::invalid(StaticEvalError::CallableBlocked(Box::new(block.clone())))),
+            None => return Err(blocked(StaticBlockReason::NoBody)),
+        };
+        if arguments.len() != program.parameter_count as usize {
+            return Err(Stop::invalid(StaticEvalError::InvalidArgumentCount {
+                expected: program.parameter_count as usize,
+                actual: arguments.len(),
+            }));
+        }
+
+        // Bindings and evidence keys are closed over the caller's environment
+        // and normalized, so the callee frame sees only concrete types. The
+        // checker keys each binding by the callee constraint instantiated at
+        // this site; the callee's assumed sites form the same key from the
+        // frame environment.
+        let mut type_bindings = Vec::new();
+        let mut evidence = BTreeMap::new();
+        let mut conformance_bindings = Vec::new();
+        if let Some(capability) = &site.conditional {
+            for (parameter, ty) in capability.applicability.bindings.iter() {
+                type_bindings.push((*parameter, *ty));
+            }
+            conformance_bindings.extend(capability.applicability.conformance_provenance.iter().flatten());
+        }
+        if let Some(specialization) = &site.specialization {
+            for (parameter, argument) in specialization.bindings.iter() {
+                let crate::types::store::StaticArgument::Term(ty) = argument else {
+                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                };
+                type_bindings.push((*parameter, *ty));
+            }
+            conformance_bindings.extend(specialization.conformances.iter());
+        }
+        for (_, ty) in type_bindings.iter_mut() {
+            let substituted = self.substitute_specialization_type(*ty, &caller_environment)?;
+            *ty = self.normalize_specialized_type(substituted)?;
+        }
+        for binding in conformance_bindings {
+            let resolved = match &binding.source {
+                crate::checker::analysis::GenericCallConformanceSource::Exact { evidence } => Some(evidence.clone()),
+                crate::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
+                    let caller_conformance = self.canonical_conformance_key(caller_conformance, &caller_environment)?;
+                    caller_evidence.get(&caller_conformance).cloned()
+                }
+                crate::checker::analysis::GenericCallConformanceSource::Derived { .. }
+                | crate::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => None,
+            };
+            if let Some(resolved) = resolved {
+                let key = self.canonical_conformance_key(&binding.callee_conformance, &caller_environment)?;
+                evidence.insert(key, resolved);
+            }
+        }
+        let environment = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
+        let key = StaticCallKey {
+            callable: callable.clone(),
+            receiver,
+            arguments: arguments.clone(),
+            type_bindings: environment.type_bindings().to_vec(),
+            evidence: evidence.iter().map(|(conformance, proof)| (conformance.clone(), proof.fingerprint)).collect(),
+        };
+        if let Some(value) = self.call_memo.get(&key).copied() {
+            self.memo_hits = self.memo_hits.saturating_add(1);
+            stack.push(value);
+            return Ok(());
+        }
+        if self.active_calls.contains(&key) {
+            return Err(Stop::invalid(StaticEvalError::InfiniteRecursion(callable)));
+        }
+
+        let stack_base = stack.len();
+        self.save_current_frame();
+        self.locals = vec![None; program.local_count as usize];
+        self.canonical_arguments = arguments.into_iter().map(StaticArgument::Value).collect();
+        self.callable_frame = Some(CallableFrame {
+            program,
+            receiver,
+            environment,
+            evidence: std::sync::Arc::new(evidence),
+        });
+        self.active_calls.insert(key.clone());
+        self.push_trace(StaticEvalTraceFrame::Expression(site.source_range))?;
+        work.push(Work::FinishStaticCall(key, stack_base));
+        work.push(Work::EvaluateOperational(&program.root));
+        Ok(())
     }
 
     fn canonical_program_for_body(&self, body: &'a CheckedStaticBody) -> Option<&'a crate::static_definition::CanonicalStaticProgram> {
@@ -5256,6 +5794,7 @@ impl<'a> StaticEvaluator<'a> {
             application_key: self.current_application_key.clone(),
             inherited_specialization_environment: self.inherited_specialization_environment.clone(),
             inherited_trusted_branch_context: self.inherited_trusted_branch_context.clone(),
+            callable_frame: self.callable_frame.take(),
         });
     }
 
@@ -5369,6 +5908,7 @@ impl<'a> StaticEvaluator<'a> {
         self.current_application_key = frame.application_key;
         self.inherited_specialization_environment = frame.inherited_specialization_environment;
         self.inherited_trusted_branch_context = frame.inherited_trusted_branch_context;
+        self.callable_frame = frame.callable_frame;
         if let Some(def) = frame.definition {
             if let EvaluatorBody::Definition(current_def) = self.body {
                 debug_assert_eq!(current_def.owner.0, def);

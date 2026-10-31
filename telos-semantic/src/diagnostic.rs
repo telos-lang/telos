@@ -192,6 +192,7 @@ pub enum DiagnosticCode {
     ConstOverrideNotConst,
     ConstBodyNotStatic,
     StaticCalleeNotConst,
+    StaticRaise,
 }
 
 impl DiagnosticCode {
@@ -357,6 +358,7 @@ impl DiagnosticCode {
             Self::ConstOverrideNotConst => "const.override-not-const",
             Self::ConstBodyNotStatic => "const.body-not-static",
             Self::StaticCalleeNotConst => "static.callee-not-const",
+            Self::StaticRaise => "static.raise",
         }
     }
 
@@ -527,6 +529,7 @@ impl DiagnosticCode {
             "const.override-not-const" => Self::ConstOverrideNotConst,
             "const.body-not-static" => Self::ConstBodyNotStatic,
             "static.callee-not-const" => Self::StaticCalleeNotConst,
+            "static.raise" => Self::StaticRaise,
             _ => return None,
         })
     }

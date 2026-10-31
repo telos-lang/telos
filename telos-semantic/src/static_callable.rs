@@ -1,0 +1,995 @@
+//! Canonical static programs for Telos-bodied callables (Static Evaluation §15).
+//!
+//! A callable program is lowered from the ordinary checked [`CallableAnalysis`]
+//! of one callable and its source body. Lowering consumes the checker's
+//! products and never re-resolves a name, a selector, or an operator:
+//!
+//! - every call-shaped expression becomes an [`OperationalNode::Call`] whose
+//!   call-table row carries the checker's exact callable, specialization, and
+//!   trait evidence;
+//! - data constructions, variant constructions, and component reads follow
+//!   the associated resolution recorded for the expression;
+//! - `match` arms carry the checker's frozen pattern resolutions.
+//!
+//! A construct outside the static subset of §15.1 blocks the whole program
+//! with the construct's range. Blocking is a property of the body; whether a
+//! call reaches the blocked construct is decided by the evaluator.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use telos_ast::ast::{
+    BinaryOp, BinaryExpr, BehaviorMember, ClassMember, Expr, IfElseBody, ImplMember, LexicalBlock, MatchArmBody, MemberBody, PackItem, Pattern,
+    Statement,
+};
+use telos_common::range::SourceRange;
+use telos_modules::linker::SymbolId;
+
+use crate::associated::AssociatedMemberId;
+use crate::checker::analysis::{CallSpecialization, CallableAnalysis, CallableBindingOrigin, ExpressionAnalysis};
+use crate::checker::associated::AssociatedResolutionKind;
+use crate::identity::{BindingId, CallableId, DispatchSide, ExpressionId, InvocationTargetId};
+use crate::impls::RequirementSelectionTemplate;
+use crate::static_definition::{OperationalMatchArm, OperationalNode, OperationalTarget};
+use crate::static_value::StaticValueStore;
+use crate::trait_dispatch::TraitDispatchSite;
+use crate::types::proof::FrozenPatternResolution;
+
+/// How a call site selects the callable that executes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StaticCallDispatch {
+    /// The checker selected the site's target exactly.
+    Exact,
+    /// The checker selected a trait requirement through a generic conformance
+    /// assumption of the enclosing callable. The executing frame's conformance
+    /// evidence names the witness.
+    Assumed {
+        /// The assumed conformance, in the enclosing callable's generic terms.
+        conformance: crate::generic_evidence::GenericConformanceKey,
+        /// The selected requirement of that conformance's trait.
+        requirement: crate::traits::TraitRequirementId,
+    },
+}
+
+/// One row of a program's call table.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaticCallSite {
+    /// The callable selected by the checker. For an assumed trait dispatch
+    /// this is the requirement's callable; the witness is chosen at execution.
+    pub target: CallableId,
+    /// Canonical generic arguments and conformance bindings of the call.
+    pub specialization: Option<CallSpecialization>,
+    /// How the executing callable is selected.
+    pub dispatch: StaticCallDispatch,
+    /// The selected conditional inherent implementation, with its exact impl
+    /// bindings and conformance provenance.
+    pub conditional: Option<crate::dispatch::ConditionalSelectedCallCapability>,
+    /// The checked type of the call expression, in the caller's generic terms.
+    pub result_type: Option<crate::types::id::TypeId>,
+    /// The call expression's source range.
+    pub source_range: SourceRange,
+}
+
+/// One row of a program's pattern table.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StaticCallablePattern {
+    /// The checker's frozen pattern resolution.
+    pub pattern: FrozenPatternResolution,
+    /// Local slots receiving the pattern's bindings.
+    pub bindings: Box<[(BindingId, u32)]>,
+}
+
+/// Executable static program of one Telos-bodied callable.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StaticCallableProgram {
+    /// The callable this program executes.
+    pub callable: CallableId,
+    /// Number of ordinary value parameters, excluding the receiver.
+    pub parameter_count: u32,
+    /// Number of body-local slots.
+    pub local_count: u32,
+    /// The body.
+    pub root: OperationalNode,
+    /// Checked call sites, indexed by [`OperationalNode::Call::site`].
+    pub calls: Arc<[StaticCallSite]>,
+    /// Checked `match` patterns, indexed by [`OperationalMatchArm::pattern`].
+    pub patterns: Arc<[StaticCallablePattern]>,
+    /// Module `const` bindings read by the body.
+    pub static_constant_reads: Arc<[SymbolId]>,
+}
+
+/// Why a callable body is outside the static subset (§15.1).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StaticBlockReason {
+    /// The callable has no Telos body available to the compiler.
+    NoBody,
+    /// The callable is not static-callable for another reason.
+    NotStaticCallable,
+    /// The body reads a module runtime binding.
+    RuntimeBindingRead(SymbolId),
+    /// The expression has no exact checked callable or construction authority.
+    MissingAuthority,
+    /// Same-range analyses disagree on the selected authority.
+    AmbiguousAuthority,
+    /// A send whose target is chosen at runtime.
+    DynamicSend,
+    /// The call selected a conditional inherent implementation.
+    ConditionalDispatch,
+    /// Class instantiation outside a `throw`.
+    ClassInstantiation,
+    /// A syntactic construct outside the static subset.
+    Construct(&'static str),
+}
+
+impl std::fmt::Display for StaticBlockReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoBody => f.write_str("the callable has no static body"),
+            Self::NotStaticCallable => f.write_str("the callable is not static-callable"),
+            Self::RuntimeBindingRead(symbol) => write!(f, "reads runtime module binding `{}`", symbol.name),
+            Self::MissingAuthority => f.write_str("the expression has no exact checked authority"),
+            Self::AmbiguousAuthority => f.write_str("the expression has ambiguous checked authority"),
+            Self::DynamicSend => f.write_str("a Dynamic send is not static"),
+            Self::ConditionalDispatch => f.write_str("conditional dispatch is not static"),
+            Self::ClassInstantiation => f.write_str("class instantiation is not static"),
+            Self::Construct(construct) => write!(f, "{construct} is not static"),
+        }
+    }
+}
+
+/// The construct that blocks a callable body.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaticBlock {
+    /// The callable whose body is blocked.
+    pub callable: CallableId,
+    /// The blocking construct's range in that callable's module.
+    pub range: SourceRange,
+    /// Why the construct blocks.
+    pub reason: StaticBlockReason,
+}
+
+/// Lowering result for one callable.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StaticCallableLowering {
+    /// The body is inside the static subset.
+    Program(Arc<StaticCallableProgram>),
+    /// The body is outside the static subset.
+    Blocked(StaticBlock),
+}
+
+/// Executable static programs of every callable reachable from a static use.
+#[derive(Clone, Debug, Default)]
+pub struct StaticCallableProgramTable {
+    entries: BTreeMap<CallableId, StaticCallableLowering>,
+}
+
+impl StaticCallableProgramTable {
+    /// The lowering of `callable`, if it was reached.
+    pub fn get(&self, callable: &CallableId) -> Option<&StaticCallableLowering> {
+        self.entries.get(callable)
+    }
+
+    /// Every reached callable and its lowering.
+    pub fn iter(&self) -> impl Iterator<Item = (&CallableId, &StaticCallableLowering)> {
+        self.entries.iter()
+    }
+
+    /// Lowers every checked callable body in `bodies`.
+    ///
+    /// Witness selection through an assumed conformance depends on the
+    /// caller's evidence, so the table covers every callable body of the
+    /// analyzed source modules rather than a statically reachable subset.
+    /// `is_static_constant` decides whether a module binding is a `const`.
+    pub fn build<'s>(
+        bodies: impl IntoIterator<Item = (&'s CallableAnalysis, CallableBodySyntax<'s>)>,
+        is_static_constant: &dyn Fn(&SymbolId) -> bool,
+        values: &mut StaticValueStore,
+    ) -> Self {
+        let mut table = Self::default();
+        for (analysis, syntax) in bodies {
+            let lowering = lower_callable(analysis, syntax, is_static_constant, values);
+            table.entries.insert(analysis.callable.clone(), lowering);
+        }
+        table
+    }
+}
+
+/// Source syntax of one callable body.
+#[derive(Clone, Copy, Debug)]
+pub struct CallableBodySyntax<'s> {
+    /// The body statements.
+    pub statements: &'s [Statement],
+    /// Whether the member is a class constructor.
+    pub is_constructor: bool,
+}
+
+/// Indexes every Telos-bodied member of `statements` by its declaration range,
+/// which is the `body_range` of its [`CallableAnalysis`].
+pub fn index_callable_bodies(statements: &[Statement]) -> BTreeMap<(usize, usize), CallableBodySyntax<'_>> {
+    fn add<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'s>>, range: SourceRange, body: &'s MemberBody, is_constructor: bool) {
+        if let MemberBody::Block(statements) = body {
+            index.insert((range.start, range.end), CallableBodySyntax { statements, is_constructor });
+        }
+    }
+    fn behavior<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'s>>, member: &'s BehaviorMember) {
+        match member {
+            BehaviorMember::Method(method) => add(index, method.range, &method.body, method.is_constructor),
+            BehaviorMember::Getter(getter) => add(index, getter.range, &getter.body, false),
+            BehaviorMember::Setter(setter) => add(index, setter.range, &setter.body, false),
+            BehaviorMember::Index(subscript) => add(index, subscript.range, &subscript.body, false),
+        }
+    }
+    let mut index = BTreeMap::new();
+    for statement in statements {
+        match statement {
+            Statement::Impl(impl_def) => {
+                for member in &impl_def.members {
+                    if let ImplMember::Behavior(member) = member {
+                        behavior(&mut index, member);
+                    }
+                }
+            }
+            Statement::Class(class_def) => {
+                for member in &class_def.members {
+                    match member {
+                        ClassMember::Method(method) => {
+                            let is_constructor = method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor");
+                            add(&mut index, method.range, &method.body, is_constructor);
+                        }
+                        ClassMember::Getter(getter) => add(&mut index, getter.range, &getter.body, false),
+                        ClassMember::Setter(setter) => add(&mut index, setter.range, &setter.body, false),
+                        ClassMember::Index(subscript) => add(&mut index, subscript.range, &subscript.body, false),
+                        ClassMember::Field(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    index
+}
+
+/// Lowers one checked callable body.
+pub fn lower_callable(
+    analysis: &CallableAnalysis,
+    syntax: CallableBodySyntax<'_>,
+    is_static_constant: &dyn Fn(&SymbolId) -> bool,
+    values: &mut StaticValueStore,
+) -> StaticCallableLowering {
+    let block = |range: SourceRange, reason: StaticBlockReason| {
+        StaticCallableLowering::Blocked(StaticBlock {
+            callable: analysis.callable.clone(),
+            range,
+            reason,
+        })
+    };
+    if syntax.is_constructor {
+        return block(analysis.body_range, StaticBlockReason::ClassInstantiation);
+    }
+    let mut lowerer = Lowerer::new(analysis, is_static_constant, values);
+    match lowerer.lower_body(syntax.statements, analysis.body_range) {
+        Ok(root) => StaticCallableLowering::Program(Arc::new(StaticCallableProgram {
+            callable: analysis.callable.clone(),
+            parameter_count: lowerer.parameter_count,
+            local_count: lowerer.local_count,
+            root,
+            calls: lowerer.calls.into(),
+            patterns: lowerer.patterns.into(),
+            static_constant_reads: lowerer.static_constant_reads.into_iter().collect::<Vec<_>>().into(),
+        })),
+        Err((range, reason)) => block(range, reason),
+    }
+}
+
+type Lowered = Result<OperationalNode, (SourceRange, StaticBlockReason)>;
+
+struct Lowerer<'a> {
+    analysis: &'a CallableAnalysis,
+    is_static_constant: &'a dyn Fn(&SymbolId) -> bool,
+    values: &'a mut StaticValueStore,
+    by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>>,
+    parameters: BTreeMap<BindingId, u32>,
+    slots: BTreeMap<BindingId, u32>,
+    parameter_count: u32,
+    local_count: u32,
+    calls: Vec<StaticCallSite>,
+    patterns: Vec<StaticCallablePattern>,
+    static_constant_reads: BTreeSet<SymbolId>,
+}
+
+impl<'a> Lowerer<'a> {
+    fn new(analysis: &'a CallableAnalysis, is_static_constant: &'a dyn Fn(&SymbolId) -> bool, values: &'a mut StaticValueStore) -> Self {
+        let mut by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>> = BTreeMap::new();
+        for expression in analysis.expressions.values() {
+            by_range.entry((expression.range.start, expression.range.end)).or_default().push(expression);
+        }
+        let mut parameters = BTreeMap::new();
+        let mut parameter_count = 0;
+        for (binding, state) in analysis.bindings.iter() {
+            if let Some(parameter) = &state.parameter {
+                parameters.insert(*binding, parameter.index);
+                parameter_count = parameter_count.max(parameter.index + 1);
+            }
+        }
+        Self {
+            analysis,
+            is_static_constant,
+            values,
+            by_range,
+            parameters,
+            slots: BTreeMap::new(),
+            parameter_count,
+            local_count: 0,
+            calls: Vec::new(),
+            patterns: Vec::new(),
+            static_constant_reads: BTreeSet::new(),
+        }
+    }
+
+    fn lower_body(&mut self, statements: &[Statement], range: SourceRange) -> Lowered {
+        self.lower_statements(statements, range)
+    }
+
+    fn slot(&mut self, binding: BindingId) -> u32 {
+        if let Some(slot) = self.slots.get(&binding) {
+            return *slot;
+        }
+        let slot = self.local_count;
+        self.local_count += 1;
+        self.slots.insert(binding, slot);
+        slot
+    }
+
+    fn analyses_at(&self, range: SourceRange) -> &[&'a ExpressionAnalysis] {
+        self.by_range.get(&(range.start, range.end)).map_or(&[], Vec::as_slice)
+    }
+
+    /// The single call authority recorded at `range`. Same-range analyses
+    /// (an interpolation `+` chain) must agree exactly.
+    fn call_authority(&self, range: SourceRange, interpolation_site: Option<telos_ast::ast::InterpolationSiteId>) -> Result<Option<&'a ExpressionAnalysis>, (SourceRange, StaticBlockReason)> {
+        let mut selected: Option<&'a ExpressionAnalysis> = None;
+        for candidate in self.analyses_at(range) {
+            if candidate.callable.is_none() || candidate.interpolation_site != interpolation_site {
+                continue;
+            }
+            match selected {
+                None => selected = Some(candidate),
+                Some(existing)
+                    if existing.callable == candidate.callable
+                        && existing.call_specialization == candidate.call_specialization
+                        && existing.trait_dispatch == candidate.trait_dispatch
+                        && existing.conditional_capability == candidate.conditional_capability => {}
+                Some(_) => return Err((range, StaticBlockReason::AmbiguousAuthority)),
+            }
+        }
+        Ok(selected)
+    }
+
+    /// The associated resolution recorded for an expression at `range`.
+    fn associated_at(&self, range: SourceRange) -> Option<(ExpressionId, &'a AssociatedResolutionKind)> {
+        self.analyses_at(range).iter().find_map(|candidate| {
+            self.analysis
+                .associated_resolutions
+                .get(&candidate.id)
+                .map(|resolution| (candidate.id, &resolution.kind))
+        })
+    }
+
+    fn binding_read_at(&self, range: SourceRange) -> Option<BindingId> {
+        self.analyses_at(range).iter().find_map(|candidate| candidate.binding_read)
+    }
+
+    fn lower_statements(&mut self, statements: &[Statement], range: SourceRange) -> Lowered {
+        let (last, prefix) = match statements.split_last() {
+            Some((Statement::Expr { expr, .. }, prefix)) => (Some(expr), prefix),
+            _ => (None, statements),
+        };
+        let mut lowered = Vec::with_capacity(prefix.len());
+        for statement in prefix {
+            lowered.push(self.lower_statement(statement)?);
+        }
+        let result = match last {
+            Some(expr) => Some(Box::new(self.lower_expr(expr)?)),
+            None => None,
+        };
+        let _ = range;
+        Ok(OperationalNode::Block {
+            local_count: 0,
+            statements: lowered,
+            result,
+        })
+    }
+
+    fn lower_block(&mut self, block: &LexicalBlock) -> Lowered {
+        self.lower_statements(&block.body, block.range)
+    }
+
+    fn lower_statement(&mut self, statement: &Statement) -> Lowered {
+        match statement {
+            Statement::Expr { expr, .. } => self.lower_expr(expr),
+            Statement::Let(binding) => {
+                let Pattern::Name { range, .. } = &binding.pattern else {
+                    return Err((binding.range, StaticBlockReason::Construct("a destructuring binding")));
+                };
+                let Some(value) = &binding.value else {
+                    return Err((binding.range, StaticBlockReason::Construct("an uninitialized binding")));
+                };
+                let Some(id) = self.declared_binding(*range).or_else(|| self.declared_binding(binding.range)) else {
+                    return Err((binding.range, StaticBlockReason::MissingAuthority));
+                };
+                let value = self.lower_expr(value)?;
+                let slot = self.slot(id);
+                Ok(OperationalNode::WriteLocal(slot, Box::new(value)))
+            }
+            Statement::Return(statement) => {
+                let value = match &statement.value {
+                    Some(value) => Some(Box::new(self.lower_expr(value)?)),
+                    None => None,
+                };
+                Ok(OperationalNode::Return(value))
+            }
+            Statement::Break { .. } => Ok(OperationalNode::Break),
+            Statement::Continue { .. } => Ok(OperationalNode::Continue),
+            Statement::Throw { .. } => Ok(OperationalNode::Raise),
+            Statement::For(for_statement) => Err((for_statement.range, StaticBlockReason::Construct("a `for` loop"))),
+            other => Err((statement_range(other), StaticBlockReason::Construct("a nested declaration"))),
+        }
+    }
+
+    /// The binding a `let` declares at the name `range`.
+    fn declared_binding(&self, range: SourceRange) -> Option<BindingId> {
+        self.analysis
+            .bindings
+            .iter()
+            .find(|(_, state)| state.parameter.is_none() && state.range == range)
+            .map(|(binding, _)| *binding)
+    }
+
+    fn lower_expr(&mut self, expr: &Expr) -> Lowered {
+        match expr {
+            Expr::Int { digits, radix, range, .. } => {
+                let value = num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix).ok_or((*range, StaticBlockReason::Construct("an invalid integer literal")))?;
+                Ok(OperationalNode::Constant(self.values.intern_int(value)))
+            }
+            Expr::Float { value, .. } => Ok(OperationalNode::Constant(self.values.intern_float(crate::static_value::StaticFloat::from_f64(*value)))),
+            Expr::String { value, .. } => Ok(OperationalNode::Constant(self.values.intern_string(value))),
+            Expr::Boolean { value, .. } => Ok(OperationalNode::Constant(self.values.intern_bool(*value))),
+            Expr::Char { value, .. } => Ok(OperationalNode::Constant(self.values.intern_char(*value))),
+            Expr::SelfVar { .. } => Ok(OperationalNode::ReadReceiver),
+            Expr::Var { range, .. } => self.lower_name(*range),
+            Expr::Assignment(assignment) => {
+                let target = assignment.name.range();
+                let Some(binding) = self
+                    .analyses_at(assignment.range)
+                    .iter()
+                    .chain(self.analyses_at(target))
+                    .find_map(|candidate| candidate.binding_write)
+                else {
+                    return Err((assignment.range, StaticBlockReason::Construct("assignment to a non-local")));
+                };
+                if self.parameters.contains_key(&binding) || !self.slots.contains_key(&binding) {
+                    return Err((assignment.range, StaticBlockReason::Construct("assignment to a non-local")));
+                }
+                let value = self.lower_expr(&assignment.value)?;
+                let slot = self.slot(binding);
+                Ok(OperationalNode::WriteLocal(slot, Box::new(value)))
+            }
+            Expr::Binary(binary) => self.lower_binary(binary),
+            Expr::Unary(unary) => {
+                let operand = self.lower_expr(&unary.expr)?;
+                self.lower_call_at(unary.range, None, Some(operand), Vec::new())
+            }
+            Expr::If(if_expr) => {
+                let condition = self.lower_expr(&if_expr.condition)?;
+                let then_branch = self.lower_block(&if_expr.then_body)?;
+                let else_branch = match &if_expr.else_body {
+                    Some(IfElseBody::Block(block)) => Some(Box::new(self.lower_block(block)?)),
+                    Some(IfElseBody::ElseIf(expr)) => Some(Box::new(self.lower_expr(expr)?)),
+                    None => None,
+                };
+                Ok(OperationalNode::If {
+                    condition: Box::new(condition),
+                    then_branch: Box::new(then_branch),
+                    else_branch,
+                })
+            }
+            Expr::While(while_expr) => {
+                let condition = self.lower_expr(&while_expr.condition)?;
+                let body = self.lower_block(&while_expr.body)?;
+                Ok(OperationalNode::While {
+                    condition: Box::new(condition),
+                    body: Box::new(body),
+                })
+            }
+            Expr::Match(match_expr) => self.lower_match(match_expr),
+            Expr::GetProperty(get) => {
+                if let Some((_, kind)) = self.associated_at(get.range) {
+                    if let AssociatedResolutionKind::ExactValue {
+                        member: AssociatedMemberId::DataComponent(component),
+                        ..
+                    } = kind
+                    {
+                        let index = component.index;
+                        let target = self.lower_expr(&get.object)?;
+                        return Ok(OperationalNode::ComponentProjection { target: Box::new(target), index });
+                    }
+                    if let Some(node) = self.lower_associated_value(get.range, kind)? {
+                        return Ok(node);
+                    }
+                }
+                self.lower_send(get.range, get.interpolation_site, &get.object, &[])
+            }
+            Expr::MethodCall(call) => {
+                let arguments = pack_expressions(&call.args, call.range)?;
+                self.lower_send(call.range, None, &call.object, &arguments)
+            }
+            Expr::UnqualifiedCall(call) => {
+                let arguments = pack_expressions(&call.args, call.range)?;
+                if let Some((_, kind)) = self.associated_at(call.range) {
+                    return self.lower_construction(call.range, kind, &arguments);
+                }
+                let receiver = match call.name_range.and_then(|range| self.binding_read_at(range).map(|binding| (range, binding))) {
+                    Some((range, binding)) => Some(self.lower_binding(range, binding)?),
+                    None => None,
+                };
+                let arguments = arguments.into_iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
+                let implicit = receiver.is_none();
+                self.lower_call_at(call.range, None, receiver.or(implicit.then_some(OperationalNode::ReadReceiver)), arguments)
+            }
+            Expr::AssociatedInvoke(invoke) => {
+                let arguments = pack_expressions(&invoke.args, invoke.range)?;
+                match self.associated_at(invoke.range) {
+                    Some((_, kind)) => self.lower_construction(invoke.range, kind, &arguments),
+                    None => Err((invoke.range, StaticBlockReason::MissingAuthority)),
+                }
+            }
+            Expr::AssociatedLookup(lookup) => match self.associated_at(lookup.range) {
+                Some((_, kind)) => self
+                    .lower_associated_value(lookup.range, kind)?
+                    .ok_or((lookup.range, StaticBlockReason::MissingAuthority)),
+                None => Err((lookup.range, StaticBlockReason::MissingAuthority)),
+            },
+            Expr::Symbol(symbol) => {
+                let spelling = crate::static_eval::machine::canonical_symbol_spelling(&symbol.kind).ok_or((symbol.range, StaticBlockReason::Construct("this symbol literal")))?;
+                Ok(OperationalNode::Constant(self.values.intern_symbol(spelling)))
+            }
+            other => Err((other.range(), StaticBlockReason::Construct(expr_construct(other)))),
+        }
+    }
+
+    fn lower_binary(&mut self, binary: &BinaryExpr) -> Lowered {
+        if matches!(binary.op, BinaryOp::And | BinaryOp::Or) && self.call_authority(binary.range, None)?.is_none() {
+            let left = self.lower_expr(&binary.left)?;
+            let right = self.lower_expr(&binary.right)?;
+            let op = if matches!(binary.op, BinaryOp::And) {
+                crate::static_definition::StaticBinaryOp::And
+            } else {
+                crate::static_definition::StaticBinaryOp::Or
+            };
+            return Ok(OperationalNode::Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+            });
+        }
+        let left = self.lower_expr(&binary.left)?;
+        let right = self.lower_expr(&binary.right)?;
+        self.lower_call_at(binary.range, None, Some(left), vec![right])
+    }
+
+    fn lower_match(&mut self, match_expr: &telos_ast::ast::MatchExpr) -> Lowered {
+        let Some(resolution) = self
+            .analyses_at(match_expr.range)
+            .iter()
+            .find_map(|candidate| self.analysis.match_resolutions.get(&candidate.id))
+        else {
+            return Err((match_expr.range, StaticBlockReason::MissingAuthority));
+        };
+        if resolution.arms.len() != match_expr.arms.len() {
+            return Err((match_expr.range, StaticBlockReason::MissingAuthority));
+        }
+        let scrutinee = self.lower_expr(&match_expr.value)?;
+        let mut arms = Vec::with_capacity(match_expr.arms.len());
+        for (arm, arm_resolution) in match_expr.arms.iter().zip(resolution.arms.iter()) {
+            let mut bindings = Vec::new();
+            collect_pattern_bindings(&arm_resolution.pattern, &mut bindings);
+            let bindings = bindings.into_iter().map(|binding| (binding, self.slot(binding))).collect::<Vec<_>>();
+            let pattern = u32::try_from(self.patterns.len()).map_err(|_| (arm.range, StaticBlockReason::Construct("this match")))?;
+            self.patterns.push(StaticCallablePattern {
+                pattern: arm_resolution.pattern.clone(),
+                bindings: bindings.into_boxed_slice(),
+            });
+            let body = match &arm.branch {
+                MatchArmBody::Expression(expr) => self.lower_expr(expr)?,
+                MatchArmBody::Block(block) => self.lower_block(block)?,
+            };
+            arms.push(OperationalMatchArm { pattern, body });
+        }
+        Ok(OperationalNode::Match {
+            scrutinee: Box::new(scrutinee),
+            arms,
+        })
+    }
+
+    /// A name read: a local or parameter, a module `const`, or an implicit
+    /// receiver getter.
+    fn lower_name(&mut self, range: SourceRange) -> Lowered {
+        if let Some(binding) = self.binding_read_at(range) {
+            return self.lower_binding(range, binding);
+        }
+        if let Some((_, kind)) = self.associated_at(range)
+            && let Some(node) = self.lower_associated_value(range, kind)?
+        {
+            return Ok(node);
+        }
+        self.lower_call_at(range, None, Some(OperationalNode::ReadReceiver), Vec::new())
+    }
+
+    fn lower_binding(&mut self, range: SourceRange, binding: BindingId) -> Lowered {
+        if let Some(index) = self.parameters.get(&binding) {
+            return Ok(OperationalNode::ReadParameter(*index));
+        }
+        if let Some(CallableBindingOrigin::ModuleValue { symbol, .. }) = self.analysis.binding_origins.get(&binding) {
+            if !(self.is_static_constant)(symbol) {
+                return Err((range, StaticBlockReason::RuntimeBindingRead(symbol.clone())));
+            }
+            self.static_constant_reads.insert(symbol.clone());
+            return Ok(OperationalNode::ReadStaticConstant(symbol.clone()));
+        }
+        let Some(slot) = self.slots.get(&binding) else {
+            return Err((range, StaticBlockReason::MissingAuthority));
+        };
+        Ok(OperationalNode::ReadLocal(*slot))
+    }
+
+    /// A receiver send: method call, getter, or operator-shaped call.
+    fn lower_send(&mut self, range: SourceRange, site: Option<telos_ast::ast::InterpolationSiteId>, object: &Expr, arguments: &[&Expr]) -> Lowered {
+        let authority = self.call_authority(range, site)?.ok_or((range, StaticBlockReason::DynamicSend))?;
+        let target_side = authority.callable.as_ref().map(|callable| callable.side);
+        let receiver = if target_side == Some(DispatchSide::Class) {
+            if !is_type_reference(object) {
+                return Err((object.range(), StaticBlockReason::Construct("a class-side call on a computed receiver")));
+            }
+            None
+        } else {
+            Some(self.lower_expr(object)?)
+        };
+        let arguments = arguments.iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
+        self.lower_call_with(range, authority, receiver, arguments)
+    }
+
+    fn lower_call_at(&mut self, range: SourceRange, site: Option<telos_ast::ast::InterpolationSiteId>, receiver: Option<OperationalNode>, arguments: Vec<OperationalNode>) -> Lowered {
+        let authority = self.call_authority(range, site)?.ok_or((range, StaticBlockReason::DynamicSend))?;
+        let receiver = if authority.callable.as_ref().is_some_and(|callable| callable.side == DispatchSide::Class) {
+            None
+        } else {
+            receiver
+        };
+        self.lower_call_with(range, authority, receiver, arguments)
+    }
+
+    fn lower_call_with(&mut self, range: SourceRange, authority: &'a ExpressionAnalysis, receiver: Option<OperationalNode>, arguments: Vec<OperationalNode>) -> Lowered {
+        match checked_call(authority, range).map_err(|reason| (range, reason))? {
+            CheckedCall::Site(call_site) => {
+                let site = u32::try_from(self.calls.len()).map_err(|_| (range, StaticBlockReason::Construct("this body")))?;
+                self.calls.push(call_site);
+                Ok(OperationalNode::Call {
+                    site,
+                    receiver: receiver.map(Box::new),
+                    arguments,
+                })
+            }
+            CheckedCall::Component(index) => {
+                let (Some(receiver), true) = (receiver, arguments.is_empty()) else {
+                    return Err((range, StaticBlockReason::MissingAuthority));
+                };
+                Ok(OperationalNode::ComponentProjection {
+                    target: Box::new(receiver),
+                    index,
+                })
+            }
+        }
+    }
+
+    /// A data or variant construction from its associated resolution.
+    fn lower_construction(&mut self, range: SourceRange, kind: &'a AssociatedResolutionKind, arguments: &[&Expr]) -> Lowered {
+        match kind {
+            AssociatedResolutionKind::StaticInvoke {
+                target,
+                result_type,
+                argument_mapping,
+                ..
+            } => {
+                let target = match target {
+                    InvocationTargetId::DataConstructor(constructor) => OperationalTarget::DataConstructor(constructor.owner.clone()),
+                    InvocationTargetId::VariantConstructor(constructor) => OperationalTarget::VariantConstructor(constructor.variant.clone()),
+                    InvocationTargetId::Behavioral(_) => return Err((range, StaticBlockReason::MissingAuthority)),
+                };
+                let mut lowered = arguments.iter().map(|argument| self.lower_expr(argument)).collect::<Result<Vec<_>, _>>()?;
+                if let Some(mapping) = argument_mapping {
+                    if mapping.len() != lowered.len() {
+                        return Err((range, StaticBlockReason::MissingAuthority));
+                    }
+                    let mut ordered = vec![None; lowered.len()];
+                    for (argument, index) in lowered.drain(..).zip(mapping.iter()) {
+                        let slot = ordered.get_mut(*index as usize).ok_or((range, StaticBlockReason::MissingAuthority))?;
+                        if slot.replace(argument).is_some() {
+                            return Err((range, StaticBlockReason::MissingAuthority));
+                        }
+                    }
+                    lowered = ordered.into_iter().collect::<Option<Vec<_>>>().ok_or((range, StaticBlockReason::MissingAuthority))?;
+                }
+                Ok(OperationalNode::StaticConstruction {
+                    target,
+                    result_type: *result_type,
+                    arguments: lowered,
+                })
+            }
+            _ => Err((range, StaticBlockReason::MissingAuthority)),
+        }
+    }
+
+    /// A nullary variant value from its associated resolution.
+    fn lower_associated_value(&mut self, range: SourceRange, kind: &'a AssociatedResolutionKind) -> Result<Option<OperationalNode>, (SourceRange, StaticBlockReason)> {
+        match kind {
+            AssociatedResolutionKind::ExactValue {
+                member: AssociatedMemberId::Variant(variant),
+                value_type,
+            } => Ok(Some(OperationalNode::StaticConstruction {
+                target: OperationalTarget::VariantConstructor(variant.clone()),
+                result_type: *value_type,
+                arguments: Vec::new(),
+            })),
+            AssociatedResolutionKind::StaticInvoke { .. } => self.lower_construction(range, kind, &[]).map(Some),
+            _ => Ok(None),
+        }
+    }
+}
+
+/// The executable form of one checked call expression.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CheckedCall {
+    /// A call through a call-table row.
+    Site(StaticCallSite),
+    /// A requirement witnessed by a data component: a component read.
+    Component(u32),
+}
+
+/// Projects the checker's authority for one call expression into its
+/// executable form. Never re-resolves: the callable, specialization, and trait
+/// evidence are the checker's.
+pub fn checked_call(authority: &ExpressionAnalysis, range: SourceRange) -> Result<CheckedCall, StaticBlockReason> {
+    let Some(target) = authority.callable.clone() else {
+        return Err(StaticBlockReason::DynamicSend);
+    };
+    // A conditional inherent selection executes only with its published
+    // applicability capability, which carries the impl's exact bindings and
+    // conformance provenance.
+    match (&authority.conditional_dispatch, &authority.conditional_capability) {
+        (_, Some(capability)) if capability.applicability.conformance_provenance.is_some() && capability.selection.callable == target => {}
+        (None, None) => {}
+        _ => return Err(StaticBlockReason::ConditionalDispatch),
+    }
+    let (target, dispatch) = match &authority.trait_dispatch {
+        None => (target, StaticCallDispatch::Exact),
+        Some(TraitDispatchSite::Assumed(assumed)) => (
+            target,
+            StaticCallDispatch::Assumed {
+                conformance: assumed.conformance.clone(),
+                requirement: assumed.requirement.clone(),
+            },
+        ),
+        Some(TraitDispatchSite::Evidenced(selection)) => match &selection.selection {
+            RequirementSelectionTemplate::ConformanceCallable { callable } | RequirementSelectionTemplate::TraitDefault { callable } => {
+                (callable.clone(), StaticCallDispatch::Exact)
+            }
+            RequirementSelectionTemplate::InherentCallable {
+                callable,
+                conditional_impl: None,
+                ..
+            } => (callable.clone(), StaticCallDispatch::Exact),
+            RequirementSelectionTemplate::DataComponent { component, .. } => return Ok(CheckedCall::Component(component.index)),
+            RequirementSelectionTemplate::InherentCallable { .. } | RequirementSelectionTemplate::ConditionalInherent { .. } => {
+                return Err(StaticBlockReason::ConditionalDispatch);
+            }
+        },
+        Some(TraitDispatchSite::AbstractRequirement { .. }) => return Err(StaticBlockReason::MissingAuthority),
+    };
+    Ok(CheckedCall::Site(StaticCallSite {
+        target,
+        specialization: authority.call_specialization.clone(),
+        dispatch,
+        conditional: authority.conditional_capability.clone(),
+        result_type: authority.knowledge.ty(),
+        source_range: range,
+    }))
+}
+
+/// Exact call targets of the checked call expressions in `expressions`.
+pub fn expression_call_targets<'e>(expressions: impl IntoIterator<Item = &'e ExpressionAnalysis>) -> Vec<CallableId> {
+    expressions
+        .into_iter()
+        .filter_map(|expression| match checked_call(expression, expression.range) {
+            Ok(CheckedCall::Site(site)) => Some(site.target),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Module `const` bindings read by any program reachable from `roots`.
+///
+/// An assumed trait dispatch may execute any witness of its requirement, so
+/// `witnesses` over-approximates its targets.
+pub fn reachable_static_constant_reads(
+    roots: impl IntoIterator<Item = CallableId>,
+    table: &StaticCallableProgramTable,
+    witnesses: &dyn Fn(&crate::traits::TraitRequirementId) -> Vec<CallableId>,
+) -> BTreeSet<SymbolId> {
+    let mut reads = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    let mut pending = roots.into_iter().collect::<Vec<_>>();
+    while let Some(callable) = pending.pop() {
+        if !visited.insert(callable.clone()) {
+            continue;
+        }
+        let Some(StaticCallableLowering::Program(program)) = table.get(&callable) else {
+            continue;
+        };
+        reads.extend(program.static_constant_reads.iter().cloned());
+        for site in program.calls.iter() {
+            pending.push(site.target.clone());
+            if let StaticCallDispatch::Assumed { requirement, .. } = &site.dispatch {
+                pending.extend(witnesses(requirement));
+            }
+        }
+    }
+    reads
+}
+
+/// Why a lowered callable is not static-eligible (§15.1, greatest fixpoint).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StaticIneligibility {
+    /// The body itself contains a blocking construct.
+    Blocked(StaticBlock),
+    /// The body calls an ineligible callee at `range`.
+    Callee {
+        /// The ineligible callee.
+        callee: CallableId,
+        /// The call's source range.
+        range: SourceRange,
+    },
+}
+
+/// Static eligibility over the single callable-dependency graph.
+///
+/// A callable is eligible when its body lowered and every exact call edge
+/// targets a registered `const native` operation or an eligible callable.
+/// Recursive components are eligible unless an edge leaves them for an
+/// ineligible callee (greatest fixpoint). Assumed trait dispatch edges are
+/// decided by the executing evidence and are not edges here. `external`
+/// decides callees without a lowered body (foreign or native callables).
+pub fn static_ineligibility(table: &StaticCallableProgramTable, external: &dyn Fn(&CallableId) -> bool) -> BTreeMap<CallableId, StaticIneligibility> {
+    let registry = crate::const_native::ConstNativeRegistry::canonical();
+    let mut ineligible = BTreeMap::new();
+    for (callable, lowering) in table.iter() {
+        if let StaticCallableLowering::Blocked(block) = lowering {
+            ineligible.insert(callable.clone(), StaticIneligibility::Blocked(block.clone()));
+        }
+    }
+    loop {
+        let mut changed = false;
+        for (callable, lowering) in table.iter() {
+            let StaticCallableLowering::Program(program) = lowering else { continue };
+            if ineligible.contains_key(callable) {
+                continue;
+            }
+            let failing = program.calls.iter().find(|site| {
+                matches!(site.dispatch, StaticCallDispatch::Exact)
+                    && registry.operation(&site.target).is_none()
+                    && match table.get(&site.target) {
+                        Some(_) => ineligible.contains_key(&site.target),
+                        None => !external(&site.target),
+                    }
+            });
+            if let Some(site) = failing {
+                ineligible.insert(
+                    callable.clone(),
+                    StaticIneligibility::Callee {
+                        callee: site.target.clone(),
+                        range: site.source_range,
+                    },
+                );
+                changed = true;
+            }
+        }
+        if !changed {
+            return ineligible;
+        }
+    }
+}
+
+fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindings: &mut Vec<BindingId>) {
+    use crate::match_semantics::PatternResolution;
+    match pattern {
+        PatternResolution::Wildcard | PatternResolution::Char(_) | PatternResolution::Map(_) => {}
+        PatternResolution::Binding { binding, .. } => bindings.push(*binding),
+        PatternResolution::Variant(variant) => {
+            for candidate in variant.candidates.iter() {
+                for field in candidate.fields.iter() {
+                    collect_pattern_bindings(&field.child, bindings);
+                }
+            }
+        }
+        PatternResolution::Or(or) => {
+            for alternative in or.alternatives.iter() {
+                collect_pattern_bindings(alternative, bindings);
+            }
+        }
+        PatternResolution::Tuple(elements) => {
+            for element in elements.iter() {
+                collect_pattern_bindings(element, bindings);
+            }
+        }
+        PatternResolution::List(list) => {
+            for element in list.prefix.iter() {
+                collect_pattern_bindings(element, bindings);
+            }
+            if let Some(rest) = &list.rest {
+                collect_pattern_bindings(rest, bindings);
+            }
+        }
+        PatternResolution::Record(fields) => {
+            for field in fields.iter() {
+                collect_pattern_bindings(&field.child, bindings);
+            }
+        }
+    }
+    bindings.sort();
+    bindings.dedup();
+}
+
+fn pack_expressions(items: &[PackItem], range: SourceRange) -> Result<Vec<&Expr>, (SourceRange, StaticBlockReason)> {
+    items
+        .iter()
+        .map(|item| match item {
+            PackItem::Positional { expr, .. } => Ok(expr),
+            PackItem::Labeled { value, .. } => Ok(value),
+            PackItem::Expand { .. } => Err((range, StaticBlockReason::Construct("an argument expansion"))),
+        })
+        .collect()
+}
+
+/// Whether a class-side call's receiver only names its owner type.
+fn is_type_reference(expr: &Expr) -> bool {
+    matches!(expr, Expr::Var { .. } | Expr::TypeForm(_) | Expr::AssociatedLookup(_))
+}
+
+fn statement_range(statement: &Statement) -> SourceRange {
+    match statement {
+        Statement::Expr { range, .. } | Statement::Break { range } | Statement::Continue { range } | Statement::Throw { range, .. } => *range,
+        Statement::Let(binding) => binding.range,
+        Statement::Return(statement) => statement.range,
+        Statement::For(statement) => statement.range,
+        _ => SourceRange::default(),
+    }
+}
+
+fn expr_construct(expr: &Expr) -> &'static str {
+    match expr {
+        Expr::Block(_) => "a closure",
+        Expr::Field { .. } => "a class field",
+        Expr::SuperVar { .. } => "`super`",
+        Expr::CurrentModule { .. } => "a module value",
+        Expr::SetProperty(_) | Expr::SetIndex(_) => "mutation",
+        Expr::Index(_) => "subscripting",
+        Expr::IfLet(_) | Expr::WhileLet(_) => "a pattern conditional",
+        Expr::Range(_) => "a range",
+        Expr::CallableReference(_) => "a callable reference",
+        Expr::BracketLiteral(_) | Expr::MapLiteral(_) | Expr::SetLiteral(_) => "a collection literal",
+        Expr::RecordLiteral(_) | Expr::RecordConstruction(_) => "a record",
+        Expr::TupleLiteral(_) => "a tuple",
+        Expr::ComparisonChain(_) => "a comparison chain",
+        Expr::TypeTest(_) | Expr::Membership(_) | Expr::IsMembership(_) => "a type test",
+        _ => "this expression",
+    }
+}

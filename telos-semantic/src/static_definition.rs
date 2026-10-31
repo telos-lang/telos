@@ -126,6 +126,48 @@ pub enum OperationalNode {
         result: Option<Box<OperationalNode>>,
     },
     Return(Option<Box<OperationalNode>>),
+    /// The receiver of the executing callable frame.
+    ReadReceiver,
+    /// A checked call whose exact target, specialization, and evidence are row
+    /// `site` of the executing program's call table. `receiver` is absent for
+    /// a class-side target, whose receiver is not a static value.
+    Call {
+        site: u32,
+        receiver: Option<Box<OperationalNode>>,
+        arguments: Vec<OperationalNode>,
+    },
+    /// Projection of the declared data component at `index`.
+    ComponentProjection {
+        target: Box<OperationalNode>,
+        index: u32,
+    },
+    /// A lexical `while` loop; its value is unit.
+    While {
+        condition: Box<OperationalNode>,
+        body: Box<OperationalNode>,
+    },
+    /// Leaves the innermost enclosing loop.
+    Break,
+    /// Continues the innermost enclosing loop.
+    Continue,
+    /// A checked `match`; arm patterns are rows of the executing program's
+    /// pattern table.
+    Match {
+        scrutinee: Box<OperationalNode>,
+        arms: Vec<OperationalMatchArm>,
+    },
+    /// `throw`: a static raise. The raised value is never constructed
+    /// (Static Evaluation §15.1).
+    Raise,
+}
+
+/// One arm of an operational `match`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OperationalMatchArm {
+    /// Row of the executing program's pattern table.
+    pub pattern: u32,
+    /// The arm body, evaluated with the pattern's bindings stored.
+    pub body: OperationalNode,
 }
 
 #[derive(Clone, Debug, PartialEq)]

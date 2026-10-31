@@ -3957,6 +3957,34 @@ fn hash_operational_node(
             15u8.hash(hasher);
             hash_operational_optional(value.as_deref(), semantic, hasher)?;
         }
+        N::ReadReceiver => 16u8.hash(hasher),
+        N::Call { site, receiver, arguments } => {
+            17u8.hash(hasher);
+            site.hash(hasher);
+            hash_operational_optional(receiver.as_deref(), semantic, hasher)?;
+            hash_operational_nodes(arguments, semantic, hasher)?;
+        }
+        N::ComponentProjection { target, index } => {
+            18u8.hash(hasher);
+            hash_operational_node(target, semantic, hasher)?;
+            index.hash(hasher);
+        }
+        N::While { condition, body } => {
+            19u8.hash(hasher);
+            hash_operational_node(condition, semantic, hasher)?;
+            hash_operational_node(body, semantic, hasher)?;
+        }
+        N::Break => 20u8.hash(hasher),
+        N::Continue => 21u8.hash(hasher),
+        N::Match { scrutinee, arms } => {
+            22u8.hash(hasher);
+            hash_operational_node(scrutinee, semantic, hasher)?;
+            for arm in arms {
+                arm.pattern.hash(hasher);
+                hash_operational_node(&arm.body, semantic, hasher)?;
+            }
+        }
+        N::Raise => 23u8.hash(hasher),
     }
     Ok(())
 }
@@ -4866,6 +4894,10 @@ fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &
                 S::NonConvergentSubstitution => 7u8.hash(hasher),
                 S::UnsupportedCanonicalSubstitution => 8u8.hash(hasher),
             }
+        }
+        E::StaticRaise { .. } | E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => {
+            20u8.hash(hasher);
+            error.to_string().hash(hasher);
         }
     }
 }

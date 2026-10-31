@@ -6,14 +6,14 @@
 from ..algebra.kind import QuantityKind, ProductKind, QuotientKind, PointKind
 from ..dimension.dimension import Dimension
 
-let lengthD = Dimension.base("measure.si.length")
-let massD = Dimension.base("measure.si.mass")
-let timeD = Dimension.base("measure.si.time")
-let currentD = Dimension.base("measure.si.current")
-let temperatureD = Dimension.base("measure.si.temperature")
-let substanceD = Dimension.base("measure.si.substance")
-let luminousD = Dimension.base("measure.si.luminous")
-let informationD = Dimension.base("measure.information")
+const lengthD = Dimension.base("measure.si.length")
+const massD = Dimension.base("measure.si.mass")
+const timeD = Dimension.base("measure.si.time")
+const currentD = Dimension.base("measure.si.current")
+const temperatureD = Dimension.base("measure.si.temperature")
+const substanceD = Dimension.base("measure.si.substance")
+const luminousD = Dimension.base("measure.si.luminous")
+const informationD = Dimension.base("measure.information")
 
 data Scalar()
 data Length()

@@ -78,6 +78,7 @@ pub mod static_definition;
 pub mod static_domain;
 pub mod static_eval;
 pub mod const_native;
+pub mod static_callable;
 pub mod static_intrinsic;
 pub mod static_key;
 pub mod static_value;

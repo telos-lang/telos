@@ -9253,6 +9253,73 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        // Static callable programs (Static Evaluation §15), lowered from the
+        // ordinary checked analysis of every source callable body before any
+        // constant executes. Constants consume them through exact call sites.
+        let declares_const_callable = callable_analyses.keys().any(|callable| {
+            callable_signatures
+                .get(callable)
+                .is_some_and(|signature| signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
+        });
+        let static_callable_programs = if constant_declarations.is_empty() && !declares_const_callable {
+            crate::static_callable::StaticCallableProgramTable::default()
+        } else {
+            let body_indexes = retained_sources
+                .iter()
+                .map(|(module, source)| (module.clone(), crate::static_callable::index_callable_bodies(&source.program.statements)))
+                .collect::<BTreeMap<_, _>>();
+            let bodies = callable_analyses.values().filter_map(|analysis| {
+                let syntax = body_indexes
+                    .get(analysis.callable.module())?
+                    .get(&(analysis.body_range.start, analysis.body_range.end))?;
+                Some((analysis.as_ref(), *syntax))
+            });
+            let is_static_constant = |symbol: &telos_modules::linker::SymbolId| {
+                constant_declarations.contains_key(&crate::static_constant::StaticConstantId(symbol.clone()))
+                    || static_constants_table.get_by_symbol(symbol).is_some()
+            };
+            crate::static_callable::StaticCallableProgramTable::build(bodies, &is_static_constant, Arc::make_mut(&mut self.static_values))
+        };
+        // A declared `const` body must be static-eligible at its definition
+        // (§15.4): its own body and every callee it can reach.
+        for (callable, ineligibility) in crate::static_callable::static_ineligibility(&static_callable_programs, &|callee| {
+            callable_signatures
+                .get(callee)
+                .is_some_and(|signature| signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
+        }) {
+            let Some(signature) = callable_signatures.get(&callable) else { continue };
+            if signature.static_call_contract != crate::signature::StaticCallContract::DeclaredConst {
+                continue;
+            }
+            let module = callable.module().clone();
+            let (range, detail) = match &ineligibility {
+                crate::static_callable::StaticIneligibility::Blocked(block) => (block.range, block.reason.to_string()),
+                crate::static_callable::StaticIneligibility::Callee { callee, range } => {
+                    (*range, format!("calls `{}`, which is not static-callable", callee.selector.encode()))
+                }
+            };
+            let cross_package = matches!(&ineligibility, crate::static_callable::StaticIneligibility::Callee { callee, .. }
+                if semantic_topology.owning_package(callee.module()) != semantic_topology.owning_package(&module));
+            let code = if cross_package { DiagnosticCode::StaticCalleeNotConst } else { DiagnosticCode::ConstBodyNotStatic };
+            diagnostics_map.entry(module.clone()).or_default().push(SemanticDiagnostic::error_in(
+                module,
+                code,
+                format!("`const` callable `{}` is not static: {detail}", callable.selector.encode()),
+                range,
+            ));
+        }
+        let static_callable_witnesses = |requirement: &crate::traits::TraitRequirementId| {
+            conformance_witness_plans
+                .iter()
+                .filter_map(|(_, plan)| match plan.requirements.get(requirement)? {
+                    crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                    | crate::impls::RequirementSelectionTemplate::TraitDefault { callable }
+                    | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => Some(callable.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+
         let mut checked_constants: BTreeMap<crate::static_constant::StaticConstantId, Arc<crate::static_constant::CheckedStaticConstantInitializer>> =
             BTreeMap::new();
         let mut constant_graph: BTreeMap<crate::static_constant::StaticConstantId, BTreeSet<crate::static_constant::StaticConstantId>> = BTreeMap::new();
@@ -9380,6 +9447,24 @@ impl SemanticWorkspaceSession {
             constant_graph.insert(id.clone(), const_deps);
             constant_record_key_dependencies.insert(id.clone(), record_key_deps);
             checked_constants.insert(id.clone(), checked);
+        }
+
+        // A constant also depends on every module `const` read by a program
+        // its initializer can reach.
+        for (id, dependencies) in constant_graph.iter_mut() {
+            let checked = checked_constants.get(id).cloned().or_else(|| {
+                self.db
+                    .product(&crate::db::QueryKey::StaticConstant(id.clone()))
+                    .and_then(|product| product.as_static_constant())
+                    .and_then(|product| product.checked.clone())
+            });
+            let Some(checked) = checked else { continue };
+            let roots = crate::static_callable::expression_call_targets(checked.expression.expressions.values());
+            dependencies.extend(
+                crate::static_callable::reachable_static_constant_reads(roots, &static_callable_programs, &static_callable_witnesses)
+                    .into_iter()
+                    .map(crate::static_constant::StaticConstantId),
+            );
         }
 
         struct ConstantTarjan<'a> {
@@ -9737,6 +9822,9 @@ impl SemanticWorkspaceSession {
                         crate::static_eval::StaticEvaluator::for_constant(&checked, Arc::make_mut(&mut self.static_values), &mut eval_budget, cancel)
                             .with_static_constants(&static_constants_table)
                             .with_static_definitions(&static_definitions_table)
+                            .with_callable_programs(&static_callable_programs)
+                            .with_hierarchy(&hierarchy)
+                            .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
                             .with_semantic_tables_mut(type_store, &data_semantics, &enum_semantics);
 
                     let outcome = evaluator.evaluate();
@@ -9761,6 +9849,7 @@ impl SemanticWorkspaceSession {
                             .and_then(|p| p.value.or(p.lkg_value))
                     };
 
+                    let outcome_diagnostics = static_constant_outcome_diagnostics(&checked, &decl.module_id, &outcome);
                     let product = Arc::new(crate::static_constant::StaticConstantProduct {
                         id: id.clone(),
                         declaration_range: decl.declaration_range,
@@ -9771,7 +9860,7 @@ impl SemanticWorkspaceSession {
                         residuals,
                         value,
                         lkg_value,
-                        diagnostics: checked.diagnostics.clone(),
+                        diagnostics: outcome_diagnostics,
                         imported: None,
                     });
 
@@ -12306,6 +12395,33 @@ fn field_lifecycle_source_fingerprint(unit: &ParsedModuleUnit) -> u64 {
 /// rejected precisely. Constant bindings are unknown during dependency
 /// discovery and acquire their type only from a published checked constant
 /// product during the final check.
+/// Checker diagnostics of a constant initializer plus the diagnostic for a
+/// static call chain that could not reduce (Static Evaluation §15, §18).
+fn static_constant_outcome_diagnostics(
+    checked: &crate::static_constant::CheckedStaticConstantInitializer,
+    module: &ModuleId,
+    outcome: &crate::static_eval::StaticEvalOutcome,
+) -> Arc<[SemanticDiagnostic]> {
+    use crate::static_eval::StaticEvalError as E;
+    let crate::static_eval::StaticEvalOutcome::Invalid(error) = outcome else {
+        return checked.diagnostics.clone();
+    };
+    let code = match error {
+        E::StaticRaise { .. } => DiagnosticCode::StaticRaise,
+        E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => DiagnosticCode::ConstBodyNotStatic,
+        _ => return checked.diagnostics.clone(),
+    };
+    let name = &checked.id.0.name;
+    let mut diagnostics = checked.diagnostics.to_vec();
+    diagnostics.push(SemanticDiagnostic::error_in(
+        module.clone(),
+        code,
+        format!("`const {name}` does not reduce statically: {error}"),
+        checked.initializer_range,
+    ));
+    diagnostics.into()
+}
+
 pub(crate) fn static_constant_binding_states(
     catalog: &crate::module_bindings::ModuleStaticBindingCatalog,
     runtime_states: &BTreeMap<telos_modules::linker::SymbolId, crate::checker::analysis::BindingState>,

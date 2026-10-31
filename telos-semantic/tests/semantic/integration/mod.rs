@@ -33,3 +33,4 @@ mod static_value_metadata;
 mod type_member_closure;
 mod universe_diagnostics;
 mod workspace;
+mod static_callable_execution;

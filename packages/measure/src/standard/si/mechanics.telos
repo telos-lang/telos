@@ -10,9 +10,9 @@ from .geometry import m2
 
 let mps = LinearUnit<Velocity>.define(Velocity(), "m/s", m / s)
 let kmph = LinearUnit<Velocity>.define(Velocity(), "km/h", km / h)
-let mps2 = LinearUnit<Acceleration>.define(Acceleration(), "m/s²", m / (s ** 2))
+const mps2 = LinearUnit<Acceleration>.define(Acceleration(), "m/s²", m / (s ** 2))
 
-let N = LinearUnit<Force>.define(Force(), "N", kg * m / (s ** 2))
+const N = LinearUnit<Force>.define(Force(), "N", kg * m / (s ** 2))
 let kN = kilo(N)
 let Pa = LinearUnit<Pressure>.define(Pressure(), "Pa", N / m2)
 let kPa = kilo(Pa)

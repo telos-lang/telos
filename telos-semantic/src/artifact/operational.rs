@@ -549,6 +549,14 @@ pub fn register_operational_template_roots(
                     walk(v, static_context, type_context, owner, ordinal)?;
                 }
             }
+            OperationalNode::ReadReceiver
+            | OperationalNode::Call { .. }
+            | OperationalNode::ComponentProjection { .. }
+            | OperationalNode::While { .. }
+            | OperationalNode::Break
+            | OperationalNode::Continue
+            | OperationalNode::Match { .. }
+            | OperationalNode::Raise => return Err(referential("callable operational node has no portable encoding")),
         }
         Ok(())
     }
@@ -698,6 +706,14 @@ fn export_op(node: &OperationalNode, static_context: &StaticExportContext, type_
         OperationalNode::Return(val) => OperationalOpV1::Return {
             value: val.as_ref().map(|v| export_op(v, static_context, type_context).map(Box::new)).transpose()?,
         },
+        OperationalNode::ReadReceiver
+        | OperationalNode::Call { .. }
+        | OperationalNode::ComponentProjection { .. }
+        | OperationalNode::While { .. }
+        | OperationalNode::Break
+        | OperationalNode::Continue
+        | OperationalNode::Match { .. }
+        | OperationalNode::Raise => return Err(referential("callable operational node has no portable encoding")),
     })
 }
 

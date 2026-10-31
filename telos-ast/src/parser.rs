@@ -7928,6 +7928,7 @@ impl<'source> Parser<'source> {
             if prec < min_prec {
                 break;
             }
+            let left_end = self.prev_end;
             let op_start = self.cur_start();
             self.advance();
             let op_range: SourceRange = (op_start..self.prev_end).into();
@@ -7959,8 +7960,10 @@ impl<'source> Parser<'source> {
                 }
                 chain_operators.push((op, op_range));
             } else {
+                // An open relation chain ends before this operator; its span
+                // must not reach into this operator's right operand.
                 if let Some(operands) = chain_operands.take() {
-                    left = finish_chain(operands, std::mem::take(&mut chain_operators), range);
+                    left = finish_chain(operands, std::mem::take(&mut chain_operators), (start..left_end).into());
                 }
                 let RelationOp::Binary(binary) = op else {
                     unreachable!("non-chain contextual relation handled above")
@@ -11168,6 +11171,21 @@ mod tests {
         assert_ne!(on_parameter.range, catch_parameter.range);
         assert_eq!(&source[on_parameter.range.start..on_parameter.range.end], "e");
         assert_eq!(&source[catch_parameter.range.start..catch_parameter.range.end], "e");
+    }
+
+    #[test]
+    fn a_relation_closed_by_a_looser_operator_keeps_its_own_span() {
+        let source = "a === b or c === d";
+        let Statement::Expr {
+            expr: Expr::Binary(or), ..
+        } = only_statement(source)
+        else {
+            panic!("expected `or` binary expression");
+        };
+        assert!(matches!(or.op, BinaryOp::Or));
+        assert_eq!(&source[or.range.start..or.range.end], source);
+        assert_eq!(&source[or.left.range().start..or.left.range().end], "a === b");
+        assert_eq!(&source[or.right.range().start..or.right.range().end], "c === d");
     }
 
     #[test]
