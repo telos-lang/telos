@@ -1474,6 +1474,10 @@ impl<'store> PortableIdentity<'store> {
                 7u8.hash(&mut hasher);
                 message.hash(&mut hasher);
             }
+            ConformanceCompleteness::CoherenceConflict(impls) => {
+                8u8.hash(&mut hasher);
+                sequence(impls.iter().map(|impl_id| hashed(impl_id))).hash(&mut hasher);
+            }
         }
         hasher.finish()
     }

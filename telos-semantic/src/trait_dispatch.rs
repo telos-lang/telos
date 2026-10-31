@@ -446,7 +446,9 @@ pub enum TraitDispatchResolution {
 
 /// Terminal proof state retained when ordinary member discovery found a trait
 /// candidate but could not produce executable conformance evidence. This is
-/// deliberately distinct from runtime-dynamic dispatch.
+/// deliberately distinct from runtime-dynamic dispatch. Conditional inherent
+/// candidates that stay unresolved share this set, so every consumer handles
+/// one terminal vocabulary.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TraitDispatchTerminal {
     Incomplete(ImplId),
@@ -457,6 +459,32 @@ pub enum TraitDispatchTerminal {
     Cancelled,
     BudgetExceeded(BudgetReport),
     InternalFailure(Box<str>),
+}
+
+impl TraitDispatchTerminal {
+    /// Projects an unresolved inherent applicability state into the shared
+    /// terminal set. Only the terminal variants reach this projection; a proven
+    /// positive or negative result is never a terminal and maps to an internal
+    /// failure rather than a silent choice.
+    pub(crate) fn from_inherent_applicability(outcome: crate::impls::ImplApplicabilityResult) -> Self {
+        use crate::impls::ImplApplicabilityResult;
+        match outcome {
+            // Ambiguous evidence is not yet constructed by the generic proof, so
+            // it has no dedicated terminal slot. It stays unresolved as unknown.
+            ImplApplicabilityResult::Ambiguous(_) => Self::Unknown(UnknownReason::InferenceAmbiguous),
+            ImplApplicabilityResult::Incomplete(impl_id) => Self::Incomplete(impl_id),
+            ImplApplicabilityResult::CoherenceConflict(impls) => Self::CoherenceConflict(impls),
+            ImplApplicabilityResult::Unknown(reason) => Self::Unknown(reason),
+            ImplApplicabilityResult::Blocked(reason) => Self::Blocked(reason),
+            ImplApplicabilityResult::Dynamic(obligation) => Self::Dynamic(obligation),
+            ImplApplicabilityResult::Cancelled => Self::Cancelled,
+            ImplApplicabilityResult::BudgetExceeded(report) => Self::BudgetExceeded(report),
+            ImplApplicabilityResult::InternalFailure(message) => Self::InternalFailure(message.into_boxed_str()),
+            ImplApplicabilityResult::Applicable(_) | ImplApplicabilityResult::NotApplicable => {
+                Self::InternalFailure("non-terminal applicability was projected as a terminal".into())
+            }
+        }
+    }
 }
 
 /// Computes the bounded target-family bucket for an ordinary receiver.

@@ -3397,17 +3397,22 @@ impl<'a> CheckingContext<'a> {
         side: DispatchSide,
         selector: &Selector,
         visited_owners: Box<[DeclarationId]>,
-    ) -> Option<ResolvedDispatch> {
+    ) -> ConditionalLookup {
         let variant = match self.store.get(specialization_receiver) {
             TypeData::ExactCase { variant, .. } => self.store.variant_identity(*variant).clone(),
-            _ => return None,
+            _ => return ConditionalLookup::Missing,
         };
-        let cond_set = self
+        let Some(cond_set) = self
             .dispatch
             .get()
             .get_conditional_members(&crate::impls::InherentImplTarget::ExactEnumCase(variant.clone()))
-            .cloned()?;
-        let member = cond_set.get_member(side, selector)?;
+            .cloned()
+        else {
+            return ConditionalLookup::Missing;
+        };
+        let Some(member) = cond_set.get_member(side, selector) else {
+            return ConditionalLookup::Missing;
+        };
         let proof_context = crate::impls::ConditionalImplProofContext {
             lexical_evidence: Some(&self.generic_evidence),
             conformance_index: self.conformance_semantics.map(|view| view.conformance_index),
@@ -3425,8 +3430,10 @@ impl<'a> CheckingContext<'a> {
             &self.ambient_constraints,
             &proof_context,
         );
-        let crate::impls::ImplApplicabilityResult::Applicable(spec) = app else {
-            return None;
+        let spec = match decide_conditional_candidate(app) {
+            ConditionalCandidateDecision::Selected(spec) => spec,
+            ConditionalCandidateDecision::NotApplicable => return ConditionalLookup::Missing,
+            ConditionalCandidateDecision::Terminal(terminal) => return ConditionalLookup::Terminal(terminal),
         };
 
         let selection = crate::dispatch::ConditionalDispatchSelection {
@@ -3435,7 +3442,9 @@ impl<'a> CheckingContext<'a> {
             declaring_owner: variant.owner.clone(),
             side,
         };
-        let capability = self.conditional_selected_call_capability(selection.clone(), &member.domain, spec)?;
+        let Some(capability) = self.conditional_selected_call_capability(selection.clone(), &member.domain, spec) else {
+            return ConditionalLookup::Terminal(incomplete_provenance_terminal());
+        };
 
         let mut signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature_template);
         let unspecialized_return = signature.return_type.clone();
@@ -3455,7 +3464,7 @@ impl<'a> CheckingContext<'a> {
             self.resolved_conditional_dispatches.insert(expression, selection.clone());
             self.resolved_conditional_capabilities.insert(expression, capability.clone());
         }
-        Some(ResolvedDispatch {
+        ConditionalLookup::Selected(Box::new(ResolvedDispatch {
             callable: member.callable.clone(),
             signature,
             visibility: member.visibility,
@@ -3472,7 +3481,7 @@ impl<'a> CheckingContext<'a> {
             trait_dispatch: None,
             abstract_contract: false,
             visited_owners,
-        })
+        }))
     }
 
     pub(crate) fn resolve_dispatch_target(&mut self, receiver: TypeId, selector: &Selector, lookup: crate::dispatch::DispatchLookup) -> ResolvedDispatchResult {
@@ -3822,8 +3831,10 @@ impl<'a> CheckingContext<'a> {
             ResolvedDispatchResult::Missing { visited_owners } => visited_owners.clone(),
             ResolvedDispatchResult::TraitTerminal(_) | ResolvedDispatchResult::Dynamic => Box::new([]),
         };
-        if let Some(resolved) = self.resolve_exact_case_conditional(specialization_receiver, side, selector, visited_owners) {
-            return ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(resolved)));
+        match self.resolve_exact_case_conditional(specialization_receiver, side, selector, visited_owners) {
+            ConditionalLookup::Selected(resolved) => return ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(*resolved))),
+            ConditionalLookup::Terminal(terminal) => return ResolvedDispatchResult::TraitTerminal(terminal),
+            ConditionalLookup::Missing => {}
         }
         match result {
             ResolvedDispatchResult::Found(mut resolved) => {
@@ -3882,88 +3893,97 @@ impl<'a> CheckingContext<'a> {
                     record_declaration_surface_dependency(&self.semantic_dependencies, owner);
                 }
 
+                // Owners are visited most-derived first. The first candidate that is
+                // not proven `NotApplicable` decides the selector, so a terminal state
+                // blocks trait fallback and every lower-precedence owner.
                 for owner in visited_owners.iter() {
                     let cond_set = self
                         .dispatch
                         .get()
                         .get_conditional_members(&crate::impls::InherentImplTarget::Declaration(owner.clone()))
                         .cloned();
-                    if let Some(cond_set) = cond_set {
-                        if let Some(member) = cond_set.get_member(side, selector) {
-                            if let Ok(receiver_spec) =
-                                specialize_receiver_to_owner(&mut *self.store, &self.hierarchy, specialization_receiver, owner, &self.control)
-                            {
-                                let owner_type = receiver_spec.path.last().map(|s| s.specialized_form).unwrap_or(specialization_receiver);
-                                let proof_context = crate::impls::ConditionalImplProofContext {
-                                    lexical_evidence: Some(&self.generic_evidence),
-                                    conformance_index: self.conformance_semantics.map(|view| view.conformance_index),
-                                    witness_plans: self.conformance_semantics.map(|view| view.witness_plans),
-                                    trait_surfaces: self.conformance_semantics.map(|view| view.trait_surfaces),
-                                    derived_rules: self.conformance_semantics.map(|view| view.derived_conformance_rules),
-                                    declarations: Some(self.declarations),
-                                };
-                                let app = crate::impls::check_impl_domain_applicability_with_proofs(
-                                    self.store,
-                                    &self.hierarchy,
-                                    &member.domain,
-                                    specialization_receiver,
-                                    owner_type,
-                                    &self.ambient_constraints,
-                                    &proof_context,
-                                );
-                                if let crate::impls::ImplApplicabilityResult::Applicable(spec) = app {
-                                    let selection = crate::dispatch::ConditionalDispatchSelection {
-                                        impl_id: member.impl_id.clone(),
-                                        callable: member.callable.clone(),
-                                        declaring_owner: owner.clone(),
-                                        side,
-                                    };
-                                    if let Some(capability) = self.conditional_selected_call_capability(selection.clone(), &member.domain, spec) {
-                                        let mut signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature_template);
-                                        let unspecialized_return = signature.return_type.clone();
-                                        let mut environment = receiver_spec.environment;
-                                        for (&p, &t) in &capability.applicability.bindings {
-                                            environment.bind_param(p, t).expect("conditional dispatch environment is source mutable");
-                                        }
-                                        let env = environment.clone();
-                                        let specialize_type = |ctx: &mut Self, ty| {
-                                            let self_specialized = ctx.specialize_self_type(specialization_receiver, ty);
-                                            crate::types::environment::TypeView::new(self_specialized, env.clone()).materialize(ctx.store)
-                                        };
-                                        for parameter in &mut signature.parameters {
-                                            parameter.ty = parameter.ty.map_type(|ty| specialize_type(self, ty));
-                                        }
-                                        signature.return_type = signature.return_type.map_type(|ty| specialize_type(self, ty));
-                                        self.dependencies.insert(member.callable.clone());
-                                        self.record_consumed_callable_signature(&member.callable, &signature);
-                                        if let Some(expression) = self.current_expression_id() {
-                                            self.resolved_callables.insert(expression, member.callable.clone());
-                                            self.resolved_conditional_dispatches.insert(expression, selection.clone());
-                                            self.resolved_conditional_capabilities.insert(expression, capability.clone());
-                                        }
-                                        return ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(ResolvedDispatch {
-                                            callable: member.callable.clone(),
-                                            signature,
-                                            visibility: member.visibility,
-                                            access_denied: false,
-                                            specialization: Some(crate::dispatch::DispatchSignatureSpecialization {
-                                                receiver: specialization_receiver,
-                                                declaring_owner: owner.clone(),
-                                                environment,
-                                                path: receiver_spec.path,
-                                                unspecialized_return,
-                                            }),
-                                            conditional: Some(selection),
-                                            conditional_capability: Some(capability),
-                                            trait_dispatch: None,
-                                            abstract_contract: false,
-                                            visited_owners,
-                                        })));
-                                    }
-                                }
-                            }
-                        }
+                    let Some(cond_set) = cond_set else {
+                        continue;
+                    };
+                    let Some(member) = cond_set.get_member(side, selector) else {
+                        continue;
+                    };
+                    let receiver_spec = match specialize_receiver_to_owner(&mut *self.store, &self.hierarchy, specialization_receiver, owner, &self.control) {
+                        Ok(receiver_spec) => receiver_spec,
+                        Err(error) => return ResolvedDispatchResult::TraitTerminal(receiver_specialization_terminal(error)),
+                    };
+                    let owner_type = receiver_spec.path.last().map(|s| s.specialized_form).unwrap_or(specialization_receiver);
+                    let proof_context = crate::impls::ConditionalImplProofContext {
+                        lexical_evidence: Some(&self.generic_evidence),
+                        conformance_index: self.conformance_semantics.map(|view| view.conformance_index),
+                        witness_plans: self.conformance_semantics.map(|view| view.witness_plans),
+                        trait_surfaces: self.conformance_semantics.map(|view| view.trait_surfaces),
+                        derived_rules: self.conformance_semantics.map(|view| view.derived_conformance_rules),
+                        declarations: Some(self.declarations),
+                    };
+                    let app = crate::impls::check_impl_domain_applicability_with_proofs(
+                        self.store,
+                        &self.hierarchy,
+                        &member.domain,
+                        specialization_receiver,
+                        owner_type,
+                        &self.ambient_constraints,
+                        &proof_context,
+                    );
+                    let spec = match decide_conditional_candidate(app) {
+                        ConditionalCandidateDecision::Selected(spec) => spec,
+                        ConditionalCandidateDecision::NotApplicable => continue,
+                        ConditionalCandidateDecision::Terminal(terminal) => return ResolvedDispatchResult::TraitTerminal(terminal),
+                    };
+                    let selection = crate::dispatch::ConditionalDispatchSelection {
+                        impl_id: member.impl_id.clone(),
+                        callable: member.callable.clone(),
+                        declaring_owner: owner.clone(),
+                        side,
+                    };
+                    let Some(capability) = self.conditional_selected_call_capability(selection.clone(), &member.domain, spec) else {
+                        return ResolvedDispatchResult::TraitTerminal(incomplete_provenance_terminal());
+                    };
+                    let mut signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature_template);
+                    let unspecialized_return = signature.return_type.clone();
+                    let mut environment = receiver_spec.environment;
+                    for (&p, &t) in &capability.applicability.bindings {
+                        environment.bind_param(p, t).expect("conditional dispatch environment is source mutable");
                     }
+                    let env = environment.clone();
+                    let specialize_type = |ctx: &mut Self, ty| {
+                        let self_specialized = ctx.specialize_self_type(specialization_receiver, ty);
+                        crate::types::environment::TypeView::new(self_specialized, env.clone()).materialize(ctx.store)
+                    };
+                    for parameter in &mut signature.parameters {
+                        parameter.ty = parameter.ty.map_type(|ty| specialize_type(self, ty));
+                    }
+                    signature.return_type = signature.return_type.map_type(|ty| specialize_type(self, ty));
+                    self.dependencies.insert(member.callable.clone());
+                    self.record_consumed_callable_signature(&member.callable, &signature);
+                    if let Some(expression) = self.current_expression_id() {
+                        self.resolved_callables.insert(expression, member.callable.clone());
+                        self.resolved_conditional_dispatches.insert(expression, selection.clone());
+                        self.resolved_conditional_capabilities.insert(expression, capability.clone());
+                    }
+                    return ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(ResolvedDispatch {
+                        callable: member.callable.clone(),
+                        signature,
+                        visibility: member.visibility,
+                        access_denied: false,
+                        specialization: Some(crate::dispatch::DispatchSignatureSpecialization {
+                            receiver: specialization_receiver,
+                            declaring_owner: owner.clone(),
+                            environment,
+                            path: receiver_spec.path,
+                            unspecialized_return,
+                        }),
+                        conditional: Some(selection),
+                        conditional_capability: Some(capability),
+                        trait_dispatch: None,
+                        abstract_contract: false,
+                        visited_owners,
+                    })));
                 }
 
                 if let Some(result) = self.resolve_assumed_trait_target(conformance_receiver, selector, side) {
@@ -4981,5 +5001,47 @@ mod tests {
         };
         assert_eq!(resolved.callable, callable);
         assert_eq!(resolved.signature.return_type.ty(), Some(int));
+    }
+}
+
+/// Proof-aware outcome of one conditional lookup. `Missing` means no candidate
+/// can affect the selector. `Terminal` must block ordinary and trait fallback.
+enum ConditionalLookup {
+    Selected(Box<ResolvedDispatch>),
+    Missing,
+    Terminal(crate::trait_dispatch::TraitDispatchTerminal),
+}
+
+/// Precedence decision for one conditional candidate. Only `NotApplicable`
+/// lets lower-precedence candidates or ordinary fallback continue.
+enum ConditionalCandidateDecision {
+    Selected(crate::impls::InherentImplSpecialization),
+    NotApplicable,
+    Terminal(crate::trait_dispatch::TraitDispatchTerminal),
+}
+
+fn decide_conditional_candidate(outcome: crate::impls::ImplApplicabilityResult) -> ConditionalCandidateDecision {
+    match outcome {
+        crate::impls::ImplApplicabilityResult::Applicable(spec) => ConditionalCandidateDecision::Selected(spec),
+        crate::impls::ImplApplicabilityResult::NotApplicable => ConditionalCandidateDecision::NotApplicable,
+        terminal => ConditionalCandidateDecision::Terminal(crate::trait_dispatch::TraitDispatchTerminal::from_inherent_applicability(terminal)),
+    }
+}
+
+/// An applicable conditional candidate without complete conformance provenance
+/// has no executable authority. That is an internal inconsistency, not absence.
+fn incomplete_provenance_terminal() -> crate::trait_dispatch::TraitDispatchTerminal {
+    crate::trait_dispatch::TraitDispatchTerminal::InternalFailure("applicable conditional candidate lacks complete conformance provenance".into())
+}
+
+/// Maps a failed receiver specialization to its terminal state. A candidate
+/// whose owner cannot be specialized is unresolved, never absent.
+fn receiver_specialization_terminal(failure: ReceiverSpecializationFailure) -> crate::trait_dispatch::TraitDispatchTerminal {
+    use crate::trait_dispatch::TraitDispatchTerminal;
+    match failure {
+        ReceiverSpecializationFailure::Blocked(reason) => TraitDispatchTerminal::Blocked(reason),
+        ReceiverSpecializationFailure::Cancelled => TraitDispatchTerminal::Cancelled,
+        ReceiverSpecializationFailure::BudgetExceeded(report) => TraitDispatchTerminal::BudgetExceeded(report),
+        other => TraitDispatchTerminal::InternalFailure(format!("conditional candidate owner specialization failed: {other:?}").into_boxed_str()),
     }
 }
