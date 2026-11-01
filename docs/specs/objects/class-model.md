@@ -1,7 +1,7 @@
 # Telos Language Specification — Class Model
 
-- **Status:** Proposed consolidation specification
-- **Intended specification domain:** `docs/specs/objects/`
+- **Status:** Normative
+- **Semantic ownership:** class declarations, class objects, metaclasses, inheritance, hierarchy stability, subclassability, and non-inheritable classes
 - **Primary decisions:** TDR-0002, TDR-0035, TDR-0053, TDR-0054, TDR-0074, TDR-0101, TDR-0104
 
 ---
@@ -25,12 +25,12 @@ It owns:
 
 This specification does **not** define:
 
-- instance field syntax, defaults, immutable-field completion, or constructor initialization — see [Class Instance Fields and Construction](../../specs/objects/classes.md);
-- foundational value/object identity — see [Values](../../specs/objects/values.md);
-- selector identity or method dispatch — see [Dispatch](../../specs/callables/dispatch.md);
-- source declaration access modifiers — see [Source Declarations](../../specs/source-declarations.md);
-- runtime type-value protocol and `Meta<C>` — see [Type Values](../../specs/typing/type-values.md);
-- physical VM class/object representation — see [VM Values and Objects](../../specs/vm/values-and-objects.md);
+- instance field syntax, defaults, immutable-field completion, or constructor initialization — see [Class Instance Fields and Construction](../objects/classes.md);
+- foundational value/object identity — see [Values](../objects/values.md);
+- selector identity or method dispatch — see [Dispatch](../callables/dispatch.md);
+- source declaration access modifiers — see [Source Declarations](../source-declarations.md);
+- runtime type-value protocol and `Meta<C>` — see [Type Values](../typing/type-values.md);
+- physical VM class/object representation — see [VM Values and Objects](../vm/values-and-objects.md);
 - singleton `object` declarations — see [Object Declarations](object-declarations.md).
 
 The class model is semantic. A conforming implementation may use different internal data structures so long as the relationships defined here remain observationally equivalent.
@@ -165,7 +165,7 @@ Consequently:
 - class identity does not mutate because a source name is rebound;
 - artifact relocation may reconstruct a fresh runtime class object while preserving the same stable declaration identity.
 
-The relationship between declaration bindings and access domains is specified by [Source Declarations](../../specs/source-declarations.md).
+The relationship between declaration bindings and access domains is specified by [Source Declarations](../source-declarations.md).
 
 ---
 
@@ -200,7 +200,7 @@ The exact runtime class relation is therefore distinct from nominal membership.
 
 ## 7. Class objects denote instances of their class and subclasses
 
-A class object is also a runtime type value under [Type Values](../../specs/typing/type-values.md).
+A class object is also a runtime type value under [Type Values](../typing/type-values.md).
 
 For a class object `C`, its denotation is:
 
@@ -374,7 +374,7 @@ a class-side lookup beginning from `Child` may inherit behavior from `Base` acco
 Child.class -> Base.class -> ...
 ```
 
-Selector lookup itself is owned by [Dispatch](../../specs/callables/dispatch.md).
+Selector lookup itself is owned by [Dispatch](../callables/dispatch.md).
 
 ---
 
@@ -657,7 +657,7 @@ Generic class constructors and applied generic class identities follow the typin
 
 ## 22. `Meta<C>` follows the class hierarchy
 
-Under [Type Values](../../specs/typing/type-values.md), `Meta<C>` is the type of class objects whose instance domains are subtypes of `C`.
+Under [Type Values](../typing/type-values.md), `Meta<C>` is the type of class objects whose instance domains are subtypes of `C`.
 
 The class model supplies the ancestry evidence that makes this work.
 
@@ -734,7 +734,7 @@ Stable declaration identity is the semantic authority.
 
 ## 25. Fields and construction
 
-[Class Instance Fields and Construction](../../specs/objects/classes.md) owns:
+[Class Instance Fields and Construction](../objects/classes.md) owns:
 
 - field declarations;
 - defaults;
@@ -767,7 +767,7 @@ The object declaration specification owns the singleton cardinality and declarat
 
 ## 27. Data objects
 
-[Data Objects](../../specs/objects/data-objects.md) are nominal and non-inheritable but are not ordinary identity-bearing class-instance declarations.
+[Data Objects](../objects/data-objects.md) are nominal and non-inheritable but are not ordinary identity-bearing class-instance declarations.
 
 Their transparency, value identity, constructor semantics, and representation freedom are owned by the data specification.
 

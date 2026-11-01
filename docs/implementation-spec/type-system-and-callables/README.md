@@ -91,7 +91,7 @@ Each landing that changes an encoded shape bumps exactly the schemas it changes 
 | P1 phase 3 (bound references) | type metadata; type graph; `SEMANTIC_WORLD` section | next free number |
 | P4 phase 5 (type values) | `EXECUTABLE` (type constants, `LoadTypeConst`) | next free number |
 | P5 phase 6 (plans) | `SEMANTIC_WORLD` section (plan pool); `EXECUTABLE` (plan opcodes) | next free number |
-| P2 phase 7 (`const`) | new section `STATIC_BODIES`; `SEMANTIC_WORLD` section (static-use records) | choose an unused section tag and schema version at landing after inspecting the live artifact format |
+| P2 phase 7 (`const`) | new section `STATIC_BODIES`; `SEMANTIC_WORLD` section (static-use records) | use normative `STATIC_BODIES` tag 8 and section schema 1 |
 
 "Next free number" is assigned when the landing merges, because P1 and P3 can land in either order. The state file records the number actually used.
 

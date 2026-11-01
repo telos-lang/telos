@@ -713,7 +713,7 @@ The first test may be runtime-dependent. The second is statically true from subt
 A nominal runtime membership test MUST agree with the semantic inheritance relation.
 
 For an object-attached class `C` with canonical object `O`, runtime membership
-uses this same class-ancestry rule. `x is C` accepts exactly `O` because `C` is
+uses this same class-ancestry rule. The singleton/cardinality premise is defined by [Object Declarations](../objects/object-declarations.md). `x is C` accepts exactly `O` because `C` is
 non-inheritable and `O` is its sole exact-class instance. This consequence adds
 no identity-specific membership operation.
 

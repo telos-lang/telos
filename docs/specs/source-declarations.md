@@ -48,14 +48,26 @@ declarations.
 
 `object` is a declaration category, not a modifier. Its accepted design is
 recorded in [TDR-0104](../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md);
-the detailed [Object Declarations specification draft](../implementation-spec/_todo/object-declarations.md)
-is pending integration into the canonical specification corpus. An object
+the detailed [Object Declarations](objects/object-declarations.md) specification. An object
 declaration may use the ordinary visibility/access modifiers. It does not
 admit `native`, `foreign`, `intrinsic`, or `primitive`; none of these modifiers
 grants authority to create its canonical instance. In
 `object O for C`, the object and attached-class bindings are distinct
 declaration identities that share the declaration's access domain. The hidden
 class in `object O` has no separate lexical binding or modifier.
+
+A named object declaration reserves both names atomically before publication:
+
+```text
+object O for C
+  O -> canonical object binding
+  C -> attached class-object binding
+```
+
+A collision on either name invalidates the whole declaration; `object Same for Same`
+is invalid. Both bindings share the declaration access domain and become readable only
+after successful one-shot object initialization. A hidden attached class still has stable
+semantic declaration identity even though it introduces no lexical class binding.
 
 ```telos
 native class Buffer {

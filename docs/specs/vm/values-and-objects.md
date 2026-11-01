@@ -1282,7 +1282,7 @@ a relationship to its one canonical instance. The VM MUST reject fresh
 ordinary allocation of that class and permit allocation only through
 declaration materialization. The policy and relationship may use
 implementation-owned fields; no new `Value` representation is required. See
-[proposed VM Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+[VM Singleton Objects](singleton-objects.md).
 
 ---
 

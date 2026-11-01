@@ -289,7 +289,7 @@ subclassing. This law constrains nominal class inheritance; it does not erase
 other subtype or conformance relationships.
 
 **Kind:** Nominal hierarchy law
-**Depends on:** T0100–T0103; [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md); proposed [Class Model specification](../../../implementation-spec/_todo/class-model.md)
+**Depends on:** T0100–T0103; [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md); [Class Model](../../objects/class-model.md)
 
 ### T0768 — `ObjectAttachedClassHasOneExactInstance`
 
@@ -297,7 +297,7 @@ The canonical object is the only runtime object whose exact class is its
 attached class.
 
 **Kind:** Runtime cardinality law
-**Depends on:** T0767; [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md); proposed [Object Declarations specification](../../../implementation-spec/_todo/object-declarations.md)
+**Depends on:** T0767; [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md); [Object Declarations](../../objects/object-declarations.md)
 
 ### T0769 — `ObjectAttachedClassDenotesCanonicalObject`
 

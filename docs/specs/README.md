@@ -24,6 +24,7 @@ Language specifications define source-visible and semantic behavior independent 
 They include:
 
 - [`bindings-and-fields.md`](bindings-and-fields.md) — runtime binding phase/mutability, uninitialized mutable storage, local initialization proof, and field initialization/mutability;
+- [`name-resolution.md`](name-resolution.md) — source-name denotation, lexical/module lookup, shadowing/collisions, unresolved-name states, implicit-receiver fallback, and final resolution certification;
 - [`static-evaluation.md`](static-evaluation.md) — compile-time constants, executable static `type` definitions, static control, static calls and the `const` contract, residualization, proof predicates, budgets, and materialization;
 - [`sequence-literals.md`](sequence-literals.md) — homogeneous bracket syntax, collection-family selection, contextual inference, and runtime/static defaults;
 - [`collection-families.md`](collection-families.md) — mutable hash-keyed collection semantics, including `MutableBag`, `IndexedDict`, and `OrderedSet`;
@@ -35,7 +36,7 @@ They include:
 - [`tuple-and-record-typing.md`](tuple-and-record-typing.md) — Tuple/Record typing details that compose with the general structural-product model;
 - [`generic-constraints.md`](generic-constraints.md) — generic `where` constraints, conformance bounds, associated specialization, generic projection, equivalence, and subtyping constraints;
 - [`associated-types.md`](associated-types.md) — trait-owned associated declarations, conformance bindings, and the trait specialization of general type members;
-- [`objects/`](objects/) — values, classes and instance fields, runtime algebraic data, traits, and implementation declarations;
+- [`objects/`](objects/) — values, the general class/metaclass model, class instance fields/construction, `object` singleton declarations, runtime algebraic data, traits, and implementation declarations;
 - [`objects/characters.md`](objects/characters.md) — Unicode-scalar `Char` values, character literals, exactness, and scalar classifications;
 - [`callables/`](callables/) — selectors, arguments, methods, module functions, callable values, closures, references, families, dispatch, execution context, binding, and callable reflection.
 - [`collections/`](collections/) — source-visible collection contracts and explicitly marked proposed targets for new types; structural Tuple and Record semantics remain owned by [`structural-products.md`](structural-products.md) and [`tuple-and-record-typing.md`](tuple-and-record-typing.md).
@@ -128,6 +129,7 @@ An accepted decision or implementation checkpoint that changes current language 
 | Domain | Owning specification |
 | --- | --- |
 | Runtime binding/field mutability and initialization | [`bindings-and-fields.md`](bindings-and-fields.md) |
+| Source-name denotation, lexical/module lookup, shadowing, unresolved states, and final resolution certification | [`name-resolution.md`](name-resolution.md) |
 | Static evaluation, constants, static `type` computation, residualization, proof predicates | [`static-evaluation.md`](static-evaluation.md) |
 | Homogeneous sequence literal syntax, contextual family selection, and runtime/static defaults | [`sequence-literals.md`](sequence-literals.md) |
 | Domains, kinds, carriers, pack binder domains, compile-time parameter domains, kind polymorphism | [`type-level-domains.md`](type-level-domains.md) |
@@ -164,7 +166,9 @@ An accepted decision or implementation checkpoint that changes current language 
 | Foundational value/object semantics and exactness | [`objects/values.md`](objects/values.md) |
 | Unicode scalar values and character literal syntax | [`objects/characters.md`](objects/characters.md) |
 | UTF-8 String/Text model and text utilities | [`text.md`](text.md) |
+| General class/class-object/metaclass identity, inheritance, hierarchy stability, subclassability, and non-inheritable classes | [`objects/class-model.md`](objects/class-model.md) |
 | Class instance fields, defaults, and constructor initialization | [`objects/classes.md`](objects/classes.md) |
+| Source `object` declarations, attached classes, canonical-instance semantics, initialization, and typing | [`objects/object-declarations.md`](objects/object-declarations.md) |
 | Nominal transparent data objects | [`objects/data-objects.md`](objects/data-objects.md) |
 | Runtime closed sums, cases, exact-case semantics, and case construction | [`objects/enums.md`](objects/enums.md) |
 | Traits, requirements, witnesses, defaults, conformance, coherence | [`objects/traits.md`](objects/traits.md) |
@@ -187,6 +191,7 @@ An accepted decision or implementation checkpoint that changes current language 
 | VM bytecode set and bytecode contracts | [`vm/bytecodes.md`](vm/bytecodes.md) |
 | VM execution model | [`vm/vm-execution-model.md`](vm/vm-execution-model.md) |
 | VM value/object representation | [`vm/values-and-objects.md`](vm/values-and-objects.md) |
+| VM enforcement of `object` singleton cardinality and canonical materialization | [`vm/singleton-objects.md`](vm/singleton-objects.md) |
 | VM product representation | [`vm/products.md`](vm/products.md) |
 
 When a new specification is added, this table should be updated if the document becomes the canonical owner of a distinct semantic domain.

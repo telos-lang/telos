@@ -124,6 +124,7 @@ non-inheritable and has one canonical instance `O`, that denotation contains
 only `O`. The named form exposes `C` as a binding; the unnamed form exposes the
 same class object through `O.class`. This singleton denotation does not make
 `O` a static value or an `exact(O)` type.
+The declaration/cardinality contract is owned by [Object Declarations](../objects/object-declarations.md).
 
 ### 3.1 Generic constructors
 

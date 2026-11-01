@@ -131,6 +131,7 @@ UnitExactIdentity {
 An object-attached class may have one runtime inhabitant without making that
 identity-bearing object a static value. Its singleton nominal denotation does
 not widen the admissible values of `exact(v)`.
+See [Object Declarations](../../objects/object-declarations.md) and [`type.static-value`](type.static-value.md).
 
 **Kind:** Well-formedness law  
 **Depends on:** `type.static-value`

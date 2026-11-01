@@ -1,10 +1,10 @@
 # Telos VM Singleton Objects
 
-- **Status:** Proposed implementation-internals specification
-- **Intended specification domain:** `docs/specs/vm/`
+- **Status:** Normative implementation-internals specification
+- **Specification domain:** `docs/specs/vm/`
 - **Primary decision:** [TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — the VM enforces singleton cardinality across allocation and class-creation paths.
-- **Language owner:** [Object Declarations](object-declarations.md)
-- **Class-model owner:** [Class Model](class-model.md)
+- **Language owner:** [Object Declarations](../objects/object-declarations.md)
+- **Class-model owner:** [Class Model](../objects/class-model.md)
 
 ---
 
@@ -441,7 +441,7 @@ NewInstance(O) where O is the existing canonical instance used for parent constr
     -> O
 ```
 
-The exact instruction encoding is owned by [VM Bytecodes](../../specs/vm/bytecodes.md).
+The exact instruction encoding is owned by [VM Bytecodes](../vm/bytecodes.md).
 
 This specification owns only the allocation/cardinality effect.
 
@@ -725,7 +725,7 @@ initializer recipe
 module publication relation
 ```
 
-The exact wire structure is owned by [Telosc compiler artifact](../../specs/compiler-artifacts/telosc.md).
+The exact wire structure is owned by [Telosc compiler artifact](../compiler-artifacts/telosc.md).
 
 ---
 
@@ -949,13 +949,13 @@ No transition may produce a second canonical object.
 
 ## 51. VM Values and Objects
 
-[VM Values and Objects](../../specs/vm/values-and-objects.md) must classify canonical object instances as ordinary identity-bearing heap-backed objects rather than adding a singleton-specific immediate value category.
+[VM Values and Objects](../vm/values-and-objects.md) must classify canonical object instances as ordinary identity-bearing heap-backed objects rather than adding a singleton-specific immediate value category.
 
 ---
 
 ## 52. VM Bytecodes
 
-[VM Bytecodes](../../specs/vm/bytecodes.md) owns the actual instruction-level realization.
+[VM Bytecodes](../vm/bytecodes.md) owns the actual instruction-level realization.
 
 Whether the implementation uses:
 
@@ -977,7 +977,7 @@ Any instruction that performs fresh class-instance allocation must obey the allo
 
 ## 53. VM Execution Model
 
-[VM Execution Model](../../specs/vm/vm-execution-model.md) owns execution-state machinery.
+[VM Execution Model](../vm/vm-execution-model.md) owns execution-state machinery.
 
 Object initialization executes through ordinary frame/control machinery but must preserve the singleton lifecycle and module-publication rules defined here.
 
@@ -985,7 +985,7 @@ Object initialization executes through ordinary frame/control machinery but must
 
 ## 54. Compiler artifacts
 
-[Telosc compiler artifact](../../specs/compiler-artifacts/telosc.md) owns portable wire format and loading.
+[Telosc compiler artifact](../compiler-artifacts/telosc.md) owns portable wire format and loading.
 
 This specification owns the runtime invariants that artifact loading must reconstruct and validate.
 

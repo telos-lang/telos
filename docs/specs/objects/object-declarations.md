@@ -1,7 +1,7 @@
 # Object Declarations
 
-- **Status:** Proposed specification; core design ratified by TDR-0104
-- **Intended specification domain:** `docs/specs/objects/`
+- **Status:** Normative; core design ratified by TDR-0104
+- **Semantic ownership:** source-language `object` declarations, attached classes, canonical instances, initialization, typing, and publication
 - **Primary decision:** [TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — accepted; object declarations pair one canonical instance with one attached non-inheritable class
 
 ---
@@ -35,11 +35,11 @@ This specification owns:
 
 The general class/metaclass/hierarchy model is defined by [Class Model](class-model.md).
 
-Field/default/immutable initialization rules are defined by [Class Instance Fields and Construction](../../specs/objects/classes.md).
+Field/default/immutable initialization rules are defined by [Class Instance Fields and Construction](../objects/classes.md).
 
-Foundational object identity is defined by [Values](../../specs/objects/values.md).
+Foundational object identity is defined by [Values](../objects/values.md).
 
-Runtime enforcement of singleton cardinality is specified by [VM Singleton Objects](singleton-objects.md).
+Runtime enforcement of singleton cardinality is specified by [VM Singleton Objects](../vm/singleton-objects.md).
 
 This document deliberately does **not** extend the static-value universe or redefine `exact(v)`.
 
@@ -750,7 +750,7 @@ is fixed by materialization, not selected by user code.
 
 The attached class uses the same field/default rules as ordinary classes.
 
-A field default is evaluated according to [Class Instance Fields and Construction](../../specs/objects/classes.md).
+A field default is evaluated according to [Class Instance Fields and Construction](../objects/classes.md).
 
 The object declaration does not define an alternative default-evaluation model.
 
@@ -959,7 +959,7 @@ For named attached class `C`, the value:
 C
 ```
 
-is the ordinary runtime class object and type value defined by [Type Values](../../specs/typing/type-values.md).
+is the ordinary runtime class object and type value defined by [Type Values](../typing/type-values.md).
 
 It denotes:
 

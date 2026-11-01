@@ -814,7 +814,7 @@ named attached class until initialization succeeds. A failure prevents
 successful module publication under the ordinary module-failure rules.
 
 The exact logical bytecode sequence is compiler-owned. Allocation and identity
-requirements are detailed in the proposed [VM Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+requirements are detailed in the proposed [VM Singleton Objects](singleton-objects.md).
 
 ---
 

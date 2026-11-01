@@ -53,9 +53,11 @@ rejected.
 | 5 | PRESENTATION | Optional tooling |
 | 6 | SOURCE_MAPS | Optional logical source mapping |
 | 7 | EXECUTABLE | Required by PORTABLE_EXECUTABLE |
+| 8 | STATIC_BODIES | Required by STATIC_CALLABLE_BODIES_V1 when static programs are published |
 
-Capability bits 0 through 4 are compiler image, RuntimePublic metadata,
-presentation, source maps, and portable executable respectively.
+Capability bits 0 through 5 are compiler image, RuntimePublic metadata,
+presentation, source maps, portable executable, and static callable bodies respectively.
+Capability bit 5 is named `STATIC_CALLABLE_BODIES_V1`.
 Section flag bit 0 means REQUIRED. Bit 1 reserves COMPRESSED and is unsupported
 in schema 2. Unknown flag bits are rejected. Unknown required section kinds are
 rejected; unknown optional kinds may be skipped. Known section schemas must
@@ -192,7 +194,217 @@ executable only as the target of an authorized static call edge. A project-only 
 within its package. Membership in the reachable-helper lane changes neither exports nor access
 control.
 
-Implementation of these lanes and hashes is tracked by C00 work packages A01 and A02.
+### `STATIC_BODIES` payload schema 1
+
+Section kind **8** is reserved for `STATIC_BODIES`. The section schema is
+independently versioned; schema **1** is the first portable static-callable
+encoding. An artifact that publishes at least one static body MUST set
+`STATIC_CALLABLE_BODIES_V1`, include `STATIC_BODIES`, and mark that section
+`REQUIRED`. An artifact with no published static body MAY omit both the
+capability and the section. The outer container remains schema 2.
+
+The payload begins with:
+
+```text
+u32 payload_schema = 1
+u32 program_schema = 1
+u32 body_count
+StaticBodyEntryV1[body_count]
+```
+
+Entries are sorted by the canonical byte encoding of `StableCallableRef`.
+Duplicate owners are invalid. Counts, recursive node depth, strings, tables, and
+aggregate allocation remain subject to the container validation limits.
+
+A body row is:
+
+```text
+StaticBodyEntryV1 {
+    owner: StableCallableRef
+    lane: u8
+    direct_semantic_hash: [u8; 32]
+    execution_identity: [u8; 32]
+
+    parameter_count: u32
+    local_count: u32
+    result_domain: PortableStaticDomainV1
+
+    root: StaticProgramOpV1
+    calls: [StaticCallSiteV1]
+    patterns: [StaticPatternV1]
+    static_constant_reads: [StableModuleBindingRefV1]
+    execution_dependencies: [StaticExecutionDependencyV1]
+
+    source_map_ordinal: Option<u32>
+}
+```
+
+`lane` uses stable tags:
+
+| Tag | Lane | Authority |
+| --- | --- | --- |
+| 0 | PublicEntry | May be entered by an authorized cross-package static call |
+| 1 | ReachableHelper | May be entered only through a published authorized body edge |
+| 2 | PackageOnly | Available only to same-package static compilation |
+
+`source_map_ordinal` is provenance only. It is excluded from direct semantic
+hashes and execution identities and may be absent in a source-free artifact.
+
+`StaticProgramOpV1` is a closed tagged semantic program tree. Schema 1 owns
+stable tags for the operations required by the static language subset:
+
+| Tag | Operation |
+| ---: | --- |
+| 0 | Constant |
+| 1 | ReadParameter |
+| 2 | ReadReceiver |
+| 3 | ReadLocal |
+| 4 | WriteLocal |
+| 5 | ReadStaticConstant |
+| 6 | TypeForm |
+| 7 | AuthorizedPrimitive |
+| 8 | StaticApplication |
+| 9 | Call |
+| 10 | StaticConstruction |
+| 11 | MemberProjection |
+| 12 | ComponentProjection |
+| 13 | If |
+| 14 | Match |
+| 15 | While |
+| 16 | For |
+| 17 | Break |
+| 18 | Continue |
+| 19 | Return |
+| 20 | Throw |
+| 21 | Sequence |
+| 22 | Tuple |
+| 23 | Record |
+| 24 | Pack |
+| 25 | Closure |
+| 26 | ApplyClosure |
+| 27 | TypeTest |
+| 28 | Block |
+
+Every node refers only to body-local ordinals or portable semantic references.
+Type references are artifact type-graph references; static values are artifact
+static-value references; module constants use stable module/binding identity;
+callable targets use `StableCallableRef`; constructors and variants use their
+stable semantic identities. Raw `TypeId`, `StaticValueRef`, `CallableId`,
+`BindingId`, `ExpressionId`, heap/runtime handles, source ranges, and AST
+identities are forbidden in this section.
+
+A `Call` node names a row in `calls`. `StaticCallSiteV1` retains the exact
+checker-selected callable, dispatch side, canonical specialization, selected
+conformance/witness and conditional-implementation evidence required for
+execution, checked result domain, and ordered canonical argument mapping.
+Static execution MUST NOT re-run overload, impl, trait, or witness selection.
+
+A `Match` node names rows in `patterns`. `StaticPatternV1` contains the
+portable frozen pattern authority and its local-slot binding map. A malformed
+pattern reference, call ordinal, local slot, parameter index, type/static-value
+reference, or evidence reference rejects the section before any body is
+published.
+
+### Static execution dependencies and hashes
+
+`StaticExecutionDependencyV1` has three stable tags:
+
+```text
+0 Body {
+    callable: StableCallableRef,
+    execution_identity: [u8; 32],
+}
+
+1 ConstNative {
+    callable: StableCallableRef,
+    semantic_kernel_identity: [u8; 32],
+}
+
+2 StaticConstant {
+    binding: StableModuleBindingRefV1,
+    value_fingerprint: [u8; 32],
+}
+```
+
+The direct semantic hash is BLAKE3-256 over the canonical schema-1 executable
+program and its stable execution-relevant references, using the domain
+`telos.telosc.static-body.semantic.v1`. It includes the identities of called
+operations but not the current body hashes of callees. Source/provenance fields
+are excluded.
+
+Transitive execution identity is computed over the static-body dependency graph.
+For an acyclic body it commits to the direct hash plus canonically ordered
+execution dependencies. Recursive components are hashed as a whole:
+
+```text
+SccExecutionId =
+  H("telos.static-execution-scc.v1",
+    sorted member owners,
+    sorted (member owner, direct hash),
+    sorted internal edges,
+    sorted outbound execution dependencies)
+
+ExecutionId(member) =
+  H("telos.static-execution-member.v1",
+    SccExecutionId,
+    member owner)
+```
+
+SCC algorithm numbering is never hashed. Only canonical stable identities and
+contents participate.
+
+A const-native dependency has no fabricated Telos body. Its semantic kernel
+identity is supplied by the trusted const-native catalog and commits to the
+deterministic operation semantics used by both static and runtime adapters.
+Changing that identity invalidates every execution identity that depends on it.
+
+### Static-use records
+
+Persisted semantic results that consumed a dependency-owned static body carry
+ordered records:
+
+```text
+StaticUseRecordV1 {
+    callable: StableCallableRef
+    execution_identity: [u8; 32]
+    direct_semantic_hash: Option<[u8; 32]>
+}
+```
+
+The transitive `execution_identity` is the reuse authority. The optional direct
+hash is diagnostic information and MUST NOT be used as a substitute. Records
+are deduplicated by `(callable, execution_identity)` and sorted by stable
+callable identity.
+
+Static-use records belong to the semantic product that owns the persisted
+static result in `SEMANTIC_WORLD`. Adding those fields requires an explicit
+semantic-world schema bump from the live writer schema; they MUST NOT be
+silently appended under an existing schema number.
+
+On load, each record resolves the dependency body by `StableCallableRef` and
+compares the recorded execution identity with the dependency artifact. A
+mismatch makes a cached product stale; an immutable published compiler artifact
+that claims the stale product is rejected. No loader may repair missing or
+mismatched authority by locating provider source.
+
+### Source-free execution contract
+
+The loader validates `STATIC_BODIES` only after the referenced semantic/type
+graphs and dependency artifacts are available. It relocates portable references
+into fresh receiving-process semantic identities, validates body/lane closure,
+hashes, call/evidence authority, and execution dependencies, and then publishes
+the programs into the same canonical static-program registry used for
+source-built bodies.
+
+A public entry's provider-local execution closure MUST be complete in its
+artifact. A reachable helper does not become exported or directly callable by
+a consumer merely because its body is retained. Cross-package body edges remain
+references to the defining dependency's `StableCallableRef`; foreign bodies
+are never copied as locally owned implementation.
+
+Unknown operation tags, lane tags, dependency tags, unsupported program-schema
+versions, missing required helpers, invalid stable identities, hash mismatches,
+or const-native catalog mismatches reject the section fail-closed.
 
 ## Executable image
 

@@ -3,11 +3,12 @@
 ## Scope
 
 This specification defines declared instance fields and their initialization
-lifecycle. It does not define the class/metaclass tower, method lookup, static
-class fields, or physical object layout. Object declarations reuse the field
+lifecycle. It does not define the class/metaclass tower, hierarchy identity, method lookup, static
+class fields, or physical object layout; the general hierarchy model is owned by
+[Class Model](class-model.md). Object declarations reuse the field
 and parent-initialization rules here. Their accepted design is recorded in
 [TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md),
-with detailed semantics in the proposed [Object Declarations specification](../../implementation-spec/_todo/object-declarations.md).
+with detailed semantics in the proposed [Object Declarations](object-declarations.md).
 
 ## Declared instance fields
 
@@ -85,4 +86,4 @@ already allocated object and does not allocate a separate parent instance.
 
 The object becomes source-visible only after initialization completes. VM
 cardinality and allocation enforcement are detailed in the proposed
-[Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+[Singleton Objects](../vm/singleton-objects.md).

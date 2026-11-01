@@ -151,9 +151,9 @@ class object. Both names are reserved atomically before declaration
 materialization, and neither source binding exposes the instance/class pair
 until one-shot initialization succeeds. Reads through either binding before
 publication remain uninitialized declaration reads. The detailed declaration
-and runtime contracts are collected in the proposed [Object Declarations](../implementation-spec/_todo/object-declarations.md)
-and [VM Singleton Objects](../implementation-spec/_todo/singleton-objects.md)
-specifications, pending integration into the canonical specification corpus.
+and runtime contracts are collected in the proposed [Object Declarations](objects/object-declarations.md)
+and [VM Singleton Objects](vm/singleton-objects.md)
+specifications.
 
 ## 7. Invariants
 

@@ -125,23 +125,16 @@ A downstream consumer must be able to execute an imported public `const` body, i
 
 At the observed revision, the normative model is ahead of the concrete artifact implementation.
 
-### 3.1 Section registry has no `STATIC_BODIES` tag yet
+### 3.1 Normative `STATIC_BODIES` tag is reserved; implementation is not landed
 
-`telos-compiler-artifact/src/section.rs` currently defines known section tags:
+[Telosc](../../specs/compiler-artifacts/telosc.md) now reserves section tag **8**
+for `STATIC_BODIES` and section schema **1** for the initial portable static
+callable encoding.
 
-```text
-1 MODULE_WORLD
-2 SEMANTIC_WORLD
-3 QUERY_IMAGE
-4 METADATA
-5 PRESENTATION
-6 SOURCE_MAPS
-7 EXECUTABLE
-```
-
-No `STATIC_BODIES` section is implemented yet.
-
-The implementation must inspect the live registry at landing time and allocate an unused tag rather than relying on a number frozen in this document.
+`telos-compiler-artifact/src/section.rs` at the observed implementation
+revision still registers only tags 1 through 7. Implementation must add the
+normative tag 8; there is no remaining "choose the next free tag" design
+decision.
 
 ### 3.2 Semantic world is already source-independent in design
 
@@ -372,9 +365,8 @@ It does not preserve source AST as executable meaning.
 
 ### 8.1 Section tag
 
-Allocate an unused section tag at implementation landing.
-
-Do not encode the current “next number” as a semantic requirement.
+Use normative section tag **8** for `STATIC_BODIES`. The artifact
+implementation must not allocate a different tag.
 
 ### 8.2 Section schema
 

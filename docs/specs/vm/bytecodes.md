@@ -1107,7 +1107,7 @@ unread field storage MUST not expose `Nil` or the uninitialized marker.
 For a class whose allocation policy is `SingletonManaged`, `NewInstance` MUST
 fail before allocating an instance. The canonical object is allocated only by
 the privileged declaration-materialization path specified in
-[proposed VM Singleton Objects specification](../../implementation-spec/_todo/singleton-objects.md).
+[VM Singleton Objects](singleton-objects.md).
 
 This opcode performs allocation only; constructor method semantics and
 field-default evaluation remain governed by constructor lowering and

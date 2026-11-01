@@ -590,6 +590,25 @@ An implementation may use an immediate representation, canonical descriptor, can
 
 ---
 
+# Relationship to `object` declarations
+
+A nullary `data` declaration and an [`object` declaration](object-declarations.md)
+may each describe a semantic domain with one value, but they have different
+identity contracts.
+
+A nullary `data` value remains transparent, shallowly immutable,
+allocation-identity-free, representation-flexible, and non-inheritable. An
+implementation may share, inline, rematerialize, or otherwise optimize it while
+preserving value semantics.
+
+An `object` declaration instead denotes one identity-bearing canonical ordinary
+object, attached to an ordinary class and metaclass, with ordinary object state
+and potentially mutable fields. Its attached class is non-inheritable and the VM
+enforces exactly one exact-class instance.
+
+An `object` declaration is therefore not a special case of nullary `data`,
+and nullary `data` does not acquire identity-bearing singleton semantics.
+
 # Inherent Behavior
 
 Data object types may receive inherent behavior through `impl`.

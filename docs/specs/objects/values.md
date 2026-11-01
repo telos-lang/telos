@@ -540,6 +540,25 @@ The category-specific specification determines which categories are identity-bea
 
 ---
 
+## Declared object singletons
+
+A source [`object` declaration](object-declarations.md) denotes one
+identity-bearing ordinary object per VM. Its singleton cardinality is a property
+of its declaration and attached nominal class, not a consequence of an
+allocation-identity-free singleton representation.
+
+Therefore these concepts remain distinct:
+
+```text
+identity-bearing canonical object singleton
+allocation-identity-free data/enum singleton representation
+```
+
+A semantic domain may have exactly one value without granting that value
+allocation identity. Conversely, the canonical object of an `object`
+declaration has semantically observable identity even though no second instance
+of its attached class may exist.
+
 ## Allocation-Identity-Free Values
 
 An allocation-identity-free category defines exactness without reference to a particular allocation.

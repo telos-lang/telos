@@ -158,6 +158,25 @@ A data construction is a static value exactly when its constructor is static-eli
 
 A `const` call that reduces statically to `v` returns a value static-equivalent to `v` when run at runtime (CONST-AGREEMENT). Static outcomes do not depend on memoization, cache state, or evaluation history (budget accounting included). A call that cannot reduce in a type position is an opaque residual identified by its callee and canonical arguments. See [Static Evaluation](../../static-evaluation.md).
 
+## Identity-bearing declared objects
+
+The canonical instance introduced by a source [`object`
+declaration](../../objects/object-declarations.md) is identity-bearing and is
+not a static value under the current static-value universe. Canonical
+declaration cardinality does not make runtime allocation identity portable or
+compile-time semantic identity.
+
+Consequently, under the current rules:
+
+```text
+singletonObject(O, C)  does not imply  staticValue(O)
+singletonObject(O, C)  does not imply  wellFormed(exact(O))
+```
+
+Any future declaration-backed exact-object feature must explicitly amend both
+this specification and [`type.exact`](type.exact.md); it cannot arise merely
+from the fact that `C` has one inhabitant.
+
 ## Explicitly deferred laws
 
 - serialization/reification requirements for static values
