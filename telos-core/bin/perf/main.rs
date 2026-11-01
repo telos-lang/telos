@@ -234,7 +234,7 @@ fn find_telos_binary(force_debug: bool) -> PathBuf {
         return debug;
     }
     eprintln!(
-        "error: no telos binary found at {} or {}\nbuild one first: cargo build -r -p telos-core --bin telos",
+        "error: no telos binary found at {} or {}\nbuild one first: cargo build -r -p telos-cli --bin telos",
         release.display(),
         debug.display()
     );

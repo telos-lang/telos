@@ -35,7 +35,7 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 
 echo "==> building telos CLI"
-if ! cargo build -q -p telos-core --bin telos; then
+if ! cargo build -q -p telos-cli --bin telos; then
   echo "BUILD FAILED — the tree does not compile; cannot run benchmarks." >&2
   exit 2
 fi
@@ -50,7 +50,7 @@ for name in "${files[@]}"; do
   tier2=0
   grep -qi 'Tier 2' "$path" && tier2=1
 
-  out="$("$bin" "$path" 2>&1)"
+  out="$("$bin" dev run "$path" 2>&1)"
   status=$?
 
   # bad = any non-blank stdout line that is not exactly "true"

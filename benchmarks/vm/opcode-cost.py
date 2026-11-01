@@ -40,9 +40,9 @@ Usage:
     PH_BIN=... PH_HIST_BIN=... benchmarks/vm/opcode-cost.py
 
 Build the two binaries first:
-    cargo build -r -p telos-core --bin telos
+    cargo build -r -p telos-cli --bin telos
     cp target/release/telos /tmp/ph-default
-    cargo build -r -p telos-core --bin telos --features opcode-histogram
+    cargo build -r -p telos-cli --bin telos --features opcode-histogram
     cp target/release/telos /tmp/ph-hist
 """
 
@@ -81,7 +81,7 @@ TOTAL_LINE = re.compile(r"^opcode histogram: (\d+) instructions retired")
 def counts_for(path):
     """Returns (total, {opcode: count}) from a histogram build. Timing here is
     meaningless by construction — only the counts are read."""
-    proc = subprocess.run([PH_HIST_BIN, path], capture_output=True, text=True, cwd=ROOT)
+    proc = subprocess.run([PH_HIST_BIN, "dev", "run", path], capture_output=True, text=True, cwd=ROOT)
     total, per = None, {}
     for line in proc.stderr.splitlines():
         m = TOTAL_LINE.match(line)
@@ -99,7 +99,7 @@ def wall_for(path):
     best = None
     for _ in range(REPS):
         start = time.perf_counter()
-        proc = subprocess.run([PH_BIN, path], capture_output=True, text=True, cwd=ROOT)
+        proc = subprocess.run([PH_BIN, "dev", "run", path], capture_output=True, text=True, cwd=ROOT)
         elapsed = time.perf_counter() - start
         if proc.returncode != 0:
             return None

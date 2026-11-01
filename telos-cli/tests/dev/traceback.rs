@@ -7,7 +7,7 @@ fn telos_bin() -> PathBuf {
 }
 
 fn run_bin(args: &[&str]) -> Output {
-    Command::new(telos_bin()).args(args).output().expect("failed to spawn the `telos` binary")
+    Command::new(telos_bin()).args(["dev", "run"]).args(args).output().expect("failed to spawn the `telos` binary")
 }
 
 fn strip_ansi(s: &str) -> String {
@@ -204,11 +204,11 @@ fn test_color_invariance_compile_error() {
 fn test_color_invariance_disasm() {
     let source = "1 + 2\n";
     let output_colored = Command::new(telos_bin())
-        .args(["--color", "always", "disasm", "--source", source])
+        .args(["--color", "always", "dev", "disasm", "--source", source])
         .output()
         .expect("failed to spawn `telos` binary");
     let output_plain = Command::new(telos_bin())
-        .args(["--color", "never", "disasm", "--source", source])
+        .args(["--color", "never", "dev", "disasm", "--source", source])
         .output()
         .expect("failed to spawn `telos` binary");
 

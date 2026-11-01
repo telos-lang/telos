@@ -65,8 +65,6 @@ mod modules_universe_artifact_store;
 mod native_surface_contracts;
 #[path = "object_model/invariants.rs"]
 mod object_model_invariants;
-#[path = "observability/diagnostic_cli.rs"]
-mod observability_diagnostic_cli;
 #[path = "reflection/reflection.rs"]
 mod reflection;
 #[path = "reflection/census.rs"]
@@ -142,14 +140,8 @@ mod memory_pack_gc;
 mod modules_runtime;
 #[path = "observability/disassembly.rs"]
 mod observability_disassembly;
-#[path = "observability/exit_codes.rs"]
-mod observability_exit_codes;
-#[path = "observability/fiber_trace.rs"]
-mod observability_fiber_trace;
 #[path = "observability/super_disassembly.rs"]
 mod observability_super_disassembly;
-#[path = "observability/traceback.rs"]
-mod observability_traceback;
 #[path = "collections/record_field_keys.rs"]
 mod record_field_keys;
 #[path = "repl/immutability.rs"]

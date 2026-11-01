@@ -1,0 +1,11 @@
+[package]
+name = "parse-kernel-static-consumer"
+namespace = "parse_kernel_static_consumer"
+version = "0.1.0"
+
+[[bin]]
+name = "parse-kernel-static-consumer"
+entry = "parse_kernel_static_consumer.main"
+
+[dependencies]
+parse-kernel = { path = "../../.." }

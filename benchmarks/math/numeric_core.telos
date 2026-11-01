@@ -2,7 +2,7 @@
 //!
 //! Benchmark corpus, **not** wired into CI. Run once the tree builds:
 //! ```sh
-//! cargo run -p telos-core --bin telos -- benchmarks/math/numeric_core.telos
+//! cargo run -p telos-cli --bin telos -- dev run benchmarks/math/numeric_core.telos
 //! ```
 //! Tier 1 (pure): classes, static methods, recursion, `if`/`while`,
 //! `+ - * / % < <= == and or` — every construct observed working at `83c908a`

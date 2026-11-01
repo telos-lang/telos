@@ -10,9 +10,6 @@ use telos_core::interpret::Interpreter;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::fs;
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 fn on_large_stack<T: Send + 'static>(test: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
@@ -536,25 +533,8 @@ receiver.f2InternalProbe(*args)
     );
 }
 
-static DISASM_COUNTER: AtomicU64 = AtomicU64::new(0);
-
 fn disasm_source(source: &str) -> String {
-    let n = DISASM_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("telos-f2-pack-disasm-{}-{n}.telos", std::process::id()));
-    fs::write(&path, source).expect("write temporary Telos disassembly source");
-    let output = Command::new(env!("CARGO_BIN_EXE_telos"))
-        .arg("disasm")
-        .arg(&path)
-        .output()
-        .expect("run telos disasm");
-    let _ = fs::remove_file(&path);
-    assert!(
-        output.status.success(),
-        "disassembly failed. stdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    telos_core::disasm::disassemble_source(source).unwrap_or_else(|error| panic!("disassembly failed: {error:?}"))
 }
 
 fn checked_disasm_source(source: &str) -> String {

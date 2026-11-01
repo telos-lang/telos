@@ -1,0 +1,5 @@
+expose .byte_set
+expose .error
+expose .expectation
+expose .span
+expose .step

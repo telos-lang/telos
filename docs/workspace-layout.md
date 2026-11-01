@@ -18,7 +18,10 @@ Detail moved out of the root `CLAUDE.md` to keep the always-loaded file short. S
 - Object model: `value.rs`, `instance.rs`, `class.rs`, `method.rs`, `signature.rs`, `callable.rs`, `closure.rs`; immediate types `boolean.rs`, `option`, `string.rs`.
 - Runtime state: `universe.rs` (globals and bootstrap), `interner.rs` (symbol interning), `module.rs`, `diagnostics.rs`, `error.rs`.
 - Primitives (`primitive/`): native Rust method implementations per core class. `object.rs`, `class.rs`, `method.rs`, `module.rs`, `number.rs`, `string.rs`, `symbol.rs`, `boolean.rs`, `option`, `system.rs`.
-- CLI (`bin/telos/`): `main.rs` (entry), `cli.rs` (argument handling), `disasm.rs` (bytecode disassembler).
+- `disasm.rs`: bytecode disassembler behind `telos dev disasm`.
+
+### `telos-cli/src`
+- The `telos` binary. `cli.rs` (argument model), `input.rs` (resolved-world compile, check, run), `dev.rs` (`telos dev`: the development interpreter over loose source).
 
 ### `telos-core/core/core.telos`
 Bootstrap core library in Telos, loaded at startup to define base classes.
@@ -35,6 +38,7 @@ scripts/test.sh ast                       # AST integration target
 scripts/test.sh core                      # all core tests
 scripts/test.sh lang concurrency          # one language-corpus label
 scripts/test.sh invariants                # object-model invariants
+scripts/test.sh dev                       # telos dev CLI (exit codes, tracebacks)
 scripts/test.sh lsp                       # all LSP stages
 scripts/test.sh repl                      # REPL integration target
 scripts/test.sh workspace                 # tests + doctests + Clippy

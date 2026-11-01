@@ -65,7 +65,7 @@ def best_of(cmd, reps=REPS):
 
 def main():
     if not os.path.exists(PH):
-        sys.exit(f"no telos binary at {PH} — run `cargo build -r -p telos-core --bin telos`")
+        sys.exit(f"no telos binary at {PH} — run `cargo build -r -p telos-cli --bin telos`")
     have_wren = os.path.exists(WREN)
     if not have_wren and not os.environ.get("ALLOW_NO_WREN"):
         sys.exit(
@@ -88,7 +88,7 @@ def main():
     for name in names:
         ph_src = os.path.join(SUITE, f"{name}.telos")
         wren_src = os.path.join(SUITE, f"{name}.wren")
-        ph_time, ph_out, ph_rc = best_of([PH, ph_src])
+        ph_time, ph_out, ph_rc = best_of([PH, "dev", "run", ph_src])
 
         wren_time, wren_out, wren_rc = None, None, 0
         if have_wren and os.path.exists(wren_src):

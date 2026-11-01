@@ -15,8 +15,8 @@ on Telos's `List` today; see Porting notes).
 ## Running
 
 ```sh
-cargo build -r -p telos-core --bin telos
-time ./target/release/telos benchmarks/wren-suite/<file>.telos
+cargo build -r -p telos-cli --bin telos
+time ./target/release/telos dev run benchmarks/wren-suite/<file>.telos
 ```
 
 ## Results (release build, this machine, best-of-3 — not statistically rigorous)

@@ -1,15 +1,19 @@
 //! Recursive bytecode disassembler for Telos (IS §12, catalog §3).
+//!
+//! `telos dev disasm` prints this listing; tests compare it in-process.
 
-use telos_core::bytecode::Bytecode;
-use telos_core::chunk::{Chunk, ExecutableConditionalInvocation};
-use telos_core::error::PhError;
-use telos_core::heap::{ObjRef, Object};
-use telos_core::method::MethodKind;
-use telos_core::vm::VM;
+use crate::bytecode::Bytecode;
+use crate::chunk::{Chunk, ExecutableConditionalInvocation};
+use crate::error::PhError;
+use crate::heap::{ObjRef, Object};
+use crate::method::MethodKind;
+use crate::vm::VM;
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
-/// Disassembles the compiled source code, printing its chunks recursively (IS §12).
-pub fn disassemble_source(source: &str) -> Result<(), PhError> {
+/// Compiles `source` as a standalone `main` module and returns the listing of
+/// its chunks, nested closures and method bodies included (IS §12).
+pub fn disassemble_source(source: &str) -> Result<String, PhError> {
     let mut vm = VM::new();
     let module = vm.create_module("main", "<main>");
     let closure_ref = vm.compile_closure(module, source)?;
@@ -29,15 +33,16 @@ pub fn disassemble_source(source: &str) -> Result<(), PhError> {
         let closure = vm.heap.closure(closure_ref);
         (closure.callable.max_slots, closure.callable.num_upvalues)
     };
-    println!("<main>   <main>   slots={} upvalues={}", closure_info.0, closure_info.1);
-    disassemble_chunk(&mut vm, &chunk_to_disasm, 0, &mut visited, &name, source)?;
-    Ok(())
+    let mut out = String::new();
+    let _ = writeln!(out, "<main>   <main>   slots={} upvalues={}", closure_info.0, closure_info.1);
+    disassemble_chunk(&mut vm, &chunk_to_disasm, 0, &mut visited, &name, source, &mut out);
+    Ok(out)
 }
 
-fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut HashSet<ObjRef>, parent_name: &str, source: &str) -> Result<(), PhError> {
+fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut HashSet<ObjRef>, parent_name: &str, source: &str, out: &mut String) {
     let indent_str = "  ".repeat(indent);
 
-    println!("{}constants:", indent_str);
+    let _ = writeln!(out, "{}constants:", indent_str);
     for (i, constant) in chunk.constants.iter().enumerate() {
         let val_str = if let Some(id) = constant.as_obj() {
             match vm.heap.get(id) {
@@ -65,7 +70,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
         } else {
             format!("{:?}", constant)
         };
-        println!("{}  [{}] {}", indent_str, i, val_str);
+        let _ = writeln!(out, "{}  [{}] {}", indent_str, i, val_str);
     }
 
     // Resolve source for line number resolution
@@ -110,7 +115,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
         }
     }
 
-    println!("\n{}bytecode:", indent_str);
+    let _ = writeln!(out, "\n{}bytecode:", indent_str);
     let mut ip = 0;
     while ip < chunk.code.len() {
         let instr = chunk.code[ip];
@@ -214,13 +219,13 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
         // Note: fused superinstructions leave a dead Invoke at ip + 1
         let is_fused = matches!(instr, Bytecode::InvokeLocal(..) | Bytecode::InvokeConst(..));
 
-        println!("{}  {:04}  line {}   {}", indent_str, ip, line, instr_str);
+        let _ = writeln!(out, "{}  {:04}  line {}   {}", indent_str, ip, line, instr_str);
 
         if is_fused {
             // Print the shadowed dead Invoke slot at ip + 1
             ip += 1;
             let dead_instr = chunk.code[ip];
-            println!("{}  {:04}  line {}   [shadowed dead slot] {:?}", indent_str, ip, line, dead_instr);
+            let _ = writeln!(out, "{}  {:04}  line {}   [shadowed dead slot] {:?}", indent_str, ip, line, dead_instr);
         }
 
         ip += 1;
@@ -228,7 +233,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
 
     // Now recurse into nested closures
     for (id, name, nested_chunk) in pending_nested {
-        println!();
+        let _ = writeln!(out);
         let prefix = "  ".repeat(indent);
         let closure = vm.heap.closure(id);
 
@@ -238,12 +243,11 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
             format!("{}.{}", parent_name, name)
         };
 
-        println!(
+        let _ = writeln!(
+            out,
             "{}└─ {}   slots={} upvalues={}",
             prefix, block_prefix, closure.callable.max_slots, closure.callable.num_upvalues
         );
-        disassemble_chunk(vm, &nested_chunk, indent + 3, visited, &block_prefix, source)?;
+        disassemble_chunk(vm, &nested_chunk, indent + 3, visited, &block_prefix, source, out);
     }
-
-    Ok(())
 }

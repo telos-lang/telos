@@ -407,7 +407,6 @@ impl ProductKind<DataRate> for ElapsedTime {
   productKind(_ other: DataRate) -> Information { Information() }
 }
 
-
 impl ProductKind<ElectricCurrent> for Voltage {
   type Output = Power
   productKind(_ other: ElectricCurrent) -> Power { Power() }

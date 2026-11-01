@@ -41,7 +41,7 @@ for arg in "$@"; do
 done
 
 echo "==> building telos CLI (release)"
-if ! cargo build -rq -p telos-core --bin telos; then
+if ! cargo build -rq -p telos-cli --bin telos; then
   echo "BUILD FAILED — cannot run benchmarks." >&2
   exit 2
 fi
@@ -53,7 +53,7 @@ echo
 echo "==> micro-programs (execution gate)"
 for f in "$here"/*.telos; do
   name="$(basename "$f")"
-  if out="$("$bin" "$f" 2>&1)"; then
+  if out="$("$bin" dev run "$f" 2>&1)"; then
     echo "PASS     $name  ($out)"
   else
     echo "FAIL     $name"
@@ -72,7 +72,7 @@ echo "==> bootstrap tripwire (whole-process ceiling ${BOOTSTRAP_CEILING_MS:-20} 
 if bootstrap_ms="$(BIN="$bin" PH="$here/bootstrap.telos" python3 -c '
 import os, subprocess, time, sys
 best = min(
-    (lambda t0: (subprocess.run([os.environ["BIN"], os.environ["PH"]],
+    (lambda t0: (subprocess.run([os.environ["BIN"], "dev", "run", os.environ["PH"]],
                                 capture_output=True), time.perf_counter() - t0)[1])(time.perf_counter())
     for _ in range(3)
 )
@@ -94,7 +94,7 @@ fi
 
 echo
 echo "==> Skynet (Telos, whole-process, wall-clock + peak RSS)"
-if /usr/bin/time -l "$bin" "$repo/benchmarks/concurrency/skynet.telos"; then
+if /usr/bin/time -l "$bin" dev run "$repo/benchmarks/concurrency/skynet.telos"; then
   echo "PASS     skynet.telos"
 else
   echo "FAIL     skynet.telos" >&2

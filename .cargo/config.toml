@@ -10,23 +10,25 @@ feature-unification = "workspace"
 [build]
 # macOS frontend stability: `-Zthreads=8` repeatedly hangs fresh builds here.
 # Two workers complete reliably; retain until a newer pinned nightly proves safe.
-rustflags = ["-Zunstable-options", "-Zthreads=4", "-Ctarget-cpu=native"]
-#rustc-wrapper = "sccache"
-jobs = 8
-
-# [target.aarch64-apple-darwin]
-# rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+rustflags = ["-Zunstable-options", "-Ctarget-cpu=native"]
+rustc-wrapper = "sccache"
+jobs = 6
 
 [env]
 # core.telos bootstrap and compiler-deopt tests exceed macOS's default Rust test
 # worker stack. Keep the workspace gate representative without per-test wrappers.
+#RUST_MIN_STACK = "8388608"
 RUST_MIN_STACK = "33554432"
+
 # Every test process (and `cargo run`) bootstraps Universe from the committed
 # artifact instead of compiling Universe source. A stale artifact is rebuilt in
 # place under a lock; set TELOS_UNIVERSE_ARTIFACT_STRICT=1 to fail instead.
 # See telos-core/src/modules/universe_artifact_store.rs.
 TELOS_UNIVERSE_ARTIFACT = { value = "artifacts/universe.telosc", relative = true }
 TELOS_UNIVERSE_STATE = { value = "packages/universe/.telos", relative = true }
+
 # Local development uses live Universe source; CI and toolchain release export embedded.
 TELOS_UNIVERSE_SOURCE = "live"
-#RUST_MIN_STACK = "8388608"
+
+# Toolchain root is the workspace root
+ARCHON_TOOLCHAIN = { value = ".", relative = true }

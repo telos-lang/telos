@@ -1,7 +1,7 @@
 //! T7 Observability — fiber trace integration tests.
 //!
 //! Exercises `--trace=fibers` with both `--trace-format json` and text format
-//! by running the real `telos` binary as a subprocess (via temp `.telos` files)
+//! by running `telos dev run` as a subprocess (via temp `.telos` files)
 //! and asserting that the expected trace events appear on stderr.
 
 use std::fs::{self, OpenOptions};
@@ -36,7 +36,7 @@ fn write_temp_source(prefix: &str, source: &str) -> PathBuf {
 fn run_trace(source: &str, format: &str) -> Output {
     let path = write_temp_source("fiber_trace", source);
     let out = Command::new(telos_bin())
-        .args(["--trace=fibers", &format!("--trace-format={}", format), path.to_str().unwrap()])
+        .args(["dev", "run", "--trace=fibers", &format!("--trace-format={}", format), path.to_str().unwrap()])
         .output()
         .expect("failed to spawn `telos` binary");
     let _ = fs::remove_file(&path);
@@ -46,6 +46,7 @@ fn run_trace(source: &str, format: &str) -> Output {
 fn run_no_trace(source: &str) -> Output {
     let path = write_temp_source("fiber_no_trace", source);
     let out = Command::new(telos_bin())
+        .args(["dev", "run"])
         .arg(path.to_str().unwrap())
         .output()
         .expect("failed to spawn `telos` binary");

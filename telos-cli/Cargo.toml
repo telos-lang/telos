@@ -13,9 +13,18 @@ path = "src/lib.rs"
 name = "telos"
 path = "src/main.rs"
 
+[features]
+default = []
+# Forwarded VM instrumentation for `telos dev run`; see `telos-core`'s
+# features for what each one costs.
+vm-trace = ["telos-core/vm-trace"]
+opcode-histogram = ["telos-core/opcode-histogram"]
+
 [dependencies]
+anyhow = "1.0.98"
 clap = { version = "4.5.41", features = ["derive"] }
 thiserror = "2.0.12"
+telos-ast = { path = "../telos-ast" }
 telos-core = { path = "../telos-core" }
 telos-diagnostics = { path = "../telos-diagnostics" }
 telos-semantic = { path = "../telos-semantic" }
@@ -27,6 +36,7 @@ telos-type-meta = { path = "../telos-type-meta" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 blake3 = { workspace = true }
+tracing-subscriber = { workspace = true }
 telos-toolchain-info = { path = "../telos-toolchain-info" }
 
 [build-dependencies]

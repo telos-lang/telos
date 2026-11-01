@@ -6,8 +6,12 @@
 //! for a Universe. Every input arrives as an explicit argument and is turned
 //! into the same [`telos_core::toolchain::ResolvedBuildPlan`] that Archon
 //! builds in-process, so the compiler has exactly one entry contract.
+//!
+//! The one exception is [`dev`], the unstable development interpreter, which
+//! compiles the Universe from source to run or inspect loose source.
 
 pub mod cli;
+pub mod dev;
 pub mod doc;
 pub mod error;
 pub mod input;
@@ -73,6 +77,9 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
         DiagnosticFormatArg::Text => DiagnosticFormat::Text,
         DiagnosticFormatArg::Json => DiagnosticFormat::Json,
     };
+    if let Command::Dev(args) = command {
+        return dev::dev(args, config, detail, format);
+    }
     match dispatch(command) {
         Ok(()) => 0,
         Err(error) => {
@@ -93,5 +100,6 @@ fn dispatch(command: Command) -> Result<(), CliError> {
         Command::Inspect(args) => inspect::inspect(&args),
         Command::Verify(args) => input::verify(&args),
         Command::Doc(args) => doc::doc(&args),
+        Command::Dev(_) => unreachable!("`telos dev` reports its own status before dispatch"),
     }
 }

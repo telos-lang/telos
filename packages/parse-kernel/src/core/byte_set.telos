@@ -1,0 +1,91 @@
+/// Immutable membership description for encoded bytes `0..255`.
+///
+/// Ranges test in constant time. A `Bytes` set scans its source string, and a
+/// union tests its two branches. This compact representation keeps predefined
+/// ASCII classes cheap to construct during static evaluation.
+data ByteSet {
+  Empty
+  Range(_ first: Int, _ last: Int)
+  Bytes(_ bytes: String)
+  Union(_ left: ByteSet, _ right: ByteSet)
+}
+
+impl ByteSet {
+  /// Empty byte set.
+  @class const empty -> ByteSet { ByteSet::Empty }
+
+  /// Set containing every encoded byte present in `bytes`.
+  /// Membership scans `bytes` from left to right.
+  @class const fromBytes(_ bytes: String) -> ByteSet { ByteSet::Bytes(bytes) }
+
+  /// Set containing the inclusive byte range `first..last`.
+  /// Invalid ranges produce the empty set.
+  @class const range(_ first: Int, _ last: Int) -> ByteSet {
+    if first < 0 or last > 255 or first > last {
+      return ByteSet::Empty
+    }
+    ByteSet::Range(first, last)
+  }
+
+  /// ASCII decimal digits `0` through `9`.
+  @class const asciiDigit -> ByteSet { ByteSet::Range(48, 57) }
+
+  /// ASCII letters `a` through `z` and `A` through `Z`.
+  @class const asciiAlpha -> ByteSet {
+    ByteSet::Union(ByteSet::Range(65, 90), ByteSet::Range(97, 122))
+  }
+
+  /// ASCII letters and decimal digits.
+  @class const asciiAlphanumeric -> ByteSet {
+    ByteSet::Union(ByteSet.asciiAlpha, ByteSet.asciiDigit)
+  }
+
+  /// ASCII hexadecimal digits.
+  @class const hexDigit -> ByteSet {
+    ByteSet::Union(
+      ByteSet::Union(ByteSet.asciiDigit, ByteSet::Range(65, 70)),
+      ByteSet::Range(97, 102)
+    )
+  }
+
+  /// Space, tab, carriage return, and line feed.
+  @class const whitespace -> ByteSet { ByteSet::Bytes(" \t\r\n") }
+
+  /// Tests membership. Values outside the byte domain are never members.
+  /// Range checks are constant-time; byte-string and union checks scale with
+  /// the number of members or branches respectively.
+  const contains(_ byte: Int) -> Bool {
+    if byte < 0 or byte > 255 {
+      return false
+    }
+
+    match self {
+      ByteSet::Empty => false
+      ByteSet::Range(first, last) => byte >= first and byte <= last
+      ByteSet::Bytes(bytes) => ByteSet.containsBytes(bytes, byte)
+      ByteSet::Union(left, right) => left.contains(byte) or right.contains(byte)
+    }
+  }
+
+  /// Combines two membership descriptions without materializing a byte table.
+  const union(_ other: ByteSet) -> ByteSet {
+    ByteSet::Union(self, other)
+  }
+
+  @class private const containsBytes(_ bytes: String, _ expected: Int) -> Bool {
+    let mut index = 0
+    while index < bytes.byteCount {
+      let matchesByte = match bytes.byte(at: index) {
+        Some(value) => value == expected
+        None => false
+      }
+      if matchesByte {
+        return true
+      }
+      index = index + 1
+    }
+    false
+  }
+}
+
+export ByteSet

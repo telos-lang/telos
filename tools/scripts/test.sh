@@ -25,6 +25,7 @@ Focused lanes:
   core-integration  telos-core integration target (--test core)
   lang [label]      language acceptance corpus (--test language-corpus), optionally one label
   invariants        object-model invariant target (--test core invariants)
+  dev               `telos dev` process-boundary target (telos-cli --test dev)
   lsp               all LSP integration stages
   repl              REPL integration target
 
@@ -73,6 +74,10 @@ case "$lane" in
   invariants)
     preflight_universe
     cargo test -p telos-core --test core invariants "$@"
+    ;;
+  dev)
+    preflight_universe
+    cargo test -p telos-cli --test dev "$@"
     ;;
   lsp)
     preflight_universe

@@ -45,6 +45,26 @@ verify
 
 Additional artifact-focused commands may be added later if they preserve the same inspection/verification subsystem.
 
+### `telos dev` (unstable)
+
+`telos dev` is the development interpreter. It is not part of the stable
+family and its surface may change without notice:
+
+```text
+telos dev run      <PATH | -s SOURCE>   compile and run a module, package, or project
+telos dev check    <PATH | -s SOURCE>   semantic check without running
+telos dev tokenize <PATH | -s SOURCE>
+telos dev parse    <PATH | -s SOURCE>
+telos dev disasm   <PATH | -s SOURCE>
+```
+
+Unlike every other command, `telos dev` compiles the Universe from source and
+reads loose source directly. It exists for the language corpus, benchmarks, and
+editor run actions; packages are built and run through `compile` and `run` (or
+Archon). Its exit statuses follow `sysexits.h` (`64` usage, `65` source
+rejected, `66` missing input, `70` runtime failure, `74` I/O) rather than the
+driver's exit classes.
+
 ---
 
 ## `telos compile`

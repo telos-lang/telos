@@ -1,7 +1,7 @@
 //! Golden `.telos` corpus runner.
 //!
-//! Executes known-good Telos programs through the real `telos` CLI
-//! binary (as a subprocess, exercising the full lex/parse/compile/run
+//! Executes known-good Telos programs through `telos dev run` (as a
+//! subprocess, exercising the full lex/parse/compile/run
 //! pipeline exactly as a user would) and asserts:
 //!   1. the process does not panic (no exit-101 / "panicked at" on stderr),
 //!   2. stdout matches a fixed, hand-verified string.
@@ -21,10 +21,10 @@ fn telos_bin() -> PathBuf {
 }
 
 fn run(path: &Path) -> Output {
-    Command::new(telos_bin()).arg(path).output().expect("failed to spawn the `telos` binary")
+    Command::new(telos_bin()).args(["dev", "run"]).arg(path).output().expect("failed to spawn the `telos` binary")
 }
 
-/// Runs `path` (resolved relative to the `telos-core` crate root) and
+/// Runs `path` (resolved relative to the `telos-cli` crate root) and
 /// asserts it doesn't panic and its stdout equals `expected_stdout` exactly.
 fn assert_golden(path: &str, expected_stdout: &str) {
     let full = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
@@ -68,7 +68,14 @@ fn fixture_blocks_escaping_counter() {
 #[test]
 fn fixture_control_flow_if_let_while_let() {
     let expected =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/language/control-flow/control_flow_if_let_while_let.expected"))
+        std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.expected",
+            ),
+        )
             .expect("read expected");
-    assert_golden("tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos", &expected);
+    assert_golden(
+        "../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos",
+        &expected,
+    );
 }

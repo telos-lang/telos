@@ -25,8 +25,8 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 use style::{ColorMode, RenderConfig, Role, Styler};
 
-/// The process-wide [`RenderConfig`], installed once at CLI startup
-/// (`bin/telos/main.rs::main`) from the `--color`/`--plain` flags.
+/// The process-wide [`RenderConfig`], installed once by `telos dev`
+/// (`telos-cli/src/dev.rs`) from the `--color`/`--plain` flags.
 ///
 /// **Interim bridge, not the final architecture.** IS §3.2's target design threads a
 /// `RenderConfig` explicitly through every renderer, with no global mutable state — a REPL or
@@ -35,7 +35,7 @@ use style::{ColorMode, RenderConfig, Role, Styler};
 /// parameter, which ripples into `vm/dispatch.rs` and `interpret.rs` (their callers) —
 /// outside this unit's write-set (plan.md T2; those files are T4/T5's). This `OnceLock` lets
 /// `--color`/`--plain` actually take effect today without touching those files: it is set once
-/// and read-only afterward (the same one-shot-init shape `main.rs` already uses for its
+/// and read-only afterward (the same one-shot-init shape `telos dev run` uses for its
 /// `tracing_subscriber` registry). [`install_render_config`] is a no-op after the first
 /// successful call; [`active_render_config`] falls back to a fresh
 /// [`RenderConfig::from_env`] for any caller that runs before installation (tests, tools that

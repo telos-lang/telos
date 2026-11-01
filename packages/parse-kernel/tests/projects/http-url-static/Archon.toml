@@ -1,0 +1,12 @@
+[package]
+name = "parse-kernel-http-url-static"
+namespace = "parse_kernel_http_url_static"
+version = "0.1.0"
+
+[[bin]]
+name = "parse-kernel-http-url-static"
+entry = "parse_kernel_http_url_static.main"
+
+[dependencies]
+http-url-example = { path = "../../../examples/http-url" }
+parse-kernel = { path = "../../.." }

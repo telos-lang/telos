@@ -1,0 +1,43 @@
+/// Half-open UTF-8 byte interval in an immutable String.
+///
+/// Scanners may produce spans at arbitrary byte offsets. `slice` checks that
+/// both endpoints are UTF-8 scalar boundaries before asking String to slice.
+data TextSpan(
+  _ start: Int,
+  _ end: Int
+)
+
+impl TextSpan {
+  /// Number of bytes in this interval. This does not validate the interval.
+  const size -> Int { self.end - self.start }
+
+  const isEmpty -> Bool { self.start == self.end }
+
+  /// Whether the interval is in range and both endpoints are scalar boundaries.
+  const isValidFor(_ source: String) -> Bool {
+    if self.start < 0 or self.end < self.start or self.end > source.byteCount {
+      return false
+    }
+    TextSpan.isBoundary(source, self.start) and TextSpan.isBoundary(source, self.end)
+  }
+
+  /// Returns the captured text when the interval is valid for `source`.
+  const slice(_ source: String) -> Option<String> {
+    if not self.isValidFor(source) {
+      return None
+    }
+    Some(source.byteSlice(self.start, self.end))
+  }
+
+  @class private const isBoundary(_ source: String, _ offset: Int) -> Bool {
+    if offset == 0 or offset == source.byteCount {
+      return true
+    }
+    match source.byte(at: offset) {
+      Some(byte) => byte < 128 or byte > 191
+      None => false
+    }
+  }
+}
+
+export TextSpan

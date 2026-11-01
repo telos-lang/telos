@@ -8,25 +8,25 @@ from ..prefixes import kilo, mega
 from .base import m, km, kg, s, h
 from .geometry import m2
 
-let mps = LinearUnit<Velocity>.define(Velocity(), "m/s", m / s)
-let kmph = LinearUnit<Velocity>.define(Velocity(), "km/h", km / h)
+const mps = LinearUnit<Velocity>.define(Velocity(), "m/s", m / s)
+const kmph = LinearUnit<Velocity>.define(Velocity(), "km/h", km / h)
 const mps2 = LinearUnit<Acceleration>.define(Acceleration(), "m/s²", m / (s ** 2))
 
 const N = LinearUnit<Force>.define(Force(), "N", kg * m / (s ** 2))
-let kN = kilo(N)
-let Pa = LinearUnit<Pressure>.define(Pressure(), "Pa", N / m2)
-let kPa = kilo(Pa)
-let MPa = mega(Pa)
-let J = LinearUnit<Energy>.define(Energy(), "J", N * m)
-let kJ = kilo(J)
-let MJ = mega(J)
-let Nm = LinearUnit<Torque>.define(Torque(), "N·m", N * m)
-let W = LinearUnit<Power>.define(Power(), "W", J / s)
-let kW = kilo(W)
-let MW = mega(W)
-let Hz = LinearUnit<Frequency>.define(Frequency(), "Hz", s ** -1)
-let kHz = kilo(Hz)
-let MHz = mega(Hz)
+const kN = kilo(N)
+const Pa = LinearUnit<Pressure>.define(Pressure(), "Pa", N / m2)
+const kPa = kilo(Pa)
+const MPa = mega(Pa)
+const J = LinearUnit<Energy>.define(Energy(), "J", N * m)
+const kJ = kilo(J)
+const MJ = mega(J)
+const Nm = LinearUnit<Torque>.define(Torque(), "N·m", N * m)
+const W = LinearUnit<Power>.define(Power(), "W", J / s)
+const kW = kilo(W)
+const MW = mega(W)
+const Hz = LinearUnit<Frequency>.define(Frequency(), "Hz", s ** -1)
+const kHz = kilo(Hz)
+const MHz = mega(Hz)
 
 
 /// Named mechanics operations for dimensionally valid but semantically

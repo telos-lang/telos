@@ -143,6 +143,20 @@ fn assert_reduced_true(world: &SemanticWorldV4, name: &str) {
     );
 }
 
+fn assert_static_constants_reduced(world: &SemanticWorldV4, names: &[&str]) {
+    for name in names {
+        let constant = world
+            .static_constants
+            .iter()
+            .find(|constant| constant.symbol.name.as_ref() == *name)
+            .unwrap_or_else(|| panic!("consumer artifact publishes its {name} constant"));
+        assert!(
+            matches!(&constant.outcome, StaticConstantOutcomeV1::Reduced { .. }),
+            "{name} must be reduced in the consumer artifact"
+        );
+    }
+}
+
 fn assert_version_core_artifact(world: &SemanticWorldV4) {
     let constant = world
         .static_constants
@@ -338,7 +352,7 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
 }
 
 #[test]
-fn measure_const_weight_reduces_from_source_denied_provider_artifact() {
+fn measure_static_algebra_reduces_from_source_denied_provider_artifact() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
@@ -352,11 +366,11 @@ fn measure_const_weight_reduces_from_source_denied_provider_artifact() {
     std::fs::remove_dir_all(provider.join("src")).expect("remove copied measure sources before consumer compilation");
     assert!(!provider.join("src").exists(), "consumer compilation has no measure source tree");
 
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/tests/projects/const-weight/src/main.telos");
-    let source = std::fs::read_to_string(fixture).expect("read canonical const-weight consumer fixture");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/tests/projects/static-algebra/src/main.telos");
+    let source = std::fs::read_to_string(fixture).expect("read canonical static-algebra consumer fixture");
     let consumer_root = package(
         &root,
-        "measureweightconsumer",
+        "measurealgebraconsumer",
         &["measure"],
         &[(".telos", "expose .main\n"), ("main.telos", &source)],
     );
@@ -366,8 +380,23 @@ fn measure_const_weight_reduces_from_source_denied_provider_artifact() {
         std::slice::from_ref(&provider_artifact.bytes),
         &limits,
     )
-    .expect("consumer statically reduces weight using only the measure artifact");
+    .expect("consumer statically reduces measure algebra using only the measure artifact");
     assert_measure_weight_artifact(&consumer_artifact.bytes, &limits);
+    let world = semantic_world(&consumer_artifact.bytes, &limits);
+    assert_static_constants_reduced(
+        &world,
+        &[
+            "distance",
+            "distanceInKm",
+            "thermal",
+            "thermalInDeltaC",
+            "weightInNewtons",
+            "measuredDistance",
+            "measuredDistanceInMeters",
+            "measuredTemperature",
+            "measuredTemperatureInKelvin",
+        ],
+    );
 
     std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
     let loaded = load_package_telosc_from_bytes(
@@ -382,7 +411,11 @@ fn measure_const_weight_reduces_from_source_denied_provider_artifact() {
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute source-free measure static-callable package chain");
-    assert_eq!(captured.bytes(), b"15000\n", "artifact-only measure weight has its expected runtime observation");
+    assert_eq!(
+        captured.bytes(),
+        b"180\n10\n15000\n5000\n5863/20\n",
+        "artifact-only measure algebra has its expected static observations"
+    );
 }
 
 #[test]
@@ -439,4 +472,39 @@ fn semver_static_consumer_reduces_from_source_denied_provider_artifact() {
         b"1.8.3\n>=1.5.0 <2.0.0 [stable]\ntrue\n1.8.4-alpha.2+f39ca1\ntrue\ntrue\n",
         "source-free provider and consumer output matches the artifact-only semver program"
     );
+}
+
+#[test]
+fn parse_kernel_static_consumer_reduces_from_source_denied_provider_artifact() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "parse_kernel", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/parse-kernel/src");
+    copy_directory(&source, &provider.join("src"));
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build parse kernel provider artifact");
+    std::fs::remove_dir_all(provider.join("src")).expect("deny provider source");
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../packages/parse-kernel/tests/projects/static-consumer/src/main.telos");
+    let source = std::fs::read_to_string(fixture).expect("read static consumer fixture");
+    let consumer = package(&root, "parseconsumer", &["parse_kernel"], &[(".telos", "expose .main\n"), ("main.telos", &source)]);
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("reduce scanner calls using only provider artifact");
+    let world = semantic_world(&consumer_artifact.bytes, &limits);
+    assert_static_constants_reduced(&world, &["staticScan"]);
+    assert_reduced_true(&world, "staticOk");
+    assert_reduced_true(&world, "staticHexOk");
+    std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer source");
+
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free consumer and provider");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free package chain");
+    assert_eq!(captured.bytes(), b"true\n");
 }

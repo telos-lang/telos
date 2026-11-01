@@ -1,7 +1,7 @@
 // ============================================================
 // integration — Simpson's rule with block-valued integrands
 // Benchmark corpus — NOT wired into CI. Run manually:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/integration.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/integration.telos
 // Tier 1 (pure): first-class blocks passed as arguments and invoked with .call,
 //   closures capturing nothing, numeric while loops. This is the flagship test of
 //   "functions as values": the integrator is generic over any f: Number -> Number.

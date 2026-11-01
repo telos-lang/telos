@@ -1,0 +1,21 @@
+from .error import ParseError
+
+/// Static unit result used by scanners that only advance a cursor.
+data ParseUnit {
+  Done
+}
+
+/// Result of running one scan at a byte offset.
+data ParseStep<T> {
+  Success(
+    _ value: T,
+    _ next: Int
+  )
+
+  Failure(
+    _ error: ParseError,
+    _ committed: Bool
+  )
+}
+
+export ParseStep, ParseUnit

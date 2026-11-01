@@ -1,7 +1,7 @@
 // ============================================================
 // mandelbrot — ASCII Mandelbrot renderer, ported from Wren.
 // Benchmark corpus — NOT wired into CI. Run directly:
-//   cargo run -r -p telos-core --bin telos -- benchmarks/rendering/mandelbrot.telos
+//   cargo run -r -p telos-cli --bin telos -- dev run benchmarks/rendering/mandelbrot.telos
 // Not self-verifying via identities like benchmarks/math/* — correctness is
 // eyeballing the rendered fractal against the known Wren-original output
 // (symmetric bulb shape, same escape-time shading).

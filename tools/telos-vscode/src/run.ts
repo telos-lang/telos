@@ -49,7 +49,7 @@ function shellQuote(path: string): string {
 
 /**
  * Registers `telos.runFile`: runs the active (or given) `.telos` file with
- * the configured `telos` CLI in a dedicated integrated terminal — the
+ * the configured `telos` CLI's `dev run` in a dedicated integrated terminal — the
  * editor/title "run" button's command.
  *
  * Uses the same `telos.executablePath` setting the CLI is configured
@@ -70,7 +70,7 @@ export function registerRunFile(context: ExtensionContext) {
 
             const terminal = getRunTerminal()
             terminal.show(true)
-            terminal.sendText(`${shellQuote(getExecutablePath())} ${shellQuote(filePath)}`)
+            terminal.sendText(`${shellQuote(getExecutablePath())} dev run ${shellQuote(filePath)}`)
         })
     )
 }

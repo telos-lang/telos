@@ -3,7 +3,7 @@
 //! Stage 1 (ADR-0056 §3, §6) publishes **every** recovered
 //! [`SyntaxError`] from a [`telos_ast::parser::parse`] call, not just the
 //! first — the multi-error win over the subprocess path's single-error
-//! `parse_source` (`telos-core/bin/telos/cli.rs:145`).
+//! `parse_source` (`telos-cli/src/dev.rs`, `telos dev parse`).
 
 use std::collections::BTreeMap;
 

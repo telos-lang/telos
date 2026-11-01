@@ -33,7 +33,7 @@ impl<K, N> Quantity<K, N>
     )
   }
 
-  -(_ other: Quantity<K, N>) -> Quantity<K, N>
+  const -(_ other: Quantity<K, N>) -> Quantity<K, N>
     where N |= QuantityScalar
   {
     Quantity<K, N>.reference(
@@ -144,7 +144,7 @@ impl<K, N> Quantity<K, N>
   }
 
   /// Expresses an exact Rational quantity in a compatible exact unit.
-  in<U>(_ unit: U) -> Rational
+  const in<U>(_ unit: U) -> Rational
     where N == Rational, U |= ExactUnitFor<K>
   {
     unit.fromReference(self.referenceMagnitude)

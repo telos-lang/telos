@@ -20,14 +20,15 @@ Cargo workspace, edition 2024, resolver 2.
 |---|---|
 | `telos-ast` | Lexer, tokens, AST, lex and parse errors. |
 | `telos-common` | Source ranges, ref and pointer helpers. |
-| `telos-core` | Compiler, bytecode and VM, object model, core-class primitives, `telos` CLI. |
+| `telos-core` | Compiler, bytecode and VM, object model, core-class primitives. |
+| `telos-cli` | The `telos` binary: resolved-world compile, check, and run; artifact tools; `telos dev` development interpreter. |
 | `telos-repl` | Interactive REPL on `reedline`. Not LSP-backed ([PDR-0009](docs/pdr/0009-defer-lsp-backed-repl-surface.md)). |
 
 ## Build, run, test
 
 ```sh
 cargo build                              # build the whole workspace
-cargo run -p telos-core --bin telos  # run the telos CLI (interpreter)
+cargo run -p telos-cli --bin telos -- dev run <file>  # run a .telos file (development interpreter)
 cargo run -p telos-repl                # start the REPL
 cargo test                               # run tests
 cargo clippy --workspace                 # lints
@@ -40,6 +41,7 @@ scripts/test.sh ast                       # AST integration target
 scripts/test.sh core                      # all core tests
 scripts/test.sh lang concurrency          # one language-corpus label
 scripts/test.sh invariants                # object-model invariants
+scripts/test.sh dev                       # telos dev CLI (exit codes, tracebacks)
 scripts/test.sh lsp                       # all LSP stages
 scripts/test.sh repl                      # REPL integration target
 scripts/test.sh workspace                 # tests + doctests + Clippy
@@ -57,8 +59,8 @@ Benchmarks: `scripts/bench.sh vm | criterion <filter> | perf --bench-only | wren
 
 ## graphify
 
-`graphify-out/` holds the knowledge graph: god nodes, communities, cross-file relationships.
+`graphify-out/graph.json` is a navigation index for code relationships.
 
-- Codebase questions: run `graphify query "<question>"` first. Use `graphify path "<A>" "<B>"` and `graphify explain "<concept>"` for focused lookups. Prefer these over GRAPH_REPORT.md or raw grep.
-- Broad architecture: `graphify-out/wiki/index.md` if it exists, then GRAPH_REPORT.md.
-- After code edits: `graphify update .` (AST only, no LLM).
+- For fast source navigation, use `.agents/skills/graphify/SKILL.md`: ask a focused graph question, then confirm the result in current source.
+- For graph builds, updates, exports, or tooling maintenance, use `.agents/skills/graphify-maintain/SKILL.md`.
+- Refresh only when requested or when a stale graph is needed for the task; do not update after every code edit.

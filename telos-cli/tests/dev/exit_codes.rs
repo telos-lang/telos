@@ -34,7 +34,7 @@ fn strip_ansi(s: &str) -> String {
 
 #[test]
 fn test_missing_file_exit_code() {
-    let output = run_bin(&["non_existent_file_xyz.telos"]);
+    let output = run_bin(&["dev", "run", "non_existent_file_xyz.telos"]);
     assert_eq!(output.status.code(), Some(66));
 }
 
@@ -47,7 +47,7 @@ fn test_syntax_error_exit_code() {
     )
     .unwrap();
 
-    let output = run_bin(&[file_path.to_str().unwrap()]);
+    let output = run_bin(&["dev", "run", file_path.to_str().unwrap()]);
     let _ = fs::remove_file(&file_path);
     assert_eq!(output.status.code(), Some(65));
 }
@@ -57,7 +57,7 @@ fn test_runtime_error_exit_code() {
     let file_path = std::env::temp_dir().join(format!("runtime_{}.telos", std::process::id()));
     fs::write(&file_path, "1.foo").unwrap();
 
-    let output = run_bin(&[file_path.to_str().unwrap()]);
+    let output = run_bin(&["dev", "run", file_path.to_str().unwrap()]);
     let _ = fs::remove_file(&file_path);
     assert_eq!(output.status.code(), Some(70));
 }
@@ -67,8 +67,8 @@ fn test_check_vs_run_syntax_diagnostic() {
     let file_path = std::env::temp_dir().join(format!("check_vs_run_{}.telos", std::process::id()));
     fs::write(&file_path, "1 + ").unwrap();
 
-    let run_output = run_bin(&[file_path.to_str().unwrap()]);
-    let check_output = run_bin(&["check", file_path.to_str().unwrap()]);
+    let run_output = run_bin(&["dev", "run", file_path.to_str().unwrap()]);
+    let check_output = run_bin(&["dev", "check", file_path.to_str().unwrap()]);
     let _ = fs::remove_file(&file_path);
 
     assert_eq!(run_output.status.code(), Some(65));

@@ -1,0 +1,9 @@
+from .http_url import HttpUrl
+from parse_kernel import ParseStep
+
+const api = HttpUrl.parse("https://example.com/v1/items-2")
+
+System.print(match api {
+  ParseStep::Success(value, _) => value.host + value.path
+  ParseStep::Failure(_, _) => "invalid example URL"
+})

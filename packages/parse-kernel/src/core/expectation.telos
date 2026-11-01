@@ -1,0 +1,10 @@
+/// Structured expectation reported by a failed scan.
+data Expectation {
+  Byte(_ value: Int)
+  Literal(_ value: String)
+  Class(_ name: String)
+  End
+  Named(_ name: String)
+}
+
+export Expectation

@@ -1,0 +1,17 @@
+from .expectation import Expectation
+
+/// Immutable parser failure location and expectation.
+data ParseError(
+  _ offset: Int,
+  _ expected: Expectation,
+  _ context: Option<String>
+)
+
+impl ParseError {
+  /// Adds a grammar context while preserving the original failure location.
+  const withContext(_ name: String) -> ParseError {
+    ParseError(self.offset, self.expected, Some(name))
+  }
+}
+
+export ParseError

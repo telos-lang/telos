@@ -23,7 +23,7 @@ fixtures below in order.
 
 Before the diagnostics tests: set `telos.executablePath` (Settings, search
 "telos") to a real built binary, e.g. the repo-root-relative
-`target/debug/telos` (build it first: `cargo build -p telos-core --bin
+`target/debug/telos` (build it first: `cargo build -p telos-cli --bin
 telos` from the repo root).
 
 ## 1. Syntax highlighting — `01-syntax-highlighting.telos`
@@ -56,7 +56,7 @@ each of these tokens; confirm a distinct, specific scope (not bare
 - [ ] Open and save `03-diagnostics-error.telos` — exactly one red squiggle,
       anchored at the incomplete `let x =` line
 - [ ] Message text is readable and matches what the CLI reports:
-      `./target/debug/telos check -s 'let x =' --format json` (run from
+      `./target/debug/telos --diagnostic-format json dev check -s 'let x ='` (run from
       repo root) — compare the `message` field
 - [ ] Fix the error (add e.g. `1` after `=`), save — squiggle clears
 - [ ] Point `telos.executablePath` at a bogus path (e.g. `/nonexistent`),

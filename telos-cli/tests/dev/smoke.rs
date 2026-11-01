@@ -5,12 +5,17 @@ fn telos_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_telos"))
 }
 
+/// The language corpus fixtures, which `telos-core` owns.
+fn language_fixtures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../telos-core/tests/fixtures/language")
+}
+
 fn fixture(path: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/language").join(path)
+    language_fixtures().join(path)
 }
 
 fn run(path: &Path) -> Output {
-    Command::new(telos_bin()).arg(path).output().expect("telos subprocess starts")
+    Command::new(telos_bin()).args(["dev", "run"]).arg(path).output().expect("telos subprocess starts")
 }
 
 #[test]
@@ -46,7 +51,7 @@ fn syntax_failure_preserves_compile_status_and_diagnostic() {
 
 #[test]
 fn missing_file_preserves_io_status() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/language/does-not-exist.telos");
+    let path = language_fixtures().join("does-not-exist.telos");
     let output = run(&path);
     assert_eq!(output.status.code(), Some(66));
 }

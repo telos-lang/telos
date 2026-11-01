@@ -15,7 +15,6 @@ use telos_modules::{DunderPolicy, DunderRole, ModuleId, ModulePath, ProjectError
 use telos_native_meta::UniverseKey;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use tempfile::TempDir;
 
 fn fixture_path(sub: &str) -> PathBuf {
@@ -41,33 +40,6 @@ fn dependency_free_minimal_project_compiles_in_process() {
     let temp = minimal_compile_project();
     let result = ProgramCompiler::compile_entry_selection(EntrySelection::Project(temp.path().to_path_buf()));
     assert!(result.is_ok(), "minimal project should compile: {result:#?}");
-}
-
-#[test]
-fn dependency_free_minimal_project_bootstraps_canonical_universe() {
-    let temp = minimal_compile_project();
-    let output = Command::new(env!("CARGO_BIN_EXE_telos"))
-        .arg(temp.path())
-        .env("TELOS_TRACE_SEMANTIC_BOOTSTRAP", "1")
-        .output()
-        .expect("launch CLI bootstrap regression");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let stderr_tail = stderr
-        .lines()
-        .rev()
-        .take(60)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        output.status.success(),
-        "minimal project failed during canonical Universe bootstrap; status={:?}\nstdout:\n{}\nstderr tail:\n{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        stderr_tail
-    );
 }
 
 #[test]

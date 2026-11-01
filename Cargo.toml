@@ -94,9 +94,15 @@ opt-level = 3
 
 [profile.release]
 opt-level = 3          # Maximum optimizations (Default for release)
-lto = true             # Enable Link-Time Optimization across all crates
+lto = "fat"             # Enable Link-Time Optimization across all crates
 codegen-units = 1      # Reduce parallel code generation units for better optimization
 panic = "abort"
+
+debug = 0
+debug-assertions = false
+overflow-checks = false
+incremental = false
+strip = "symbols"
 
 [workspace.dependencies]
 bitflags = "2.9"

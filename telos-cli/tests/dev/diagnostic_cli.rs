@@ -29,7 +29,7 @@ fn run(args: &[&str]) -> Output {
 
 #[test]
 fn test_compact_mode() {
-    let output = run(&["--diagnostic-detail", "compact", "--color", "never", "--plain", "check", "--source", SOURCE]);
+    let output = run(&["--diagnostic-detail", "compact", "--color", "never", "--plain", "dev", "check", "--source", SOURCE]);
     assert_eq!(output.status.code(), Some(65));
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -41,7 +41,7 @@ fn test_compact_mode() {
 
 #[test]
 fn test_explain_mode() {
-    let output = run(&["--diagnostic-detail", "explain", "--color", "never", "--plain", "check", "--source", SOURCE]);
+    let output = run(&["--diagnostic-detail", "explain", "--color", "never", "--plain", "dev", "check", "--source", SOURCE]);
     assert_eq!(output.status.code(), Some(65));
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -53,7 +53,7 @@ fn test_explain_mode() {
 
 #[test]
 fn test_trace_mode() {
-    let output = run(&["--diagnostic-detail", "trace", "--color", "never", "--plain", "check", "--source", SOURCE]);
+    let output = run(&["--diagnostic-detail", "trace", "--color", "never", "--plain", "dev", "check", "--source", SOURCE]);
     assert_eq!(output.status.code(), Some(65));
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -64,7 +64,7 @@ fn test_trace_mode() {
 
 #[test]
 fn test_json_structure() {
-    let output = run(&["--diagnostic-detail", "trace", "check", "--format", "json", "--source", SOURCE]);
+    let output = run(&["--diagnostic-detail", "trace", "--diagnostic-format", "json", "dev", "check", "--source", SOURCE]);
     assert_eq!(output.status.code(), Some(65));
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -115,7 +115,7 @@ fn test_json_structure() {
 #[test]
 fn test_detail_projection_monotonicity() {
     let get_json_diag = |detail: &str| -> serde_json::Value {
-        let output = run(&["--diagnostic-detail", detail, "check", "--format", "json", "--source", SOURCE]);
+        let output = run(&["--diagnostic-detail", detail, "--diagnostic-format", "json", "dev", "check", "--source", SOURCE]);
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in stdout.lines() {
             let line = line.trim();

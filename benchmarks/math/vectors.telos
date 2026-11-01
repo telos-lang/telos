@@ -1,7 +1,7 @@
 // ============================================================
 // vectors — Euclidean vector algebra over lists (dot, norm, cosine, projection)
 // Benchmark corpus — NOT wired into CI. Run manually once collections land:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/vectors.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/vectors.telos
 // Tier 2 (needs U6 `let` + collections + stdlib). Grounded in the spec surface;
 // stdlib selectors still DEFERRED (typing-stdlib-surface.md) so names may shift.
 // Assumed list API:  [..] literal, xs.size, xs[i], for (x in xs){..},

@@ -27,7 +27,7 @@ impl<P, N> Point<P, N>
 
   magnitude -> N { self.referenceMagnitude }
 
-  -(_ other: Point<P, N>)
+  const -(_ other: Point<P, N>)
     -> Quantity<<P as PointKind>::Difference, N>
     where N |= QuantityScalar
   {
@@ -87,7 +87,7 @@ impl<P, N> Point<P, N>
     order === Ordering::Greater or order === Ordering::Equal
   }
 
-  in<U>(_ unit: U) -> Rational
+  const in<U>(_ unit: U) -> Rational
     where N == Rational, U |= ExactPointUnitFor<P>
   {
     unit.fromReferencePoint(self.referenceMagnitude)

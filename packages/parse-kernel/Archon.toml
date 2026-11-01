@@ -1,0 +1,16 @@
+[package]
+name = "parse-kernel"
+namespace = "parse_kernel"
+version = "0.1.0"
+
+[lib]
+
+[tests]
+namespace = "parse_kernel_tests"
+
+[[test]]
+name = "runtime"
+entry = "parse_kernel_tests.main"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

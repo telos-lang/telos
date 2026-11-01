@@ -1,2 +1,17 @@
-const x = 10 * 10
-System.print(x)
+from .version import Version
+from .requirement import Requirement
+
+const compiler = Version.of(1, 8, 3)
+const supported = Requirement.compatibleWith(Version.of(1, 5, 0))
+const accepted = supported.matches(compiler)
+
+System.print(compiler.toString)
+System.print(supported.toString)
+System.print(accepted)
+
+const parsed = Version.parse("1.8.4-alpha..2+f39ca1")
+const rendered = match parsed {
+  Result::Ok(version) => version.toString
+  Result::Error(_) => "invalid version"
+}
+System.print(rendered)

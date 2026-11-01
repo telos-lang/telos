@@ -434,12 +434,12 @@ impl<'a> Builder<'a> {
     /// Builds the library artifact of every package in `positions`, dependencies first.
     fn build_libraries(&mut self, positions: BTreeSet<usize>, root_origin: PackageOrigin) -> Result<(), BuildError> {
         let root = self.graph.root();
-        for position in positions {
+        for position in self.graph.resolved.normal_topo_order.iter().map(|id| id.index()).filter(|position| positions.contains(position)) {
             if self.built.contains_key(&position) {
                 continue;
             }
-            // The set is ascending and the graph is stored dependencies-first,
-            // so everything a node needs is already built when it is reached.
+            // Node indices are discovery order; the resolved topological order
+            // ensures dependencies have already been built.
             let node = &self.graph.nodes[position];
             let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
             let destination = self.artifact_path(position);

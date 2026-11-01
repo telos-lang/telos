@@ -1,14 +1,6 @@
 //! Complete SI decimal-prefix constants.
 
-from ..exact.rational import (
-  rationalTenth, rationalHundredth, rationalThousandth,
-  rationalMillionth, rationalBillionth, rationalTrillionth,
-  rationalQuadrillionth, rationalQuintillionth, rationalSextillionth,
-  rationalSeptillionth, rationalOctillionth, rationalNonillionth,
-  rationalTen, rationalHundred, rationalThousand, rationalMillion,
-  rationalBillion, rationalTrillion, rationalQuadrillion, rationalQuintillion,
-  rationalSextillion, rationalSeptillion, rationalOctillion, rationalNonillion
-)
+from ..exact.rational import Rational
 from ..unit.prefix import Prefix
 
 /// Complete SI decimal-prefix vocabulary.
@@ -16,31 +8,31 @@ from ..unit.prefix import Prefix
 /// These are true static transparent-data values. Their construction requires
 /// no arbitrary compile-time method execution; ordinary Prefix behavior is
 /// used after materialization at runtime.
-const quecto = Prefix("q", rationalNonillionth)
-const ronto = Prefix("r", rationalOctillionth)
-const yocto = Prefix("y", rationalSeptillionth)
-const zepto = Prefix("z", rationalSextillionth)
-const atto = Prefix("a", rationalQuintillionth)
-const femto = Prefix("f", rationalQuadrillionth)
-const pico = Prefix("p", rationalTrillionth)
-const nano = Prefix("n", rationalBillionth)
-const micro = Prefix("µ", rationalMillionth)
-const milli = Prefix("m", rationalThousandth)
-const centi = Prefix("c", rationalHundredth)
-const deci = Prefix("d", rationalTenth)
+const quecto = Prefix("q", Rational.nonillionth)
+const ronto = Prefix("r", Rational.octillionth)
+const yocto = Prefix("y", Rational.septillionth)
+const zepto = Prefix("z", Rational.sextillionth)
+const atto = Prefix("a", Rational.quintillionth)
+const femto = Prefix("f", Rational.quadrillionth)
+const pico = Prefix("p", Rational.trillionth)
+const nano = Prefix("n", Rational.billionth)
+const micro = Prefix("µ", Rational.millionth)
+const milli = Prefix("m", Rational.thousandth)
+const centi = Prefix("c", Rational.hundredth)
+const deci = Prefix("d", Rational.tenth)
 
-const deca = Prefix("da", rationalTen)
-const hecto = Prefix("h", rationalHundred)
-const kilo = Prefix("k", rationalThousand)
-const mega = Prefix("M", rationalMillion)
-const giga = Prefix("G", rationalBillion)
-const tera = Prefix("T", rationalTrillion)
-const peta = Prefix("P", rationalQuadrillion)
-const exa = Prefix("E", rationalQuintillion)
-const zetta = Prefix("Z", rationalSextillion)
-const yotta = Prefix("Y", rationalSeptillion)
-const ronna = Prefix("R", rationalOctillion)
-const quetta = Prefix("Q", rationalNonillion)
+const deca = Prefix("da", Rational.ten)
+const hecto = Prefix("h", Rational.hundred)
+const kilo = Prefix("k", Rational.thousand)
+const mega = Prefix("M", Rational.million)
+const giga = Prefix("G", Rational.billion)
+const tera = Prefix("T", Rational.trillion)
+const peta = Prefix("P", Rational.quadrillion)
+const exa = Prefix("E", Rational.quintillion)
+const zetta = Prefix("Z", Rational.sextillion)
+const yotta = Prefix("Y", Rational.septillion)
+const ronna = Prefix("R", Rational.octillion)
+const quetta = Prefix("Q", Rational.nonillion)
 
 export (
   quecto, ronto, yocto, zepto, atto, femto, pico, nano, micro, milli, centi, deci,

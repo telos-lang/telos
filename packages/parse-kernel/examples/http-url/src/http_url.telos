@@ -1,0 +1,150 @@
+from parse_kernel import ByteSet, Expectation, ParseError, ParseStep, Text, TextSpan
+
+const hostBytes = ByteSet.asciiAlphanumeric.union(ByteSet.fromBytes("-."))
+const pathBytes = ByteSet.asciiAlphanumeric.union(ByteSet.fromBytes("-._~/"))
+
+/// A deliberately small HTTP URL value used to demonstrate const parsing.
+/// It accepts ASCII DNS-style hosts and simple slash-prefixed paths only.
+data HttpUrl(_ schemeValue: String, _ hostValue: String, _ pathValue: String)
+
+impl HttpUrl {
+  const scheme -> String { self.schemeValue }
+  const host -> String { self.hostValue }
+  const path -> String { self.pathValue }
+
+  /// Parses this example grammar:
+  ///
+  ///   url := ("http://" | "https://") host ["/" path]
+  ///   host := label ("." label)*
+  ///   label := ASCII alphanumeric
+  ///            ((ASCII alphanumeric | "-"){0,61} ASCII alphanumeric)?
+  ///   path := (ASCII alphanumeric | "-" | "." | "_" | "~" | "/")*
+  ///
+  /// Hosts are limited to 253 bytes and labels to 63 bytes. This is an
+  /// illustrative grammar, not a complete URL standard implementation.
+  @class
+  const parse(_ source: String) -> ParseStep<HttpUrl> {
+    let isHttps = match Text.byteAt(source, 4) {
+      Option::Some(byte) => byte == 115
+      Option::None => false
+    }
+    let scheme = if isHttps { "https" } else { "http" }
+    let prefix = if scheme == "https" { "https://" } else { "http://" }
+    let afterScheme = match Text.literal(source, 0, prefix) {
+      ParseStep::Success(_, next) => next
+      ParseStep::Failure(error, committed) => {
+        return ParseStep::Failure(error, committed)
+      }
+    }
+
+    let hostStart = afterScheme
+    let hostResult = Text.takeWhile1(
+      source,
+      hostStart,
+      hostBytes,
+      "ASCII DNS host"
+    )
+    let hostSpan = match hostResult {
+      ParseStep::Success(span, _) => span
+      ParseStep::Failure(error, _) => {
+        return ParseStep::Failure(error, true)
+      }
+    }
+
+    let invalidHost = HttpUrl.invalidHostOffset(source, hostSpan.start, hostSpan.end)
+    match invalidHost {
+      Option::Some(offset) => {
+        return ParseStep::Failure(
+          ParseError(offset, Expectation::Named("valid DNS host label"), Option::None),
+          true
+        )
+      }
+      Option::None => {}
+    }
+
+    let host = match hostSpan.slice(source) {
+      Option::Some(value) => value
+      Option::None => {
+        return ParseStep::Failure(
+          ParseError(hostStart, Expectation::Named("UTF-8 host span"), Option::None),
+          true
+        )
+      }
+    }
+
+    let hasPath = match Text.byteAt(source, hostSpan.end) {
+      Option::Some(byte) => byte == 47
+      Option::None => false
+    }
+    let pathSpan = if hasPath {
+      match Text.takeWhile(
+        source,
+        hostSpan.end,
+        pathBytes
+      ) {
+        ParseStep::Success(span, _) => span
+        ParseStep::Failure(error, _) => {
+          return ParseStep::Failure(error, true)
+        }
+      }
+    } else {
+      TextSpan(hostSpan.end, hostSpan.end)
+    }
+
+    match Text.end(source, pathSpan.end) {
+      ParseStep::Success(_, next) => {
+        let path = match pathSpan.slice(source) {
+          Option::Some(value) => value
+          Option::None => {
+            return ParseStep::Failure(
+              ParseError(pathSpan.start, Expectation::Named("UTF-8 path span"), Option::None),
+              true
+            )
+          }
+        }
+        ParseStep::Success(HttpUrl(scheme, host, path), next)
+      }
+      ParseStep::Failure(error, _) => {
+        ParseStep::Failure(error, true)
+      }
+    }
+  }
+
+  @class
+  private invalidHostOffset(_ source: String, _ start: Int, _ end: Int) -> Option<Int> {
+    if end - start > 253 { return Option::Some(start + 253) }
+    if start == end { return Option::Some(start) }
+
+    let mut labelLength = 0
+    let mut previous = -1
+    let mut offset = start
+    while offset < end {
+      let byte = match Text.byteAt(source, offset) {
+        Option::Some(value) => value
+        Option::None => -1
+      }
+      if byte == 46 {
+        if labelLength == 0 or previous == 45 {
+          return Option::Some(offset)
+        }
+        labelLength = 0
+      } else {
+        if labelLength == 0 and byte == 45 {
+          return Option::Some(offset)
+        }
+        labelLength = labelLength + 1
+        if labelLength > 63 { return Option::Some(offset) }
+      }
+      previous = byte
+      offset = offset + 1
+    }
+
+    if labelLength == 0 or previous == 45 {
+      Option::Some(end - 1)
+    } else {
+      Option::None
+    }
+  }
+}
+
+export HttpUrl

@@ -1,25 +1,12 @@
 //! T7 Observability — disassembler golden tests (IS §12).
 //!
-//! Runs `telos disasm --source <snippet>` and asserts structural properties
-//! of the output: recursive closure walk, header format, line numbers, selector
-//! shapes, upvalue annotations, and fused superinstruction rendering.
-
-use std::path::PathBuf;
-use std::process::{Command, Output};
-
-fn telos_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_telos"))
-}
-
-fn disasm(source: &str) -> Output {
-    Command::new(telos_bin())
-        .args(["disasm", "--source", source])
-        .output()
-        .expect("failed to spawn `telos` binary")
-}
+//! Disassembles source snippets in-process (`telos dev disasm` prints the same
+//! listing) and asserts structural properties of the output: recursive closure
+//! walk, header format, line numbers, selector shapes, upvalue annotations, and
+//! fused superinstruction rendering.
 
 fn disasm_stdout(source: &str) -> String {
-    String::from_utf8_lossy(&disasm(source).stdout).into_owned()
+    telos_core::disasm::disassemble_source(source).unwrap_or_else(|error| panic!("disassembly failed: {error:?}"))
 }
 
 // ── Header format ─────────────────────────────────────────────────────────────

@@ -1,0 +1,3 @@
+@!documentation("Cross-package static/runtime consumer for parse-kernel.")
+
+expose .main

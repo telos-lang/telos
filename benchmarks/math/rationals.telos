@@ -2,7 +2,7 @@
 //!
 //! Benchmark corpus, **not** wired into CI. Run manually:
 //! ```sh
-//! cargo run -p telos-core --bin telos -- benchmarks/math/rationals.telos
+//! cargo run -p telos-cli --bin telos -- dev run benchmarks/math/rationals.telos
 //! ```
 //! Tier 1.5 (object model): classes, instance fields, operator methods
 //! (`+ - * / ==`), static factories, gcd reduction — all observed working at U5

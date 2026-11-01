@@ -14,35 +14,6 @@ data Rational module(
   _ denominator: Int
 )
 
-// Canonical static decimal powers. These are direct transparent-data
-// constructions, so they do not require arbitrary method execution during
-// static evaluation.
-const rationalTenth = Rational(1, 10)
-const rationalHundredth = Rational(1, 100)
-const rationalThousandth = Rational(1, 1_000)
-const rationalMillionth = Rational(1, 1_000_000)
-const rationalBillionth = Rational(1, 1_000_000_000)
-const rationalTrillionth = Rational(1, 1_000_000_000_000)
-const rationalQuadrillionth = Rational(1, 1_000_000_000_000_000)
-const rationalQuintillionth = Rational(1, 1_000_000_000_000_000_000)
-const rationalSextillionth = Rational(1, 1_000_000_000_000_000_000_000)
-const rationalSeptillionth = Rational(1, 1_000_000_000_000_000_000_000_000)
-const rationalOctillionth = Rational(1, 1_000_000_000_000_000_000_000_000_000)
-const rationalNonillionth = Rational(1, 1_000_000_000_000_000_000_000_000_000_000)
-
-const rationalTen = Rational(10, 1)
-const rationalHundred = Rational(100, 1)
-const rationalThousand = Rational(1_000, 1)
-const rationalMillion = Rational(1_000_000, 1)
-const rationalBillion = Rational(1_000_000_000, 1)
-const rationalTrillion = Rational(1_000_000_000_000, 1)
-const rationalQuadrillion = Rational(1_000_000_000_000_000, 1)
-const rationalQuintillion = Rational(1_000_000_000_000_000_000, 1)
-const rationalSextillion = Rational(1_000_000_000_000_000_000_000, 1)
-const rationalSeptillion = Rational(1_000_000_000_000_000_000_000_000, 1)
-const rationalOctillion = Rational(1_000_000_000_000_000_000_000_000_000, 1)
-const rationalNonillion = Rational(1_000_000_000_000_000_000_000_000_000_000, 1)
-
 impl Rational {
   /// Nonnegative greatest common divisor; `gcd(0, 0)` is zero.
   ///
@@ -80,7 +51,7 @@ impl Rational {
   }
 
   /// Constructs an integral rational.
-  @class whole(_ value: Int) -> Rational { Rational(value, 1) }
+  @class const whole(_ value: Int) -> Rational { Rational(value, 1) }
 
   /// Constructs an exact decimal `significand × 10^-places`.
   @class
@@ -221,45 +192,36 @@ impl Rational {
     Float.new(self.numerator) / Float.new(self.denominator)
   }
 
-  toString -> String {
+  const toString -> String {
     if self.denominator == 1 { "\(self.numerator)" } else { "\(self.numerator)/\(self.denominator)" }
   }
 
-  // Named decimal powers used by standard prefixes.
-  @class tenth -> Rational { rationalTenth }
-  @class hundredth -> Rational { rationalHundredth }
-  @class thousandth -> Rational { rationalThousandth }
-  @class millionth -> Rational { rationalMillionth }
-  @class billionth -> Rational { rationalBillionth }
-  @class trillionth -> Rational { rationalTrillionth }
-  @class quadrillionth -> Rational { rationalQuadrillionth }
-  @class quintillionth -> Rational { rationalQuintillionth }
-  @class sextillionth -> Rational { rationalSextillionth }
-  @class septillionth -> Rational { rationalSeptillionth }
-  @class octillionth -> Rational { rationalOctillionth }
-  @class nonillionth -> Rational { rationalNonillionth }
+  // Canonical exact decimal scales used by the SI prefix catalog.
+  @class const tenth -> Rational { Rational(1, 10) }
+  @class const hundredth -> Rational { Rational(1, 100) }
+  @class const thousandth -> Rational { Rational(1, 1_000) }
+  @class const millionth -> Rational { Rational(1, 1_000_000) }
+  @class const billionth -> Rational { Rational(1, 1_000_000_000) }
+  @class const trillionth -> Rational { Rational(1, 1_000_000_000_000) }
+  @class const quadrillionth -> Rational { Rational(1, 1_000_000_000_000_000) }
+  @class const quintillionth -> Rational { Rational(1, 1_000_000_000_000_000_000) }
+  @class const sextillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000) }
+  @class const septillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000_000) }
+  @class const octillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000_000_000) }
+  @class const nonillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000_000_000_000) }
 
-  @class ten -> Rational { rationalTen }
-  @class hundred -> Rational { rationalHundred }
-  @class thousand -> Rational { rationalThousand }
-  @class million -> Rational { rationalMillion }
-  @class billion -> Rational { rationalBillion }
-  @class trillion -> Rational { rationalTrillion }
-  @class quadrillion -> Rational { rationalQuadrillion }
-  @class quintillion -> Rational { rationalQuintillion }
-  @class sextillion -> Rational { rationalSextillion }
-  @class septillion -> Rational { rationalSeptillion }
-  @class octillion -> Rational { rationalOctillion }
-  @class nonillion -> Rational { rationalNonillion }
+  @class const ten -> Rational { Rational(10, 1) }
+  @class const hundred -> Rational { Rational(100, 1) }
+  @class const thousand -> Rational { Rational(1_000, 1) }
+  @class const million -> Rational { Rational(1_000_000, 1) }
+  @class const billion -> Rational { Rational(1_000_000_000, 1) }
+  @class const trillion -> Rational { Rational(1_000_000_000_000, 1) }
+  @class const quadrillion -> Rational { Rational(1_000_000_000_000_000, 1) }
+  @class const quintillion -> Rational { Rational(1_000_000_000_000_000_000, 1) }
+  @class const sextillion -> Rational { Rational(1_000_000_000_000_000_000_000, 1) }
+  @class const septillion -> Rational { Rational(1_000_000_000_000_000_000_000_000, 1) }
+  @class const octillion -> Rational { Rational(1_000_000_000_000_000_000_000_000_000, 1) }
+  @class const nonillion -> Rational { Rational(1_000_000_000_000_000_000_000_000_000_000, 1) }
 }
 
-export (
-  Rational,
-  rationalTenth, rationalHundredth, rationalThousandth,
-  rationalMillionth, rationalBillionth, rationalTrillionth,
-  rationalQuadrillionth, rationalQuintillionth, rationalSextillionth,
-  rationalSeptillionth, rationalOctillionth, rationalNonillionth,
-  rationalTen, rationalHundred, rationalThousand, rationalMillion,
-  rationalBillion, rationalTrillion, rationalQuadrillion, rationalQuintillion,
-  rationalSextillion, rationalSeptillion, rationalOctillion, rationalNonillion
-)
+export Rational

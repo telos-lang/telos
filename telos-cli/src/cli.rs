@@ -102,6 +102,9 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Render or check the documentation of an artifact or of package sources.
     Doc(DocArgs),
+    /// Unstable developer commands that compile the Universe from source and
+    /// run, check, or inspect loose source.
+    Dev(crate::dev::DevArgs),
 }
 
 /// The explicit resolved world of a package to compile or check.

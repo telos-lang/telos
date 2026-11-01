@@ -371,6 +371,27 @@ fn a_path_dependency_is_built_first_and_imported_as_an_artifact() {
 }
 
 #[test]
+fn transitive_path_dependencies_build_in_dependency_order() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let root = scratch.path();
+    let manifest = app_with_path_dependency(root);
+    write(root, "leaf/Archon.toml", "[package]\nname = \"leaf\"\nnamespace = \"leaf\"\nversion = \"0.1.0\"\n\n[lib]\n");
+    write(root, "leaf/src/.telos", "expose .key\n");
+    write(root, "leaf/src/key.telos", UTIL_KEY);
+    write(
+        root,
+        "util/Archon.toml",
+        "[package]\nname = \"util\"\nnamespace = \"util\"\nversion = \"0.2.0\"\n\n[lib]\nroot = \"util\"\n\n[dependencies]\nleaf = { path = \"../leaf\" }\n",
+    );
+    let graph = ProjectGraph::load(&manifest).expect("resolve graph");
+    assert!(graph.find_by_package_name("util").unwrap() < graph.find_by_package_name("leaf").unwrap());
+    let toolchain = toolchain(root);
+    assert_eq!(archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    assert!(root.join("leaf/.telos/build/debug/leaf-0.1.0.telosc").is_file());
+    assert!(root.join("util/.telos/build/debug/util-0.2.0.telosc").is_file());
+}
+
+#[test]
 fn resolution_and_selection_failures_stop_before_the_compiler() {
     let scratch = tempfile::tempdir().expect("scratch");
     let manifest = standalone_app(scratch.path());

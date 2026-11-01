@@ -22,7 +22,7 @@ impl<P> AffineUnit<P>
     <P as PointKind>::Difference |= QuantityKind
 {
   @class
-  define(
+  const define(
     _ kind: P,
     _ symbol: String,
     scale: Rational,
@@ -34,11 +34,11 @@ impl<P> AffineUnit<P>
     AffineUnit(kind, symbol, scale, offset)
   }
 
-  call(_ magnitude: Int) -> Point<P, Rational> {
+  const call(_ magnitude: Int) -> Point<P, Rational> {
     self.exact(Rational.whole(magnitude))
   }
 
-  exact(_ magnitude: Rational) -> Point<P, Rational> {
+  const exact(_ magnitude: Rational) -> Point<P, Rational> {
     Point<P, Rational>.reference(self.kind, magnitude * self.scale + self.offset)
   }
 

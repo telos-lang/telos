@@ -1,7 +1,7 @@
 // ============================================================
 // transcendental — exp, sin, cos, atan via Taylor series; pi via Machin
 // Benchmark corpus — NOT wired into CI. Run manually:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/transcendental.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/transcendental.telos
 // Tier 1 (pure): static methods, while loops, floating-point accumulation.
 // Verifies via identities (the strongest tests need no known constant):
 //   sin^2(x) + cos^2(x) == 1      (Pythagorean identity)

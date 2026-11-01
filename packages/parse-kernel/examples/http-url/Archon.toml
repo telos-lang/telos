@@ -1,0 +1,14 @@
+[package]
+name = "http-url-example"
+namespace = "http_url_example"
+version = "0.1.0"
+
+[lib]
+root = "http_url_example"
+
+[[bin]]
+name = "http-url-example"
+entry = "http_url_example.main"
+
+[dependencies]
+parse-kernel = { path = "../.." }

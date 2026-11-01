@@ -33,6 +33,11 @@ workflow document by default.
 
 ---
 
+## Graph navigation
+
+- Use `.agents/skills/graphify/SKILL.md` for fast navigation through the existing graph.
+- Use `.agents/skills/graphify-maintain/SKILL.md` only for graph builds, updates, exports, or Graphify tooling maintenance.
+
 ## Repository map
 
 | Location                             | Responsibility |
@@ -579,7 +584,7 @@ RUSTFLAGS='' cargo check -p telos-semantic
 RUSTFLAGS='' cargo test -p telos-semantic --test semantic incremental::db
 RUSTFLAGS='' cargo test -p telos-core --test core language::algebraic_data
 RUSTFLAGS='' cargo test -p telos-core --test language-corpus booleans
-RUSTFLAGS='' cargo test -p telos-core --test cli-smoke
+RUSTFLAGS='' cargo test -p telos-cli --test dev
 ```
 
 When a task explicitly calls for workspace or release certification, the

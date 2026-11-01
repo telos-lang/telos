@@ -4227,6 +4227,14 @@ fn validate_static_constants(world: &SemanticWorldValidationView<'_>, limits: &V
     }
     for constant in world.static_constants {
         for symbol in constant.static_constant_reads.iter() {
+            // A package may reduce a constant by reading an exported constant
+            // from one of its dependencies. That owner is validated against
+            // the module world's external-project allowlist when the artifact
+            // is loaded; only same-project reads must resolve in this local
+            // semantic-world table.
+            if symbol.module.project != constant.symbol.module.project {
+                continue;
+            }
             if world
                 .static_constants
                 .binary_search_by(|candidate| (&candidate.symbol.module, &candidate.symbol.name).cmp(&(&symbol.module, &symbol.name)))

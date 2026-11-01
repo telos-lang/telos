@@ -9,9 +9,9 @@ macOS, `/usr/bin/time -l` also reports peak resident memory; use the platform's
 equivalent resource report elsewhere.
 
 ```sh
-cargo build --release -p telos-core --bin telos
+cargo build --release -p telos-cli --bin telos
 for file in benchmarks/random/*.telos; do
-  /usr/bin/time -l target/release/telos "$file"
+  /usr/bin/time -l target/release/telos dev run "$file"
 done
 ```
 

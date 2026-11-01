@@ -54,7 +54,7 @@ Build Telos once, then run the active runtime fixtures from the repository
 root:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-core --bin telos
+RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-cli --bin telos
 python3 packages/hypothesis/scripts/run_runtime_tests.py \
   --telos target/debug/telos
 ```

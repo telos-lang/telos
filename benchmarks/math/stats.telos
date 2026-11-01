@@ -1,7 +1,7 @@
 // ============================================================
 // stats — descriptive statistics over a list (mean, variance, stddev, median)
 // Benchmark corpus — NOT wired into CI. Run manually once collections land:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/stats.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/stats.telos
 // Tier 2 (needs U6 `let` + collections + stdlib). Grounded in the spec surface
 // (lexical-structure.md §4/§6, control-flow.md §1, iteration-protocol.md), but the
 // stdlib method surface is still DEFERRED (typing-stdlib-surface.md), so the exact

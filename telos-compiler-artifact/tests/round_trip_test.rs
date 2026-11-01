@@ -832,6 +832,18 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
     });
     assert_v4_validation_matches_projected_v3(&bad_constant, "static constant read lacks a canonical owner", false);
 
+    let foreign_project = StableProjectRef::Package {
+        package: "dependency-only-owner".into(),
+        version: "2.3.4".into(),
+        artifact_fingerprint: Fingerprint128([0x5a; 16]),
+    };
+    let mut external_read = bad_constant;
+    external_read.static_constants[0].static_constant_reads[0].module = StableModuleRef {
+        project: foreign_project,
+        path: vec!["api".into()].into_boxed_slice(),
+    };
+    assert_v4_validation_matches_projected_v3(&external_read, "external static constant read is dependency-owned", true);
+
     let trait_owner = StableDeclarationRef {
         module: module.clone(),
         path: vec!["Trait".into()].into_boxed_slice(),

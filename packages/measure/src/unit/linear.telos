@@ -21,7 +21,7 @@ impl<K> LinearUnit<K>
   where K |= QuantityKind
 {
   @class
-  define(_ kind: K, _ symbol: String, _ expression: UnitExpr) -> LinearUnit<K> {
+  const define(_ kind: K, _ symbol: String, _ expression: UnitExpr) -> LinearUnit<K> {
     if not expression.dimension.equivalent(kind.dimension) {
       throw UnitDefinitionError.new("unit \(symbol) does not match quantity kind \(kind.name)")
     }
@@ -32,7 +32,7 @@ impl<K> LinearUnit<K>
   }
 
   @class
-  base(_ kind: K, _ symbol: String) -> LinearUnit<K> {
+  const base(_ kind: K, _ symbol: String) -> LinearUnit<K> {
     LinearUnit<K>.define(
       kind,
       symbol,
@@ -40,13 +40,13 @@ impl<K> LinearUnit<K>
     )
   }
 
-  symbol -> String { self.expression.symbol }
+  const symbol -> String { self.expression.symbol }
 
   const call(_ magnitude: Int) -> Quantity<K, Rational> {
     self.exact(Rational.whole(magnitude))
   }
 
-  exact(_ magnitude: Rational) -> Quantity<K, Rational> {
+  const exact(_ magnitude: Rational) -> Quantity<K, Rational> {
     Quantity<K, Rational>.reference(self.kind, magnitude * self.expression.scale)
   }
 
@@ -54,7 +54,7 @@ impl<K> LinearUnit<K>
     Quantity<K, Float>.reference(self.kind, magnitude * self.expression.scale.toFloat)
   }
 
-  scaled(by factor: Rational, symbol: String) -> LinearUnit<K> {
+  const scaled(by factor: Rational, symbol: String) -> LinearUnit<K> {
     LinearUnit<K>.define(
       self.kind,
       symbol,

@@ -15,7 +15,7 @@ is a failure and names the broken identity in the adjacent comment.
 The workspace tree must build first. Run one file directly:
 
 ```sh
-cargo run -p telos-core --bin telos -- benchmarks/math/<file>.telos
+cargo run -p telos-cli --bin telos -- dev run benchmarks/math/<file>.telos
 ```
 
 Or run the whole corpus with the bundled harness, which builds the CLI once and

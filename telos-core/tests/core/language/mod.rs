@@ -53,16 +53,12 @@ mod derived_conformance;
 mod field_lifecycle;
 #[path = "generic_conformance.rs"]
 mod generic_conformance;
-#[path = "golden.rs"]
-mod golden;
 #[path = "inherent_impl.rs"]
 mod inherent_impl;
 #[path = "iteration.rs"]
 mod iteration;
 #[path = "maps.rs"]
 mod maps;
-#[path = "numeric_diagnostics.rs"]
-mod numeric_diagnostics;
 #[path = "numeric_values.rs"]
 mod numeric_values;
 #[path = "option.rs"]

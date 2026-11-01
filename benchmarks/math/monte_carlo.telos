@@ -1,7 +1,7 @@
 // ============================================================
 // monte_carlo — stochastic estimation with a pure-Telos PRNG
 // Benchmark corpus — NOT wired into CI. Run manually:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/monte_carlo.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/monte_carlo.telos
 // Tier 1 (pure): Telos has NO random primitive, so the generator is written in
 //   the language itself — a MINSTD / Park–Miller LCG (state = 16807*state mod
 //   2^31-1). Every product stays below 2^45 < 2^53, so it is EXACT in f64 and the

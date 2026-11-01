@@ -1,0 +1,221 @@
+from parse_kernel import ByteSet, Expectation, ParseStep, Text
+from testkit import Suite
+
+let suite = Suite.new("parse-kernel.text.scanning")
+
+suite.case("byte and literal success and failure offsets") || {
+  if Text.byteAt("é", 0) != Some(195) or Text.byteAt("é", 1) != Some(169) {
+    throw Error.new("byteAt exposes UTF-8 bytes at byte offsets")
+  }
+  if Text.byteAt("é", -1) != Option<Int>::None or Text.byteAt("é", 2) != Option<Int>::None {
+    throw Error.new("byteAt returns None outside the input")
+  }
+
+  match Text.byte("a:b", 1, 58) {
+    ParseStep::Success(value, next) => {
+      if value != 58 or next != 2 { throw Error.new("byte scan returns the matched byte and next offset") }
+    }
+    _ => { throw Error.new("byte scan should match the requested byte") }
+  }
+
+  match Text.byte("a:b", 1, 47) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 1 or committed { throw Error.new("single-byte mismatch is recoverable at its input offset") }
+      match error.expected {
+        Expectation::Byte(value) => {
+          if value != 47 { throw Error.new("byte mismatch retains the requested byte") }
+        }
+        _ => { throw Error.new("byte mismatch reports a byte expectation") }
+      }
+    }
+    _ => { throw Error.new("byte scan should reject a different byte") }
+  }
+
+  match Text.literal("prefix/route?x", 7, "route") {
+    ParseStep::Success(span, next) => {
+      if span.start != 7 or span.end != 12 or next != 12 {
+        throw Error.new("literal scan returns the exact half-open span and next offset")
+      }
+      if span.slice("prefix/route?x") != Some("route") {
+        throw Error.new("literal span materializes the matched source slice")
+      }
+    }
+    _ => { throw Error.new("literal scan should match at the supplied offset") }
+  }
+
+  match Text.literal("abcXtail", 0, "abcY") {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 3 or not committed {
+        throw Error.new("literal mismatch after a matched prefix reports byte three and commits")
+      }
+      match error.expected {
+        Expectation::Literal(value) => {
+          if value != "abcY" { throw Error.new("literal failure retains the expected literal") }
+        }
+        _ => { throw Error.new("literal failure reports a literal expectation") }
+      }
+    }
+    _ => { throw Error.new("literal scan should reject a differing suffix") }
+  }
+
+  match Text.literal("abc", 3, "") {
+    ParseStep::Success(span, next) => {
+      if span.start != 3 or span.end != 3 or next != 3 {
+        throw Error.new("empty literal succeeds with an empty span at end of input")
+      }
+    }
+    _ => { throw Error.new("empty literal should match at end of input") }
+  }
+
+  match Text.takeWhile("x123y", 1, ByteSet.asciiDigit) {
+    ParseStep::Success(span, next) => {
+      if span.start != 1 or span.end != 4 or next != 4 or span.slice("x123y") != Some("123") {
+        throw Error.new("takeWhile returns the maximal matching span")
+      }
+    }
+    _ => { throw Error.new("takeWhile should succeed with a matching prefix") }
+  }
+
+  match Text.takeWhile("xabc", 1, ByteSet.asciiDigit) {
+    ParseStep::Success(span, next) => {
+      if span.start != 1 or span.end != 1 or next != 1 {
+        throw Error.new("takeWhile permits an empty match")
+      }
+    }
+    _ => { throw Error.new("takeWhile should succeed with an empty match") }
+  }
+
+  match Text.takeWhile1("1x2", 0, ByteSet.asciiDigit, "digit") {
+    ParseStep::Success(span, next) => {
+      if span.start != 0 or span.end != 1 or next != 1 {
+        throw Error.new("takeWhile1 stops at the first nonmember byte")
+      }
+    }
+    _ => { throw Error.new("takeWhile1 should accept one or more matching bytes") }
+  }
+
+  match Text.takeWhile1("x12", 0, ByteSet.asciiDigit, "digit") {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 0 or committed { throw Error.new("takeWhile1 with no match fails recoverably at its start") }
+      match error.expected {
+        Expectation::Class(name) => {
+          if name != "digit" { throw Error.new("takeWhile1 reports its named class") }
+        }
+        _ => { throw Error.new("takeWhile1 failure reports a class expectation") }
+      }
+    }
+    _ => { throw Error.new("takeWhile1 should reject a missing first byte") }
+  }
+}
+
+suite.case("bounded numeric scans and end checks") || {
+  match Text.fixedDecimal("007tail", 0, 3) {
+    ParseStep::Success(value, next) => {
+      if value != 7 or next != 3 { throw Error.new("fixed decimal accepts leading zeroes and consumes exactly its width") }
+    }
+    _ => { throw Error.new("fixed decimal should parse three digits") }
+  }
+
+  match Text.decimal("12345x", 0, 2, 4) {
+    ParseStep::Success(value, next) => {
+      if value != 1234 or next != 4 { throw Error.new("bounded decimal stops at maxDigits") }
+    }
+    _ => { throw Error.new("bounded decimal should parse within its digit bound") }
+  }
+
+  match Text.decimal("x12", 0, 1, 3) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 0 or committed { throw Error.new("decimal without a first digit fails recoverably at its start") }
+    }
+    _ => { throw Error.new("decimal should reject an input with no leading digit") }
+  }
+
+  match Text.decimal("12x", 0, 3, 4) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 2 or not committed { throw Error.new("decimal minimum failure reports the first missing digit and commits") }
+    }
+    _ => { throw Error.new("decimal should reject fewer than minDigits") }
+  }
+
+  match Text.fixedDecimal("12x", 0, 3) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 2 or not committed {
+        throw Error.new("fixed decimal reports the mismatch after its consumed prefix")
+      }
+    }
+    _ => { throw Error.new("fixed decimal should reject a non-digit inside its fixed width") }
+  }
+
+  match Text.end("abc", 3) {
+    ParseStep::Success(_, next) => {
+      if next != 3 { throw Error.new("end succeeds at the source length") }
+    }
+    _ => { throw Error.new("end should succeed at end of input") }
+  }
+
+  match Text.end("abc", 2) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 2 or committed { throw Error.new("end reports surplus input at the current byte offset") }
+      match error.expected {
+        Expectation::End => {}
+        _ => { throw Error.new("end failure reports the end expectation") }
+      }
+    }
+    _ => { throw Error.new("end should reject surplus input") }
+  }
+}
+
+suite.case("bounded hexadecimal scanning") || {
+  match Text.hexadecimal("aFz", 0, 2, 2) {
+    ParseStep::Success(value, next) => {
+      if value != 175 or next != 2 { throw Error.new("hex scan accepts mixed case and respects its maximum") }
+    }
+    _ => { throw Error.new("hex scan should accept mixed-case digits") }
+  }
+  match Text.hexadecimal("a!", 0, 2, 4) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 1 or not committed { throw Error.new("partial hex failure reports its byte offset and commits") }
+      match error.expected {
+        Expectation::Class(name) => {
+          if name != "hexadecimal digit" { throw Error.new("hex failure reports the correct class") }
+        }
+        _ => { throw Error.new("hex failure should report a class") }
+      }
+    }
+    _ => { throw Error.new("hex scan should reject too few digits") }
+  }
+  match Text.hexadecimal("z", 0, 1, 4) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 0 or committed { throw Error.new("first-byte hex failure is recoverable") }
+    }
+    _ => { throw Error.new("hex scan should reject a missing first digit") }
+  }
+}
+
+suite.case("invalid scan parameters fail safely") || {
+  match Text.byte("abc", -1, 97) {
+    ParseStep::Failure(error, _) => {
+      if error.offset != -1 { throw Error.new("negative byte offset is preserved in the failure") }
+    }
+    _ => { throw Error.new("negative byte offset must not index the source") }
+  }
+
+  match Text.fixedDecimal("12", 0, 0) {
+    ParseStep::Success(value, next) => {
+      if value != 0 or next != 0 { throw Error.new("zero-width fixed decimal leaves the input untouched") }
+    }
+    _ => { throw Error.new("zero-width fixed decimal should succeed without consuming input") }
+  }
+
+  match Text.fixedDecimal("12", 0, -1) {
+    ParseStep::Failure(_, _) => {}
+    _ => { throw Error.new("negative fixed decimal width is rejected") }
+  }
+
+  match Text.decimal("12", 0, 3, 2) {
+    ParseStep::Failure(_, _) => {}
+    _ => { throw Error.new("decimal rejects maxDigits smaller than minDigits") }
+  }
+}
+
+export suite

@@ -51,7 +51,7 @@ case "$lane" in
     ;;
   perf)
     target_dir="${CARGO_TARGET_DIR:-$(cargo metadata --format-version 1 --no-deps 2>/dev/null | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4 || echo target)}"
-    cargo build --release -q -p telos-core --bin telos --bin telos-perf
+    cargo build --release -q -p telos-cli --bin telos -p telos-core --bin telos-perf
     if [[ "$#" -eq 0 || "${1:-}" == -* ]]; then
       exec "$target_dir/release/telos-perf" run "$@"
     else
@@ -59,7 +59,7 @@ case "$lane" in
     fi
     ;;
   wren)
-    cargo build --release -q -p telos-core --bin telos
+    cargo build --release -q -p telos-cli --bin telos
     python3 benchmarks/vm/compare-wren.py "$@"
     ;;
   math)
@@ -73,8 +73,8 @@ case "$lane" in
       exit 2
     fi
     target_dir="${CARGO_TARGET_DIR:-target}"
-    cargo build --release -q -p telos-core --bin telos
-    exec "$target_dir/release/telos" "$path"
+    cargo build --release -q -p telos-cli --bin telos
+    exec "$target_dir/release/telos" dev run "$path"
     ;;
   *)
     printf 'unknown benchmark lane: %s\n\n' "$lane" >&2

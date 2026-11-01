@@ -3,7 +3,6 @@
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
 #[cfg(feature = "test-timings")]
 use std::time::Instant;
 
@@ -18,8 +17,10 @@ use telos_core::modules::compile::{ProgramCompileError, ProgramSemanticDiagnosti
 use telos_core::modules::compile_session::ProgramCompilationSession;
 use telos_core::vm::{BufferedOutput, VM};
 
-fn telos_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_telos"))
+/// Disassembles the corpus fixture at `path` in-process.
+fn disassemble_fixture(rel_path: &str, path: &Path) -> String {
+    let source = fs::read_to_string(path).unwrap_or_else(|error| panic!("read disasm fixture {rel_path}: {error}"));
+    telos_core::disasm::disassemble_source(&source).unwrap_or_else(|error| panic!("disasm of {rel_path} failed: {error:?}"))
 }
 
 /// Extra CLI flags a golden `.telos` case can request, via a `// flags: <args>`
@@ -352,12 +353,6 @@ fn stdout_diff(expected: &str, actual: &str) -> String {
     diff
 }
 
-fn assert_no_panic(label: &str, output: &Output) {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_ne!(output.status.code(), Some(101), "{label} panicked (exit 101). stderr:\n{stderr}");
-    assert!(!stderr.contains("panicked at"), "{label} panicked. stderr:\n{stderr}");
-}
-
 fn assert_success(label: &str, run: &CorpusRun) {
     if matches!(&run.outcome, CorpusOutcome::Success) {
         return;
@@ -529,18 +524,7 @@ pub fn check_pending(label: &str) {
 pub fn check_for_no_block_call(rel_path: &str) {
     let path = corpus_root().join(rel_path);
     assert!(path.exists(), "missing disasm fixture: {}", path.display());
-    let output = Command::new(telos_bin())
-        .arg("disasm")
-        .arg(&path)
-        .output()
-        .expect("failed to spawn the `telos` binary for disassembly");
-    assert_no_panic(rel_path, &output);
-    assert!(
-        output.status.success(),
-        "disasm of {rel_path} failed. stderr:\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = disassemble_fixture(rel_path, &path);
     assert!(
         text.contains("Loop("),
         "{rel_path}: expected a `Loop(` back-edge (a direct jump loop) in the disassembly, got:\n{text}"
@@ -558,18 +542,7 @@ pub fn check_for_no_block_call(rel_path: &str) {
 pub fn check_for_zero_alloc_loop(rel_path: &str) {
     let path = corpus_root().join(rel_path);
     assert!(path.exists(), "missing disasm fixture: {}", path.display());
-    let output = Command::new(telos_bin())
-        .arg("disasm")
-        .arg(&path)
-        .output()
-        .expect("failed to spawn the `telos` binary for disassembly");
-    assert_no_panic(rel_path, &output);
-    assert!(
-        output.status.success(),
-        "disasm of {rel_path} failed. stderr:\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = disassemble_fixture(rel_path, &path);
     assert!(
         text.contains("JumpIfNone("),
         "{rel_path}: expected `JumpIfNone(` in the disassembly, got:\n{text}"
@@ -589,18 +562,7 @@ pub fn check_for_zero_alloc_loop(rel_path: &str) {
 pub fn check_for_no_wrapsome(rel_path: &str) {
     let path = corpus_root().join(rel_path);
     assert!(path.exists(), "missing disasm fixture: {}", path.display());
-    let output = Command::new(telos_bin())
-        .arg("disasm")
-        .arg(&path)
-        .output()
-        .expect("failed to spawn the `telos` binary for disassembly");
-    assert_no_panic(rel_path, &output);
-    assert!(
-        output.status.success(),
-        "disasm of {rel_path} failed. stderr:\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = disassemble_fixture(rel_path, &path);
     assert!(
         !text.contains("WrapSome"),
         "{rel_path}: expected NO `WrapSome` in the disassembly, got:\n{text}"

@@ -1,18 +1,12 @@
-from .exact.rational import Rational
-from .standard.si.base import h, km, kg
+from .standard.si.base import h, kg, km
 from .standard.si.mechanics import kmph, mps2, N
 from .standard.si.temperature import degC, degF, deltaC
 
-let distance = kmph(90) * h(2)
-System.print(distance.in(km))
-
-let thermal = degC(20) - degF(50)
-System.print(thermal.in(deltaC))
-
-System.print(Rational.of(2, over: 4))
-
+const distance = kmph(90) * h(2)
+const distanceInKm = distance.in(km)
+const thermal = degC(20) - degF(50)
+const thermalInDeltaC = thermal.in(deltaC)
 const gravity = mps2(10)
 const mass = kg(1500)
 const weight = mass * gravity
-let observed = weight.in(N)
-System.print(observed)
+const weightInNewtons = weight.in(N)

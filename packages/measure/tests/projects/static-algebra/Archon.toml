@@ -1,0 +1,13 @@
+[package]
+name = "measure-static-algebra"
+namespace = "measure_static_algebra"
+version = "0.0.0"
+
+[lib]
+
+[[bin]]
+name = "measure-static-algebra"
+entry = "measure_static_algebra.main"
+
+[dependencies]
+measure = { path = "../../.." }

@@ -1,13 +1,13 @@
 # Core test architecture
 
-The core crate exposes focused integration targets: `core`, `language-corpus`,
-and `cli-smoke`.
+The core crate exposes focused integration targets: `core` and
+`language-corpus`.
 
 `tests/core/` groups compiler, runtime, and semantic-responsibility tests.
 The broad source-language golden corpus lives in `tests/language_corpus/` and
 runs through the production compiler API with one fresh VM and output sink per
-fixture. `cli-smoke` keeps process-boundary behavior—status codes, path errors,
-and diagnostic rendering—small and explicit.
+fixture. Process-boundary behavior—status codes, path errors, and diagnostic
+rendering—belongs to `telos dev` and is tested by `telos-cli`'s `dev` target.
 
 The path boundary is architectural, not a Cargo-package boundary:
 `telos-semantic` asserts formal identities and match proofs; compiler tests
@@ -19,7 +19,7 @@ Use focused commands during migration:
 cargo test -p telos-core --test core language::algebraic_data
 cargo test -p telos-core --test core memory
 cargo test -p telos-core --test language-corpus booleans
-cargo test -p telos-core --test cli-smoke
+cargo test -p telos-cli --test dev
 ```
 
 Shared helpers should stay small and domain-neutral. ADT-specific helpers belong

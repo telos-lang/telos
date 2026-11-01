@@ -1,7 +1,7 @@
 // ============================================================
 // continued_fractions — fixed-point iteration of continued fractions
 // Benchmark corpus — NOT wired into CI. Run manually:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/continued_fractions.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/continued_fractions.telos
 // Tier 1 (pure): static methods, while loops, fixed-point iteration.
 // Verifies via the DEFINING identity of each constant (no known decimal needed):
 //   golden ratio phi:   phi^2 == phi + 1

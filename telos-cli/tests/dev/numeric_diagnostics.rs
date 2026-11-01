@@ -10,7 +10,7 @@ fn run_json_file(label: &str, source: &str) -> Output {
     let path = std::env::temp_dir().join(format!("numeric_diagnostics_{label}_{}.telos", std::process::id()));
     fs::write(&path, source).expect("write numeric traceback fixture");
     let output = Command::new(telos_bin())
-        .args(["--trace-format", "json", "--color", "never"])
+        .args(["dev", "run", "--trace-format", "json", "--color", "never"])
         .arg(&path)
         .output()
         .expect("run telos numeric traceback fixture");
@@ -77,7 +77,7 @@ fn numeric_errors_have_surface_kind_message_and_source_frame() {
 #[test]
 fn repl_json_numeric_trace_has_no_fabricated_caret_or_column() {
     let output = Command::new(telos_bin())
-        .args(["--trace-format", "json", "--color", "never", "-i", "0 ~/ 0"])
+        .args(["dev", "run", "--trace-format", "json", "--color", "never", "-s", "0 ~/ 0"])
         .output()
         .expect("run source-less numeric traceback fixture");
     assert!(!output.status.success(), "source-less numeric expression unexpectedly succeeded");

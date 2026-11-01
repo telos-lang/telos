@@ -10,6 +10,7 @@ pub mod data;
 
 pub mod compiler;
 pub mod diagnostics;
+pub mod disasm;
 pub mod error;
 pub mod frame;
 pub mod heap;

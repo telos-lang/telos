@@ -1,7 +1,7 @@
 // ============================================================
 // skynet — a million-fiber microbenchmark (atemerev/skynet), ported from Wren.
 // Benchmark corpus — NOT wired into CI. Run directly:
-//   cargo run -r -p telos-core --bin telos -- benchmarks/concurrency/skynet.telos
+//   cargo run -r -p telos-cli --bin telos -- dev run benchmarks/concurrency/skynet.telos
 // Spawns 1,111,111 fibers in a 10-way fan-out tree of depth 6 (10^6 leaves),
 // each leaf yielding its index, each interior node summing its children via
 // `.call()`. Not self-verifying via identities like benchmarks/math/* — it

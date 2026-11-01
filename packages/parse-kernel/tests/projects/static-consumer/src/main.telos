@@ -1,0 +1,49 @@
+from parse_kernel import ByteSet, ParseStep, Text
+
+const staticScan = Text.decimal("007tail", 0, 1, 3)
+const staticDigits = Text.takeWhile("007tail", 0, ByteSet.asciiDigit)
+const staticHex = Text.hexadecimal("aFz", 0, 2, 2)
+const staticHexOk = match staticHex {
+  ParseStep::Success(value, next) => value == 175 and next == 2
+  _ => false
+}
+const staticOk = match staticScan {
+  ParseStep::Success(value, next) => {
+    match staticDigits {
+      ParseStep::Success(span, digitNext) => {
+        let sliceOk = match span.slice("007tail") {
+          Some(text) => text == "007"
+          None => false
+        }
+        value == 7 and next == 3 and span.start == 0 and span.end == 3 and
+          digitNext == 3 and sliceOk
+      }
+      _ => false
+    }
+  }
+  _ => false
+}
+
+let runtimeScan = Text.decimal("007tail", 0, 1, 3)
+let runtimeDigits = Text.takeWhile("007tail", 0, ByteSet.asciiDigit)
+let runtimeOk = match runtimeScan {
+  ParseStep::Success(value, next) => {
+    match runtimeDigits {
+      ParseStep::Success(span, digitNext) => {
+        let sliceOk = match span.slice("007tail") {
+          Some(text) => text == "007"
+          None => false
+        }
+        value == 7 and next == 3 and span.start == 0 and span.end == 3 and
+          digitNext == 3 and sliceOk
+      }
+      _ => false
+    }
+  }
+  _ => false
+}
+
+System.print(staticOk)
+if not staticOk or not staticHexOk or not runtimeOk {
+  throw Error.new("static and runtime scans must return value 7 and span bytes zero through three")
+}

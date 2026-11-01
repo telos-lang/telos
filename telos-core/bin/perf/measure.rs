@@ -146,6 +146,9 @@ pub fn parse_gnu_time(stderr: &str) -> ParsedResources {
     res
 }
 
+/// The `telos` subcommand that compiles and runs one loose `.telos` case.
+const DEV_RUN: [&str; 2] = ["dev", "run"];
+
 pub fn measure_sample(
     meter: ResourceMeter,
     binary: &Path,
@@ -157,17 +160,17 @@ pub fn measure_sample(
     let mut cmd = match meter {
         ResourceMeter::MacOsTime => {
             let mut c = Command::new("/usr/bin/time");
-            c.arg("-l").arg(binary).arg(case_path);
+            c.arg("-l").arg(binary).args(DEV_RUN).arg(case_path);
             c
         }
         ResourceMeter::LinuxGnuTime => {
             let mut c = Command::new("/usr/bin/time");
-            c.arg("-v").arg(binary).arg(case_path);
+            c.arg("-v").arg(binary).args(DEV_RUN).arg(case_path);
             c
         }
         ResourceMeter::WallOnly => {
             let mut c = Command::new(binary);
-            c.arg(case_path);
+            c.args(DEV_RUN).arg(case_path);
             c
         }
     };

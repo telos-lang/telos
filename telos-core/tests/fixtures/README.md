@@ -3,13 +3,13 @@
 This directory contains all Telos test fixtures.
 
 - `language/` contains the source-language corpus and its `.expected` sidecars.
-- `golden/`, `modules_linker/`, `modules_v1/`, and `universe_v1/` contain
+- `modules_linker/`, `modules_v1/`, and `universe_v1/` contain
   focused compiler, module, and runtime fixtures.
 
 The Rust tests use dedicated targets. Source corpus cases are loaded through
 `tests/support/mod.rs` by `language-corpus`; focused compiler/runtime fixtures
-remain addressed explicitly by their semantic test modules; `cli-smoke` covers
-the small set of contracts that require a real process.
+remain addressed explicitly by their semantic test modules; `telos-cli`'s `dev`
+target covers the small set of contracts that require a real process.
 
 ## Diagnostic Field-Assert Contract
 

@@ -1,0 +1,53 @@
+from http_url_example.http_url import HttpUrl
+from parse_kernel import ParseStep
+
+const validStatic = match HttpUrl.parse("https://example.com/v1/items-2") {
+  ParseStep::Success(url, next) =>
+    url.scheme == "https" and url.host == "example.com" and url.path == "/v1/items-2" and next == 30
+  ParseStep::Failure(_, _) => false
+}
+
+const invalidStatic = match HttpUrl.parse("https://bad..host/v1") {
+  ParseStep::Failure(error, committed) => committed and error.offset == 12
+  ParseStep::Success(_, _) => false
+}
+
+const missingHostStatic = match HttpUrl.parse("https://") {
+  ParseStep::Failure(error, committed) => committed and error.offset == 8
+  ParseStep::Success(_, _) => false
+}
+
+const trailingStatic = match HttpUrl.parse("https://example.com:443") {
+  ParseStep::Failure(error, committed) => committed and error.offset == 19
+  ParseStep::Success(_, _) => false
+}
+
+let validRuntime = match HttpUrl.parse("https://example.com/v1/items-2") {
+  ParseStep::Success(url, next) =>
+    url.scheme == "https" and url.host == "example.com" and url.path == "/v1/items-2" and next == 30
+  ParseStep::Failure(_, _) => false
+}
+
+let invalidRuntime = match HttpUrl.parse("https://bad..host/v1") {
+  ParseStep::Failure(error, committed) => committed and error.offset == 12
+  ParseStep::Success(_, _) => false
+}
+
+let missingHostRuntime = match HttpUrl.parse("https://") {
+  ParseStep::Failure(error, committed) => committed and error.offset == 8
+  ParseStep::Success(_, _) => false
+}
+
+let trailingRuntime = match HttpUrl.parse("https://example.com:443") {
+  ParseStep::Failure(error, committed) => committed and error.offset == 19
+  ParseStep::Success(_, _) => false
+}
+
+System.print(validStatic)
+System.print(validStatic == validRuntime)
+System.print(invalidStatic)
+System.print(invalidStatic == invalidRuntime)
+System.print(missingHostStatic)
+System.print(missingHostStatic == missingHostRuntime)
+System.print(trailingStatic)
+System.print(trailingStatic == trailingRuntime)

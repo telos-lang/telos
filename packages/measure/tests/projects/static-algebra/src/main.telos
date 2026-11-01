@@ -1,0 +1,23 @@
+from measure.exact.rational import Rational
+from measure.quantity.measure import Measure, PointMeasure
+from measure.standard.si.base import h, kg, km, m
+from measure.standard.si.mechanics import kmph, mps2, N
+from measure.standard.si.temperature import K, degC, degF, deltaC
+
+const distance = kmph(90) * h(2)
+const distanceInKm = distance.in(km)
+const thermal = degC(20) - degF(50)
+const thermalInDeltaC = thermal.in(deltaC)
+const weight = kg(1500) * mps2(10)
+const weightInNewtons = weight.in(N)
+
+const measuredDistance = Measure(Rational.whole(5), km)
+const measuredDistanceInMeters = measuredDistance.quantity.in(m)
+const measuredTemperature = PointMeasure(Rational.whole(20), degC)
+const measuredTemperatureInKelvin = measuredTemperature.point.in(K)
+
+System.print(distanceInKm)
+System.print(thermalInDeltaC)
+System.print(weightInNewtons)
+System.print(measuredDistanceInMeters)
+System.print(measuredTemperatureInKelvin)

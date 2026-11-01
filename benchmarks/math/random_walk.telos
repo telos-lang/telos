@@ -1,7 +1,7 @@
 // ============================================================
 // random_walk — stochastic simulation of random walks and diffusion laws
 // Benchmark corpus — NOT wired into CI. Run manually:
-//   cargo run -p telos-core --bin telos -- benchmarks/math/random_walk.telos
+//   cargo run -p telos-cli --bin telos -- dev run benchmarks/math/random_walk.telos
 // Tier 1 (pure): reuses the in-language MINSTD PRNG (see monte_carlo.telos). Needs
 //   only classes, instance-field mutation, while loops. U5-era.
 // Verifies via probability theorems (self-checking):

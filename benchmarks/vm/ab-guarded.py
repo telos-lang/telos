@@ -111,7 +111,7 @@ def quiet_check(where):
 
 def run(binp, ph):
     t0 = time.perf_counter()
-    p = subprocess.run([binp, ph], capture_output=True)
+    p = subprocess.run([binp, "dev", "run", ph], capture_output=True)
     return time.perf_counter() - t0, p.stdout, p.returncode
 
 

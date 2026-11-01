@@ -140,7 +140,7 @@ def run_one(executable: Path, fixture: Path, timeout: int) -> bool:
     marker = f"PASS {name}"
     try:
         completed = subprocess.run(
-            [str(executable), str(fixture)],
+            [str(executable), "dev", "run", str(fixture)],
             cwd=RUNTIME_ROOT,
             check=False,
             capture_output=True,
@@ -174,7 +174,7 @@ def probe_blocked(executable: Path, fixture: Path, timeout: int) -> str:
     marker = f"PASS {name}"
     try:
         completed = subprocess.run(
-            [str(executable), str(fixture)],
+            [str(executable), "dev", "run", str(fixture)],
             cwd=RUNTIME_ROOT,
             check=False,
             capture_output=True,

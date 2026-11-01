@@ -101,7 +101,7 @@ jobs:
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          build -p telos-core --bin telos
+          build -p telos-cli --bin telos
       - name: Run migrated Universe under hard memory and wall-clock bounds
         shell: bash
         run: |
@@ -115,7 +115,7 @@ jobs:
           ulimit -v 4194304
           set +e
           /usr/bin/time -v /usr/bin/timeout --kill-after=5s 300s \
-            target/debug/telos /tmp/telos-universe-smoke.telos \
+            target/debug/telos dev run /tmp/telos-universe-smoke.telos \
             > /tmp/telos-universe-smoke.stdout \
             2> /tmp/telos-universe-smoke.stderr
           status=$?

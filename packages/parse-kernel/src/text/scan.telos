@@ -1,0 +1,276 @@
+from ..core.byte_set import ByteSet
+from ..core.error import ParseError
+from ..core.expectation import Expectation
+from ..core.span import TextSpan
+from ..core.step import ParseStep, ParseUnit
+
+/// Const-executable, byte-oriented scanners over immutable UTF-8 strings.
+class Text {
+  /// Encoded byte at `at`, or None when the offset is out of range.
+  @class const byteAt(_ source: String, _ at: Int) -> Option<Int> {
+    if at < 0 or at >= source.byteCount {
+      return None
+    }
+    source.byte(at: at)
+  }
+
+  /// Matches one exact byte.
+  @class const byte(_ source: String, _ at: Int, _ expected: Int) -> ParseStep<Int> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    if expected < 0 or expected > 255 {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("byte value in 0..255"), None),
+        false
+      )
+    }
+    if at == source.byteCount {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Byte(expected), None),
+        false
+      )
+    }
+    let actual = match source.byte(at: at) {
+      Some(value) => value
+      None => -1
+    }
+    if actual != expected {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Byte(expected), None),
+        false
+      )
+    }
+    ParseStep<Int>::Success(actual, at + 1)
+  }
+
+  /// Matches a literal by encoded bytes and returns its half-open source span.
+  /// A mismatch after a matching prefix is committed at the mismatch offset.
+  @class const literal(_ source: String, _ at: Int, _ literal: String) -> ParseStep<TextSpan> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<TextSpan>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    let mut index = 0
+    while index < literal.byteCount {
+      let expected = match literal.byte(at: index) {
+        Some(value) => value
+        None => -1
+      }
+      let actual = match source.byte(at: at + index) {
+        Some(value) => value
+        None => -1
+      }
+      if actual != expected {
+        return ParseStep<TextSpan>::Failure(
+          ParseError(at + index, Expectation::Literal(literal), None),
+          index > 0
+        )
+      }
+      index = index + 1
+    }
+    ParseStep<TextSpan>::Success(TextSpan(at, at + literal.byteCount), at + literal.byteCount)
+  }
+
+  /// Scans a possibly empty run of bytes in `set` and returns its span.
+  @class const takeWhile(_ source: String, _ at: Int, _ set: ByteSet) -> ParseStep<TextSpan> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<TextSpan>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    let mut end = at
+    while end < source.byteCount {
+      let byte = match source.byte(at: end) {
+        Some(value) => value
+        None => -1
+      }
+      if not set.contains(byte) {
+        break
+      }
+      end = end + 1
+    }
+    ParseStep<TextSpan>::Success(TextSpan(at, end), end)
+  }
+
+  /// Scans one or more bytes in `set` and returns their span.
+  @class const takeWhile1(
+    _ source: String,
+    _ at: Int,
+    _ set: ByteSet,
+    _ expected: String
+  ) -> ParseStep<TextSpan> {
+    match Text.takeWhile(source, at, set) {
+      ParseStep::Success(span, next) => {
+        if span.isEmpty {
+          ParseStep<TextSpan>::Failure(
+            ParseError(at, Expectation::Class(expected), None),
+            false
+          )
+        } else {
+          ParseStep<TextSpan>::Success(span, next)
+        }
+      }
+      ParseStep::Failure(error, committed) => {
+        ParseStep<TextSpan>::Failure(error, committed)
+      }
+    }
+  }
+
+  /// Scans exactly `digits` ASCII decimal digits and returns their value.
+  /// Failure after at least one digit is committed at the first missing or
+  /// non-digit byte.
+  @class const fixedDecimal(_ source: String, _ at: Int, _ digits: Int) -> ParseStep<Int> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    if digits < 0 {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("nonnegative digit count"), None),
+        false
+      )
+    }
+    let mut value = 0
+    let mut count = 0
+    while count < digits {
+      let position = at + count
+      let byte = match source.byte(at: position) {
+        Some(value) => value
+        None => -1
+      }
+      if byte < 48 or byte > 57 {
+        return ParseStep<Int>::Failure(
+          ParseError(position, Expectation::Class("decimal digit"), None),
+          count > 0
+        )
+      }
+      value = value * 10 + byte - 48
+      count = count + 1
+    }
+    ParseStep<Int>::Success(value, at + digits)
+  }
+
+  /// Scans between `minDigits` and `maxDigits` ASCII decimal digits.
+  /// `maxDigits` is a scan bound: a following digit is left for the next scan.
+  @class const decimal(
+    _ source: String,
+    _ at: Int,
+    _ minDigits: Int,
+    _ maxDigits: Int
+  ) -> ParseStep<Int> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    if minDigits < 0 or maxDigits < minDigits {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("valid decimal digit bounds"), None),
+        false
+      )
+    }
+    let mut value = 0
+    let mut count = 0
+    let mut position = at
+    while count < maxDigits and position < source.byteCount {
+      let byte = match source.byte(at: position) {
+        Some(value) => value
+        None => -1
+      }
+      if byte < 48 or byte > 57 {
+        break
+      }
+      value = value * 10 + byte - 48
+      count = count + 1
+      position = position + 1
+    }
+    if count < minDigits {
+      return ParseStep<Int>::Failure(
+        ParseError(position, Expectation::Class("decimal digit"), None),
+        count > 0
+      )
+    }
+    ParseStep<Int>::Success(value, position)
+  }
+
+  /// Scans between `minDigits` and `maxDigits` ASCII hexadecimal digits.
+  /// Letters may be lowercase or uppercase. `maxDigits` is a scan bound; a
+  /// following hexadecimal digit is left for the next scan.
+  @class const hexadecimal(
+    _ source: String,
+    _ at: Int,
+    _ minDigits: Int,
+    _ maxDigits: Int
+  ) -> ParseStep<Int> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    if minDigits < 0 or maxDigits < minDigits {
+      return ParseStep<Int>::Failure(
+        ParseError(at, Expectation::Named("valid hexadecimal digit bounds"), None),
+        false
+      )
+    }
+    let mut value = 0
+    let mut count = 0
+    let mut position = at
+    while count < maxDigits and position < source.byteCount {
+      let byte = match source.byte(at: position) {
+        Some(value) => value
+        None => -1
+      }
+      let mut digit = -1
+      if byte >= 48 and byte <= 57 {
+        digit = byte - 48
+      }
+      if byte >= 65 and byte <= 70 {
+        digit = byte - 55
+      }
+      if byte >= 97 and byte <= 102 {
+        digit = byte - 87
+      }
+      if digit < 0 {
+        break
+      }
+      value = value * 16 + digit
+      count = count + 1
+      position = position + 1
+    }
+    if count < minDigits {
+      return ParseStep<Int>::Failure(
+        ParseError(position, Expectation::Class("hexadecimal digit"), None),
+        count > 0
+      )
+    }
+    ParseStep<Int>::Success(value, position)
+  }
+
+  /// Succeeds only when `at` is the byte length of `source`.
+  @class const end(_ source: String, _ at: Int) -> ParseStep<ParseUnit> {
+    if at < 0 or at > source.byteCount {
+      return ParseStep<ParseUnit>::Failure(
+        ParseError(at, Expectation::Named("valid byte offset"), None),
+        false
+      )
+    }
+    if at == source.byteCount {
+      return ParseStep<ParseUnit>::Success(ParseUnit::Done, at)
+    }
+    ParseStep<ParseUnit>::Failure(ParseError(at, Expectation::End, None), false)
+  }
+}
+
+export Text

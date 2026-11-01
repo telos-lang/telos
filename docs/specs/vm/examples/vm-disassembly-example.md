@@ -17,7 +17,7 @@
 - `telos-core/src/vm/mod.rs`
 - `telos-core/src/primitive/tuple.rs`
 - `telos-core/core/universe/src/collections/tuple.telos`
-- `telos-core/bin/telos/disasm.rs`
+- `telos-core/src/disasm.rs`
 
 ---
 
