@@ -1282,13 +1282,12 @@ A dedicated static-body section is required.
 
 At implementation landing:
 
-- inspect the live section registry;
-- allocate an unused section tag;
-- define an explicit payload schema version;
-- define validation limits;
-- define decoder compatibility behavior.
+- register normative section tag `8` as `STATIC_BODIES`;
+- implement section schema `1` from `docs/specs/compiler-artifacts/telosc.md`;
+- enforce the specified validation limits and fail-closed decoder behavior;
+- preserve independent section/program schema versioning for future evolution.
 
-Do not reserve a numeric tag in this planning artifact.
+The numeric tag and initial schema are no longer planning decisions.
 
 ## 22.2 Canonical program encoding
 

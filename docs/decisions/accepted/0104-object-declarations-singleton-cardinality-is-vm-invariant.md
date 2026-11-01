@@ -1075,15 +1075,13 @@ Rejected under the current exact-value model. `exact(v)` is currently constraine
 
 ## Specification integration
 
-The existing canonical owner specifications were updated in the same semantic
-change set as ratification. The detailed consolidated specifications remain
-proposed documents under `docs/implementation-spec/_todo/` until they are
-reviewed and integrated into the authoritative corpus:
+The detailed consolidated specifications are integrated into the authoritative
+`docs/specs/` corpus:
 
 ```text
-docs/implementation-spec/_todo/class-model.md
-docs/implementation-spec/_todo/object-declarations.md
-docs/implementation-spec/_todo/singleton-objects.md
+docs/specs/objects/class-model.md
+docs/specs/objects/object-declarations.md
+docs/specs/vm/singleton-objects.md
 ```
 
 The canonical owner-spec updates are:

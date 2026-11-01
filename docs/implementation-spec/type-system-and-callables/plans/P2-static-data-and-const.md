@@ -365,7 +365,7 @@ hash includes every semantic input that can change execution or static results.
 #### T1. Close the P2 specification gaps
 
 - **Goal.** Resolve SG-P2-1 … SG-P2-5 (§11) by amending the owning specifications; rerun `registry`.
-- **Files.** `docs/specs/static-evaluation.md` (diagnostic list for `static.*` and `const.*`, `static.non-static-construction`; generic value-argument forms), `docs/specs/typing/type/type.data.md` (`data.retired-type-data`), `docs/specs/compiler-artifacts/telosc.md` (static-body semantic hash and source-map separation; choose an unused section tag/schema version at implementation landing), `docs/specs/vm/bytecodes.md` (none for P2).
+- **Files.** `docs/specs/static-evaluation.md` (diagnostic list for `static.*` and `const.*`, `static.non-static-construction`; generic value-argument forms), `docs/specs/typing/type/type.data.md` (`data.retired-type-data`), `docs/specs/compiler-artifacts/telosc.md` (static-body semantic hash and source-map separation; use normative `STATIC_BODIES` section tag 8 and schema 1), `docs/specs/vm/bytecodes.md` (none for P2).
 
 #### T2. Static values leave the type store
 
@@ -476,7 +476,7 @@ Registry laws by name in tests: T0250–T0264, T0864–T0875.
 |---|---|---|
 | Phase 2b (T5) | type nodes without static terms; `Exact`; value arguments; `StaticValueData` without `StaticTerm` | type metadata, type graph, static-value graph, `SEMANTIC_WORLD` section: next free numbers (AD-8) |
 | Phase 7 (T8) | new operational nodes | operational codec version inside the static-value graph: bumped |
-| Phase 7 (T12) | `STATIC_BODIES` section; `static_uses` in `SEMANTIC_WORLD` | choose an unused section tag/schema at landing after inspecting the live artifact registry; bump the `SEMANTIC_WORLD` section schema |
+| Phase 7 (T12) | `STATIC_BODIES` section; `static_uses` in `SEMANTIC_WORLD` | use normative `STATIC_BODIES` section tag 8/schema 1; bump the `SEMANTIC_WORLD` section schema |
 
 ## 9. Dependencies
 
@@ -509,7 +509,7 @@ Splitting option: `const` methods on `data` need T7–T10 but not P3 or P5. If a
 | SG-P2-1 | No diagnostic code for a construction that is not static (non-static argument or ineligible constructor), named by TDR-0098 Consequences | SE adds `static.non-static-construction` | T4 |
 | SG-P2-2 | Catalog entries for `static.callee-not-const`, `static.escaping-closure`, `static.type-call-not-reduced`, `const.body-not-static`, `const.no-static-receiver`, `const.override-not-const`, `data.retired-type-data` | SE §20 gains a Diagnostics table; `type.data` notes `data.retired-type-data` | T3, T7–T11 |
 | SG-P2-3 | Generic value-argument forms (`Shape::Vector(3)`, `cells(…)`, parenthesized expressions) are not in any grammar | SE §19 states the three forms of §5.4 and classifier-directed elaboration of bare qualified paths | T4, T11 |
-| SG-P2-4 | `.telosc` names static bodies but no section tag, lanes, or static-use records | telosc.md specifies the semantic-body/source-map contract; choose an unused section tag and schema when T12 lands, and specify static-use records | T12 |
+| SG-P2-4 | `.telosc` specifies static bodies, section tag 8/schema 1, lanes, hashes, and static-use records | telosc.md specifies the semantic-body/source-map contract; use normative `STATIC_BODIES` section tag 8/schema 1 when T12 lands, and specify static-use records | T12 |
 | SG-P2-5 | Memory budget units are unspecified (SE §10 says only "counts memory") | SE §10 states that charges are derived from value shape (limbs, bytes, elements), not allocator behavior, so the meter is deterministic across hosts | T9 |
 
 ## 12. Rustdoc obligations
