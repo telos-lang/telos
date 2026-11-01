@@ -1,0 +1,933 @@
+from ..version import Version
+from ..errors import RequirementParseError, VersionComponent, VersionParseError
+
+data LowerBound {
+  Unbounded
+  Inclusive(_ version: Version)
+  Exclusive(_ version: Version)
+}
+
+data UpperBound {
+  Unbounded
+  Inclusive(_ version: Version)
+  Exclusive(_ version: Version)
+}
+
+data VersionCore(_ major: Int, _ minor: Int, _ patch: Int)
+
+data PrereleaseCores {
+  Empty
+  Cons(_ core: VersionCore, _ rest: PrereleaseCores)
+}
+
+// Every policy admits stable versions; explicit cores only control prereleases.
+data PrereleasePolicy {
+  StableOnly
+  Explicit(_ cores: PrereleaseCores)
+  IncludeAll
+}
+
+data VersionRange module(_ lower: LowerBound, _ upper: UpperBound, _ policy: PrereleasePolicy)
+
+data VersionRanges {
+  Empty
+  Cons(_ range: VersionRange, _ rest: VersionRanges)
+}
+
+/// Sorted, disjoint precedence intervals with a prerelease policy on each
+/// interval. Adjacent intervals coalesce only when their policies agree.
+/// Build metadata never participates in requirement matching.
+data Requirement private(_ ranges: VersionRanges)
+
+impl Requirement {
+  @class
+  const any -> Requirement {
+    Requirement.single(LowerBound::Unbounded, UpperBound::Unbounded, PrereleasePolicy::StableOnly)
+  }
+
+  @class
+  const anyIncludingPrereleases -> Requirement {
+    Requirement.single(LowerBound::Unbounded, UpperBound::Unbounded, PrereleasePolicy::IncludeAll)
+  }
+
+  @class
+  const none -> Requirement { Requirement(VersionRanges::Empty) }
+
+  /// Exact precedence, so versions differing only in build metadata match.
+  @class
+  const exactly(_ version: Version) -> Requirement {
+    let endpoint = version.withoutBuild
+    Requirement.single(LowerBound::Inclusive(endpoint), UpperBound::Inclusive(endpoint), Requirement.policyFor(version))
+  }
+
+  @class
+  const atLeast(_ version: Version) -> Requirement {
+    Requirement.single(LowerBound::Inclusive(version.withoutBuild), UpperBound::Unbounded, Requirement.policyFor(version))
+  }
+
+  @class
+  const greaterThan(_ version: Version) -> Requirement {
+    Requirement.single(LowerBound::Exclusive(version.withoutBuild), UpperBound::Unbounded, Requirement.policyFor(version))
+  }
+
+  @class
+  const atMost(_ version: Version) -> Requirement {
+    Requirement.single(LowerBound::Unbounded, UpperBound::Inclusive(version.withoutBuild), Requirement.policyFor(version))
+  }
+
+  @class
+  const before(_ version: Version) -> Requirement {
+    Requirement.single(LowerBound::Unbounded, UpperBound::Exclusive(version.withoutBuild), Requirement.policyFor(version))
+  }
+
+  /// Caret semantics: advance the first nonzero component, or the patch when
+  /// all three are zero. The lower endpoint is included and the upper excluded.
+  @class
+  const compatibleWith(_ version: Version) -> Requirement {
+    let upper = if version.major > 0 { version.nextMajor } else {
+      if version.minor > 0 { version.nextMinor } else { version.nextPatch }
+    }
+    Requirement.single(LowerBound::Inclusive(version.withoutBuild), UpperBound::Exclusive(upper), Requirement.policyFor(version))
+  }
+
+  /// Tilde semantics for a complete version: allow changes within its minor.
+  @class
+  const approximately(_ version: Version) -> Requirement {
+    Requirement.single(
+      LowerBound::Inclusive(version.withoutBuild), UpperBound::Exclusive(version.nextMinor), Requirement.policyFor(version)
+    )
+  }
+
+  const matches(_ version: Version) -> Bool { Requirement.matchesAny(self.ranges, version) }
+
+  /// True when there is no valid version admitted by both bounds and policy.
+  const isEmpty -> Bool { not Requirement.hasMatch(self.ranges) }
+
+  /// Set intersection, including intersection of prerelease permissions.
+  const intersection(_ other: Requirement) -> Requirement {
+    Requirement(Requirement.intersectRanges(self.ranges, other.ranges, false))
+  }
+
+  /// Set union. Overlapping intervals are split before policies are combined.
+  const union(_ other: Requirement) -> Requirement {
+    Requirement(Requirement.unionRanges(self.ranges, other.ranges))
+  }
+
+  /// Expands each retained precedence interval to admit every prerelease.
+  const includingPrereleases -> Requirement {
+    Requirement(Requirement.replacePolicies(self.ranges, PrereleasePolicy::IncludeAll))
+  }
+
+  const stableOnly -> Requirement {
+    Requirement(Requirement.replacePolicies(self.ranges, PrereleasePolicy::StableOnly))
+  }
+
+  /// Diagnostic rendering includes policies; it is not requirement input syntax.
+  const toString -> String {
+    if self.isEmpty { return "<none>" }
+    Requirement.renderRanges(self.ranges)
+  }
+
+  @class
+  private single(_ lower: LowerBound, _ upper: UpperBound, _ policy: PrereleasePolicy) -> Requirement {
+    Requirement(Requirement.prepend(VersionRange(lower, upper, policy), VersionRanges::Empty))
+  }
+
+  @class
+  private core(_ version: Version) -> VersionCore { VersionCore(version.major, version.minor, version.patch) }
+
+  @class
+  private coreVersion(_ core: VersionCore) -> Version { Version.of(core.major, core.minor, core.patch) }
+
+  @class
+  private policyFor(_ version: Version) -> PrereleasePolicy {
+    if version.isPrerelease {
+      PrereleasePolicy::Explicit(PrereleaseCores::Cons(Requirement.core(version), PrereleaseCores::Empty))
+    } else { PrereleasePolicy::StableOnly }
+  }
+
+  @class
+  private admits(_ policy: PrereleasePolicy, _ version: Version) -> Bool {
+    if not version.isPrerelease { return true }
+    match policy {
+      PrereleasePolicy::StableOnly => false
+      PrereleasePolicy::IncludeAll => true
+      PrereleasePolicy::Explicit(cores) => Requirement.containsCore(cores, Requirement.core(version))
+    }
+  }
+
+  @class
+  private containsCore(_ cores: PrereleaseCores, _ core: VersionCore) -> Bool {
+    match cores {
+      PrereleaseCores::Empty => false
+      PrereleaseCores::Cons(head, rest) => {
+        let order = Requirement.compareCore(head, core)
+        if order === Ordering::Equal { true } else {
+          if order === Ordering::Greater { false } else { Requirement.containsCore(rest, core) }
+        }
+      }
+    }
+  }
+
+  @class
+  private compareCore(_ left: VersionCore, _ right: VersionCore) -> Ordering {
+    Requirement.coreVersion(left).comparePrecedence(Requirement.coreVersion(right))
+  }
+
+  @class
+  private unionCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> PrereleaseCores {
+    match left {
+      PrereleaseCores::Empty => right
+      PrereleaseCores::Cons(head, rest) => {
+        match right {
+          PrereleaseCores::Empty => left
+          PrereleaseCores::Cons(other, others) => {
+            let order = Requirement.compareCore(head, other)
+            if order === Ordering::Less { PrereleaseCores::Cons(head, Requirement.unionCores(rest, right)) } else {
+              if order === Ordering::Greater { PrereleaseCores::Cons(other, Requirement.unionCores(left, others)) } else {
+                PrereleaseCores::Cons(head, Requirement.unionCores(rest, others))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private intersectCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> PrereleaseCores {
+    match left {
+      PrereleaseCores::Empty => PrereleaseCores::Empty
+      PrereleaseCores::Cons(head, rest) => {
+        match right {
+          PrereleaseCores::Empty => PrereleaseCores::Empty
+          PrereleaseCores::Cons(other, others) => {
+            let order = Requirement.compareCore(head, other)
+            if order === Ordering::Less { Requirement.intersectCores(rest, right) } else {
+              if order === Ordering::Greater { Requirement.intersectCores(left, others) } else {
+                PrereleaseCores::Cons(head, Requirement.intersectCores(rest, others))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private explicitPolicy(_ cores: PrereleaseCores) -> PrereleasePolicy {
+    match cores {
+      PrereleaseCores::Empty => PrereleasePolicy::StableOnly
+      PrereleaseCores::Cons(_, _) => PrereleasePolicy::Explicit(cores)
+    }
+  }
+
+  @class
+  private unionPolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> PrereleasePolicy {
+    match left {
+      PrereleasePolicy::IncludeAll => left
+      PrereleasePolicy::StableOnly => right
+      PrereleasePolicy::Explicit(cores) => {
+        match right {
+          PrereleasePolicy::IncludeAll => right
+          PrereleasePolicy::StableOnly => left
+          PrereleasePolicy::Explicit(others) => Requirement.explicitPolicy(Requirement.unionCores(cores, others))
+        }
+      }
+    }
+  }
+
+  @class
+  private intersectPolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> PrereleasePolicy {
+    match left {
+      PrereleasePolicy::StableOnly => left
+      PrereleasePolicy::IncludeAll => right
+      PrereleasePolicy::Explicit(cores) => {
+        match right {
+          PrereleasePolicy::StableOnly => right
+          PrereleasePolicy::IncludeAll => left
+          PrereleasePolicy::Explicit(others) => Requirement.explicitPolicy(Requirement.intersectCores(cores, others))
+        }
+      }
+    }
+  }
+
+  @class
+  private sameCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> Bool {
+    match left {
+      PrereleaseCores::Empty => {
+        match right {
+          PrereleaseCores::Empty => true
+          PrereleaseCores::Cons(_, _) => false
+        }
+      }
+      PrereleaseCores::Cons(head, rest) => {
+        match right {
+          PrereleaseCores::Empty => false
+          PrereleaseCores::Cons(other, others) => {
+            Requirement.compareCore(head, other) === Ordering::Equal and Requirement.sameCores(rest, others)
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private samePolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> Bool {
+    match left {
+      PrereleasePolicy::StableOnly => {
+        match right {
+          PrereleasePolicy::StableOnly => true
+          _ => false
+        }
+      }
+      PrereleasePolicy::IncludeAll => {
+        match right {
+          PrereleasePolicy::IncludeAll => true
+          _ => false
+        }
+      }
+      PrereleasePolicy::Explicit(cores) => {
+        match right {
+          PrereleasePolicy::Explicit(others) => Requirement.sameCores(cores, others)
+          _ => false
+        }
+      }
+    }
+  }
+
+  @class
+  private compareLower(_ left: LowerBound, _ right: LowerBound) -> Ordering {
+    match left {
+      LowerBound::Unbounded => {
+        match right {
+          LowerBound::Unbounded => Ordering::Equal
+          _ => Ordering::Less
+        }
+      }
+      LowerBound::Inclusive(value) => {
+        match right {
+          LowerBound::Unbounded => Ordering::Greater
+          LowerBound::Inclusive(other) => value.comparePrecedence(other)
+          LowerBound::Exclusive(other) => {
+            let order = value.comparePrecedence(other)
+            if order === Ordering::Equal { Ordering::Less } else { order }
+          }
+        }
+      }
+      LowerBound::Exclusive(value) => {
+        match right {
+          LowerBound::Unbounded => Ordering::Greater
+          LowerBound::Exclusive(other) => value.comparePrecedence(other)
+          LowerBound::Inclusive(other) => {
+            let order = value.comparePrecedence(other)
+            if order === Ordering::Equal { Ordering::Greater } else { order }
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private compareUpper(_ left: UpperBound, _ right: UpperBound) -> Ordering {
+    match left {
+      UpperBound::Unbounded => {
+        match right {
+          UpperBound::Unbounded => Ordering::Equal
+          _ => Ordering::Greater
+        }
+      }
+      UpperBound::Inclusive(value) => {
+        match right {
+          UpperBound::Unbounded => Ordering::Less
+          UpperBound::Inclusive(other) => value.comparePrecedence(other)
+          UpperBound::Exclusive(other) => {
+            let order = value.comparePrecedence(other)
+            if order === Ordering::Equal { Ordering::Greater } else { order }
+          }
+        }
+      }
+      UpperBound::Exclusive(value) => {
+        match right {
+          UpperBound::Unbounded => Ordering::Less
+          UpperBound::Exclusive(other) => value.comparePrecedence(other)
+          UpperBound::Inclusive(other) => {
+            let order = value.comparePrecedence(other)
+            if order === Ordering::Equal { Ordering::Less } else { order }
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private maxLower(_ left: LowerBound, _ right: LowerBound) -> LowerBound {
+    if Requirement.compareLower(left, right) === Ordering::Less { right } else { left }
+  }
+
+  @class
+  private minUpper(_ left: UpperBound, _ right: UpperBound) -> UpperBound {
+    if Requirement.compareUpper(left, right) === Ordering::Greater { right } else { left }
+  }
+
+  @class
+  private belowLower(_ lower: LowerBound) -> UpperBound {
+    match lower {
+      LowerBound::Unbounded => UpperBound::Unbounded
+      LowerBound::Inclusive(value) => UpperBound::Exclusive(value)
+      LowerBound::Exclusive(value) => UpperBound::Inclusive(value)
+    }
+  }
+
+  @class
+  private aboveUpper(_ upper: UpperBound) -> LowerBound {
+    match upper {
+      UpperBound::Unbounded => LowerBound::Unbounded
+      UpperBound::Inclusive(value) => LowerBound::Exclusive(value)
+      UpperBound::Exclusive(value) => LowerBound::Inclusive(value)
+    }
+  }
+
+  @class
+  private meetsLower(_ version: Version, _ lower: LowerBound) -> Bool {
+    match lower {
+      LowerBound::Unbounded => true
+      LowerBound::Inclusive(value) => not version.precedes(value)
+      LowerBound::Exclusive(value) => version.succeeds(value)
+    }
+  }
+
+  @class
+  private meetsUpper(_ version: Version, _ upper: UpperBound) -> Bool {
+    match upper {
+      UpperBound::Unbounded => true
+      UpperBound::Inclusive(value) => not version.succeeds(value)
+      UpperBound::Exclusive(value) => version.precedes(value)
+    }
+  }
+
+  // Whether an upper endpoint lies strictly before a lower endpoint. A shared
+  // endpoint is an overlap only if both sides include it.
+  @class
+  private separated(_ upper: UpperBound, _ lower: LowerBound) -> Bool {
+    match upper {
+      UpperBound::Unbounded => false
+      UpperBound::Inclusive(value) => {
+        match lower {
+          LowerBound::Unbounded => false
+          LowerBound::Inclusive(other) => value.precedes(other)
+          LowerBound::Exclusive(other) => not value.succeeds(other)
+        }
+      }
+      UpperBound::Exclusive(value) => {
+        match lower {
+          LowerBound::Unbounded => false
+          LowerBound::Inclusive(other) => not value.succeeds(other)
+          LowerBound::Exclusive(other) => not value.succeeds(other)
+        }
+      }
+    }
+  }
+
+  // Adjacent same-policy intervals can join unless both omit the shared point.
+  @class
+  private connected(_ upper: UpperBound, _ lower: LowerBound) -> Bool {
+    match upper {
+      UpperBound::Unbounded => true
+      UpperBound::Inclusive(value) => {
+        match lower {
+          LowerBound::Unbounded => true
+          LowerBound::Inclusive(other) => not value.precedes(other)
+          LowerBound::Exclusive(other) => not value.precedes(other)
+        }
+      }
+      UpperBound::Exclusive(value) => {
+        match lower {
+          LowerBound::Unbounded => true
+          LowerBound::Inclusive(other) => not value.precedes(other)
+          LowerBound::Exclusive(other) => value.succeeds(other)
+        }
+      }
+    }
+  }
+
+  @class
+  private prepend(_ range: VersionRange, _ rest: VersionRanges) -> VersionRanges {
+    if Requirement.separated(range.upper, range.lower) { return rest }
+    match rest {
+      VersionRanges::Empty => VersionRanges::Cons(range, rest)
+      VersionRanges::Cons(next, tail) => {
+        if Requirement.samePolicy(range.policy, next.policy) and Requirement.connected(range.upper, next.lower) {
+          let upper = if Requirement.compareUpper(range.upper, next.upper) === Ordering::Greater { range.upper } else { next.upper }
+          Requirement.prepend(VersionRange(range.lower, upper, range.policy), tail)
+        } else { VersionRanges::Cons(range, rest) }
+      }
+    }
+  }
+
+  @class
+  private unionRanges(_ left: VersionRanges, _ right: VersionRanges) -> VersionRanges {
+    match left {
+      VersionRanges::Empty => right
+      VersionRanges::Cons(range, rest) => Requirement.insertRange(range, Requirement.unionRanges(rest, right))
+    }
+  }
+
+  @class
+  private insertRange(_ range: VersionRange, _ ranges: VersionRanges) -> VersionRanges {
+    match ranges {
+      VersionRanges::Empty => Requirement.prepend(range, ranges)
+      VersionRanges::Cons(head, rest) => {
+        if Requirement.separated(range.upper, head.lower) { return Requirement.prepend(range, ranges) }
+        if Requirement.separated(head.upper, range.lower) {
+          return Requirement.prepend(head, Requirement.insertRange(range, rest))
+        }
+
+        let lowerOrder = Requirement.compareLower(range.lower, head.lower)
+        let upperOrder = Requirement.compareUpper(range.upper, head.upper)
+        let overlapLower = Requirement.maxLower(range.lower, head.lower)
+        let overlapUpper = Requirement.minUpper(range.upper, head.upper)
+        let overlap = VersionRange(overlapLower, overlapUpper, Requirement.unionPolicy(range.policy, head.policy))
+
+        let tail = if upperOrder === Ordering::Greater {
+          Requirement.insertRange(VersionRange(Requirement.aboveUpper(head.upper), range.upper, range.policy), rest)
+        } else {
+          if upperOrder === Ordering::Less {
+            Requirement.prepend(VersionRange(Requirement.aboveUpper(range.upper), head.upper, head.policy), rest)
+          } else { rest }
+        }
+        let joined = Requirement.prepend(overlap, tail)
+        if lowerOrder === Ordering::Less {
+          Requirement.prepend(VersionRange(range.lower, Requirement.belowLower(head.lower), range.policy), joined)
+        } else {
+          if lowerOrder === Ordering::Greater {
+            Requirement.prepend(VersionRange(head.lower, Requirement.belowLower(range.lower), head.policy), joined)
+          } else { joined }
+        }
+      }
+    }
+  }
+
+  @class
+  private intersectRanges(_ left: VersionRanges, _ right: VersionRanges, _ comparatorSet: Bool) -> VersionRanges {
+    match left {
+      VersionRanges::Empty => VersionRanges::Empty
+      VersionRanges::Cons(head, rest) => {
+        match right {
+          VersionRanges::Empty => VersionRanges::Empty
+          VersionRanges::Cons(other, others) => {
+            let order = Requirement.compareUpper(head.upper, other.upper)
+            let tail = if order === Ordering::Less { Requirement.intersectRanges(rest, right, comparatorSet) } else {
+              if order === Ordering::Greater { Requirement.intersectRanges(left, others, comparatorSet) } else {
+                Requirement.intersectRanges(rest, others, comparatorSet)
+              }
+            }
+            let policy = if comparatorSet { Requirement.unionPolicy(head.policy, other.policy) } else {
+              Requirement.intersectPolicy(head.policy, other.policy)
+            }
+            Requirement.prepend(
+              VersionRange(Requirement.maxLower(head.lower, other.lower), Requirement.minUpper(head.upper, other.upper), policy), tail
+            )
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private replacePolicies(_ ranges: VersionRanges, _ policy: PrereleasePolicy) -> VersionRanges {
+    match ranges {
+      VersionRanges::Empty => ranges
+      VersionRanges::Cons(range, rest) => {
+        Requirement.prepend(VersionRange(range.lower, range.upper, policy), Requirement.replacePolicies(rest, policy))
+      }
+    }
+  }
+
+  @class
+  private matchesAny(_ ranges: VersionRanges, _ version: Version) -> Bool {
+    match ranges {
+      VersionRanges::Empty => false
+      VersionRanges::Cons(range, rest) => {
+        if not Requirement.meetsLower(version, range.lower) { return false }
+        if Requirement.meetsUpper(version, range.upper) { return Requirement.admits(range.policy, version) }
+        Requirement.matchesAny(rest, version)
+      }
+    }
+  }
+
+  @class
+  private firstStable(_ lower: LowerBound) -> Version {
+    match lower {
+      LowerBound::Unbounded => Version.of(0, 0, 0)
+      LowerBound::Inclusive(value) => value.withoutPrerelease.withoutBuild
+      LowerBound::Exclusive(value) => {
+        if value.isPrerelease { value.withoutPrerelease.withoutBuild } else { value.nextPatch }
+      }
+    }
+  }
+
+  @class
+  private firstPrerelease(_ lower: LowerBound) -> Version {
+    match lower {
+      LowerBound::Unbounded => Version.of(0, 0, 0).appendingPrereleaseNumber(0)
+      LowerBound::Inclusive(value) => {
+        if value.isPrerelease { value.withoutBuild } else { value.nextPatch.appendingPrereleaseNumber(0) }
+      }
+      LowerBound::Exclusive(value) => {
+        if value.isPrerelease { value.withoutBuild.appendingPrereleaseNumber(0) } else { value.nextPatch.appendingPrereleaseNumber(0) }
+      }
+    }
+  }
+
+  @class
+  private coresHaveMatch(_ cores: PrereleaseCores, _ range: VersionRange) -> Bool {
+    match cores {
+      PrereleaseCores::Empty => false
+      PrereleaseCores::Cons(core, rest) => {
+        let version = Requirement.coreVersion(core)
+        let lower = Requirement.maxLower(range.lower, LowerBound::Inclusive(version.appendingPrereleaseNumber(0)))
+        let candidate = Requirement.firstPrerelease(lower)
+        if candidate.sameCore(version) and Requirement.meetsUpper(candidate, range.upper) { return true }
+        Requirement.coresHaveMatch(rest, range)
+      }
+    }
+  }
+
+  @class
+  private hasMatch(_ ranges: VersionRanges) -> Bool {
+    match ranges {
+      VersionRanges::Empty => false
+      VersionRanges::Cons(range, rest) => {
+        if Requirement.meetsUpper(Requirement.firstStable(range.lower), range.upper) { return true }
+        let prerelease = match range.policy {
+          PrereleasePolicy::StableOnly => false
+          PrereleasePolicy::IncludeAll => Requirement.meetsUpper(Requirement.firstPrerelease(range.lower), range.upper)
+          PrereleasePolicy::Explicit(cores) => Requirement.coresHaveMatch(cores, range)
+        }
+        prerelease or Requirement.hasMatch(rest)
+      }
+    }
+  }
+
+  @class
+  private renderCores(_ cores: PrereleaseCores) -> String {
+    match cores {
+      PrereleaseCores::Empty => ""
+      PrereleaseCores::Cons(core, rest) => {
+        let text = Requirement.coreVersion(core).toString
+        match rest {
+          PrereleaseCores::Empty => text
+          PrereleaseCores::Cons(_, _) => text + "," + Requirement.renderCores(rest)
+        }
+      }
+    }
+  }
+
+  @class
+  private renderRange(_ range: VersionRange) -> String {
+    let lower = match range.lower {
+      LowerBound::Unbounded => ""
+      LowerBound::Inclusive(value) => ">=" + value.toString
+      LowerBound::Exclusive(value) => ">" + value.toString
+    }
+    let upper = match range.upper {
+      UpperBound::Unbounded => ""
+      UpperBound::Inclusive(value) => "<=" + value.toString
+      UpperBound::Exclusive(value) => "<" + value.toString
+    }
+    let bounds = if lower.size == 0 { if upper.size == 0 { "*" } else { upper } } else {
+      if upper.size == 0 { lower } else { lower + " " + upper }
+    }
+    let policy = match range.policy {
+      PrereleasePolicy::StableOnly => " [stable]"
+      PrereleasePolicy::IncludeAll => " [all prereleases]"
+      PrereleasePolicy::Explicit(cores) => " [prereleases: " + Requirement.renderCores(cores) + "]"
+    }
+    bounds + policy
+  }
+
+  @class
+  private renderRanges(_ ranges: VersionRanges) -> String {
+    match ranges {
+      VersionRanges::Empty => "<none>"
+      VersionRanges::Cons(range, rest) => {
+        match rest {
+          VersionRanges::Empty => Requirement.renderRange(range)
+          VersionRanges::Cons(_, _) => Requirement.renderRange(range) + " || " + Requirement.renderRanges(rest)
+        }
+      }
+    }
+  }
+}
+
+// Parsing state is immutable data; only local cursor/result bindings change.
+data RequirementCursor(_ source: String, _ offset: Int)
+data ParsedRequirement(_ value: Requirement, _ cursor: RequirementCursor)
+data RequirementNumber(_ value: Int, _ cursor: RequirementCursor)
+
+data PartialVersion {
+  Any
+  Major(_ major: Int)
+  Minor(_ major: Int, _ minor: Int)
+  Complete(_ version: Version)
+}
+
+data RequirementOperator {
+  Equal
+  Greater
+  AtLeast
+  Before
+  AtMost
+  Caret
+  Tilde
+}
+
+impl RequirementCursor {
+  byte -> Int {
+    match self.source.byte(at: self.offset) {
+      Option::Some(value) => value
+      Option::None => -1
+    }
+  }
+
+  atEnd -> Bool { self.offset >= self.source.size }
+  advance -> RequirementCursor { RequirementCursor(self.source, self.offset + 1) }
+
+  skipSpace -> RequirementCursor {
+    let mut cursor = self
+    while cursor.byte == 32 or cursor.byte == 9 or cursor.byte == 10 or cursor.byte == 13 {
+      cursor = cursor.advance
+    }
+    cursor
+  }
+
+  tokenEnd -> RequirementCursor {
+    let mut cursor = self
+    while not cursor.atEnd and cursor.byte != 32 and cursor.byte != 9 and cursor.byte != 10 and cursor.byte != 13 and cursor.byte != 124 and cursor.byte != 60 and cursor.byte != 62 and cursor.byte != 61 and cursor.byte != 94 and cursor.byte != 126 {
+      cursor = cursor.advance
+    }
+    cursor
+  }
+}
+
+impl Requirement {
+  /// Telos requirement syntax: comparators separated by ASCII whitespace,
+  /// alternatives separated by ||, and trailing *, x, or X wildcards.
+  /// Within one comparator set, any explicit prerelease operand opts that
+  /// core into prerelease matching. Public intersection remains set intersection.
+  @class
+  const parse(_ text: String) -> Result<Requirement, RequirementParseError> {
+    let mut cursor = RequirementCursor(text, 0).skipSpace
+    if cursor.atEnd { return Result::Error(RequirementParseError::Empty) }
+    let mut result = Requirement.none
+    while not cursor.atEnd {
+      let clause = match Requirement.parseClause(cursor) {
+        Result::Ok(parsed) => parsed
+        Result::Error(error) => { return Result::Error(error) }
+      }
+      result = result.union(clause.value)
+      cursor = clause.cursor
+      if cursor.atEnd { return Result::Ok(result) }
+      if cursor.byte != 124 or cursor.advance.byte != 124 {
+        return Result::Error(RequirementParseError::TrailingInput(cursor.offset))
+      }
+      cursor = cursor.advance.advance.skipSpace
+      if cursor.atEnd { return Result::Error(RequirementParseError::EmptyAlternative(cursor.offset)) }
+    }
+    Result::Ok(result)
+  }
+
+  @class
+  private parseClause(_ start: RequirementCursor) -> Result<ParsedRequirement, RequirementParseError> {
+    if start.atEnd or start.byte == 124 {
+      return Result::Error(RequirementParseError::EmptyAlternative(start.offset))
+    }
+    let mut cursor = start
+    let mut result = Requirement.any
+    while not cursor.atEnd and cursor.byte != 124 {
+      let comparator = match Requirement.parseComparator(cursor) {
+        Result::Ok(parsed) => parsed
+        Result::Error(error) => { return Result::Error(error) }
+      }
+      result = Requirement(Requirement.intersectRanges(result.ranges, comparator.value.ranges, true))
+      cursor = comparator.cursor.skipSpace
+      if cursor.offset == comparator.cursor.offset and not cursor.atEnd and cursor.byte != 124 {
+        return Result::Error(RequirementParseError::ExpectedSeparator(cursor.offset))
+      }
+    }
+    Result::Ok(ParsedRequirement(result, cursor))
+  }
+
+  @class
+  private parseComparator(_ start: RequirementCursor) -> Result<ParsedRequirement, RequirementParseError> {
+    let mut cursor = start
+    let mut operator: RequirementOperator = RequirementOperator::Equal
+    if cursor.byte == 94 {
+      operator = RequirementOperator::Caret
+      cursor = cursor.advance
+    } else {
+      if cursor.byte == 126 {
+        operator = RequirementOperator::Tilde
+        cursor = cursor.advance
+      } else {
+        if cursor.byte == 61 { cursor = cursor.advance } else {
+          if cursor.byte == 62 {
+            cursor = cursor.advance
+            if cursor.byte == 61 {
+              operator = RequirementOperator::AtLeast
+              cursor = cursor.advance
+            } else {
+              operator = RequirementOperator::Greater
+            }
+          } else {
+            if cursor.byte == 60 {
+              cursor = cursor.advance
+              if cursor.byte == 61 {
+                operator = RequirementOperator::AtMost
+                cursor = cursor.advance
+              } else {
+                operator = RequirementOperator::Before
+              }
+            }
+          }
+        }
+      }
+    }
+    cursor = cursor.skipSpace
+    let end = cursor.tokenEnd
+    if cursor.offset == end.offset {
+      return Result::Error(RequirementParseError::ExpectedVersion(cursor.offset))
+    }
+    let token = cursor.source.byteSlice(cursor.offset, end.offset)
+    match Requirement.parsePartial(token, cursor.offset) {
+      Result::Ok(partial) => Result::Ok(ParsedRequirement(Requirement.lowerPartial(partial, operator), end))
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+
+  @class
+  private parsePartial(_ text: String, _ position: Int) -> Result<PartialVersion, RequirementParseError> {
+    let start = RequirementCursor(text, 0)
+    if Requirement.isWildcard(start.byte) {
+      if not Requirement.wildcardTail(start.advance, 2) {
+        return Result::Error(RequirementParseError::InvalidWildcard(position))
+      }
+      return Result::Ok(PartialVersion::Any)
+    }
+
+    let major = match Requirement.readNumber(start, VersionComponent::Major) {
+      Result::Ok(parsed) => parsed
+      Result::Error(error) => { return Result::Error(RequirementParseError::InvalidVersion(position, error)) }
+    }
+    if major.cursor.atEnd { return Result::Ok(PartialVersion::Major(major.value)) }
+    if major.cursor.byte != 46 {
+      return Result::Error(RequirementParseError::InvalidVersion(position, VersionParseError::ExpectedDot(major.cursor.offset)))
+    }
+    let minorStart = major.cursor.advance
+    if Requirement.isWildcard(minorStart.byte) {
+      if not Requirement.wildcardTail(minorStart.advance, 1) {
+        return Result::Error(RequirementParseError::InvalidWildcard(position + minorStart.offset))
+      }
+      return Result::Ok(PartialVersion::Major(major.value))
+    }
+    let minor = match Requirement.readNumber(minorStart, VersionComponent::Minor) {
+      Result::Ok(parsed) => parsed
+      Result::Error(error) => { return Result::Error(RequirementParseError::InvalidVersion(position, error)) }
+    }
+    if minor.cursor.atEnd { return Result::Ok(PartialVersion::Minor(major.value, minor.value)) }
+    if minor.cursor.byte != 46 {
+      return Result::Error(RequirementParseError::InvalidVersion(position, VersionParseError::ExpectedDot(minor.cursor.offset)))
+    }
+    let patchStart = minor.cursor.advance
+    if Requirement.isWildcard(patchStart.byte) {
+      if not patchStart.advance.atEnd {
+        return Result::Error(RequirementParseError::InvalidWildcard(position + patchStart.offset))
+      }
+      return Result::Ok(PartialVersion::Minor(major.value, minor.value))
+    }
+    match Version.parse(text) {
+      Result::Ok(version) => Result::Ok(PartialVersion::Complete(version))
+      Result::Error(error) => Result::Error(RequirementParseError::InvalidVersion(position, error))
+    }
+  }
+
+  @class
+  private readNumber(_ start: RequirementCursor, _ component: VersionComponent) -> Result<RequirementNumber, VersionParseError> {
+    let mut cursor = start
+    let mut value = 0
+    while cursor.byte >= 48 and cursor.byte <= 57 {
+      value = value * 10 + cursor.byte - 48
+      cursor = cursor.advance
+    }
+    if cursor.offset == start.offset { return Result::Error(VersionParseError::ExpectedDigit(start.offset)) }
+    if start.byte == 48 and cursor.offset - start.offset > 1 {
+      return Result::Error(VersionParseError::LeadingZero(component, start.offset))
+    }
+    Result::Ok(RequirementNumber(value, cursor))
+  }
+
+  @class
+  private isWildcard(_ byte: Int) -> Bool { byte == 42 or byte == 120 or byte == 88 }
+
+  @class
+  private wildcardTail(_ cursor: RequirementCursor, _ remaining: Int) -> Bool {
+    if cursor.atEnd { return true }
+    if remaining == 0 or cursor.byte != 46 or not Requirement.isWildcard(cursor.advance.byte) { return false }
+    Requirement.wildcardTail(cursor.advance.advance, remaining - 1)
+  }
+
+  @class
+  private lowerPartial(_ partial: PartialVersion, _ operator: RequirementOperator) -> Requirement {
+    match partial {
+      PartialVersion::Any => {
+        match operator {
+          RequirementOperator::Greater => Requirement.none
+          RequirementOperator::Before => Requirement.none
+          _ => Requirement.any
+        }
+      }
+      PartialVersion::Complete(version) => {
+        match operator {
+          RequirementOperator::Equal => Requirement.exactly(version)
+          RequirementOperator::Greater => Requirement.greaterThan(version)
+          RequirementOperator::AtLeast => Requirement.atLeast(version)
+          RequirementOperator::Before => Requirement.before(version)
+          RequirementOperator::AtMost => Requirement.atMost(version)
+          RequirementOperator::Caret => Requirement.compatibleWith(version)
+          RequirementOperator::Tilde => Requirement.approximately(version)
+        }
+      }
+      PartialVersion::Major(major) => {
+        let lower = Version.of(major, 0, 0)
+        Requirement.lowerIncomplete(lower, lower.nextMajor, lower.nextMajor, operator)
+      }
+      PartialVersion::Minor(major, minor) => {
+        let lower = Version.of(major, minor, 0)
+        let caretUpper = if major == 0 { lower.nextMinor } else { lower.nextMajor }
+        Requirement.lowerIncomplete(lower, lower.nextMinor, caretUpper, operator)
+      }
+    }
+  }
+
+  @class
+  private lowerIncomplete(_ lower: Version, _ upper: Version, _ caretUpper: Version, _ operator: RequirementOperator) -> Requirement {
+    match operator {
+      RequirementOperator::Greater => Requirement.atLeast(upper)
+      RequirementOperator::AtLeast => Requirement.atLeast(lower)
+      RequirementOperator::Before => Requirement.before(lower)
+      RequirementOperator::AtMost => Requirement.before(upper)
+      RequirementOperator::Caret => {
+        Requirement.single(LowerBound::Inclusive(lower), UpperBound::Exclusive(caretUpper), PrereleasePolicy::StableOnly)
+      }
+      RequirementOperator::Tilde => {
+        Requirement.single(LowerBound::Inclusive(lower), UpperBound::Exclusive(upper), PrereleasePolicy::StableOnly)
+      }
+      RequirementOperator::Equal => {
+        Requirement.single(LowerBound::Inclusive(lower), UpperBound::Exclusive(upper), PrereleasePolicy::StableOnly)
+      }
+    }
+  }
+}
+
+export Requirement

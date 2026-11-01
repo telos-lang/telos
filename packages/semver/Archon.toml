@@ -1,0 +1,21 @@
+[package]
+name = "semver"
+namespace = "semver"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "semver"
+entry = "semver.main"
+
+[tests]
+namespace = "semver_tests"
+path = "tests/src"
+
+[[test]]
+name = "runtime"
+entry = "semver_tests.main"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

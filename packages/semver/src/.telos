@@ -1,0 +1,5 @@
+@!documentation("Semantic Versioning 2.0.0 values and immutable version requirement algebra.")
+
+expose .version
+expose .requirement
+expose .errors

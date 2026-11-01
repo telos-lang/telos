@@ -1,0 +1,21 @@
+from semver.version import Version
+from semver.requirement import Requirement
+
+const compiler = Version.of(1, 8, 3)
+const supported = Requirement.compatibleWith(Version.of(1, 5, 0))
+const accepted = supported.matches(compiler)
+
+const parsedVersion = Version.parse("2.1.0-rc.2+build.01")
+const parsedRequirement = Requirement.parse(">=2.1.0-rc.1 <2.1.0 || ^3")
+const parsedAccepted = match parsedVersion {
+  Result::Ok(version) => {
+    match parsedRequirement {
+      Result::Ok(requirement) => requirement.matches(version)
+      Result::Error(_) => false
+    }
+  }
+  Result::Error(_) => false
+}
+
+System.print(accepted)
+System.print(parsedAccepted)

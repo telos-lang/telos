@@ -1,0 +1,71 @@
+from semver.version import Version
+from semver.requirement import Requirement
+from semver.errors import RequirementParseError
+from testkit import Suite
+
+let suite = Suite.new("semver.requirement")
+
+suite.case("inclusive and exclusive endpoints") || {
+  let base = Version.of(1, 2, 3)
+  let next = Version.of(1, 2, 4)
+  if not Requirement.atLeast(base).matches(base) { throw Error.new("atLeast includes its endpoint") }
+  if Requirement.greaterThan(base).matches(base) { throw Error.new("greaterThan excludes its endpoint") }
+  if not Requirement.greaterThan(base).matches(next) { throw Error.new("greaterThan admits a later version") }
+  if Requirement.before(base).matches(base) { throw Error.new("before excludes its endpoint") }
+  if not Requirement.atMost(base).matches(base) { throw Error.new("atMost includes its endpoint") }
+}
+
+suite.case("mixed union policy stays local to the prerelease core") || {
+  let stable = Requirement.atLeast(Version.of(1, 0, 0))
+  let prerelease = Requirement.atLeast(Version.parse("2.0.0-rc.1").unwrap)
+  let combined = stable.union(prerelease)
+  if not combined.matches(Version.parse("2.0.0-rc.2").unwrap) {
+    throw Error.new("union retains an explicitly admitted prerelease core")
+  }
+  if combined.matches(Version.parse("2.1.0-rc.1").unwrap) {
+    throw Error.new("union must not extend prerelease permission to another core")
+  }
+  if not combined.matches(Version.of(2, 1, 0)) { throw Error.new("union retains stable versions") }
+}
+
+suite.case("textual comparator set prerelease permission") || {
+  let prerelease = Version.parse("1.2.3-rc.2").unwrap
+  let parsed = Requirement.parse(">=1.2.3-rc.1 <1.2.3").unwrap
+  let separatelyIntersected = Requirement.atLeast(Version.parse("1.2.3-rc.1").unwrap)
+    .intersection(Requirement.before(Version.of(1, 2, 3)))
+  if not parsed.matches(prerelease) {
+    throw Error.new("textual conjunction combines its explicit prerelease-core permission")
+  }
+  if separatelyIntersected.matches(prerelease) {
+    throw Error.new("set intersection intersects prerelease permissions")
+  }
+}
+
+suite.case("zero-major caret bounds") || {
+  let minor = Requirement.parse("^0.2.3").unwrap
+  if not minor.matches(Version.of(0, 2, 3)) { throw Error.new("caret includes its lower endpoint") }
+  if not minor.matches(Version.of(0, 2, 9)) { throw Error.new("0.2 caret admits later patches") }
+  if minor.matches(Version.of(0, 3, 0)) { throw Error.new("0.2 caret excludes the next minor") }
+
+  let patch = Requirement.parse("^0.0.3").unwrap
+  if not patch.matches(Version.of(0, 0, 3)) { throw Error.new("0.0 caret includes its lower endpoint") }
+  if patch.matches(Version.of(0, 0, 4)) { throw Error.new("0.0 caret excludes the next patch") }
+  let major = Requirement.parse("^0").unwrap
+  if not major.matches(Version.of(0, 9, 9)) { throw Error.new("^0 spans stable major zero") }
+  if major.matches(Version.of(1, 0, 0)) { throw Error.new("^0 excludes major one") }
+}
+
+suite.case("semantic emptiness and malformed requirements") || {
+  let alpha = Version.parse("1.0.0-alpha").unwrap
+  let noStableCandidate = Requirement.greaterThan(alpha).intersection(Requirement.before(Version.of(1, 0, 0)))
+  if not noStableCandidate.isEmpty { throw Error.new("stable-only interval without a stable candidate is empty") }
+  if not Requirement.exactly(Version.of(1, 2, 3)).intersection(Requirement.greaterThan(Version.of(1, 2, 3))).isEmpty {
+    throw Error.new("contradictory endpoints are empty")
+  }
+  match Requirement.parse("1.*.3") {
+    Result::Error(RequirementParseError::InvalidWildcard(_)) => {}
+    _ => { throw Error.new("interior wildcard must be rejected") }
+  }
+}
+
+export suite

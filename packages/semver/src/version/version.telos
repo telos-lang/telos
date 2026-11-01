@@ -1,0 +1,424 @@
+from universe.errors import ArgumentError
+from ..errors import VersionComponent, VersionParseError
+
+data PrereleaseIdentifier {
+  Numeric(_ value: Int)
+  Text(_ value: String)
+}
+
+// Release is both the absence of a prerelease and the sequence terminator.
+// Root comparison and tail comparison consequently have different base cases.
+data Prerelease {
+  Release
+  Cons(_ identifier: PrereleaseIdentifier, _ rest: Prerelease)
+}
+
+data BuildMetadata {
+  None
+  Cons(_ identifier: String, _ rest: BuildMetadata)
+}
+
+/// A validated SemVer 2.0.0 value. Build metadata is retained by `same` and
+/// ignored by every precedence operation.
+data Version private(
+  _ majorValue: Int,
+  _ minorValue: Int,
+  _ patchValue: Int,
+  _ identifiers: Prerelease,
+  _ metadata: BuildMetadata
+)
+
+data VersionCursor(_ source: String, _ offset: Int)
+data ParsedNumber(_ value: Int, _ cursor: VersionCursor)
+data ParsedPrerelease(_ value: Prerelease, _ cursor: VersionCursor)
+
+impl VersionCursor {
+  byte -> Int {
+    match self.source.byte(at: self.offset) {
+      Option::Some(value) => value
+      Option::None => -1
+    }
+  }
+
+  advance -> VersionCursor { VersionCursor(self.source, self.offset + 1) }
+  atEnd -> Bool { self.offset >= self.source.size }
+}
+
+impl Version {
+  @class
+  const of(_ major: Int, _ minor: Int, _ patch: Int) -> Version {
+    if major < 0 or minor < 0 or patch < 0 {
+      throw ArgumentError.new("semantic version components must be non-negative")
+    }
+    Version(major, minor, patch, Prerelease::Release, BuildMetadata::None)
+  }
+
+  const major -> Int { self.majorValue }
+  const minor -> Int { self.minorValue }
+  const patch -> Int { self.patchValue }
+
+  const isPrerelease -> Bool {
+    match self.identifiers {
+      Prerelease::Release => false
+      Prerelease::Cons(_, _) => true
+    }
+  }
+
+  const hasBuild -> Bool {
+    match self.metadata {
+      BuildMetadata::None => false
+      BuildMetadata::Cons(_, _) => true
+    }
+  }
+
+  /// Replaces the prerelease with a nonempty dot-separated identifier sequence.
+  /// Invalid programmatic construction raises ArgumentError; parse returns data.
+  const withPrerelease(_ text: String) -> Version {
+    match Version.parsePrerelease(VersionCursor(text, 0)) {
+      Result::Ok(parsed) => {
+        if not parsed.cursor.atEnd {
+          throw ArgumentError.new("invalid semantic version prerelease")
+        }
+        Version(self.majorValue, self.minorValue, self.patchValue, parsed.value, self.metadata)
+      }
+      Result::Error(_) => {
+        throw ArgumentError.new("invalid semantic version prerelease")
+      }
+    }
+  }
+
+  /// Replaces build metadata; numeric identifiers retain their spelling.
+  const withBuild(_ text: String) -> Version {
+    match Version.parseBuild(VersionCursor(text, 0)) {
+      Result::Ok(build) => {
+        Version(self.majorValue, self.minorValue, self.patchValue, self.identifiers, build)
+      }
+      Result::Error(_) => {
+        throw ArgumentError.new("invalid semantic version build metadata")
+      }
+    }
+  }
+
+  @class
+  const prerelease(_ major: Int, _ minor: Int, _ patch: Int, tag: String) -> Version {
+    Version.of(major, minor, patch).withPrerelease(tag)
+  }
+
+  @class
+  const prerelease(_ major: Int, _ minor: Int, _ patch: Int, tag: String, number: Int) -> Version {
+    Version.prerelease(major, minor, patch, tag: tag).appendingPrereleaseNumber(number)
+  }
+
+  /// Appends a numeric identifier, or starts a numeric prerelease on a release.
+  const appendingPrereleaseNumber(_ number: Int) -> Version {
+    if number < 0 {
+      throw ArgumentError.new("prerelease number must be non-negative")
+    }
+    Version(
+      self.majorValue, self.minorValue, self.patchValue,
+      Version.appendNumber(self.identifiers, number), self.metadata
+    )
+  }
+
+  const withoutPrerelease -> Version {
+    Version(self.majorValue, self.minorValue, self.patchValue, Prerelease::Release, self.metadata)
+  }
+
+  const withoutBuild -> Version {
+    Version(self.majorValue, self.minorValue, self.patchValue, self.identifiers, BuildMetadata::None)
+  }
+
+  const nextMajor -> Version { Version.of(self.majorValue + 1, 0, 0) }
+  const nextMinor -> Version { Version.of(self.majorValue, self.minorValue + 1, 0) }
+  const nextPatch -> Version { Version.of(self.majorValue, self.minorValue, self.patchValue + 1) }
+
+  const sameCore(_ other: Version) -> Bool {
+    self.majorValue == other.majorValue and
+      self.minorValue == other.minorValue and
+      self.patchValue == other.patchValue
+  }
+
+  const same(_ other: Version) -> Bool {
+    self.sameCore(other) and
+      Version.samePrerelease(self.identifiers, other.identifiers) and
+      Version.sameBuild(self.metadata, other.metadata)
+  }
+
+  const comparePrecedence(_ other: Version) -> Ordering {
+    let majorOrder = self.majorValue.compare(other.majorValue)
+    if not (majorOrder === Ordering::Equal) { return majorOrder }
+    let minorOrder = self.minorValue.compare(other.minorValue)
+    if not (minorOrder === Ordering::Equal) { return minorOrder }
+    let patchOrder = self.patchValue.compare(other.patchValue)
+    if not (patchOrder === Ordering::Equal) { return patchOrder }
+
+    match self.identifiers {
+      Prerelease::Release => {
+        if other.isPrerelease { Ordering::Greater } else { Ordering::Equal }
+      }
+      Prerelease::Cons(_, _) => {
+        if not other.isPrerelease { Ordering::Less } else {
+          Version.compareIdentifiers(self.identifiers, other.identifiers)
+        }
+      }
+    }
+  }
+
+  const precedes(_ other: Version) -> Bool { self.comparePrecedence(other) === Ordering::Less }
+  const succeeds(_ other: Version) -> Bool { self.comparePrecedence(other) === Ordering::Greater }
+  const samePrecedence(_ other: Version) -> Bool { self.comparePrecedence(other) === Ordering::Equal }
+
+  const toString -> String {
+    let core = self.majorValue.toString + "." + self.minorValue.toString + "." + self.patchValue.toString
+    let prerelease = if self.isPrerelease { "-" + Version.renderPrerelease(self.identifiers) } else { "" }
+    let build = if self.hasBuild { "+" + Version.renderBuild(self.metadata) } else { "" }
+    core + prerelease + build
+  }
+
+  /// Strict SemVer 2.0.0: no trimming, prefixes, partial versions, or wildcards.
+  @class
+  const parse(_ text: String) -> Result<Version, VersionParseError> {
+    if text.size == 0 { return Result::Error(VersionParseError::Empty) }
+    let major = match Version.parseNumber(VersionCursor(text, 0), VersionComponent::Major) {
+      Result::Ok(parsed) => parsed
+      Result::Error(error) => { return Result::Error(error) }
+    }
+    if major.cursor.byte != 46 { return Result::Error(VersionParseError::ExpectedDot(major.cursor.offset)) }
+    let minor = match Version.parseNumber(major.cursor.advance, VersionComponent::Minor) {
+      Result::Ok(parsed) => parsed
+      Result::Error(error) => { return Result::Error(error) }
+    }
+    if minor.cursor.byte != 46 { return Result::Error(VersionParseError::ExpectedDot(minor.cursor.offset)) }
+    let patch = match Version.parseNumber(minor.cursor.advance, VersionComponent::Patch) {
+      Result::Ok(parsed) => parsed
+      Result::Error(error) => { return Result::Error(error) }
+    }
+
+    let mut cursor = patch.cursor
+    let mut prerelease: Prerelease = Prerelease::Release
+    let mut build: BuildMetadata = BuildMetadata::None
+    if cursor.byte == 45 {
+      match Version.parsePrerelease(cursor.advance) {
+        Result::Ok(parsed) => {
+          prerelease = parsed.value
+          cursor = parsed.cursor
+        }
+        Result::Error(error) => { return Result::Error(error) }
+      }
+    }
+    if cursor.byte == 43 {
+      match Version.parseBuild(cursor.advance) {
+        Result::Ok(parsed) => {
+          build = parsed
+          cursor = VersionCursor(text, text.size)
+        }
+        Result::Error(error) => { return Result::Error(error) }
+      }
+    }
+    if not cursor.atEnd { return Result::Error(VersionParseError::TrailingInput(cursor.offset)) }
+    Result::Ok(Version(major.value, minor.value, patch.value, prerelease, build))
+  }
+
+  @class
+  private parseNumber(_ start: VersionCursor, _ component: VersionComponent) -> Result<ParsedNumber, VersionParseError> {
+    if not Version.isDigit(start.byte) { return Result::Error(VersionParseError::ExpectedDigit(start.offset)) }
+    let mut cursor = start
+    let mut value = 0
+    while Version.isDigit(cursor.byte) {
+      value = value * 10 + cursor.byte - 48
+      cursor = cursor.advance
+    }
+    if start.byte == 48 and cursor.offset - start.offset > 1 {
+      return Result::Error(VersionParseError::LeadingZero(component, start.offset))
+    }
+    Result::Ok(ParsedNumber(value, cursor))
+  }
+
+  @class
+  private parsePrerelease(_ start: VersionCursor) -> Result<ParsedPrerelease, VersionParseError> {
+    let mut cursor = start
+    let mut numeric = true
+    let mut value = 0
+    while not cursor.atEnd and cursor.byte != 46 and cursor.byte != 43 {
+      let byte = cursor.byte
+      if not Version.isIdentifierByte(byte) {
+        return Result::Error(VersionParseError::InvalidPrereleaseIdentifier(cursor.offset))
+      }
+      if Version.isDigit(byte) {
+        if numeric { value = value * 10 + byte - 48 }
+      } else { numeric = false }
+      cursor = cursor.advance
+    }
+    if cursor.offset == start.offset {
+      return Result::Error(VersionParseError::EmptyPrereleaseIdentifier(start.offset))
+    }
+    if numeric and start.byte == 48 and cursor.offset - start.offset > 1 {
+      return Result::Error(VersionParseError::LeadingZeroInPrerelease(start.offset))
+    }
+    let identifier = if numeric { PrereleaseIdentifier::Numeric(value) } else {
+      PrereleaseIdentifier::Text(start.source.byteSlice(start.offset, cursor.offset))
+    }
+    if cursor.byte == 46 {
+      match Version.parsePrerelease(cursor.advance) {
+        Result::Ok(rest) => Result::Ok(ParsedPrerelease(Prerelease::Cons(identifier, rest.value), rest.cursor))
+        Result::Error(error) => Result::Error(error)
+      }
+    } else {
+      Result::Ok(ParsedPrerelease(Prerelease::Cons(identifier, Prerelease::Release), cursor))
+    }
+  }
+
+  @class
+  private parseBuild(_ start: VersionCursor) -> Result<BuildMetadata, VersionParseError> {
+    let mut cursor = start
+    while not cursor.atEnd and cursor.byte != 46 {
+      if not Version.isIdentifierByte(cursor.byte) {
+        return Result::Error(VersionParseError::InvalidBuildIdentifier(cursor.offset))
+      }
+      cursor = cursor.advance
+    }
+    if cursor.offset == start.offset {
+      return Result::Error(VersionParseError::EmptyBuildIdentifier(start.offset))
+    }
+    let identifier = start.source.byteSlice(start.offset, cursor.offset)
+    if cursor.atEnd {
+      Result::Ok(BuildMetadata::Cons(identifier, BuildMetadata::None))
+    } else {
+      match Version.parseBuild(cursor.advance) {
+        Result::Ok(rest) => Result::Ok(BuildMetadata::Cons(identifier, rest))
+        Result::Error(error) => Result::Error(error)
+      }
+    }
+  }
+
+  @class
+  private isDigit(_ byte: Int) -> Bool { byte >= 48 and byte <= 57 }
+
+  @class
+  private isIdentifierByte(_ byte: Int) -> Bool {
+    Version.isDigit(byte) or (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122) or byte == 45
+  }
+
+  @class
+  private appendNumber(_ identifiers: Prerelease, _ number: Int) -> Prerelease {
+    match identifiers {
+      Prerelease::Release => Prerelease::Cons(PrereleaseIdentifier::Numeric(number), Prerelease::Release)
+      Prerelease::Cons(identifier, rest) => Prerelease::Cons(identifier, Version.appendNumber(rest, number))
+    }
+  }
+
+  @class
+  private compareIdentifiers(_ left: Prerelease, _ right: Prerelease) -> Ordering {
+    match left {
+      Prerelease::Release => {
+        match right {
+          Prerelease::Release => Ordering::Equal
+          Prerelease::Cons(_, _) => Ordering::Less
+        }
+      }
+      Prerelease::Cons(identifier, rest) => {
+        match right {
+          Prerelease::Release => Ordering::Greater
+          Prerelease::Cons(other, others) => {
+            let order = Version.compareIdentifier(identifier, other)
+            if order === Ordering::Equal { Version.compareIdentifiers(rest, others) } else { order }
+          }
+        }
+      }
+    }
+  }
+
+  @class
+  private compareIdentifier(_ left: PrereleaseIdentifier, _ right: PrereleaseIdentifier) -> Ordering {
+    match left {
+      PrereleaseIdentifier::Numeric(value) => {
+        match right {
+          PrereleaseIdentifier::Numeric(other) => value.compare(other)
+          PrereleaseIdentifier::Text(_) => Ordering::Less
+        }
+      }
+      PrereleaseIdentifier::Text(value) => {
+        match right {
+          PrereleaseIdentifier::Numeric(_) => Ordering::Greater
+          PrereleaseIdentifier::Text(other) => Version.compareText(value, other)
+        }
+      }
+    }
+  }
+
+  @class
+  private compareText(_ left: String, _ right: String) -> Ordering {
+    let mut index = 0
+    while index < left.size and index < right.size {
+      match left.byte(at: index) {
+        Option::Some(value) => {
+          match right.byte(at: index) {
+            Option::Some(other) => {
+              let order = value.compare(other)
+              if not (order === Ordering::Equal) { return order }
+            }
+            Option::None => { return Ordering::Greater }
+          }
+        }
+        Option::None => { return Ordering::Less }
+      }
+      index = index + 1
+    }
+    left.size.compare(right.size)
+  }
+
+  @class
+  private samePrerelease(_ left: Prerelease, _ right: Prerelease) -> Bool {
+    Version.compareIdentifiers(left, right) === Ordering::Equal
+  }
+
+  @class
+  private sameBuild(_ left: BuildMetadata, _ right: BuildMetadata) -> Bool {
+    match left {
+      BuildMetadata::None => {
+        match right {
+          BuildMetadata::None => true
+          BuildMetadata::Cons(_, _) => false
+        }
+      }
+      BuildMetadata::Cons(identifier, rest) => {
+        match right {
+          BuildMetadata::None => false
+          BuildMetadata::Cons(other, others) => identifier == other and Version.sameBuild(rest, others)
+        }
+      }
+    }
+  }
+
+  @class
+  private renderPrerelease(_ identifiers: Prerelease) -> String {
+    match identifiers {
+      Prerelease::Release => ""
+      Prerelease::Cons(identifier, rest) => {
+        let text = match identifier {
+          PrereleaseIdentifier::Numeric(value) => value.toString
+          PrereleaseIdentifier::Text(value) => value
+        }
+        match rest {
+          Prerelease::Release => text
+          Prerelease::Cons(_, _) => text + "." + Version.renderPrerelease(rest)
+        }
+      }
+    }
+  }
+
+  @class
+  private renderBuild(_ identifiers: BuildMetadata) -> String {
+    match identifiers {
+      BuildMetadata::None => ""
+      BuildMetadata::Cons(identifier, rest) => {
+        match rest {
+          BuildMetadata::None => identifier
+          BuildMetadata::Cons(_, _) => identifier + "." + Version.renderBuild(rest)
+        }
+      }
+    }
+  }
+}
+
+export Version

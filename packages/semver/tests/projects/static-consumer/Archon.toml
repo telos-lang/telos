@@ -1,0 +1,11 @@
+[package]
+name = "semver-static-consumer"
+namespace = "semver_static_consumer"
+version = "0.1.0"
+
+[[bin]]
+name = "semver-static-consumer"
+entry = "semver_static_consumer.main"
+
+[dependencies]
+semver = { path = "../../.." }

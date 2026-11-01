@@ -1,0 +1,31 @@
+data VersionComponent {
+  Major
+  Minor
+  Patch
+}
+
+/// Positions are zero-based UTF-8 byte offsets into the original input.
+data VersionParseError {
+  Empty
+  ExpectedDigit(_ position: Int)
+  ExpectedDot(_ position: Int)
+  LeadingZero(_ component: VersionComponent, _ position: Int)
+  EmptyPrereleaseIdentifier(_ position: Int)
+  InvalidPrereleaseIdentifier(_ position: Int)
+  LeadingZeroInPrerelease(_ position: Int)
+  EmptyBuildIdentifier(_ position: Int)
+  InvalidBuildIdentifier(_ position: Int)
+  TrailingInput(_ position: Int)
+}
+
+data RequirementParseError {
+  Empty
+  ExpectedVersion(_ position: Int)
+  ExpectedSeparator(_ position: Int)
+  EmptyAlternative(_ position: Int)
+  InvalidWildcard(_ position: Int)
+  InvalidVersion(_ position: Int, _ error: VersionParseError)
+  TrailingInput(_ position: Int)
+}
+
+export VersionComponent, VersionParseError, RequirementParseError

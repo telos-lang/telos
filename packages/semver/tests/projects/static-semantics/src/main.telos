@@ -1,0 +1,161 @@
+from semver.version import Version
+from semver.requirement import Requirement
+from semver.errors import VersionComponent, VersionParseError
+
+const strictParse = match Version.parse("01.2.3") {
+  Result::Error(VersionParseError::LeadingZero(component, position)) => component === VersionComponent::Major and position == 0
+  _ => false
+}
+const strictPrefixError = match Version.parse("v1.2.3") {
+  Result::Error(VersionParseError::ExpectedDigit(position)) => position == 0
+  _ => false
+}
+const strictMissingPatch = match Version.parse("1.2") {
+  Result::Error(VersionParseError::ExpectedDot(position)) => position == 3
+  _ => false
+}
+const alpha = match Version.parse("1.2.3-alpha") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const alphaExtended = match Version.parse("1.2.3-alpha.1") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const numericPrerelease = match Version.parse("1.2.3-1") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const buildOne = match Version.parse("1.2.3+linux.01") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const buildTwo = match Version.parse("1.2.3+linux.02") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const prereleaseOrder = alpha.precedes(alphaExtended) and numericPrerelease.precedes(alpha)
+const buildSemantics = not buildOne.same(buildTwo) and buildOne.samePrecedence(buildTwo)
+const endpoints = Requirement.atLeast(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3)) and
+  not Requirement.greaterThan(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3)) and
+  not Requirement.before(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3)) and
+  Requirement.atMost(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3))
+const rcOne = match Version.parse("2.0.0-rc.1") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const rcTwo = match Version.parse("2.0.0-rc.2") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const otherCorePrerelease = match Version.parse("2.1.0-rc.1") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const mixedUnionRequirement = Requirement.atLeast(Version.of(1, 0, 0)).union(Requirement.atLeast(rcOne))
+const mixedUnion = mixedUnionRequirement.matches(rcTwo) and not mixedUnionRequirement.matches(otherCorePrerelease) and
+  mixedUnionRequirement.matches(Version.of(2, 1, 0))
+const conjunctionCandidate = match Version.parse("1.2.3-rc.2") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const conjunctionLower = match Version.parse("1.2.3-rc.1") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const conjunctionTextRequirement = match Requirement.parse(">=1.2.3-rc.1 <1.2.3") {
+  Result::Ok(value) => value
+  Result::Error(_) => Requirement.none
+}
+const conjunctionSetIntersection = Requirement.atLeast(conjunctionLower).intersection(Requirement.before(Version.of(1, 2, 3)))
+const conjunctionPermission = conjunctionTextRequirement.matches(conjunctionCandidate) and
+  not conjunctionSetIntersection.matches(conjunctionCandidate)
+const zeroCaretRequirement = match Requirement.parse("^0.0.3") {
+  Result::Ok(value) => value
+  Result::Error(_) => Requirement.none
+}
+const zeroMinorCaretRequirement = match Requirement.parse("^0.2.3") {
+  Result::Ok(value) => value
+  Result::Error(_) => Requirement.none
+}
+const zeroMajorCaretRequirement = match Requirement.parse("^0") {
+  Result::Ok(value) => value
+  Result::Error(_) => Requirement.none
+}
+const zeroCaret = zeroCaretRequirement.matches(Version.of(0, 0, 3)) and
+  not zeroCaretRequirement.matches(Version.of(0, 0, 4)) and
+  zeroMinorCaretRequirement.matches(Version.of(0, 2, 9)) and
+  not zeroMinorCaretRequirement.matches(Version.of(0, 3, 0)) and
+  zeroMajorCaretRequirement.matches(Version.of(0, 9, 9)) and
+  not zeroMajorCaretRequirement.matches(Version.of(1, 0, 0))
+const alphaCore = match Version.parse("1.0.0-alpha") {
+  Result::Ok(value) => value
+  Result::Error(_) => Version.of(0, 0, 0)
+}
+const semanticEmpty = Requirement.greaterThan(alphaCore).intersection(Requirement.before(Version.of(1, 0, 0))).isEmpty
+const contradictoryEmpty = Requirement.exactly(Version.of(1, 2, 3))
+  .intersection(Requirement.greaterThan(Version.of(1, 2, 3))).isEmpty
+
+let runtimeStrictParse = match Version.parse("01.2.3") {
+  Result::Error(VersionParseError::LeadingZero(component, position)) => component === VersionComponent::Major and position == 0
+  _ => false
+}
+let runtimeStrictPrefixError = match Version.parse("v1.2.3") {
+  Result::Error(VersionParseError::ExpectedDigit(position)) => position == 0
+  _ => false
+}
+let runtimeStrictMissingPatch = match Version.parse("1.2") {
+  Result::Error(VersionParseError::ExpectedDot(position)) => position == 3
+  _ => false
+}
+let runtimePrereleaseOrder = Version.parse("1.2.3-alpha").unwrap.precedes(Version.parse("1.2.3-alpha.1").unwrap) and
+  Version.parse("1.2.3-1").unwrap.precedes(Version.parse("1.2.3-alpha").unwrap)
+let runtimeBuildSemantics = not Version.parse("1.2.3+linux.01").unwrap.same(Version.parse("1.2.3+linux.02").unwrap) and
+  Version.parse("1.2.3+linux.01").unwrap.samePrecedence(Version.parse("1.2.3+linux.02").unwrap)
+let runtimeEndpoints = Requirement.atLeast(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3)) and
+  not Requirement.greaterThan(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3)) and
+  not Requirement.before(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3)) and
+  Requirement.atMost(Version.of(1, 2, 3)).matches(Version.of(1, 2, 3))
+let runtimeMixedUnionRequirement = Requirement.atLeast(Version.of(1, 0, 0)).union(Requirement.atLeast(Version.parse("2.0.0-rc.1").unwrap))
+let runtimeMixedUnion = runtimeMixedUnionRequirement.matches(Version.parse("2.0.0-rc.2").unwrap) and
+  not runtimeMixedUnionRequirement.matches(Version.parse("2.1.0-rc.1").unwrap) and
+  runtimeMixedUnionRequirement.matches(Version.of(2, 1, 0))
+let runtimeConjunctionCandidate = Version.parse("1.2.3-rc.2").unwrap
+let runtimeConjunctionTextRequirement = Requirement.parse(">=1.2.3-rc.1 <1.2.3").unwrap
+let runtimeConjunctionSetIntersection = Requirement.atLeast(Version.parse("1.2.3-rc.1").unwrap)
+  .intersection(Requirement.before(Version.of(1, 2, 3)))
+let runtimeConjunctionPermission = runtimeConjunctionTextRequirement.matches(runtimeConjunctionCandidate) and
+  not runtimeConjunctionSetIntersection.matches(runtimeConjunctionCandidate)
+let runtimeZeroCaret = Requirement.parse("^0.0.3").unwrap.matches(Version.of(0, 0, 3)) and
+  not Requirement.parse("^0.0.3").unwrap.matches(Version.of(0, 0, 4)) and
+  Requirement.parse("^0.2.3").unwrap.matches(Version.of(0, 2, 9)) and
+  not Requirement.parse("^0.2.3").unwrap.matches(Version.of(0, 3, 0)) and
+  Requirement.parse("^0").unwrap.matches(Version.of(0, 9, 9)) and
+  not Requirement.parse("^0").unwrap.matches(Version.of(1, 0, 0))
+let runtimeSemanticEmpty = Requirement.greaterThan(Version.parse("1.0.0-alpha").unwrap)
+  .intersection(Requirement.before(Version.of(1, 0, 0))).isEmpty
+let runtimeContradictoryEmpty = Requirement.exactly(Version.of(1, 2, 3))
+  .intersection(Requirement.greaterThan(Version.of(1, 2, 3))).isEmpty
+
+System.print(strictParse)
+System.print(strictPrefixError)
+System.print(strictMissingPatch)
+System.print(prereleaseOrder)
+System.print(buildSemantics)
+System.print(endpoints)
+System.print(mixedUnion)
+System.print(conjunctionPermission)
+System.print(zeroCaret)
+System.print(semanticEmpty)
+System.print(contradictoryEmpty)
+System.print(strictParse == runtimeStrictParse)
+System.print(strictPrefixError == runtimeStrictPrefixError)
+System.print(strictMissingPatch == runtimeStrictMissingPatch)
+System.print(prereleaseOrder == runtimePrereleaseOrder)
+System.print(buildSemantics == runtimeBuildSemantics)
+System.print(endpoints == runtimeEndpoints)
+System.print(mixedUnion == runtimeMixedUnion)
+System.print(conjunctionPermission == runtimeConjunctionPermission)
+System.print(zeroCaret == runtimeZeroCaret)
+System.print(semanticEmpty == runtimeSemanticEmpty)
+System.print(contradictoryEmpty == runtimeContradictoryEmpty)

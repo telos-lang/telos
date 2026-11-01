@@ -1,0 +1,4 @@
+expose .version
+
+from .version import Version
+export Version

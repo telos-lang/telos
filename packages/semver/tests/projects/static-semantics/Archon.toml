@@ -1,0 +1,11 @@
+[package]
+name = "semver-static-semantics"
+namespace = "semver_static_semantics"
+version = "0.1.0"
+
+[[bin]]
+name = "semver-static-semantics"
+entry = "semver_static_semantics.main"
+
+[dependencies]
+semver = { path = "../../.." }

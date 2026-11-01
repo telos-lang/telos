@@ -1,0 +1,27 @@
+from semver.version import Version
+from semver.requirement import Requirement
+
+const minimum = Version.of(1, 5, 0)
+const maximum = Version.of(2, 0, 0)
+const supported = Requirement.atLeast(minimum).intersection(Requirement.before(maximum))
+const current = Version.of(1, 8, 4)
+const next = current.nextMinor
+
+System.print(supported.matches(current))
+System.print(next.toString)
+
+const linux = current.withBuild("linux")
+const windows = current.withBuild("windows")
+System.print(linux.same(windows))
+System.print(linux.samePrecedence(windows))
+
+const candidate = Version.prerelease(1, 9, 0, tag: "rc", number: 2)
+System.print(supported.matches(candidate))
+System.print(supported.includingPrereleases.matches(candidate))
+
+const parsed = Requirement.parse("^1.6 || >=2.1 <3")
+const acceptsNextMajor = match parsed {
+  Result::Ok(requirement) => requirement.matches(Version.of(2, 4, 0))
+  Result::Error(_) => false
+}
+System.print(acceptsNextMajor)

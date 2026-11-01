@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:5a15abb91655b70ded15f8853fffeb518314a402754a9dd5dc2502fdcf1989b3"
+resolution-digest = "blake3:b3016a64ec5ed4ef8d8a3fa737b552a04a48200a435fe301d53afd8173f4a182"
 
 [[member]]
 name = "experiments"
@@ -53,6 +53,13 @@ namespace = "prolog"
 version = "0.1.0"
 path = "packages/telogue"
 resolution-digest = "blake3:149c50d670458fea9b12d7eab96025a8fe11a614a32889c1a54627259e6db931"
+
+[[member]]
+name = "semver"
+namespace = "semver"
+version = "0.1.0"
+path = "packages/semver"
+resolution-digest = "blake3:add1dfd7fa36961aaf5dff9c7edc9340ae7f93e20dba08ca66e6cf6533b4b575"
 
 [[member]]
 name = "similarity"

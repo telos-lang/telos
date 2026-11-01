@@ -1,0 +1,2 @@
+const x = 10 * 10
+System.print(x)

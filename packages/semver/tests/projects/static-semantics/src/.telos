@@ -1,0 +1,2 @@
+@!documentation("Static/runtime conformance cases for semver.")
+expose .main
