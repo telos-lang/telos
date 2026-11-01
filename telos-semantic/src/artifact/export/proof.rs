@@ -173,12 +173,8 @@ impl ProofExport<'_, '_> {
                     .map(|field| {
                         Ok(wire::CallableLocalRecordFieldV1 {
                             key: match &field.key {
-                                ProofFieldKey::Symbol(value) => {
-                                    telos_compiler_artifact::semantic::type_store::FieldKeyV1::Symbol { value: value.to_string() }
-                                }
-                                ProofFieldKey::String(value) => {
-                                    telos_compiler_artifact::semantic::type_store::FieldKeyV1::String { value: value.to_string() }
-                                }
+                                ProofFieldKey::Symbol(value) => telos_compiler_artifact::semantic::type_store::FieldKeyV1::Symbol { value: value.to_string() },
+                                ProofFieldKey::String(value) => telos_compiler_artifact::semantic::type_store::FieldKeyV1::String { value: value.to_string() },
                                 ProofFieldKey::Int(value) => telos_compiler_artifact::semantic::type_store::FieldKeyV1::Int { decimal: value.to_string() },
                                 ProofFieldKey::Bool(value) => telos_compiler_artifact::semantic::type_store::FieldKeyV1::Bool { value: *value },
                             },
@@ -468,8 +464,8 @@ impl ProofExport<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telos_type_meta::allocation::AllocationBudget;
     use std::sync::Arc;
+    use telos_type_meta::allocation::AllocationBudget;
 
     #[test]
     fn callable_proof_alpha_renaming_preserves_wire_projection_and_body_fingerprint() {

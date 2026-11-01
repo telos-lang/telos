@@ -907,17 +907,23 @@ should normally be O(1).
 
 Cross-lineage comparison is a relocation/canonicalization concern, not a hot-path requirement.
 
-### 16.4 Memory accounting
+### 16.4 Semantic-shape accounting
 
-Static-evaluator memory budgeting is owned by the static-callable/evaluation architecture, but value construction must expose deterministic size information based on semantic shape:
+The static evaluator owns the resource policy. Static-value construction and inspection provide the deterministic shape information used by its semantic byte meter:
 
-- integer limbs;
-- string/symbol bytes;
-- number of structural children;
-- sequence length;
-- pack size.
+- integer bit or limb size;
+- string and symbol byte lengths;
+- immediate structural entries and child references;
+- sequence and pack lengths;
+- direct record-key and pack-label payloads.
 
-Host allocator overhead is not semantic budget identity.
+Charges use fixed semantic-size units and ignore Rust layout and allocator overhead. The model accounts for a value and its immediate shape rather than recursively walking its child graph. That keeps charges independent of allocation behavior and avoids recounting canonical children for each parent.
+
+Some shape measurements require visiting direct keys or labels. Charge the scan's fuel before measuring them and keep the scan cancellable. Do not use host allocation counts, object sizes, or elapsed time as semantic budget inputs.
+
+### 16.5 Implementation status
+
+The current working tree has shallow shape-cost helpers and charges at selected structure-construction and existing-value paths. Coverage of every StaticValue creation path is still unverified, and the semantic-byte model has not passed all implementation gates. The fixed logical units define an evaluation policy; they do not measure actual memory consumption.
 
 ---
 

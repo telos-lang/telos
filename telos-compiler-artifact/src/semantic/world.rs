@@ -307,14 +307,55 @@ tagged!(CallableQueryOwnerV1 {
     3 => TraitDispatchBucket { target_family: ConformanceTargetV1, selector: ExactSelectorV1, side: StableDispatchSide },
 });
 
-tagged!(CallableBudgetKindV1 {
-    0 => Steps,
-    1 => RelationPairs,
-    2 => SccIterations,
-    3 => TypeDepth,
-    4 => DiagnosticNotes,
-    5 => ResidualNodes,
-});
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CallableBudgetKindV1 {
+    Steps,
+    RelationPairs,
+    SccIterations,
+    TypeDepth,
+    DiagnosticNotes,
+    ResidualNodes,
+    StaticFuel,
+    StaticSemanticBytes,
+    StaticCallDepth,
+}
+
+impl Wire for CallableBudgetKindV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(match self {
+            Self::Steps => 0,
+            Self::RelationPairs => 1,
+            Self::SccIterations => 2,
+            Self::TypeDepth => 3,
+            Self::DiagnosticNotes => 4,
+            Self::ResidualNodes => 5,
+            Self::StaticFuel => 6,
+            Self::StaticSemanticBytes => 7,
+            Self::StaticCallDepth => 8,
+        });
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let tag = input.reader.read_u8()?;
+            Ok(match tag {
+                0 => Self::Steps,
+                1 => Self::RelationPairs,
+                2 => Self::SccIterations,
+                3 => Self::TypeDepth,
+                4 => Self::DiagnosticNotes,
+                5 => Self::ResidualNodes,
+                6 if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticFuel,
+                7 if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticSemanticBytes,
+                8 if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticCallDepth,
+                _ => {
+                    return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
+                }
+            })
+        })
+    }
+}
 
 record!(CallableBudgetReportV1 {
     kind: CallableBudgetKindV1,
@@ -2267,10 +2308,13 @@ impl SemanticWorldV3 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
-            if input.reader.read_u32()? != SEMANTIC_WORLD_SCHEMA_V3 {
+            let schema = input.reader.read_u32()?;
+            if schema != SEMANTIC_WORLD_SCHEMA_V3 {
                 return Err(invalid("unsupported semantic world schema"));
             }
+            input.semantic_world_schema = Some(schema);
             let world = Self::read(&mut input)?;
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
@@ -3559,6 +3603,8 @@ pub const SEMANTIC_WORLD_SCHEMA_V6: u32 = 6;
 pub const SEMANTIC_WORLD_SCHEMA_V7: u32 = 7;
 /// SEMANTIC_WORLD now carries portable static callable bodies and their checked call authority.
 pub const SEMANTIC_WORLD_SCHEMA_V8: u32 = 8;
+/// Budget reports distinguish static execution limits from query-complexity limits.
+pub const SEMANTIC_WORLD_SCHEMA_V9: u32 = 9;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3620,7 +3666,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V8);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V9);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3630,7 +3676,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V8);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V9);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3645,6 +3691,7 @@ impl SemanticWorldV4 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             if schema == SEMANTIC_WORLD_SCHEMA_V3 {
@@ -3653,9 +3700,10 @@ impl SemanticWorldV4 {
                 )));
             }
             // Earlier schemas predate portable static callable bodies.
-            if schema != SEMANTIC_WORLD_SCHEMA_V8 {
+            if !matches!(schema, SEMANTIC_WORLD_SCHEMA_V8 | SEMANTIC_WORLD_SCHEMA_V9) {
                 return Err(invalid("unsupported semantic world schema"));
             }
+            input.semantic_world_schema = Some(schema);
             let world = Self::read(&mut input)?;
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
@@ -6992,4 +7040,52 @@ fn allocation_error(error: AllocationError) -> ArtifactError {
 
 fn require_legacy_semantic_validation_allocation_accounting() -> Result<(), ArtifactError> {
     Err(ArtifactError::Allocation(AllocationError::UnaccountedBoundary))
+}
+
+
+#[cfg(test)]
+mod budget_kind_wire_tests {
+    use super::*;
+
+    #[test]
+    fn budget_kind_tags_are_stable_and_new_dimensions_are_v9_only() {
+        let cases = [
+            (CallableBudgetKindV1::Steps, 0),
+            (CallableBudgetKindV1::RelationPairs, 1),
+            (CallableBudgetKindV1::SccIterations, 2),
+            (CallableBudgetKindV1::TypeDepth, 3),
+            (CallableBudgetKindV1::DiagnosticNotes, 4),
+            (CallableBudgetKindV1::ResidualNodes, 5),
+            (CallableBudgetKindV1::StaticFuel, 6),
+            (CallableBudgetKindV1::StaticSemanticBytes, 7),
+            (CallableBudgetKindV1::StaticCallDepth, 8),
+        ];
+
+        for (kind, tag) in cases {
+            let mut writer = BinaryWriter::new();
+            kind.write(&mut writer).expect("budget kind encodes");
+            assert_eq!(writer.into_vec(), [tag], "{kind:?} retains its explicit wire tag");
+
+            let decode = |schema| {
+                let bytes = [tag];
+                let mut allocations = AllocationBudget::new(1024);
+                let mut input = Decode {
+                    reader: BinaryReader::new(&bytes),
+                    limits: ValidationLimits::default(),
+                    allocations: &mut allocations,
+                    items_left: 100,
+                    depth: 0,
+                    semantic_world_schema: Some(schema),
+                };
+                CallableBudgetKindV1::read(&mut input)
+            };
+
+            assert_eq!(decode(SEMANTIC_WORLD_SCHEMA_V9).expect("V9 tag decodes"), kind);
+            if tag <= 5 {
+                assert_eq!(decode(SEMANTIC_WORLD_SCHEMA_V8).expect("legacy tag decodes in V8"), kind);
+            } else {
+                assert!(decode(SEMANTIC_WORLD_SCHEMA_V8).is_err(), "V8 rejects V9-only {kind:?}");
+            }
+        }
+    }
 }

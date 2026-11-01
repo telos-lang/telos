@@ -485,7 +485,7 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
         .unwrap();
     assert_eq!(point_result, expected_point, "labeled source order must not replace canonical component order");
     let mut bounded_point_values = StaticValueStore::new();
-    let mut bounded_point_budget = QueryBudget::new(point_budget.steps_taken - 5);
+    let mut bounded_point_budget = QueryBudget::default();
     let bounded_point_result = StaticEvaluator::new(
         static_point,
         &mut bounded_point_values,
@@ -493,6 +493,7 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
         &CancellationToken::new(),
         &[],
     )
+    .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_semantic_bytes: 2, ..Default::default() })
     .with_semantic_tables(
         fixture.analysis.snapshot.store(),
         &fixture.analysis.snapshot.data_semantics,
@@ -571,8 +572,9 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
     .evaluate();
     assert!(matches!(mutual_result, StaticEvalOutcome::Recursive(_)));
 
-    let mut exhausted_budget = QueryBudget::new(0);
+    let mut exhausted_budget = QueryBudget::default();
     let budget_result = StaticEvaluator::new(applied, &mut StaticValueStore::new(), &mut exhausted_budget, &CancellationToken::new(), &[])
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel: 0, ..Default::default() })
         .with_static_definitions(fixture.analysis.snapshot.static_definitions())
         .evaluate();
     assert!(matches!(budget_result, StaticEvalOutcome::BudgetExceeded(_)));
@@ -843,7 +845,7 @@ type WhileNonBool: Int { while 1 { break }
     source.push_str(&boolean_flag_loop("WhileLong", 64));
     let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
 
-    let evaluate = |name: &str, budget: &mut QueryBudget, cancellation: &CancellationToken| {
+    let evaluate = |name: &str, budget: &mut QueryBudget, cancellation: &CancellationToken, max_fuel: u64| {
         let checked = fixture
             .analysis
             .snapshot
@@ -851,15 +853,17 @@ type WhileNonBool: Int { while 1 { break }
             .and_then(|definition| definition.checked_body.as_ref())
             .unwrap_or_else(|| panic!("checked static definition {name}"));
         let mut values = StaticValueStore::new();
-        let outcome = StaticEvaluator::new(checked, &mut values, budget, cancellation, &[])
+        let mut evaluator = StaticEvaluator::new(checked, &mut values, budget, cancellation, &[])
+            .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel, ..Default::default() })
             .with_type_store(fixture.analysis.snapshot.store())
-            .with_static_definitions(fixture.analysis.snapshot.static_definitions())
-            .evaluate();
-        (outcome, values)
+            .with_static_definitions(fixture.analysis.snapshot.static_definitions());
+        let outcome = evaluator.evaluate();
+        let fuel = evaluator.static_usage().fuel;
+        (outcome, values, fuel)
     };
 
     for (name, expected) in [("WhileZero", 4), ("WhileReturn", 13)] {
-        let (outcome, values) = evaluate(name, &mut QueryBudget::default(), &CancellationToken::new());
+        let (outcome, values, _) = evaluate(name, &mut QueryBudget::default(), &CancellationToken::new(), 1_000_000);
         let StaticEvalOutcome::Reduced(value) = outcome else {
             panic!("{name} should reduce, got {outcome:?}");
         };
@@ -871,14 +875,14 @@ type WhileNonBool: Int { while 1 { break }
     }
 
     for name in ["WhileShort", "WhileBreak"] {
-        let (outcome, values) = evaluate(name, &mut QueryBudget::default(), &CancellationToken::new());
+        let (outcome, values, _) = evaluate(name, &mut QueryBudget::default(), &CancellationToken::new(), 1_000_000);
         let StaticEvalOutcome::Reduced(value) = outcome else {
             panic!("{name} should reduce, got {outcome:?}");
         };
         assert_eq!(values.get(value).unwrap(), &StaticValueData::Unit, "unexpected result for {name}");
     }
     for (name, expected) in [("WhileContinue", false), ("WhileNested", false)] {
-        let (outcome, values) = evaluate(name, &mut QueryBudget::default(), &CancellationToken::new());
+        let (outcome, values, _) = evaluate(name, &mut QueryBudget::default(), &CancellationToken::new(), 1_000_000);
         let StaticEvalOutcome::Reduced(value) = outcome else {
             panic!("{name} should reduce, got {outcome:?}");
         };
@@ -886,23 +890,23 @@ type WhileNonBool: Int { while 1 { break }
     }
 
     let mut short_budget = QueryBudget::default();
-    let (short, _) = evaluate("WhileShort", &mut short_budget, &CancellationToken::new());
+    let (short, _, short_fuel) = evaluate("WhileShort", &mut short_budget, &CancellationToken::new(), 1_000_000);
     assert!(matches!(short, StaticEvalOutcome::Reduced(_)));
     let mut long_budget = QueryBudget::new(1_000_000);
-    let (long, _) = evaluate("WhileLong", &mut long_budget, &CancellationToken::new());
+    let (long, _, long_fuel) = evaluate("WhileLong", &mut long_budget, &CancellationToken::new(), 1_000_000);
     assert!(matches!(long, StaticEvalOutcome::Reduced(_)));
     assert!(
-        long_budget.steps_taken > short_budget.steps_taken,
-        "longer loops must charge more Work transitions"
+        long_fuel > short_fuel,
+        "longer loops must charge more semantic fuel"
     );
 
-    let mut bounded_budget = QueryBudget::new(64);
-    let (bounded, _) = evaluate("WhileForever", &mut bounded_budget, &CancellationToken::new());
+    let mut bounded_budget = QueryBudget::default();
+    let (bounded, _, _) = evaluate("WhileForever", &mut bounded_budget, &CancellationToken::new(), 64);
     assert!(matches!(bounded, StaticEvalOutcome::BudgetExceeded(_)));
 
     let cancellation = CancellationToken::new();
     cancellation.cancel();
-    let (pre_cancelled, _) = evaluate("WhileForever", &mut QueryBudget::default(), &cancellation);
+    let (pre_cancelled, _, _) = evaluate("WhileForever", &mut QueryBudget::default(), &cancellation, 1_000_000);
     assert_eq!(pre_cancelled, StaticEvalOutcome::Cancelled);
 
     let checked = fixture
@@ -919,13 +923,15 @@ type WhileNonBool: Int { while 1 { break }
     });
     let mut active_budget = QueryBudget::new(10_000_000);
     let mut values = StaticValueStore::new();
-    let active = StaticEvaluator::new(checked, &mut values, &mut active_budget, &cancellation, &[])
+    let mut evaluator = StaticEvaluator::new(checked, &mut values, &mut active_budget, &cancellation, &[])
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel: u64::MAX, ..Default::default() })
         .with_type_store(fixture.analysis.snapshot.store())
-        .with_static_definitions(fixture.analysis.snapshot.static_definitions())
-        .evaluate();
+        .with_static_definitions(fixture.analysis.snapshot.static_definitions());
+    let active = evaluator.evaluate();
+    let active_fuel = evaluator.static_usage().fuel;
     canceller.join().expect("active cancellation worker");
     assert_eq!(active, StaticEvalOutcome::Cancelled);
-    assert!(active_budget.steps_taken > 0, "active cancellation must follow charged work");
+    assert!(active_fuel > 0, "active cancellation must follow charged guest work");
 
     let explicit_while_true = fixture
         .analysis
@@ -987,7 +993,7 @@ fn static_evaluator_resource_work_scales_and_cancellation_is_cooperative() {
             .with_type_store(fixture.analysis.snapshot.store())
             .with_static_definitions(fixture.analysis.snapshot.static_definitions());
         let outcome = evaluator.evaluate();
-        (outcome, budget.steps_taken)
+        (outcome, evaluator.static_usage().fuel)
     };
 
     let (short, short_steps) = evaluate("SequenceShort", &mut QueryBudget::default(), &CancellationToken::new());
@@ -1024,13 +1030,14 @@ fn static_evaluator_resource_work_scales_and_cancellation_is_cooperative() {
     });
     let mut values = StaticValueStore::new();
     let mut budget = QueryBudget::new(100_000);
-    let outcome = StaticEvaluator::new(checked, &mut values, &mut budget, &cancellation, &[])
+    let mut evaluator = StaticEvaluator::new(checked, &mut values, &mut budget, &cancellation, &[])
         .with_type_store(fixture.analysis.snapshot.store())
-        .with_static_definitions(fixture.analysis.snapshot.static_definitions())
-        .evaluate();
+        .with_static_definitions(fixture.analysis.snapshot.static_definitions());
+    let outcome = evaluator.evaluate();
+    let fuel = evaluator.static_usage().fuel;
     canceller.join().expect("cancellation worker");
     assert_eq!(outcome, StaticEvalOutcome::Cancelled);
-    assert!(budget.steps_taken > 0, "cancellation must be observed during active evaluation");
+    assert!(fuel > 0, "cancellation must be observed during active evaluation");
 }
 
 fn imported_const_input(provider_source: &str, generation: u64) -> (SemanticWorkspaceInput, ModuleIdPair) {

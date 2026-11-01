@@ -4760,7 +4760,7 @@ mod tests {
         use crate::identity::{DeclarationId, ModuleId};
         use crate::static_constant::{StaticConstantAuthority, StaticConstantId, StaticConstantProduct};
         use crate::static_eval::StaticEvalOutcome;
-        use crate::static_value::{StaticInt, StaticValueStore};
+        use crate::static_value::StaticValueStore;
         use crate::types::store::TypeStore;
         use telos_common::range::SourceRange;
         use telos_modules::ProjectUniverse;
@@ -4775,7 +4775,7 @@ mod tests {
         assert_ne!(int_type, relocated_int_type, "the fixture must use different local TypeIds");
 
         let mut values = StaticValueStore::new();
-        let value = values.intern_int(StaticInt::Small(1));
+        let value = values.intern_int(1);
         let id = StaticConstantId::new(ModuleId::universe_root(), "ANSWER");
         let product = |result_type| StaticConstantProduct {
             id: id.clone(),

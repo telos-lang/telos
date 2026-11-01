@@ -1406,7 +1406,7 @@ Kernel caches are permitted only if they do not change:
 
 The static evaluator, not the kernel, owns compile-time resource policy.
 
-Each const-native operation exposes deterministic cost information or is charged by the adapter according to semantic operand/result shape.
+Before running an admitted operation, the static adapter derives a deterministic cost from semantic operand shape and charges the root static evaluation meter. The current cost record carries logical fuel and semantic bytes for the result. Evaluator-level accounting continues to own residual-node and call-depth limits.
 
 Examples:
 
@@ -1419,7 +1419,15 @@ Type union    ~ canonical type-algebra work units
 
 Host wall-clock time is not semantic cost.
 
-Changing the deterministic cost model is a compiler evaluation-policy change and may require a budget-model revision, but does not necessarily change the operation’s result semantic identity.
+Cost arithmetic must be checked. If a cost calculation overflows, treat it as budget exhaustion instead of wrapping to a smaller charge. Charge the operation's fuel and semantic-byte cost together before the kernel runs so a rejected operation does not partially consume the meter.
+
+The formulas are operation-specific. Integer arithmetic can use operand bit and limb counts; string operations can use input and output byte lengths. A formula must reflect the logical work and shape of the admitted semantic operation, not a host implementation's allocation strategy or timing.
+
+Changing a deterministic cost formula is an evaluation-policy change and may require a budget-model revision. It does not necessarily change the operation's result semantic identity.
+
+### 24.1 Implementation status
+
+The current working tree contains pre-execution cost functions for the registered const-native subset. The cost catalog is incomplete, and static/runtime agreement and cost coverage have not passed all required gates. Every admitted operation needs a deterministic cost rule. The current subset does not establish that the full native catalog is implemented.
 
 ---
 

@@ -14,6 +14,12 @@ pub enum BudgetKind {
     SccIterations,
     TypeDepth,
     DiagnosticNotes,
+    /// Logical work performed by a static guest program.
+    StaticFuel,
+    /// Cumulative static allocations measured by semantic shape.
+    StaticSemanticBytes,
+    /// Nested static calls and applications.
+    StaticCallDepth,
     ResidualNodes,
 }
 
@@ -25,6 +31,9 @@ impl fmt::Display for BudgetKind {
             Self::SccIterations => write!(f, "scc_iterations"),
             Self::TypeDepth => write!(f, "type_depth"),
             Self::DiagnosticNotes => write!(f, "diagnostic_notes"),
+            Self::StaticFuel => write!(f, "static_fuel"),
+            Self::StaticSemanticBytes => write!(f, "static_semantic_bytes"),
+            Self::StaticCallDepth => write!(f, "static_call_depth"),
             Self::ResidualNodes => write!(f, "residual_nodes"),
         }
     }
@@ -70,6 +79,13 @@ pub struct QueryBudget {
     pub pairs_checked: u32,
     pub scc_iterations_taken: u32,
     pub residual_nodes_created: u32,
+
+    /// Monotonic activity serial for memo-scope purity checks.
+    ///
+    /// `u64::MAX` is reserved for saturation; use [`Self::activity_marker`]
+    /// rather than reading this field when deciding whether a scope was pure.
+    #[doc(hidden)]
+    pub activity_epoch: u64,
 }
 
 /// Error returned when a cancellation token observes cancellation.
@@ -89,6 +105,7 @@ impl Default for QueryBudget {
             pairs_checked: 0,
             scc_iterations_taken: 0,
             residual_nodes_created: 0,
+            activity_epoch: 0,
         }
     }
 }
@@ -106,10 +123,25 @@ impl QueryBudget {
             pairs_checked: 0,
             scc_iterations_taken: 0,
             residual_nodes_created: 0,
+            activity_epoch: 0,
         }
     }
 
+    /// Returns the activity serial while it can still prove that no query
+    /// budget action occurred between two snapshots.
+    ///
+    /// Once the serial saturates, this returns `None` permanently for the
+    /// lifetime of this budget. Callers must treat `None` as impure.
+    pub const fn activity_marker(&self) -> Option<u64> {
+        if self.activity_epoch == u64::MAX { None } else { Some(self.activity_epoch) }
+    }
+
+    fn bump_activity(&mut self) {
+        self.activity_epoch = self.activity_epoch.saturating_add(1);
+    }
+
     pub fn charge_step(&mut self) -> Result<(), BudgetReport> {
+        self.bump_activity();
         self.steps_taken += 1;
         if self.steps_taken > self.max_steps {
             Err(BudgetReport::new(BudgetKind::Steps, self.max_steps, self.steps_taken))
@@ -119,6 +151,7 @@ impl QueryBudget {
     }
 
     pub fn charge_pair(&mut self) -> Result<(), BudgetReport> {
+        self.bump_activity();
         self.pairs_checked += 1;
         if self.pairs_checked > self.max_relation_pairs {
             Err(BudgetReport::new(
@@ -138,11 +171,13 @@ impl QueryBudget {
     /// `max_scc_iterations`, so a body with enough generic calls exhausted it
     /// and later calls silently lost their call specialization.
     pub fn begin_scc_round(&mut self) {
+        self.bump_activity();
         self.scc_iterations_taken = 0;
     }
 
     /// Charges one shared fixed-point iteration used by inference and SCC queries.
     pub fn charge_scc_iteration(&mut self) -> Result<(), BudgetReport> {
+        self.bump_activity();
         self.scc_iterations_taken += 1;
         if self.scc_iterations_taken > self.max_scc_iterations {
             Err(BudgetReport::new(
@@ -157,6 +192,7 @@ impl QueryBudget {
 
     /// Charges creation of one residual node.
     pub fn charge_residual_node(&mut self) -> Result<(), BudgetReport> {
+        self.bump_activity();
         self.residual_nodes_created += 1;
         if self.residual_nodes_created > self.max_residual_nodes {
             Err(BudgetReport::new(
@@ -391,5 +427,41 @@ mod scc_round_tests {
         assert!(budget.charge_scc_iteration().is_err(), "one round is capped");
         budget.begin_scc_round();
         assert!(budget.charge_scc_iteration().is_ok(), "the next round starts fresh");
+    }
+}
+
+#[cfg(test)]
+mod budget_activity_tests {
+    use super::*;
+
+    #[test]
+    fn each_query_budget_charge_and_scc_reset_advances_activity() {
+        let mut budget = QueryBudget::default();
+        assert_eq!(budget.activity_marker(), Some(0));
+
+        budget.charge_step().unwrap();
+        assert_eq!(budget.activity_marker(), Some(1));
+        budget.charge_pair().unwrap();
+        assert_eq!(budget.activity_marker(), Some(2));
+        budget.charge_scc_iteration().unwrap();
+        assert_eq!(budget.activity_marker(), Some(3));
+        budget.begin_scc_round();
+        assert_eq!(budget.activity_marker(), Some(4));
+        budget.charge_residual_node().unwrap();
+        assert_eq!(budget.activity_marker(), Some(5));
+    }
+
+    #[test]
+    fn saturated_activity_never_proves_a_scope_pure() {
+        let mut budget = QueryBudget {
+            activity_epoch: u64::MAX - 1,
+            ..QueryBudget::default()
+        };
+        assert_eq!(budget.activity_marker(), Some(u64::MAX - 1));
+
+        budget.begin_scc_round();
+        assert_eq!(budget.activity_marker(), None);
+        budget.charge_step().unwrap();
+        assert_eq!(budget.activity_marker(), None);
     }
 }

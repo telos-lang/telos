@@ -12,6 +12,50 @@ use crate::static_eval::application::{StaticSpecializationEnvironmentKey, Static
 use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
 use crate::types::outcome::{BudgetReport, QueryBudget};
+use crate::static_eval::budget::StaticEvalBudget;
+
+/// Resource authority for residual interning. Query-backed callers retain the
+/// historical store API; static evaluation uses its root execution meter.
+pub trait ResidualBudget {
+    fn charge_payload(&mut self, units: usize) -> Result<(), BudgetReport>;
+    fn charge_before_lookup(&mut self, units: usize) -> Result<(), BudgetReport>;
+    fn charge_node(&mut self, is_new: bool, units: usize) -> Result<(), BudgetReport>;
+}
+
+impl ResidualBudget for QueryBudget {
+    fn charge_payload(&mut self, units: usize) -> Result<(), BudgetReport> {
+        for _ in 0..units.div_ceil(1024) {
+            self.charge_step()?;
+        }
+        Ok(())
+    }
+
+    fn charge_node(&mut self, is_new: bool, _units: usize) -> Result<(), BudgetReport> {
+        if is_new { self.charge_residual_node()?; }
+        Ok(())
+    }
+
+    fn charge_before_lookup(&mut self, _units: usize) -> Result<(), BudgetReport> { Ok(()) }
+}
+
+impl ResidualBudget for StaticEvalBudget {
+    fn charge_payload(&mut self, units: usize) -> Result<(), BudgetReport> {
+        self.charge_fuel(u64::try_from(units).unwrap_or(u64::MAX))
+    }
+
+    fn charge_before_lookup(&mut self, units: usize) -> Result<(), BudgetReport> {
+        // Account for logical construction even when the interner reuses an
+        // existing node. This keeps store state out of resource semantics.
+        let bytes = u64::try_from(units).unwrap_or(u64::MAX).saturating_mul(8).saturating_add(32);
+        self.charge_cost(crate::static_eval::budget::StaticEvalCost {
+            semantic_bytes: bytes,
+            residual_nodes: 1,
+            ..Default::default()
+        })
+    }
+
+    fn charge_node(&mut self, _is_new: bool, _units: usize) -> Result<(), BudgetReport> { Ok(()) }
+}
 use telos_type_meta::stable_hash::StableHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -281,7 +325,7 @@ impl StaticResidualStore {
     }
 
     /// Interns a static residual node, charging the residual growth budget.
-    pub fn intern(&mut self, data: StaticResidualData, budget: &mut QueryBudget) -> Result<StaticResidualRef, StaticResidualStoreError> {
+    pub fn intern(&mut self, data: StaticResidualData, budget: &mut impl ResidualBudget) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern_with_trusted_context(data, StaticTrustedBranchContext::default(), budget)
     }
 
@@ -289,7 +333,7 @@ impl StaticResidualStore {
         &mut self,
         data: StaticResidualData,
         trusted_context: StaticTrustedBranchContext,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         // Charge for variable-size payloads before traversing or cloning an
         // interning key. Repeated attempts may be free in nodes, but not in work.
@@ -297,16 +341,15 @@ impl StaticResidualStore {
             .payload_work_units()
             .saturating_add(trusted_context.type_bindings().len())
             .saturating_add(trusted_context.constraints().len());
-        for _ in 0..payload_units.div_ceil(1024) {
-            budget.charge_step().map_err(StaticResidualStoreError::from)?;
-        }
+        budget.charge_payload(payload_units).map_err(StaticResidualStoreError::from)?;
         self.validate_data(&data)?;
+        budget.charge_before_lookup(payload_units).map_err(StaticResidualStoreError::from)?;
         let key = (data.clone(), trusted_context.clone());
-        if let Some(&existing) = self.interner.get(&key) {
+        let existing = self.interner.get(&key).copied();
+        budget.charge_node(existing.is_none(), payload_units).map_err(StaticResidualStoreError::from)?;
+        if let Some(existing) = existing {
             return Ok(StaticResidualRef::new(self.id, existing));
         }
-
-        budget.charge_residual_node().map_err(StaticResidualStoreError::from)?;
 
         let id = StaticResidualId(self.residuals.len() as u32);
         self.residuals.push(data.clone());
@@ -315,7 +358,7 @@ impl StaticResidualStore {
         Ok(StaticResidualRef::new(self.id, id))
     }
 
-    pub fn parameter(&mut self, parameter: StaticResidualParameter, budget: &mut QueryBudget) -> Result<StaticResidualRef, StaticResidualStoreError> {
+    pub fn parameter(&mut self, parameter: StaticResidualParameter, budget: &mut impl ResidualBudget) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(StaticResidualData::Parameter { parameter }, budget)
     }
 
@@ -323,7 +366,7 @@ impl StaticResidualStore {
         &mut self,
         application: StaticResidualApplication,
         result_domain: StaticValueDomain,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(StaticResidualData::Apply { application, result_domain }, budget)
     }
@@ -333,7 +376,7 @@ impl StaticResidualStore {
         mut goal: ProofPredicateGoal,
         result_type: TypeId,
         environment: StaticSpecializationEnvironmentKey,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         if let ProofPredicateGoal::Equivalent { left, right } = &mut goal {
             if *right < *left {
@@ -355,7 +398,7 @@ impl StaticResidualStore {
         projection: MemberProjection,
         result_domain: StaticValueDomain,
         environment: StaticSpecializationEnvironmentKey,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(
             StaticResidualData::MemberProjection {
@@ -373,7 +416,7 @@ impl StaticResidualStore {
         then_term: StaticEvalTerm,
         else_term: StaticEvalTerm,
         result_domain: StaticValueDomain,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         if then_term == else_term {
             if let StaticEvalTerm::Residual(r) = then_term {
@@ -395,7 +438,7 @@ impl StaticResidualStore {
         &mut self,
         semantics: StaticResidualMatch,
         result_domain: StaticValueDomain,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(StaticResidualData::Match { semantics, result_domain }, budget)
     }
@@ -406,7 +449,7 @@ impl StaticResidualStore {
         labels: Box<[Box<str>]>,
         labeled_values: Box<[StaticEvalTerm]>,
         result_type: TypeId,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(
             StaticResidualData::Pack {
@@ -423,7 +466,7 @@ impl StaticResidualStore {
         &mut self,
         elements: Box<[StaticEvalTerm]>,
         result_type: TypeId,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(StaticResidualData::Tuple { elements, result_type }, budget)
     }
@@ -432,7 +475,7 @@ impl StaticResidualStore {
         &mut self,
         mut fields: Vec<(FieldKey, StaticEvalTerm)>,
         result_type: TypeId,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         fields.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
         self.intern(
@@ -450,7 +493,7 @@ impl StaticResidualStore {
         constructor: DataConstructorId,
         result_type: TypeId,
         components: Box<[(DataComponentId, StaticEvalTerm)]>,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(
             StaticResidualData::Data {
@@ -468,7 +511,7 @@ impl StaticResidualStore {
         variant: VariantId,
         result_type: TypeId,
         fields: Box<[(VariantFieldId, StaticEvalTerm)]>,
-        budget: &mut QueryBudget,
+        budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
         self.intern(StaticResidualData::Variant { variant, result_type, fields }, budget)
     }

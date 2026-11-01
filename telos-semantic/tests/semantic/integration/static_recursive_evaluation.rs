@@ -4,8 +4,9 @@ use telos_semantic::db::{CancellationToken, QueryBudget};
 use telos_semantic::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionSubject};
 use telos_semantic::static_domain::StaticValueDomain;
 use telos_semantic::static_eval::application::{StaticSpecializationArgument, StaticSpecializationEnvironmentKey};
+use telos_semantic::static_eval::budget::StaticEvalLimits;
 use telos_semantic::static_eval::residual::{StaticResidualParameter, StaticResidualStore};
-use telos_semantic::static_eval::{StaticArgument, StaticEvalOutcome, StaticEvaluator, specialize_residual};
+use telos_semantic::static_eval::{StaticArgument, StaticEvalMetrics, StaticEvalOutcome, StaticEvaluator, specialize_residual};
 use telos_semantic::static_value::{StaticValueData, StaticValueStore};
 use telos_semantic::traits::{AssociatedTypeRequirementId, TraitRef};
 use telos_semantic::types::id::KindId;
@@ -24,6 +25,7 @@ fn fixture() -> WorkspaceAnalysisFixture {
              type Identity<T: Type>: Type = T\n\
              type ApplyIdentity<T: Type>: Type = Identity<T>\n\
              type IsSubtype<T: Type>: Bool = Subtype<T, Int>\n\
+             type RepeatedQuery: Bool { let first = IsSubtype<String>\n let second = IsSubtype<String>\n first and second }\n\
              type SubtypeTrue: Bool = IsSubtype<Int>\n\
              type SubtypeFalse: Bool = IsSubtype<String>\n\
              type IsProduct<T: Type>: Bool = Conforms<T, Product>\n\
@@ -67,6 +69,17 @@ fn evaluate(
     values: &mut StaticValueStore,
     types: &mut TypeStore,
 ) -> StaticEvalOutcome {
+    evaluate_with_static_limits(fixture, name, budget, values, types, StaticEvalLimits::default()).0
+}
+
+fn evaluate_with_static_limits(
+    fixture: &WorkspaceAnalysisFixture,
+    name: &str,
+    budget: &mut QueryBudget,
+    values: &mut StaticValueStore,
+    types: &mut TypeStore,
+    limits: StaticEvalLimits,
+) -> (StaticEvalOutcome, StaticEvalMetrics) {
     let checked = fixture
         .analysis
         .snapshot
@@ -75,6 +88,7 @@ fn evaluate(
         .unwrap_or_else(|| panic!("checked static definition {name}"));
     let cancellation = CancellationToken::new();
     let mut evaluator = StaticEvaluator::new(checked, values, budget, &cancellation, &[])
+        .with_static_limits(limits)
         .with_static_definitions(fixture.analysis.snapshot.static_definitions())
         .with_semantic_tables_mut(types, &fixture.analysis.snapshot.data_semantics, &fixture.analysis.snapshot.enum_semantics)
         .with_hierarchy(fixture.analysis.snapshot.hierarchy().as_ref())
@@ -85,27 +99,33 @@ fn evaluate(
             &fixture.analysis.snapshot.declarations,
         );
 
-    evaluator.evaluate()
+    let outcome = evaluator.evaluate();
+    (outcome, evaluator.static_metrics())
 }
 
 #[test]
-fn changing_composite_arguments_reach_budget_without_mutating_prior_snapshot() {
+fn changing_composite_arguments_reach_static_call_depth_without_mutating_prior_snapshot() {
     let fixture = fixture();
     let prior_store = Arc::clone(&fixture.analysis.snapshot.store);
     let prior_type_count = prior_store.type_count();
     let mut session_store = Arc::clone(&prior_store);
-    let mut grow_budget = QueryBudget::new(160);
-    let grow = evaluate(
+    let mut grow_budget = QueryBudget::default();
+    let (grow, metrics) = evaluate_with_static_limits(
         &fixture,
         "Start",
         &mut grow_budget,
         &mut StaticValueStore::new(),
         Arc::make_mut(&mut session_store),
+        StaticEvalLimits {
+            max_call_depth: 4,
+            ..StaticEvalLimits::default()
+        },
     );
     assert!(
-        matches!(&grow, StaticEvalOutcome::BudgetExceeded(report) if report.kind() == telos_semantic::types::outcome::BudgetKind::Steps),
-        "changing arguments must continue until the step budget, got {grow:?}"
+        matches!(&grow, StaticEvalOutcome::BudgetExceeded(report) if report.kind() == telos_semantic::types::outcome::BudgetKind::StaticCallDepth),
+        "changing arguments must continue until the static call-depth budget, got {grow:?}"
     );
+    assert_eq!(metrics.usage.peak_call_depth, 4, "nested applications share the root call-depth meter");
     assert!(
         session_store.type_count() > prior_type_count,
         "composite specializations should be interned in the active session store"
@@ -123,7 +143,14 @@ fn exact_applications_are_memoized_but_distinct_arguments_are_not() {
     let mut session_store = Arc::clone(&fixture.analysis.snapshot.store);
     let mut reuse_budget = QueryBudget::default();
     let mut reuse_values = StaticValueStore::new();
-    let reuse = evaluate(&fixture, "Reuse", &mut reuse_budget, &mut reuse_values, Arc::make_mut(&mut session_store));
+    let (reuse, reuse_metrics) = evaluate_with_static_limits(
+        &fixture,
+        "Reuse",
+        &mut reuse_budget,
+        &mut reuse_values,
+        Arc::make_mut(&mut session_store),
+        StaticEvalLimits::default(),
+    );
     let StaticEvalOutcome::Reduced(reuse) = reuse else {
         panic!("repeated exact application should reduce, got {reuse:?}");
     };
@@ -134,12 +161,13 @@ fn exact_applications_are_memoized_but_distinct_arguments_are_not() {
 
     let mut distinct_budget = QueryBudget::default();
     let mut distinct_values = StaticValueStore::new();
-    let distinct = evaluate(
+    let (distinct, distinct_metrics) = evaluate_with_static_limits(
         &fixture,
         "Distinct",
         &mut distinct_budget,
         &mut distinct_values,
         Arc::make_mut(&mut session_store),
+        StaticEvalLimits::default(),
     );
     let StaticEvalOutcome::Reduced(distinct) = distinct else {
         panic!("different applications should reduce independently, got {distinct:?}");
@@ -149,11 +177,61 @@ fn exact_applications_are_memoized_but_distinct_arguments_are_not() {
         &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(9))
     );
     assert!(
-        reuse_budget.steps_taken < distinct_budget.steps_taken,
-        "the repeated exact subproblem should skip one body evaluation ({} vs {})",
-        reuse_budget.steps_taken,
-        distinct_budget.steps_taken
+        reuse_metrics.memo_hits > distinct_metrics.memo_hits,
+        "same-argument application should hit the result memo"
     );
+    assert!(reuse_metrics.memo_replayed_fuel > 0, "memo hits must replay semantic fuel");
+    assert_eq!(
+        reuse_metrics.usage.fuel, distinct_metrics.usage.fuel,
+        "the equal-shaped repeated and distinct applications must consume equal semantic fuel"
+    );
+    assert!(reuse_metrics.usage.fuel > 0, "the memo replay regression needs a nonzero execution cost");
+
+    let mut constrained_budget = QueryBudget::default();
+    let mut constrained_values = StaticValueStore::new();
+    let (constrained, _) = evaluate_with_static_limits(
+        &fixture,
+        "Reuse",
+        &mut constrained_budget,
+        &mut constrained_values,
+        Arc::make_mut(&mut session_store),
+        StaticEvalLimits {
+            max_fuel: reuse_metrics.usage.fuel - 1,
+            ..StaticEvalLimits::default()
+        },
+    );
+    assert!(
+        matches!(&constrained, StaticEvalOutcome::BudgetExceeded(report) if report.kind() == telos_semantic::types::outcome::BudgetKind::StaticFuel),
+        "a memoized execution must still exhaust the same fuel limit: {constrained:?}"
+    );
+}
+
+#[test]
+fn query_dependent_static_applications_are_not_memoized() {
+    let fixture = fixture();
+    let mut session_store = Arc::clone(&fixture.analysis.snapshot.store);
+    let mut query_budget = QueryBudget {
+        max_relation_pairs: 1,
+        ..QueryBudget::default()
+    };
+    let (outcome, metrics) = evaluate_with_static_limits(
+        &fixture,
+        "RepeatedQuery",
+        &mut query_budget,
+        &mut StaticValueStore::new(),
+        Arc::make_mut(&mut session_store),
+        StaticEvalLimits::default(),
+    );
+
+    assert!(
+        matches!(
+            &outcome,
+            StaticEvalOutcome::BudgetExceeded(report)
+                if report.kind() == telos_semantic::types::outcome::BudgetKind::RelationPairs
+        ),
+        "the repeated subtype query must spend the relation budget again instead of hitting a memo: {outcome:?}"
+    );
+    assert_eq!(metrics.memo_hits, 0, "query-dependent scopes are not eligible for memo reuse");
 }
 
 #[test]
@@ -710,22 +788,38 @@ fn recursive_activation_shadowing() {
         "SelectedCycle must cycle cleanly: {cycle_outcome:?}"
     );
 
-    // CV-ENV-06: Memo identity
-    // Same args + same ambient proof = memo hit (Reuse takes fewer steps than Distinct)
+    // CV-ENV-06: Memo identity and deterministic semantic-cost replay.
     let mut reuse_budget = QueryBudget::default();
     let mut reuse_values = StaticValueStore::new();
-    let reuse = evaluate(&fixture, "Reuse", &mut reuse_budget, &mut reuse_values, Arc::make_mut(&mut types));
+    let (reuse, reuse_metrics) = evaluate_with_static_limits(
+        &fixture,
+        "Reuse",
+        &mut reuse_budget,
+        &mut reuse_values,
+        Arc::make_mut(&mut types),
+        StaticEvalLimits::default(),
+    );
     assert!(matches!(reuse, StaticEvalOutcome::Reduced(_)));
 
     let mut distinct_budget = QueryBudget::default();
     let mut distinct_values = StaticValueStore::new();
-    let distinct = evaluate(&fixture, "Distinct", &mut distinct_budget, &mut distinct_values, Arc::make_mut(&mut types));
+    let (distinct, distinct_metrics) = evaluate_with_static_limits(
+        &fixture,
+        "Distinct",
+        &mut distinct_budget,
+        &mut distinct_values,
+        Arc::make_mut(&mut types),
+        StaticEvalLimits::default(),
+    );
     assert!(matches!(distinct, StaticEvalOutcome::Reduced(_)));
     assert!(
-        reuse_budget.steps_taken < distinct_budget.steps_taken,
-        "memo hit must save steps: {} vs {}",
-        reuse_budget.steps_taken,
-        distinct_budget.steps_taken
+        reuse_metrics.memo_hits > distinct_metrics.memo_hits,
+        "same arguments should reuse the memoized application"
+    );
+    assert!(reuse_metrics.memo_replayed_fuel > 0, "memoized execution must replay its semantic fuel");
+    assert_eq!(
+        reuse_metrics.usage.fuel, distinct_metrics.usage.fuel,
+        "equal-shaped calls must have equal semantic fuel"
     );
 }
 
@@ -1189,18 +1283,21 @@ fn iterative_static_type_pack_count_scales_with_entry_count() {
         .expect("checked TypePack counter");
     let mut types = Arc::clone(&fixture.analysis.snapshot.store);
     let int = fixture.analysis.snapshot.declarations.form(&CoreDeclarationIds::default().int).unwrap();
-    let mut prior_steps = None;
+    let mut prior_fuel = None;
     for count in [10usize, 100, 1_000] {
         let pack = Arc::make_mut(&mut types).type_pack(vec![int; count].into_boxed_slice()).unwrap();
         let mut values = StaticValueStore::new();
-        let mut budget = QueryBudget::new(100_000);
-        let outcome = StaticEvaluator::new(body, &mut values, &mut budget, &CancellationToken::new(), &[StaticArgument::Kinded(pack)])
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut evaluator = StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, &[StaticArgument::Kinded(pack)])
+            .with_static_limits(StaticEvalLimits::default())
             .with_semantic_tables_mut(
                 Arc::make_mut(&mut types),
                 &fixture.analysis.snapshot.data_semantics,
                 &fixture.analysis.snapshot.enum_semantics,
-            )
-            .evaluate();
+            );
+        let outcome = evaluator.evaluate();
+        let fuel = evaluator.static_usage().fuel;
         let StaticEvalOutcome::Reduced(value) = outcome else {
             panic!("{count} exact TypePack entries must reduce: {outcome:?}");
         };
@@ -1208,14 +1305,13 @@ fn iterative_static_type_pack_count_scales_with_entry_count() {
             values.get(value).unwrap(),
             &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(count as i64))
         );
-        if let Some((previous_count, previous_steps)) = prior_steps {
+        if let Some((previous_count, previous_fuel)) = prior_fuel {
             assert!(
-                budget.steps_taken.saturating_sub(previous_steps) <= (count - previous_count) as u64 * 30,
-                "Count work should grow linearly: {previous_count}/{previous_steps} versus {count}/{} steps",
-                budget.steps_taken
+                fuel.saturating_sub(previous_fuel) <= (count - previous_count) as u64 * 30,
+                "Count fuel should grow linearly: {previous_count}/{previous_fuel} versus {count}/{fuel}"
             );
         }
-        prior_steps = Some((count, budget.steps_taken));
+        prior_fuel = Some((count, fuel));
     }
 }
 
@@ -1807,10 +1903,7 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
 
     let mut fresh_residuals = StaticResidualStore::new();
     let fresh_unknown = fresh_residuals.parameter(formal, &mut QueryBudget::default()).unwrap();
-    let mut exhausted = QueryBudget {
-        max_residual_nodes: 0,
-        ..Default::default()
-    };
+    let mut exhausted = QueryBudget::default();
     let stopped = StaticEvaluator::new(
         body,
         &mut values,
@@ -1818,6 +1911,10 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
         &CancellationToken::new(),
         &[StaticArgument::Residual(fresh_unknown)],
     )
+    .with_static_limits(StaticEvalLimits {
+        max_residual_nodes: 0,
+        ..StaticEvalLimits::default()
+    })
     .with_static_definitions(fixture.analysis.snapshot.static_definitions())
     .with_semantic_tables_mut(
         Arc::make_mut(&mut types),

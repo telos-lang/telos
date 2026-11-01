@@ -878,25 +878,53 @@ Do not hash process-local closure arena IDs into persistent semantic cache ident
 
 ### 17.3 Cost replay
 
-A memoized result stores its semantic cost.
+A memoized result stores its semantic cost: logical fuel, semantic bytes, residual nodes, and the maximum additional call depth reached within the scope.
 
-On a hit, the evaluator charges the recorded cost before returning the result.
+On a hit, the evaluator charges the recorded cost atomically before returning the result. The depth check adds the recorded relative peak to the caller's current depth, then leaves active depth unchanged.
 
 Warm builds must not succeed under a budget that would fail cold merely because the body was memoized.
 
-### 17.4 Memory budget
+Only query-pure scopes are eligible for memoization. The evaluator compares the query-budget activity marker at scope entry and exit. If semantic query work changes that marker, the evaluator does not retain the result for replay; query work has its own budget policy and may be reset or charged differently from static execution.
 
-Memory accounting is semantic-shape-based:
+### 17.4 Separate meters and shared root
+
+QueryBudget continues to bound semantic-query work such as steps, type relations, and SCC iterations. StaticEvalBudget separately bounds guest execution with logical fuel, semantic bytes, residual nodes, and active/peak static call depth. Each meter accounts for its own work.
+
+One StaticEvalBudget belongs to one root evaluation. Direct static calls use it in the current evaluator; nested evaluator instances receive that same meter for the duration of their work. An independent root evaluation starts with a fresh meter. A chain of nested static calls therefore shares limits for fuel, value shape, residual nodes, and call depth.
+
+Fuel measures logical guest work. Guest-node evaluation and operations with work proportional to their inputs receive charges. Scheduling, diagnostic bookkeeping, and wall-clock time do not determine fuel charges. Cancellation checks remain active independently of the fuel count.
+
+`StaticEvaluator::static_metrics` reports fuel, semantic bytes, residual nodes,
+peak call depth, memo hits, replayed fuel, and executed native-operation fuel. Setting
+`TELOS_STATIC_EVAL_METRICS` prints these counters for static constants during
+semantic session analysis.
+
+The parse-kernel static-budget reproducer with a 65-byte path used 24,992 fuel,
+8,774 semantic bytes, no residual nodes, and a peak call depth of 7 in the
+November 2026 development build. The default limits are 1,000,000 fuel,
+64 MiB in semantic bytes, 10,000 residual nodes, and call depth 1,024. This
+measurement describes that fixture and cost model, not a general input limit.
+
+### 17.5 Memory budget
+
+Semantic-byte accounting uses semantic shape:
 
 ```text
 big-integer limbs
 string/symbol/bytes contents
 structural value elements
-residual nodes
-closure/frame state if included by policy
+closure/frame shape only if a future policy includes it
 ```
 
-Host allocator overhead is not budget identity.
+Residual-node count and static call depth use separate counters.
+
+Host allocator overhead is not part of the budget identity.
+
+The model accounts for a value node and its immediate shape; it does not recursively recount every child reachable from a value. Reused canonical children therefore do not make a parent charge depend on the full history or allocation layout of the graph.
+
+### 17.6 Implementation status
+
+The current working tree contains the separate meter, shared-meter transfer to nested evaluators, fuel and shape charges, and cost/depth replay. Coverage remains in progress: several static definition body cases are unresolved, and not every evaluator, residual, and construction path has passed its focused gates. Treat these rules as the current design target with partial implementation, not as a completed implementation claim.
 
 ---
 

@@ -1,17 +1,40 @@
-from .expectation import Expectation
+from .expectation import Expectation, Expectations
 
-/// Immutable parser failure location and expectation.
+/// Persistent stack of grammar contexts, outermost frame first.
+data ParseContext {
+  Root
+  Frame(_ name: String, _ parent: ParseContext)
+}
+
+/// Immutable parser failure location, ordered expectations and contexts.
 data ParseError(
   _ offset: Int,
-  _ expected: Expectation,
-  _ context: Option<String>
+  _ expected: Expectations,
+  _ context: ParseContext
 )
 
 impl ParseError {
-  /// Adds a grammar context while preserving the original failure location.
+  @class const expecting(_ offset: Int, _ expected: Expectation) -> ParseError {
+    ParseError(offset, Expectations::One(expected), ParseContext::Root)
+  }
+
+  /// Add an outer context, suppressing an immediately repeated frame.
   const withContext(_ name: String) -> ParseError {
-    ParseError(self.offset, self.expected, Some(name))
+    let duplicate = match self.context {
+      ParseContext::Frame(existing, _) => existing == name
+      ParseContext::Root => false
+    }
+    if duplicate { return self }
+    ParseError(self.offset, self.expected, ParseContext::Frame(name, self.context))
+  }
+
+  /// Keep the furthest error. Ties combine expectations in alternative order
+  /// and retain the left error's context, matching the runtime parser.
+  const merge(_ other: ParseError) -> ParseError {
+    if other.offset > self.offset { return other }
+    if self.offset > other.offset { return self }
+    ParseError(self.offset, self.expected.merge(other.expected), self.context)
   }
 }
 
-export ParseError
+export ParseContext, ParseError

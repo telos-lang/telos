@@ -12,9 +12,11 @@ use telos_modules::interface::InterfaceBuilder;
 use telos_modules::linker::ModuleLinker;
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{ModuleKind, ParsedModuleUnit};
+use telos_semantic::db::{CancellationToken, QueryBudget};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::static_constant::StaticConstantId;
-use telos_semantic::static_eval::StaticEvalOutcome;
+use telos_semantic::static_eval::budget::StaticEvalLimits;
+use telos_semantic::static_eval::{StaticEvalOutcome, StaticEvaluator};
 use telos_semantic::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
 use telos_semantic::{SemanticWorkspaceInput, analyze_workspace};
 
@@ -59,6 +61,44 @@ fn diagnostics(fixture: &Fixture, code: DiagnosticCode) -> Vec<String> {
         .filter(|diagnostic| diagnostic.code == code)
         .map(|diagnostic| diagnostic.message.clone())
         .collect()
+}
+
+fn evaluate_constant_with_limits(
+    fixture: &Fixture,
+    name: &str,
+    values: &mut StaticValueStore,
+    limits: StaticEvalLimits,
+) -> (StaticEvalOutcome, telos_semantic::static_eval::machine::StaticEvalMetrics) {
+    let id = StaticConstantId::new(fixture.module.clone(), name);
+    let product = fixture.analysis.snapshot.static_constant(&id).expect("static constant product");
+    let checked = product.checked.as_deref().expect("checked static initializer");
+    let snapshot = &fixture.analysis.snapshot;
+    let mut query_budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut type_store = snapshot.store.clone();
+    let mut evaluator = StaticEvaluator::for_constant(checked, values, &mut query_budget, &cancellation)
+        .with_static_limits(limits)
+        .with_callable_programs(snapshot.static_callable_programs.as_ref())
+        .with_static_constants(snapshot.static_constants.as_ref())
+        .with_static_definitions(snapshot.static_definitions.as_ref())
+        .with_semantic_tables_mut(
+            Arc::make_mut(&mut type_store),
+            snapshot.data_semantics.as_ref(),
+            snapshot.enum_semantics.as_ref(),
+        )
+        .with_hierarchy(snapshot.hierarchy.as_ref());
+    let outcome = evaluator.evaluate();
+    let metrics = evaluator.static_metrics();
+    (outcome, metrics)
+}
+
+fn limits(max_fuel: u64, max_semantic_bytes: u64, max_call_depth: u32) -> StaticEvalLimits {
+    StaticEvalLimits {
+        max_fuel,
+        max_semantic_bytes,
+        max_call_depth,
+        ..StaticEvalLimits::default()
+    }
 }
 
 #[test]
@@ -604,4 +644,109 @@ const trueOr = Check.trueOr()
     assert_eq!(reduced(&fixture, "falseAnd"), "false");
     assert_eq!(reduced(&fixture, "trueOr"), "true");
     assert!(diagnostics(&fixture, DiagnosticCode::StaticRaise).is_empty());
+}
+
+#[test]
+fn configurable_static_limits_report_known_guest_fuel() {
+    let fixture = Fixture::new("const answer = 1\n");
+
+    let mut values = StaticValueStore::new();
+    let (exact_outcome, exact_metrics) = evaluate_constant_with_limits(&fixture, "answer", &mut values, limits(2, u64::MAX, 16));
+    let StaticEvalOutcome::Reduced(value) = exact_outcome else {
+        panic!("two logical fuel units should reduce the integer literal: {exact_outcome:?}");
+    };
+    assert_eq!(render(&values, value), "1");
+    assert_eq!(exact_metrics.usage.fuel, 2, "one guest-node unit plus one digit-work unit");
+    assert!(exact_metrics.usage.semantic_bytes > 0);
+
+    let mut limited_values = StaticValueStore::new();
+    let (limited_outcome, limited_metrics) = evaluate_constant_with_limits(&fixture, "answer", &mut limited_values, limits(1, u64::MAX, 16));
+    let StaticEvalOutcome::BudgetExceeded(report) = limited_outcome else {
+        panic!("one fuel unit must not cover both guest-node and digit work: {limited_outcome:?}");
+    };
+    assert_eq!(report.kind, telos_semantic::db::BudgetKind::StaticFuel);
+    assert_eq!((report.limit, report.used), (1, 2));
+    assert_eq!(limited_metrics.usage.fuel, 1, "the rejected charge does not mutate usage");
+}
+
+#[test]
+fn nested_static_calls_share_one_root_call_depth_limit() {
+    let fixture = Fixture::new(
+        r#"
+data Counter()
+
+impl Counter {
+  @class increment(_ value: Int) -> Int { value + 1 }
+  @class twice(_ value: Int) -> Int {
+    let first = Counter.increment(value)
+    Counter.increment(first)
+  }
+}
+
+const answer = Counter.twice(0)
+"#,
+    );
+
+    // The checked callable programs in the snapshot embed StaticValueRefs from
+    // its canonical value-store lineage. Start each evaluator fork from that
+    // prefix so nested calls can safely read their canonical constants.
+    let mut values = fixture.analysis.snapshot.static_values.as_ref().clone();
+    let (outcome, metrics) = evaluate_constant_with_limits(&fixture, "answer", &mut values, limits(10_000, u64::MAX, 2));
+    let StaticEvalOutcome::Reduced(value) = outcome else {
+        panic!("depth two should permit the nested static calls: {outcome:?}");
+    };
+    assert_eq!(render(&values, value), "2");
+    assert_eq!(metrics.usage.current_call_depth, 0);
+    assert_eq!(metrics.usage.peak_call_depth, 2);
+    assert!(metrics.usage.fuel > 0);
+
+    let mut limited_values = fixture.analysis.snapshot.static_values.as_ref().clone();
+    let (limited_outcome, limited_metrics) = evaluate_constant_with_limits(&fixture, "answer", &mut limited_values, limits(10_000, u64::MAX, 1));
+    let StaticEvalOutcome::BudgetExceeded(report) = limited_outcome else {
+        panic!("the nested call must share and exhaust the root depth limit: {limited_outcome:?}");
+    };
+    assert_eq!(report.kind, telos_semantic::db::BudgetKind::StaticCallDepth);
+    assert_eq!((report.limit, report.used), (1, 2));
+    assert_eq!(limited_metrics.usage.peak_call_depth, 1);
+}
+
+#[test]
+fn string_memory_cost_is_independent_of_value_store_interning() {
+    let fixture = Fixture::new("const text = \"shared\"\n");
+    let evaluate = |prewarm: bool, semantic_byte_limit: u64| {
+        let mut values = StaticValueStore::new();
+        if prewarm {
+            values.intern_string("shared");
+        }
+        let (outcome, metrics) = evaluate_constant_with_limits(&fixture, "text", &mut values, limits(1_000, semantic_byte_limit, 16));
+        (outcome, metrics)
+    };
+
+    let (cold_outcome, cold_metrics) = evaluate(false, u64::MAX);
+    let (warm_outcome, warm_metrics) = evaluate(true, u64::MAX);
+    assert!(matches!(cold_outcome, StaticEvalOutcome::Reduced(_)));
+    assert!(matches!(warm_outcome, StaticEvalOutcome::Reduced(_)));
+    assert_eq!(cold_metrics.usage.semantic_bytes, warm_metrics.usage.semantic_bytes);
+    assert_eq!(cold_metrics.usage.fuel, warm_metrics.usage.fuel);
+    assert!(cold_metrics.usage.semantic_bytes >= "shared".len() as u64);
+
+    let exact_limit = cold_metrics.usage.semantic_bytes;
+    let (cold_exact, cold_exact_metrics) = evaluate(false, exact_limit);
+    let (warm_exact, warm_exact_metrics) = evaluate(true, exact_limit);
+    assert!(matches!(cold_exact, StaticEvalOutcome::Reduced(_)));
+    assert!(matches!(warm_exact, StaticEvalOutcome::Reduced(_)));
+    assert_eq!(cold_exact_metrics.usage.semantic_bytes, exact_limit);
+    assert_eq!(warm_exact_metrics.usage.semantic_bytes, exact_limit);
+
+    let below_limit = exact_limit.checked_sub(1).expect("string construction has a positive semantic size");
+    let (cold_limited, _) = evaluate(false, below_limit);
+    let (warm_limited, _) = evaluate(true, below_limit);
+    let StaticEvalOutcome::BudgetExceeded(cold_report) = cold_limited else {
+        panic!("cold string construction must exceed the lower memory limit: {cold_limited:?}");
+    };
+    let StaticEvalOutcome::BudgetExceeded(warm_report) = warm_limited else {
+        panic!("interned string construction must still exceed the same logical limit: {warm_limited:?}");
+    };
+    assert_eq!(cold_report, warm_report);
+    assert_eq!(cold_report.kind, telos_semantic::db::BudgetKind::StaticSemanticBytes);
 }

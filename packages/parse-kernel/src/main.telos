@@ -1,8 +1,8 @@
 from .core.byte_set import ByteSet
-from .core.error import ParseError
-from .core.expectation import Expectation
+from .core.error import ParseContext, ParseError
+from .core.expectation import Expectation, Expectations
 from .core.span import TextSpan
-from .core.step import ParseStep, ParseUnit
+from .core.step import ParseControl, ParseStep, ParseUnit
 from .text.scan import Text
 
-export ByteSet, ParseError, Expectation, TextSpan, ParseStep, ParseUnit, Text
+export ByteSet, ParseContext, ParseError, Expectation, Expectations, TextSpan, ParseControl, ParseStep, ParseUnit, Text

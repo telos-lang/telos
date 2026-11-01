@@ -618,6 +618,7 @@ fn decode_inner(
         allocations: budget,
         items_left: caps.max_total_items,
         depth: 0,
+        semantic_world_schema: None,
     };
     let schema = input.reader.read_u32()?;
     if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2) {

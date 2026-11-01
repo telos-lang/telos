@@ -1,3 +1,5 @@
+from universe.errors.argument import ArgumentError
+
 /// Immutable membership description for encoded bytes `0..255`.
 ///
 /// Ranges test in constant time. A `Bytes` set scans its source string, and a
@@ -19,10 +21,10 @@ impl ByteSet {
   @class const fromBytes(_ bytes: String) -> ByteSet { ByteSet::Bytes(bytes) }
 
   /// Set containing the inclusive byte range `first..last`.
-  /// Invalid ranges produce the empty set.
+  /// Invalid ranges are caller errors.
   @class const range(_ first: Int, _ last: Int) -> ByteSet {
-    if first < 0 or last > 255 or first > last {
-      return ByteSet::Empty
+    if first < 0 or first > 255 or last < 0 or last > 255 or first > last {
+      throw ArgumentError.new("ByteSet.range: bounds must satisfy 0 <= first <= last <= 255")
     }
     ByteSet::Range(first, last)
   }
@@ -73,8 +75,9 @@ impl ByteSet {
   }
 
   @class private const containsBytes(_ bytes: String, _ expected: Int) -> Bool {
+    let byteCount = bytes.byteCount
     let mut index = 0
-    while index < bytes.byteCount {
+    while index < byteCount {
       let matchesByte = match bytes.byte(at: index) {
         Some(value) => value == expected
         None => false

@@ -1,4 +1,7 @@
 pub mod application;
+pub mod budget;
+mod const_native_cost;
+mod value_cost;
 mod error;
 pub mod machine;
 pub(crate) mod pattern;
@@ -10,7 +13,7 @@ pub use application::{
     StaticCycleFrame, StaticMemoResult, StaticSpecializationArgument, StaticSpecializationEnvironmentError, StaticSpecializationEnvironmentKey,
 };
 pub use error::{StaticEvalError, StaticEvalOutcome, StaticEvalTraceFrame};
-pub use machine::{StaticArgument, StaticEvaluator};
+pub use machine::{StaticArgument, StaticEvalMetrics, StaticEvaluator};
 pub use residual::{
     StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualId, StaticResidualMatch, StaticResidualMatchArm, StaticResidualParameter,
     StaticResidualRef, StaticResidualStore, StaticResidualStoreError, StaticResidualStoreId, StaticResidualTerm,

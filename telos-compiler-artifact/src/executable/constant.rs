@@ -192,6 +192,7 @@ mod tests {
             allocations: &mut budget,
             items_left: 100,
             depth: 0,
+            semantic_world_schema: None,
         };
         ConstantRecipeV1::read(&mut input)
     }

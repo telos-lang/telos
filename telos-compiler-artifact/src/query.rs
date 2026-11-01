@@ -1318,6 +1318,7 @@ impl QueryImageV4 {
                 allocations: &mut allocation_budget,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             if schema != QUERY_IMAGE_SCHEMA_V4 {

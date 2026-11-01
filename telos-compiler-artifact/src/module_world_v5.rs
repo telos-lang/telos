@@ -947,6 +947,7 @@ impl ModuleWorldV5 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             if schema != MODULE_WORLD_SCHEMA_V5 {

@@ -1,7 +1,8 @@
 //! General resolved-pattern × static-value matching engine (LANG007.C4.P6 T3).
 
 use super::error::StaticEvalError;
-use crate::db::{CancellationToken, QueryBudget};
+use crate::db::CancellationToken;
+use crate::static_eval::budget::StaticEvalBudget;
 use crate::identity::BindingId;
 use crate::match_semantics::PatternResolution;
 use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
@@ -34,13 +35,13 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
     pattern: &PatternResolution<R, S, K>,
     value: StaticValueRef,
     store: &StaticValueStore,
-    budget: &mut QueryBudget,
+    budget: &mut StaticEvalBudget,
     cancellation: &CancellationToken,
 ) -> StaticPatternMatchOutcome {
     if cancellation.is_cancelled() {
         return StaticPatternMatchOutcome::Cancelled;
     }
-    if let Err(report) = budget.charge_step() {
+    if let Err(report) = budget.charge_fuel(1) {
         return StaticPatternMatchOutcome::BudgetExceeded(report);
     }
 
@@ -88,6 +89,9 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
                     Ok(v) => v,
                     Err(e) => return StaticPatternMatchOutcome::Invalid(StaticEvalError::ValueStore(e.to_string())),
                 };
+                if let Err(report) = budget.charge_fuel(variant_pat.candidates.len() as u64) {
+                    return StaticPatternMatchOutcome::BudgetExceeded(report);
+                }
                 let candidate = variant_pat.candidates.iter().find(|c| c.variant == variant_value.variant);
                 let Some(candidate) = candidate else {
                     if variant_pat.blocked.is_some() {
@@ -98,6 +102,10 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
 
                 let mut all_bindings = BTreeMap::new();
                 for (i, field_pat) in candidate.fields.iter().enumerate() {
+                    if cancellation.is_cancelled() { return StaticPatternMatchOutcome::Cancelled; }
+                    if let Err(report) = budget.charge_fuel(variant_value.fields.len() as u64) {
+                        return StaticPatternMatchOutcome::BudgetExceeded(report);
+                    }
                     let field_val = variant_value
                         .fields
                         .iter()
@@ -122,6 +130,9 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
                     Ok(d) => d,
                     Err(e) => return StaticPatternMatchOutcome::Invalid(StaticEvalError::ValueStore(e.to_string())),
                 };
+                if let Err(report) = budget.charge_fuel(variant_pat.candidates.len() as u64) {
+                    return StaticPatternMatchOutcome::BudgetExceeded(report);
+                }
                 let candidate = variant_pat.candidates.iter().find(|c| c.variant.owner == data_value.owner);
                 let Some(candidate) = candidate else {
                     if variant_pat.blocked.is_some() {

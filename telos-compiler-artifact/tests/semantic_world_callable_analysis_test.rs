@@ -2089,3 +2089,54 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
     missing_member_authority.conditional_inherent_sets.clear();
     assert!(missing_member_authority.validate(&Default::default()).is_err());
 }
+
+
+#[test]
+fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
+    use telos_compiler_artifact::semantic::world::{
+        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
+    };
+
+    let cases = [
+        (CallableBudgetKindV1::StaticFuel, "static fuel"),
+        (CallableBudgetKindV1::StaticSemanticBytes, "static semantic bytes"),
+        (CallableBudgetKindV1::StaticCallDepth, "static call depth"),
+    ];
+
+    for (kind, label) in cases {
+        let mut world = valid_static_callable_world();
+        let mut expression = expression_row(0);
+        expression.status = CallableExpressionStatusV1::BudgetExceeded {
+            report: CallableBudgetReportV1 { kind, limit: 64, used: 65 },
+        };
+        world.callable_analyses[0].expressions = vec![expression];
+
+        let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in schema V9: {error}"));
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V9);
+        let decoded = SemanticWorldV4::decode(&encoded, &Default::default())
+            .unwrap_or_else(|error| panic!("{label} report decodes in schema V9: {error}"));
+        assert_eq!(decoded, world, "{label} report should round trip without changing its kind or counts");
+
+        let mut misdeclared_v8 = encoded;
+        misdeclared_v8[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V8.to_le_bytes());
+        assert!(
+            SemanticWorldV4::decode(&misdeclared_v8, &Default::default()).is_err(),
+            "schema V8 must reject the V9-only {label} tag"
+        );
+    }
+
+    let mut old_world = valid_static_callable_world();
+    let mut expression = expression_row(0);
+    expression.status = CallableExpressionStatusV1::BudgetExceeded {
+        report: CallableBudgetReportV1 {
+            kind: CallableBudgetKindV1::Steps,
+            limit: 10_000,
+            used: 10_001,
+        },
+    };
+    old_world.callable_analyses[0].expressions = vec![expression];
+    let mut old_bytes = old_world.encode().expect("old budget report encodes");
+    old_bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V8.to_le_bytes());
+    let decoded = SemanticWorldV4::decode(&old_bytes, &Default::default()).expect("schema V8 reports remain readable");
+    assert_eq!(decoded, old_world);
+}

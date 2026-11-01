@@ -134,6 +134,7 @@ impl StaticValueGraphV1 {
             allocations: &mut allocations,
             items_left: limits.max_semantic_entries_per_family,
             depth: 0,
+            semantic_world_schema: None,
         };
         if input.reader.read_u32()? != STATIC_VALUE_GRAPH_SCHEMA_V1 {
             return Err(invalid("unsupported static-value graph schema"));

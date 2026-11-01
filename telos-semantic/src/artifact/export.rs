@@ -1083,6 +1083,9 @@ fn export_binding_budget(report: &crate::types::outcome::BudgetReport) -> Callab
             crate::types::outcome::BudgetKind::TypeDepth => CallableBudgetKindV1::TypeDepth,
             crate::types::outcome::BudgetKind::DiagnosticNotes => CallableBudgetKindV1::DiagnosticNotes,
             crate::types::outcome::BudgetKind::ResidualNodes => CallableBudgetKindV1::ResidualNodes,
+            crate::types::outcome::BudgetKind::StaticFuel => CallableBudgetKindV1::StaticFuel,
+            crate::types::outcome::BudgetKind::StaticSemanticBytes => CallableBudgetKindV1::StaticSemanticBytes,
+            crate::types::outcome::BudgetKind::StaticCallDepth => CallableBudgetKindV1::StaticCallDepth,
         },
         limit: report.limit,
         used: report.used,
@@ -6677,6 +6680,23 @@ fn portable_query_product_ref(
 #[cfg(test)]
 mod callable_analysis_status_tests {
     use super::*;
+
+    #[test]
+    fn static_budget_dimensions_export_with_distinct_wire_kinds() {
+        use crate::types::outcome::{BudgetKind, BudgetReport};
+        use telos_compiler_artifact::semantic::world::CallableBudgetKindV1 as PortableKind;
+
+        for (kind, portable_kind) in [
+            (BudgetKind::StaticFuel, PortableKind::StaticFuel),
+            (BudgetKind::StaticSemanticBytes, PortableKind::StaticSemanticBytes),
+            (BudgetKind::StaticCallDepth, PortableKind::StaticCallDepth),
+        ] {
+            let report = BudgetReport::new(kind, 64, 65);
+            let portable = export_binding_budget(&report);
+            assert_eq!(portable.kind, portable_kind);
+            assert_eq!((portable.limit, portable.used), (64, 65));
+        }
+    }
 
     #[test]
     fn module_phase_summary_covers_callable_observations_without_losing_runtime_joins() {

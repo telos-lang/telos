@@ -1,4 +1,4 @@
-from parse_kernel import ByteSet, Expectation, ParseError, ParseStep, Text, TextSpan
+from parse_kernel import ByteSet, Expectation, ParseControl, ParseError, ParseStep, Text, TextSpan
 
 const hostBytes = ByteSet.asciiAlphanumeric.union(ByteSet.fromBytes("-."))
 const pathBytes = ByteSet.asciiAlphanumeric.union(ByteSet.fromBytes("-._~/"))
@@ -32,9 +32,8 @@ impl HttpUrl {
     let prefix = if scheme == "https" { "https://" } else { "http://" }
     let afterScheme = match Text.literal(source, 0, prefix) {
       ParseStep::Success(_, next) => next
-      ParseStep::Failure(error, committed) => {
-        return ParseStep::Failure(error, committed)
-      }
+      ParseStep::Failure(error, committed) =>
+        return ParseControl.attempt(ParseStep::Failure(error, committed))
     }
 
     let hostStart = afterScheme
@@ -46,17 +45,23 @@ impl HttpUrl {
     )
     let hostSpan = match hostResult {
       ParseStep::Success(span, _) => span
-      ParseStep::Failure(error, _) => {
-        return ParseStep::Failure(error, true)
-      }
+      ParseStep::Failure(error, committed) =>
+        return ParseControl.afterProgress(
+          ParseStep::Failure(error, committed),
+          0,
+          hostStart
+        )
     }
 
     let invalidHost = HttpUrl.invalidHostOffset(source, hostSpan.start, hostSpan.end)
     match invalidHost {
       Option::Some(offset) => {
-        return ParseStep::Failure(
-          ParseError(offset, Expectation::Named("valid DNS host label"), Option::None),
-          true
+        return ParseControl.commit(
+          ParseStep::Failure(
+            ParseError.expecting(offset, Expectation::Named("valid DNS host label"))
+              .withContext("host"),
+            false
+          )
         )
       }
       Option::None => {}
@@ -65,9 +70,12 @@ impl HttpUrl {
     let host = match hostSpan.slice(source) {
       Option::Some(value) => value
       Option::None => {
-        return ParseStep::Failure(
-          ParseError(hostStart, Expectation::Named("UTF-8 host span"), Option::None),
-          true
+        return ParseControl.commit(
+          ParseStep::Failure(
+            ParseError.expecting(hostStart, Expectation::Named("UTF-8 host span"))
+              .withContext("host"),
+            false
+          )
         )
       }
     }
@@ -83,9 +91,12 @@ impl HttpUrl {
         pathBytes
       ) {
         ParseStep::Success(span, _) => span
-        ParseStep::Failure(error, _) => {
-          return ParseStep::Failure(error, true)
-        }
+        ParseStep::Failure(error, committed) =>
+          return ParseControl.afterProgress(
+            ParseStep::Failure(error, committed),
+            0,
+            hostSpan.end
+          )
       }
     } else {
       TextSpan(hostSpan.end, hostSpan.end)
@@ -96,17 +107,23 @@ impl HttpUrl {
         let path = match pathSpan.slice(source) {
           Option::Some(value) => value
           Option::None => {
-            return ParseStep::Failure(
-              ParseError(pathSpan.start, Expectation::Named("UTF-8 path span"), Option::None),
-              true
+            return ParseControl.commit(
+              ParseStep::Failure(
+                ParseError.expecting(pathSpan.start, Expectation::Named("UTF-8 path span"))
+                  .withContext("path"),
+                false
+              )
             )
           }
         }
         ParseStep::Success(HttpUrl(scheme, host, path), next)
       }
-      ParseStep::Failure(error, _) => {
-        ParseStep::Failure(error, true)
-      }
+      ParseStep::Failure(error, committed) =>
+        ParseControl.afterProgress(
+          ParseStep::Failure(error, committed),
+          0,
+          pathSpan.end
+        )
     }
   }
 

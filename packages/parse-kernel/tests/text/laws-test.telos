@@ -1,0 +1,149 @@
+from parse_kernel import Expectation, Expectations, ParseContext, ParseControl, ParseError, ParseStep, Text
+from testkit import Suite
+
+let suite = Suite.new("parse-kernel.text.laws")
+
+suite.case("choice retries only recoverable failures") || {
+  let left = Text.literal("http://host", 0, "https://")
+  let mut retried = false
+  let result = match left {
+    ParseStep::Success(_, _) => false
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 4 or committed { throw Error.new("inspection must not commit or lose the mismatch offset") }
+      if not committed {
+        retried = true
+        match Text.literal("http://host", 0, "http://") {
+          ParseStep::Success(_, next) => next == 7
+          _ => false
+        }
+      } else { false }
+    }
+  }
+  if not retried or not result { throw Error.new("recoverable choice should retry from its original offset") }
+
+  let cut = ParseControl.commit(left)
+  let mut retriedCut = false
+  match cut {
+    ParseStep::Failure(error, committed) => {
+      if not committed or error.offset != 4 { throw Error.new("cut must commit without changing the error") }
+      if not committed { retriedCut = true }
+    }
+    _ => { throw Error.new("cut must preserve failure") }
+  }
+  if retriedCut { throw Error.new("committed failure must not try the alternative") }
+}
+
+suite.case("sequence progress, attempt, and cut") || {
+  let prefix = Text.literal("abX", 0, "ab")
+  let next = match prefix {
+    ParseStep::Success(_, offset) => offset
+    _ => { throw Error.new("prefix should match") }
+  }
+  let failure = Text.byte("abX", next, 99)
+  let sequenced = ParseControl.afterProgress(failure, 0, next)
+  match sequenced {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 2 or not committed { throw Error.new("sequence must commit after successful progress") }
+    }
+    _ => { throw Error.new("sequence should fail") }
+  }
+  match ParseControl.attempt(sequenced) {
+    ParseStep::Failure(error, committed) => {
+      if error.offset != 2 or committed { throw Error.new("attempt restores recoverability without changing the error") }
+    }
+    _ => { throw Error.new("attempt must preserve failure") }
+  }
+  match ParseControl.afterProgress(failure, next, next) {
+    ParseStep::Failure(_, committed) => {
+      if committed { throw Error.new("a nonadvancing prefix cannot commit a failure") }
+    }
+    _ => { throw Error.new("expected failure") }
+  }
+  match ParseControl.afterProgress(ParseControl.commit(failure), next, next) {
+    ParseStep::Failure(_, committed) => {
+      if not committed { throw Error.new("sequence must retain an earlier cut") }
+    }
+    _ => { throw Error.new("expected failure") }
+  }
+  match ParseControl.commit(prefix) {
+    ParseStep::Success(_, offset) => {
+      if offset != 2 { throw Error.new("cut preserves success") }
+    }
+    _ => { throw Error.new("cut must not turn success into failure") }
+  }
+}
+
+suite.case("furthest error and ordered distinct expectations") || {
+  let classDigit = Expectation::Class("digit")
+  if classDigit.same(Expectation::Named("digit")) {
+    throw Error.new("different expectation kinds must not be treated as duplicates")
+  }
+  let digit = ParseError.expecting(3, classDigit).withContext("left")
+  let letter = ParseError.expecting(3, Expectation::Class("letter")).withContext("right")
+  let open = ParseError.expecting(3, Expectation::Literal("("))
+  let merged = digit.merge(letter).merge(open).merge(digit)
+  if merged.offset != 3 { throw Error.new("tied errors retain their offset") }
+  match merged.expected {
+    Expectations::More(first, rest) => {
+      if not first.same(Expectation::Class("digit")) { throw Error.new("first expectation must be digit") }
+      match rest {
+        Expectations::More(second, last) => {
+          if not second.same(Expectation::Class("letter")) { throw Error.new("second expectation must be letter") }
+          match last {
+            Expectations::One(third) => {
+              if not third.same(Expectation::Literal("(")) { throw Error.new("third expectation must be literal") }
+            }
+            _ => { throw Error.new("duplicate expectations must be suppressed") }
+          }
+        }
+        _ => { throw Error.new("merge must retain three expectations") }
+      }
+    }
+    _ => { throw Error.new("merge must retain all tied alternatives") }
+  }
+  match merged.context {
+    ParseContext::Frame(name, _) => {
+      if name != "left" { throw Error.new("ties retain the left context") }
+    }
+    _ => { throw Error.new("tie must retain left context") }
+  }
+  let furthest = ParseError.expecting(5, Expectation::End).withContext("furthest")
+  if digit.merge(furthest).offset != 5 or furthest.merge(digit).offset != 5 {
+    throw Error.new("furthest error wins regardless of alternative order")
+  }
+  match digit.merge(furthest).expected {
+    Expectations::One(value) => {
+      if not value.same(Expectation::End) { throw Error.new("furthest expectation wins intact") }
+    }
+    _ => { throw Error.new("different offsets must not merge expectations") }
+  }
+}
+
+suite.case("contexts remain nested and suppress adjacent duplicates") || {
+  let error = ParseError.expecting(0, Expectation::End)
+    .withContext("expression").withContext("argument").withContext("function").withContext("function")
+  match error.context {
+    ParseContext::Frame(outer, parent) => {
+      if outer != "function" { throw Error.new("outer frame must be first") }
+      match parent {
+        ParseContext::Frame(middle, inner) => {
+          if middle != "argument" { throw Error.new("argument frame must survive") }
+          match inner {
+            ParseContext::Frame(name, root) => {
+              if name != "expression" { throw Error.new("expression frame must survive") }
+              match root {
+                ParseContext::Root => {}
+                _ => { throw Error.new("adjacent duplicate must not create a frame") }
+              }
+            }
+            _ => { throw Error.new("missing inner context") }
+          }
+        }
+        _ => { throw Error.new("missing middle context") }
+      }
+    }
+    _ => { throw Error.new("missing outer context") }
+  }
+}
+
+export suite

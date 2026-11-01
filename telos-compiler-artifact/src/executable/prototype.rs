@@ -310,6 +310,7 @@ fn decode_inner(
         allocations: budget,
         items_left: usize::MAX,
         depth: 0,
+        semantic_world_schema: None,
     };
     let owner = match input.reader.read_u8()? {
         0 => PrototypeOwnerV1::ModuleInitializer {

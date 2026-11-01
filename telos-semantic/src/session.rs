@@ -9895,6 +9895,9 @@ impl SemanticWorkspaceSession {
                             .with_semantic_tables_mut(type_store, &data_semantics, &enum_semantics);
 
                     let outcome = evaluator.evaluate();
+                    if std::env::var_os("TELOS_STATIC_EVAL_METRICS").is_some() {
+                        eprintln!("static evaluation {id:?}: {:?}", evaluator.static_metrics());
+                    }
                     let residuals = if matches!(outcome, crate::static_eval::StaticEvalOutcome::Symbolic(_)) {
                         evaluator.take_residuals().map(Arc::new)
                     } else {

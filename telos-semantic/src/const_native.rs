@@ -148,9 +148,9 @@ fn int(values: &StaticValueStore, value: StaticValueRef) -> Option<BigInt> {
     }
 }
 
-fn string(values: &StaticValueStore, value: StaticValueRef) -> Option<String> {
+fn string(values: &StaticValueStore, value: StaticValueRef) -> Option<&str> {
     match values.get(value).ok()? {
-        StaticValueData::String(id) => values.get_string(*id).map(str::to_owned),
+        StaticValueData::String(id) => values.get_string(*id),
         _ => None,
     }
 }
@@ -290,7 +290,8 @@ pub fn apply(
             let (Some(left), Some(right)) = (string(values, receiver), string(values, argument(0)?)) else {
                 return Err(unsupported());
             };
-            Ok(values.intern_string(left + &right))
+            let result = left.to_owned() + right;
+            Ok(values.intern_string(result))
         }
         Op::StringEqual => {
             let (Some(left), Some(right)) = (string(values, receiver), string(values, argument(0)?)) else {
@@ -333,7 +334,8 @@ pub fn apply(
             if !value.is_char_boundary(start) || !value.is_char_boundary(end) {
                 return Err(ConstNativeFailure::Raise("expected char boundary, found mid-sequence offset"));
             }
-            Ok(values.intern_string(&value[start..end]))
+            let result = value[start..end].to_owned();
+            Ok(values.intern_string(result))
         }
         Op::StringIdentity => {
             string(values, receiver).ok_or_else(unsupported)?;

@@ -26,6 +26,8 @@ pub(crate) struct Decode<'a> {
     pub(crate) allocations: &'a mut AllocationBudget,
     pub(crate) items_left: usize,
     pub(crate) depth: usize,
+    /// Semantic-world schemas gate budget-kind tags added after V8.
+    pub(crate) semantic_world_schema: Option<u32>,
 }
 impl Decode<'_> {
     pub(crate) fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, ArtifactError>) -> Result<T, ArtifactError> {
@@ -462,6 +464,7 @@ impl ModuleWorldV1 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             if input.reader.read_u32()? != MODULE_WORLD_SCHEMA_V1 {
                 return Err(invalid("unsupported module-world schema"));
@@ -829,6 +832,7 @@ impl ModuleWorldV2 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             if schema != MODULE_WORLD_SCHEMA_V2 {
@@ -1176,6 +1180,7 @@ impl ModuleWorldV3 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             if schema != MODULE_WORLD_SCHEMA_V3 {
@@ -1572,6 +1577,7 @@ impl ModuleWorldV4 {
                 allocations: &mut section,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             if schema != MODULE_WORLD_SCHEMA_V4 {

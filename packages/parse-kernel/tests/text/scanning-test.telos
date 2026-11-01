@@ -1,4 +1,4 @@
-from parse_kernel import ByteSet, Expectation, ParseStep, Text
+from parse_kernel import ByteSet, Expectation, Expectations, ParseStep, Text
 from testkit import Suite
 
 let suite = Suite.new("parse-kernel.text.scanning")
@@ -22,7 +22,7 @@ suite.case("byte and literal success and failure offsets") || {
     ParseStep::Failure(error, committed) => {
       if error.offset != 1 or committed { throw Error.new("single-byte mismatch is recoverable at its input offset") }
       match error.expected {
-        Expectation::Byte(value) => {
+        Expectations::One(Expectation::Byte(value)) => {
           if value != 47 { throw Error.new("byte mismatch retains the requested byte") }
         }
         _ => { throw Error.new("byte mismatch reports a byte expectation") }
@@ -45,11 +45,11 @@ suite.case("byte and literal success and failure offsets") || {
 
   match Text.literal("abcXtail", 0, "abcY") {
     ParseStep::Failure(error, committed) => {
-      if error.offset != 3 or not committed {
-        throw Error.new("literal mismatch after a matched prefix reports byte three and commits")
+      if error.offset != 3 or committed {
+        throw Error.new("literal mismatch reports byte three and remains recoverable")
       }
       match error.expected {
-        Expectation::Literal(value) => {
+        Expectations::One(Expectation::Literal(value)) => {
           if value != "abcY" { throw Error.new("literal failure retains the expected literal") }
         }
         _ => { throw Error.new("literal failure reports a literal expectation") }
@@ -98,7 +98,7 @@ suite.case("byte and literal success and failure offsets") || {
     ParseStep::Failure(error, committed) => {
       if error.offset != 0 or committed { throw Error.new("takeWhile1 with no match fails recoverably at its start") }
       match error.expected {
-        Expectation::Class(name) => {
+        Expectations::One(Expectation::Class(name)) => {
           if name != "digit" { throw Error.new("takeWhile1 reports its named class") }
         }
         _ => { throw Error.new("takeWhile1 failure reports a class expectation") }
@@ -132,15 +132,15 @@ suite.case("bounded numeric scans and end checks") || {
 
   match Text.decimal("12x", 0, 3, 4) {
     ParseStep::Failure(error, committed) => {
-      if error.offset != 2 or not committed { throw Error.new("decimal minimum failure reports the first missing digit and commits") }
+      if error.offset != 2 or committed { throw Error.new("decimal minimum failure reports the first missing digit and remains recoverable") }
     }
     _ => { throw Error.new("decimal should reject fewer than minDigits") }
   }
 
   match Text.fixedDecimal("12x", 0, 3) {
     ParseStep::Failure(error, committed) => {
-      if error.offset != 2 or not committed {
-        throw Error.new("fixed decimal reports the mismatch after its consumed prefix")
+      if error.offset != 2 or committed {
+        throw Error.new("fixed decimal reports the mismatch without committing")
       }
     }
     _ => { throw Error.new("fixed decimal should reject a non-digit inside its fixed width") }
@@ -157,7 +157,7 @@ suite.case("bounded numeric scans and end checks") || {
     ParseStep::Failure(error, committed) => {
       if error.offset != 2 or committed { throw Error.new("end reports surplus input at the current byte offset") }
       match error.expected {
-        Expectation::End => {}
+        Expectations::One(Expectation::End) => {}
         _ => { throw Error.new("end failure reports the end expectation") }
       }
     }
@@ -174,9 +174,9 @@ suite.case("bounded hexadecimal scanning") || {
   }
   match Text.hexadecimal("a!", 0, 2, 4) {
     ParseStep::Failure(error, committed) => {
-      if error.offset != 1 or not committed { throw Error.new("partial hex failure reports its byte offset and commits") }
+      if error.offset != 1 or committed { throw Error.new("partial hex failure reports its byte offset and remains recoverable") }
       match error.expected {
-        Expectation::Class(name) => {
+        Expectations::One(Expectation::Class(name)) => {
           if name != "hexadecimal digit" { throw Error.new("hex failure reports the correct class") }
         }
         _ => { throw Error.new("hex failure should report a class") }
@@ -192,30 +192,93 @@ suite.case("bounded hexadecimal scanning") || {
   }
 }
 
-suite.case("invalid scan parameters fail safely") || {
-  match Text.byte("abc", -1, 97) {
-    ParseStep::Failure(error, _) => {
-      if error.offset != -1 { throw Error.new("negative byte offset is preserved in the failure") }
-    }
-    _ => { throw Error.new("negative byte offset must not index the source") }
-  }
-
+suite.case("zero-width numeric scans remain valid") || {
   match Text.fixedDecimal("12", 0, 0) {
     ParseStep::Success(value, next) => {
-      if value != 0 or next != 0 { throw Error.new("zero-width fixed decimal leaves the input untouched") }
+      if value != 0 or next != 0 { throw Error.new("zero width leaves input untouched") }
     }
-    _ => { throw Error.new("zero-width fixed decimal should succeed without consuming input") }
+    _ => { throw Error.new("zero-width decimal must succeed") }
   }
+}
 
-  match Text.fixedDecimal("12", 0, -1) {
-    ParseStep::Failure(_, _) => {}
-    _ => { throw Error.new("negative fixed decimal width is rejected") }
+suite.case("invalid scanner arguments raise ArgumentError") || {
+  let mut caught0 = false
+  try {
+    let ignored = Text.byte("abc", -1, 97)
+  } catch error {
+    caught0 = error.message == "Text.byte: offset must be within the source byte bounds"
   }
-
-  match Text.decimal("12", 0, 3, 2) {
-    ParseStep::Failure(_, _) => {}
-    _ => { throw Error.new("decimal rejects maxDigits smaller than minDigits") }
+  if not caught0 { throw Error.new("negative byte offset must raise ArgumentError") }
+  let mut caught1 = false
+  try {
+    let ignored = Text.byte("abc", 0, 256)
+  } catch error {
+    caught1 = error.message == "Text.byte: expected byte must be in 0..255"
   }
+  if not caught1 { throw Error.new("out-of-range expected byte must raise ArgumentError") }
+  let mut caught2 = false
+  try {
+    let ignored = Text.literal("abc", 4, "x")
+  } catch error {
+    caught2 = error.message == "Text.literal: offset must be within the source byte bounds"
+  }
+  if not caught2 { throw Error.new("out-of-range literal offset must raise ArgumentError") }
+  let mut caught3 = false
+  try {
+    let ignored = Text.takeWhile("abc", -1, ByteSet.asciiDigit)
+  } catch error {
+    caught3 = error.message == "Text.takeWhile: offset must be within the source byte bounds"
+  }
+  if not caught3 { throw Error.new("out-of-range takeWhile offset must raise ArgumentError") }
+  let mut caught4 = false
+  try {
+    let ignored = Text.takeWhile1("abc", 4, ByteSet.asciiDigit, "digit")
+  } catch error {
+    caught4 = error.message == "Text.takeWhile: offset must be within the source byte bounds"
+  }
+  if not caught4 { throw Error.new("out-of-range takeWhile1 offset must raise ArgumentError") }
+  let mut caught5 = false
+  try {
+    let ignored = Text.fixedDecimal("12", 0, -1)
+  } catch error {
+    caught5 = error.message == "Text.fixedDecimal: digit count must be non-negative"
+  }
+  if not caught5 { throw Error.new("negative decimal width must raise ArgumentError") }
+  let mut caught6 = false
+  try {
+    let ignored = Text.decimal("12", 0, 3, 2)
+  } catch error {
+    caught6 = error.message == "Text.decimal: digit bounds must satisfy 0 <= minDigits <= maxDigits"
+  }
+  if not caught6 { throw Error.new("reversed decimal bounds must raise ArgumentError") }
+  let mut caught7 = false
+  try {
+    let ignored = Text.hexadecimal("12", 0, -1, 2)
+  } catch error {
+    caught7 = error.message == "Text.hexadecimal: digit bounds must satisfy 0 <= minDigits <= maxDigits"
+  }
+  if not caught7 { throw Error.new("negative hex bound must raise ArgumentError") }
+  let mut caught8 = false
+  try {
+    let ignored = Text.end("abc", 4)
+  } catch error {
+    caught8 = error.message == "Text.end: offset must be within the source byte bounds"
+  }
+  if not caught8 { throw Error.new("out-of-range end offset must raise ArgumentError") }
+  let mut caught9 = false
+  try {
+    let ignored = ByteSet.range(90, 65)
+  } catch error {
+    caught9 = error.message == "ByteSet.range: bounds must satisfy 0 <= first <= last <= 255"
+  }
+  if not caught9 { throw Error.new("reversed byte range must raise ArgumentError") }
+  let mut caught10 = false
+  try {
+    let ignored = ByteSet.range(-1, 65)
+  } catch error {
+    caught10 = error.message == "ByteSet.range: bounds must satisfy 0 <= first <= last <= 255"
+  }
+  if not caught10 { throw Error.new("negative byte range must raise ArgumentError") }
 }
 
 export suite

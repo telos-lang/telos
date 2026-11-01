@@ -353,6 +353,7 @@ impl TypeGraphV1 {
                 allocations: &mut section_budget,
                 items_left: limits.max_semantic_entries_per_family,
                 depth: 0,
+                semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
             // V1 and V2 graphs have no paired value section; their layout cannot be read as V3.

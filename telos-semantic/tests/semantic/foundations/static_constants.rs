@@ -538,8 +538,9 @@ fn test_static_sequence_budget_and_cancellation_do_not_publish_roots() {
     assert!(product.is_successful(), "setup constant should reduce: {:?}", product.outcome);
 
     let mut values = telos_semantic::static_value::StaticValueStore::new();
-    let mut budget = QueryBudget::new(0);
+    let mut budget = QueryBudget::default();
     let bounded = StaticEvaluator::for_constant(product.checked.as_deref().unwrap(), &mut values, &mut budget, &CancellationToken::new())
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel: 0, ..Default::default() })
         .with_type_store(update.snapshot.store())
         .evaluate();
     assert!(matches!(bounded, StaticEvalOutcome::BudgetExceeded(_)));

@@ -307,6 +307,7 @@ impl StructuralPrimaryContractsV1 {
             allocations: &mut allocations,
             items_left: limits.max_semantic_entries_per_family,
             depth: 0,
+            semantic_world_schema: None,
         };
         if input.reader.read_u32()? != STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V1 {
             return Err(invalid("unsupported structural contract schema"));
@@ -490,6 +491,7 @@ impl StructuralPrimaryContractsV2 {
             allocations: &mut allocations,
             items_left: limits.max_semantic_entries_per_family,
             depth: 0,
+            semantic_world_schema: None,
         };
         if input.reader.read_u32()? != STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2 {
             return Err(invalid("unsupported structural contract schema"));

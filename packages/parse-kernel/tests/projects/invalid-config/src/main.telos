@@ -1,0 +1,5 @@
+from parse_kernel import Text
+
+// Invalid scanner configuration must fail static evaluation, not return a
+// recoverable grammar error.
+const invalid = Text.byte("abc", -1, 97)

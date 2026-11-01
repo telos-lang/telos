@@ -386,6 +386,9 @@ pub(crate) fn budget_report(report: &CallableBudgetReportV1) -> BudgetReport {
             CallableBudgetKindV1::TypeDepth => BudgetKind::TypeDepth,
             CallableBudgetKindV1::DiagnosticNotes => BudgetKind::DiagnosticNotes,
             CallableBudgetKindV1::ResidualNodes => BudgetKind::ResidualNodes,
+            CallableBudgetKindV1::StaticFuel => BudgetKind::StaticFuel,
+            CallableBudgetKindV1::StaticSemanticBytes => BudgetKind::StaticSemanticBytes,
+            CallableBudgetKindV1::StaticCallDepth => BudgetKind::StaticCallDepth,
         },
         report.limit,
         report.used,
@@ -412,4 +415,27 @@ fn mapped_type(raw: u32, types: &ReconstructedTypeGraph, family: &'static str) -
 
 fn invalid(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
+}
+
+
+#[cfg(test)]
+mod budget_report_tests {
+    use super::*;
+
+    #[test]
+    fn shared_budget_import_preserves_static_dimensions() {
+        for (portable_kind, kind) in [
+            (CallableBudgetKindV1::StaticFuel, BudgetKind::StaticFuel),
+            (CallableBudgetKindV1::StaticSemanticBytes, BudgetKind::StaticSemanticBytes),
+            (CallableBudgetKindV1::StaticCallDepth, BudgetKind::StaticCallDepth),
+        ] {
+            let imported = budget_report(&CallableBudgetReportV1 {
+                kind: portable_kind,
+                limit: 512,
+                used: 513,
+            });
+            assert_eq!(imported.kind, kind);
+            assert_eq!((imported.limit, imported.used), (512, 513));
+        }
+    }
 }

@@ -1,0 +1,11 @@
+[package]
+name = "parse-kernel-invalid-config"
+namespace = "parse_kernel_invalid_config"
+version = "0.1.0"
+
+[[bin]]
+name = "parse-kernel-invalid-config"
+entry = "parse_kernel_invalid_config.main"
+
+[dependencies]
+parse-kernel = { path = "../../.." }

@@ -1,0 +1,12 @@
+[package]
+name = "parse-kernel-static-budget-reproducer"
+namespace = "parse_kernel_static_budget_reproducer"
+version = "0.1.0"
+
+[[bin]]
+name = "parse-kernel-static-budget-reproducer"
+entry = "parse_kernel_static_budget_reproducer.main"
+
+[dependencies]
+http-url-example = { path = "../../../examples/http-url" }
+parse-kernel = { path = "../../.." }

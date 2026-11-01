@@ -780,6 +780,7 @@ mod tests {
             allocations: &mut budget,
             items_left: 1000,
             depth: 0,
+            semantic_world_schema: None,
         };
         let restored = CallableLocalTypeV1::read(&mut decode).unwrap();
         assert_eq!(restored, term);
@@ -794,6 +795,7 @@ mod tests {
             allocations: &mut short,
             items_left: 1000,
             depth: 0,
+            semantic_world_schema: None,
         };
         assert!(CallableLocalTypeV1::read(&mut decode).is_err());
     }

@@ -237,18 +237,24 @@ Residuals are not raw source AST and not suspended evaluator stacks.
 
 ## 10. Budgets and cancellation
 
-Static evaluation uses the compiler's normal query-budget and cancellation authorities.
-Work such as expression evaluation, definition application, loop iteration, structural
-construction, and residual growth is bounded and cooperatively cancellable.
+Static evaluation uses the compiler's resource and cancellation authorities. A dedicated
+static-execution meter bounds guest computation, semantic memory, call depth, and residual
+growth. Type relations, proof queries, and other semantic suboperations retain their own
+query budgets. Nested static calls and applications share the root execution meter.
+
+Execution fuel measures canonical guest operations, including loops, calls, patterns,
+construction, and size-dependent native work. Evaluator scheduling and diagnostic trace
+bookkeeping do not consume guest fuel. Work remains cooperatively cancellable, including
+operations that consume no guest fuel.
 
 Budget and cancellation terminal states are not silently converted into valid semantic
 results.
 
-The budget counts memory as well as steps, because arbitrary-precision integers and large
-packs are legal static values. A memoized result is charged as if it had been computed, so
-cache state never changes whether a computation exceeds its budget, and cold and
-incremental builds agree. The budget is the only resource bound on compile-time execution
-of dependency code: the static subset has no effects.
+The static meter counts memory as well as fuel, because arbitrary-precision integers and
+large packs are legal static values. A memoized result is charged as if it had been
+computed, including its relative call-depth requirement. Cache and interning state never
+change whether a computation exceeds its budget, and cold and incremental builds agree.
+Compile-time execution of dependency code remains subject to these resource bounds.
 
 Memory charges derive from semantic value shape, including integer limbs, string bytes,
 and collection elements. They do not depend on host allocator behavior.

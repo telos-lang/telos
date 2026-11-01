@@ -4724,6 +4724,9 @@ fn import_callable_binding_budget(report: &telos_compiler_artifact::semantic::wo
             Kind::TypeDepth => crate::types::outcome::BudgetKind::TypeDepth,
             Kind::DiagnosticNotes => crate::types::outcome::BudgetKind::DiagnosticNotes,
             Kind::ResidualNodes => crate::types::outcome::BudgetKind::ResidualNodes,
+            Kind::StaticFuel => crate::types::outcome::BudgetKind::StaticFuel,
+            Kind::StaticSemanticBytes => crate::types::outcome::BudgetKind::StaticSemanticBytes,
+            Kind::StaticCallDepth => crate::types::outcome::BudgetKind::StaticCallDepth,
         },
         report.limit,
         report.used,
@@ -8082,6 +8085,26 @@ mod tests {
     use telos_modules::{DeclarationId, ModuleComponent, ModuleId, ModulePath};
     use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
     use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+
+    #[test]
+    fn static_budget_dimensions_import_without_collapsing_to_query_steps() {
+        use crate::types::outcome::BudgetKind;
+        use telos_compiler_artifact::semantic::world::{CallableBudgetKindV1 as PortableKind, CallableBudgetReportV1};
+
+        for (portable_kind, kind) in [
+            (PortableKind::StaticFuel, BudgetKind::StaticFuel),
+            (PortableKind::StaticSemanticBytes, BudgetKind::StaticSemanticBytes),
+            (PortableKind::StaticCallDepth, BudgetKind::StaticCallDepth),
+        ] {
+            let imported = import_callable_binding_budget(&CallableBudgetReportV1 {
+                kind: portable_kind,
+                limit: 128,
+                used: 129,
+            });
+            assert_eq!(imported.kind, kind);
+            assert_eq!((imported.limit, imported.used), (128, 129));
+        }
+    }
 
     fn round_trip_denotation(
         denotation: &crate::types::denotation::SemanticDenotation,

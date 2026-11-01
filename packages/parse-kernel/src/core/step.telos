@@ -7,15 +7,35 @@ data ParseUnit {
 
 /// Result of running one scan at a byte offset.
 data ParseStep<T> {
-  Success(
-    _ value: T,
-    _ next: Int
-  )
-
-  Failure(
-    _ error: ParseError,
-    _ committed: Bool
-  )
+  Success(_ value: T, _ next: Int)
+  Failure(_ error: ParseError, _ committed: Bool)
 }
 
-export ParseStep, ParseUnit
+/// Commitment operations for explicit parser sequencing and choice.
+class ParseControl {
+  /// Commit a failure; successful steps pass through unchanged.
+  @class const commit<T>(_ step: ParseStep<T>) -> ParseStep<T> {
+    match step {
+      ParseStep::Success(value, next) => ParseStep<T>::Success(value, next)
+      ParseStep::Failure(error, _) => ParseStep<T>::Failure(error, true)
+    }
+  }
+
+  /// Make a failure recoverable without discarding its diagnostic offset.
+  @class const attempt<T>(_ step: ParseStep<T>) -> ParseStep<T> {
+    match step {
+      ParseStep::Success(value, next) => ParseStep<T>::Success(value, next)
+      ParseStep::Failure(error, _) => ParseStep<T>::Failure(error, false)
+    }
+  }
+
+  /// Propagate a nested result after a preceding successful step.
+  @class const afterProgress<T>(_ step: ParseStep<T>, _ start: Int, _ current: Int) -> ParseStep<T> {
+    match step {
+      ParseStep::Success(value, next) => ParseStep<T>::Success(value, next)
+      ParseStep::Failure(error, committed) => ParseStep<T>::Failure(error, committed or current != start)
+    }
+  }
+}
+
+export ParseControl, ParseStep, ParseUnit

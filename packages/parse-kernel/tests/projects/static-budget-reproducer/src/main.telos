@@ -1,0 +1,14 @@
+from http_url_example.http_url import HttpUrl
+from parse_kernel import ParseStep
+
+const pathBlock = "0123456789abcdef0123456789abcdef"
+const longPath = "/" + pathBlock + pathBlock
+const longSource = "https://example.com" + longPath
+
+const staticResult = match HttpUrl.parse(longSource) {
+  ParseStep::Success(url, next) =>
+    url.path == longPath and next == longSource.byteCount
+  ParseStep::Failure(_, _) => false
+}
+
+System.print(staticResult)

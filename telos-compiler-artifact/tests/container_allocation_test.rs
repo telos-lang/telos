@@ -80,7 +80,7 @@ fn container_parse_ledger_matches_allocator_requests() {
     ] {
         let schema = match kind {
             SectionKind::ModuleWorld => telos_compiler_artifact::module_world::MODULE_WORLD_SCHEMA_V2,
-            SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V8,
+            SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V9,
             SectionKind::QueryImage => telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4,
             _ => 1,
         };

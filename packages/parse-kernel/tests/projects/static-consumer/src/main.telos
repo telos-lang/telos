@@ -1,4 +1,13 @@
-from parse_kernel import ByteSet, ParseStep, Text
+from parse_kernel import (
+  ByteSet,
+  Expectation,
+  Expectations,
+  ParseContext,
+  ParseControl,
+  ParseError,
+  ParseStep,
+  Text
+)
 
 const staticScan = Text.decimal("007tail", 0, 1, 3)
 const staticDigits = Text.takeWhile("007tail", 0, ByteSet.asciiDigit)
@@ -7,6 +16,59 @@ const staticHexOk = match staticHex {
   ParseStep::Success(value, next) => value == 175 and next == 2
   _ => false
 }
+const partialLiteralStatic = Text.literal("httpsx://", 0, "https://")
+const partialDecimalStatic = Text.fixedDecimal("12x", 0, 3)
+const staticLiteralRecoverable = match partialLiteralStatic {
+  ParseStep::Failure(error, committed) => error.offset == 5 and not committed
+  _ => false
+}
+const staticDecimalRecoverable = match partialDecimalStatic {
+  ParseStep::Failure(error, committed) => error.offset == 2 and not committed
+  _ => false
+}
+const staticPrimitiveFailuresRecoverable = staticLiteralRecoverable and staticDecimalRecoverable
+const staticMergedError = ParseError.expecting(4, Expectation::Class("digit"))
+  .merge(ParseError.expecting(4, Expectation::Class("letter")))
+  .merge(ParseError.expecting(4, Expectation::Class("hex digit")))
+  .merge(ParseError.expecting(4, Expectation::Class("digit")))
+const staticMergedErrorOk = match staticMergedError.expected {
+  Expectations::More(first, Expectations::More(second, Expectations::One(third))) =>
+    staticMergedError.offset == 4 and
+      first.same(Expectation::Class("digit")) and
+      second.same(Expectation::Class("letter")) and
+      third.same(Expectation::Class("hex digit"))
+  _ => false
+}
+const staticFurthestError = ParseError.expecting(2, Expectation::Named("short"))
+  .merge(ParseError.expecting(5, Expectation::End))
+const staticFurthestErrorOk = match staticFurthestError.expected {
+  Expectations::One(value) => staticFurthestError.offset == 5 and value.same(Expectation::End)
+  _ => false
+}
+const staticNestedContext = ParseError.expecting(3, Expectation::Named("host"))
+  .withContext("label")
+  .withContext("URL")
+const staticNestedContextOk = match staticNestedContext.context {
+  ParseContext::Frame(outer, ParseContext::Frame(inner, ParseContext::Root)) =>
+    outer == "URL" and inner == "label" and staticNestedContext.offset == 3
+  _ => false
+}
+const staticCut = ParseControl.commit(partialLiteralStatic)
+const staticAttempt = ParseControl.attempt(staticCut)
+const staticProgress = ParseControl.afterProgress(Text.byte("x", 1, 97), 0, 1)
+const staticCutOk = match staticCut {
+  ParseStep::Failure(error, committed) => error.offset == 5 and committed
+  _ => false
+}
+const staticAttemptOk = match staticAttempt {
+  ParseStep::Failure(error, committed) => error.offset == 5 and not committed
+  _ => false
+}
+const staticProgressOk = match staticProgress {
+  ParseStep::Failure(error, committed) => error.offset == 1 and committed
+  _ => false
+}
+const staticControlOk = staticCutOk and staticAttemptOk and staticProgressOk
 const staticOk = match staticScan {
   ParseStep::Success(value, next) => {
     match staticDigits {
@@ -16,7 +78,9 @@ const staticOk = match staticScan {
           None => false
         }
         value == 7 and next == 3 and span.start == 0 and span.end == 3 and
-          digitNext == 3 and sliceOk
+          digitNext == 3 and sliceOk and staticPrimitiveFailuresRecoverable and
+          staticMergedErrorOk and staticFurthestErrorOk and staticNestedContextOk and
+          staticControlOk
       }
       _ => false
     }
@@ -26,6 +90,59 @@ const staticOk = match staticScan {
 
 let runtimeScan = Text.decimal("007tail", 0, 1, 3)
 let runtimeDigits = Text.takeWhile("007tail", 0, ByteSet.asciiDigit)
+let partialLiteralRuntime = Text.literal("httpsx://", 0, "https://")
+let partialDecimalRuntime = Text.fixedDecimal("12x", 0, 3)
+let runtimeLiteralRecoverable = match partialLiteralRuntime {
+  ParseStep::Failure(error, committed) => error.offset == 5 and not committed
+  _ => false
+}
+let runtimeDecimalRecoverable = match partialDecimalRuntime {
+  ParseStep::Failure(error, committed) => error.offset == 2 and not committed
+  _ => false
+}
+let runtimePrimitiveFailuresRecoverable = runtimeLiteralRecoverable and runtimeDecimalRecoverable
+let runtimeMergedError = ParseError.expecting(4, Expectation::Class("digit"))
+  .merge(ParseError.expecting(4, Expectation::Class("letter")))
+  .merge(ParseError.expecting(4, Expectation::Class("hex digit")))
+  .merge(ParseError.expecting(4, Expectation::Class("digit")))
+let runtimeMergedErrorOk = match runtimeMergedError.expected {
+  Expectations::More(first, Expectations::More(second, Expectations::One(third))) =>
+    runtimeMergedError.offset == 4 and
+      first.same(Expectation::Class("digit")) and
+      second.same(Expectation::Class("letter")) and
+      third.same(Expectation::Class("hex digit"))
+  _ => false
+}
+let runtimeFurthestError = ParseError.expecting(2, Expectation::Named("short"))
+  .merge(ParseError.expecting(5, Expectation::End))
+let runtimeFurthestErrorOk = match runtimeFurthestError.expected {
+  Expectations::One(value) => runtimeFurthestError.offset == 5 and value.same(Expectation::End)
+  _ => false
+}
+let runtimeNestedContext = ParseError.expecting(3, Expectation::Named("host"))
+  .withContext("label")
+  .withContext("URL")
+let runtimeNestedContextOk = match runtimeNestedContext.context {
+  ParseContext::Frame(outer, ParseContext::Frame(inner, ParseContext::Root)) =>
+    outer == "URL" and inner == "label" and runtimeNestedContext.offset == 3
+  _ => false
+}
+let runtimeCut = ParseControl.commit(partialLiteralRuntime)
+let runtimeAttempt = ParseControl.attempt(runtimeCut)
+let runtimeProgress = ParseControl.afterProgress(Text.byte("x", 1, 97), 0, 1)
+let runtimeCutOk = match runtimeCut {
+  ParseStep::Failure(error, committed) => error.offset == 5 and committed
+  _ => false
+}
+let runtimeAttemptOk = match runtimeAttempt {
+  ParseStep::Failure(error, committed) => error.offset == 5 and not committed
+  _ => false
+}
+let runtimeProgressOk = match runtimeProgress {
+  ParseStep::Failure(error, committed) => error.offset == 1 and committed
+  _ => false
+}
+let runtimeControlOk = runtimeCutOk and runtimeAttemptOk and runtimeProgressOk
 let runtimeOk = match runtimeScan {
   ParseStep::Success(value, next) => {
     match runtimeDigits {
@@ -35,7 +152,12 @@ let runtimeOk = match runtimeScan {
           None => false
         }
         value == 7 and next == 3 and span.start == 0 and span.end == 3 and
-          digitNext == 3 and sliceOk
+          digitNext == 3 and sliceOk and runtimePrimitiveFailuresRecoverable and
+          staticPrimitiveFailuresRecoverable == runtimePrimitiveFailuresRecoverable and
+          staticMergedErrorOk == runtimeMergedErrorOk and
+          staticFurthestErrorOk == runtimeFurthestErrorOk and
+          staticNestedContextOk == runtimeNestedContextOk and
+          staticControlOk == runtimeControlOk
       }
       _ => false
     }
@@ -45,5 +167,5 @@ let runtimeOk = match runtimeScan {
 
 System.print(staticOk)
 if not staticOk or not staticHexOk or not runtimeOk {
-  throw Error.new("static and runtime scans must return value 7 and span bytes zero through three")
+  throw Error.new("static and runtime parse-kernel errors, controls, values, and spans must agree")
 }

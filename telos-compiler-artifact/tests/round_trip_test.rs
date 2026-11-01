@@ -526,6 +526,16 @@ fn complete_compiler_artifact_round_trips_through_binary_container() {
     assert!(!encoded.is_empty());
     assert_eq!(&encoded[0..6], b"TELOSC");
 
+    let view = TeloscContainerView::parse(&encoded, &ValidationLimits::default()).expect("parse encoded container");
+    assert_eq!(
+        view.directory()
+            .iter()
+            .find(|entry| entry.kind == telos_compiler_artifact::section::SectionKind::SemanticWorld)
+            .expect("semantic world section")
+            .schema_version,
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V9
+    );
+
     let limits = ValidationLimits::default();
     let mut budget = AllocationBudget::new(32 * 1024 * 1024);
     let restored = CompilerArtifactPayload::decode_and_validate(&encoded, &limits, None, &mut budget).expect("decode and validate compiler artifact");

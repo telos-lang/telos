@@ -1,9 +1,20 @@
 from http_url_example.http_url import HttpUrl
 from parse_kernel import ParseStep
 
+const pathBlock = "0123456789abcdef0123456789abcdef"
+const longPath = "/" + pathBlock
+const longSource = "https://example.com" + longPath
+
 const validStatic = match HttpUrl.parse("https://example.com/v1/items-2") {
   ParseStep::Success(url, next) =>
     url.scheme == "https" and url.host == "example.com" and url.path == "/v1/items-2" and next == 30
+  ParseStep::Failure(_, _) => false
+}
+
+const longStatic = match HttpUrl.parse(longSource) {
+  ParseStep::Success(url, next) =>
+    url.scheme == "https" and url.host == "example.com" and url.path == longPath and
+      next == longSource.byteCount
   ParseStep::Failure(_, _) => false
 }
 
@@ -28,6 +39,13 @@ let validRuntime = match HttpUrl.parse("https://example.com/v1/items-2") {
   ParseStep::Failure(_, _) => false
 }
 
+let longRuntime = match HttpUrl.parse(longSource) {
+  ParseStep::Success(url, next) =>
+    url.scheme == "https" and url.host == "example.com" and url.path == longPath and
+      next == longSource.byteCount
+  ParseStep::Failure(_, _) => false
+}
+
 let invalidRuntime = match HttpUrl.parse("https://bad..host/v1") {
   ParseStep::Failure(error, committed) => committed and error.offset == 12
   ParseStep::Success(_, _) => false
@@ -44,7 +62,7 @@ let trailingRuntime = match HttpUrl.parse("https://example.com:443") {
 }
 
 System.print(validStatic)
-System.print(validStatic == validRuntime)
+System.print(validStatic == validRuntime and longStatic and longRuntime and longStatic == longRuntime)
 System.print(invalidStatic)
 System.print(invalidStatic == invalidRuntime)
 System.print(missingHostStatic)

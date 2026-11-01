@@ -7,4 +7,78 @@ data Expectation {
   Named(_ name: String)
 }
 
-export Expectation
+impl Expectation {
+  /// Compare expectation kind and payload without relying on object identity.
+  const same(_ other: Expectation) -> Bool {
+    match self {
+      Expectation::Byte(value) => {
+        match other {
+          Expectation::Byte(right) => value == right
+          _ => false
+        }
+      }
+      Expectation::Literal(value) => {
+        match other {
+          Expectation::Literal(right) => value == right
+          _ => false
+        }
+      }
+      Expectation::Class(value) => {
+        match other {
+          Expectation::Class(right) => value == right
+          _ => false
+        }
+      }
+      Expectation::End => {
+        match other {
+          Expectation::End => true
+          _ => false
+        }
+      }
+      Expectation::Named(value) => {
+        match other {
+          Expectation::Named(right) => value == right
+          _ => false
+        }
+      }
+    }
+  }
+}
+
+/// Ordered, nonempty expectations. Earlier alternatives come first.
+data Expectations {
+  One(_ value: Expectation)
+  More(_ head: Expectation, _ tail: Expectations)
+}
+
+impl Expectations {
+  const contains(_ value: Expectation) -> Bool {
+    match self {
+      Expectations::One(item) => item.same(value)
+      Expectations::More(head, tail) => head.same(value) or tail.contains(value)
+    }
+  }
+
+  /// Append a value unless it already appears in the set.
+  const adding(_ value: Expectation) -> Expectations {
+    if self.contains(value) { return self }
+    self.append(value)
+  }
+
+  private const append(_ value: Expectation) -> Expectations {
+    match self {
+      Expectations::One(item) => Expectations::More(item, Expectations::One(value))
+      Expectations::More(head, tail) => Expectations::More(head, tail.append(value))
+    }
+  }
+
+  /// Preserve the left-to-right order while suppressing duplicates.
+  const merge(_ other: Expectations) -> Expectations {
+    match other {
+      Expectations::One(item) => self.adding(item)
+      Expectations::More(head, tail) => self.adding(head).merge(tail)
+    }
+  }
+}
+
+export Expectation, Expectations
