@@ -18,7 +18,7 @@ use telos_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV2;
 use telos_compiler_artifact::semantic::static_value::{StaticValueGraphV1, StaticValueV1};
 use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeEntryV1, TypeGraphV1, TypeV1};
 use telos_compiler_artifact::semantic::world::{
-    ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, SEMANTIC_WORLD_SCHEMA_V7, SemanticWorldV4,
+    ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, SEMANTIC_WORLD_SCHEMA_V8, SemanticWorldV4,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -206,6 +206,7 @@ fn sample_payload() -> CompilerArtifactPayload {
         static_case_catalogs: vec![],
         static_case_signatures: vec![],
         associated_surfaces: vec![],
+        static_callable_bodies: vec![],
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: vec![ModuleImportPhaseProductV1 {
                 module: StableModuleRef {
@@ -243,7 +244,7 @@ fn missing_required_section_rejected() {
     let mut builder = TeloscContainerBuilder::new(header);
     builder.add_section(
         SectionKind::SemanticWorld,
-        SEMANTIC_WORLD_SCHEMA_V7,
+        SEMANTIC_WORLD_SCHEMA_V8,
         SectionFlags::REQUIRED,
         payload.semantic_world.encode().unwrap(),
     );

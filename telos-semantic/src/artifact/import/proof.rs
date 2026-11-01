@@ -156,6 +156,15 @@ struct ProofImport<'a> {
     relocation: &'a TypeRelocation,
     allocations: &'a mut AllocationBudget,
 }
+
+pub(super) fn import_static_callable_pattern(
+    pattern: &wire::CallablePatternV1,
+    relocation: &TypeRelocation,
+    allocations: &mut AllocationBudget,
+) -> Result<FrozenPatternResolution, ArtifactError> {
+    ProofImport { relocation, allocations }.pattern(pattern)
+}
+
 impl ProofImport<'_> {
     fn map<T, U>(&mut self, source: &[T], mut convert: impl FnMut(&mut Self, &T) -> Result<U, ArtifactError>) -> Result<Vec<U>, ArtifactError> {
         let mut result = self.allocations.vector(source.len()).map_err(allocation_error)?;

@@ -224,6 +224,7 @@ fn sample_image() -> CompilerArtifactImage {
         static_case_catalogs: vec![],
         static_case_signatures: vec![],
         associated_surfaces: vec![],
+        static_callable_bodies: vec![],
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: module_world
                 .modules

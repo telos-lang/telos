@@ -1,0 +1,249 @@
+//! Source-denied package-chain proof for portable checked static callable bodies.
+
+use super::modules_package_chain_support::{full_universe, package};
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_compiler_artifact::section::SectionKind;
+use telos_compiler_artifact::semantic::static_value::StaticValueV1;
+use telos_compiler_artifact::semantic::type_store::{ArtifactTypeId, StaticArgumentV1, TypeV1};
+use telos_compiler_artifact::semantic::world::{SemanticWorldV4, StaticConstantOutcomeV1};
+use telos_core::modules::canonical_artifact::TeloscArtifactError;
+use telos_core::modules::compile::ProgramCompileError;
+use telos_core::modules::package_image::PackageCompilerImageError;
+use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+use telos_core::vm::BufferedOutput;
+use telos_semantic::diagnostic::{DiagnosticCode, SemanticDiagnostic};
+use std::path::Path;
+
+fn build_diagnostics(error: TeloscArtifactError) -> Vec<SemanticDiagnostic> {
+    let diagnostics = match error {
+        TeloscArtifactError::PackageCompilerImage(PackageCompilerImageError::Compile(ProgramCompileError::Semantic(diagnostics))) => diagnostics,
+        other => panic!("expected source semantic diagnostics, got {other:?}"),
+    };
+    diagnostics.by_module.into_values().flatten().collect()
+}
+
+fn consumer(root: &Path, name: &str, expression: &str) -> std::path::PathBuf {
+    let source = format!(
+        "from constprovider.api import Kernel\nconst answer: Int = {expression}\nSystem.print(answer)\n"
+    );
+    package(
+        root,
+        name,
+        &["constprovider"],
+        &[(".telos", "expose .main\n"), ("main.telos", &source)],
+    )
+}
+
+fn copy_directory(source: &Path, destination: &Path) {
+    std::fs::create_dir_all(destination).expect("create copied source directory");
+    for entry in std::fs::read_dir(source).expect("read source directory") {
+        let entry = entry.expect("read source directory entry");
+        let source_path = entry.path();
+        if entry.file_name() == ".DS_Store" {
+            continue;
+        }
+        let destination_path = destination.join(entry.file_name());
+        if source_path.is_dir() {
+            copy_directory(&source_path, &destination_path);
+        } else {
+            std::fs::copy(source_path, destination_path).expect("copy package source file");
+        }
+    }
+}
+
+fn semantic_world(bytes: &[u8], limits: &ValidationLimits) -> SemanticWorldV4 {
+    let container = TeloscContainerView::parse(bytes, limits).expect("parse compiler artifact");
+    let section = container.require_section(SectionKind::SemanticWorld).expect("artifact semantic world");
+    SemanticWorldV4::decode(section, limits).expect("decode artifact semantic world")
+}
+
+fn nominal_name(world: &SemanticWorldV4, ty: ArtifactTypeId) -> &str {
+    let entry = world.type_graph.types.get(ty.0 as usize).expect("type graph node exists");
+    let TypeV1::Nominal { declaration } = &entry.form else {
+        panic!("expected nominal type node, got {:?}", entry.form);
+    };
+    declaration.path.last().expect("nominal declaration path has a name")
+}
+
+fn assert_quantity_force_rational(world: &SemanticWorldV4, ty: ArtifactTypeId) {
+    let entry = world.type_graph.types.get(ty.0 as usize).expect("quantity type graph node exists");
+    let TypeV1::Applied { origin, arguments } = &entry.form else {
+        panic!("expected applied Quantity type, got {:?}", entry.form);
+    };
+    assert_eq!(nominal_name(world, *origin), "Quantity");
+    assert_eq!(arguments.len(), 2, "Quantity has kind and magnitude type arguments");
+    let StaticArgumentV1::Term { term: kind } = &arguments[0] else {
+        panic!("Quantity kind must be an exact type argument, got {:?}", arguments[0]);
+    };
+    let StaticArgumentV1::Term { term: magnitude } = &arguments[1] else {
+        panic!("Quantity magnitude must be an exact type argument, got {:?}", arguments[1]);
+    };
+    assert_eq!(nominal_name(world, *kind), "Force");
+    assert_eq!(nominal_name(world, *magnitude), "Rational");
+}
+
+fn assert_measure_weight_artifact(bytes: &[u8], limits: &ValidationLimits) {
+    let world = semantic_world(bytes, limits);
+    let weight = world
+        .static_constants
+        .iter()
+        .find(|constant| constant.symbol.name.as_ref() == "weight")
+        .expect("consumer artifact publishes its weight constant");
+    let value = match &weight.outcome {
+        StaticConstantOutcomeV1::Reduced { value } => value,
+    };
+    let weight_type = weight.result_type.expect("weight constant has a checked result type");
+    assert_quantity_force_rational(&world, weight_type);
+    let StaticValueV1::Data { id } = world.static_values.values.get(value.0 as usize).expect("weight value exists") else {
+        panic!("weight must be a declared Quantity value");
+    };
+    let quantity = world.static_values.data_values.get(id.0 as usize).expect("weight Quantity data node exists");
+    assert_eq!(quantity.result_type, weight_type, "the reduced Quantity value retains the checked result type");
+    assert_eq!(quantity.owner.path.last().map(|part| part.as_ref()), Some("Quantity"));
+    let magnitude_ref = quantity
+        .components
+        .iter()
+        .find(|component| component.index == 1)
+        .expect("Quantity magnitude component")
+        .value;
+    let StaticValueV1::Data { id: rational_id } = world.static_values.values.get(magnitude_ref.0 as usize).expect("weight magnitude exists") else {
+        panic!("weight magnitude must be Rational data");
+    };
+    let rational = world
+        .static_values
+        .data_values
+        .get(rational_id.0 as usize)
+        .expect("Rational data node exists");
+    assert_eq!(rational.owner.path.last().map(|part| part.as_ref()), Some("Rational"));
+    assert_eq!(nominal_name(&world, rational.result_type), "Rational");
+    for (index, expected) in [(0, "15000"), (1, "1")] {
+        let component = rational
+            .components
+            .iter()
+            .find(|component| component.index == index)
+            .unwrap_or_else(|| panic!("Rational component {index} exists"));
+        let StaticValueV1::Int { decimal } = world.static_values.values.get(component.value.0 as usize).expect("Rational component exists") else {
+            panic!("Rational component {index} must be Int");
+        };
+        assert_eq!(decimal.as_str(), expected, "Rational component {index}");
+    }
+}
+
+#[test]
+fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "constprovider",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            (
+                "api.telos",
+                "class Kernel {\n  @class\n  const entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }\n\n  @class\n  private hidden(_ value: Int) -> Int { value * 2 }\n\n  @class\n  ordinary(_ value: Int) -> Int { value + 1 }\n}\n\nexport Kernel\n",
+            ),
+            ("main.telos", ""),
+        ],
+    );
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("provider publishes its const entry and reachable helper");
+
+    std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
+    assert!(!provider.join("src/api.telos").exists(), "consumer compilation has no provider source");
+
+    let consumer_root = consumer(&root, "constconsumer", "Kernel.entry(21)");
+    let consumer_artifact = build_full_package_telosc(&consumer_root, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("consumer executes the public const entry from provider artifact bodies");
+    std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free consumer over source-free provider");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free static-callable package chain");
+        assert_eq!(captured.bytes(), b"43\n", "the typed const result is evaluated through the private and runtime-ordinary reachable helpers");
+
+    let private_consumer = consumer(&root, "privateconsumer", "Kernel.hidden(21)");
+    let private_error = build_full_package_telosc(
+        &private_consumer,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect_err("a reachable helper stays private at the package boundary");
+    let private_diagnostics = build_diagnostics(private_error);
+    assert!(
+        private_diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::MemberInaccessible),
+        "the helper must remain inaccessible to consumers: {:?}",
+        private_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
+    );
+
+    let nonconst_consumer = consumer(&root, "nonconstconsumer", "Kernel.ordinary(41)");
+    let nonconst_error = build_full_package_telosc(
+        &nonconst_consumer,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect_err("foreign public non-const call in a const initializer is rejected");
+    let nonconst_diagnostics = build_diagnostics(nonconst_error);
+    let nonconst_codes: Vec<_> = nonconst_diagnostics.iter().map(|diagnostic| diagnostic.code.as_str()).collect();
+    assert_eq!(
+        nonconst_codes,
+        vec![DiagnosticCode::StaticCalleeNotConst.as_str()],
+        "the cross-package const boundary must report only static.callee-not-const"
+    );
+}
+
+#[test]
+fn measure_const_weight_reduces_from_source_denied_provider_artifact() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "measure", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
+    let measure_source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/src");
+    copy_directory(&measure_source, &provider.join("src"));
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build a full measure package artifact from the copied provider source");
+
+    std::fs::remove_dir_all(provider.join("src")).expect("remove copied measure sources before consumer compilation");
+    assert!(!provider.join("src").exists(), "consumer compilation has no measure source tree");
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/tests/projects/const-weight/src/main.telos");
+    let source = std::fs::read_to_string(fixture).expect("read canonical const-weight consumer fixture");
+    let consumer_root = package(
+        &root,
+        "measureweightconsumer",
+        &["measure"],
+        &[(".telos", "expose .main\n"), ("main.telos", &source)],
+    );
+    let consumer_artifact = build_full_package_telosc(
+        &consumer_root,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect("consumer statically reduces weight using only the measure artifact");
+    assert_measure_weight_artifact(&consumer_artifact.bytes, &limits);
+
+    std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
+    let loaded = load_package_telosc_from_bytes(
+        &consumer_artifact.bytes,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect("load source-free consumer over source-free measure provider");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free measure static-callable package chain");
+    assert_eq!(captured.bytes(), b"15000\n", "artifact-only measure weight has its expected runtime observation");
+}

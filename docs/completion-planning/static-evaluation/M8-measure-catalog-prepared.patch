@@ -1,0 +1,330 @@
+diff --git a/packages/measure/src/standard/si/base.telos b/packages/measure/src/standard/si/base.telos
+--- a/packages/measure/src/standard/si/base.telos
++++ b/packages/measure/src/standard/si/base.telos
+@@ -10,28 +10,28 @@
+ 
+ const m = LinearUnit<Length>.base(Length(), "m")
+ const kg = LinearUnit<Mass>.base(Mass(), "kg")
+-let g = kg.scaled(by: Rational.thousandth, symbol: "g")
++const g = kg.scaled(by: Rational.thousandth, symbol: "g")
+ const s = LinearUnit<ElapsedTime>.base(ElapsedTime(), "s")
+-let A = LinearUnit<ElectricCurrent>.base(ElectricCurrent(), "A")
+-let deltaK = LinearUnit<TemperatureDifference>.base(TemperatureDifference(), "K")
+-let mol = LinearUnit<AmountOfSubstance>.base(AmountOfSubstance(), "mol")
+-let cd = LinearUnit<LuminousIntensity>.base(LuminousIntensity(), "cd")
++const A = LinearUnit<ElectricCurrent>.base(ElectricCurrent(), "A")
++const deltaK = LinearUnit<TemperatureDifference>.base(TemperatureDifference(), "K")
++const mol = LinearUnit<AmountOfSubstance>.base(AmountOfSubstance(), "mol")
++const cd = LinearUnit<LuminousIntensity>.base(LuminousIntensity(), "cd")
+ 
+-let mm = milli(m)
+-let cm = centi(m)
+-let km = kilo(m)
+-let um = micro(m)
+-let nm = nano(m)
++const mm = milli(m)
++const cm = centi(m)
++const km = kilo(m)
++const um = micro(m)
++const nm = nano(m)
+ 
+-let mg = milli(g)
+-let ug = micro(g)
++const mg = milli(g)
++const ug = micro(g)
+ 
+-let ms = milli(s)
+-let us = micro(s)
+-let ns = nano(s)
+-let min = s.scaled(by: Rational.whole(60), symbol: "min")
+-let h = min.scaled(by: Rational.whole(60), symbol: "h")
+-let d = h.scaled(by: Rational.whole(24), symbol: "d")
++const ms = milli(s)
++const us = micro(s)
++const ns = nano(s)
++const min = s.scaled(by: Rational.whole(60), symbol: "min")
++const h = min.scaled(by: Rational.whole(60), symbol: "h")
++const d = h.scaled(by: Rational.whole(24), symbol: "d")
+ 
+ export (
+   m, kg, g, s, A, deltaK, mol, cd,
+diff --git a/packages/measure/src/standard/si/geometry.telos b/packages/measure/src/standard/si/geometry.telos
+--- a/packages/measure/src/standard/si/geometry.telos
++++ b/packages/measure/src/standard/si/geometry.telos
+@@ -5,14 +5,14 @@
+ from ..kinds import Area, Volume
+ from .base import m, cm, km
+ 
+-let m2 = LinearUnit<Area>.define(Area(), "m²", m ** 2)
+-let cm2 = LinearUnit<Area>.define(Area(), "cm²", cm ** 2)
+-let km2 = LinearUnit<Area>.define(Area(), "km²", km ** 2)
++const m2 = LinearUnit<Area>.define(Area(), "m²", m ** 2)
++const cm2 = LinearUnit<Area>.define(Area(), "cm²", cm ** 2)
++const km2 = LinearUnit<Area>.define(Area(), "km²", km ** 2)
+ 
+-let m3 = LinearUnit<Volume>.define(Volume(), "m³", m ** 3)
+-let cm3 = LinearUnit<Volume>.define(Volume(), "cm³", cm ** 3)
++const m3 = LinearUnit<Volume>.define(Volume(), "m³", m ** 3)
++const cm3 = LinearUnit<Volume>.define(Volume(), "cm³", cm ** 3)
+ 
+-let L = m3.scaled(by: Rational.of(1, over: 1000), symbol: "L")
+-let mL = L.scaled(by: Rational.of(1, over: 1000), symbol: "mL")
++const L = m3.scaled(by: Rational.of(1, over: 1000), symbol: "L")
++const mL = L.scaled(by: Rational.of(1, over: 1000), symbol: "mL")
+ 
+ export m2, cm2, km2, m3, cm3, L, mL
+diff --git a/packages/measure/src/standard/si/mechanics.telos b/packages/measure/src/standard/si/mechanics.telos
+--- a/packages/measure/src/standard/si/mechanics.telos
++++ b/packages/measure/src/standard/si/mechanics.telos
+@@ -8,25 +8,25 @@
+ from .base import m, km, kg, s, h
+ from .geometry import m2
+ 
+-let mps = LinearUnit<Velocity>.define(Velocity(), "m/s", m / s)
+-let kmph = LinearUnit<Velocity>.define(Velocity(), "km/h", km / h)
++const mps = LinearUnit<Velocity>.define(Velocity(), "m/s", m / s)
++const kmph = LinearUnit<Velocity>.define(Velocity(), "km/h", km / h)
+ const mps2 = LinearUnit<Acceleration>.define(Acceleration(), "m/s²", m / (s ** 2))
+ 
+ const N = LinearUnit<Force>.define(Force(), "N", kg * m / (s ** 2))
+-let kN = kilo(N)
+-let Pa = LinearUnit<Pressure>.define(Pressure(), "Pa", N / m2)
+-let kPa = kilo(Pa)
+-let MPa = mega(Pa)
+-let J = LinearUnit<Energy>.define(Energy(), "J", N * m)
+-let kJ = kilo(J)
+-let MJ = mega(J)
+-let Nm = LinearUnit<Torque>.define(Torque(), "N·m", N * m)
+-let W = LinearUnit<Power>.define(Power(), "W", J / s)
+-let kW = kilo(W)
+-let MW = mega(W)
+-let Hz = LinearUnit<Frequency>.define(Frequency(), "Hz", s ** -1)
+-let kHz = kilo(Hz)
+-let MHz = mega(Hz)
++const kN = kilo(N)
++const Pa = LinearUnit<Pressure>.define(Pressure(), "Pa", N / m2)
++const kPa = kilo(Pa)
++const MPa = mega(Pa)
++const J = LinearUnit<Energy>.define(Energy(), "J", N * m)
++const kJ = kilo(J)
++const MJ = mega(J)
++const Nm = LinearUnit<Torque>.define(Torque(), "N·m", N * m)
++const W = LinearUnit<Power>.define(Power(), "W", J / s)
++const kW = kilo(W)
++const MW = mega(W)
++const Hz = LinearUnit<Frequency>.define(Frequency(), "Hz", s ** -1)
++const kHz = kilo(Hz)
++const MHz = mega(Hz)
+ 
+ 
+ /// Named mechanics operations for dimensionally valid but semantically
+diff --git a/packages/measure/src/standard/si/temperature.telos b/packages/measure/src/standard/si/temperature.telos
+--- a/packages/measure/src/standard/si/temperature.telos
++++ b/packages/measure/src/standard/si/temperature.telos
+@@ -6,38 +6,38 @@
+ from .base import s, min, deltaK
+ from ..kinds import Temperature, TemperatureDifference, TemperatureRate
+ 
+-let K = AffineUnit<Temperature>.define(
++const K = AffineUnit<Temperature>.define(
+   Temperature(), "K",
+   scale: Rational.one,
+   offset: Rational.zero
+ )
+ 
+-let degC = AffineUnit<Temperature>.define(
++const degC = AffineUnit<Temperature>.define(
+   Temperature(), "°C",
+   scale: Rational.one,
+   offset: Rational.of(5463, over: 20)
+ )
+ 
+-let degF = AffineUnit<Temperature>.define(
++const degF = AffineUnit<Temperature>.define(
+   Temperature(), "°F",
+   scale: Rational.of(5, over: 9),
+   offset: Rational.of(45967, over: 180)
+ )
+ 
+-let deltaC = LinearUnit<TemperatureDifference>.base(
++const deltaC = LinearUnit<TemperatureDifference>.base(
+   TemperatureDifference(), "Δ°C"
+ )
+ 
+-let deltaF = deltaC.scaled(
++const deltaF = deltaC.scaled(
+   by: Rational.of(5, over: 9),
+   symbol: "Δ°F"
+ )
+ 
+-let deltaKps = LinearUnit<TemperatureRate>.define(
++const deltaKps = LinearUnit<TemperatureRate>.define(
+   TemperatureRate(), "K/s", deltaK / s
+ )
+ 
+-let deltaCPerMin = LinearUnit<TemperatureRate>.define(
++const deltaCPerMin = LinearUnit<TemperatureRate>.define(
+   TemperatureRate(), "Δ°C/min", deltaC / min
+ )
+ 
+diff --git a/packages/measure/src/standard/si/angle.telos b/packages/measure/src/standard/si/angle.telos
+--- a/packages/measure/src/standard/si/angle.telos
++++ b/packages/measure/src/standard/si/angle.telos
+@@ -5,8 +5,8 @@
+ from ...unit.linear import LinearUnit
+ from ..kinds import Angle, SolidAngle
+ 
+-let rad = LinearUnit<Angle>.base(Angle(), "rad")
+-let sr = LinearUnit<SolidAngle>.base(SolidAngle(), "sr")
++const rad = LinearUnit<Angle>.base(Angle(), "rad")
++const sr = LinearUnit<SolidAngle>.base(SolidAngle(), "sr")
+ 
+ /// Degree has irrational scale π/180 relative to the radian reference scale.
+ let deg = ApproximateUnit<Angle>.define(
+diff --git a/packages/measure/src/standard/si/chemistry.telos b/packages/measure/src/standard/si/chemistry.telos
+--- a/packages/measure/src/standard/si/chemistry.telos
++++ b/packages/measure/src/standard/si/chemistry.telos
+@@ -4,6 +4,6 @@
+ from ..kinds import CatalyticActivity
+ from .base import mol, s
+ 
+-let kat = LinearUnit<CatalyticActivity>.define(CatalyticActivity(), "kat", mol / s)
++const kat = LinearUnit<CatalyticActivity>.define(CatalyticActivity(), "kat", mol / s)
+ 
+ export kat
+diff --git a/packages/measure/src/standard/si/electromagnetism.telos b/packages/measure/src/standard/si/electromagnetism.telos
+--- a/packages/measure/src/standard/si/electromagnetism.telos
++++ b/packages/measure/src/standard/si/electromagnetism.telos
+@@ -10,21 +10,21 @@
+ from .geometry import m2
+ from .mechanics import W
+ 
+-let C = LinearUnit<ElectricCharge>.define(ElectricCharge(), "C", A * s)
+-let V = LinearUnit<Voltage>.define(Voltage(), "V", W / A)
+-let ohm = LinearUnit<Resistance>.define(Resistance(), "Ω", V / A)
+-let S = LinearUnit<Conductance>.define(Conductance(), "S", A / V)
+-let F = LinearUnit<Capacitance>.define(Capacitance(), "F", C / V)
+-let Wb = LinearUnit<MagneticFlux>.define(MagneticFlux(), "Wb", V * s)
+-let tesla = LinearUnit<MagneticFluxDensity>.define(MagneticFluxDensity(), "T", Wb / m2)
+-let H = LinearUnit<Inductance>.define(Inductance(), "H", Wb / A)
++const C = LinearUnit<ElectricCharge>.define(ElectricCharge(), "C", A * s)
++const V = LinearUnit<Voltage>.define(Voltage(), "V", W / A)
++const ohm = LinearUnit<Resistance>.define(Resistance(), "Ω", V / A)
++const S = LinearUnit<Conductance>.define(Conductance(), "S", A / V)
++const F = LinearUnit<Capacitance>.define(Capacitance(), "F", C / V)
++const Wb = LinearUnit<MagneticFlux>.define(MagneticFlux(), "Wb", V * s)
++const tesla = LinearUnit<MagneticFluxDensity>.define(MagneticFluxDensity(), "T", Wb / m2)
++const H = LinearUnit<Inductance>.define(Inductance(), "H", Wb / A)
+ 
+-let mA = milli(A)
+-let uA = micro(A)
+-let mV = milli(V)
+-let kV = kilo(V)
+-let kohm = kilo(ohm)
+-let Mohm = mega(ohm)
+-let uF = micro(F)
++const mA = milli(A)
++const uA = micro(A)
++const mV = milli(V)
++const kV = kilo(V)
++const kohm = kilo(ohm)
++const Mohm = mega(ohm)
++const uF = micro(F)
+ 
+ export C, V, ohm, S, F, Wb, tesla, H, mA, uA, mV, kV, kohm, Mohm, uF
+diff --git a/packages/measure/src/standard/si/nuclear.telos b/packages/measure/src/standard/si/nuclear.telos
+--- a/packages/measure/src/standard/si/nuclear.telos
++++ b/packages/measure/src/standard/si/nuclear.telos
+@@ -6,8 +6,8 @@
+ from .geometry import m2
+ from .mechanics import J
+ 
+-let Bq = LinearUnit<Radioactivity>.define(Radioactivity(), "Bq", s ** -1)
+-let Gy = LinearUnit<AbsorbedDose>.define(AbsorbedDose(), "Gy", J / kg)
+-let Sv = LinearUnit<EquivalentDose>.define(EquivalentDose(), "Sv", J / kg)
++const Bq = LinearUnit<Radioactivity>.define(Radioactivity(), "Bq", s ** -1)
++const Gy = LinearUnit<AbsorbedDose>.define(AbsorbedDose(), "Gy", J / kg)
++const Sv = LinearUnit<EquivalentDose>.define(EquivalentDose(), "Sv", J / kg)
+ 
+ export Bq, Gy, Sv
+diff --git a/packages/measure/src/standard/si/photometry.telos b/packages/measure/src/standard/si/photometry.telos
+--- a/packages/measure/src/standard/si/photometry.telos
++++ b/packages/measure/src/standard/si/photometry.telos
+@@ -6,7 +6,7 @@
+ from .base import cd
+ from .geometry import m2
+ 
+-let lm = LinearUnit<LuminousFlux>.define(LuminousFlux(), "lm", cd * sr)
+-let lx = LinearUnit<Illuminance>.define(Illuminance(), "lx", lm / m2)
++const lm = LinearUnit<LuminousFlux>.define(LuminousFlux(), "lm", cd * sr)
++const lx = LinearUnit<Illuminance>.define(Illuminance(), "lx", lm / m2)
+ 
+ export lm, lx
+diff --git a/packages/measure/src/standard/information.telos b/packages/measure/src/standard/information.telos
+--- a/packages/measure/src/standard/information.telos
++++ b/packages/measure/src/standard/information.telos
+@@ -7,28 +7,28 @@
+ from .prefixes import kilo, mega, giga, tera
+ from .si.base import s
+ 
+-let bit = LinearUnit<Information>.base(Information(), "bit")
+-let B = bit.scaled(by: Rational.whole(8), symbol: "B")
++const bit = LinearUnit<Information>.base(Information(), "bit")
++const B = bit.scaled(by: Rational.whole(8), symbol: "B")
+ 
+-let kB = kilo(B)
+-let MB = mega(B)
+-let GB = giga(B)
+-let TB = tera(B)
++const kB = kilo(B)
++const MB = mega(B)
++const GB = giga(B)
++const TB = tera(B)
+ 
+-let kibi = Prefix.define("Ki", scale: Rational.whole(1024))
++const kibi = Prefix.define("Ki", scale: Rational.whole(1024))
+ let mebi = Prefix.define("Mi", scale: Rational.whole(1024 ** 2))
+ let gibi = Prefix.define("Gi", scale: Rational.whole(1024 ** 3))
+ let tebi = Prefix.define("Ti", scale: Rational.whole(1024 ** 4))
+ 
+-let KiB = kibi(B)
++const KiB = kibi(B)
+ let MiB = mebi(B)
+ let GiB = gibi(B)
+ let TiB = tebi(B)
+ 
+-let bps = LinearUnit<DataRate>.define(DataRate(), "bit/s", bit / s)
+-let kbps = kilo(bps)
+-let Mbps = mega(bps)
+-let Gbps = giga(bps)
++const bps = LinearUnit<DataRate>.define(DataRate(), "bit/s", bit / s)
++const kbps = kilo(bps)
++const Mbps = mega(bps)
++const Gbps = giga(bps)
+ 
+ export (
+   bit, B, kB, MB, GB, TB,
+diff --git a/packages/measure/src/standard/accepted.telos b/packages/measure/src/standard/accepted.telos
+--- a/packages/measure/src/standard/accepted.telos
++++ b/packages/measure/src/standard/accepted.telos
+@@ -6,15 +6,15 @@
+ from .si.base import m, kg
+ 
+ /// International inch: exactly 0.0254 m.
+-let inch = LinearUnit<Length>.define(
++const inch = LinearUnit<Length>.define(
+   Length(), "in",
+   m.expression.scaled(by: Rational.of(127, over: 5000), symbol: "in")
+ )
+-let ft = inch.scaled(by: Rational.whole(12), symbol: "ft")
+-let yd = ft.scaled(by: Rational.whole(3), symbol: "yd")
+-let mi = yd.scaled(by: Rational.whole(1760), symbol: "mi")
++const ft = inch.scaled(by: Rational.whole(12), symbol: "ft")
++const yd = ft.scaled(by: Rational.whole(3), symbol: "yd")
++const mi = yd.scaled(by: Rational.whole(1760), symbol: "mi")
+ 
+ /// Metric tonne: exactly 1000 kg.
+-let tonne = kg.scaled(by: Rational.thousand, symbol: "t")
++const tonne = kg.scaled(by: Rational.thousand, symbol: "t")
+ 
+ export inch, ft, yd, mi, tonne

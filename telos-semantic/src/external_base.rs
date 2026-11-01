@@ -96,6 +96,7 @@ pub struct ExternalSemanticSessionSeed {
     pub(crate) static_case_signatures: Arc<crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>>,
     pub(crate) static_definitions: Arc<StaticDefinitionTable>,
     pub(crate) static_constants: Arc<StaticConstantTable>,
+    pub(crate) static_callable_programs: Arc<crate::static_callable::StaticCallableProgramTable>,
     pub(crate) module_static_bindings: Arc<crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>>,
 }
 
@@ -148,6 +149,7 @@ impl ExternalSemanticSessionSeed {
         let mut static_case_signatures = crate::ordered_map::OrderedMap::default();
         let mut static_definitions = StaticDefinitionTable::new();
         let mut static_constants = StaticConstantTable::new();
+        let mut static_callable_programs = crate::static_callable::StaticCallableProgramTable::default();
         let mut module_static_bindings = crate::parent_map::ParentMap::default();
         let mut conditional_dispatch = BTreeMap::<crate::impls::InherentImplTarget, crate::impls::ConditionalInherentMemberSet>::new();
 
@@ -440,6 +442,13 @@ impl ExternalSemanticSessionSeed {
                 }
                 static_constants.insert(Arc::clone(product));
             }
+            for (callable, lowering) in snapshot.static_callable_programs.iter() {
+                validate_owner(&modules, generation_index, callable.module(), "static callable program")?;
+                if static_callable_programs.get(callable).is_some() {
+                    return Err(incomplete(format!("static callable is owned by multiple immutable artifact generations: {callable:?}")));
+                }
+                static_callable_programs.insert(callable.clone(), lowering.clone());
+            }
             for (module, bindings) in snapshot.module_static_bindings.iter() {
                 validate_owner(&modules, generation_index, module, "module static bindings")?;
                 if module_static_bindings.get(module).is_some() {
@@ -521,6 +530,7 @@ impl ExternalSemanticSessionSeed {
             static_case_signatures: Arc::new(static_case_signatures),
             static_definitions: Arc::new(static_definitions),
             static_constants: Arc::new(static_constants),
+            static_callable_programs: Arc::new(static_callable_programs),
             module_static_bindings: Arc::new(module_static_bindings),
         })
     }

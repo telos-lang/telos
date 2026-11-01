@@ -4757,21 +4757,20 @@ fn apply_contextual_variant(
 
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
     // 1. Local callable variable lookup
-    if let Some(fact) = ctx.lookup_local(&call.name) {
-        let binding_state = ctx.lookup_binding_info(&call.name).and_then(|info| ctx.flow.get_binding(info.id)).cloned();
-        let premise = CallPremise {
-            knowledge: fact.knowledge.clone(),
-            status: AnalysisStatus::Ready,
-            causal_invalidity: binding_state.as_ref().map(|state| state.causal_invalidity).unwrap_or_default(),
-            explanation: binding_state.as_ref().and_then(|state| state.explanation),
+    if ctx.lookup_local(&call.name).is_some() {
+        let callee_expression = Expr::Var {
+            value: call.name.clone(),
+            range: call.name_range.unwrap_or(call.range),
         };
+        let callee = synthesize_typed_expr(ctx, &callee_expression);
+        let premise = CallPremise::from_typed(ctx, &callee);
         let arguments = application_arguments(&call.args);
-        if let Some(ty) = fact.knowledge.ty() {
+        if let Some(ty) = callee.knowledge.ty() {
             if matches!(ctx.store.get(ty), TypeData::Family(_)) {
-                return synthesize_family_value_call(ctx, ty, fact.denotation.as_ref(), &premise, &arguments, expected, call.range);
+                return synthesize_family_value_call(ctx, ty, callee.denotation.as_ref(), &premise, &arguments, expected, call.range);
             }
 
-            if let Some(target) = super::call::callable_value_target(ctx.store, ty, fact.knowledge.status().unwrap_or(EvidenceStatus::Assumed)) {
+            if let Some(target) = super::call::callable_value_target(ctx.store, ty, callee.knowledge.status().unwrap_or(EvidenceStatus::Assumed)) {
                 match super::call::static_call_shape(&arguments) {
                     StaticCallShape::Exact(_) => {
                         return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
@@ -4835,7 +4834,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
             }
             return analyze_non_callable_invocation(ctx, &premise, &call.args, call.range).into();
         }
-        let reason = match &fact.knowledge {
+        let reason = match &callee.knowledge {
             TypeKnowledge::Unknown(_) => UnresolvedApplicationReason::PremiseUnknown,
             TypeKnowledge::Dynamic(reason) => UnresolvedApplicationReason::PremiseDynamic(reason.clone()),
             TypeKnowledge::Known(_) => unreachable!("known lexical value has a type"),

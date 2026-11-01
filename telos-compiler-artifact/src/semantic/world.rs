@@ -1686,6 +1686,52 @@ tagged!(StaticSemanticDependencyV1 {
     24 => ModuleStaticBindings { module: StableModuleRef },
 });
 
+tagged!(StaticCallableBodyLaneV1 {
+    0 => PublicEntry,
+    1 => ReachableHelper,
+});
+
+tagged!(StaticCallableDispatchV1 {
+    0 => Exact,
+    1 => Assumed { conformance: GenericConformanceKeyV1, requirement: CallableRequirementIdentityV1 },
+});
+
+record!(StaticCallablePatternBindingV1 {
+    binding: u32,
+    slot: u32,
+});
+
+record!(StaticCallablePatternV1 {
+    match_expression: u32,
+    arm_index: u32,
+    bindings: Vec<StaticCallablePatternBindingV1>,
+});
+
+record!(StaticCallableCallSiteV1 {
+    target: StableCallableRef,
+    specialization: Option<CallableCallSpecializationV1>,
+    dispatch: StaticCallableDispatchV1,
+    conditional_capability: Option<CallableConditionalSelectedCallCapabilityV1>,
+    result_type: Option<ArtifactTypeId>,
+    source: SpanV1,
+});
+
+record!(StaticCallableProgramV1 {
+    parameter_count: u32,
+    local_count: u32,
+    root: crate::semantic::operational::OperationalOpV1,
+    calls: Vec<StaticCallableCallSiteV1>,
+    patterns: Vec<StaticCallablePatternV1>,
+    conformance_evidence: Vec<CallableConformanceEvidenceNodeV1>,
+    static_constant_reads: Vec<StaticConstantSymbolV1>,
+});
+
+record!(StaticCallableBodyRecordV1 {
+    callable: StableCallableRef,
+    lane: StaticCallableBodyLaneV1,
+    program: StaticCallableProgramV1,
+});
+
 record!(CanonicalStaticProgramV1 {
     owner: StableDeclarationRef,
     parameter_count: u32,
@@ -2170,6 +2216,7 @@ pub(super) struct SemanticWorldValidationView<'a> {
     pub(super) static_case_catalogs: &'a [StaticDomainCaseCatalogRecordV1],
     pub(super) static_case_signatures: &'a [StaticCaseSignatureRecordV1],
     pub(super) associated_surfaces: &'a [AssociatedSurfaceRecordV1],
+    pub(super) static_callable_bodies: Option<&'a [StaticCallableBodyRecordV1]>,
 }
 
 impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
@@ -2196,6 +2243,7 @@ impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
             static_case_catalogs: &world.static_case_catalogs,
             static_case_signatures: &world.static_case_signatures,
             associated_surfaces: &world.associated_surfaces,
+            static_callable_bodies: None,
         }
     }
 }
@@ -2878,6 +2926,9 @@ impl SemanticWorldValidationView<'_> {
         if !self.callable_analyses.is_strictly_sorted() {
             return Err(invalid("callable analysis owners must be unique and sorted"));
         }
+        if let Some(static_callable_bodies) = self.static_callable_bodies {
+            self.validate_static_callable_bodies(static_callable_bodies, limits, allocations)?;
+        }
         validate_module_static_bindings(self, limits)?;
         validate_static_case_owners(self, limits, allocations)?;
         Ok(())
@@ -3250,6 +3301,252 @@ impl SemanticWorldValidationView<'_> {
             Err(invalid("conditional dispatch selection has no serialized implementation-member authority"))
         }
     }
+
+    fn validate_static_callable_bodies(
+        &self,
+        bodies: &[StaticCallableBodyRecordV1],
+        limits: &ValidationLimits,
+        allocations: &mut AllocationBudget,
+    ) -> Result<(), ArtifactError> {
+        if bodies.len() > limits.max_semantic_entries_per_family
+            || bodies.windows(2).any(|pair| pair[0].callable >= pair[1].callable)
+        {
+            return Err(invalid("static callable body owners are duplicated, unsorted, or exceed their limit"));
+        }
+        for body in bodies {
+            let signature_index = self
+                .callable_signatures
+                .binary_search_by(|signature| signature.callable.cmp(&body.callable))
+                .map_err(|_| invalid("static callable body owner has no canonical callable signature"))?;
+            let signature = &self.callable_signatures[signature_index];
+            let analysis = self
+                .callable_analyses
+                .find_by_callable(&body.callable)
+                .ok_or_else(|| invalid("static callable body owner has no checked callable analysis"))?;
+            if body.program.parameter_count as usize != signature.parameters.len()
+                || body.program.local_count as usize > limits.max_semantic_entries_per_family
+            {
+                return Err(invalid("static callable body frame layout disagrees with its callable signature or limit"));
+            }
+            if matches!(body.lane, StaticCallableBodyLaneV1::PublicEntry)
+                && (signature.static_call_contract != StaticCallContractV1::DeclaredConst
+                    || signature.implementation != ImplementationKindV1::Telos)
+            {
+                return Err(invalid("static callable public entry lacks a declared-const Telos signature"));
+            }
+            let program = &body.program;
+            if program.calls.len() > limits.max_semantic_entries_per_family
+                || program.patterns.len() > limits.max_semantic_entries_per_family
+                || program.conformance_evidence.len() > limits.max_semantic_entries_per_family
+                || program.static_constant_reads.len() > limits.max_semantic_entries_per_family
+                || program
+                    .static_constant_reads
+                    .windows(2)
+                    .any(|pair| (&pair[0].module, &pair[0].name) >= (&pair[1].module, &pair[1].name))
+            {
+                return Err(invalid("static callable program table is unsorted or exceeds its owner-local limit"));
+            }
+            for read in &program.static_constant_reads {
+                crate::semantic::operational::validate_module(&read.module, limits)?;
+                if read.name.is_empty() || read.name.len() > limits.max_string_bytes {
+                    return Err(invalid("static callable constant read has an invalid name"));
+                }
+            }
+            crate::semantic::operational::validate_op(
+                &program.root,
+                program.parameter_count,
+                program.local_count,
+                &[],
+                program.calls.len(),
+                program.patterns.len(),
+                0,
+                limits,
+            )?;
+
+            let mut pattern_provenance = allocations
+                .vector::<(u32, u32)>(program.patterns.len())
+                .map_err(allocation_error)?;
+            for pattern in &program.patterns {
+                let resolution = analysis
+                    .match_resolutions
+                    .iter()
+                    .find(|resolution| resolution.expression == pattern.match_expression)
+                    .ok_or_else(|| invalid("static callable pattern references an absent checked match expression"))?;
+                let arm = resolution
+                    .arms
+                    .iter()
+                    .find(|arm| arm.arm_index == pattern.arm_index)
+                    .ok_or_else(|| invalid("static callable pattern references an absent checked match arm"))?;
+                if pattern.bindings.len() > limits.max_semantic_entries_per_family
+                    || pattern.bindings.windows(2).any(|pair| pair[0].binding >= pair[1].binding)
+                    || pattern.bindings.iter().any(|binding| {
+                        binding.binding as usize >= analysis.bindings.len() || binding.slot >= program.local_count
+                    })
+                {
+                    return Err(invalid("static callable pattern bindings are unsorted, dangling, or out of range"));
+                }
+                let mut checked_bindings = allocations
+                    .vector::<u32>(arm.bindings.len())
+                    .map_err(allocation_error)?;
+                checked_bindings.extend(arm.bindings.iter().map(|binding| binding.binding));
+                checked_bindings.sort_unstable();
+                if checked_bindings.windows(2).any(|pair| pair[0] == pair[1])
+                    || checked_bindings.len() != pattern.bindings.len()
+                    || checked_bindings
+                        .iter()
+                        .zip(&pattern.bindings)
+                        .any(|(checked, static_binding)| *checked != static_binding.binding)
+                {
+                    return Err(invalid("static callable pattern bindings disagree with the checked match arm"));
+                }
+                let mut slots = allocations.vector::<u32>(pattern.bindings.len()).map_err(allocation_error)?;
+                slots.extend(pattern.bindings.iter().map(|binding| binding.slot));
+                slots.sort_unstable();
+                if slots.windows(2).any(|pair| pair[0] == pair[1]) {
+                    return Err(invalid("static callable pattern local slots are duplicated"));
+                }
+                pattern_provenance.push((pattern.match_expression, pattern.arm_index));
+            }
+            pattern_provenance.sort_unstable();
+            if pattern_provenance.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err(invalid("static callable pattern provenance is duplicated"));
+            }
+
+            validate_callable_evidence_graph(&[], &program.conformance_evidence, limits, allocations)?;
+            for call in &program.calls {
+                if call.source.start > call.source.end || call.target.selector.is_empty() || call.target.selector.len() > limits.max_string_bytes {
+                    return Err(invalid("static callable call-site identity or source range is invalid"));
+                }
+                if matches!(&call.dispatch, StaticCallableDispatchV1::Exact)
+                    && stable_callable_project(&call.target) == stable_callable_project(&body.callable)
+                {
+                    let target_signature_index = self
+                        .callable_signatures
+                        .binary_search_by(|signature| signature.callable.cmp(&call.target))
+                        .map_err(|_| invalid("local exact static callable target has no canonical callable signature"))?;
+                    if self.callable_signatures[target_signature_index].implementation == ImplementationKindV1::Telos
+                        && bodies
+                            .binary_search_by(|target_body| target_body.callable.cmp(&call.target))
+                            .is_err()
+                    {
+                        return Err(invalid("local exact Telos static callable target has no portable body"));
+                    }
+                }
+                if let Some(result_type) = call.result_type {
+                    self.validate_denotation_type(result_type)?;
+                }
+                if let Some(specialization) = &call.specialization {
+                    if specialization.bindings.len() > limits.max_semantic_entries_per_family
+                        || specialization.bindings.windows(2).any(|pair| pair[0].parameter >= pair[1].parameter)
+                        || specialization.conformances.len() > limits.max_semantic_entries_per_family
+                    {
+                        return Err(invalid("static callable specialization bindings are invalid or unsorted"));
+                    }
+                    for binding in &specialization.bindings {
+                        let parameter = self
+                            .type_graph
+                            .parameters
+                            .get(binding.parameter.0 as usize)
+                            .ok_or_else(|| invalid("static callable specialization references an absent type parameter"))?;
+                        let kind = self
+                            .type_graph
+                            .kinds
+                            .get(parameter.kind.0 as usize)
+                            .ok_or_else(|| invalid("static callable specialization parameter has an absent kind"))?;
+                        let owner_matches = match (&parameter.owner, &specialization.callable.owner) {
+                            (crate::semantic::type_store::ParameterOwnerV1::Callable { owner }, _) => owner == &specialization.callable,
+                            (
+                                crate::semantic::type_store::ParameterOwnerV1::Declaration { owner },
+                                StableCallableOwnerRef::Declaration(call_owner),
+                            ) => owner == call_owner,
+                            (
+                                crate::semantic::type_store::ParameterOwnerV1::Declaration { owner },
+                                StableCallableOwnerRef::Variant(call_owner),
+                            ) => owner == &call_owner.owner,
+                            (crate::semantic::type_store::ParameterOwnerV1::Impl { owner }, StableCallableOwnerRef::Conformance(call_owner)) => {
+                                owner == call_owner
+                            }
+                            _ => false,
+                        };
+                        if !owner_matches {
+                            return Err(invalid("static callable specialization parameter is not owned by its selected callable"));
+                        }
+                        match &binding.argument {
+                            StaticArgumentV1::Term { term } => {
+                                if term.0 as usize >= self.type_graph.types.len() || matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                                    return Err(invalid("static callable specialization term disagrees with its parameter kind or type graph"));
+                                }
+                            }
+                            StaticArgumentV1::RecordRow { row } => {
+                                if row.0 as usize >= self.type_graph.rows.len() || !matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                                    return Err(invalid("static callable specialization row disagrees with its parameter kind or type graph"));
+                                }
+                            }
+                            StaticArgumentV1::DynamicType => {
+                                if !matches!(kind, crate::semantic::type_store::KindV1::Type) {
+                                    return Err(invalid("Dynamic static callable argument requires a proper-type parameter"));
+                                }
+                            }
+                            StaticArgumentV1::Value { value } => {
+                                if value.0 as usize >= self.type_graph.values.values.len() || matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                                    return Err(invalid("static callable specialization value disagrees with its parameter kind or paired value graph"));
+                                }
+                            }
+                        }
+                    }
+                    for binding in &specialization.conformances {
+                        match &binding.source {
+                            CallableGenericCallConformanceSourceV1::Exact { evidence } => {
+                                validate_static_body_evidence_reference(&program.conformance_evidence, *evidence, Some(0))?;
+                            }
+                            CallableGenericCallConformanceSourceV1::Derived { evidence } => {
+                                validate_static_body_evidence_reference(&program.conformance_evidence, *evidence, Some(2))?;
+                            }
+                            CallableGenericCallConformanceSourceV1::CompilerDerived { evidence } => {
+                                validate_static_body_evidence_reference(&program.conformance_evidence, *evidence, Some(3))?;
+                            }
+                            CallableGenericCallConformanceSourceV1::Forwarded { .. } => {}
+                        }
+                    }
+                }
+                if let Some(capability) = &call.conditional_capability {
+                    self.validate_conditional_dispatch_selection(&capability.selection)?;
+                    validate_witness_specialization_references(&program.conformance_evidence, &capability.applicability)?;
+                    if let Some(bindings) = &capability.applicability.conformance_provenance {
+                        for binding in bindings {
+                            let (ordinal, expected) = match &binding.source {
+                                CallableGenericCallConformanceSourceV1::Exact { evidence } => (Some(*evidence), Some(0)),
+                                CallableGenericCallConformanceSourceV1::Derived { evidence } => (Some(*evidence), Some(2)),
+                                CallableGenericCallConformanceSourceV1::CompilerDerived { evidence } => (Some(*evidence), Some(3)),
+                                CallableGenericCallConformanceSourceV1::Forwarded { .. } => (None, None),
+                            };
+                            if let Some(ordinal) = ordinal {
+                                validate_static_body_evidence_reference(&program.conformance_evidence, ordinal, expected)?;
+                            }
+                        }
+                    }
+                }
+                if let StaticCallableDispatchV1::Assumed { conformance, requirement } = &call.dispatch
+                    && (conformance.trait_ref.declaration != requirement.owner
+                        || requirement.selector.is_empty()
+                        || requirement.selector.len() > limits.max_string_bytes
+                        || requirement.side > 1
+                        || !is_canonical_requirement_selector(&requirement.selector))
+                {
+                    return Err(invalid("static callable assumed dispatch requirement is invalid"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn stable_callable_project(callable: &StableCallableRef) -> &StableProjectRef {
+    match &callable.owner {
+        StableCallableOwnerRef::Declaration(owner) => &owner.module.project,
+        StableCallableOwnerRef::Variant(variant) => &variant.owner.module.project,
+        StableCallableOwnerRef::Conformance(implementation) => &implementation.module.project,
+    }
 }
 
 pub const SEMANTIC_WORLD_SCHEMA_V4: u32 = 4;
@@ -3260,6 +3557,8 @@ pub const SEMANTIC_WORLD_SCHEMA_V6: u32 = 6;
 /// (S01-R). V6 records have no such field, so V6 is rejected rather than read
 /// with a default that could grant `DeclaredConst` by omission.
 pub const SEMANTIC_WORLD_SCHEMA_V7: u32 = 7;
+/// SEMANTIC_WORLD now carries portable static callable bodies and their checked call authority.
+pub const SEMANTIC_WORLD_SCHEMA_V8: u32 = 8;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3285,6 +3584,7 @@ record!(SemanticWorldV4 {
     static_case_signatures: Vec<StaticCaseSignatureRecordV1>,
     associated_surfaces: Vec<AssociatedSurfaceRecordV1>,
     module_execution_authority: ModuleExecutionAuthorityV1,
+    static_callable_bodies: Vec<StaticCallableBodyRecordV1>,
 });
 
 impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
@@ -3311,6 +3611,7 @@ impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
             static_case_catalogs: &world.static_case_catalogs,
             static_case_signatures: &world.static_case_signatures,
             associated_surfaces: &world.associated_surfaces,
+            static_callable_bodies: Some(&world.static_callable_bodies),
         }
     }
 }
@@ -3319,7 +3620,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V7);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V8);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3329,7 +3630,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V7);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V8);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3351,9 +3652,8 @@ impl SemanticWorldV4 {
                     "unsupported semantic world schema: schema V3 is superseded by V4 for current-main authority".into(),
                 )));
             }
-            // V4 and V5 embed a type graph without its paired value section; V6
-            // callable signatures predate the static-call contract field.
-            if schema != SEMANTIC_WORLD_SCHEMA_V7 {
+            // Earlier schemas predate portable static callable bodies.
+            if schema != SEMANTIC_WORLD_SCHEMA_V8 {
                 return Err(invalid("unsupported semantic world schema"));
             }
             let world = Self::read(&mut input)?;
@@ -3694,7 +3994,7 @@ fn validate_static_definitions(
         }
         validate_static_definition_signature(&definition.signature, &definition.id, world.type_graph, limits)?;
         let program = &definition.canonical_program;
-        crate::semantic::operational::validate_op(&program.root, program.parameter_count, program.local_count, &program.applications, 0, limits)?;
+        crate::semantic::operational::validate_op(&program.root, program.parameter_count, program.local_count, &program.applications, 0, 0, 0, limits)?;
         if program.applications.len() > limits.max_semantic_entries_per_family
             || program.kinded_parameters.windows(2).any(|pair| pair[0] >= pair[1])
             || program.kinded_parameters.iter().any(|index| *index >= program.parameter_count)
@@ -6202,6 +6502,21 @@ fn callable_evidence_kind(node: &CallableConformanceEvidenceNodeV1) -> u8 {
         CallableConformanceEvidenceNodeV1::Derived { .. } => 2,
         CallableConformanceEvidenceNodeV1::CompilerDerived { .. } => 3,
     }
+}
+
+fn validate_static_body_evidence_reference(
+    nodes: &[CallableConformanceEvidenceNodeV1],
+    ordinal: u32,
+    expected_kind: Option<u8>,
+) -> Result<(), ArtifactError> {
+    let index = usize::try_from(ordinal).map_err(|_| invalid("static callable evidence ordinal exceeds address space"))?;
+    let node = nodes
+        .get(index)
+        .ok_or_else(|| invalid("static callable evidence reference is out of range"))?;
+    if expected_kind.is_some_and(|expected| callable_evidence_kind(node) != expected) {
+        return Err(invalid("static callable evidence reference has the wrong node kind"));
+    }
+    Ok(())
 }
 
 fn validate_callable_evidence_reference(record: CallableAnalysisValidationView<'_>, ordinal: u32, expected_kind: Option<u8>) -> Result<usize, ArtifactError> {

@@ -10,7 +10,8 @@ use telos_compiler_artifact::semantic::world::{
     CallableFlowNodeV1, CallableFlowStateSummaryV1, CallableGenericCallConformanceBindingV1, CallableGenericCallConformanceSourceV1,
     CallableGenericConformanceProofRefV1, CallableInitializationStateV1, CallableTypeEnvironmentV1, ConstructorSuperInitializerV1, EvidenceOriginV1,
     EvidenceSetV1, EvidenceStatusV1, GenericConformanceKeyV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
-    ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, ReturnContractValidationV1, SemanticWorldV3, SemanticWorldV4, StaticConstantSymbolV1,
+    ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, CallableSignatureRecordV1, ReturnContractValidationV1, SemanticWorldV3, SemanticWorldV4,
+    StaticConstantSymbolV1,
     TypeKnowledgeV1,
 };
 use telos_type_meta::identity::{
@@ -695,11 +696,317 @@ fn current_world(world: SemanticWorldV3) -> SemanticWorldV4 {
         static_case_catalogs: world.static_case_catalogs,
         static_case_signatures: world.static_case_signatures,
         associated_surfaces: world.associated_surfaces,
+        static_callable_bodies: vec![],
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: Vec::new(),
             runtime_requirements: Vec::new(),
         },
     }
+}
+
+fn declared_const_signature() -> CallableSignatureRecordV1 {
+    use telos_compiler_artifact::semantic::aggregates::{DeclaredTypeBasisV1, DeclaredTypeFactV1, DeclaredTypeStateV1, UnknownReasonV1};
+    use telos_compiler_artifact::semantic::world::{EffectSpecV1, ImplementationKindV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnFlowV1};
+
+    CallableSignatureRecordV1 {
+        callable: callable(),
+        owner: owner_ref(),
+        side: 0,
+        selector: callable().selector,
+        generics: None,
+        parameters: vec![],
+        declared_return: DeclaredTypeFactV1 {
+            state: DeclaredTypeStateV1::Unknown {
+                reason: UnknownReasonV1::NoTypeEvidence,
+            },
+            basis: DeclaredTypeBasisV1::Unspecified,
+        },
+        return_validation: ReturnContractValidationV1::NotApplicable,
+        inferred_return: None,
+        source: None,
+        implementation: ImplementationKindV1::Telos,
+        native_id: None,
+        effects: EffectSpecV1::Unknown,
+        raises: RaisesSpecV1::Unknown,
+        flow: ReturnFlowV1::Value,
+        lifecycle: NativeLifecycleSpecV1 {
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+        },
+        static_call_contract: StaticCallContractV1::DeclaredConst,
+    }
+}
+
+fn valid_static_callable_world() -> SemanticWorldV4 {
+    use telos_compiler_artifact::semantic::operational::OperationalOpV1;
+    use telos_compiler_artifact::semantic::world::{StaticCallableBodyLaneV1, StaticCallableBodyRecordV1, StaticCallableProgramV1};
+
+    let mut current = current_world(world(CallableAnalysisStatusV1::Complete));
+    current.callable_signatures = vec![declared_const_signature()];
+    current.static_callable_bodies = vec![StaticCallableBodyRecordV1 {
+        callable: callable(),
+        lane: StaticCallableBodyLaneV1::PublicEntry,
+        program: StaticCallableProgramV1 {
+            parameter_count: 0,
+            local_count: 0,
+            root: OperationalOpV1::Tuple { elements: vec![] },
+            calls: vec![],
+            patterns: vec![],
+            conformance_evidence: vec![],
+            static_constant_reads: vec![],
+        },
+    }];
+    current
+}
+
+fn valid_static_callable_match_world() -> SemanticWorldV4 {
+    use telos_compiler_artifact::module_world::SpanV1;
+    use telos_compiler_artifact::semantic::aggregates::UnknownReasonV1;
+    use telos_compiler_artifact::semantic::operational::{OperationalMatchArmV1, OperationalOpV1};
+    use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeEntryV1, TypeV1};
+    use telos_compiler_artifact::semantic::world::{
+        CallableBranchProofV1, CallableExhaustivenessV1, CallableMatchArmV1, CallableMatchResolutionV1, CallablePatternBindingV1,
+        CallablePatternSpaceV1, CallablePatternUsefulnessV1, StaticCallableBodyLaneV1, StaticCallableBodyRecordV1, StaticCallablePatternBindingV1,
+        StaticCallablePatternV1, StaticCallableProgramV1,
+    };
+
+    fn checked_pattern_binding(binding: u32, name: &str) -> CallablePatternBindingV1 {
+        CallablePatternBindingV1 {
+            binding,
+            name: name.into(),
+            knowledge: TypeKnowledgeV1::Unknown {
+                reason: UnknownReasonV1::NoTypeEvidence,
+            },
+            local_type: None,
+            source: SpanV1 { start: 0, end: 1 },
+        }
+    }
+
+    let unknown = TypeKnowledgeV1::Unknown {
+        reason: UnknownReasonV1::NoTypeEvidence,
+    };
+    let binding_pattern = |binding, name: &str| telos_compiler_artifact::semantic::world::CallablePatternV1::Binding {
+        binding,
+        name: name.into(),
+        knowledge: unknown.clone(),
+    };
+    let checked_bindings = vec![checked_pattern_binding(0, "shared"), checked_pattern_binding(1, "binding_1")];
+    let pattern = telos_compiler_artifact::semantic::world::CallablePatternV1::Tuple {
+        elements: vec![binding_pattern(0, "shared"), binding_pattern(1, "binding_1")],
+    };
+    let opaque = CallablePatternSpaceV1::Opaque {
+        ty: telos_compiler_artifact::semantic::type_store::ArtifactTypeId(0),
+    };
+    let tuple_space = CallablePatternSpaceV1::Tuple {
+        elements: vec![opaque.clone(), opaque],
+    };
+
+    let mut current = current_world(world(CallableAnalysisStatusV1::Complete));
+    current.type_graph.kinds = vec![KindV1::Type];
+    current.type_graph.types = vec![TypeEntryV1 {
+        kind: ArtifactKindId(0),
+        form: TypeV1::Nominal { declaration: owner_ref() },
+    }];
+    current.callable_signatures = vec![declared_const_signature()];
+    current.callable_analyses[0].bindings = vec![body_local_binding_row(0), body_local_binding_row(1), body_local_binding_row(2)];
+    current.callable_analyses[0].expressions = vec![expression_row(0)];
+    current.callable_analyses[0].match_resolutions = vec![CallableMatchResolutionV1 {
+        expression: 0,
+        scrutinee: unknown.clone(),
+        initial_space: tuple_space.clone(),
+        arms: vec![CallableMatchArmV1 {
+            arm_index: 0,
+            pattern,
+            reachable_space: tuple_space,
+            residual_after: CallablePatternSpaceV1::Empty,
+            bindings: checked_bindings,
+            proof: CallableBranchProofV1 {
+                bindings: vec![],
+                equalities: vec![],
+                local_bindings: vec![],
+                local_equalities: vec![],
+            },
+            usefulness: CallablePatternUsefulnessV1::Useful,
+            branch_result: unknown.clone(),
+        }],
+        result: unknown,
+        exhaustiveness: CallableExhaustivenessV1::Proven,
+    }];
+    current.static_callable_bodies = vec![StaticCallableBodyRecordV1 {
+        callable: callable(),
+        lane: StaticCallableBodyLaneV1::PublicEntry,
+        program: StaticCallableProgramV1 {
+            parameter_count: 0,
+            local_count: 3,
+            root: OperationalOpV1::Match {
+                scrutinee: Box::new(OperationalOpV1::Tuple { elements: vec![] }),
+                arms: vec![OperationalMatchArmV1 {
+                    pattern: 0,
+                    body: OperationalOpV1::Tuple { elements: vec![] },
+                }],
+            },
+            calls: vec![],
+            patterns: vec![StaticCallablePatternV1 {
+                match_expression: 0,
+                arm_index: 0,
+                bindings: vec![
+                    StaticCallablePatternBindingV1 { binding: 0, slot: 0 },
+                    StaticCallablePatternBindingV1 { binding: 1, slot: 1 },
+                ],
+            }],
+            conformance_evidence: vec![],
+            static_constant_reads: vec![],
+        },
+    }];
+    current
+}
+
+#[test]
+fn static_callable_body_codec_requires_exact_owner_lane_and_checked_references() {
+    use telos_compiler_artifact::semantic::operational::{OperationalMatchArmV1, OperationalOpV1};
+    use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeEntryV1, TypeV1};
+    use telos_compiler_artifact::semantic::world::{
+        ImplementationKindV1, StaticCallContractV1, StaticCallableCallSiteV1, StaticCallableDispatchV1,
+    };
+
+    let valid = valid_static_callable_world();
+    valid.validate(&Default::default()).expect("valid public const entry is owned by its exact signature and checked analysis");
+    let encoded = valid.encode().expect("static callable body world encodes");
+    let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("static callable body world decodes");
+    assert_eq!(decoded, valid, "body table survives the current semantic-world codec exactly");
+
+    let reject = |mutant: SemanticWorldV4| assert!(mutant.validate(&Default::default()).is_err());
+    let add_call = |world: &mut SemanticWorldV4, target: StableCallableRef, dispatch: StaticCallableDispatchV1| {
+        let body = &mut world.static_callable_bodies[0].program;
+        body.calls = vec![StaticCallableCallSiteV1 {
+            target,
+            specialization: None,
+            dispatch,
+            conditional_capability: None,
+            result_type: None,
+            source: SpanV1 { start: 0, end: 0 },
+        }];
+        body.root = OperationalOpV1::Call {
+            site: 0,
+            receiver: None,
+            arguments: vec![],
+        };
+    };
+
+    let mut missing_target_signature = valid.clone();
+    let mut missing_target = callable();
+    missing_target.selector = "absent".into();
+    add_call(&mut missing_target_signature, missing_target, StaticCallableDispatchV1::Exact);
+    reject(missing_target_signature);
+
+    let mut telos_target_without_body = valid.clone();
+    let mut telos_target = callable();
+    telos_target.selector = "zz_helper".into();
+    let mut telos_signature = declared_const_signature();
+    telos_signature.callable = telos_target.clone();
+    telos_signature.selector = telos_target.selector.clone();
+    telos_signature.static_call_contract = StaticCallContractV1::RuntimeOrdinary;
+    telos_target_without_body.callable_signatures.push(telos_signature);
+    add_call(&mut telos_target_without_body, telos_target, StaticCallableDispatchV1::Exact);
+    reject(telos_target_without_body);
+
+    let mut native_target_without_body = valid.clone();
+    let mut native_target = callable();
+    native_target.selector = "zz_native".into();
+    let mut native_signature = declared_const_signature();
+    native_signature.callable = native_target.clone();
+    native_signature.selector = native_target.selector.clone();
+    native_signature.implementation = ImplementationKindV1::Native;
+    native_signature.static_call_contract = StaticCallContractV1::RuntimeOrdinary;
+    native_target_without_body.callable_signatures.push(native_signature);
+    add_call(&mut native_target_without_body, native_target, StaticCallableDispatchV1::Exact);
+    native_target_without_body
+        .validate(&Default::default())
+        .expect("a local native target needs its canonical signature but has no portable Telos body");
+
+    let mut foreign_target_without_signature = valid.clone();
+    let mut foreign_target = callable();
+    let StableCallableOwnerRef::Declaration(owner) = &mut foreign_target.owner else { unreachable!() };
+    owner.module.project = StableProjectRef::SourceArtifact {
+        logical_uri: "source://dependency".into(),
+        source_fingerprint: telos_type_meta::fingerprint::Fingerprint128::ZERO,
+    };
+    add_call(&mut foreign_target_without_signature, foreign_target, StaticCallableDispatchV1::Exact);
+    foreign_target_without_signature
+        .validate(&Default::default())
+        .expect("foreign exact targets are checked when dependency artifacts are linked");
+
+    let mut assumed_target_without_body = valid.clone();
+    assumed_target_without_body.type_graph.kinds = vec![KindV1::Type];
+    assumed_target_without_body.type_graph.types = vec![TypeEntryV1 {
+        kind: ArtifactKindId(0),
+        form: TypeV1::Nominal { declaration: owner_ref() },
+    }];
+    let mut abstract_target = callable();
+    abstract_target.selector = "abstract".into();
+    add_call(
+        &mut assumed_target_without_body,
+        abstract_target,
+        StaticCallableDispatchV1::Assumed {
+            conformance: generic_conformance_key(),
+            requirement: telos_compiler_artifact::semantic::world::CallableRequirementIdentityV1 {
+                owner: owner_ref(),
+                selector: "abstract".into(),
+                side: 0,
+            },
+        },
+    );
+    assumed_target_without_body
+        .validate(&Default::default())
+        .expect("an assumed abstract requirement has no local exact body to close");
+
+    let mut dangling_owner = valid.clone();
+    dangling_owner.static_callable_bodies[0].callable.selector = "missing".into();
+    reject(dangling_owner);
+
+    let mut duplicate_owner = valid.clone();
+    duplicate_owner.static_callable_bodies.push(duplicate_owner.static_callable_bodies[0].clone());
+    reject(duplicate_owner);
+
+    let mut nonconst_entry = valid.clone();
+    nonconst_entry.callable_signatures[0].static_call_contract = StaticCallContractV1::RuntimeOrdinary;
+    reject(nonconst_entry);
+
+    let valid_match = valid_static_callable_match_world();
+    let mut mismatched_pattern_bindings = valid_match.clone();
+    mismatched_pattern_bindings.static_callable_bodies[0].program.patterns[0].bindings[1].binding = 2;
+    reject(mismatched_pattern_bindings);
+
+    let mut duplicate_pattern_slots = valid_match.clone();
+    duplicate_pattern_slots.static_callable_bodies[0].program.patterns[0].bindings[1].slot = 0;
+    reject(duplicate_pattern_slots);
+
+    let mut dangling_checked_match = valid_match;
+    dangling_checked_match.static_callable_bodies[0].program.patterns[0].match_expression = 1;
+    reject(dangling_checked_match);
+
+    let mut dangling_checked_arm = valid_static_callable_match_world();
+    dangling_checked_arm.static_callable_bodies[0].program.patterns[0].arm_index = 1;
+    reject(dangling_checked_arm);
+
+    let mut dangling_call_site = valid.clone();
+    dangling_call_site.static_callable_bodies[0].program.root = OperationalOpV1::Call {
+        site: 0,
+        receiver: None,
+        arguments: vec![],
+    };
+    reject(dangling_call_site);
+
+    let mut dangling_pattern_ref = valid;
+    dangling_pattern_ref.static_callable_bodies[0].program.root = OperationalOpV1::Match {
+        scrutinee: Box::new(OperationalOpV1::Tuple { elements: vec![] }),
+        arms: vec![OperationalMatchArmV1 {
+            pattern: 0,
+            body: OperationalOpV1::Tuple { elements: vec![] },
+        }],
+    };
+    reject(dangling_pattern_ref);
 }
 
 #[test]

@@ -1242,6 +1242,10 @@ impl ExternalSemanticQueryGeneration {
     pub fn snapshot(&self) -> &Arc<SemanticSnapshot> {
         &self.snapshot
     }
+    /// Executable static callable authority published with this immutable image.
+    pub fn static_callable_programs(&self) -> &Arc<crate::static_callable::StaticCallableProgramTable> {
+        &self.snapshot.static_callable_programs
+    }
     pub fn queries(&self) -> &Arc<CanonicalSemanticQueryImage> {
         &self.queries
     }
@@ -1470,6 +1474,10 @@ impl CanonicalUniverseFormalImage {
     /// Complete authoritative final snapshot; all semantic families stay here.
     pub fn snapshot(&self) -> &Arc<SemanticSnapshot> {
         &self.snapshot
+    }
+    /// Executable static callable authority published with this immutable image.
+    pub fn static_callable_programs(&self) -> &Arc<crate::static_callable::StaticCallableProgramTable> {
+        &self.snapshot.static_callable_programs
     }
     /// Module-layer P1 dependency adapter.
     pub fn modules(&self) -> &Arc<CanonicalExternalModuleWorld> {

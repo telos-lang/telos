@@ -105,7 +105,7 @@ impl<K, N> Quantity<K, N>
     order === Ordering::Greater or order === Ordering::Equal
   }
 
-  *<R>(_ other: Quantity<R, N>)
+  const *<R>(_ other: Quantity<R, N>)
     -> Quantity<<K as ProductKind<R>>::Output, N>
     where
       R |= QuantityKind,

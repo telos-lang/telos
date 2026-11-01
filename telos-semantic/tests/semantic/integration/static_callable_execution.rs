@@ -4,11 +4,19 @@
 //! Every assertion reads the compiler's published constant product: its
 //! outcome, its exact static value, and its diagnostics.
 
-use crate::semantic::support::Fixture;
+use crate::semantic::support::{Fixture, WorkspaceFixture};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath};
+use telos_modules::interface::InterfaceBuilder;
+use telos_modules::linker::ModuleLinker;
+use telos_modules::project::ProjectUniverse;
+use telos_modules::source::{ModuleKind, ParsedModuleUnit};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::static_constant::StaticConstantId;
 use telos_semantic::static_eval::StaticEvalOutcome;
 use telos_semantic::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
+use telos_semantic::{SemanticWorkspaceInput, analyze_workspace};
 
 /// Renders a static value structurally: `Owner(components…)` for data,
 /// `Selector(fields…)` for variants, quoted strings, and plain scalars.
@@ -71,6 +79,174 @@ const s = p.sum
 
     assert_eq!(reduced(&fixture, "p"), "Pair(7, 1)");
     assert_eq!(reduced(&fixture, "s"), "8");
+}
+
+#[test]
+fn generic_receiver_values_execute_their_checked_call_target() {
+    let fixture = Fixture::new(
+        r#"
+data Generic<T>(_ kind: T, _ value: Int)
+
+impl<T> Generic<T> {
+  call(_ value: Int) -> Generic<T> { Generic(self.kind, value) }
+}
+
+const unit = Generic(1, 2)
+const direct = unit(10)
+const explicit = unit.call(10)
+"#,
+    );
+
+    assert_eq!(reduced(&fixture, "unit"), "Generic(1, 2)");
+    assert_eq!(reduced(&fixture, "direct"), "Generic(1, 10)");
+    assert_eq!(reduced(&fixture, "explicit"), "Generic(1, 10)");
+
+    let checked = |name: &str| {
+        let id = StaticConstantId::new(fixture.module.clone(), name);
+        fixture
+            .analysis
+            .snapshot
+            .static_constant(&id)
+            .and_then(|product| product.checked.as_ref())
+            .unwrap_or_else(|| panic!("missing checked initializer for `{name}`"))
+    };
+    let direct = checked("direct");
+    let explicit = checked("explicit");
+    let direct_root = direct.expression.root.range();
+    let explicit_root = explicit.expression.root.range();
+    let direct_call = direct
+        .expression
+        .expressions
+        .iter()
+        .find(|(_, analysis)| analysis.range == direct_root)
+        .map(|(_, analysis)| analysis)
+        .expect("direct call analysis");
+    let explicit_call = explicit
+        .expression
+        .expressions
+        .iter()
+        .find(|(_, analysis)| analysis.range == explicit_root)
+        .map(|(_, analysis)| analysis)
+        .expect("explicit call analysis");
+    assert_eq!(direct_call.callable, explicit_call.callable);
+    assert_eq!(direct_call.call_specialization, explicit_call.call_specialization);
+
+    let telos_ast::ast::Expr::UnqualifiedCall(call) = &direct.expression.root else {
+        panic!("expected the direct call syntax");
+    };
+    let name_range = call.name_range.expect("callee name range");
+    let callee_read = direct
+        .expression
+        .expressions
+        .iter()
+        .find(|(_, analysis)| analysis.range == name_range)
+        .map(|(_, analysis)| analysis)
+        .expect("callee binding read analysis");
+    let binding = callee_read.binding_read.expect("callee binding identity");
+    let unit_symbol = telos_modules::linker::SymbolId {
+        module: fixture.module.clone(),
+        name: "unit".into(),
+    };
+    assert_eq!(direct.expression.static_constant_bindings.get(&binding), Some(&unit_symbol));
+    assert!(direct.expression.static_constant_reads.contains(&unit_symbol));
+}
+
+#[test]
+fn same_project_nested_packages_allow_unannotated_static_helper_inference() {
+    let module = |parts: &[&str]| {
+        ModuleId::universe(ModulePath::from_components(
+            parts
+                .iter()
+                .map(|part| ModuleComponent::from_identifier(part).expect("valid package module component"))
+                .collect::<Vec<_>>(),
+        ))
+    };
+    let package = module(&["catalog"]);
+    let nested_package = module(&["catalog", "nested"]);
+    let provider = module(&["catalog", "nested", "api"]);
+    let consumer = module(&["catalog", "client"]);
+
+    let mut sources = BTreeMap::new();
+    let mut interfaces = BTreeMap::new();
+    for (id, kind, text) in [
+        (package, ModuleKind::Package, ""),
+        (nested_package, ModuleKind::Package, ""),
+        (
+            provider.clone(),
+            ModuleKind::Module,
+            "class Builder {\n  @class build(_ value: Int) -> Int { value + 1 }\n}\nexport Builder\n",
+        ),
+        (
+            consumer.clone(),
+            ModuleKind::Module,
+            "from catalog.nested.api import Builder\nconst answer = Builder.build(41)\n",
+        ),
+    ] {
+        let source: Arc<str> = Arc::from(text);
+        let parsed = telos_ast::parse(&source, 0);
+        assert!(parsed.errors.is_empty(), "parse errors in {id:?}: {:#?}", parsed.errors);
+        let program = Arc::new(parsed.program);
+        let interface = InterfaceBuilder::build(id.clone(), kind, &program).expect("build module interface");
+        sources.insert(id.clone(), Arc::new(ParsedModuleUnit::new(id.clone(), kind, None, source, program)));
+        interfaces.insert(id, interface);
+    }
+
+    let resolved = BTreeMap::from([((consumer.clone(), "catalog.nested.api".to_owned()), provider.clone())]);
+    let linked = Arc::new(
+        ModuleLinker::new(Arc::new(ProjectUniverse::new()), interfaces)
+            .link_all(consumer.clone(), &resolved)
+            .expect("link same-project nested package fixture"),
+    );
+    let analysis = analyze_workspace(SemanticWorkspaceInput::new(linked, sources, 1)).expect("semantic analysis");
+
+    let id = StaticConstantId::new(consumer, "answer");
+    let product = analysis.snapshot.static_constant(&id).expect("answer static constant");
+    let StaticEvalOutcome::Reduced(value) = &product.outcome else {
+        panic!("unannotated same-project helper did not reduce: {:?}\n{:#?}", product.outcome, product.diagnostics);
+    };
+    assert_eq!(render(&analysis.snapshot.static_values, *value), "42");
+
+    let checked = product.checked.as_ref().expect("checked initializer");
+    let root_range = checked.expression.root.range();
+    let call = checked
+        .expression
+        .expressions
+        .iter()
+        .find(|(_, expression)| expression.range == root_range)
+        .map(|(_, expression)| expression)
+        .expect("root call analysis");
+    let target = call.callable.as_ref().expect("ordinary checked target");
+    assert_eq!(target.module(), &provider);
+    let signature = analysis.snapshot.callable_signatures.get(target).expect("provider callable signature");
+    assert_eq!(signature.static_call_contract, telos_semantic::signature::StaticCallContract::RuntimeOrdinary);
+}
+
+#[test]
+fn foreign_project_const_native_equality_reduces_by_exact_registry_target() {
+    let fixture = WorkspaceFixture::new().module("main", "const equal: Bool = 1 == 1\n").analyze();
+    let module = fixture.module("main");
+    let id = StaticConstantId::new(module.clone(), "equal");
+    let product = fixture.analysis.snapshot.static_constant(&id).expect("equal static constant");
+    let StaticEvalOutcome::Reduced(value) = &product.outcome else {
+        panic!("registered native equality did not reduce: {:?}", product.outcome);
+    };
+    assert_eq!(render(&fixture.analysis.snapshot.static_values, *value), "true");
+
+    let checked = product.checked.as_ref().expect("checked initializer");
+    let root_range = checked.expression.root.range();
+    let call = checked
+        .expression
+        .expressions
+        .values()
+        .find(|expression| expression.range == root_range)
+        .expect("root equality call analysis");
+    let target = call.callable.as_ref().expect("ordinary checked equality target");
+    assert_ne!(module.project, target.module().project, "native equality must come from the foreign Universe project");
+    assert_eq!(
+        telos_semantic::const_native::ConstNativeRegistry::canonical().operation(target),
+        Some(telos_semantic::const_native::ConstNativeOperation::ObjectEqual),
+        "static native authority is tied to the exact checked callable"
+    );
 }
 
 #[test]

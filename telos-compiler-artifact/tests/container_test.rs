@@ -1,7 +1,7 @@
 use telos_compiler_artifact::*;
 
 fn semantic_world_schema() -> u32 {
-    telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V7
+    telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V8
 }
 
 fn module_world_schema() -> u32 {

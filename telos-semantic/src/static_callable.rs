@@ -75,6 +75,10 @@ pub struct StaticCallSite {
 pub struct StaticCallablePattern {
     /// The checker's frozen pattern resolution.
     pub pattern: FrozenPatternResolution,
+    /// Exact checked match-expression row from which `pattern` was read.
+    pub match_expression: ExpressionId,
+    /// Arm within that checked match row.
+    pub arm_index: u32,
     /// Local slots receiving the pattern's bindings.
     pub bindings: Box<[(BindingId, u32)]>,
 }
@@ -115,6 +119,8 @@ pub enum StaticBlockReason {
     DynamicSend,
     /// The call selected a conditional inherent implementation.
     ConditionalDispatch,
+    /// A call enters another package without its declared static contract.
+    CrossPackageNonConst,
     /// Class instantiation outside a `throw`.
     ClassInstantiation,
     /// A syntactic construct outside the static subset.
@@ -131,6 +137,7 @@ impl std::fmt::Display for StaticBlockReason {
             Self::AmbiguousAuthority => f.write_str("the expression has ambiguous checked authority"),
             Self::DynamicSend => f.write_str("a Dynamic send is not static"),
             Self::ConditionalDispatch => f.write_str("conditional dispatch is not static"),
+            Self::CrossPackageNonConst => f.write_str("a cross-package static call requires a declared `const` callee"),
             Self::ClassInstantiation => f.write_str("class instantiation is not static"),
             Self::Construct(construct) => write!(f, "{construct} is not static"),
         }
@@ -160,10 +167,33 @@ pub enum StaticCallableLowering {
 /// Executable static programs of every callable reachable from a static use.
 #[derive(Clone, Debug, Default)]
 pub struct StaticCallableProgramTable {
-    entries: BTreeMap<CallableId, StaticCallableLowering>,
+    entries: Arc<crate::parent_map::ParentMap<CallableId, StaticCallableLowering>>,
 }
 
 impl StaticCallableProgramTable {
+    /// Publishes validated portable programs with allocation-accounted map storage.
+    /// Duplicate owners are rejected before the table becomes authoritative.
+    pub fn from_frozen_entries_with_allocation_budget(
+        entries: Vec<(CallableId, StaticCallableLowering)>,
+        allocations: &mut telos_type_meta::allocation::AllocationBudget,
+    ) -> Result<Self, crate::parent_map::FrozenParentMapError> {
+        let entries = crate::parent_map::ParentMap::from_frozen_entries_with_allocation_budget(entries, allocations)?;
+        Ok(Self {
+            entries: allocations.arc(entries).map_err(crate::parent_map::FrozenParentMapError::Allocation)?,
+        })
+    }
+
+    /// Shares immutable imported authority; new entries belong only to this table.
+    pub fn with_parent(parent: Arc<Self>) -> Self {
+        Self { entries: Arc::new(crate::parent_map::ParentMap::with_parent(Arc::clone(&parent.entries))) }
+    }
+
+    /// Inserts one source-owned or validated imported lowering.
+    /// Canonical parent identities cannot be overwritten.
+    pub fn insert(&mut self, callable: CallableId, lowering: StaticCallableLowering) -> Option<StaticCallableLowering> {
+        Arc::make_mut(&mut self.entries).insert(callable, lowering)
+    }
+
     /// The lowering of `callable`, if it was reached.
     pub fn get(&self, callable: &CallableId) -> Option<&StaticCallableLowering> {
         self.entries.get(callable)
@@ -188,7 +218,7 @@ impl StaticCallableProgramTable {
         let mut table = Self::default();
         for (analysis, syntax) in bodies {
             let lowering = lower_callable(analysis, syntax, is_static_constant, values);
-            table.entries.insert(analysis.callable.clone(), lowering);
+            table.insert(analysis.callable.clone(), lowering);
         }
         table
     }
@@ -578,14 +608,14 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_match(&mut self, match_expr: &telos_ast::ast::MatchExpr) -> Lowered {
-        let Some(resolution) = self
+        let Some((match_expression, resolution)) = self
             .analyses_at(match_expr.range)
             .iter()
-            .find_map(|candidate| self.analysis.match_resolutions.get(&candidate.id))
+            .find_map(|candidate| self.analysis.match_resolutions.get(&candidate.id).map(|resolution| (candidate.id, resolution)))
         else {
             return Err((match_expr.range, StaticBlockReason::MissingAuthority));
         };
-        if resolution.arms.len() != match_expr.arms.len() {
+        if resolution.expression != match_expression || resolution.arms.len() != match_expr.arms.len() {
             return Err((match_expr.range, StaticBlockReason::MissingAuthority));
         }
         let scrutinee = self.lower_expr(&match_expr.value)?;
@@ -597,6 +627,8 @@ impl<'a> Lowerer<'a> {
             let pattern = u32::try_from(self.patterns.len()).map_err(|_| (arm.range, StaticBlockReason::Construct("this match")))?;
             self.patterns.push(StaticCallablePattern {
                 pattern: arm_resolution.pattern.clone(),
+                match_expression,
+                arm_index: arm_resolution.arm_index,
                 bindings: bindings.into_boxed_slice(),
             });
             let body = match &arm.branch {
@@ -868,7 +900,13 @@ pub enum StaticIneligibility {
 /// ineligible callee (greatest fixpoint). Assumed trait dispatch edges are
 /// decided by the executing evidence and are not edges here. `external`
 /// decides callees without a lowered body (foreign or native callables).
-pub fn static_ineligibility(table: &StaticCallableProgramTable, external: &dyn Fn(&CallableId) -> bool) -> BTreeMap<CallableId, StaticIneligibility> {
+/// `authorized_edge` enforces the checked package boundary even when a
+/// foreign implementation helper's program is present in the table.
+pub fn static_ineligibility(
+    table: &StaticCallableProgramTable,
+    external: &dyn Fn(&CallableId) -> bool,
+    authorized_edge: &dyn Fn(&telos_modules::ModuleId, &CallableId) -> bool,
+) -> BTreeMap<CallableId, StaticIneligibility> {
     let registry = crate::const_native::ConstNativeRegistry::canonical();
     let mut ineligible = BTreeMap::new();
     for (callable, lowering) in table.iter() {
@@ -885,11 +923,12 @@ pub fn static_ineligibility(table: &StaticCallableProgramTable, external: &dyn F
             }
             let failing = program.calls.iter().find(|site| {
                 matches!(site.dispatch, StaticCallDispatch::Exact)
-                    && registry.operation(&site.target).is_none()
-                    && match table.get(&site.target) {
-                        Some(_) => ineligible.contains_key(&site.target),
-                        None => !external(&site.target),
-                    }
+                    && (!authorized_edge(callable.module(), &site.target)
+                        || (registry.operation(&site.target).is_none()
+                            && match table.get(&site.target) {
+                                Some(_) => ineligible.contains_key(&site.target),
+                                None => !external(&site.target),
+                            }))
             });
             if let Some(site) = failing {
                 ineligible.insert(

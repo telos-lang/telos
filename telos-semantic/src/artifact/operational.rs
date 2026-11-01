@@ -5,10 +5,10 @@ use super::import::{
     import_stable_selector_with_allocation_budget,
 };
 use crate::identity::VariantId;
-use crate::metadata::stable_identity::{to_stable_declaration_with_context, to_stable_module_with_context};
+use crate::metadata::stable_identity::{to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context};
 use crate::static_definition::{
     CanonicalCheckedStaticApplication, CanonicalStaticApplicationArgument, CanonicalStaticProgram, CheckedStaticApplication, CheckedStaticApplicationArgument,
-    CheckedStaticBody, OperationalNode, OperationalTarget, OperationalTemplate, StaticBinaryOp, StaticBodyId, StaticDefinitionBodyRepr,
+    CheckedStaticBody, OperationalMatchArm, OperationalNode, OperationalTarget, OperationalTemplate, StaticBinaryOp, StaticBodyId, StaticDefinitionBodyRepr,
     StaticDefinitionSignature, StaticUnaryOp,
 };
 use crate::static_domain::StaticValueDomain;
@@ -569,6 +569,222 @@ pub fn register_operational_template_roots(
     Ok(ordinal)
 }
 
+pub(crate) fn register_static_callable_program_roots(
+    program: &crate::static_callable::StaticCallableProgram,
+    static_context: &mut StaticExportContext,
+    type_context: &mut TypeExportContext,
+) -> Result<u32, ArtifactError> {
+    use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, CanonicalTypeRootKey, StableOwnerRef};
+
+    fn walk(
+        node: &OperationalNode,
+        static_context: &mut StaticExportContext,
+        type_context: &mut TypeExportContext,
+        owner: &StableOwnerRef,
+        ordinal: &mut u32,
+    ) -> Result<(), ArtifactError> {
+        let key = CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::StaticDefAndBinding,
+            owner: owner.clone(),
+            product_subkey: *ordinal,
+        };
+        *ordinal = ordinal.checked_add(1).ok_or_else(|| referential("static callable root ordinal overflow"))?;
+        match node {
+            OperationalNode::Constant(value) => static_context.register_root(key, *value)?,
+            OperationalNode::TypeForm(ty) => type_context.register_type_root(type_context.expected_lineage(), key, *ty)?,
+            OperationalNode::Sequence { result_type, elements } => {
+                type_context.register_type_root(type_context.expected_lineage(), key, *result_type)?;
+                for element in elements {
+                    walk(element, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::StaticConstruction { result_type, arguments, .. } => {
+                type_context.register_type_root(type_context.expected_lineage(), key, *result_type)?;
+                for argument in arguments {
+                    walk(argument, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::ReadParameter(_) | OperationalNode::ReadLocal(_) | OperationalNode::ReadStaticConstant(_) | OperationalNode::ReadReceiver
+            | OperationalNode::Break | OperationalNode::Continue | OperationalNode::Raise => {}
+            OperationalNode::WriteLocal(_, value) | OperationalNode::Unary { operand: value, .. } => {
+                walk(value, static_context, type_context, owner, ordinal)?;
+            }
+            OperationalNode::Binary { left, right, .. } => {
+                walk(left, static_context, type_context, owner, ordinal)?;
+                walk(right, static_context, type_context, owner, ordinal)?;
+            }
+            OperationalNode::If { condition, then_branch, else_branch } => {
+                walk(condition, static_context, type_context, owner, ordinal)?;
+                walk(then_branch, static_context, type_context, owner, ordinal)?;
+                if let Some(else_branch) = else_branch {
+                    walk(else_branch, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::Tuple { elements } => {
+                for element in elements {
+                    walk(element, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::MemberProjection { target, .. } | OperationalNode::ComponentProjection { target, .. } => {
+                walk(target, static_context, type_context, owner, ordinal)?;
+            }
+            OperationalNode::StaticApplication { arguments, .. } => {
+                for argument in arguments {
+                    walk(argument, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::Block { statements, result, .. } => {
+                for statement in statements {
+                    walk(statement, static_context, type_context, owner, ordinal)?;
+                }
+                if let Some(result) = result {
+                    walk(result, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::Return(value) => {
+                if let Some(value) = value {
+                    walk(value, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::Call { receiver, arguments, .. } => {
+                if let Some(receiver) = receiver {
+                    walk(receiver, static_context, type_context, owner, ordinal)?;
+                }
+                for argument in arguments {
+                    walk(argument, static_context, type_context, owner, ordinal)?;
+                }
+            }
+            OperationalNode::While { condition, body } => {
+                walk(condition, static_context, type_context, owner, ordinal)?;
+                walk(body, static_context, type_context, owner, ordinal)?;
+            }
+            OperationalNode::Match { scrutinee, arms } => {
+                walk(scrutinee, static_context, type_context, owner, ordinal)?;
+                for arm in arms {
+                    walk(&arm.body, static_context, type_context, owner, ordinal)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    let owner = StableOwnerRef::Callable(to_stable_callable_with_context(&program.callable, type_context.identity_context()));
+    let mut ordinal = 0;
+    walk(&program.root, static_context, type_context, &owner, &mut ordinal)?;
+    Ok(ordinal)
+}
+
+pub(crate) fn static_callable_artifact_lanes(
+    snapshot: &crate::snapshot::SemanticSnapshot,
+    scope: &super::projection::ArtifactProjectionScope,
+) -> Result<std::collections::BTreeMap<crate::identity::CallableId, telos_compiler_artifact::semantic::world::StaticCallableBodyLaneV1>, ArtifactError> {
+    use crate::signature::StaticCallContract;
+    use telos_common::modifier::ImplementationKind;
+    use crate::static_callable::{StaticCallDispatch, StaticCallableLowering};
+    use telos_common::modifier::Visibility;
+    use telos_compiler_artifact::semantic::world::StaticCallableBodyLaneV1 as Lane;
+
+    let mut lanes = std::collections::BTreeMap::new();
+    let mut pending = Vec::new();
+    for (callable, signature) in snapshot.callable_signatures.iter() {
+        if !scope.owns_callable(callable) || signature.static_call_contract != StaticCallContract::DeclaredConst {
+            continue;
+        }
+        let surface_public = snapshot.surfaces.get(&signature.owner).is_some_and(|surface| {
+            surface.surface(signature.side).callable_visibility.get(&signature.selector).copied() == Some(Visibility::Public)
+        });
+        let conditional_target = match &callable.owner {
+            crate::identity::CallableOwnerId::Declaration(owner) => Some(crate::impls::InherentImplTarget::Declaration(owner.clone())),
+            crate::identity::CallableOwnerId::Variant(variant) => Some(crate::impls::InherentImplTarget::ExactEnumCase(variant.clone())),
+            crate::identity::CallableOwnerId::Conformance(_) => None,
+        };
+        let conditional_public = conditional_target
+            .as_ref()
+            .and_then(|target| snapshot.dispatch.get_conditional_members(target))
+            .is_some_and(|members| {
+                members
+                    .members
+                    .iter()
+                    .any(|member| member.callable == *callable && member.visibility == Visibility::Public)
+            });
+        let public = surface_public || conditional_public;
+        if !public {
+            continue;
+        }
+        if signature.implementation != ImplementationKind::Telos {
+            // `const native` targets are authorized by the registry and have
+            // no Telos static body to publish here.
+            continue;
+        }
+        let Some(StaticCallableLowering::Program(_)) = snapshot.static_callable_programs.get(callable) else {
+            return Err(referential(format!("public declared-const callable `{}` has no executable static body", callable.selector.encode())));
+        };
+        lanes.insert(callable.clone(), Lane::PublicEntry);
+        pending.push(callable.clone());
+    }
+
+    while let Some(callable) = pending.pop() {
+        let Some(StaticCallableLowering::Program(program)) = snapshot.static_callable_programs.get(&callable) else {
+            return Err(referential("static callable artifact closure reached a missing or blocked source body"));
+        };
+        let mut targets = Vec::new();
+        for site in program.calls.iter() {
+            match &site.dispatch {
+                StaticCallDispatch::Exact => targets.push(site.target.clone()),
+                StaticCallDispatch::Assumed { requirement, .. } => {
+                    for (_, plan) in snapshot.conformance_witness_plans.iter() {
+                        if let Some(selection) = plan.requirements.get(requirement) {
+                            match selection {
+                                crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                                | crate::impls::RequirementSelectionTemplate::TraitDefault { callable }
+                                | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => targets.push(callable.clone()),
+                                crate::impls::RequirementSelectionTemplate::DataComponent { .. }
+                                | crate::impls::RequirementSelectionTemplate::ConditionalInherent { .. } => {}
+                            }
+                        }
+                    }
+                    for rule in snapshot.derived_conformance_rules.iter() {
+                        if let Some(selection) = rule.requirements.get(requirement) {
+                            match selection {
+                                crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                                | crate::impls::RequirementSelectionTemplate::TraitDefault { callable }
+                                | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => targets.push(callable.clone()),
+                                crate::impls::RequirementSelectionTemplate::DataComponent { .. }
+                                | crate::impls::RequirementSelectionTemplate::ConditionalInherent { .. } => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        targets.sort_unstable();
+        targets.dedup();
+        for target in targets {
+            if !scope.owns_callable(&target) || lanes.contains_key(&target) {
+                continue;
+            }
+            let Some(signature) = snapshot.callable_signatures.get(&target) else {
+                return Err(referential("static callable artifact edge has no canonical callable signature"));
+            };
+            let has_source_body = snapshot.callable_definitions.get(&target).is_some();
+            match snapshot.static_callable_programs.get(&target) {
+                Some(StaticCallableLowering::Program(_)) => {
+                    lanes.insert(target.clone(), Lane::ReachableHelper);
+                    pending.push(target);
+                }
+                Some(StaticCallableLowering::Blocked(block)) => {
+                    return Err(referential(format!("static callable artifact closure reaches blocked body `{}`: {}", target.selector.encode(), block.reason)));
+                }
+                None if signature.implementation == ImplementationKind::Telos && has_source_body => {
+                    return Err(referential("static callable artifact closure has an unlowered Telos body"));
+                }
+                None => {}
+            }
+        }
+    }
+    Ok(lanes)
+}
+
 fn export_binary_op(op: StaticBinaryOp) -> StaticBinaryOpV1 {
     match op {
         StaticBinaryOp::Add => StaticBinaryOpV1::Add,
@@ -615,7 +831,7 @@ fn export_target(target: &OperationalTarget, type_context: &TypeExportContext<'_
     }
 }
 
-fn export_op(node: &OperationalNode, static_context: &StaticExportContext, type_context: &TypeExportContext<'_>) -> Result<OperationalOpV1, ArtifactError> {
+pub(crate) fn export_op(node: &OperationalNode, static_context: &StaticExportContext, type_context: &TypeExportContext<'_>) -> Result<OperationalOpV1, ArtifactError> {
     Ok(match node {
         OperationalNode::Constant(val) => OperationalOpV1::Constant {
             value: static_context.value(*val)?,
@@ -706,14 +922,41 @@ fn export_op(node: &OperationalNode, static_context: &StaticExportContext, type_
         OperationalNode::Return(val) => OperationalOpV1::Return {
             value: val.as_ref().map(|v| export_op(v, static_context, type_context).map(Box::new)).transpose()?,
         },
-        OperationalNode::ReadReceiver
-        | OperationalNode::Call { .. }
-        | OperationalNode::ComponentProjection { .. }
-        | OperationalNode::While { .. }
-        | OperationalNode::Break
-        | OperationalNode::Continue
-        | OperationalNode::Match { .. }
-        | OperationalNode::Raise => return Err(referential("callable operational node has no portable encoding")),
+        OperationalNode::ReadReceiver => OperationalOpV1::ReadReceiver,
+        OperationalNode::Call { site, receiver, arguments } => OperationalOpV1::Call {
+            site: *site,
+            receiver: receiver
+                .as_ref()
+                .map(|receiver| export_op(receiver, static_context, type_context).map(Box::new))
+                .transpose()?,
+            arguments: arguments
+                .iter()
+                .map(|argument| export_op(argument, static_context, type_context))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        OperationalNode::ComponentProjection { target, index } => OperationalOpV1::ComponentProjection {
+            target: Box::new(export_op(target, static_context, type_context)?),
+            index: *index,
+        },
+        OperationalNode::While { condition, body } => OperationalOpV1::While {
+            condition: Box::new(export_op(condition, static_context, type_context)?),
+            body: Box::new(export_op(body, static_context, type_context)?),
+        },
+        OperationalNode::Break => OperationalOpV1::Break,
+        OperationalNode::Continue => OperationalOpV1::Continue,
+        OperationalNode::Match { scrutinee, arms } => OperationalOpV1::Match {
+            scrutinee: Box::new(export_op(scrutinee, static_context, type_context)?),
+            arms: arms
+                .iter()
+                .map(|arm| {
+                    Ok(telos_compiler_artifact::semantic::operational::OperationalMatchArmV1 {
+                        pattern: arm.pattern,
+                        body: export_op(&arm.body, static_context, type_context)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, ArtifactError>>()?,
+        },
+        OperationalNode::Raise => OperationalOpV1::Raise,
     })
 }
 
@@ -762,7 +1005,7 @@ fn import_target(target: &OperationalTargetV1, allocations: &mut AllocationBudge
     })
 }
 
-fn import_op(
+pub(crate) fn import_op(
     op: &OperationalOpV1,
     static_relocation: &StaticRelocation,
     type_relocation: &TypeRelocation,
@@ -846,6 +1089,39 @@ fn import_op(
                 .map(|v| import_boxed_op(v, static_relocation, type_relocation, allocations))
                 .transpose()?,
         ),
+        OperationalOpV1::ReadReceiver => OperationalNode::ReadReceiver,
+        OperationalOpV1::Call { site, receiver, arguments } => OperationalNode::Call {
+            site: *site,
+            receiver: receiver
+                .as_ref()
+                .map(|receiver| import_boxed_op(receiver, static_relocation, type_relocation, allocations))
+                .transpose()?,
+            arguments: import_ops(arguments, static_relocation, type_relocation, allocations)?,
+        },
+        OperationalOpV1::ComponentProjection { target, index } => OperationalNode::ComponentProjection {
+            target: import_boxed_op(target, static_relocation, type_relocation, allocations)?,
+            index: *index,
+        },
+        OperationalOpV1::While { condition, body } => OperationalNode::While {
+            condition: import_boxed_op(condition, static_relocation, type_relocation, allocations)?,
+            body: import_boxed_op(body, static_relocation, type_relocation, allocations)?,
+        },
+        OperationalOpV1::Break => OperationalNode::Break,
+        OperationalOpV1::Continue => OperationalNode::Continue,
+        OperationalOpV1::Match { scrutinee, arms } => {
+            let mut imported_arms = allocations.vector(arms.len())?;
+            for arm in arms {
+                imported_arms.push(OperationalMatchArm {
+                    pattern: arm.pattern,
+                    body: import_op(&arm.body, static_relocation, type_relocation, allocations)?,
+                });
+            }
+            OperationalNode::Match {
+                scrutinee: import_boxed_op(scrutinee, static_relocation, type_relocation, allocations)?,
+                arms: imported_arms,
+            }
+        }
+        OperationalOpV1::Raise => OperationalNode::Raise,
     })
 }
 

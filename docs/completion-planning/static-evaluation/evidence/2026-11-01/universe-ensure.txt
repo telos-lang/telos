@@ -1,0 +1,7 @@
+Command: ./target/debug/telos universe ensure --state .telos --output artifacts/universe.telosc
+Final completed invocation: exit 0; no stdout/stderr.
+An earlier invocation was terminated before the final tool rebuild; it is incomplete evidence.
+Artifact: /Users/altunhasanli/telos-lang/telos/artifacts/universe.telosc
+Bytes at stop: 31856736
+SHA-256 at stop: ba31407892edf3b5ddc2a51e985bee238e130b8edf35f1df5ea35e3976dce8f0
+A post-refresh Archon check/load/run has not been performed.

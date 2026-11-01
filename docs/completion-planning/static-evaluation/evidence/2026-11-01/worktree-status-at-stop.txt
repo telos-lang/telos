@@ -1,0 +1,41 @@
+Captured while preparing the stop handoff; source implementation is frozen.
+
+ M artifacts/universe.telosc
+ M docs/completion-planning/static-evaluation/HANDOFF-static-callable-execution.md
+ M packages/measure/src/quantity/quantity.telos
+ M packages/measure/src/unit/linear.telos
+ M packages/measure/tests/projects/const-weight/src/main.telos
+ M telos-compiler-artifact/src/container.rs
+ M telos-compiler-artifact/src/payload.rs
+ M telos-compiler-artifact/src/semantic/operational.rs
+ M telos-compiler-artifact/src/semantic/world.rs
+ M telos-compiler-artifact/tests/container_allocation_test.rs
+ M telos-compiler-artifact/tests/container_test.rs
+ M telos-compiler-artifact/tests/executable_image_codec_test.rs
+ M telos-compiler-artifact/tests/hostile_matrix_test.rs
+ M telos-compiler-artifact/tests/project_qualified_identity_test.rs
+ M telos-compiler-artifact/tests/round_trip_test.rs
+ M telos-compiler-artifact/tests/semantic_world_callable_analysis_test.rs
+ M telos-core/src/modules/canonical_artifact.rs
+ M telos-core/src/modules/package_artifact.rs
+ M telos-core/tests/core/mod.rs
+ M telos-core/tests/core/modules/canonical_artifact.rs
+ M telos-core/tests/core/modules/measure_probes.rs
+ M telos-semantic/src/artifact/compatibility_tests.rs
+ M telos-semantic/src/artifact/export.rs
+ M telos-semantic/src/artifact/export/proof.rs
+ M telos-semantic/src/artifact/import.rs
+ M telos-semantic/src/artifact/import/proof.rs
+ M telos-semantic/src/artifact/operational.rs
+ M telos-semantic/src/artifact/roots.rs
+ M telos-semantic/src/canonical_image.rs
+ M telos-semantic/src/checker/expression.rs
+ M telos-semantic/src/external_base.rs
+ M telos-semantic/src/session.rs
+ M telos-semantic/src/snapshot.rs
+ M telos-semantic/src/static_callable.rs
+ M telos-semantic/src/static_eval/machine.rs
+ M telos-semantic/tests/semantic/integration/static_callable_execution.rs
+?? docs/completion-planning/static-evaluation/CHECKPOINT.md
+?? docs/completion-planning/static-evaluation/M8-measure-catalog-prepared.patch
+?? telos-core/tests/core/modules/static_callable_artifact.rs

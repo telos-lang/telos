@@ -4381,6 +4381,186 @@ pub(super) fn export_associated_authority_scoped(
     })
 }
 
+fn export_static_callable_program(
+    program: &crate::static_callable::StaticCallableProgram,
+    analysis: &crate::checker::analysis::CallableAnalysis,
+    store: &TypeStore,
+    types: &TypeExportContext<'_>,
+    statics: &StaticExportContext,
+    limits: &ValidationLimits,
+) -> Result<telos_compiler_artifact::semantic::world::StaticCallableProgramV1, ArtifactError> {
+    use telos_compiler_artifact::semantic::world as wire;
+
+    if analysis.callable != program.callable {
+        return Err(referential("static callable program and analysis owners disagree"));
+    }
+    let ordinals = CallableAnalysisOrdinalMap::new(&program.callable, analysis, types.identity_context())?;
+    let mut evidence = CallableConformanceEvidenceExport {
+        types,
+        store,
+        ordinals: Some(&ordinals),
+        portable_explanations: None,
+        portable_causes: None,
+        max_nodes: limits.max_semantic_entries_per_family,
+        max_depth: limits.max_recursion_depth,
+        active_arc_addresses: std::collections::HashSet::new(),
+        nodes: Vec::new(),
+    };
+
+    let calls = program
+        .calls
+        .iter()
+        .map(|site| {
+            let specialization = site
+                .specialization
+                .as_ref()
+                .map(|specialization| -> Result<_, ArtifactError> {
+                    let mut bindings = specialization
+                        .bindings
+                        .iter()
+                        .map(|(parameter, argument)| {
+                            let argument = match argument {
+                                crate::types::store::StaticArgument::Term(term) => {
+                                    telos_compiler_artifact::semantic::type_store::StaticArgumentV1::Term { term: types.ty(*term)? }
+                                }
+                                crate::types::store::StaticArgument::RecordRow(row) => {
+                                    telos_compiler_artifact::semantic::type_store::StaticArgumentV1::RecordRow { row: types.row(*row)? }
+                                }
+                                crate::types::store::StaticArgument::DynamicType => {
+                                    telos_compiler_artifact::semantic::type_store::StaticArgumentV1::DynamicType
+                                }
+                                crate::types::store::StaticArgument::Value(_) => types.args(std::slice::from_ref(argument))?.remove(0),
+                            };
+                            Ok(wire::CallableStaticArgumentBindingV1 {
+                                parameter: types.parameter(*parameter)?,
+                                argument,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, ArtifactError>>()?;
+                    bindings.sort_unstable_by_key(|binding| binding.parameter);
+                    if bindings.windows(2).any(|pair| pair[0].parameter == pair[1].parameter) {
+                        return Err(referential("static call specialization has duplicate parameters"));
+                    }
+                    let conformances = specialization
+                        .conformances
+                        .iter()
+                        .map(|binding| evidence.binding(binding, 0))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(wire::CallableCallSpecializationV1 {
+                        callable: to_stable_callable_with_context(&specialization.callable, types.identity_context()),
+                        bindings,
+                        conformances,
+                    })
+                })
+                .transpose()?;
+            let dispatch = match &site.dispatch {
+                crate::static_callable::StaticCallDispatch::Exact => wire::StaticCallableDispatchV1::Exact,
+                crate::static_callable::StaticCallDispatch::Assumed { conformance, requirement } => wire::StaticCallableDispatchV1::Assumed {
+                    conformance: export_generic_conformance_key(conformance, types)?,
+                    requirement: export_callable_requirement_identity(requirement, types.identity_context()),
+                },
+            };
+            Ok(wire::StaticCallableCallSiteV1 {
+                target: to_stable_callable_with_context(&site.target, types.identity_context()),
+                specialization,
+                dispatch,
+                conditional_capability: site.conditional.as_ref().map(|capability| evidence.conditional_capability(capability, 0)).transpose()?,
+                result_type: site.result_type.map(|ty| types.ty(ty)).transpose()?,
+                source: telos_compiler_artifact::module_world::SpanV1 {
+                    start: u64::try_from(site.source_range.start).map_err(|_| referential("static call source range start exceeds portable range"))?,
+                    end: u64::try_from(site.source_range.end).map_err(|_| referential("static call source range end exceeds portable range"))?,
+                },
+            })
+        })
+        .collect::<Result<Vec<_>, ArtifactError>>()?;
+
+    let patterns = program
+        .patterns
+        .iter()
+        .map(|pattern| {
+            let mut bindings = pattern
+                .bindings
+                .iter()
+                .map(|(binding, slot)| {
+                    let binding = *ordinals
+                        .bindings
+                        .get(binding)
+                        .ok_or_else(|| referential("static pattern binding is absent from its callable owner"))?;
+                    Ok(wire::StaticCallablePatternBindingV1 { binding, slot: *slot })
+                })
+                .collect::<Result<Vec<_>, ArtifactError>>()?;
+            bindings.sort_unstable_by_key(|binding| binding.binding);
+            if bindings.windows(2).any(|pair| pair[0].binding == pair[1].binding) {
+                return Err(referential("static callable pattern contains duplicate bindings"));
+            }
+            let match_expression = *ordinals
+                .expressions
+                .get(&pattern.match_expression)
+                .ok_or_else(|| referential("static callable pattern match expression is absent from its callable owner"))?;
+            Ok(wire::StaticCallablePatternV1 {
+                match_expression,
+                arm_index: pattern.arm_index,
+                bindings,
+            })
+        })
+        .collect::<Result<Vec<_>, ArtifactError>>()?;
+    if program.static_constant_reads.windows(2).any(|pair| pair[0] >= pair[1]) {
+        return Err(referential("static callable constant reads are not uniquely sorted"));
+    }
+    let mut static_constant_reads = program
+        .static_constant_reads
+        .iter()
+        .map(|symbol| wire::StaticConstantSymbolV1 {
+            module: to_stable_module_with_context(&symbol.module, types.identity_context()),
+            name: symbol.name.clone(),
+        })
+        .collect::<Vec<_>>();
+    static_constant_reads.sort_unstable_by(|left, right| (&left.module, &left.name).cmp(&(&right.module, &right.name)));
+    if static_constant_reads
+        .windows(2)
+        .any(|pair| (&pair[0].module, &pair[0].name) >= (&pair[1].module, &pair[1].name))
+    {
+        return Err(referential("static callable constant reads are not uniquely sorted"));
+    }
+
+    Ok(wire::StaticCallableProgramV1 {
+        parameter_count: program.parameter_count,
+        local_count: program.local_count,
+        root: crate::artifact::operational::export_op(&program.root, statics, types)?,
+        calls,
+        patterns,
+        conformance_evidence: evidence.nodes,
+        static_constant_reads,
+    })
+}
+
+fn export_static_callable_body_records(
+    snapshot: &SemanticSnapshot,
+    scope: &super::projection::ArtifactProjectionScope,
+    types: &TypeExportContext<'_>,
+    statics: &StaticExportContext,
+    limits: &ValidationLimits,
+) -> Result<Vec<telos_compiler_artifact::semantic::world::StaticCallableBodyRecordV1>, ArtifactError> {
+    let lanes = crate::artifact::operational::static_callable_artifact_lanes(snapshot, scope)?;
+    let mut records = Vec::with_capacity(lanes.len());
+    for (callable, lane) in lanes {
+        let Some(crate::static_callable::StaticCallableLowering::Program(program)) = snapshot.static_callable_programs.get(&callable) else {
+            return Err(referential("static callable body lane has no executable program"));
+        };
+        let analysis = snapshot
+            .callable_analyses
+            .get(&callable)
+            .ok_or_else(|| referential("static callable program has no canonical callable analysis"))?;
+        records.push(telos_compiler_artifact::semantic::world::StaticCallableBodyRecordV1 {
+            callable: to_stable_callable_with_context(&callable, types.identity_context()),
+            lane,
+            program: export_static_callable_program(program, analysis, &snapshot.store, types, statics, limits)?,
+        });
+    }
+    records.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
+    Ok(records)
+}
+
 /// Exports the whole snapshot as the artifact-owned semantic world.
 ///
 /// Canonical Universe convenience; package artifacts use [`export_semantic_world_scoped`].
@@ -5409,6 +5589,7 @@ pub fn export_semantic_world_v4_scoped(
     let base = export_semantic_world_scoped(projection, types, statics, limits)?;
     let structural_contracts = export_structural_primary_contracts_v2(snapshot, scope, types, base.structural_contracts, limits)?;
     let module_execution_authority = export_module_execution_authority(snapshot, scope, module_world, runtime_requirements, projection.identity_context())?;
+    let static_callable_bodies = export_static_callable_body_records(snapshot, scope, types, statics, limits)?;
 
     let mut native_analyses = BTreeMap::new();
     for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(id, _)| scope.owns_callable(id)) {
@@ -5492,6 +5673,7 @@ pub fn export_semantic_world_v4_scoped(
         static_case_signatures: base.static_case_signatures,
         associated_surfaces: base.associated_surfaces,
         module_execution_authority,
+        static_callable_bodies,
     };
     world.validate(limits)?;
     Ok(world)

@@ -9261,7 +9261,7 @@ impl SemanticWorkspaceSession {
                 .get(callable)
                 .is_some_and(|signature| signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
         });
-        let static_callable_programs = if constant_declarations.is_empty() && !declares_const_callable {
+        let source_static_callable_programs = if constant_declarations.is_empty() && !declares_const_callable {
             crate::static_callable::StaticCallableProgramTable::default()
         } else {
             let body_indexes = retained_sources
@@ -9280,13 +9280,30 @@ impl SemanticWorkspaceSession {
             };
             crate::static_callable::StaticCallableProgramTable::build(bodies, &is_static_constant, Arc::make_mut(&mut self.static_values))
         };
+        let imported_static_callable_programs = self.external_seed.as_ref()
+            .map(|seed| Arc::clone(&seed.static_callable_programs))
+            .or_else(|| self.db.canonical_image().map(|image| Arc::clone(image.static_callable_programs())));
+        let mut static_callable_programs = imported_static_callable_programs.map_or_else(
+            crate::static_callable::StaticCallableProgramTable::default,
+            crate::static_callable::StaticCallableProgramTable::with_parent,
+        );
+        for (callable, lowering) in source_static_callable_programs.iter() {
+            static_callable_programs.insert(callable.clone(), lowering.clone());
+        }
+        let static_call_is_authorized = |caller: &ModuleId, callee: &CallableId| {
+            caller.project == callee.module().project
+                || crate::const_native::ConstNativeRegistry::canonical().operation(callee).is_some()
+                || callable_signatures.get(callee).is_some_and(|signature| {
+                    signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst
+                })
+        };
         // A declared `const` body must be static-eligible at its definition
         // (§15.4): its own body and every callee it can reach.
         for (callable, ineligibility) in crate::static_callable::static_ineligibility(&static_callable_programs, &|callee| {
             callable_signatures
                 .get(callee)
                 .is_some_and(|signature| signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
-        }) {
+        }, &static_call_is_authorized) {
             let Some(signature) = callable_signatures.get(&callable) else { continue };
             if signature.static_call_contract != crate::signature::StaticCallContract::DeclaredConst {
                 continue;
@@ -9299,7 +9316,7 @@ impl SemanticWorkspaceSession {
                 }
             };
             let cross_package = matches!(&ineligibility, crate::static_callable::StaticIneligibility::Callee { callee, .. }
-                if semantic_topology.owning_package(callee.module()) != semantic_topology.owning_package(&module));
+                if callee.module().project != module.project);
             let code = if cross_package { DiagnosticCode::StaticCalleeNotConst } else { DiagnosticCode::ConstBodyNotStatic };
             diagnostics_map.entry(module.clone()).or_default().push(SemanticDiagnostic::error_in(
                 module,
@@ -9823,6 +9840,7 @@ impl SemanticWorkspaceSession {
                             .with_static_constants(&static_constants_table)
                             .with_static_definitions(&static_definitions_table)
                             .with_callable_programs(&static_callable_programs)
+                            .with_static_call_authority(&decl.module_id, &static_call_is_authorized)
                             .with_hierarchy(&hierarchy)
                             .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
                             .with_semantic_tables_mut(type_store, &data_semantics, &enum_semantics);
@@ -10048,6 +10066,7 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_type_aliases(Arc::new(type_aliases));
         snapshot_obj = snapshot_obj.with_static_definitions(Arc::new(static_definitions_table));
         snapshot_obj = snapshot_obj.with_static_constants(Arc::new(static_constants_table));
+        snapshot_obj = snapshot_obj.with_static_callable_programs(Arc::new(static_callable_programs));
         snapshot_obj = snapshot_obj.with_static_values(self.static_values.clone());
         snapshot_obj = snapshot_obj.with_module_static_bindings(Arc::new(module_static_bindings));
         snapshot_obj = snapshot_obj.with_trait_headers(Arc::new(trait_headers));
@@ -12408,6 +12427,7 @@ fn static_constant_outcome_diagnostics(
     };
     let code = match error {
         E::StaticRaise { .. } => DiagnosticCode::StaticRaise,
+        E::CallableBlocked(block) if block.reason == crate::static_callable::StaticBlockReason::CrossPackageNonConst => DiagnosticCode::StaticCalleeNotConst,
         E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => DiagnosticCode::ConstBodyNotStatic,
         _ => return checked.diagnostics.clone(),
     };

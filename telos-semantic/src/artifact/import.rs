@@ -6139,6 +6139,194 @@ pub(super) fn import_callable_analysis_records(
     Ok((table, binding_ranges))
 }
 
+fn import_static_callable_body_records(
+    records: &[telos_compiler_artifact::semantic::world::StaticCallableBodyRecordV1],
+    callable_analysis_records: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2],
+    static_relocation: &StaticRelocation,
+    type_relocation: &TypeRelocation,
+    store: &TypeStore,
+    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    callable_analyses: &crate::checker::analysis::CallableAnalysisTable,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<crate::static_callable::StaticCallableProgramTable, ArtifactError> {
+    use telos_compiler_artifact::semantic::world::StaticCallableDispatchV1 as Dispatch;
+
+    let mut child = allocations.child(allocations.remaining());
+    let mut entries = child.vector::<(CallableId, crate::static_callable::StaticCallableLowering)>(records.len()).map_err(allocation_error)?;
+    for record in records {
+        let callable = import_stable_callable_with_allocation_budget(&record.callable, &mut child)?;
+        let analysis = callable_analyses
+            .get(&callable)
+            .ok_or_else(|| referential("static callable body owner has no imported callable analysis"))?;
+        let mut evidence_importer = CallableEvidenceImporter::new(
+            record.program.conformance_evidence.len(),
+            type_relocation,
+            store,
+            source_plan_fingerprints,
+            &mut child,
+            limits.max_recursion_depth,
+        )?;
+
+        let mut calls = evidence_importer
+            .allocations
+            .vector(record.program.calls.len())
+            .map_err(allocation_error)?;
+        for call in &record.program.calls {
+            let target = import_stable_callable_with_allocation_budget(&call.target, evidence_importer.allocations)?;
+            let specialization = call
+                .specialization
+                .as_ref()
+                .map(|specialization| -> Result<_, ArtifactError> {
+                    let selected_callable = import_stable_callable_with_allocation_budget(&specialization.callable, evidence_importer.allocations)?;
+                    let mut bindings = evidence_importer
+                        .allocations
+                        .vector(specialization.bindings.len())
+                        .map_err(allocation_error)?;
+                    for binding in &specialization.bindings {
+                        let parameter = type_relocation.parameter(binding.parameter)?;
+                        let argument = match &binding.argument {
+                            telos_compiler_artifact::semantic::type_store::StaticArgumentV1::Term { term } => {
+                                crate::types::store::StaticArgument::Term(type_relocation.ty(*term)?)
+                            }
+                            telos_compiler_artifact::semantic::type_store::StaticArgumentV1::RecordRow { row } => {
+                                crate::types::store::StaticArgument::RecordRow(type_relocation.row(*row)?)
+                            }
+                            telos_compiler_artifact::semantic::type_store::StaticArgumentV1::DynamicType => {
+                                crate::types::store::StaticArgument::DynamicType
+                            }
+                            telos_compiler_artifact::semantic::type_store::StaticArgumentV1::Value { value } => {
+                                crate::types::store::StaticArgument::Value(type_relocation.value(*value)?)
+                            }
+                        };
+                        bindings.push((parameter, argument));
+                    }
+                    let bindings = evidence_importer.allocations.boxed_slice(bindings).map_err(allocation_error)?;
+                    let mut conformances = evidence_importer
+                        .allocations
+                        .vector(specialization.conformances.len())
+                        .map_err(allocation_error)?;
+                    for binding in &specialization.conformances {
+                        conformances.push(evidence_importer.binding(binding, &record.program.conformance_evidence)?);
+                    }
+                    Ok(crate::checker::analysis::CallSpecialization {
+                        callable: selected_callable,
+                        bindings,
+                        conformances: evidence_importer.allocations.boxed_slice(conformances).map_err(allocation_error)?,
+                    })
+                })
+                .transpose()?;
+            let dispatch = match &call.dispatch {
+                Dispatch::Exact => crate::static_callable::StaticCallDispatch::Exact,
+                Dispatch::Assumed { conformance, requirement } => crate::static_callable::StaticCallDispatch::Assumed {
+                    conformance: import_generic_conformance_key_with_allocation_budget(conformance, type_relocation, evidence_importer.allocations)?,
+                    requirement: import_callable_requirement_identity_with_allocation_budget(requirement, evidence_importer.allocations)?,
+                },
+            };
+            let conditional = call
+                .conditional_capability
+                .as_ref()
+                .map(|capability| -> Result<_, ArtifactError> {
+                    if capability.selection.impl_id != capability.applicability.impl_id {
+                        return Err(referential("static callable conditional capability has inconsistent implementation identity"));
+                    }
+                    Ok(crate::dispatch::ConditionalSelectedCallCapability {
+                        selection: import_conditional_dispatch_selection(&capability.selection, evidence_importer.allocations)?,
+                        applicability: import_callable_inherent_specialization(
+                            &capability.applicability,
+                            &record.program.conformance_evidence,
+                            &mut evidence_importer,
+                        )?,
+                    })
+                })
+                .transpose()?;
+            calls.push(crate::static_callable::StaticCallSite {
+                target,
+                specialization,
+                dispatch,
+                conditional,
+                result_type: call.result_type.map(|ty| type_relocation.ty(ty)).transpose()?,
+                source_range: import_callable_range(&call.source)?,
+            });
+        }
+
+        let mut patterns = evidence_importer
+            .allocations
+            .vector(record.program.patterns.len())
+            .map_err(allocation_error)?;
+        for pattern in &record.program.patterns {
+            let wire_analysis_index = callable_analysis_records
+                .binary_search_by(|candidate| candidate.callable.cmp(&record.callable))
+                .map_err(|_| referential("static callable pattern owner has no portable checked analysis"))?;
+            let wire_analysis = &callable_analysis_records[wire_analysis_index];
+            let wire_match = wire_analysis
+                .match_resolutions
+                .iter()
+                .find(|resolution| resolution.expression == pattern.match_expression)
+                .ok_or_else(|| referential("static callable pattern has no exact portable checked match row"))?;
+            let wire_arm = wire_match
+                .arms
+                .iter()
+                .find(|arm| arm.arm_index == pattern.arm_index)
+                .ok_or_else(|| referential("static callable pattern has no exact portable checked match arm"))?;
+            let expression = analysis
+                .match_resolutions
+                .iter()
+                .find(|(expression, _)| expression.local.0 == pattern.match_expression)
+                .map(|(expression, _)| expression)
+                .ok_or_else(|| referential("static callable pattern references no imported checked match row"))?;
+            let mut bindings = evidence_importer
+                .allocations
+                .vector(pattern.bindings.len())
+                .map_err(allocation_error)?;
+            for binding in &pattern.bindings {
+                bindings.push((BindingId(binding.binding), binding.slot));
+            }
+            patterns.push(crate::static_callable::StaticCallablePattern {
+                pattern: proof::import_static_callable_pattern(&wire_arm.pattern, type_relocation, evidence_importer.allocations)?,
+                match_expression: *expression,
+                arm_index: pattern.arm_index,
+                bindings: evidence_importer.allocations.boxed_slice(bindings).map_err(allocation_error)?,
+            });
+        }
+
+        let root = crate::artifact::operational::import_op(&record.program.root, static_relocation, type_relocation, evidence_importer.allocations)?;
+        let mut static_constant_reads = evidence_importer
+            .allocations
+            .vector(record.program.static_constant_reads.len())
+            .map_err(allocation_error)?;
+        for symbol in &record.program.static_constant_reads {
+            static_constant_reads.push(telos_modules::linker::SymbolId {
+                module: import_stable_module_with_allocation_budget(&symbol.module, evidence_importer.allocations)?,
+                name: evidence_importer.allocations.boxed_str(&symbol.name).map_err(allocation_error)?,
+            });
+        }
+        let static_constant_reads = evidence_importer.allocations.arc_slice(static_constant_reads).map_err(allocation_error)?;
+        drop(evidence_importer);
+
+        let program = crate::static_callable::StaticCallableProgram {
+            callable: callable.clone_with_allocation_budget(&mut child).map_err(allocation_error)?,
+            parameter_count: record.program.parameter_count,
+            local_count: record.program.local_count,
+            root,
+            calls: child.arc_slice(calls).map_err(allocation_error)?,
+            patterns: child.arc_slice(patterns).map_err(allocation_error)?,
+            static_constant_reads,
+        };
+        let lowering = crate::static_callable::StaticCallableLowering::Program(child.arc(program).map_err(allocation_error)?);
+        let key = callable.clone_with_allocation_budget(&mut child).map_err(allocation_error)?;
+        entries.push((key, lowering));
+
+    }
+
+    let table = crate::static_callable::StaticCallableProgramTable::from_frozen_entries_with_allocation_budget(entries, &mut child).map_err(|error| match error {
+        crate::parent_map::FrozenParentMapError::Allocation(error) => allocation_error(error),
+        crate::parent_map::FrozenParentMapError::DuplicateKey => referential("static callable body owner is duplicated after identity relocation"),
+    })?;
+    allocations.commit_child(child).map_err(allocation_error)?;
+    Ok(table)
+}
+
 pub(super) struct ImportedAssociatedAuthority {
     pub associated_surfaces: crate::associated::AssociatedFamilyTable,
     pub type_member_declarations:
@@ -7720,6 +7908,18 @@ fn validate_and_import_semantic_world_inner_scoped(
     let snap_static_case_signatures = allocations.arc(static_case_signatures).map_err(allocation_error)?;
     let snap_static_definitions = allocations.arc(static_definitions).map_err(allocation_error)?;
     let snap_static_constants = allocations.arc(static_constants).map_err(allocation_error)?;
+    let static_callable_programs = import_static_callable_body_records(
+        &world.static_callable_bodies,
+        &world.callable_analyses,
+        &static_relocation,
+        &type_relocation,
+        &type_store,
+        &source_plan_fingerprints,
+        &snap_callable_analyses,
+        limits,
+        allocations,
+    )?;
+    let snap_static_callable_programs = allocations.arc(static_callable_programs).map_err(allocation_error)?;
     let snap_module_static_bindings = allocations.arc(module_static_bindings).map_err(allocation_error)?;
     let snap_semantic_structure_shards = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_module_function_tables = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
@@ -7767,6 +7967,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         static_case_signatures: snap_static_case_signatures,
         static_definitions: snap_static_definitions,
         static_constants: snap_static_constants,
+        static_callable_programs: snap_static_callable_programs,
         static_values: Arc::clone(&static_values),
         module_static_bindings: snap_module_static_bindings,
         semantic_structure_shards: snap_semantic_structure_shards,
@@ -9892,6 +10093,7 @@ mod tests {
                 import_phase_products,
                 runtime_requirements: vec![],
             },
+            static_callable_bodies: vec![],
         }
     }
 

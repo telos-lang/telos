@@ -381,6 +381,10 @@ pub struct StaticEvaluator<'a> {
     residuals: Option<&'a mut StaticResidualStore>,
     owned_residuals: Option<StaticResidualStore>,
     callable_programs: Option<&'a crate::static_callable::StaticCallableProgramTable>,
+    static_call_authority: Option<(
+        &'a crate::identity::ModuleId,
+        &'a dyn Fn(&crate::identity::ModuleId, &crate::identity::CallableId) -> bool,
+    )>,
     callable_frame: Option<CallableFrame<'a>>,
     active_calls: BTreeSet<StaticCallKey>,
     call_memo: BTreeMap<StaticCallKey, StaticValueRef>,
@@ -900,6 +904,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
@@ -979,6 +984,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
@@ -1035,6 +1041,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
@@ -1092,6 +1099,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
@@ -1131,6 +1139,17 @@ impl<'a> StaticEvaluator<'a> {
     /// them every call to a Telos-bodied callable blocks.
     pub fn with_callable_programs(mut self, programs: &'a crate::static_callable::StaticCallableProgramTable) -> Self {
         self.callable_programs = Some(programs);
+        self
+    }
+
+    /// Applies the source package's authorization rule to each checked call
+    /// target before static native or body execution.
+    pub fn with_static_call_authority(
+        mut self,
+        origin: &'a crate::identity::ModuleId,
+        authority: &'a dyn Fn(&crate::identity::ModuleId, &crate::identity::CallableId) -> bool,
+    ) -> Self {
+        self.static_call_authority = Some((origin, authority));
         self
     }
 
@@ -5037,6 +5056,17 @@ impl<'a> StaticEvaluator<'a> {
             .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))
     }
 
+    fn static_call_caller_module<'s>(&'s self, origin: &'s crate::identity::ModuleId) -> &'s crate::identity::ModuleId {
+        if let Some(frame) = &self.callable_frame {
+            return frame.program.callable.module();
+        }
+        match self.body {
+            EvaluatorBody::Definition(body) => &body.owner.0.module,
+            EvaluatorBody::CanonicalDefinition { definition, .. } => &definition.id.module,
+            EvaluatorBody::Constant(_) | EvaluatorBody::Expression(_) => origin,
+        }
+    }
+
     /// Enters one checked static call. The executing callable is the site's
     /// exact target or, for an assumed trait dispatch, the witness named by
     /// the caller frame's conformance evidence. A registered `const native`
@@ -5093,6 +5123,20 @@ impl<'a> StaticEvaluator<'a> {
             }
         };
 
+        let blocked = |reason: StaticBlockReason| {
+            Stop::invalid(StaticEvalError::CallableBlocked(Box::new(StaticBlock {
+                callable: callable.clone(),
+                range: site.source_range,
+                reason,
+            })))
+        };
+        if let Some((origin, authority)) = self.static_call_authority {
+            let caller = self.static_call_caller_module(origin);
+            if !authority(caller, &callable) {
+                return Err(blocked(StaticBlockReason::CrossPackageNonConst));
+            }
+        }
+
         if let Some(operation) = crate::const_native::ConstNativeRegistry::canonical().operation(&callable) {
             let receiver = receiver.ok_or_else(|| Stop::invalid(StaticEvalError::InvalidOperationOperands))?;
             let mut bits = 0usize;
@@ -5116,13 +5160,6 @@ impl<'a> StaticEvaluator<'a> {
             return Ok(());
         }
 
-        let blocked = |reason: StaticBlockReason| {
-            Stop::invalid(StaticEvalError::CallableBlocked(Box::new(StaticBlock {
-                callable: callable.clone(),
-                range: site.source_range,
-                reason,
-            })))
-        };
         let program = match self.callable_programs.and_then(|programs| programs.get(&callable)) {
             Some(StaticCallableLowering::Program(program)) => program.as_ref(),
             Some(StaticCallableLowering::Blocked(block)) => return Err(Stop::invalid(StaticEvalError::CallableBlocked(Box::new(block.clone())))),

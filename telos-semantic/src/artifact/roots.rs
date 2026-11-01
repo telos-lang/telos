@@ -1663,6 +1663,47 @@ pub fn register_semantic_world_roots_scoped(
             }
         }
     }
+    for (callable, _) in super::operational::static_callable_artifact_lanes(snapshot, scope)? {
+        let Some(crate::static_callable::StaticCallableLowering::Program(program)) = snapshot.static_callable_programs.get(&callable) else {
+            return Err(ArtifactError::LimitExceeded("static callable body lane has no executable program".into()));
+        };
+        let owner = StableOwnerRef::Callable(to_stable_callable_with_context(&callable, types.identity_context()));
+        let next_ordinal = super::operational::register_static_callable_program_roots(program, statics, types)?;
+        let mut roots = Roots::new_with_ordinal(types, owner, Family::StaticDefAndBinding, next_ordinal);
+        roots.store = Some(&snapshot.store);
+        for site in program.calls.iter() {
+            if let Some(specialization) = &site.specialization {
+                for (parameter, argument) in specialization.bindings.iter() {
+                    roots.parameter(*parameter)?;
+                    match argument {
+                        crate::types::store::StaticArgument::Term(term) => roots.ty(*term)?,
+                        crate::types::store::StaticArgument::RecordRow(row) => roots.record_row(*row)?,
+                        crate::types::store::StaticArgument::Value(value) => {
+                            let key = roots.key()?;
+                            let lineage = roots.types.expected_lineage();
+                            roots.types.register_value_root(lineage, key, *value)?;
+                        }
+                        crate::types::store::StaticArgument::DynamicType => {}
+                    }
+                }
+                for binding in specialization.conformances.iter() {
+                    roots.generic_call_conformance_binding(binding)?;
+                }
+            }
+            if let crate::static_callable::StaticCallDispatch::Assumed { conformance, .. } = &site.dispatch {
+                roots.generic_conformance_key(conformance)?;
+            }
+            if let Some(capability) = &site.conditional {
+                roots.inherent_impl_specialization(&capability.applicability)?;
+            }
+            if let Some(result_type) = site.result_type {
+                roots.ty(result_type)?;
+            }
+        }
+        for pattern in program.patterns.iter() {
+            roots.pattern_resolution(&pattern.pattern)?;
+        }
+    }
     let mut static_constant_ordinals = BTreeMap::<_, u32>::new();
     let mut static_constants = snapshot.static_constants.iter().collect::<Vec<_>>();
     static_constants.sort_unstable_by_key(|(left, _)| *left);

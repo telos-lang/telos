@@ -8,15 +8,21 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use telos_core::modules::compile::{AnalyzedProgram, EntrySelection, ProgramAnalyzer, ProgramCompileError};
+use telos_core::modules::compile::{AnalyzedProgram, EntrySelection, ProgramAnalyzer, ProgramCompileError, ProgramCompiler};
+use telos_core::typing::handle::RuntimeTypeRef;
+use telos_core::typing::{MetadataPoolId, RuntimeTypeRecipe};
+use telos_core::vm::{BufferedOutput, VM};
+use telos_semantic::checker::analysis::{AnalysisStatus, GenericCallConformanceSource};
 use telos_semantic::diagnostic::{DiagnosticSeverity, SemanticDiagnostic};
 use telos_semantic::static_eval::StaticEvalOutcome;
-use telos_semantic::static_value::StaticValueData;
+use telos_semantic::static_value::{StaticInt, StaticValueData, StaticValueRef, StaticValueStore};
+use telos_semantic::types::evidence::TypeKnowledge;
+use telos_semantic::types::store::StaticArgument;
+use telos_type_meta::type_node::{StaticArgumentRef, TypeNode, TypeNodeId};
 
 fn measure_package() -> PathBuf {
     std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure")).expect("measure package exists")
 }
-
 fn fixture(kind: &str, name: &str) -> PathBuf {
     measure_package().join("tests/compile").join(kind).join(format!("{name}.telos"))
 }
@@ -37,6 +43,110 @@ fn fixture_project(scratch: &Path, kind: &str, name: &str) -> PathBuf {
     std::fs::write(source.join(".telos"), "expose .main\n").expect("write fixture descriptor");
     std::fs::copy(fixture(kind, name), source.join("main.telos")).expect("copy fixture source");
     root
+}
+
+fn data_component(values: &StaticValueStore, value: StaticValueRef, index: u32) -> StaticValueRef {
+    let StaticValueData::Data(id) = values.get(value).expect("static data value is valid") else {
+        panic!("expected declared data value, got {:?}", values.get(value));
+    };
+    values
+        .get_data(*id)
+        .expect("static data node exists")
+        .components
+        .iter()
+        .find_map(|(component, value)| (component.index == index).then_some(*value))
+        .unwrap_or_else(|| panic!("static data value has no component at index {index}"))
+}
+
+fn assert_rational_value(values: &StaticValueStore, value: StaticValueRef, numerator: i64, denominator: i64) {
+    let StaticValueData::Data(id) = values.get(value).expect("rational value is valid") else {
+        panic!("expected Rational data value, got {:?}", values.get(value));
+    };
+    let rational = values.get_data(*id).expect("Rational data node exists");
+    let StaticValueData::Int(actual_numerator) = values.get(data_component(values, value, 0)).expect("Rational numerator is an Int") else {
+        panic!("Rational numerator is not an Int");
+    };
+    let StaticValueData::Int(actual_denominator) = values.get(data_component(values, value, 1)).expect("Rational denominator is an Int") else {
+        panic!("Rational denominator is not an Int");
+    };
+    assert_eq!(actual_numerator, &StaticInt::Small(numerator), "Rational numerator");
+    assert_eq!(actual_denominator, &StaticInt::Small(denominator), "Rational denominator");
+    assert_eq!(rational.components.len(), 2, "Rational keeps its declared numerator and denominator components");
+}
+
+fn runtime_metadata_type_name(metadata: &telos_type_meta::SemanticMetadataBundle, ty: TypeNodeId) -> &str {
+    let entry = metadata.types.get(ty.0 as usize).expect("runtime type node exists");
+    let TypeNode::Nominal { declaration } = &entry.form else {
+        panic!("expected a nominal runtime type node, got {:?}", entry.form);
+    };
+    declaration.path.last().expect("runtime nominal declaration has a name").as_ref()
+}
+
+fn assert_closed_runtime_application(
+    metadata: &telos_type_meta::SemanticMetadataBundle,
+    recipe: RuntimeTypeRecipe,
+    origin_name: &str,
+    argument_names: &[&str],
+) {
+    let RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, node }) = recipe else {
+        panic!("expected a closed persisted runtime type recipe, got {recipe:?}");
+    };
+    assert_eq!(pool, MetadataPoolId(0), "closed recipe points into the compiled program's persisted metadata bundle");
+    let entry = metadata.types.get(node.0 as usize).expect("closed runtime result node exists");
+    let TypeNode::Applied { origin, arguments } = &entry.form else {
+        panic!("expected an applied runtime type node, got {:?}", entry.form);
+    };
+    assert_eq!(runtime_metadata_type_name(metadata, *origin), origin_name, "materialized generic origin");
+    assert_eq!(arguments.len(), argument_names.len(), "materialized generic argument count");
+    for (argument, expected_name) in arguments.iter().zip(argument_names) {
+        let StaticArgumentRef::Term(argument) = argument else {
+            panic!("materialized generic argument must be a type term, got {argument:?}");
+        };
+        assert_eq!(runtime_metadata_type_name(metadata, *argument), *expected_name, "materialized generic argument");
+    }
+}
+
+fn specialized_type(
+    analyzed: &AnalyzedProgram,
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    name: &str,
+) -> telos_semantic::types::id::TypeId {
+    let argument = specialization
+        .bindings
+        .iter()
+        .find(|(parameter, _)| analyzed.semantic.store.type_parameter(*parameter).name.as_ref() == name)
+        .map(|(_, argument)| argument)
+        .unwrap_or_else(|| panic!("call specialization has no `{name}` binding: {:?}", specialization.bindings));
+    let StaticArgument::Term(ty) = argument else {
+        panic!("`{name}` must specialize to a canonical type term, got {argument:?}");
+    };
+    *ty
+}
+
+fn static_outcome_summary(outcome: &StaticEvalOutcome) -> String {
+    match outcome {
+        StaticEvalOutcome::Reduced(_) => "Reduced".into(),
+        StaticEvalOutcome::ReducedKinded(_) => "ReducedKinded".into(),
+        StaticEvalOutcome::Symbolic(_) => "Symbolic".into(),
+        StaticEvalOutcome::Invalid(error) => format!("Invalid({})", error.to_string().chars().take(180).collect::<String>()),
+        StaticEvalOutcome::Unknown(_) => "Unknown".into(),
+        StaticEvalOutcome::Blocked(_) => "Blocked".into(),
+        StaticEvalOutcome::Dynamic(_) => "Dynamic".into(),
+        StaticEvalOutcome::Recursive(_) => "Recursive".into(),
+        StaticEvalOutcome::BudgetExceeded(_) => "BudgetExceeded".into(),
+        StaticEvalOutcome::Cancelled => "Cancelled".into(),
+    }
+}
+
+fn measure_static_failure_context(analyzed: &AnalyzedProgram) -> Vec<String> {
+    const RELEVANT: &[&str] = &["gravity", "mass", "weight", "kg", "mps2", "N"];
+    analyzed
+        .semantic
+        .static_constants()
+        .iter()
+        .filter(|(id, product)| RELEVANT.contains(&id.name()) && !matches!(product.outcome, StaticEvalOutcome::Reduced(_)))
+        .map(|(id, product)| format!("{id}: {}", static_outcome_summary(&product.outcome)))
+        .collect()
 }
 
 /// Every error the analyzer reported for the project, from either analysis outcome.
@@ -166,28 +276,149 @@ fn measure_weight_reduces_with_its_checked_quantity_type() {
         .module_constants(&analyzed.entry)
         .find(|product| product.id().name() == "weight")
         .expect("`const weight` is registered as a static constant of measure");
-    let constants = analyzed
-        .semantic
-        .static_constants()
-        .iter()
-        .map(|(id, product)| (id.symbol().clone(), product.outcome.clone()))
-        .collect::<Vec<_>>();
-
     assert!(
         matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
-        "`const weight` must reduce statically, got {:?}; bindings={:?}; reads={:?}; constants={constants:?}",
-        product.outcome,
-        product.checked.as_ref().map(|checked| &checked.static_constant_bindings),
-        product.checked.as_ref().map(|checked| {
-            checked
-                .expressions
-                .values()
-                .filter_map(|expression| expression.binding_read.map(|binding| (expression.range, binding)))
-                .collect::<Vec<_>>()
-        })
+        "`const weight` must reduce statically, got {}; related non-reduced constants: {:?}",
+        static_outcome_summary(&product.outcome),
+        measure_static_failure_context(&analyzed)
     );
     let result_type = product.authority.as_ref().and_then(|authority| authority.result_type).expect("weight result type");
     assert_eq!(analyzed.semantic.store.format_type(result_type), "Quantity<Force, Rational>");
     let value = product.value().expect("reduced weight value");
-    assert!(matches!(analyzed.semantic.static_values.get(value), Ok(StaticValueData::Data(_))));
+    let values = analyzed.semantic.static_values();
+    let StaticValueData::Data(quantity_id) = values.get(value).expect("reduced weight value is valid") else {
+        panic!("reduced weight must be a Quantity data value, got {:?}", values.get(value));
+    };
+    let quantity = values.get_data(*quantity_id).expect("weight Quantity data node exists");
+    assert_eq!(quantity.owner.name.as_ref(), "Quantity");
+    assert_eq!(analyzed.semantic.store.format_type(quantity.result_type), "Quantity<Force, Rational>");
+    assert_rational_value(&values, data_component(&values, value, 1), 15_000, 1);
+
+    let checked = product.checked.as_ref().expect("source weight retains checked initializer authority");
+    let multiplication = checked
+        .expressions
+        .values()
+        .find(|expression| expression.range == product.initializer_range)
+        .expect("the checked initializer expression is the mass-by-gravity call");
+    let callable = multiplication.callable.as_ref().expect("checked multiplication selects one callable");
+    assert_eq!(callable.selector.encode(), "*(_)", "the checked `mass * gravity` operator target");
+    assert_eq!(callable.try_declaration_owner(), Some(&quantity.owner), "the selected method belongs to Quantity");
+    assert_eq!(callable.side, telos_semantic::identity::DispatchSide::Instance);
+    let signature = analyzed
+        .semantic
+        .callable_signatures()
+        .get(callable)
+        .expect("selected Quantity multiplication belongs to the canonical signature table");
+    assert_eq!(&signature.callable, callable, "the signature table retains the exact selected callable identity");
+    assert_eq!(signature.owner, quantity.owner, "the checked signature has Quantity as its canonical owner");
+    assert_eq!(signature.selector, callable.selector, "the signature selector agrees with the checked call target");
+    let specialization = multiplication.call_specialization.as_ref().expect("checked multiplication carries its specialization");
+    assert_eq!(&specialization.callable, callable, "specialization belongs to the selected callable");
+    assert!(!specialization.bindings.is_empty(), "generic quantity multiplication is specialized");
+    assert_eq!(analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "K")), "Mass");
+    assert_eq!(analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "N")), "Rational");
+    assert_eq!(analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "R")), "Acceleration");
+    let product_kind_evidence = specialization
+        .conformances
+        .iter()
+        .find(|binding| binding.callee_conformance.trait_ref.declaration.name.as_ref() == "ProductKind")
+        .expect("checked specialization carries ProductKind conformance evidence");
+    let telos_semantic::types::parameter::TypeTerm::Canonical(subject) = &product_kind_evidence.callee_conformance.subject else {
+        panic!("ProductKind subject must be canonical after specialization: {:?}", product_kind_evidence.callee_conformance.subject);
+    };
+    assert_eq!(analyzed.semantic.store.format_type(*subject), "Mass");
+    assert_eq!(product_kind_evidence.callee_conformance.trait_ref.arguments.len(), 1);
+    assert_eq!(
+        analyzed.semantic.store.format_type(product_kind_evidence.callee_conformance.trait_ref.arguments[0]),
+        "Acceleration"
+    );
+    let GenericCallConformanceSource::Exact { evidence } = &product_kind_evidence.source else {
+        panic!("Mass |= ProductKind<Acceleration> must retain its selected exact witness, got {:?}", product_kind_evidence.source);
+    };
+    assert_eq!(analyzed.semantic.store.format_type(evidence.exact_target), "Mass");
+    assert_eq!(analyzed.semantic.store.format_type(evidence.exact_trait_ref.arguments[0]), "Acceleration");
+    let product_kind_surface = analyzed
+        .semantic
+        .trait_surfaces
+        .get(&product_kind_evidence.callee_conformance.trait_ref.declaration)
+        .expect("checked ProductKind trait surface");
+    let output_requirement = product_kind_surface.associated_type_by_name("Output").expect("ProductKind::Output requirement");
+    let output_binding = evidence
+        .associated_types
+        .get(&output_requirement.requirement)
+        .expect("selected ProductKind evidence binds Output");
+    let telos_semantic::impls::AssociatedTypeBindingValue::Type(output_type) = &output_binding.value else {
+        panic!("ProductKind::Output must have an exact associated type, got {:?}", output_binding.value);
+    };
+    assert_eq!(analyzed.semantic.store.format_type(*output_type), "Force");
+    assert_eq!(
+        multiplication.knowledge.ty().map(|ty| analyzed.semantic.store.format_type(ty)).as_deref(),
+        Some("Quantity<Force, Rational>"),
+        "associated ProductKind output is normalized to Force"
+    );
+    assert!(
+        checked.expressions.values().all(|expression| {
+            !matches!(&expression.status, AnalysisStatus::DynamicBoundary(_)) && !matches!(&expression.knowledge, TypeKnowledge::Dynamic(_))
+        }),
+        "the checked mass-by-gravity initializer must not cross a Dynamic boundary"
+    );
+
+}
+
+#[test]
+fn materialized_measure_weight_keeps_its_exact_runtime_type() {
+    let analyzed = analyze(&measure_package()).unwrap_or_else(|error| panic!("measure must analyze: {error}"));
+    let compiled = ProgramCompiler::compile_analyzed(&analyzed).expect("measure compiles with its reduced constants");
+    let metadata = compiled.semantic_metadata.as_deref().expect("compiled program retains runtime semantic metadata");
+    for (name, expected_type) in [
+        ("kg", "LinearUnit<Mass>"),
+        ("mps2", "LinearUnit<Acceleration>"),
+        ("N", "LinearUnit<Force>"),
+        ("weight", "Quantity<Force, Rational>"),
+    ] {
+        let product = analyzed
+            .semantic
+            .static_constants()
+            .iter()
+            .find_map(|(id, product)| (id.name() == name).then_some(product))
+            .unwrap_or_else(|| panic!("missing materialized measure const `{name}`"));
+        assert!(matches!(product.outcome, StaticEvalOutcome::Reduced(_)), "`{name}` must be Reduced: {:?}", product.outcome);
+        assert_eq!(
+            product.authority.as_ref().and_then(|authority| authority.result_type).map(|ty| analyzed.semantic.store.format_type(ty)).as_deref(),
+            Some(expected_type),
+            "checked type for materialized `{name}`"
+        );
+        let value = product.value().expect("Reduced constant has a canonical value");
+        let StaticValueData::Data(data_id) = analyzed.semantic.static_values().get(value).expect("static constant value is valid") else {
+            panic!("`{name}` must be a data product for runtime materialization");
+        };
+        let data = analyzed
+            .semantic
+            .static_values()
+            .get_data(*data_id)
+            .expect("static data value exists");
+        assert_eq!(analyzed.semantic.store.format_type(data.result_type), expected_type, "stored type for `{name}`");
+
+        let module = compiled.modules.get(product.id.module()).expect("compiled owner module");
+        let spec = module
+            .lowering
+            .static_constants
+            .get(name)
+            .unwrap_or_else(|| panic!("compiled lowering has no static constant `{name}`"));
+        let Some(telos_core::modules::semantic_lowering::StaticConstantRuntimeDescriptor::Data { construction, .. }) = spec.runtime_descriptor.as_deref() else {
+            panic!("`{name}` must carry a declared-data runtime construction recipe");
+        };
+        let (origin, arguments): (&str, &[&str]) = match name {
+            "kg" => ("LinearUnit", &["Mass"]),
+            "mps2" => ("LinearUnit", &["Acceleration"]),
+            "N" => ("LinearUnit", &["Force"]),
+            "weight" => ("Quantity", &["Force", "Rational"]),
+            _ => unreachable!("the materialized constant list is fixed"),
+        };
+        assert_closed_runtime_application(metadata, construction.type_recipe, origin, arguments);
+    }
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    VM::new_with_output(Box::new(output)).run_compiled(&compiled).expect("measure initializes and runs with materialized weight");
+    assert!(captured.bytes().ends_with(b"15000\n"), "runtime observes the materialized weight: {:?}", captured.bytes());
 }

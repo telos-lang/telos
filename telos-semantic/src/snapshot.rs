@@ -402,6 +402,8 @@ pub struct SemanticSnapshot {
     pub static_definitions: Arc<StaticDefinitionTable>,
     /// Checked compile-time constants keyed by canonical static constant identity.
     pub static_constants: Arc<StaticConstantTable>,
+    /// Canonical executable callable bodies shared by source and artifact evaluation.
+    pub static_callable_programs: Arc<crate::static_callable::StaticCallableProgramTable>,
     /// Immutable static-value arena shared by semantic products in this store lineage.
     pub static_values: Arc<StaticValueStore>,
     /// Ordinary-checker facts keyed by stable module binding identity.
@@ -528,6 +530,7 @@ impl SemanticSnapshot {
             static_case_signatures: Arc::new(crate::ordered_map::OrderedMap::default()),
             static_definitions: Arc::new(StaticDefinitionTable::new()),
             static_constants: Arc::new(StaticConstantTable::new()),
+            static_callable_programs: Arc::new(crate::static_callable::StaticCallableProgramTable::default()),
             static_values: Arc::new(StaticValueStore::new()),
             module_static_bindings: Arc::new(crate::parent_map::ParentMap::default()),
             semantic_structure_shards: Arc::new(BTreeMap::new()),
@@ -599,6 +602,7 @@ impl SemanticSnapshot {
             static_case_signatures: Arc::new(crate::ordered_map::OrderedMap::default()),
             static_definitions: Arc::new(StaticDefinitionTable::new()),
             static_constants: Arc::new(StaticConstantTable::new()),
+            static_callable_programs: Arc::new(crate::static_callable::StaticCallableProgramTable::default()),
             static_values: Arc::new(StaticValueStore::new()),
             module_static_bindings: Arc::new(crate::parent_map::ParentMap::default()),
             semantic_structure_shards: Arc::new(BTreeMap::new()),
@@ -680,6 +684,12 @@ impl SemanticSnapshot {
 
     pub fn with_static_constants(mut self, static_constants: Arc<StaticConstantTable>) -> Self {
         self.static_constants = static_constants;
+        self
+    }
+
+    /// Publishes canonical callable programs without retaining their source syntax.
+    pub fn with_static_callable_programs(mut self, programs: Arc<crate::static_callable::StaticCallableProgramTable>) -> Self {
+        self.static_callable_programs = programs;
         self
     }
 

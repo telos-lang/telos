@@ -42,7 +42,7 @@ impl<K> LinearUnit<K>
 
   symbol -> String { self.expression.symbol }
 
-  call(_ magnitude: Int) -> Quantity<K, Rational> {
+  const call(_ magnitude: Int) -> Quantity<K, Rational> {
     self.exact(Rational.whole(magnitude))
   }
 

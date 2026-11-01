@@ -139,6 +139,7 @@ struct ProofExport<'borrow, 'identity> {
     types: &'borrow TypeExportContext<'identity>,
     ordinals: &'borrow CallableAnalysisOrdinalMap,
 }
+
 impl ProofExport<'_, '_> {
     fn local(&mut self, term: &FrozenLocalType) -> Result<wire::CallableLocalTypeV1, ArtifactError> {
         Ok(match term {
