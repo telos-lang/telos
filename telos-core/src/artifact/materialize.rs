@@ -115,8 +115,15 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
     for id in image.linked().modules.keys() {
         let runtime_data_type_roots = crate::modules::semantic_lowering::runtime_data_type_roots_from_metadata(id, snapshot, &identity, &artifact.metadata)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact Data type-root projection failed for {id}: {error}")))?;
-        let static_constants = crate::modules::semantic_lowering::project_static_constants(id, snapshot, projects, &runtime_data_type_roots, true)
-            .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact static-constant projection failed for {id}: {error}")))?;
+        let static_constants = crate::modules::semantic_lowering::project_static_constants(
+            id,
+            snapshot,
+            projects,
+            &runtime_data_type_roots,
+            &telos_semantic::static_value::EmptyStaticValueContractLookup,
+            true,
+        )
+        .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact static-constant projection failed for {id}: {error}")))?;
         let object = vm
             .module_registry
             .get(id)

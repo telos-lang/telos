@@ -130,6 +130,112 @@ fn assert_measure_weight_artifact(bytes: &[u8], limits: &ValidationLimits) {
     }
 }
 
+fn assert_reduced_true(world: &SemanticWorldV4, name: &str) {
+    let constant = world
+        .static_constants
+        .iter()
+        .find(|constant| constant.symbol.name.as_ref() == name)
+        .unwrap_or_else(|| panic!("consumer artifact publishes its {name} constant"));
+    let StaticConstantOutcomeV1::Reduced { value } = &constant.outcome;
+    assert!(
+        matches!(world.static_values.values.get(value.0 as usize), Some(StaticValueV1::Bool { value: true })),
+        "{name} must be the reduced static value true"
+    );
+}
+
+fn assert_version_core_artifact(world: &SemanticWorldV4) {
+    let constant = world
+        .static_constants
+        .iter()
+        .find(|constant| constant.symbol.name.as_ref() == "compiler")
+        .expect("consumer artifact publishes its compiler constant");
+    let value = match &constant.outcome {
+        StaticConstantOutcomeV1::Reduced { value } => value,
+    };
+    let result_type = constant.result_type.expect("compiler constant retains its checked Version type");
+    assert_eq!(nominal_name(world, result_type), "Version");
+    let StaticValueV1::Data { id } = world.static_values.values.get(value.0 as usize).expect("compiler value exists") else {
+        panic!("compiler must be a Version data value");
+    };
+    let version = world.static_values.data_values.get(id.0 as usize).expect("Version data node exists");
+    assert_eq!(version.result_type, result_type, "the Version value retains the exact checked result type");
+    assert_eq!(version.owner.path.last().map(|part| part.as_ref()), Some("Version"));
+    for (index, expected) in [(0, "1"), (1, "8"), (2, "3")] {
+        let component = version
+            .components
+            .iter()
+            .find(|component| component.index == index)
+            .unwrap_or_else(|| panic!("Version core field {index} exists"));
+        let StaticValueV1::Int { decimal } = world.static_values.values.get(component.value.0 as usize).expect("Version core field value exists") else {
+            panic!("Version core field {index} must be Int");
+        };
+        assert_eq!(decimal.as_str(), expected, "Version core field {index}");
+    }
+}
+
+#[test]
+fn imported_generic_runtime_call_preserves_owner_and_method_evidence_slots() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "evidenceprovider",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            ("api.telos", r#"
+trait Kind { name -> String }
+trait Like { expression -> Expr }
+data Expr(_ symbol: String)
+data SampleKind()
+data LinearUnit<K>(_ kind: K, _ expression: Expr)
+where K |= Kind
+data Argument(_ expression: Expr)
+impl Kind for SampleKind { name -> String { "SampleKind" } }
+impl Like for Argument { expression -> Expr { self.expression } }
+impl<K> LinearUnit<K>
+  where K |= Kind
+{
+  forward<T>(_ other: T) -> Expr
+    where T |= Like
+  { other.expression }
+
+  *<U>(_ other: U) -> Expr
+    where U |= Like
+  { self.forward(other) }
+}
+export Kind, Like, Expr, SampleKind, LinearUnit, Argument
+"#),
+            ("main.telos", ""),
+        ],
+    );
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("provider compiles its generic body and evidence slots");
+    std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources");
+    let consumer = package(
+        &root,
+        "evidenceconsumer",
+        &["evidenceprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", "from evidenceprovider.api import Expr, SampleKind, LinearUnit, Argument\nlet result = (LinearUnit<SampleKind>(SampleKind(), Expr(\"unit\")) * Argument(Expr(\"argument\"))).symbol\nSystem.print(result)\n"),
+        ],
+    );
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("consumer constructs evidence from the imported generic contracts");
+    std::fs::remove_dir_all(consumer.join("src")).expect("remove consumer sources");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free generic package chain");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("imported generic method uses the matching caller and body slots");
+    assert_eq!(captured.bytes(), b"argument\n");
+}
+
 #[test]
 fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
     let limits = ValidationLimits::default();
@@ -144,7 +250,7 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
             (".telos", "expose .api\nexpose .main\n"),
             (
                 "api.telos",
-                "class Kernel {\n  @class\n  const entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }\n\n  @class\n  private hidden(_ value: Int) -> Int { value * 2 }\n\n  @class\n  ordinary(_ value: Int) -> Int { value + 1 }\n}\n\nexport Kernel\n",
+                "class Kernel {\n  @class\n  const entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }\n\n  @class\n  private hidden(_ value: Int) -> Int { value * 2 }\n\n  @class\n  ordinary(_ value: Int) -> Int { value + 1 }\n}\n\nlet runtimeValue = 7\n\nexport Kernel, runtimeValue\n",
             ),
             ("main.telos", ""),
         ],
@@ -198,6 +304,37 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
         vec![DiagnosticCode::StaticCalleeNotConst.as_str()],
         "the cross-package const boundary must report only static.callee-not-const"
     );
+
+    let runtime_consumer = package(
+        &root,
+        "runtimevalueconsumer",
+        &["constprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                "from constprovider.api import runtimeValue\nconst answer: Int = runtimeValue\n",
+            ),
+        ],
+    );
+    let runtime_error = build_full_package_telosc(
+        &runtime_consumer,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect_err("a source-denied imported runtime value is rejected in a static initializer");
+    let runtime_diagnostics = build_diagnostics(runtime_error);
+    assert!(
+        runtime_diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::TypeOnlyRuntimeValue),
+        "the imported runtime binding must retain its phase and report TypeOnlyRuntimeValue: {:?}",
+        runtime_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
+    );
+    assert!(
+        !runtime_diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::NameUnresolved),
+        "the source-free runtime binding must not degrade to an unresolved name: {:?}",
+        runtime_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -246,4 +383,60 @@ fn measure_const_weight_reduces_from_source_denied_provider_artifact() {
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute source-free measure static-callable package chain");
     assert_eq!(captured.bytes(), b"15000\n", "artifact-only measure weight has its expected runtime observation");
+}
+
+#[test]
+fn semver_static_consumer_reduces_from_source_denied_provider_artifact() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "semver", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
+    let semver_source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/semver/src");
+    copy_directory(&semver_source, &provider.join("src"));
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build a full semver package artifact from the copied provider source");
+
+    std::fs::remove_dir_all(provider.join("src")).expect("remove copied semver sources before consumer compilation");
+    assert!(!provider.join("src").exists(), "consumer compilation has no semver source tree");
+
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/semver/tests/projects/static-consumer/src/main.telos");
+    let source = std::fs::read_to_string(fixture).expect("read canonical semver static-consumer fixture");
+    let consumer_root = package(
+        &root,
+        "semverconsumer",
+        &["semver"],
+        &[(".telos", "expose .main\n"), ("main.telos", &source)],
+    );
+    let consumer_artifact = build_full_package_telosc(
+        &consumer_root,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect("consumer statically evaluates semver code using only the provider artifact");
+    let world = semantic_world(&consumer_artifact.bytes, &limits);
+    assert_reduced_true(&world, "accepted");
+    assert_reduced_true(&world, "parsedAccepted");
+    assert_version_core_artifact(&world);
+
+    std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
+    assert!(!consumer_root.join("src").exists(), "source-free loading has no consumer source tree");
+    let loaded = load_package_telosc_from_bytes(
+        &consumer_artifact.bytes,
+        &universe,
+        std::slice::from_ref(&provider_artifact.bytes),
+        &limits,
+    )
+    .expect("load source-free semver consumer over source-free provider");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free semver package chain");
+    assert_eq!(
+        captured.bytes(),
+        b"1.8.3\n>=1.5.0 <2.0.0 [stable]\ntrue\n1.8.4-alpha.2+f39ca1\ntrue\ntrue\n",
+        "source-free provider and consumer output matches the artifact-only semver program"
+    );
 }

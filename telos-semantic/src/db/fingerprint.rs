@@ -4555,20 +4555,30 @@ pub fn static_constant_product_fingerprint(
         imported.value_fingerprint.hash(&mut hasher);
         imported.dependency_fingerprint.hash(&mut hasher);
     }
+    let result_type = product
+        .authority
+        .as_ref()
+        .and_then(|authority| authority.result_type)
+        .or_else(|| product.checked.as_ref().and_then(|checked| checked.result_type));
+    let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
+    match result_type {
+        Some(result_type) => {
+            1u8.hash(&mut hasher);
+            semantic.ty(result_type)?.hash(&mut hasher);
+        }
+        None => 0u8.hash(&mut hasher),
+    }
     match &product.outcome {
         crate::static_eval::StaticEvalOutcome::Reduced(val_ref) => {
             0u8.hash(&mut hasher);
-            let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
             semantic.value(*val_ref)?.hash(&mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::ReducedKinded(type_id) => {
             1u8.hash(&mut hasher);
-            let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
             semantic.ty(*type_id)?.hash(&mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::Symbolic(residual_ref) => {
             2u8.hash(&mut hasher);
-            let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
             semantic.constant_owner(&product.id)?.hash(&mut hasher);
             semantic.residual(*residual_ref)?.hash(&mut hasher);
         }
@@ -4743,6 +4753,68 @@ mod tests {
         let h_cause0 = make_summary(FieldContractValidity::Refuted, CausalInvalidity::One(crate::identity::DiagnosticCauseId(0)));
         let h_cause1 = make_summary(FieldContractValidity::Refuted, CausalInvalidity::One(crate::identity::DiagnosticCauseId(1)));
         assert_eq!(h_cause0, h_cause1);
+    }
+
+    #[test]
+    fn static_constant_fingerprint_tracks_result_type_by_portable_identity() {
+        use crate::identity::{DeclarationId, ModuleId};
+        use crate::static_constant::{StaticConstantAuthority, StaticConstantId, StaticConstantProduct};
+        use crate::static_eval::StaticEvalOutcome;
+        use crate::static_value::{StaticInt, StaticValueStore};
+        use crate::types::store::TypeStore;
+        use telos_common::range::SourceRange;
+        use telos_modules::ProjectUniverse;
+
+        let core = crate::core_surface::identity::CoreDeclarationIds::default();
+        let mut first_types = TypeStore::new();
+        let int_type = first_types.nominal_type(core.int.clone());
+        let number_type = first_types.nominal_type(core.number.clone());
+        let mut relocated_types = TypeStore::new();
+        relocated_types.nominal_type(DeclarationId::new(ModuleId::universe_root(), "AllocationDecoy".into()));
+        let relocated_int_type = relocated_types.nominal_type(core.int);
+        assert_ne!(int_type, relocated_int_type, "the fixture must use different local TypeIds");
+
+        let mut values = StaticValueStore::new();
+        let value = values.intern_int(StaticInt::Small(1));
+        let id = StaticConstantId::new(ModuleId::universe_root(), "ANSWER");
+        let product = |result_type| StaticConstantProduct {
+            id: id.clone(),
+            declaration_range: SourceRange::default(),
+            initializer_range: SourceRange::default(),
+            checked: None,
+            authority: Some(StaticConstantAuthority {
+                input_fingerprint: crate::db::key::InputFingerprint::ZERO,
+                dependencies: Arc::from([]),
+                static_constant_reads: Arc::from([]),
+                record_key_static_constant_reads: Arc::from([]),
+                result_type,
+            }),
+            outcome: StaticEvalOutcome::Reduced(value),
+            residuals: None,
+            value: Some(value),
+            lkg_value: None,
+            diagnostics: Arc::from([]),
+            imported: None,
+        };
+        let int_product = product(Some(int_type));
+        let number_product = product(Some(number_type));
+        let relocated_int_product = product(Some(relocated_int_type));
+        let projects = ProjectUniverse::new();
+
+        let fingerprint = |product, types: &TypeStore| {
+            static_constant_product_fingerprint(product, &values, types, &projects).expect("portable product fingerprint")
+        };
+        let int_fingerprint = fingerprint(&int_product, &first_types);
+        assert_ne!(
+            int_fingerprint,
+            fingerprint(&number_product, &first_types),
+            "the same reduced value with a changed result type must invalidate its dependents"
+        );
+        assert_eq!(
+            int_fingerprint,
+            fingerprint(&relocated_int_product, &relocated_types),
+            "equivalent result types in stores with different local TypeIds have the same fingerprint"
+        );
     }
 }
 

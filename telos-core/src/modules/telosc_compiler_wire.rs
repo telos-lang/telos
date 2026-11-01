@@ -16,7 +16,7 @@ use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_modules::{CanonicalExternalModuleWorld, ExternalModuleAuthority, ExternalModuleAuthoritySet, ProjectUniverse, TrustedPackageResolver};
 use telos_semantic::artifact::import::{
-    validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget,
+    validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_allocation_budget,
     validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget,
     validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget,
 };
@@ -26,9 +26,9 @@ use telos_semantic::canonical_image::{
     ExternalSemanticQueryGeneration,
 };
 use telos_semantic::snapshot::SemanticSnapshot;
-use telos_semantic::static_value::StaticValueStore;
+use telos_semantic::static_value::{StaticValueContractLookup, StaticValueStore};
 use telos_semantic::types::store::TypeStore;
-use telos_semantic::{ExternalSemanticSessionSeed, SemanticWorkspaceSession};
+use telos_semantic::{DataInfo, DeclarationId, ExternalSemanticSessionSeed, SemanticWorkspaceSession, VariantId, VariantInfo};
 use telos_type_meta::allocation::AllocationBudget;
 use std::sync::Arc;
 
@@ -45,6 +45,35 @@ pub(crate) struct StagedArtifactSemanticGeneration {
     pub snapshot: Arc<SemanticSnapshot>,
     pub queries: Arc<CanonicalSemanticQueryImage>,
     pub fingerprints: Arc<CanonicalDependencyFingerprints>,
+}
+
+/// Borrows structural static-value contracts from the authenticated prefix of
+/// the artifact admission order. The package being imported supplies its own
+/// local contracts separately, so this lookup only resolves upstream owners.
+pub(super) struct AdmittedPrefixStaticContracts<'a> {
+    generations: &'a [StagedArtifactSemanticGeneration],
+}
+
+impl<'a> AdmittedPrefixStaticContracts<'a> {
+    pub(super) fn new(generations: &'a [StagedArtifactSemanticGeneration]) -> Self {
+        Self { generations }
+    }
+}
+
+impl StaticValueContractLookup for AdmittedPrefixStaticContracts<'_> {
+    fn data_info(&self, owner: &DeclarationId) -> Option<&DataInfo> {
+        self.generations
+            .iter()
+            .rev()
+            .find_map(|generation| generation.snapshot.data_semantics.data_info(owner).map(|info| info.as_ref()))
+    }
+
+    fn variant_info(&self, variant: &VariantId) -> Option<&VariantInfo> {
+        self.generations
+            .iter()
+            .rev()
+            .find_map(|generation| generation.snapshot.enum_semantics.variant_info(variant))
+    }
 }
 
 /// Fully validated immutable multi-artifact base prior to workspace
@@ -317,6 +346,7 @@ impl StagedTeloscCompilerWire {
                         .map(|(id, plan)| (id.clone(), plan.fingerprint))
                 })
                 .collect::<Vec<_>>();
+            let upstream_static_contracts = AdmittedPrefixStaticContracts::new(&generations);
             let generation = artifact.stage_package_semantic_generation_into_shared_stores(
                 &project_candidate,
                 &prefix,
@@ -324,6 +354,7 @@ impl StagedTeloscCompilerWire {
                 &mut receiving_types,
                 &mut receiving_static_values,
                 &upstream_witness_fingerprints,
+                &upstream_static_contracts,
                 limits,
                 &mut composition_budget,
             )?;
@@ -619,6 +650,7 @@ impl StagedTeloscCompilerWire {
         receiving_types: &mut TypeStore,
         receiving_static_values: &mut StaticValueStore,
         upstream_witness_fingerprints: &[(telos_semantic::identity::ImplId, telos_semantic::db::ProductFingerprint)],
+        upstream_static_contracts: &dyn StaticValueContractLookup,
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,
     ) -> Result<StagedArtifactSemanticGeneration, TeloscStagingError> {
@@ -631,13 +663,14 @@ impl StagedTeloscCompilerWire {
         let mut static_candidate = receiving_static_values.clone();
         let module_products = self.stage_package_modules(projects, Some(prefix), resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts = validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget(
+        let parts = validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_allocation_budget(
             self.semantic_world,
             &self.module_world,
             modules.linked().universe.as_ref(),
             &mut type_candidate,
             &mut static_candidate,
             upstream_witness_fingerprints,
+            upstream_static_contracts,
             limits,
             &mut generation_budget,
         )?;

@@ -216,6 +216,18 @@ fn immutable_module_static_bindings(
     bindings
 }
 
+/// Borrows the exact static-constant rows owned by the immutable semantic base.
+/// Package-local constants remain in the mutable workspace overlay and are
+/// deliberately not exposed as imported authority here.
+fn immutable_static_constant_authority(
+    db: &SemanticDb,
+    external_seed: Option<&ExternalSemanticSessionSeed>,
+) -> Option<Arc<crate::static_constant::StaticConstantTable>> {
+    external_seed
+        .map(|seed| Arc::clone(&seed.static_constants))
+        .or_else(|| db.canonical_image().map(|image| Arc::clone(image.snapshot().static_constants())))
+}
+
 /// Performance and recomputation metrics for one semantic workspace update.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SemanticUpdateStats {
@@ -1578,6 +1590,8 @@ impl SemanticWorkspaceSession {
             return Err(QueryOutcome::Cancelled);
         }
 
+        let imported_static_constants = immutable_static_constant_authority(&self.db, self.external_seed.as_deref());
+
         self.db.begin_revision();
         #[cfg(test)]
         self.fail_at_test_publication_point(SemanticPublicationFailpoint::AfterRevisionBegin)?;
@@ -1768,17 +1782,27 @@ impl SemanticWorkspaceSession {
         // Publish source identity and binding phase before any type-bearing
         // declaration work. The catalog deliberately contains no checker state
         // or type information; linked aliases keep their remote SymbolId.
-        let mut module_static_binding_catalogs = retained_sources
+        let immutable_module_bindings = immutable_module_static_bindings(&self.db, self.external_seed.as_deref());
+        let immutable_modules = immutable_module_bindings.iter().map(|(module, _)| module.clone()).collect::<BTreeSet<_>>();
+        let mut module_static_binding_catalogs = immutable_module_bindings
             .iter()
-            .map(|(module, source)| {
-                (
-                    module.clone(),
-                    Arc::new(crate::module_bindings::ModuleStaticBindingCatalog::from_source(module, &source.program)),
-                )
-            })
+            .map(|(module, index)| (module.clone(), Arc::new(crate::module_bindings::ModuleStaticBindingCatalog::from_index(index))))
             .collect::<BTreeMap<_, _>>();
+        let owned_module_static_binding_modules = retained_sources.keys().cloned().collect::<BTreeSet<_>>();
+        for (module, source) in &retained_sources {
+            if immutable_modules.contains(module) {
+                return Err(QueryOutcome::Failed(format!("source module overlaps immutable module static binding authority: {module}")));
+            }
+            module_static_binding_catalogs.insert(
+                module.clone(),
+                Arc::new(crate::module_bindings::ModuleStaticBindingCatalog::from_source(module, &source.program)),
+            );
+        }
         if let Some(semantic_linked) = input.semantic_linked.as_ref() {
             for (module_id, sem_mod) in &semantic_linked.modules {
+                if !owned_module_static_binding_modules.contains(module_id) {
+                    continue;
+                }
                 let imported_seeds = sem_mod
                     .imports
                     .bindings
@@ -1799,6 +1823,9 @@ impl SemanticWorkspaceSession {
             }
         } else {
             for (module_id, linked_module) in &input.linked.modules {
+                if !owned_module_static_binding_modules.contains(module_id) {
+                    continue;
+                }
                 let imported_seeds = linked_module
                     .bindings
                     .imports
@@ -1818,7 +1845,10 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        for (module_id, catalog) in module_static_binding_catalogs.clone() {
+        for module_id in &owned_module_static_binding_modules {
+            let Some(catalog) = module_static_binding_catalogs.get(module_id).cloned() else {
+                return Err(QueryOutcome::Failed(format!("owned source module has no static binding catalog: {module_id}")));
+            };
             let catalog = match crate::db::query::query_module_static_binding_catalog(&mut self.db, catalog) {
                 QueryOutcome::Ready(product) => product,
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -1826,7 +1856,7 @@ impl SemanticWorkspaceSession {
                 QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             };
-            module_static_binding_catalogs.insert(module_id, catalog);
+            module_static_binding_catalogs.insert(module_id.clone(), catalog);
         }
 
         // 1. Refresh source-owned staged products without eager reverse invalidation.
@@ -7286,6 +7316,7 @@ impl SemanticWorkspaceSession {
                     let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
                         static_values: &self.static_values,
+                        imported_static_constants: imported_static_constants.as_deref(),
                         sources: &retained_sources,
                         source_resolution_input,
                         linked_component_product,
@@ -7444,6 +7475,7 @@ impl SemanticWorkspaceSession {
 
                                 let formal_inputs = FormalQueryInputs {
                                     static_values: &self.static_values,
+                                    imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7623,6 +7655,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable.clone());
                                 let formal_inputs = FormalQueryInputs {
                                     static_values: &self.static_values,
+                                    imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7862,6 +7895,7 @@ impl SemanticWorkspaceSession {
 
                                 let formal_inputs = FormalQueryInputs {
                                     static_values: &self.static_values,
+                                    imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7991,6 +8025,7 @@ impl SemanticWorkspaceSession {
             let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
             let formal_inputs = FormalQueryInputs {
                 static_values: &self.static_values,
+                imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -8096,6 +8131,7 @@ impl SemanticWorkspaceSession {
             };
             let reanalysis_formal_inputs = FormalQueryInputs {
                 static_values: &self.static_values,
+                imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -8257,6 +8293,7 @@ impl SemanticWorkspaceSession {
             };
             let formal_inputs = FormalQueryInputs {
                 static_values: &self.static_values,
+                imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -8512,6 +8549,7 @@ impl SemanticWorkspaceSession {
         };
         let module_body_inputs = FormalQueryInputs {
             static_values: &self.static_values,
+            imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
             source_resolution_input,
             linked_component_product,
@@ -8946,7 +8984,12 @@ impl SemanticWorkspaceSession {
         // runtime bindings. Constant names get unknown types during dependency
         // discovery and checked types from published constant products during
         // the final initializer check.
-        let mut module_static_binding_runtime_states = BTreeMap::new();
+        let mut module_static_binding_runtime_states = immutable_module_bindings
+            .iter()
+            .flat_map(|(_, index)| index.iter())
+            .filter(|(_, fact)| fact.phase == crate::module_bindings::ModuleBindingPhase::Runtime)
+            .map(|(symbol, fact)| (symbol.clone(), fact.state.clone()))
+            .collect::<BTreeMap<_, _>>();
         for (module_id, catalog) in &module_static_binding_catalogs {
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let main_callable = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
@@ -8962,7 +9005,7 @@ impl SemanticWorkspaceSession {
                     .values()
                     .find(|state| state.name.as_str() == symbol.name.as_ref() && state.range == seed.binding_range)
                 {
-                    module_static_binding_runtime_states.insert(symbol.clone(), state.clone());
+                    module_static_binding_runtime_states.entry(symbol.clone()).or_insert_with(|| state.clone());
                 }
             }
         }
@@ -9040,6 +9083,7 @@ impl SemanticWorkspaceSession {
         let static_body_value_seed = Arc::clone(&self.static_values);
         let static_body_formal_inputs = FormalQueryInputs {
             static_values: &static_body_value_seed,
+            imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
             source_resolution_input,
             linked_component_product,
@@ -9117,6 +9161,7 @@ impl SemanticWorkspaceSession {
                     checked,
                     &FormalQueryInputs {
                         static_values: &self.static_values,
+                        imported_static_constants: imported_static_constants.as_deref(),
                         ..static_body_formal_inputs
                     },
                     Arc::make_mut(&mut self.store),
@@ -9635,6 +9680,7 @@ impl SemanticWorkspaceSession {
                         &self.static_values,
                         &FormalQueryInputs {
                             static_values: &self.static_values,
+                            imported_static_constants: imported_static_constants.as_deref(),
                             ..static_body_formal_inputs
                         },
                         Arc::make_mut(&mut self.store),
@@ -9888,6 +9934,7 @@ impl SemanticWorkspaceSession {
                         &self.static_values,
                         &FormalQueryInputs {
                             static_values: &self.static_values,
+                            imported_static_constants: imported_static_constants.as_deref(),
                             ..static_body_formal_inputs
                         },
                         Arc::make_mut(&mut self.store),
@@ -9909,6 +9956,7 @@ impl SemanticWorkspaceSession {
 
         let attribute_formal_inputs = FormalQueryInputs {
             static_values: &self.static_values,
+            imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
             source_resolution_input,
             linked_component_product,
@@ -12409,11 +12457,6 @@ fn field_lifecycle_source_fingerprint(unit: &ParsedModuleUnit) -> u64 {
     hasher.finish()
 }
 
-/// Builds checker-visible module bindings for one static initializer.
-/// Runtime bindings retain their ordinary checker facts so access can be
-/// rejected precisely. Constant bindings are unknown during dependency
-/// discovery and acquire their type only from a published checked constant
-/// product during the final check.
 /// Checker diagnostics of a constant initializer plus the diagnostic for a
 /// static call chain that could not reduce (Static Evaluation §15, §18).
 fn static_constant_outcome_diagnostics(
@@ -12442,6 +12485,11 @@ fn static_constant_outcome_diagnostics(
     diagnostics.into()
 }
 
+/// Builds checker-visible module bindings for one static initializer.
+/// Runtime bindings retain their ordinary checker facts so access can be
+/// rejected precisely. Constant bindings are unknown during dependency
+/// discovery and acquire their type from the published checked result or
+/// relocated source-independent authority during the final check.
 pub(crate) fn static_constant_binding_states(
     catalog: &crate::module_bindings::ModuleStaticBindingCatalog,
     runtime_states: &BTreeMap<telos_modules::linker::SymbolId, crate::checker::analysis::BindingState>,
@@ -12458,7 +12506,13 @@ pub(crate) fn static_constant_binding_states(
 
         let result_type = constants
             .and_then(|constants| constants.get(&crate::static_constant::StaticConstantId(binding.symbol.clone())))
-            .and_then(|product| product.checked.as_ref().and_then(|c| c.result_type));
+            .and_then(|product| {
+                product
+                    .checked
+                    .as_ref()
+                    .and_then(|checked| checked.result_type)
+                    .or_else(|| product.authority.as_ref().and_then(|authority| authority.result_type))
+            });
         let current = result_type.map_or_else(
             || crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
             |ty| crate::types::evidence::TypeKnowledge::established(ty, crate::types::evidence::EvidenceOrigin::Flow),

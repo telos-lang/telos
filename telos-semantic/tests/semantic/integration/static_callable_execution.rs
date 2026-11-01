@@ -250,6 +250,52 @@ fn foreign_project_const_native_equality_reduces_by_exact_registry_target() {
 }
 
 #[test]
+fn public_string_byte_operations_preserve_utf8_bytes_and_bounds() {
+    let fixture = Fixture::new(
+        r#"
+const count = "aé".byteCount
+const first = "aé".byte(at: 0)
+const lead = "aé".byte(at: 1)
+const continuation = "aé".byte(at: 2)
+const negative = "aé".byte(at: -1)
+const pastEnd = "aé".byte(at: 3)
+const scalar = "aé".byteSlice(1, 3)
+const empty = "aé".byteSlice(3, 3)
+"#,
+    );
+    for (name, expected) in [
+        ("count", "3"),
+        ("first", "Option::Some(_)(97)"),
+        ("lead", "Option::Some(_)(195)"),
+        ("continuation", "Option::Some(_)(169)"),
+        ("negative", "Option::None()"),
+        ("pastEnd", "Option::None()"),
+        ("scalar", "\"é\""),
+        ("empty", "\"\""),
+    ] {
+        assert_eq!(reduced(&fixture, name), expected, "public String byte operation `{name}`");
+    }
+}
+
+#[test]
+fn public_string_byte_slices_reject_invalid_utf8_ranges_statically() {
+    let fixture = Fixture::new(
+        r#"
+const split = "aé".byteSlice(1, 2)
+const reversed = "aé".byteSlice(3, 1)
+const negative = "aé".byteSlice(-1, 1)
+const pastEnd = "aé".byteSlice(0, 4)
+"#,
+    );
+    assert_eq!(diagnostics(&fixture, DiagnosticCode::StaticRaise).len(), 4);
+    for name in ["split", "reversed", "negative", "pastEnd"] {
+        let id = StaticConstantId::new(fixture.module.clone(), name);
+        let product = fixture.analysis.snapshot.static_constant(&id).expect("invalid slice constant");
+        assert!(matches!(product.outcome, StaticEvalOutcome::Invalid(_)), "`{name}` must fail instead of slicing invalid bytes");
+    }
+}
+
+#[test]
 fn interpolation_runs_its_checked_getters_and_concatenation() {
     let fixture = Fixture::new(
         r#"

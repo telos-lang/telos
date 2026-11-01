@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use telos_core::modules::compile::{AnalyzedProgram, EntrySelection, ProgramAnalyzer, ProgramCompileError, ProgramCompiler};
 use telos_core::typing::handle::RuntimeTypeRef;
 use telos_core::typing::{MetadataPoolId, RuntimeTypeRecipe};
-use telos_core::vm::{BufferedOutput, VM};
+use telos_core::vm::BufferedOutput;
 use telos_semantic::checker::analysis::{AnalysisStatus, GenericCallConformanceSource};
 use telos_semantic::diagnostic::{DiagnosticSeverity, SemanticDiagnostic};
 use telos_semantic::static_eval::StaticEvalOutcome;
@@ -367,7 +367,14 @@ fn measure_weight_reduces_with_its_checked_quantity_type() {
 
 #[test]
 fn materialized_measure_weight_keeps_its_exact_runtime_type() {
-    let analyzed = analyze(&measure_package()).unwrap_or_else(|error| panic!("measure must analyze: {error}"));
+    let limits = telos_compiler_artifact::limits::ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory for canonical Universe artifact");
+    let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(
+        EntrySelection::Project(measure_package()),
+        universe.formal_image.clone(),
+    )
+    .unwrap_or_else(|error| panic!("measure must analyze against the canonical image: {error}"));
     let compiled = ProgramCompiler::compile_analyzed(&analyzed).expect("measure compiles with its reduced constants");
     let metadata = compiled.semantic_metadata.as_deref().expect("compiled program retains runtime semantic metadata");
     for (name, expected_type) in [
@@ -419,6 +426,8 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
     }
     let output = BufferedOutput::new();
     let captured = output.handle();
-    VM::new_with_output(Box::new(output)).run_compiled(&compiled).expect("measure initializes and runs with materialized weight");
+    let mut vm = universe.new_vm().expect("canonical artifact VM");
+    vm.set_output(Box::new(output));
+    vm.run_compiled(&compiled).expect("measure initializes and runs with materialized weight");
     assert!(captured.bytes().ends_with(b"15000\n"), "runtime observes the materialized weight: {:?}", captured.bytes());
 }

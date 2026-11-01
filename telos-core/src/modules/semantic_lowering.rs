@@ -966,17 +966,38 @@ fn build_data_construction_spec(
     argument_mapping: Option<Box<[u32]>>,
     portable_runtime_type: Option<RuntimeTypeRef>,
 ) -> Result<Arc<DataConstructionLoweringSpec>, ProjectionError> {
+    let info = snapshot
+        .data_semantics
+        .data_info(&constructor.owner)
+        .ok_or_else(|| ProjectionError::MissingDataMetadata(constructor.owner.clone()))?;
+    build_data_construction_spec_with_info(
+        snapshot,
+        projects,
+        constructor,
+        info,
+        result_type,
+        arity,
+        argument_mapping,
+        portable_runtime_type,
+    )
+}
+
+fn build_data_construction_spec_with_info(
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    constructor: &DataConstructorId,
+    info: &telos_semantic::DataInfo,
+    result_type: TypeId,
+    arity: u8,
+    argument_mapping: Option<Box<[u32]>>,
+    portable_runtime_type: Option<RuntimeTypeRef>,
+) -> Result<Arc<DataConstructionLoweringSpec>, ProjectionError> {
     if contains_exact_case(&snapshot.store, result_type) {
         return Err(ProjectionError::OpenDataConstructionType {
             constructor: constructor.clone(),
             result_type,
         });
     }
-
-    let info = snapshot
-        .data_semantics
-        .data_info(&constructor.owner)
-        .ok_or_else(|| ProjectionError::MissingDataMetadata(constructor.owner.clone()))?;
     let mut shape_store = (*snapshot.store).clone();
     let materialized_shape = telos_semantic::data_semantics::materialize_data_product_shape(&mut shape_store, info, result_type)
         .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
@@ -1554,89 +1575,8 @@ pub(crate) fn project_module_lowering_with_source(
             callable_references.insert(site, spec);
         }
 
-        let owner_sig = match &callable_id.owner {
-            telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => snapshot
-                .conformance_witness_plans
-                .get(impl_id)
-                .and_then(|plan| plan.generic_signature.as_ref())
-                .or_else(|| {
-                    snapshot
-                        .derived_conformance_rules
-                        .iter()
-                        .find(|r| &r.impl_id == impl_id)
-                        .map(|r| &r.generic_signature)
-                }),
-            _ if callable_id.side == telos_semantic::identity::DispatchSide::Instance => callable_id.try_declaration_owner().and_then(|owner| {
-                snapshot
-                    .declarations
-                    .generic_signature(owner)
-                    .or_else(|| snapshot.trait_headers.get(owner).and_then(|h| h.generic_signature.as_ref()))
-            }),
-            _ => None,
-        };
-        let mut generic_evidence = telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty();
-        if let Some(owner_sig) = owner_sig {
-            let owner_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                &owner_sig.constraints,
-                owner_sig.owner.clone(),
-                &snapshot.trait_surfaces,
-            )
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-            generic_evidence = generic_evidence
-                .try_compose(&owner_env, &snapshot.trait_surfaces)
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-        }
-        if callable_id.side == telos_semantic::identity::DispatchSide::Instance
-            && let telos_semantic::identity::CallableOwnerId::Declaration(declaration) = &callable_id.owner
-            && let Some(surface) = snapshot.trait_surfaces.get(declaration)
-        {
-            let receiver_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
-                surface,
-                snapshot.store.as_ref(),
-                &snapshot.trait_surfaces,
-            )
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-            generic_evidence = generic_evidence
-                .try_compose(&receiver_env, &snapshot.trait_surfaces)
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-        }
-        if let Some(telos_semantic::impls::EffectiveCallableDefinition {
-            origin: telos_semantic::impls::CallableDefinitionOrigin::InherentImpl(source_impl),
-            ..
-        }) = snapshot.callable_definitions.get(callable_id)
-        {
-            let impl_signature = snapshot
-                .dispatch
-                .conditional_members()
-                .values()
-                .flat_map(|members| members.members.iter())
-                .find(|member| &member.impl_id == source_impl)
-                .and_then(|member| member.domain.generic_signature.as_ref());
-            if let Some(impl_signature) = impl_signature {
-                let impl_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                    &impl_signature.constraints,
-                    impl_signature.owner.clone(),
-                    &snapshot.trait_surfaces,
-                )
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-                generic_evidence = generic_evidence
-                    .try_compose(&impl_env, &snapshot.trait_surfaces)
-                    .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-            }
-        }
-        if let Some(sig) = snapshot.callable_signatures.get(callable_id) {
-            if let Some(generics) = &sig.generics {
-                let callable_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                    &generics.constraints,
-                    generics.owner.clone(),
-                    &snapshot.trait_surfaces,
-                )
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-                generic_evidence = generic_evidence
-                    .try_compose(&callable_env, &snapshot.trait_surfaces)
-                    .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-            }
-        }
+        let generic_evidence = super::compile::callable_generic_evidence(snapshot, callable_id)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
 
         for lane in analysis.for_iteration_lanes.values() {
             let iterator = project_for_iteration_requirement(&lane.iterator, &generic_evidence, &requirement_slots, snapshot)?;
@@ -1913,7 +1853,14 @@ pub(crate) fn project_module_lowering_with_source(
         .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots))
         .unwrap_or_default();
     let type_form_values = project_type_form_values(module, snapshot);
-    let static_constants = project_static_constants(module, snapshot, projects, runtime_data_type_roots, false)?;
+    let static_constants = project_static_constants(
+        module,
+        snapshot,
+        projects,
+        runtime_data_type_roots,
+        &telos_semantic::static_value::EmptyStaticValueContractLookup,
+        false,
+    )?;
 
     Ok(ModuleLoweringSemantics {
         module: module.clone(),
@@ -1977,6 +1924,7 @@ pub(crate) fn project_static_constants(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    upstream_contracts: &dyn telos_semantic::static_value::StaticValueContractLookup,
     artifact_runtime: bool,
 ) -> Result<BTreeMap<String, StaticConstantLoweringSpec>, ProjectionError> {
     let mut projected = BTreeMap::new();
@@ -1992,6 +1940,7 @@ pub(crate) fn project_static_constants(
                             snapshot,
                             projects,
                             runtime_data_type_roots,
+                            upstream_contracts,
                             artifact_runtime,
                             value,
                         )?))
@@ -2098,6 +2047,7 @@ fn project_static_constant_runtime_descriptor(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    upstream_contracts: &dyn telos_semantic::static_value::StaticValueContractLookup,
     artifact_runtime: bool,
     value: telos_semantic::static_value::StaticValueRef,
 ) -> Result<StaticConstantRuntimeDescriptor, ProjectionError> {
@@ -2112,7 +2062,17 @@ fn project_static_constant_runtime_descriptor(
     }
 
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
-    let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, artifact_runtime, value);
+    let child = |value| {
+        project_static_constant_runtime_descriptor(
+            module,
+            snapshot,
+            projects,
+            runtime_data_type_roots,
+            upstream_contracts,
+            artifact_runtime,
+            value,
+        )
+    };
     let projected = match data {
         StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
             store
@@ -2168,6 +2128,23 @@ fn project_static_constant_runtime_descriptor(
         }
         StaticValueData::Variant(id) => {
             let variant = store.get_variant(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let info = snapshot
+                .enum_semantics
+                .variant_info(&variant.variant)
+                .or_else(|| upstream_contracts.variant_info(&variant.variant))
+                .ok_or_else(|| ProjectionError::MissingVariantMetadata(variant.variant.clone()))?;
+            if info.fields.len() != variant.fields.len()
+                || info
+                    .fields
+                    .iter()
+                    .zip(variant.fields.iter())
+                    .any(|(expected, (actual, _))| expected.id != *actual)
+            {
+                return Err(ProjectionError::StaticDataProjection(format!(
+                    "static variant value does not match its canonical contract {:?}",
+                    variant.variant
+                )));
+            }
             if variant.fields.is_empty() {
                 let descriptor = MaterializationDescriptor::NullaryVariant(variant.variant.clone());
                 return Ok(StaticConstantRuntimeDescriptor::Materialized(descriptor));
@@ -2184,6 +2161,8 @@ fn project_static_constant_runtime_descriptor(
             let info = snapshot
                 .data_semantics
                 .data_info(&data.owner)
+                .map(AsRef::as_ref)
+                .or_else(|| upstream_contracts.data_info(&data.owner))
                 .ok_or_else(|| ProjectionError::MissingDataMetadata(data.owner.clone()))?;
             if &info.constructor.constructor != &data.constructor {
                 return Err(ProjectionError::StaticDataProjection(format!(
@@ -2205,10 +2184,11 @@ fn project_static_constant_runtime_descriptor(
                 .map(|(component, _)| component.index)
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
-            let mut construction = (*build_data_construction_spec(
+            let mut construction = (*build_data_construction_spec_with_info(
                 snapshot,
                 projects,
                 &data.constructor,
+                info,
                 data.result_type,
                 arity,
                 Some(declared_component_mapping),

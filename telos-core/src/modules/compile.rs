@@ -933,8 +933,12 @@ fn inherent_impl_domain_for_callable<'a>(
         .map(|member| member.domain.as_ref())
 }
 
-/// Reuses the compiler's canonical caller evidence layout for artifact checks.
-pub(crate) fn caller_generic_evidence(
+/// Builds the canonical runtime evidence layout for one callable's lexical context.
+///
+/// This is shared by callable body lowering, call-site recipe construction, and
+/// caller-slot forwarding so the same exact constraints produce the same
+/// deterministic slot identities in each product.
+pub(crate) fn callable_generic_evidence(
     snapshot: &telos_semantic::SemanticSnapshot,
     callable: &telos_semantic::identity::CallableId,
 ) -> Result<telos_semantic::generic_evidence::GenericEvidenceEnvironment, ProgramCompileError> {
@@ -991,16 +995,22 @@ pub(crate) fn caller_generic_evidence(
             .try_compose(&receiver_env, &snapshot.trait_surfaces)
             .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
     }
-    if let Some(impl_signature) = inherent_impl_generic_signature(snapshot, callable, None) {
-        let impl_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-            &impl_signature.constraints,
-            impl_signature.owner.clone(),
-            &snapshot.trait_surfaces,
-        )
-        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-        caller_evidence = caller_evidence
-            .try_compose(&impl_env, &snapshot.trait_surfaces)
+    if let Some(impl_domain) = inherent_impl_domain_for_callable(snapshot, callable, None) {
+        if let Some(impl_signature) = impl_domain.generic_signature.as_ref() {
+            let impl_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+                &impl_domain.constraints,
+                impl_signature.owner.clone(),
+                &snapshot.trait_surfaces,
+            )
             .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+            caller_evidence = caller_evidence
+                .try_compose(&impl_env, &snapshot.trait_surfaces)
+                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+        } else if !impl_domain.constraints.is_empty() {
+            return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                "source impl of callable {callable:?} has constraints but no generic signature"
+            )));
+        }
     }
     if let Some(sig) = snapshot.callable_signatures.get(callable) {
         if let Some(generics) = &sig.generics {
@@ -1016,14 +1026,6 @@ pub(crate) fn caller_generic_evidence(
         }
     }
     Ok(caller_evidence)
-}
-
-fn inherent_impl_generic_signature<'a>(
-    snapshot: &'a telos_semantic::SemanticSnapshot,
-    callable: &telos_semantic::identity::CallableId,
-    expected_impl: Option<&telos_semantic::identity::ImplId>,
-) -> Option<&'a telos_semantic::types::parameter::GenericSignature> {
-    inherent_impl_domain_for_callable(snapshot, callable, expected_impl).and_then(|domain| domain.generic_signature.as_ref())
 }
 
 /// Entry selection for a program compilation.
@@ -2755,7 +2757,7 @@ impl ProgramCompiler {
             if !analyzed.runtime_modules.contains(callable.owner.module()) {
                 continue;
             }
-            let caller_evidence = caller_generic_evidence(&analyzed.semantic, callable)?;
+            let caller_evidence = callable_generic_evidence(&analyzed.semantic, callable)?;
 
             let mut conditional_applications = Vec::new();
             for expression in analysis.expressions.values() {
@@ -2801,65 +2803,7 @@ impl ProgramCompiler {
                     .map(|specialization| &specialization.callable)
                     .or_else(|| capability.map(|capability| &capability.selection.callable))
                     .expect("a specialization or conditional capability was checked above");
-                let callee_owner_sig = match &callee.owner {
-                    telos_semantic::identity::CallableOwnerId::Declaration(decl) => {
-                        if callee.side == telos_semantic::identity::DispatchSide::Instance {
-                            analyzed
-                                .semantic
-                                .declarations
-                                .generic_signature(decl)
-                                .or_else(|| analyzed.semantic.trait_headers.get(decl).and_then(|h| h.generic_signature.as_ref()))
-                        } else {
-                            None
-                        }
-                    }
-                    telos_semantic::identity::CallableOwnerId::Variant(var) => {
-                        if callee.side == telos_semantic::identity::DispatchSide::Instance {
-                            analyzed.semantic.declarations.generic_signature(&var.owner)
-                        } else {
-                            None
-                        }
-                    }
-                    telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => analyzed
-                        .semantic
-                        .conformance_witness_plans
-                        .get(impl_id)
-                        .and_then(|plan| plan.generic_signature.as_ref())
-                        .or_else(|| {
-                            analyzed
-                                .semantic
-                                .derived_conformance_rules
-                                .iter()
-                                .find(|r| &r.impl_id == impl_id)
-                                .map(|r| &r.generic_signature)
-                        }),
-                };
-                let mut callee_evidence = telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty();
-                if let Some(owner_sig) = callee_owner_sig {
-                    let owner_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                        &owner_sig.constraints,
-                        owner_sig.owner.clone(),
-                        &analyzed.semantic.trait_surfaces,
-                    )
-                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                    callee_evidence = callee_evidence
-                        .try_compose(&owner_env, &analyzed.semantic.trait_surfaces)
-                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                }
-                if callee.side == telos_semantic::identity::DispatchSide::Instance
-                    && let telos_semantic::identity::CallableOwnerId::Declaration(declaration) = &callee.owner
-                    && let Some(surface) = analyzed.semantic.trait_surfaces.get(declaration)
-                {
-                    let receiver_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
-                        surface,
-                        analyzed.semantic.store.as_ref(),
-                        &analyzed.semantic.trait_surfaces,
-                    )
-                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                    callee_evidence = callee_evidence
-                        .try_compose(&receiver_env, &analyzed.semantic.trait_surfaces)
-                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                }
+                let callee_evidence = callable_generic_evidence(&analyzed.semantic, callee)?;
                 if let Some(capability) = capability {
                     let provenance = capability.applicability.conformance_provenance.as_deref().ok_or_else(|| {
                         ProgramCompileError::GenericEvidenceLayout(format!(
@@ -2886,37 +2830,7 @@ impl ProgramCompiler {
                             signature_obligations
                         )));
                     }
-                    if let Some(impl_signature) = impl_domain.generic_signature.as_ref() {
-                        let impl_environment = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                            &impl_domain.constraints,
-                            impl_signature.owner.clone(),
-                            &analyzed.semantic.trait_surfaces,
-                        )
-                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                        callee_evidence = callee_evidence
-                            .try_compose(&impl_environment, &analyzed.semantic.trait_surfaces)
-                            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                    } else if !impl_domain.constraints.is_empty() {
-                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                            "selected conditional impl {:?} has constraints but no generic signature",
-                            capability.selection.impl_id
-                        )));
-                    }
                 }
-                if let Some(sig) = analyzed.semantic.callable_signatures.get(callee) {
-                    if let Some(generics) = &sig.generics {
-                        let callable_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                            &generics.constraints,
-                            generics.owner.clone(),
-                            &analyzed.semantic.trait_surfaces,
-                        )
-                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                        callee_evidence = callee_evidence
-                            .try_compose(&callable_env, &analyzed.semantic.trait_surfaces)
-                            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                    }
-                }
-
                 let layout_len = callee_evidence.layout().len();
                 let mut slots: Vec<Option<crate::typing::RuntimeConformanceSlotRecipe>> = vec![None; layout_len];
                 let selection_kind = |selection: Option<&telos_semantic::impls::RequirementSelectionTemplate>| match selection {
@@ -2942,6 +2856,33 @@ impl ProgramCompiler {
                 if let Some(capability) = capability {
                     for (&parameter, &ty) in &capability.applicability.bindings {
                         callee_instantiation.bind_type(parameter, ty);
+                    }
+                }
+                if let Some(covering) = analyzed
+                    .semantic
+                    .callable_definitions
+                    .get(callee)
+                    .and_then(|definition| definition.inherent_body_context.as_ref())
+                    .and_then(|context| context.covering.as_ref())
+                {
+                    for (&impl_parameter, &declaration_parameter) in &covering.impl_to_decl {
+                        match (
+                            callee_instantiation.argument(impl_parameter),
+                            callee_instantiation.argument(declaration_parameter),
+                        ) {
+                            (Some(impl_argument), Some(declaration_argument)) if impl_argument != declaration_argument => {
+                                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                                    "conflicting covering-impl evidence bindings for {impl_parameter:?} and {declaration_parameter:?} at {callee:?}"
+                                )));
+                            }
+                            (Some(argument), None) => {
+                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, declaration_parameter, argument, callee)?;
+                            }
+                            (None, Some(argument)) => {
+                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, impl_parameter, argument, callee)?;
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 let mut materialization_store = (*analyzed.semantic.store).clone();

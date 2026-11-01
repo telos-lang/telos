@@ -4743,7 +4743,10 @@ pub fn export_semantic_world_scoped(
             return Err(referential("static constant table key disagrees with its product owner"));
         }
         let crate::static_eval::StaticEvalOutcome::Reduced(value) = &product.outcome else {
-            return Err(referential("canonical static constants require Reduced outcomes"));
+            return Err(referential(format!(
+                "canonical static constants require Reduced outcomes: `{owner}` is {:?}",
+                product.outcome
+            )));
         };
         if product.value != Some(*value)
             || product

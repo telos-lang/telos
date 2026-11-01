@@ -658,10 +658,11 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         .executable
         .as_ref()
         .ok_or_else(|| crate::error::RuntimeError::Internal("package artifact has no executable section".into()))?;
-    let generation = base
+    let (generation_index, generation) = base
         .generations()
         .iter()
-        .find(|generation| {
+        .enumerate()
+        .find(|(_, generation)| {
             generation
                 .modules
                 .interfaces()
@@ -669,6 +670,8 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
                 .any(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project))
         })
         .ok_or_else(|| crate::error::RuntimeError::Internal("composed base has no package generation".into()))?;
+    let upstream_static_contracts =
+        super::telosc_compiler_wire::AdmittedPrefixStaticContracts::new(&base.generations()[..generation_index]);
     let linked = generation.modules.linked();
     let identity = StableIdentityContext::publishing(base.projects().as_ref(), package.project, &package.identity);
     let mut lowerings = std::collections::BTreeMap::new();
@@ -690,6 +693,7 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             &generation.snapshot,
             base.projects().as_ref(),
             &runtime_data_type_roots,
+            &upstream_static_contracts,
             true,
         )
         .map_err(|error| {

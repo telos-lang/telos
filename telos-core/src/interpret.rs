@@ -142,7 +142,14 @@ impl VM {
     pub fn run_compiled(&mut self, program: &CompiledProgram) -> PhResult<()> {
         self.materialize_program(program)?;
 
-        for (id, compiled_mod) in &program.modules {
+        // Compile providers before their consumers, as package executable
+        // capture does: compiling a call can require a provider's detached
+        // conditional method even before any initializer executes.
+        for id in &program.initialization_order {
+            let compiled_mod = program
+                .modules
+                .get(id)
+                .ok_or_else(|| crate::error::RuntimeError::Internal(format!("module {id} missing from compiled program")))?;
             let record = self
                 .module_registry
                 .get(id)

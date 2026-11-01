@@ -1721,7 +1721,10 @@ pub fn register_semantic_world_roots_scoped(
             ));
         }
         let crate::static_eval::StaticEvalOutcome::Reduced(value) = &product.outcome else {
-            return Err(ArtifactError::LimitExceeded("canonical static constants require Reduced outcomes".into()));
+            return Err(ArtifactError::LimitExceeded(format!(
+                "canonical static constants require Reduced outcomes: `{id}` is {:?}",
+                product.outcome
+            )));
         };
         if product.value != Some(*value)
             || product

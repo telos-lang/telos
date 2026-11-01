@@ -5,17 +5,16 @@
 //! participates in normal interning. Wire validation is owned by the artifact
 //! crate; declaration/type resolution is supplied by the loader.
 
-use crate::data_semantics::DataSemanticTable;
-use crate::enum_semantics::EnumSemanticTable;
+use crate::data_semantics::{DataInfo, DataSemanticTable};
+use crate::enum_semantics::{EnumSemanticTable, VariantInfo};
 use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, VariantId};
-use crate::metadata::stable_identity::{to_stable_declaration_with_context, to_stable_variant_with_context};
+use crate::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context, to_stable_variant_with_context};
 use crate::static_value::store::{
     FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
     StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleId,
     StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError, StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
 };
-use crate::metadata::stable_identity::StableIdentityContext;
 use crate::types::id::TypeId;
 use crate::types::store::artifact::{TypeExportContext, TypeRelocation};
 use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
@@ -32,6 +31,35 @@ pub struct StaticRelocation {
     store_id: StaticValueStoreId,
     values: Box<[StaticValueRef]>,
     symbols: Box<[StaticSymbolId]>,
+}
+
+/// Borrowed structural contracts authenticated by already-loaded artifacts.
+///
+/// Static-value artifact import consults the current artifact's local
+/// structural tables first, then this lookup for values whose canonical owner
+/// belongs to an admitted dependency. Implementations must resolve exact
+/// semantic identities and must not synthesize contracts from names or wire
+/// shapes.
+pub trait StaticValueContractLookup {
+    /// Returns the authenticated contract for an exact data declaration.
+    fn data_info(&self, owner: &DeclarationId) -> Option<&DataInfo>;
+
+    /// Returns the authenticated contract for an exact enum variant.
+    fn variant_info(&self, variant: &VariantId) -> Option<&VariantInfo>;
+}
+
+/// Empty external contract authority used by standalone/local-only import APIs.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EmptyStaticValueContractLookup;
+
+impl StaticValueContractLookup for EmptyStaticValueContractLookup {
+    fn data_info(&self, _owner: &DeclarationId) -> Option<&DataInfo> {
+        None
+    }
+
+    fn variant_info(&self, _variant: &VariantId) -> Option<&VariantInfo> {
+        None
+    }
 }
 
 impl StaticRelocation {
@@ -708,6 +736,35 @@ pub fn import_static_value_graph_with_allocation_budget(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<(StaticValueStore, StaticRelocation), ArtifactError> {
+    import_static_value_graph_with_allocation_budget_and_contract_lookup(
+        graph,
+        _types,
+        type_relocation,
+        data,
+        enums,
+        &EmptyStaticValueContractLookup,
+        resolve_declaration,
+        resolve_variant,
+        limits,
+        allocations,
+    )
+}
+
+/// Like [`import_static_value_graph_with_allocation_budget`], with borrowed
+/// dependency contracts available for static values owned by authenticated
+/// upstream artifacts.
+pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
+    graph: &StaticValueGraphV1,
+    _types: &crate::types::store::TypeStore,
+    type_relocation: &TypeRelocation,
+    data: &DataSemanticTable,
+    enums: &EnumSemanticTable,
+    upstream: &dyn StaticValueContractLookup,
+    resolve_declaration: BudgetedDeclarationResolver<'_>,
+    resolve_variant: BudgetedVariantResolver<'_>,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<(StaticValueStore, StaticRelocation), ArtifactError> {
     let _order = graph.validate_with_allocation_budget(limits, allocations)?;
     let store_id = StaticValueStore::fresh_id();
 
@@ -855,7 +912,11 @@ pub fn import_static_value_graph_with_allocation_budget(
     let mut data_values_buf = allocations.vector(graph.data_values.len()).map_err(ArtifactError::Allocation)?;
     for value in &graph.data_values {
         let owner = resolve_declaration(&value.owner, allocations)?;
-        let info = data.data_info(&owner).ok_or_else(|| referential("static data owner has no loaded contract"))?;
+        let info = data
+            .data_info(&owner)
+            .map(AsRef::as_ref)
+            .or_else(|| upstream.data_info(&owner))
+            .ok_or_else(|| referential("static data owner has no loaded contract"))?;
         if value.components.len() != info.components.len() {
             return Err(referential("static data component count disagrees with loaded contract"));
         }
@@ -903,6 +964,7 @@ pub fn import_static_value_graph_with_allocation_budget(
         let variant = resolve_variant(&value.variant, allocations)?;
         let info = enums
             .variant_info(&variant)
+            .or_else(|| upstream.variant_info(&variant))
             .ok_or_else(|| referential("static variant has no loaded contract"))?;
         if value.fields.len() != info.fields.len() {
             return Err(referential("static variant field count disagrees with loaded contract"));
@@ -1084,6 +1146,38 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<StaticRelocation, ArtifactError> {
+    import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+        receiver,
+        graph,
+        types,
+        type_relocation,
+        data,
+        enums,
+        &EmptyStaticValueContractLookup,
+        resolve_declaration,
+        resolve_variant,
+        limits,
+        allocations,
+    )
+}
+
+/// Like [`import_static_value_graph_into_store_with_allocation_budget`], with
+/// borrowed dependency contracts available for static values owned by
+/// authenticated upstream artifacts.
+#[allow(clippy::too_many_arguments)]
+pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+    receiver: &mut StaticValueStore,
+    graph: &StaticValueGraphV1,
+    types: &crate::types::store::TypeStore,
+    type_relocation: &TypeRelocation,
+    data: &DataSemanticTable,
+    enums: &EnumSemanticTable,
+    upstream: &dyn StaticValueContractLookup,
+    resolve_declaration: BudgetedDeclarationResolver<'_>,
+    resolve_variant: BudgetedVariantResolver<'_>,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<StaticRelocation, ArtifactError> {
     type_relocation.verify_store(types).map_err(|error| referential(error.to_string()))?;
     let order = graph.validate_with_allocation_budget(limits, allocations)?;
     let mut candidate = receiver.clone();
@@ -1188,7 +1282,11 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
                     .get(id.0 as usize)
                     .ok_or_else(|| referential("static data identity is out of range"))?;
                 let owner = resolve_declaration(&wire.owner, allocations)?;
-                let info = data.data_info(&owner).ok_or_else(|| referential("static data owner has no loaded contract"))?;
+                let info = data
+                    .data_info(&owner)
+                    .map(AsRef::as_ref)
+                    .or_else(|| upstream.data_info(&owner))
+                    .ok_or_else(|| referential("static data owner has no loaded contract"))?;
                 if wire.components.len() != info.components.len() {
                     return Err(referential("static data component count disagrees with loaded contract"));
                 }
@@ -1211,6 +1309,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
                 let variant = resolve_variant(&wire.variant, allocations)?;
                 let info = enums
                     .variant_info(&variant)
+                    .or_else(|| upstream.variant_info(&variant))
                     .ok_or_else(|| referential("static variant has no loaded contract"))?;
                 if wire.fields.len() != info.fields.len() {
                     return Err(referential("static variant field count disagrees with loaded contract"));
@@ -1485,7 +1584,14 @@ fn store_error(error: StaticValueStoreError) -> ArtifactError {
 #[cfg(test)]
 mod shared_static_store_tests {
     use super::*;
+    use crate::data_semantics::{DataConstructorSignature, DataProductShapeTemplate, DataShape};
+    use crate::enum_semantics::{AlgebraicCasePayloadKind, VariantShape, VariantVisibility};
+    use crate::identity::DataConstructorId;
+    use crate::metadata::stable_identity::{to_stable_declaration_with_context, to_stable_variant_with_context};
+    use crate::types::store::artifact::TypeExportContext;
     use crate::types::store::TypeStore;
+    use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, StableOwnerRef, TypeGraphV1};
+    use telos_common::{modifier::Visibility, selector::Selector};
     use telos_modules::ModuleId;
 
     fn shared_types(limits: &ValidationLimits, allocations: &mut AllocationBudget) -> (TypeStore, TypeRelocation) {
@@ -1509,6 +1615,124 @@ mod shared_static_store_tests {
 
     fn no_variant(stable: &StableVariantRef, allocations: &mut AllocationBudget) -> Result<VariantId, ArtifactError> {
         crate::artifact::import::import_stable_variant_with_allocation_budget(stable, allocations)
+    }
+
+    struct TestContractLookup<'a> {
+        data: Option<(&'a DeclarationId, &'a DataInfo)>,
+        variant: Option<(&'a VariantId, &'a VariantInfo)>,
+    }
+
+    impl StaticValueContractLookup for TestContractLookup<'_> {
+        fn data_info(&self, owner: &DeclarationId) -> Option<&DataInfo> {
+            self.data
+                .filter(|(candidate, _)| *candidate == owner)
+                .map(|(_, info)| info)
+        }
+
+        fn variant_info(&self, variant: &VariantId) -> Option<&VariantInfo> {
+            self.variant
+                .filter(|(candidate, _)| *candidate == variant)
+                .map(|(_, info)| info)
+        }
+    }
+
+    fn dependency_value_graph(
+        limits: &ValidationLimits,
+    ) -> (TypeStore, TypeGraphV1, StaticValueGraphV1, DataInfo, VariantInfo, DeclarationId, VariantId) {
+        let mut types = TypeStore::new();
+        let data_owner = DeclarationId::new(ModuleId::universe_root(), "DependencyRecord".into());
+        let data_type = types.nominal_type(data_owner.clone());
+        let enum_owner = DeclarationId::new(ModuleId::universe_root(), "DependencyChoice".into());
+        let enum_type = types.nominal_type(enum_owner.clone());
+        let variant = VariantId::new(enum_owner.clone(), Selector::getter("Empty").unwrap());
+        let exact_case = types.exact_case_type(&variant, enum_type).unwrap();
+
+        let data_info = DataInfo {
+            owner: data_owner.clone(),
+            root_form: data_type,
+            generic_signature: None,
+            static_data: None,
+            shape: DataShape::Tuple,
+            components: Vec::new().into_boxed_slice(),
+            constructor: DataConstructorSignature {
+                constructor: DataConstructorId::new(data_owner.clone()),
+                visibility: Visibility::Public,
+                parameters: Vec::new().into_boxed_slice(),
+                result_type_template: data_type,
+                source: None,
+            },
+            shape_template: DataProductShapeTemplate {
+                shape: DataShape::Tuple,
+                contributions: Vec::new().into_boxed_slice(),
+            },
+            constructor_template: None,
+            source: None,
+        };
+        let variant_info = VariantInfo {
+            id: variant.clone(),
+            type_handle: types.intern_variant_identity(variant.clone()),
+            family: None,
+            shape: VariantShape::Singleton,
+            payload_kind: AlgebraicCasePayloadKind::Singleton,
+            fields: Vec::new().into_boxed_slice(),
+            result_type_template: enum_type,
+            exact_case_template: exact_case,
+            case_environment: crate::types::case_environment::CaseTypeEnvironment::default(),
+            constructor: None,
+            visibility: VariantVisibility::default(),
+            source: None,
+        };
+        let mut values = StaticValueStore::new();
+        let data_value = values.intern_data(&data_info, data_type, Vec::new(), &types).unwrap();
+        let variant_value = values.intern_variant(&variant_info, exact_case, Vec::new(), &types).unwrap();
+
+        let projects = telos_modules::ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let mut type_export = TypeExportContext::new(&types, identity);
+        let mut static_export = StaticExportContext::new(&values);
+        static_export
+            .register_root(
+                CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::StaticValue,
+                    owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&data_owner, &identity)),
+                    product_subkey: 0,
+                },
+                data_value,
+            )
+            .unwrap();
+        static_export
+            .register_root(
+                CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::StaticValue,
+                    owner: StableOwnerRef::Variant(to_stable_variant_with_context(&variant, &identity)),
+                    product_subkey: 1,
+                },
+                variant_value,
+            )
+            .unwrap();
+        static_export.register_type_roots(&values, &mut type_export, limits).unwrap();
+        type_export.close_graph(&types, limits).unwrap();
+        static_export.close_graph(&values, &type_export, limits).unwrap();
+        let type_graph = type_export.project_graph(&types, limits).unwrap();
+        let static_graph = static_export.project_graph(&values, &type_export, limits).unwrap();
+        (types, type_graph, static_graph, data_info, variant_info, data_owner, variant)
+    }
+
+    fn imported_dependency_value_graph(
+        limits: &ValidationLimits,
+        allocations: &mut AllocationBudget,
+    ) -> (TypeStore, TypeRelocation, StaticValueGraphV1, DataInfo, VariantInfo, DeclarationId, VariantId) {
+        let (source_types, type_graph, static_graph, data_info, variant_info, data_owner, variant) = dependency_value_graph(limits);
+        let mut receiving_types = source_types.clone();
+        let type_relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut receiving_types,
+            &type_graph,
+            None,
+            limits,
+            allocations,
+        )
+        .unwrap();
+        (receiving_types, type_relocation, static_graph, data_info, variant_info, data_owner, variant)
     }
 
     #[test]
@@ -1628,5 +1852,109 @@ mod shared_static_store_tests {
                 receiver.pack_count(),
             ),
         );
+    }
+
+    #[test]
+    fn imported_dependency_static_values_require_exact_borrowed_data_and_variant_contracts() {
+        let limits = ValidationLimits::default();
+        let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
+        let (types, type_relocation, graph, data_info, variant_info, data_owner, variant) =
+            imported_dependency_value_graph(&limits, &mut allocations);
+        let data = DataSemanticTable::new();
+        let enums = EnumSemanticTable::new();
+        let resolver = TestContractLookup {
+            data: Some((&data_owner, &data_info)),
+            variant: Some((&variant, &variant_info)),
+        };
+        let data_value_id = ArtifactStaticValueId(
+            u32::try_from(graph.values.iter().position(|value| matches!(value, StaticValueV1::Data { .. })).expect("data value row"))
+                .expect("artifact data value index"),
+        );
+        let variant_value_id = ArtifactStaticValueId(
+            u32::try_from(graph.values.iter().position(|value| matches!(value, StaticValueV1::Variant { .. })).expect("variant value row"))
+                .expect("artifact variant value index"),
+        );
+        let mut receiver = StaticValueStore::new();
+
+        let relocation = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+            &mut receiver,
+            &graph,
+            &types,
+            &type_relocation,
+            &data,
+            &enums,
+            &resolver,
+            &no_declaration,
+            &no_variant,
+            &limits,
+            &mut allocations,
+        )
+        .expect("exact borrowed dependency contracts authorize both static values");
+        assert!(matches!(receiver.get(relocation.value(data_value_id).unwrap()).unwrap(), StaticValueData::Data(_)));
+        assert!(matches!(receiver.get(relocation.value(variant_value_id).unwrap()).unwrap(), StaticValueData::Variant(_)));
+
+        let mut empty_receiver = StaticValueStore::new();
+        let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+            &mut empty_receiver,
+            &graph,
+            &types,
+            &type_relocation,
+            &data,
+            &enums,
+            &EmptyStaticValueContractLookup,
+            &no_declaration,
+            &no_variant,
+            &limits,
+            &mut allocations,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("static data owner has no loaded contract"));
+
+        let wrong_data_owner = DeclarationId::new(ModuleId::universe_root(), "WrongDependencyRecord".into());
+        let wrong_variant = VariantId::new(
+            variant.owner.clone(),
+            Selector::getter("WrongCase").unwrap(),
+        );
+        let wrong_data_lookup = TestContractLookup {
+            data: Some((&wrong_data_owner, &data_info)),
+            variant: Some((&variant, &variant_info)),
+        };
+        let mut wrong_data_receiver = StaticValueStore::new();
+        let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+            &mut wrong_data_receiver,
+            &graph,
+            &types,
+            &type_relocation,
+            &data,
+            &enums,
+            &wrong_data_lookup,
+            &no_declaration,
+            &no_variant,
+            &limits,
+            &mut allocations,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("static data owner has no loaded contract"));
+
+        let wrong_variant_lookup = TestContractLookup {
+            data: Some((&data_owner, &data_info)),
+            variant: Some((&wrong_variant, &variant_info)),
+        };
+        let mut wrong_variant_receiver = StaticValueStore::new();
+        let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+            &mut wrong_variant_receiver,
+            &graph,
+            &types,
+            &type_relocation,
+            &data,
+            &enums,
+            &wrong_variant_lookup,
+            &no_declaration,
+            &no_variant,
+            &limits,
+            &mut allocations,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("static variant has no loaded contract"));
     }
 }

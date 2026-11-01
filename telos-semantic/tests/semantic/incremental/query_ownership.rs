@@ -314,6 +314,7 @@ class Owner {
     let static_values = Default::default();
     let formal_inputs = FormalQueryInputs {
         static_values: &static_values,
+        imported_static_constants: None,
         sources: &input.sources,
         source_resolution_input: telos_semantic::db::fingerprint::source_resolution_input_fingerprint(&input.interfaces),
         linked_component_product: telos_semantic::db::fingerprint::semantic_component_product_fingerprint(&input.linked),

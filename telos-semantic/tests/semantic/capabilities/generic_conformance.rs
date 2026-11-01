@@ -1109,7 +1109,7 @@ trait Alpha {
         Err(GenericEvidenceLayoutError::SlotCapacityExceeded(65536))
     ));
 
-    let layout_res = GenericEvidenceLayout::build(&conformances, &fixture.analysis.snapshot.trait_surfaces);
+    let layout_res = GenericEvidenceLayout::build(&constraints, &fixture.analysis.snapshot.trait_surfaces);
     assert!(
         matches!(layout_res, Err(GenericEvidenceLayoutError::SlotCapacityExceeded(_))),
         "expected SlotCapacityExceeded, got {:?}",

@@ -710,6 +710,261 @@ let result = Box(7).wrap
 }
 
 #[test]
+fn covering_impl_keeps_method_local_conformance_slots_distinct_from_owner_slots() {
+    let source = r#"
+trait Kind {
+  name -> String
+}
+trait Like {
+  expression -> Expr
+}
+data Expr(_ symbol: String)
+data SampleKind()
+data Unit<K>(_ kind: K, _ expression: Expr)
+where K |= Kind
+data Argument(_ expression: Expr)
+impl Kind for SampleKind {
+  name -> String { "SampleKind" }
+}
+impl Like for Argument {
+  expression -> Expr { self.expression }
+}
+impl<K> Unit<K>
+  where K |= Kind
+{
+  forward<T>(_ other: T) -> Expr
+    where T |= Like
+  { other.expression }
+
+  *<U>(_ other: U) -> Expr
+    where U |= Like
+  { self.forward(other) }
+}
+let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argument"))).symbol
+"#;
+    let limits = telos_compiler_artifact::limits::ValidationLimits::default();
+    let scratch = TempDir::new().expect("scratch directory for canonical Universe artifact");
+    let universe = super::super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(
+        EntrySelection::Inline(source.into()),
+        universe.formal_image.clone(),
+    )
+    .expect("covering impl source analyzes against the canonical image");
+    assert!(!analyzed.semantic.has_errors(), "{:#?}", analyzed.semantic.diagnostics);
+
+    let mut direct_application = None;
+    let mut forwarded_application = None;
+    for (caller, analysis) in analyzed.semantic.callable_analyses.iter() {
+        for expression in analysis.expressions.values() {
+            let Some(specialization) = expression.call_specialization.as_ref() else {
+                continue;
+            };
+            let text = source.get(expression.range.start..expression.range.end).unwrap_or_default();
+            if text == "self.forward(other)" {
+                forwarded_application = Some((
+                    caller.clone(),
+                    expression.range,
+                    specialization.clone(),
+                    expression.conditional_capability.clone(),
+                ));
+            } else if text.contains("Unit<SampleKind>") && text.contains("* Argument(") {
+                direct_application = Some((expression.range, specialization.clone(), expression.conditional_capability.clone()));
+            }
+        }
+    }
+    let (direct_range, direct_specialization, direct_capability) = direct_application.expect("concrete covering operator application");
+    let (caller, forwarded_range, forwarded_specialization, forwarded_capability) =
+        forwarded_application.expect("generic caller forwards its Like evidence");
+
+    let evidence_layout = |callable: &telos_semantic::identity::CallableId| {
+        use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
+
+        let snapshot = &analyzed.semantic;
+        let definition = snapshot.callable_definitions.get(callable).expect("source inherent callable definition");
+        let telos_semantic::impls::CallableDefinitionOrigin::InherentImpl(source_impl) = &definition.origin else {
+            panic!("fixture callable must come from its inherent impl: {callable:?}")
+        };
+        let domain = snapshot
+            .dispatch
+            .conditional_members()
+            .values()
+            .flat_map(|members| members.members.iter())
+            .find(|member| &member.impl_id == source_impl)
+            .expect("covering impl domain")
+            .domain
+            .as_ref();
+        let generics = snapshot
+            .callable_signatures
+            .get(callable)
+            .and_then(|signature| signature.generics.as_ref())
+            .expect("method-local generic signature");
+        let mut constraints = Vec::new();
+        if let telos_semantic::identity::CallableOwnerId::Declaration(declaration) = &callable.owner
+            && callable.side == telos_semantic::identity::DispatchSide::Instance
+            && let Some(owner_signature) = snapshot
+                .declarations
+                .generic_signature(declaration)
+                .or_else(|| snapshot.trait_headers.get(declaration).and_then(|header| header.generic_signature.as_ref()))
+        {
+            constraints.extend(owner_signature.constraints.iter().cloned());
+        }
+        constraints.extend(domain.constraints.iter().cloned());
+        constraints.extend(generics.constraints.iter().cloned());
+        GenericEvidenceEnvironment::try_from_constraints(&constraints, generics.owner.clone(), &snapshot.trait_surfaces)
+            .expect("canonical evidence layout")
+    };
+
+    let program = ProgramCompiler::compile_analyzed(&analyzed).expect("call-environment projection");
+    let lowering = &program.modules[&program.entry].lowering;
+    let recipe_for = |range| {
+        lowering
+            .call_environment_recipes
+            .get(&telos_core::modules::semantic_lowering::CallEnvironmentSite::SourceRange(range))
+            .expect("call environment recipe")
+    };
+
+    let direct_layout = evidence_layout(&direct_specialization.callable);
+    let direct_recipe = recipe_for(direct_range);
+    assert_eq!(direct_recipe.conformance_slots.len(), direct_layout.len());
+    let owner_kind_keys = direct_layout
+        .layout()
+        .slots
+        .iter()
+        .filter(|(key, _)| key.conformance.trait_ref.declaration.name.as_ref() == "Kind")
+        .collect::<Vec<_>>();
+    assert_eq!(owner_kind_keys.len(), 2, "declaration and constrained impl owners both contribute Kind slots");
+    assert_ne!(owner_kind_keys[0].0.conformance.subject, owner_kind_keys[1].0.conformance.subject);
+    assert_ne!(owner_kind_keys[0].1, owner_kind_keys[1].1);
+    assert_eq!(
+        direct_layout
+            .layout()
+            .slots
+            .iter()
+            .filter(|(key, _)| key.conformance.trait_ref.declaration.name.as_ref() == "Like")
+            .count(),
+        1,
+        "the method-local Like obligation has its own slot"
+    );
+    let mut direct_type_store = analyzed.semantic.store().as_ref().clone();
+    let mut direct_instantiation = telos_semantic::types::instantiation::GenericInstantiation::default();
+    for (parameter, argument) in direct_specialization.bindings.iter() {
+        match argument {
+            telos_semantic::types::store::StaticArgument::Term(ty) => direct_instantiation.bind_type(*parameter, *ty),
+            telos_semantic::types::store::StaticArgument::RecordRow(row) => direct_instantiation.bind_row(*parameter, *row),
+            telos_semantic::types::store::StaticArgument::Value(value) => direct_instantiation.bind_value(*parameter, *value),
+            telos_semantic::types::store::StaticArgument::DynamicType => direct_instantiation.bind_dynamic(*parameter),
+        }
+    }
+    if let Some(capability) = direct_capability.as_ref() {
+        for (parameter, ty) in capability.applicability.bindings.iter() {
+            direct_instantiation.bind_type(*parameter, *ty);
+        }
+    }
+    let materialize_conformance = |store: &mut telos_semantic::types::store::TypeStore,
+                                   conformance: &telos_semantic::generic_evidence::GenericConformanceKey| {
+        use telos_semantic::types::instantiation::{materialize_type, RowMaterializationMode};
+
+        let subject = match &conformance.subject {
+            telos_semantic::types::parameter::TypeTerm::Canonical(ty) => {
+                telos_semantic::types::parameter::TypeTerm::Canonical(
+                    materialize_type(store, *ty, &direct_instantiation, RowMaterializationMode::PreserveUnboundStableTail)
+                        .expect("checker-selected call bindings instantiate the body evidence key"),
+                )
+            }
+            other => other.clone(),
+        };
+        let mut arguments = Vec::new();
+        for argument in conformance.trait_ref.arguments.iter() {
+            arguments.push(
+                materialize_type(store, *argument, &direct_instantiation, RowMaterializationMode::PreserveUnboundStableTail)
+                    .expect("checker-selected call bindings instantiate trait arguments"),
+            );
+        }
+        telos_semantic::generic_evidence::GenericConformanceKey::new(
+            subject,
+            telos_semantic::traits::TraitRef::new(conformance.trait_ref.declaration.clone(), arguments),
+        )
+    };
+    for (slot_key, slot) in direct_layout.layout().slots.iter() {
+        let canonical_key = materialize_conformance(&mut direct_type_store, &slot_key.conformance);
+        let binding = direct_specialization
+            .conformances
+            .iter()
+            .find(|binding| binding.callee_conformance == canonical_key)
+            .or_else(|| {
+                direct_capability
+                    .as_ref()
+                    .into_iter()
+                    .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten())
+                    .find(|binding| binding.callee_conformance == canonical_key)
+            })
+            .expect("direct canonical conformance binding for every physical body slot");
+        let telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } = &binding.source else {
+            panic!("concrete direct call must select exact evidence: {binding:?}")
+        };
+        let selection = evidence.requirements.get(&slot_key.requirement).expect("selected trait requirement");
+        let expected_callable = match selection {
+            telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+            | telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }
+            | telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable,
+            telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, .. } => &candidate.callable,
+            telos_semantic::impls::RequirementSelectionTemplate::DataComponent { .. } => panic!("fixture requirement is callable"),
+        };
+        let telos_core::typing::RuntimeConformanceSlotRecipe::Selection { callable, .. } = &direct_recipe.conformance_slots[*slot as usize] else {
+            panic!("direct slot must select its exact witness: key={slot_key:?}")
+        };
+        assert_eq!(callable, expected_callable, "direct slot identity must match its symbolic body key {slot_key:?}");
+    }
+
+    let caller_layout = evidence_layout(&caller);
+    let forwarded_layout = evidence_layout(&forwarded_specialization.callable);
+    let forwarded_recipe = recipe_for(forwarded_range);
+    assert_eq!(forwarded_recipe.conformance_slots.len(), forwarded_layout.len());
+    let mut forwarded_trait_slots = std::collections::BTreeMap::<&str, Vec<(u16, u16)>>::new();
+    for (slot_key, target_slot) in forwarded_layout.layout().slots.iter() {
+        let binding = forwarded_specialization
+            .conformances
+            .iter()
+            .chain(
+                forwarded_capability
+                    .as_ref()
+                    .into_iter()
+                    .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten()),
+            )
+            .find(|binding| binding.callee_conformance == slot_key.conformance)
+            .expect("forwarded conformance binding for every body slot");
+        let telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } = &binding.source else {
+            panic!("nested generic call must forward caller evidence: {binding:?}")
+        };
+        assert_eq!(caller_conformance.trait_ref.declaration, slot_key.conformance.trait_ref.declaration);
+        let caller_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(caller_conformance.clone(), slot_key.requirement.clone());
+        let caller_slot = caller_layout.slot_for(&caller_key).expect("caller body slot for forwarded identity");
+        assert_eq!(
+            forwarded_recipe.conformance_slots[*target_slot as usize],
+            telos_core::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot),
+            "callee slot {slot_key:?} must forward from the same caller slot identity"
+        );
+        forwarded_trait_slots
+            .entry(slot_key.conformance.trait_ref.declaration.name.as_ref())
+            .or_default()
+            .push((*target_slot, caller_slot));
+    }
+    let kind_slots = &forwarded_trait_slots["Kind"];
+    let like_slots = &forwarded_trait_slots["Like"];
+    assert_eq!(kind_slots.len(), 2, "both constrained owner coordinates must be forwarded");
+    assert_eq!(like_slots.len(), 1, "method-local evidence must be forwarded separately");
+    assert_ne!(kind_slots[0].0, kind_slots[1].0, "declaration and impl evidence use distinct target slots");
+    assert!(kind_slots.iter().all(|(target, _)| *target != like_slots[0].0), "owner and method-local target slots are distinct");
+    assert!(kind_slots.iter().all(|(_, caller_slot)| *caller_slot != like_slots[0].1), "owner and method-local caller slots are distinct");
+
+    let mut vm = universe.new_vm().expect("canonical artifact VM");
+    vm.run_compiled(&program).expect("covering impl package executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let result = global(&vm, module, "result");
+    assert_eq!(vm.heap.string(result.as_obj().expect("String result")).as_str(), "argument");
+}
+
+#[test]
 fn ordinary_float_horner_package_executes_all_coefficients() {
     on_algebraic_stack("ordinary-horner-package", || {
         let mut expression = "64.0".to_owned();

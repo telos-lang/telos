@@ -2689,7 +2689,7 @@ fn validate_forwarded_conformance_authority(
                         if matches.len() != 1 {
                             return Err(invalid(format!("caller {callable:?} has no unique canonical signature")));
                         }
-                        let evidence = crate::modules::compile::caller_generic_evidence(snapshot, matches[0])
+                        let evidence = crate::modules::compile::callable_generic_evidence(snapshot, matches[0])
                             .map_err(|error| invalid(format!("caller evidence layout failed: {error}")))?;
                         let limit = evidence.len();
                         limits.insert(callable.clone(), limit);

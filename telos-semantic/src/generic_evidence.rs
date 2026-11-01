@@ -224,17 +224,26 @@ impl GenericEvidenceLayout {
         Self { slots, slot_map }
     }
 
-    /// Builds a deterministic evidence layout from direct conformance assumptions
-    /// and canonical trait surfaces.
+    /// Builds an executable evidence layout from the transported constraint
+    /// sequence and canonical trait requirement layouts.
     pub fn build(
-        conformances: &BTreeMap<GenericConformanceKey, AssumedConformanceEvidence>,
+        constraints: &[GenericConstraint],
         trait_surfaces: &TraitSurfaceTable,
     ) -> Result<Self, GenericEvidenceLayoutError> {
-        let mut slot_keys = BTreeSet::new();
-        for key in conformances.keys() {
-            if let Some(surface) = trait_surfaces.get(&key.trait_ref.declaration) {
-                for req_id in surface.members.keys() {
-                    slot_keys.insert(GenericEvidenceSlotKey::new(key.clone(), req_id.clone()));
+        let mut seen = BTreeSet::new();
+        let mut slot_keys = Vec::new();
+        for constraint in constraints {
+            let GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+                continue;
+            };
+            let conformance = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+            let Some(surface) = trait_surfaces.get(&conformance.trait_ref.declaration) else {
+                continue;
+            };
+            for requirement in surface.requirement_layout().ordered_requirements() {
+                let slot_key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+                if seen.insert(slot_key.clone()) {
+                    slot_keys.push(slot_key);
                 }
             }
         }
@@ -377,7 +386,7 @@ impl GenericEvidenceEnvironment {
             }
         }
         let (equivalences, refinements) = build_equivalences_and_refinements(constraints);
-        let layout = GenericEvidenceLayout::build(&conformances, trait_surfaces)?;
+        let layout = GenericEvidenceLayout::build(constraints, trait_surfaces)?;
         Ok(Self {
             constraints: constraints.to_vec().into_boxed_slice(),
             conformances,
@@ -430,14 +439,12 @@ impl GenericEvidenceEnvironment {
 
     /// Composes two evidence environments, returning an error if combined layout capacity is exceeded.
     pub fn try_compose(&self, other: &Self, trait_surfaces: &TraitSurfaceTable) -> Result<Self, GenericEvidenceLayoutError> {
-        let mut combined_constraints = self.constraints.to_vec();
-        for c in other.constraints.iter() {
+        let mut combined_constraints = Vec::new();
+        for c in self.constraints.iter().chain(other.constraints.iter()) {
             if !combined_constraints.contains(c) {
                 combined_constraints.push(c.clone());
             }
         }
-        combined_constraints.sort();
-        combined_constraints.dedup();
 
         let mut conformances = self.conformances.clone();
         for (key, evidence) in &other.conformances {
@@ -445,7 +452,7 @@ impl GenericEvidenceEnvironment {
         }
 
         let (equivalences, refinements) = build_equivalences_and_refinements(&combined_constraints);
-        let layout = GenericEvidenceLayout::build(&conformances, trait_surfaces)?;
+        let layout = GenericEvidenceLayout::build(&combined_constraints, trait_surfaces)?;
         Ok(Self {
             constraints: combined_constraints.into_boxed_slice(),
             conformances,
@@ -1480,12 +1487,21 @@ pub fn query_generic_conformance_proof_with_structural(
 #[cfg(test)]
 mod refinement_tests {
     use super::*;
-    use crate::identity::DeclarationId;
+    use crate::diagnostic::SemanticSourceSpan;
+    use crate::identity::{CallableId, DeclarationId, DispatchSide};
+    use crate::signature::{CallableSemanticSignature, ReturnContractValidation, StaticCallContract};
+    use crate::surface::MemberVisibility;
+    use crate::traits::{TraitRequirementId, TraitSurface, TraitSurfaceMember, TraitSurfaceTable};
     use crate::types::id::KindId;
     use crate::types::parameter::TypeParameterData;
     use crate::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult};
-    use crate::types::store::TupleTypeElement;
+    use crate::types::store::{TupleTypeElement, TypeData};
+    use telos_common::modifier::ImplementationKind;
+    use telos_common::range::SourceRange;
+    use telos_common::selector::Selector;
     use telos_modules::identity::ModuleId;
+    use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+    use std::sync::Arc;
 
     fn declaration(name: &str) -> DeclarationId {
         DeclarationId::new(ModuleId::universe_root(), name.into())
@@ -1499,6 +1515,134 @@ mod refinement_tests {
             KindId::TYPE,
         ));
         store.parameter_form(id)
+    }
+
+    fn evidence_trait_surface() -> (TraitSurfaceTable, DeclarationId) {
+        let module = ModuleId::universe_root();
+        let trait_declaration = DeclarationId::new(module.clone(), "EvidenceTrait".into());
+        let source = SemanticSourceSpan::new(module, SourceRange::default());
+        let mut surface = TraitSurface::new(trait_declaration.clone(), None);
+
+        for (source_member_index, name) in ["alpha", "beta"].into_iter().enumerate() {
+            let selector = Selector::getter(name).expect("valid test requirement selector");
+            let requirement = TraitRequirementId::new(trait_declaration.clone(), selector.clone(), DispatchSide::Instance);
+            let callable = CallableId::new(trait_declaration.clone(), selector.clone(), DispatchSide::Instance);
+            let signature = CallableSemanticSignature {
+                callable,
+                owner: trait_declaration.clone(),
+                side: DispatchSide::Instance,
+                selector,
+                generics: None,
+                parameters: Box::new([]),
+                declared_return: crate::declaration_type::DeclaredTypeFact::unknown(UnknownReason::NoTypeEvidence),
+                return_validation: ReturnContractValidation::NotApplicable,
+                inferred_return: None,
+                source: Some(source.clone()),
+                implementation: ImplementationKind::Telos,
+                native_id: None,
+                effects: EffectSpec::Unknown,
+                raises: RaisesSpec::Unknown,
+                flow: ReturnFlowSpec::Value,
+                lifecycle: NativeLifecycleSpec::UNKNOWN,
+                static_call_contract: StaticCallContract::RuntimeOrdinary,
+            };
+            surface.members.insert(
+                requirement.clone(),
+                TraitSurfaceMember {
+                    requirement,
+                    callable: signature.callable.clone(),
+                    signature,
+                    visibility: MemberVisibility::Public,
+                    source: source.clone(),
+                    source_member_index,
+                    default_present: false,
+                    default_source: None,
+                },
+            );
+        }
+
+        surface.finalize_requirement_layout();
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(surface));
+        (surfaces, trait_declaration)
+    }
+
+    fn logical_layout(store: &TypeStore, environment: &GenericEvidenceEnvironment) -> Vec<(u32, String)> {
+        environment
+            .layout()
+            .slots
+            .iter()
+            .map(|(key, _)| {
+                let TypeTerm::Canonical(subject) = &key.conformance.subject else {
+                    panic!("test conformance subject is canonical");
+                };
+                let TypeData::Parameter(parameter) = store.get(*subject) else {
+                    panic!("test conformance subject is a parameter form");
+                };
+                (store.type_parameter(*parameter).index, key.requirement.selector.encode())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn evidence_layout_follows_constraint_sequence_across_type_store_relocation() {
+        let (surfaces, trait_declaration) = evidence_trait_surface();
+        let mut source_store = TypeStore::new();
+        let source_t0 = parameter(&mut source_store, "EvidenceOwner", 0);
+        let source_t1 = parameter(&mut source_store, "EvidenceOwner", 1);
+        let mut relocated_store = TypeStore::new();
+        let relocated_t1 = parameter(&mut relocated_store, "EvidenceOwner", 1);
+        let relocated_t0 = parameter(&mut relocated_store, "EvidenceOwner", 0);
+        assert!(source_t0 < source_t1, "source store allocates T0 before T1");
+        assert!(relocated_t0 > relocated_t1, "relocated store allocates T1 before T0");
+
+        let trait_ref = TraitRef::new(trait_declaration.clone(), Vec::<TypeId>::new());
+        let source_constraints = [
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(source_t0),
+                trait_ref: trait_ref.clone(),
+            },
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(source_t1),
+                trait_ref: trait_ref.clone(),
+            },
+        ];
+        let relocated_constraints = [
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(relocated_t0),
+                trait_ref: trait_ref.clone(),
+            },
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(relocated_t1),
+                trait_ref,
+            },
+        ];
+        let owner = TypeParameterOwner::Declaration(declaration("EvidenceOwner"));
+        let source_environment = GenericEvidenceEnvironment::try_from_constraints(&source_constraints, owner.clone(), &surfaces).unwrap();
+        let relocated_environment = GenericEvidenceEnvironment::try_from_constraints(&relocated_constraints, owner.clone(), &surfaces).unwrap();
+        let expected = vec![
+            (0, "alpha".to_owned()),
+            (0, "beta".to_owned()),
+            (1, "alpha".to_owned()),
+            (1, "beta".to_owned()),
+        ];
+        assert_eq!(logical_layout(&source_store, &source_environment), expected);
+        assert_eq!(logical_layout(&relocated_store, &relocated_environment), expected);
+
+        let left = GenericEvidenceEnvironment::try_from_constraints(&source_constraints[1..], owner.clone(), &surfaces).unwrap();
+        let right = GenericEvidenceEnvironment::try_from_constraints(&source_constraints, owner, &surfaces).unwrap();
+        let composed = left.try_compose(&right, &surfaces).unwrap();
+        assert_eq!(composed.constraints(), &[source_constraints[1].clone(), source_constraints[0].clone()]);
+        assert_eq!(
+            logical_layout(&source_store, &composed),
+            vec![
+                (1, "alpha".to_owned()),
+                (1, "beta".to_owned()),
+                (0, "alpha".to_owned()),
+                (0, "beta".to_owned()),
+            ],
+            "composition keeps the first constraint sequence and drops exact duplicates"
+        );
     }
 
     fn environment(pairs: &[(TypeId, TypeId)]) -> GenericEvidenceEnvironment {

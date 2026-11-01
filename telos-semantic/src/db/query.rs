@@ -39,6 +39,9 @@ use std::time::Instant;
 #[derive(Clone, Copy)]
 pub struct FormalQueryInputs<'a> {
     pub static_values: &'a crate::static_value::StaticValueStore,
+    /// Immutable imported/canonical static constants whose checked authority
+    /// is available without a reusable per-constant DB query root.
+    pub imported_static_constants: Option<&'a crate::static_constant::StaticConstantTable>,
     pub sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     pub source_resolution_input: InputFingerprint,
     pub linked_component_product: ProductFingerprint,
@@ -1533,7 +1536,23 @@ pub fn query_static_constant(
                 if dependency_key == key {
                     return query_failure(db, key, "static constant captured a self-dependency");
                 }
-                if let crate::checker::analysis::SemanticDependency::ConformanceDispatch(impl_id) = semantic_dependency {
+                if let crate::checker::analysis::SemanticDependency::StaticConstant(imported_id) = semantic_dependency
+                    && !db.is_dependency_current(&dependency_key)
+                {
+                    let Some(imported) = imported_static_constant_leaf(inputs.imported_static_constants, imported_id) else {
+                        return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+                    };
+                    let fingerprint = match crate::db::fingerprint::static_constant_product_fingerprint(
+                        imported,
+                        inputs.static_values,
+                        type_store,
+                        &inputs.linked.universe,
+                    ) {
+                        Ok(fingerprint) => fingerprint,
+                        Err(error) => return query_failure(db, key, error),
+                    };
+                    recorder.record(dependency_key, fingerprint);
+                } else if let crate::checker::analysis::SemanticDependency::ConformanceDispatch(impl_id) = semantic_dependency {
                     let Some(fingerprint) = inputs.conformance_semantics.and_then(|view| view.fingerprint_for(impl_id)) else {
                         return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
                     };
@@ -2426,6 +2445,14 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let key = QueryKey::StaticConstant(id.clone());
             if db.product(&key).and_then(|product| product.as_static_constant()).is_some() && db.validate_ready(&key) {
                 QueryOutcome::Ready(())
+            } else if imported_static_constant_leaf(inputs.imported_static_constants, id).is_some() {
+                // Imported artifact constants are authenticated by membership
+                // in the immutable external/canonical owner table and retain
+                // their source-independent checked authority. The legacy
+                // `product.imported` marker belongs to a distinct metadata
+                // import route and is not set by the artifact semantic-world
+                // importer.
+                QueryOutcome::Ready(())
             } else {
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency)
             }
@@ -2434,6 +2461,12 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
 
     // Guarded-rule ConformanceDispatch remains a borrowed semantic view; source
     // witness-plan dispatch has a DB query-state row published by the session.
+    if matches!(dependency, crate::checker::analysis::SemanticDependency::StaticConstant(_)) {
+        if db.is_dependency_current(&key) {
+            return ensure_dependency_state_current(db, &key);
+        }
+        return outcome;
+    }
     if matches!(dependency, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)) {
         if db.query_state(&key).is_some() {
             return ensure_dependency_state_current(db, &key);
@@ -2445,6 +2478,20 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
         QueryOutcome::Ready(()) => ensure_dependency_state_current(db, &key),
         other => other,
     }
+}
+
+fn imported_static_constant_leaf<'a>(
+    constants: Option<&'a crate::static_constant::StaticConstantTable>,
+    id: &crate::static_constant::StaticConstantId,
+) -> Option<&'a crate::static_constant::StaticConstantProduct> {
+    let product = constants?.get(id)?.as_ref();
+    if &product.id != id || product.authority.is_none() {
+        return None;
+    }
+    let crate::static_eval::StaticEvalOutcome::Reduced(value) = &product.outcome else {
+        return None;
+    };
+    (product.value == Some(*value)).then_some(product)
 }
 
 /// Publishes or revalidates the canonical fingerprint owner for one dispatch

@@ -1602,7 +1602,8 @@ fn import_structural_primary_contracts_with_owner_catalog(
 
 use crate::artifact::validate::{compute_witness_layout_fingerprint, validate_pending_static_references};
 use crate::static_value::{
-    StaticRelocation, StaticValueStore, import_static_value_graph_into_store_with_allocation_budget, import_static_value_graph_with_allocation_budget,
+    EmptyStaticValueContractLookup, StaticRelocation, StaticValueContractLookup, StaticValueStore,
+    import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup, import_static_value_graph_with_allocation_budget_and_contract_lookup,
 };
 use telos_compiler_artifact::semantic::type_store::TypeMemberSelectorV1;
 use telos_compiler_artifact::semantic::world::{
@@ -6841,6 +6842,7 @@ pub fn validate_and_import_semantic_world_into_type_store_with_module_world_and_
         Some(&mut candidate),
         None,
         &[],
+        &EmptyStaticValueContractLookup,
         limits,
         &mut allocations,
     )?;
@@ -6867,6 +6869,34 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_allocation_budget(
+        world,
+        module_world,
+        projects,
+        receiving_type_store,
+        receiving_static_values,
+        upstream_witness_fingerprints,
+        &EmptyStaticValueContractLookup,
+        limits,
+        transaction,
+    )
+}
+
+/// Like [`validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget`],
+/// with authenticated upstream data/enum contracts available while relocating
+/// static values.
+#[allow(clippy::too_many_arguments)]
+pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_allocation_budget(
+    world: SemanticWorldV4,
+    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
+    projects: &telos_modules::ProjectUniverse,
+    receiving_type_store: &mut TypeStore,
+    receiving_static_values: &mut StaticValueStore,
+    upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_static_contracts: &dyn StaticValueContractLookup,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     let mut type_candidate = receiving_type_store.clone();
@@ -6878,6 +6908,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
         Some(&mut type_candidate),
         Some(&mut static_candidate),
         upstream_witness_fingerprints,
+        upstream_static_contracts,
         limits,
         &mut allocations,
     )?;
@@ -6909,7 +6940,17 @@ fn validate_and_import_semantic_world_with_optional_module_world(
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
-    let parts = validate_and_import_semantic_world_inner(world, module_world, projects, None, None, &[], limits, &mut allocations)?;
+    let parts = validate_and_import_semantic_world_inner(
+        world,
+        module_world,
+        projects,
+        None,
+        None,
+        &[],
+        &EmptyStaticValueContractLookup,
+        limits,
+        &mut allocations,
+    )?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
     Ok(parts)
 }
@@ -6929,6 +6970,7 @@ fn validate_and_import_semantic_world_inner(
     receiving_type_store: Option<&mut TypeStore>,
     receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_static_contracts: &dyn StaticValueContractLookup,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
@@ -6940,6 +6982,7 @@ fn validate_and_import_semantic_world_inner(
             receiving_type_store,
             receiving_static_values,
             upstream_witness_fingerprints,
+            upstream_static_contracts,
             limits,
             allocations,
         )
@@ -6954,6 +6997,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     mut receiving_type_store: Option<&mut TypeStore>,
     mut receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_static_contracts: &dyn StaticValueContractLookup,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
@@ -7018,13 +7062,14 @@ fn validate_and_import_semantic_world_inner_scoped(
     // private candidate while legacy imports retain the fresh-store path.
     let (static_values, static_relocation) = if let Some(receiver) = receiving_static_values.as_deref_mut() {
         let mut candidate = receiver.clone();
-        let relocation = import_static_value_graph_into_store_with_allocation_budget(
+        let relocation = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
             &mut candidate,
             &world.static_values,
             &type_store,
             &type_relocation,
             &structural_contracts.data_table,
             &structural_contracts.enum_table,
+            upstream_static_contracts,
             &|decl_ref, allocations| import_stable_declaration_with_allocation_budget(decl_ref, allocations),
             &|var_ref, allocations| import_stable_variant_with_allocation_budget(var_ref, allocations),
             limits,
@@ -7032,12 +7077,13 @@ fn validate_and_import_semantic_world_inner_scoped(
         )?;
         (candidate, relocation)
     } else {
-        import_static_value_graph_with_allocation_budget(
+        import_static_value_graph_with_allocation_budget_and_contract_lookup(
             &world.static_values,
             &type_store,
             &type_relocation,
             &structural_contracts.data_table,
             &structural_contracts.enum_table,
+            upstream_static_contracts,
             &|decl_ref, allocations| import_stable_declaration_with_allocation_budget(decl_ref, allocations),
             &|var_ref, allocations| import_stable_variant_with_allocation_budget(var_ref, allocations),
             limits,

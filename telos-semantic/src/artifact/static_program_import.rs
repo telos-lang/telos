@@ -441,6 +441,16 @@ fn reconstruct_op(
                 .map(|value| boxed_op(value, static_values, types, owners, program, depth + 1, limits, allocations))
                 .transpose()?,
         ),
+        OperationalOpV1::ReadReceiver
+        | OperationalOpV1::Call { .. }
+        | OperationalOpV1::ComponentProjection { .. }
+        | OperationalOpV1::While { .. }
+        | OperationalOpV1::Break
+        | OperationalOpV1::Continue
+        | OperationalOpV1::Match { .. }
+        | OperationalOpV1::Raise => {
+            return Err(invalid("callable operational nodes require the canonical callable importer"));
+        }
     })
 }
 

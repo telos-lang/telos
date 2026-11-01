@@ -56,6 +56,7 @@ pub(crate) struct StaticConstantDemandDriver<'a> {
     pub store: &'a mut TypeStore,
     pub values: &'a mut StaticValueStore,
     pub constants: &'a mut StaticConstantTable,
+    pub imported_static_constants: Option<&'a StaticConstantTable>,
     pub definitions: &'a StaticDefinitionTable,
     pub catalogs: &'a BTreeMap<ModuleId, Arc<ModuleStaticBindingCatalog>>,
     pub sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
@@ -536,6 +537,7 @@ impl StaticConstantDemandDriver<'_> {
         });
         let inputs = FormalQueryInputs {
             static_values: self.values,
+            imported_static_constants: self.imported_static_constants,
             sources: self.sources,
             source_resolution_input: self.source_resolution_input,
             linked_component_product: self.linked_component_product,
@@ -661,6 +663,7 @@ impl StaticConstantDemandDriver<'_> {
             });
             let inputs = FormalQueryInputs {
                 static_values: self.values,
+                imported_static_constants: self.imported_static_constants,
                 sources: self.sources,
                 source_resolution_input: self.source_resolution_input,
                 linked_component_product: self.linked_component_product,
