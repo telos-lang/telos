@@ -140,14 +140,9 @@ impl StaticEvalBudget {
         })
     }
 
-    /// Charges every resource dimension in a recorded cost atomically.
-    ///
-    /// The error priority is fuel, semantic bytes, residual nodes, then call
-    /// depth. A failed charge does not partially update usage or cost scopes.
-    /// The reported dimension on an aggregate replay can differ from the first
-    /// dimension exhausted by chronological cold execution; both remain the
-    /// same `BudgetExceeded` terminal classification.
-    pub fn charge_cost(&mut self, cost: StaticEvalCost) -> Result<(), BudgetReport> {
+    /// Checks whether charging `cost` would succeed under current limits without
+    /// mutating usage or cost scopes.
+    pub fn can_charge_cost(&self, cost: StaticEvalCost) -> Result<(), BudgetReport> {
         let fuel = self
             .usage
             .fuel
@@ -195,6 +190,20 @@ impl StaticEvalBudget {
                 replay_peak_depth as u64,
             ));
         }
+
+        Ok(())
+    }
+
+    /// Charges every resource dimension in a recorded cost atomically.
+    ///
+    /// The error priority is fuel, semantic bytes, residual nodes, then call
+    /// depth. A failed charge does not partially update usage or cost scopes.
+    pub fn charge_cost(&mut self, cost: StaticEvalCost) -> Result<(), BudgetReport> {
+        self.can_charge_cost(cost)?;
+        let fuel = self.usage.fuel + cost.fuel;
+        let semantic_bytes = self.usage.semantic_bytes + cost.semantic_bytes;
+        let residual_nodes = self.usage.residual_nodes + cost.residual_nodes;
+        let replay_peak_depth = self.usage.current_call_depth + cost.max_additional_call_depth;
 
         self.usage.fuel = fuel;
         self.usage.semantic_bytes = semantic_bytes;

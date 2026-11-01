@@ -1,7 +1,7 @@
 pub mod application;
 pub mod budget;
 mod const_native_cost;
-mod value_cost;
+pub(crate) mod value_cost;
 mod error;
 pub mod machine;
 pub(crate) mod pattern;

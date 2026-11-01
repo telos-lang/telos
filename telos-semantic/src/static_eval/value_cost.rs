@@ -13,16 +13,26 @@ use crate::field_key::FieldKey;
 use crate::static_value::{StaticInt, StaticValueData, StaticValueRef, StaticValueStore, StaticValueStoreError};
 use num_bigint::BigInt;
 
-const NODE_BYTES: u64 = 1;
-const REFERENCE_BYTES: u64 = 8;
-const TYPE_REFERENCE_BYTES: u64 = 8;
-const STRUCTURAL_ENTRY_BYTES: u64 = 16;
-const PACK_VIEW_BYTES: u64 = 24;
-const PACK_BACKING_BYTES: u64 = 1;
-const INTEGER_LIMB_BITS: u64 = 64;
-const INTEGER_LIMB_BYTES: u64 = 8;
-const INTEGER_SIGN_BYTES: u64 = 1;
+pub(crate) const NODE_BYTES: u64 = 1;
+pub(crate) const REFERENCE_BYTES: u64 = 8;
+pub(crate) const TYPE_REFERENCE_BYTES: u64 = 8;
+pub(crate) const STRUCTURAL_ENTRY_BYTES: u64 = 16;
+pub(crate) const PACK_VIEW_BYTES: u64 = 24;
+pub(crate) const PACK_BACKING_BYTES: u64 = 1;
+pub(crate) const INTEGER_LIMB_BITS: u64 = 64;
+pub(crate) const INTEGER_LIMB_BYTES: u64 = 8;
+pub(crate) const INTEGER_SIGN_BYTES: u64 = 1;
 const SCAN_CANCELLATION_INTERVAL: usize = 128;
+
+/// Returns shallow bytes for a type value (`StaticValueData::Type`).
+pub(crate) fn type_shallow_bytes() -> Result<u64, StaticValueCostError> {
+    add(NODE_BYTES, TYPE_REFERENCE_BYTES)
+}
+
+/// Returns shallow bytes for an immediate scalar (Unit, Bool, Char, Float).
+pub(crate) fn scalar_shallow_bytes() -> Result<u64, StaticValueCostError> {
+    Ok(NODE_BYTES)
+}
 
 /// Failure while measuring the shallow logical size of a stored static value.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]

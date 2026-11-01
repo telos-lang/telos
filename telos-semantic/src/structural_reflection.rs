@@ -36,6 +36,10 @@ pub enum StructuralReflectionError {
     MissingVariant(VariantId),
     #[error("type error: {0}")]
     TypeFormation(Box<str>),
+    #[error("structural reflection was cancelled")]
+    Cancelled,
+    #[error("structural reflection exceeded budget: {0:?}")]
+    BudgetExceeded(crate::types::outcome::BudgetReport),
 }
 
 impl From<StaticValueStoreError> for StructuralReflectionError {
@@ -72,6 +76,8 @@ pub struct StructuralReflectionProjector<'a> {
     pub declarations: &'a DeclarationTypeTable,
     pub data: &'a DataSemanticTable,
     pub enums: &'a EnumSemanticTable,
+    pub budget: Option<&'a mut crate::static_eval::budget::StaticEvalBudget>,
+    pub cancellation: Option<&'a crate::db::CancellationToken>,
 }
 
 impl<'a> StructuralReflectionProjector<'a> {
@@ -92,11 +98,131 @@ impl<'a> StructuralReflectionProjector<'a> {
             declarations,
             data,
             enums,
+            budget: None,
+            cancellation: None,
         }
+    }
+
+    pub fn with_budget(
+        mut self,
+        budget: &'a mut crate::static_eval::budget::StaticEvalBudget,
+        cancellation: &'a crate::db::CancellationToken,
+    ) -> Self {
+        self.budget = Some(budget);
+        self.cancellation = Some(cancellation);
+        self
+    }
+
+    pub fn check_step(&mut self) -> Result<(), StructuralReflectionError> {
+        if let Some(cancellation) = self.cancellation {
+            if cancellation.is_cancelled() {
+                return Err(StructuralReflectionError::Cancelled);
+            }
+        }
+        if let Some(budget) = &mut self.budget {
+            budget.charge_fuel(1).map_err(StructuralReflectionError::BudgetExceeded)?;
+        }
+        Ok(())
+    }
+
+    pub fn charge_bytes(&mut self, amount: u64) -> Result<(), StructuralReflectionError> {
+        if let Some(cancellation) = self.cancellation {
+            if cancellation.is_cancelled() {
+                return Err(StructuralReflectionError::Cancelled);
+            }
+        }
+        if let Some(budget) = &mut self.budget {
+            budget.charge_semantic_bytes(amount).map_err(StructuralReflectionError::BudgetExceeded)?;
+        }
+        Ok(())
+    }
+
+    fn intern_symbol_charged(&mut self, s: &str) -> Result<StaticValueRef, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::symbol_shallow_bytes(s.len())
+            .map_err(|_| StructuralReflectionError::TypeFormation("symbol size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        Ok(self.values.intern_symbol(s))
+    }
+
+    fn intern_symbol_id_charged(&mut self, s: &str) -> Result<crate::static_value::StaticSymbolId, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::symbol_shallow_bytes(s.len())
+            .map_err(|_| StructuralReflectionError::TypeFormation("symbol size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        Ok(self.values.intern_symbol_id(s))
+    }
+
+    fn intern_string_charged(&mut self, s: &str) -> Result<StaticValueRef, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::string_shallow_bytes(s.len())
+            .map_err(|_| StructuralReflectionError::TypeFormation("string size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        Ok(self.values.intern_string(s))
+    }
+
+    fn intern_int_charged(&mut self, i: num_bigint::BigInt) -> Result<StaticValueRef, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::bigint_shallow_bytes(&i)
+            .map_err(|_| StructuralReflectionError::TypeFormation("int size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        Ok(self.values.intern_int(i))
+    }
+
+    fn intern_bool_charged(&mut self, b: bool) -> Result<StaticValueRef, StructuralReflectionError> {
+        self.charge_bytes(crate::static_eval::value_cost::NODE_BYTES)?;
+        Ok(self.values.intern_bool(b))
+    }
+
+    fn intern_type_charged(&mut self, ty: TypeId) -> Result<StaticValueRef, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::type_shallow_bytes()
+            .map_err(|_| StructuralReflectionError::TypeFormation("type size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        self.values.intern_type(ty, self.types).map_err(Into::into)
+    }
+
+    fn intern_pack_charged(&mut self, positionals: Vec<StaticValueRef>, labeled: Vec<(crate::static_value::StaticSymbolId, StaticValueRef)>) -> Result<StaticValueRef, StructuralReflectionError> {
+        let label_lens: Vec<usize> = labeled.iter().filter_map(|(id, _)| self.values.get_symbol(*id).map(str::len)).collect();
+        let dummy_cancel = crate::db::CancellationToken::new();
+        let cancel = self.cancellation.unwrap_or(&dummy_cancel);
+        let bytes = crate::static_eval::value_cost::pack_shallow_bytes(positionals.len(), label_lens.into_iter().map(Ok), cancel)
+            .map_err(|_| StructuralReflectionError::TypeFormation("pack size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        self.values.intern_pack(positionals, labeled).map_err(Into::into)
+    }
+
+    fn intern_record_charged(&mut self, fields: Vec<(FieldKey, StaticValueRef)>) -> Result<StaticValueRef, StructuralReflectionError> {
+        let dummy_cancel = crate::db::CancellationToken::new();
+        let cancel = self.cancellation.unwrap_or(&dummy_cancel);
+        let bytes = crate::static_eval::value_cost::record_shallow_bytes(fields.iter().map(|(k, _)| k), cancel)
+            .map_err(|_| StructuralReflectionError::TypeFormation("record size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        self.values.intern_record(fields).map_err(Into::into)
+    }
+
+    fn intern_data_charged(
+        &mut self,
+        info: &crate::data_semantics::DataInfo,
+        ty: TypeId,
+        components: Vec<(crate::identity::DataComponentId, StaticValueRef)>,
+    ) -> Result<StaticValueRef, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::data_shallow_bytes(components.len())
+            .map_err(|_| StructuralReflectionError::TypeFormation("data size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        self.values.intern_data(info, ty, components, self.types).map_err(Into::into)
+    }
+
+    fn intern_variant_charged(
+        &mut self,
+        info: &crate::enum_semantics::VariantInfo,
+        ty: TypeId,
+        fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
+    ) -> Result<StaticValueRef, StructuralReflectionError> {
+        let bytes = crate::static_eval::value_cost::variant_shallow_bytes(fields.len())
+            .map_err(|_| StructuralReflectionError::TypeFormation("variant size overflow".into()))?;
+        self.charge_bytes(bytes)?;
+        self.values.intern_variant(info, ty, fields, self.types).map_err(Into::into)
     }
 
     /// Evaluates `Product::Kind` for `subject`.
     pub fn project_product_kind(&mut self, subject: TypeId) -> Result<StaticMemberProjectionOutcome, StructuralReflectionError> {
+        self.check_step()?;
         let classification = self.classifier.classify(self.types, subject);
         match classification {
             StructuralClassification::OrderedProduct(_) => {
@@ -128,6 +254,7 @@ impl<'a> StructuralReflectionProjector<'a> {
 
     /// Evaluates `Product::Shape` for `subject`.
     pub fn project_product_shape(&mut self, subject: TypeId) -> Result<StaticMemberProjectionOutcome, StructuralReflectionError> {
+        self.check_step()?;
         let classification = self.classifier.classify(self.types, subject);
         match classification {
             StructuralClassification::OrderedProduct(_) => {
@@ -191,6 +318,7 @@ impl<'a> StructuralReflectionProjector<'a> {
 
     /// Evaluates an `OrderedProduct` member (`OrderedShape`, `Entries`, `PositionalEntries`, `LabeledEntries`).
     pub fn project_ordered_product_member(&mut self, subject: TypeId, member_name: &str) -> Result<StaticMemberProjectionOutcome, StructuralReflectionError> {
+        self.check_step()?;
         let Some(structure) = self.classifier.ordered_product(self.types, subject)? else {
             if self.is_abstract(subject) {
                 let req_index = match member_name {
@@ -259,6 +387,7 @@ impl<'a> StructuralReflectionProjector<'a> {
 
     /// Evaluates an `UnorderedProduct` member (`UnorderedShape`).
     pub fn project_unordered_product_member(&mut self, subject: TypeId, member_name: &str) -> Result<StaticMemberProjectionOutcome, StructuralReflectionError> {
+        self.check_step()?;
         let Some(structure) = self.classifier.unordered_product(self.types, subject)? else {
             if self.is_abstract(subject) {
                 return Ok(StaticMemberProjectionOutcome::Stuck(MemberProjection {
@@ -319,17 +448,18 @@ impl<'a> StructuralReflectionProjector<'a> {
 
         let mut variant_values = Vec::with_capacity(structure.variants.len());
         for specialized in structure.variants.iter() {
+            self.check_step()?;
             let name_str = match &specialized.declaration.variant.selector.base {
                 telos_common::selector::SelectorBase::Named(n) => n.as_str(),
                 telos_common::selector::SelectorBase::Subscript => "[]",
             };
-            let name_sym = self.values.intern_symbol(name_str);
+            let name_sym = self.intern_symbol_charged(name_str)?;
             let shape_val = self.project_variant_shape(specialized)?;
             let variant_val = self.construct_variant(name_sym, shape_val)?;
             variant_values.push(variant_val);
         }
 
-        let pack_val = self.values.intern_pack(variant_values, Vec::new())?;
+        let pack_val = self.intern_pack_charged(variant_values, Vec::new())?;
         Ok(StaticMemberProjectionOutcome::ReducedValue(pack_val))
     }
 
@@ -340,6 +470,7 @@ impl<'a> StructuralReflectionProjector<'a> {
         operation: IntrinsicTypeOperation,
         args: &[MemberProjectionArgument],
     ) -> Result<StaticMemberProjectionOutcome, StructuralReflectionError> {
+        self.check_step()?;
         match operation {
             IntrinsicTypeOperation::UnorderedShapeLookup => {
                 let Some(key_arg) = args.first() else {
@@ -380,9 +511,18 @@ impl<'a> StructuralReflectionProjector<'a> {
                 let StaticValueData::Record(rec_id) = *self.values.get(fields_ref)? else {
                     return Ok(StaticMemberProjectionOutcome::Invalid("expected Record fields".into()));
                 };
-                let fields = self.values.get_record(rec_id)?.to_vec();
+                let fields = self.values.get_record(rec_id)?;
+                let search_steps = if fields.is_empty() {
+                    1
+                } else {
+                    (usize::BITS - fields.len().leading_zeros()) as u64
+                };
+                if let Some(budget) = &mut self.budget {
+                    budget.charge_fuel(search_steps).map_err(StructuralReflectionError::BudgetExceeded)?;
+                }
 
-                if let Some(matching) = fields.iter().find(|f| f.key == key) {
+                if let Ok(idx) = fields.binary_search_by(|f| f.key.canonical_cmp(&key)) {
+                    let matching = &fields[idx];
                     let StaticValueData::Data(fi_id) = *self.values.get(matching.value)? else {
                         return Ok(StaticMemberProjectionOutcome::Invalid("expected FieldInfo".into()));
                     };
@@ -470,7 +610,7 @@ impl<'a> StructuralReflectionProjector<'a> {
                     let product_field = self.construct_product_field(&first.key, val_ty_ref, presence_ref)?;
 
                     let rest_fields = fields[1..].iter().map(|f| (f.key.clone(), f.value)).collect::<Vec<_>>();
-                    let rest_record = self.values.intern_record(rest_fields)?;
+                    let rest_record = self.intern_record_charged(rest_fields)?;
                     let rest_shape = self.construct_unordered_shape(rest_record, tail_ref)?;
 
                     let field_view = self.construct_unordered_shape_view_field(product_field, rest_shape)?;
@@ -613,63 +753,68 @@ impl<'a> StructuralReflectionProjector<'a> {
     fn project_ordered_entries_from_structure(&mut self, structure: &OrderedProductStructure) -> Result<StaticValueRef, StructuralReflectionError> {
         let mut positionals = Vec::with_capacity(structure.positional_entries.len());
         for entry in structure.positional_entries.iter() {
+            self.check_step()?;
             let ty = entry
                 .ty
                 .ok_or_else(|| StructuralReflectionError::TypeFormation("entry type is absent".into()))?;
-            let ty_val = self.values.intern_type(ty, self.types)?;
+            let ty_val = self.intern_type_charged(ty)?;
             positionals.push(ty_val);
         }
 
         let mut labeled = Vec::with_capacity(structure.labeled_entries.len());
         for entry in structure.labeled_entries.iter() {
+            self.check_step()?;
             let ty = entry
                 .ty
                 .ok_or_else(|| StructuralReflectionError::TypeFormation("entry type is absent".into()))?;
-            let ty_val = self.values.intern_type(ty, self.types)?;
-            let label_sym = self.values.intern_symbol_id(entry.label.as_deref().unwrap_or(""));
+            let ty_val = self.intern_type_charged(ty)?;
+            let label_sym = self.intern_symbol_id_charged(entry.label.as_deref().unwrap_or(""))?;
             labeled.push((label_sym, ty_val));
         }
 
-        self.values.intern_pack(positionals, labeled).map_err(StructuralReflectionError::from)
+        self.intern_pack_charged(positionals, labeled)
     }
 
     fn project_ordered_positionals_from_structure(&mut self, structure: &OrderedProductStructure) -> Result<StaticValueRef, StructuralReflectionError> {
         let mut positionals = Vec::with_capacity(structure.positional_entries.len());
         for entry in structure.positional_entries.iter() {
+            self.check_step()?;
             let ty = entry
                 .ty
                 .ok_or_else(|| StructuralReflectionError::TypeFormation("entry type is absent".into()))?;
-            let ty_val = self.values.intern_type(ty, self.types)?;
+            let ty_val = self.intern_type_charged(ty)?;
             positionals.push(ty_val);
         }
-        self.values.intern_pack(positionals, Vec::new()).map_err(StructuralReflectionError::from)
+        self.intern_pack_charged(positionals, Vec::new())
     }
 
     fn project_ordered_labeled_from_structure(&mut self, structure: &OrderedProductStructure) -> Result<StaticValueRef, StructuralReflectionError> {
         let mut labeled = Vec::with_capacity(structure.labeled_entries.len());
         for entry in structure.labeled_entries.iter() {
+            self.check_step()?;
             let ty = entry
                 .ty
                 .ok_or_else(|| StructuralReflectionError::TypeFormation("entry type is absent".into()))?;
-            let ty_val = self.values.intern_type(ty, self.types)?;
-            let label_sym = self.values.intern_symbol_id(entry.label.as_deref().unwrap_or(""));
+            let ty_val = self.intern_type_charged(ty)?;
+            let label_sym = self.intern_symbol_id_charged(entry.label.as_deref().unwrap_or(""))?;
             labeled.push((label_sym, ty_val));
         }
-        self.values.intern_pack(Vec::new(), labeled).map_err(StructuralReflectionError::from)
+        self.intern_pack_charged(Vec::new(), labeled)
     }
 
     fn project_unordered_shape_from_structure(&mut self, structure: &UnorderedProductStructure) -> Result<StaticValueRef, StructuralReflectionError> {
         let mut record_fields = Vec::with_capacity(structure.fields.len());
         for entry in structure.fields.iter() {
+            self.check_step()?;
             let ty = entry
                 .ty
                 .ok_or_else(|| StructuralReflectionError::TypeFormation("field type is absent".into()))?;
-            let ty_val = self.values.intern_type(ty, self.types)?;
+            let ty_val = self.intern_type_charged(ty)?;
             let presence_val = self.construct_presence(entry.presence)?;
             let fi_val = self.construct_field_info(ty_val, presence_val)?;
             record_fields.push((entry.key.clone(), fi_val));
         }
-        let fields_record = self.values.intern_record(record_fields)?;
+        let fields_record = self.intern_record_charged(record_fields)?;
         let tail_val = self.construct_unordered_tail(&structure.tail)?;
         self.construct_unordered_shape(fields_record, tail_val)
     }
@@ -677,7 +822,7 @@ impl<'a> StructuralReflectionProjector<'a> {
     fn project_variant_shape(&mut self, specialized: &crate::structural::SpecializedVariantStructure) -> Result<StaticValueRef, StructuralReflectionError> {
         match specialized.payload_kind {
             AlgebraicCasePayloadKind::Singleton | AlgebraicCasePayloadKind::ExplicitEmpty => {
-                let empty_pack = self.values.intern_pack(Vec::new(), Vec::new())?;
+                let empty_pack = self.intern_pack_charged(Vec::new(), Vec::new())?;
                 let closed_pos = self.construct_ordered_tail(AnonymousTupleRemainder::None, true)?;
                 let closed_lab = self.construct_ordered_tail(AnonymousTupleRemainder::None, false)?;
                 let ordered_shape = self.construct_ordered_shape(empty_pack, closed_pos, closed_lab)?;
@@ -686,11 +831,12 @@ impl<'a> StructuralReflectionProjector<'a> {
             AlgebraicCasePayloadKind::Tuple => {
                 let mut positionals = Vec::with_capacity(specialized.exact_case.fields.len());
                 for f in specialized.exact_case.fields.iter() {
+                    self.check_step()?;
                     let ty = f.specialized_type.unwrap_or_else(|| self.types.unit());
-                    let ty_val = self.values.intern_type(ty, self.types)?;
+                    let ty_val = self.intern_type_charged(ty)?;
                     positionals.push(ty_val);
                 }
-                let entries_pack = self.values.intern_pack(positionals, Vec::new())?;
+                let entries_pack = self.intern_pack_charged(positionals, Vec::new())?;
                 let closed_pos = self.construct_ordered_tail(AnonymousTupleRemainder::None, true)?;
                 let closed_lab = self.construct_ordered_tail(AnonymousTupleRemainder::None, false)?;
                 let ordered_shape = self.construct_ordered_shape(entries_pack, closed_pos, closed_lab)?;
@@ -699,15 +845,16 @@ impl<'a> StructuralReflectionProjector<'a> {
             AlgebraicCasePayloadKind::Record => {
                 let mut record_fields = Vec::with_capacity(specialized.exact_case.fields.len());
                 for f in specialized.exact_case.fields.iter() {
+                    self.check_step()?;
                     let label = f.external_label.as_deref().unwrap_or(f.local_name.as_ref());
                     let key = FieldKey::symbol(label);
                     let ty = f.specialized_type.unwrap_or_else(|| self.types.unit());
-                    let ty_val = self.values.intern_type(ty, self.types)?;
+                    let ty_val = self.intern_type_charged(ty)?;
                     let presence = self.construct_presence(StructuralMemberPresence::Required)?;
                     let fi = self.construct_field_info(ty_val, presence)?;
                     record_fields.push((key, fi));
                 }
-                let fields_rec = self.values.intern_record(record_fields)?;
+                let fields_rec = self.intern_record_charged(record_fields)?;
                 let tail = self.construct_unordered_tail(&RecordRowTail::Closed)?;
                 let unordered_shape = self.construct_unordered_shape(fields_rec, tail)?;
                 self.wrap_product_shape_unordered(unordered_shape)
@@ -734,9 +881,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .types
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-        self.values
-            .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-            .map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
     }
 
     fn construct_product_kind_unordered(&mut self) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -758,9 +903,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .types
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-        self.values
-            .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-            .map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
     }
 
     fn wrap_product_shape_ordered(&mut self, ordered_shape_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -783,7 +926,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
         let fields = vec![(variant_info.fields[0].id.clone(), ordered_shape_ref)];
-        self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, fields)
     }
 
     fn wrap_product_shape_unordered(&mut self, unordered_shape_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -806,7 +949,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
         let fields = vec![(variant_info.fields[0].id.clone(), unordered_shape_ref)];
-        self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, fields)
     }
 
     fn construct_ordered_shape(
@@ -825,7 +968,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             (data_info.components[1].id.clone(), pos_tail_ref),
             (data_info.components[2].id.clone(), lab_tail_ref),
         ];
-        self.values.intern_data(data_info, ordered_shape_ty, components, self.types).map_err(Into::into)
+        self.intern_data_charged(data_info, ordered_shape_ty, components)
     }
 
     fn construct_ordered_tail(&mut self, remainder: AnonymousTupleRemainder, _is_positional: bool) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -852,9 +995,7 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, applied_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                self.values
-                    .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-                    .map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
             }
             AnonymousTupleRemainder::Typed(elem_ty) => {
                 let variant_id = enum_info
@@ -870,9 +1011,9 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, applied_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                let elem_val = self.values.intern_type(elem_ty, self.types)?;
+                let elem_val = self.intern_type_charged(elem_ty)?;
                 let fields = vec![(variant_info.fields[0].id.clone(), elem_val)];
-                self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, fields)
             }
             AnonymousTupleRemainder::Unconstrained => {
                 let variant_id = enum_info
@@ -888,9 +1029,7 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, applied_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                self.values
-                    .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-                    .map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
             }
         }
     }
@@ -918,9 +1057,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .types
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-        self.values
-            .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-            .map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
     }
 
     fn construct_field_info(&mut self, val_ty_ref: StaticValueRef, presence_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -933,7 +1070,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             (data_info.components[0].id.clone(), val_ty_ref),
             (data_info.components[1].id.clone(), presence_ref),
         ];
-        self.values.intern_data(data_info, fi_ty, components, self.types).map_err(Into::into)
+        self.intern_data_charged(data_info, fi_ty, components)
     }
 
     fn construct_product_field(
@@ -953,7 +1090,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             (data_info.components[1].id.clone(), val_ty_ref),
             (data_info.components[2].id.clone(), presence_ref),
         ];
-        self.values.intern_data(data_info, pf_ty, components, self.types).map_err(Into::into)
+        self.intern_data_charged(data_info, pf_ty, components)
     }
 
     fn construct_unordered_tail(&mut self, tail: &RecordRowTail) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -977,9 +1114,7 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, enum_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                self.values
-                    .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-                    .map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
             }
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
                 let variant_id = enum_info
@@ -995,10 +1130,10 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, enum_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                let key_ty_val = self.values.intern_type(*key_type, self.types)?;
-                let val_ty_val = self.values.intern_type(*value_type, self.types)?;
+                let key_ty_val = self.intern_type_charged(*key_type)?;
+                let val_ty_val = self.intern_type_charged(*value_type)?;
                 let fields = vec![(variant_info.fields[0].id.clone(), key_ty_val), (variant_info.fields[1].id.clone(), val_ty_val)];
-                self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, fields)
             }
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
                 let variant_id = enum_info
@@ -1014,9 +1149,9 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, enum_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                let key_ty_val = self.values.intern_type(*key_type, self.types)?;
+                let key_ty_val = self.intern_type_charged(*key_type)?;
                 let fields = vec![(variant_info.fields[0].id.clone(), key_ty_val)];
-                self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, fields)
             }
             RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => {
                 let variant_id = enum_info
@@ -1037,9 +1172,9 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .declarations
                     .form(&field_key_decl)
                     .unwrap_or_else(|| self.types.nominal_form(field_key_decl, KindId::TYPE));
-                let key_ty_val = self.values.intern_type(field_key_ty, self.types)?;
+                let key_ty_val = self.intern_type_charged(field_key_ty)?;
                 let fields = vec![(variant_info.fields[0].id.clone(), key_ty_val)];
-                self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+                self.intern_variant_charged(variant_info, exact_case_ty, fields)
             }
         }
     }
@@ -1051,7 +1186,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .ok_or_else(|| StructuralReflectionError::MissingDeclaration(self.ids.unordered_shape.clone()))?;
         let us_ty = self.declarations.form(&self.ids.unordered_shape).unwrap();
         let components = vec![(data_info.components[0].id.clone(), fields_ref), (data_info.components[1].id.clone(), tail_ref)];
-        self.values.intern_data(data_info, us_ty, components, self.types).map_err(Into::into)
+        self.intern_data_charged(data_info, us_ty, components)
     }
 
     fn construct_field_lookup_required(&mut self, val_ty_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -1074,7 +1209,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
         let fields = vec![(variant_info.fields[0].id.clone(), val_ty_ref)];
-        self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, fields)
     }
 
     fn construct_field_lookup_optional(&mut self, val_ty_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -1097,7 +1232,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
         let fields = vec![(variant_info.fields[0].id.clone(), val_ty_ref)];
-        self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, fields)
     }
 
     fn construct_field_lookup_absent(&mut self) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -1119,9 +1254,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .types
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-        self.values
-            .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-            .map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
     }
 
     fn construct_field_lookup_unknown(&mut self) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -1143,9 +1276,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .types
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-        self.values
-            .intern_variant(variant_info, exact_case_ty, Vec::new(), self.types)
-            .map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, Vec::new())
     }
 
     fn construct_unordered_shape_view_empty(&mut self, tail_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -1168,7 +1299,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             .exact_case_type(variant_id, enum_ty)
             .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
         let fields = vec![(variant_info.fields[0].id.clone(), tail_ref)];
-        self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, fields)
     }
 
     fn construct_unordered_shape_view_field(
@@ -1198,7 +1329,7 @@ impl<'a> StructuralReflectionProjector<'a> {
             (variant_info.fields[0].id.clone(), field_ref),
             (variant_info.fields[1].id.clone(), rest_shape_ref),
         ];
-        self.values.intern_variant(variant_info, exact_case_ty, fields, self.types).map_err(Into::into)
+        self.intern_variant_charged(variant_info, exact_case_ty, fields)
     }
 
     fn construct_variant(&mut self, name_sym_ref: StaticValueRef, shape_ref: StaticValueRef) -> Result<StaticValueRef, StructuralReflectionError> {
@@ -1211,15 +1342,15 @@ impl<'a> StructuralReflectionProjector<'a> {
             (data_info.components[0].id.clone(), name_sym_ref),
             (data_info.components[1].id.clone(), shape_ref),
         ];
-        self.values.intern_data(data_info, v_ty, components, self.types).map_err(Into::into)
+        self.intern_data_charged(data_info, v_ty, components)
     }
 
     fn field_key_to_static_value(&mut self, key: &FieldKey) -> Result<StaticValueRef, StructuralReflectionError> {
         match key {
-            FieldKey::String(s) => Ok(self.values.intern_string(s)),
-            FieldKey::Symbol(s) => Ok(self.values.intern_symbol(s)),
-            FieldKey::Int(i) => Ok(self.values.intern_int(i.to_bigint())),
-            FieldKey::Bool(b) => Ok(self.values.intern_bool(*b)),
+            FieldKey::String(s) => self.intern_string_charged(s),
+            FieldKey::Symbol(s) => self.intern_symbol_charged(s),
+            FieldKey::Int(i) => self.intern_int_charged(i.to_bigint()),
+            FieldKey::Bool(b) => self.intern_bool_charged(*b),
         }
     }
 }

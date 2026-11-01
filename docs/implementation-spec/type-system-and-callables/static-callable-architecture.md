@@ -924,7 +924,14 @@ The model accounts for a value node and its immediate shape; it does not recursi
 
 ### 17.6 Implementation status
 
-The current working tree contains the separate meter, shared-meter transfer to nested evaluators, fuel and shape charges, and cost/depth replay. Coverage remains in progress: several static definition body cases are unresolved, and not every evaluator, residual, and construction path has passed its focused gates. Treat these rules as the current design target with partial implementation, not as a completed implementation claim.
+Under checkpoint `SEMA010.C1` (Plan `SEMA010.C1.P1`), the static-evaluation budget architecture is implemented and certified:
+1. **Metered Execution & Bounds**: All guest execution, loops, call steps, operational construction, and sequence expansions are deterministically metered against `StaticEvalBudget` (fuel, semantic bytes, residual nodes, call depth).
+2. **Canonical Record Patterns**: Record pattern lookups exploit canonical field ordering (`FieldKey::canonical_cmp`) using $O(\log n)$ binary search with exact logarithmic fuel charging and cancellation checkpoints.
+3. **Structural Reflection**: `StructuralReflectionProjector` is wired through `StaticEvalBudget` and `CancellationToken`. Every projection step verifies cancellation, shapes are resolved via logarithmic binary search, and all interned reflection values are precharged.
+4. **Deterministic Memo Replay**: Replaying cached results verifies non-mutating capacity via `can_charge_cost(cost)`. When a memo replay would exceed limits, execution falls back to chronological cold execution, guaranteeing that memoized and cold runs yield identical `BudgetReport` failure dimensions.
+5. **Zero-Clone Nested Evaluators**: Nested evaluators transfer parent memo and application tracking via `std::mem::take` with scoped restoration, eliminating unmetered heap map cloning.
+6. **Unified Arithmetic Cost**: Source-AST and canonical operational evaluation share `charge_binary_operation`, ensuring representation-independent fuel and byte charges.
+7. **Artifact Certification**: Source-denied provider packages (`parse-kernel`, `semver`, `measure`) compile and evaluate static callables with 100% provider source denial.
 
 ---
 

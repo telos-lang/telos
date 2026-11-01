@@ -178,14 +178,26 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
                 };
                 let mut all_bindings = BTreeMap::new();
                 for field_pat in fields.iter() {
+                    if cancellation.is_cancelled() {
+                        return StaticPatternMatchOutcome::Cancelled;
+                    }
+                    // Canonical record fields are sorted by canonical_cmp.
+                    // Binary search fuel cost is proportional to ceil(log2(n + 1)).
+                    let search_fuel = (usize::BITS - record_fields.len().leading_zeros()) as u64;
+                    if let Err(report) = budget.charge_fuel(search_fuel.max(1)) {
+                        return StaticPatternMatchOutcome::BudgetExceeded(report);
+                    }
+                    let key_sym = crate::field_key::FieldKey::symbol(field_pat.label.as_ref());
                     let field_val = record_fields
-                        .iter()
-                        .find(|f| match &f.key {
-                            crate::field_key::FieldKey::Symbol(s) => s.as_ref() == &*field_pat.label,
-                            crate::field_key::FieldKey::String(s) => s.as_ref() == &*field_pat.label,
-                            _ => false,
+                        .binary_search_by(|f| f.key.canonical_cmp(&key_sym))
+                        .ok()
+                        .or_else(|| {
+                            let key_str = crate::field_key::FieldKey::string(field_pat.label.as_ref());
+                            record_fields
+                                .binary_search_by(|f| f.key.canonical_cmp(&key_str))
+                                .ok()
                         })
-                        .map(|f| f.value);
+                        .map(|idx| record_fields[idx].value);
                     let Some(field_val) = field_val else {
                         return StaticPatternMatchOutcome::NoMatch;
                     };

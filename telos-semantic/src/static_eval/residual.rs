@@ -232,7 +232,22 @@ impl StaticResidualData {
                 .saturating_add(labels.len())
                 .saturating_add(labels.iter().map(|label| label.len()).fold(0usize, usize::saturating_add)),
             Self::Tuple { elements, .. } => elements.len(),
-            Self::Record { fields, .. } => fields.len(),
+            Self::Record { fields, .. } => fields
+                .len()
+                .saturating_add(
+                    fields
+                        .iter()
+                        .map(|(key, _)| match key {
+                            FieldKey::String(s) => s.len(),
+                            FieldKey::Symbol(s) => s.len(),
+                            FieldKey::Int(i) => match i {
+                                crate::static_value::StaticInt::Small(_) => 8,
+                                crate::static_value::StaticInt::Large(bi) => bi.bits().div_ceil(8) as usize,
+                            },
+                            FieldKey::Bool(_) => 1,
+                        })
+                        .fold(0usize, usize::saturating_add),
+                ),
             Self::Data { components, .. } => components.len(),
             Self::Variant { fields, .. } => fields.len(),
         }
@@ -477,6 +492,11 @@ impl StaticResidualStore {
         result_type: TypeId,
         budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
+        let sort_fuel = fields
+            .len()
+            .saturating_mul((usize::BITS - fields.len().leading_zeros()) as usize)
+            .max(fields.len());
+        budget.charge_payload(sort_fuel).map_err(StaticResidualStoreError::from)?;
         fields.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
         self.intern(
             StaticResidualData::Record {

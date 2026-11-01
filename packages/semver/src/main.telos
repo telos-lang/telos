@@ -9,7 +9,7 @@ System.print(compiler.toString)
 System.print(supported.toString)
 System.print(accepted)
 
-const parsed = Version.parse("1.8.4-alpha..2+f39ca1")
+const parsed = Version.parse("1.8.4-alpha.2+f39ca1")
 const rendered = match parsed {
   Result::Ok(version) => version.toString
   Result::Error(_) => "invalid version"
