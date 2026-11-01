@@ -1,7 +1,7 @@
 //! Runtime and generated-metadata contracts for fixed-return `System` natives.
 
 use super::vm_support::native_vm;
-use telos_core::primitive::string::string_raw_byte_at;
+use telos_core::primitive::string::{string_byte_at, string_byte_count, string_byte_slice, string_raw_byte_at};
 use telos_core::primitive::system::{system_class_print, system_gc};
 use telos_core::primitive::time::{system_clock_monotonic_nanoseconds, system_wall_clock_unix_nanoseconds};
 use telos_core::value::Value;
@@ -84,6 +84,24 @@ fn string_raw_byte_at_runtime_returns_int_or_none() {
 
     let out_of_range = string_raw_byte_at(&mut vm, &string, &[Value::int(1)]).expect("String.rawByteAt(1)");
     assert!(out_of_range.is_none(), "out-of-range byte access must return None, got {out_of_range:?}");
+}
+
+#[test]
+fn public_string_byte_operations_preserve_utf8_bytes_and_bounds() {
+    let mut vm = native_vm();
+    let string = vm.alloc_string_value("aé".to_owned());
+    assert_eq!(string_byte_count(&mut vm, &string, &[]).expect("byteCount").as_int(), Some(3));
+    for (index, expected) in [(0, Some(97)), (1, Some(195)), (2, Some(169)), (-1, None), (3, None)] {
+        let byte = string_byte_at(&mut vm, &string, &[Value::int(index)]).expect("byte(at:)");
+        assert_eq!(byte.unwrap_some().and_then(|value| value.as_int()), expected, "byte at {index}");
+    }
+    let scalar = string_byte_slice(&mut vm, &string, &[Value::int(1), Value::int(3)]).expect("scalar-aligned slice");
+    assert_eq!(string_byte_count(&mut vm, &scalar, &[]).expect("slice byteCount").as_int(), Some(2));
+    let empty = string_byte_slice(&mut vm, &string, &[Value::int(3), Value::int(3)]).expect("empty end slice");
+    assert_eq!(string_byte_count(&mut vm, &empty, &[]).expect("empty byteCount").as_int(), Some(0));
+    for (start, end) in [(1, 2), (3, 1), (-1, 1), (0, 4)] {
+        assert!(string_byte_slice(&mut vm, &string, &[Value::int(start), Value::int(end)]).is_err(), "invalid slice {start}..{end}");
+    }
 }
 
 #[test]

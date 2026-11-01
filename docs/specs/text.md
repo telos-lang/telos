@@ -30,6 +30,14 @@ Indexing by `StringIndex` decodes the scalar beginning at that boundary. `endInd
 
 The `bytes` and `utf8` views expose encoded bytes as `Int` values. The `chars` view exposes Unicode scalar values as `Char`. These are separate iterable views; iterating bytes does not perform decoding and iterating characters does not yield byte integers.
 
+`String.byte(at: index)` returns `Option<Int>` containing the encoded UTF-8 byte
+at that offset, or `None` for a negative or out-of-range offset. It does not
+decode a scalar. `String.byteSlice(start, end)` returns a `String` containing
+the half-open byte range; reversed, out-of-range, or non-scalar-aligned bounds
+raise an error. `byteCount`, `byte(at:)`, and `byteSlice(_,_)` are public
+`const native` operations. Static execution uses their registered deterministic
+byte primitives and preserves the runtime UTF-8 checks.
+
 ## 3. `Text` and `Substring`
 
 `Text` is the common trait implemented by `String` and `Substring`. It provides `byteCount`, `isEmpty`, `charCount`, `chars`, `utf8`, and `asSubstring`.

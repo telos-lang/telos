@@ -51,8 +51,8 @@ native primitive class String is Object {
   }
 
   internal const native primitive rawByteCount -> Int
-  internal native primitive rawByteAt(_ index: Int) -> Option<Int>
-  internal native rawSlice(_ start: Int, _ end: Int) -> String
+  internal const native primitive rawByteAt(_ index: Int) -> Option<Int>
+  internal const native rawSlice(_ start: Int, _ end: Int) -> String
   internal native rawEquals(_ other: Object) -> Bool
   internal native rawFindSlice(_ needle: String, _ start: Int, _ end: Int) -> Option<Int>
   internal native rawRFindSlice(_ needle: String, _ start: Int, _ end: Int) -> Option<Int>
@@ -74,7 +74,14 @@ native primitive class String is Object {
   const native size -> Int
 
   /// Length of the UTF-8 encoded string in bytes (O(1)).
-  byteCount -> Int { rawByteCount }
+  const native byteCount -> Int
+
+  /// Encoded UTF-8 byte at `index`, or None for a negative/out-of-range offset.
+  const native byte(at index: Int) -> Option<Int>
+
+  /// Copies the half-open byte range [start, end). Both offsets must be in
+  /// range and on UTF-8 scalar boundaries; invalid ranges raise an error.
+  const native byteSlice(_ start: Int, _ end: Int) -> String
 
   /// Number of Unicode scalar values in the string (O(n)).
   charCount -> Int {

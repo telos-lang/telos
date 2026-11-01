@@ -113,6 +113,12 @@ pub fn string_size(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
     string_raw_byte_count(vm, receiver, args)
 }
 
+/// Signature: `String::byteCount` - the byte length of the UTF-8 encoding.
+#[telos_native_macros::primitive(String, "byteCount", params = [], returns = Int, types = "() -> Int", effects = pure)]
+pub fn string_byte_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    string_raw_byte_count(vm, receiver, args)
+}
+
 /// Signature: `String::toString` — the string itself.
 #[telos_native_macros::primitive(String, "toString", params = [], returns = String, types = "() -> String", effects = pure)]
 pub fn string_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
@@ -142,6 +148,12 @@ pub fn string_raw_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     } else {
         Ok(Value::none())
     }
+}
+
+/// Signature: `String::byte(at:)` - read a single encoded UTF-8 byte.
+#[telos_native_macros::primitive(String, "byte(at)", params = [at: Int], returns = "Option<Int>", types = "(at: Int) -> Option<Int>", effects = pure)]
+pub fn string_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    string_raw_byte_at(vm, receiver, args)
 }
 
 /// Signature: `String::rawSlice(_,_)` — extract a substring by byte range `[start, end)`.
@@ -194,6 +206,19 @@ pub fn string_raw_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
 
     let slice = &s[start..end];
     Ok(vm.alloc_string_value(slice.to_string()))
+}
+
+/// Signature: `String::byteSlice(_,_)` - extract a scalar-aligned UTF-8 byte range.
+#[telos_native_macros::primitive(
+    String,
+    "byteSlice(_,_)",
+    params = [Int, Int],
+    returns = String,
+    types = "(Int, Int) -> String",
+    effects = pure
+)]
+pub fn string_byte_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    string_raw_slice(vm, receiver, args)
 }
 
 /// Signature: `String::isCharBoundary(_)` — returns whether `byteOffset` is a valid UTF-8 boundary.

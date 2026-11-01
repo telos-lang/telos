@@ -8,7 +8,7 @@
 //! primitives through [`telos_type_meta::int_kernel`].
 
 use crate::core_surface::{CoreDeclarationIds, universe_declaration};
-use crate::identity::{CallableId, DispatchSide, VariantId};
+use crate::identity::{CallableId, DispatchSide, VariantFieldId, VariantId};
 use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::id::TypeId;
 use num_bigint::BigInt;
@@ -57,6 +57,10 @@ pub enum ConstNativeOperation {
     StringEqual,
     /// `String.rawByteCount` and `String.size`: the UTF-8 byte length.
     StringByteCount,
+    /// `String.rawByteAt(_)`: optional encoded UTF-8 byte.
+    StringByteAt,
+    /// `String.rawSlice(_,_)`: checked scalar-aligned byte slice.
+    StringByteSlice,
     /// `String.toString`: the receiver itself.
     StringIdentity,
     /// `Bool.not`.
@@ -99,6 +103,11 @@ const ROWS: &[(UniverseKey, &str, ConstNativeOperation)] = &[
     (UniverseKey::String, "==(_)", ConstNativeOperation::StringEqual),
     (UniverseKey::String, "rawByteCount", ConstNativeOperation::StringByteCount),
     (UniverseKey::String, "size", ConstNativeOperation::StringByteCount),
+    (UniverseKey::String, "byteCount", ConstNativeOperation::StringByteCount),
+    (UniverseKey::String, "rawByteAt(_)", ConstNativeOperation::StringByteAt),
+    (UniverseKey::String, "byte(at)", ConstNativeOperation::StringByteAt),
+    (UniverseKey::String, "rawSlice(_,_)", ConstNativeOperation::StringByteSlice),
+    (UniverseKey::String, "byteSlice(_,_)", ConstNativeOperation::StringByteSlice),
     (UniverseKey::String, "toString", ConstNativeOperation::StringIdentity),
     (UniverseKey::Bool, "not", ConstNativeOperation::BoolNot),
 ];
@@ -292,6 +301,39 @@ pub fn apply(
         Op::StringByteCount => {
             let value = string(values, receiver).ok_or_else(unsupported)?;
             Ok(values.intern_int(BigInt::from(value.len())))
+        }
+        Op::StringByteAt => {
+            let value = string(values, receiver).ok_or_else(unsupported)?;
+            let index = int(values, argument(0)?).ok_or_else(unsupported)?;
+            let byte = usize::try_from(&index).ok().and_then(|index| value.as_bytes().get(index)).copied();
+            let selector = if byte.is_some() { "Some(_)" } else { "None" };
+            let variant = VariantId::new(
+                CoreDeclarationIds::default().option,
+                Selector::try_decode_exact(selector).map_err(|_| unsupported())?,
+            );
+            let fields = match byte {
+                Some(byte) => vec![(VariantFieldId::new(variant.clone(), 0), values.intern_int(BigInt::from(byte)))],
+                None => Vec::new(),
+            };
+            values
+                .intern_variant_reconstructed(variant, result_type.ok_or_else(unsupported)?, fields)
+                .map_err(|_| unsupported())
+        }
+        Op::StringByteSlice => {
+            let value = string(values, receiver).ok_or_else(unsupported)?;
+            let start = int(values, argument(0)?).ok_or_else(unsupported)?;
+            let end = int(values, argument(1)?).ok_or_else(unsupported)?;
+            let invalid_range = || ConstNativeFailure::Raise("expected valid slice range, found out of bounds");
+            let (Ok(start), Ok(end)) = (usize::try_from(&start), usize::try_from(&end)) else {
+                return Err(invalid_range());
+            };
+            if start > end || end > value.len() {
+                return Err(invalid_range());
+            }
+            if !value.is_char_boundary(start) || !value.is_char_boundary(end) {
+                return Err(ConstNativeFailure::Raise("expected char boundary, found mid-sequence offset"));
+            }
+            Ok(values.intern_string(&value[start..end]))
         }
         Op::StringIdentity => {
             string(values, receiver).ok_or_else(unsupported)?;
