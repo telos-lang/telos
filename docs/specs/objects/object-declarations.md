@@ -653,7 +653,7 @@ The compiler must reject constructors after any attribute/declaration processing
 
 Constructor prohibition is a source-language rule, not the mechanism that enforces cardinality.
 
-Inherited constructor-shaped class-side behavior may still be discoverable through ordinary lookup; runtime allocation authority remains governed by [VM Singleton Objects](singleton-objects.md).
+Inherited constructor-shaped class-side behavior may still be discoverable through ordinary lookup; runtime allocation authority remains governed by [VM Singleton Objects](../vm/singleton-objects.md).
 
 ---
 
@@ -726,7 +726,7 @@ For one VM/runtime image, a successfully initialized object declaration executes
 
 Re-entry during initialization must not create another object or run a second independent initialization path.
 
-The runtime enforcement is specified by [VM Singleton Objects](singleton-objects.md).
+The runtime enforcement is specified by [VM Singleton Objects](../vm/singleton-objects.md).
 
 ---
 

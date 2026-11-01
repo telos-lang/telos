@@ -35,7 +35,7 @@ This VM specification defines the runtime invariants required to make those laws
 - garbage collection;
 - re-entrant object initialization.
 
-It does not redefine source syntax, typing, or object initialization meaning. Those are owned by [Object Declarations](object-declarations.md).
+It does not redefine source syntax, typing, or object initialization meaning. Those are owned by [Object Declarations](../objects/object-declarations.md).
 
 This specification is intentionally stronger than “the compiler normally creates one instance.” The VM must prevent a second exact-class instance from being created through any authorized runtime path.
 
@@ -498,7 +498,7 @@ superclass(C) = B
 superclass(C.class) = B.class
 ```
 
-according to [Class Model](class-model.md).
+according to [Class Model](../objects/class-model.md).
 
 Singleton state does not introduce a special metaclass or alternate method lookup graph.
 
@@ -615,7 +615,7 @@ before module declaration bindings become readable.
 
 This is permitted and required for safe initialization.
 
-The language publication semantics remain owned by [Object Declarations](object-declarations.md).
+The language publication semantics remain owned by [Object Declarations](../objects/object-declarations.md).
 
 ---
 
