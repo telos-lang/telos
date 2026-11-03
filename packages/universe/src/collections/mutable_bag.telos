@@ -45,7 +45,7 @@ native class MutableBag<T> is Collection {
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
-      let mut value = step.match(some: |item| { item }, none: || { None })
+      let mut value = step.unwrap
       result.add(value)
       step = it.next
     }
@@ -115,7 +115,7 @@ class MutableBagIterator<T> {
       }
     }
     if _remaining == 0 { return None }
-    let mut value = _current.match(some: |item| { item }, none: || { None })
+    let mut value = _current.unwrap
     _remaining = _remaining - 1
     if _remaining == 0 {
       _index = _index + 1

@@ -8,7 +8,8 @@ cross-module static semantics.
 
 **Decisions:** [TDR-0090](../decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md),
 [TDR-0098](../decisions/accepted/0098-static-data-is-decided-per-value.md),
-[TDR-0100](../decisions/accepted/0100-const-is-the-static-call-contract.md).
+[TDR-0100](../decisions/accepted/0100-const-is-the-static-call-contract.md),
+[TDR-0106](../decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md).
 
 ## 1. Core law
 
@@ -123,6 +124,7 @@ Subject to static eligibility, static evaluation supports ordinary Telos forms i
 - destructuring and structural reflection;
 - parameterized and recursive `type` application;
 - compiler relation/proof predicates;
+- proof-refining conditional branches (§7.1);
 - static `is`, `is not`, and `match` type patterns ([Type Tests](typing/type-tests.md));
 - reflective accessors on static type values (`kind`, `shape`, `constructor`) and type-value
   construction (`|`, `&`, application);
@@ -197,6 +199,70 @@ until specialization.
 A context requiring a concrete closed result diagnoses failure to determine the Bool
 rather than choosing a branch arbitrarily.
 
+### 7.1 Proof-refining conditions
+
+The compiler-owned predicates `Conforms`, `Equivalent`, and `Subtype` can refine
+type evidence in a condition, subject to
+[TDR-0106](../decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md).
+`Conforms<A, Trait>` refines only when `Trait` resolves to a nominal trait with a
+trait surface. Structural classifiers such as `Product`, `OrderedProduct`,
+`UnorderedProduct`, and `Sum` remain Boolean predicates but do not refine in
+this version.
+
+Refinement applies only to the direct compiler-owned predicate and the
+syntactic condition forms in the table below. A user `type` alias that wraps a
+predicate, a `let`-bound predicate result, runtime equality between type
+values, and Boolean-valued `const fn` calls remain opaque. `is` and `is not`
+continue to establish value refinements under
+[Type Tests](typing/type-tests.md); they do not establish generic
+conformance, equivalence, or subtype evidence.
+
+| Condition | Then-region proof facts | Else-region proof facts |
+|---|---|---|
+| `P`, a proof predicate | The positive goal of `P` is assumed | The negated goal of `P` is recorded for reachability only |
+| `not C` | The false facts of `C` | The true facts of `C` |
+| `C1 and C2` | The union of true facts from `C1` and `C2`; `C2` is checked under the true facts of `C1` | None |
+| `C1 or C2` | None in this version | The union of false facts from `C1` and `C2`, for reachability only |
+| Any other Boolean expression | None | None |
+
+Parentheses do not change condition shape. An opaque Boolean expression may
+appear within `and` or `or` and contributes no proof facts. Value-refinement
+facts from type tests compose according to their own rules; this table governs
+only type-relation evidence. In `C1 or C2`, check `C2` under the false facts of
+`C1`; those facts may prune paths but cannot justify a type operation.
+
+Positive facts are available in `if` regions and the body of `while P` while
+`P` holds. Negative facts are for pruning only. Earlier false facts in an
+`else if` chain remain useful for reachability but never justify a type
+operation. At a control-flow join, retain only facts shared by every reachable
+predecessor; an unreachable predecessor contributes no facts. Thus a positive
+fact survives an early exit such as `if not P { return }` when the only
+reachable continuation proves `P`. Only negative facts from the condition may
+remain after a loop. Facts do not cross function boundaries. A non-escaping closure
+created within a refined static region may use that region's facts.
+
+Within a positive region, the proven goal acts as an assumed generic
+obligation. It may justify operations such as forming a trait-qualified
+associated projection. It creates no conformance identity or coherence
+participation and no runtime evidence slot.
+
+In runtime-lowered code, a refining predicate whose subject is open is an
+error (`proof.refinement.open_runtime_condition`). A subject is open when a
+relevant predicate operand contains an unresolved generic type parameter.
+Predicates over closed exact types are decided statically, and the selected
+branch is checked under the proven facts. The static evaluator enters a
+refined branch only when the predicate is proven. An open condition remains
+symbolic and selects neither branch until specialization. When a closed static
+context requires a concrete result, `Unknown`, `Blocked`, or `Dynamic` selects
+neither branch and remains an invalid static outcome. In particular,
+`Conforms<Dynamic, Trait>` never refines.
+
+Branch-local evidence must not escape. The type of the conditional expression,
+bindings visible after the join, and the declared result type must be
+well-formed under the joined facts. Otherwise the compiler reports
+`proof.refinement.escape`. A type-level computation may return a type value
+formed inside the proven region; that value is not itself an escape.
+
 ## 8. Patterns and structural control
 
 Static and runtime matching use one Telos pattern language and one semantic pattern
@@ -234,6 +300,11 @@ permitted until it reaches a base case or budget.
 
 Unresolved generic computation is represented by normalized semantic residual IR.
 Residuals are not raw source AST and not suspended evaluator stacks.
+
+Residual identity includes the proof facts that affect branch evaluation. An
+open proof condition remains residual and is reevaluated after specialization;
+the evaluator must not choose a branch from a condition that is still
+unresolved.
 
 ## 10. Budgets and cancellation
 
@@ -526,3 +597,11 @@ is classified by a `TypeForm<_>`, and which is never used at type level.
 | `const.body-not-static` | A declared `const` body contains a construct outside the static subset. |
 | `const.no-static-receiver` | A class instance method is declared `const`. |
 | `const.override-not-const` | An override of a `const` class-side method is not `const`. |
+| `proof.refinement.escape` | Error: a branch-local proof is needed to form a conditional result, post-join binding, or declared result type. |
+| `proof.refinement.open_runtime_condition` | Error: an open proof-refining condition appears in a runtime-lowered body. |
+| `proof.refinement.non_refining_alias` | Lint: a `let`-bound or user-type-aliased predicate is later used where its evidence would be needed. |
+| `proof.condition.unreachable_branch` | Warning: a closed predicate is refuted or the branch facts are contradictory. |
+
+When a projection cannot be formed for lack of evidence, its diagnostic should
+suggest a matching `where` constraint or a direct `if Conforms<...>` condition.
+It must distinguish missing evidence from a refuted conformance.

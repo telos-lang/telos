@@ -1802,6 +1802,7 @@ impl ProgramAnalyzer {
         // lowering are derived from their declared contracts, not native
         // surfaces or compiler fallback lookup.
         let universe_provider = UniverseSourceProvider::new();
+        let mut seeded_universe_modules = Vec::new();
         for node in universe_provider
             .nodes()
             .iter()
@@ -1816,6 +1817,7 @@ impl ProgramAnalyzer {
             let module = ModuleId::universe(path);
             interfaces.insert(module.clone(), universe_provider.load_interface(&module)?);
             sources.insert(module.clone(), universe_provider.load_parsed(&module)?);
+            seeded_universe_modules.push(module);
         }
 
         for dependency in &parsed.program.preamble.dependencies {
@@ -1839,22 +1841,17 @@ impl ProgramAnalyzer {
 
         let provider = FilesystemSourceProvider::new();
         let mut resolver = ModuleResolver::new(&universe, &provider);
-        let mut resolved = BTreeMap::new();
-        for (module, interface) in &interfaces {
-            if !module.project.is_universe() {
-                continue;
-            }
-            for import in &interface.imports {
-                let path = match import {
-                    ImportSurface::Module(decl) => &decl.path,
-                    ImportSurface::Selective(decl) => &decl.path,
-                    ImportSurface::ReExport(decl) => &decl.path,
-                };
-                let target = resolver.resolve_import(module, path)?;
-                resolved.insert((module.clone(), path.to_string()), target.id);
-            }
-        }
-        let discovered = discover_reachable_dependencies(&mut resolver, &universe, interfaces, sources, resolved, [entry_id.clone()], Some(&entry_id))?;
+        let mut pending = vec![entry_id.clone()];
+        pending.extend(seeded_universe_modules);
+        let discovered = discover_reachable_dependencies(
+            &mut resolver,
+            &universe,
+            interfaces,
+            sources,
+            BTreeMap::new(),
+            pending,
+            Some(&entry_id),
+        )?;
 
         let runtime_modules = BTreeSet::from([entry_id.clone()]);
         let linker = ModuleLinker::new(universe.clone(), discovered.interfaces);
@@ -1893,7 +1890,7 @@ impl ProgramAnalyzer {
         let mut resolver = ModuleResolver::new(&universe, &source_provider);
         let mut interfaces = BTreeMap::new();
         let mut sources = BTreeMap::new();
-        let mut resolved = BTreeMap::new();
+        let resolved = BTreeMap::new();
         let mut pending = vec![entry.clone()];
         if let Some(project_id) = entry.project.as_resolved() {
             let root_id = ModuleId::resolved(project_id, ModulePath::root());
@@ -1905,6 +1902,7 @@ impl ProgramAnalyzer {
         // scalar conformance modules even when the entry module does not import
         // the module that declares the canonical conformance.
         let universe_provider = UniverseSourceProvider::new();
+        let mut seeded_universe_modules = Vec::new();
         for node in universe_provider
             .nodes()
             .iter()
@@ -1919,25 +1917,12 @@ impl ProgramAnalyzer {
             let module = ModuleId::universe(path);
             interfaces.insert(module.clone(), universe_provider.load_interface(&module)?);
             sources.insert(module.clone(), universe_provider.load_parsed(&module)?);
+            seeded_universe_modules.push(module);
         }
 
-        // Resolve imports among the seeded Universe modules before discovery so
-        // the linker can retain their cross-module dependency edges.
-        for (module, interface) in &interfaces {
-            if !module.project.is_universe() {
-                continue;
-            }
-            for import in &interface.imports {
-                let path = match import {
-                    ImportSurface::Module(decl) => &decl.path,
-                    ImportSurface::Selective(decl) => &decl.path,
-                    ImportSurface::ReExport(decl) => &decl.path,
-                };
-                let target = resolver.resolve_import(module, path)?;
-                resolved.insert((module.clone(), path.to_string()), target.id);
-            }
-        }
-
+        // Process seeded Universe modules after the entry and project root so
+        // their imports join the same transitive interface closure.
+        pending.extend(seeded_universe_modules);
         let discovered = discover_reachable_dependencies(&mut resolver, &universe, interfaces, sources, resolved, pending, None)?;
 
         let runtime_modules = discovered
@@ -2955,9 +2940,12 @@ impl ProgramCompiler {
                                         if idx < slots.len() {
                                             let nested_slots = if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
                                             {
-                                                let evidence_prefix = u16::try_from(layout_len).map_err(|_| {
+                                                let default_evidence = super::semantic_lowering::trait_default_body_evidence_layout(&callable, &analyzed.semantic)
+                                                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
+                                                let evidence_prefix = u16::try_from(default_evidence.len()).map_err(|_| {
                                                     ProgramCompileError::GenericEvidenceLayout(format!(
-                                                        "trait-default evidence layout exceeds executable slot capacity: {layout_len}"
+                                                        "trait-default evidence layout exceeds executable slot capacity: {}",
+                                                        default_evidence.len()
                                                     ))
                                                 })?;
                                                 let mut nested_slots = Vec::new();
@@ -2990,6 +2978,22 @@ impl ProgramCompiler {
                                                             nested_slots: Box::new([]),
                                                         },
                                                     ));
+                                                }
+                                                let antecedent_evidence = telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(evidence.clone());
+                                                if let Ok(antecedents) = super::semantic_lowering::project_antecedent_slots(&antecedent_evidence, &analyzed.semantic) {
+                                                    for (slot, selected, selector) in antecedents.iter() {
+                                                        let Some(callable) = telos_semantic::trait_dispatch::selected_callable(selected) else {
+                                                            continue;
+                                                        };
+                                                        nested_slots.push((
+                                                            *slot,
+                                                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                                                callable,
+                                                                selector: selector.clone(),
+                                                                nested_slots: Box::new([]),
+                                                            },
+                                                        ));
+                                                    }
                                                 }
                                                 nested_slots.into_boxed_slice()
                                             } else {
@@ -3049,9 +3053,12 @@ impl ProgramCompiler {
 
                                         let mut nested_slots = Vec::new();
                                         if is_trait_default {
-                                            let evidence_prefix = u16::try_from(layout_len).map_err(|_| {
+                                            let default_evidence = super::semantic_lowering::trait_default_body_evidence_layout(&callable, &analyzed.semantic)
+                                                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
+                                            let evidence_prefix = u16::try_from(default_evidence.len()).map_err(|_| {
                                                 ProgramCompileError::GenericEvidenceLayout(format!(
-                                                    "trait-default evidence layout exceeds executable slot capacity: {layout_len}"
+                                                    "trait-default evidence layout exceeds executable slot capacity: {}",
+                                                    default_evidence.len()
                                                 ))
                                             })?;
                                             // A selected default executes its own compiled
@@ -3092,6 +3099,22 @@ impl ProgramCompiler {
                                                         crate::typing::RuntimeConformanceSlotRecipe::Selection {
                                                             callable: default_callable,
                                                             selector: default_selector,
+                                                            nested_slots: Box::new([]),
+                                                        },
+                                                    ));
+                                                }
+                                            }
+                                            let antecedent_evidence = telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(evidence.clone());
+                                            if let Ok(antecedents) = super::semantic_lowering::project_antecedent_slots(&antecedent_evidence, &analyzed.semantic) {
+                                                for (slot, selected, selector) in antecedents.iter() {
+                                                    let Some(callable) = telos_semantic::trait_dispatch::selected_callable(selected) else {
+                                                        continue;
+                                                    };
+                                                    nested_slots.push((
+                                                        *slot,
+                                                        crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                                            callable,
+                                                            selector: selector.clone(),
                                                             nested_slots: Box::new([]),
                                                         },
                                                     ));

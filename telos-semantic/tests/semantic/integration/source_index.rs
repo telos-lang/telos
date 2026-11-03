@@ -473,6 +473,63 @@ fn lexical_scope_preserves_source_order_and_nested_shadowing() {
 }
 
 #[test]
+fn implicit_self_getter_target_projects_to_bare_read_without_overriding_parameter() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from(
+        "class Probe {\n  value -> Int { 7 }\n  read -> Int { value }\n  shadow(_ value: Int) -> Int { value }\n}\n",
+    );
+    let parsed = parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+    let result = telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program))
+        .expect("implicit getter fixture should analyze");
+
+    let owner = DeclarationId::new(module.clone(), "Probe".into());
+    let value_getter = CallableId::new(owner.clone(), Selector::getter("value").unwrap(), DispatchSide::Instance);
+    let read = CallableId::new(owner.clone(), Selector::getter("read").unwrap(), DispatchSide::Instance);
+    let read_analysis = result.snapshot.callable_analyses.get(&read).expect("read getter analysis");
+    let getter_expression = read_analysis
+        .expressions
+        .values()
+        .find(|expression| expression.callable.as_ref() == Some(&value_getter))
+        .expect("bare value should select the implicit self getter");
+    let getter_occurrence = result
+        .snapshot
+        .source_index
+        .occurrence_at(&module, getter_expression.range.start)
+        .expect("bare getter source occurrence");
+    assert_eq!(getter_occurrence.occurrence.range, getter_expression.range);
+    assert_eq!(getter_occurrence.occurrence.kind, OccurrenceKind::Binding);
+    assert_eq!(getter_occurrence.occurrence.role, OccurrenceRole::Read);
+    assert_eq!(getter_occurrence.target, Some(&SemanticTargetId::Callable(value_getter.clone())));
+
+    let shadow = CallableId::new(
+        owner,
+        Selector::method("shadow", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let shadow_analysis = result.snapshot.callable_analyses.get(&shadow).expect("shadow method analysis");
+    let parameter_read = shadow_analysis
+        .expressions
+        .values()
+        .find(|expression| expression.binding_read.is_some())
+        .expect("same-named parameter read");
+    assert!(parameter_read.callable.is_none(), "the lexical parameter must shadow the getter");
+    let parameter_site = result
+        .snapshot
+        .source_index
+        .source_site_for_binding(&shadow, parameter_read.binding_read.unwrap())
+        .expect("parameter source site");
+    let parameter_occurrence = result
+        .snapshot
+        .source_index
+        .occurrence_at(&module, parameter_read.range.start)
+        .expect("parameter read occurrence");
+    assert_eq!(parameter_occurrence.occurrence.kind, OccurrenceKind::Binding);
+    assert_eq!(parameter_occurrence.occurrence.role, OccurrenceRole::Read);
+    assert_eq!(parameter_occurrence.target, Some(&SemanticTargetId::Binding(parameter_site.id.clone())));
+}
+
+#[test]
 fn source_index_publishes_canonical_member_source_metadata() {
     let source = "class Sample {\n  _field: Int = 1\n  compute(value: Int) -> Int { value }\n}\n";
     let parsed = parse(source, 0);
@@ -1134,6 +1191,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),
@@ -1277,6 +1335,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),

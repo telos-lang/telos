@@ -1,0 +1,47 @@
+trait QuantityKind {
+  Self.canonical -> Self
+}
+
+data LeftKind()
+data RightKind()
+data ResultKind()
+
+impl QuantityKind for LeftKind {
+  Self.canonical -> Self = LeftKind()
+}
+impl QuantityKind for RightKind {
+  Self.canonical -> Self = RightKind()
+}
+impl QuantityKind for ResultKind {
+  Self.canonical -> Self = ResultKind()
+}
+
+type Product<A: Type, B: Type>: Type {
+  if Equivalent<A, LeftKind> {
+    if Equivalent<B, RightKind> {
+      return ResultKind
+    }
+  }
+  throw Error.new("MissingKindLaw.product")
+}
+
+data Quantity<K>(_ kind: K, _ value: Int)
+  where K |= QuantityKind
+
+impl<K> Quantity<K>
+  where K |= QuantityKind
+{
+  const *<R>(_ other: Quantity<R>) -> Quantity<Product<K, R>>
+    where R |= QuantityKind, Product<K, R> |= QuantityKind
+  {
+    Quantity(
+      Product<K, R>.canonical,
+      self.value * other.value
+    )
+  }
+
+  value -> Int = self.value
+}
+
+let product = Quantity(LeftKind(), 6) * Quantity(RightKind(), 7)
+System.print(product.value)

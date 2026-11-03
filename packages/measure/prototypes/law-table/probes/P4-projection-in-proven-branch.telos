@@ -1,0 +1,16 @@
+trait ProductLaw<Rhs: Type> {
+  type Output
+}
+
+impl ProductLaw<String> for Int {
+  type Output = Bool
+}
+
+type Product<A: Type, B: Type>: Type {
+  if Conforms<A, ProductLaw<B>> {
+    return (<A as ProductLaw<B>>::Output)
+  }
+  throw Error.new("MissingKindLaw.product")
+}
+
+type ConcreteProduct: Type = Product<Int, String>

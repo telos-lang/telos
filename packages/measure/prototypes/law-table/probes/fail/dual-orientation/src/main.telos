@@ -1,0 +1,21 @@
+//! Expected compile-fail: both fallback orientations exist for one product.
+//! The prototype resolver explicitly raises on this ambiguous state.
+//! Exact diagnostic and execution status are unverified; no Cargo build was run.
+
+from measure_law_table_prototype.resolver import Product, ProductLaw
+
+data ProbeLeft()
+data ProbeRight()
+data ForwardResult()
+data ReverseResult()
+
+impl ProductLaw<ProbeRight> for ProbeLeft {
+  type Output = ForwardResult
+}
+
+impl ProductLaw<ProbeLeft> for ProbeRight {
+  type Output = ReverseResult
+}
+
+let ambiguous: Product<ProbeLeft, ProbeRight> = ForwardResult()
+System.print(1)

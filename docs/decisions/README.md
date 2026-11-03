@@ -10,7 +10,7 @@ This is Telos's single decision registry. A Telos Decision Record (TDR) records 
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The registry contains 102 accepted TDRs, 10 proposed records, and 11 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The registry contains 103 accepted TDRs, 11 proposed records, and 11 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
 
 `accepted/` describes the current design. When a later decision supersedes an accepted record's central ruling, the record moves to `retired/` and keeps its former number as provenance (`Former number: TDR-NNNN`); accepted numbers are never reused, so the accepted sequence may have gaps. A record whose central ruling survives stays accepted; the amending record names it under `Amends`.
 
@@ -122,6 +122,7 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0102](./accepted/0102-module-function-exports-are-selector-aware-routes.md) | 2026-10-30 | Module-function exports are selector-aware routes | Callable design 2026-10 | Accepted |
 | [TDR-0103](./accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md) | 2026-10-30 | Type tests are compiler-owned; `Testable` remains the runtime refinement | Type-system design 2026-10 | Accepted |
 | [TDR-0104](./accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) | 2026-10-31 | Object declarations pair one canonical instance with one attached non-inheritable class; singleton cardinality is a VM invariant | Object declarations 2026-10 | Accepted |
+| [TDR-0106](./accepted/0106-proof-predicates-are-proof-refining-conditions.md) | 2026-11-02 | Proof predicates are proof-refining conditions | - | Accepted |
 
 ## Proposed registry
 
@@ -139,6 +140,7 @@ Proposed records do not reserve or consume TDR numbers. They become numbered onl
 | [TDR — Contract inheritance: lexical replacement now (documented, Liskov-unsound), runtime combination later behind the metadata gate](./proposed/contract-inheritance-replacement-now-combination-later.md) | 2026-07-20 | Contract inheritance: lexical replacement now (documented, Liskov-unsound), runtime combination later behind the metadata gate | PDR-0023 | Proposed |
 | [TDR — The metaobject gate: `Method.fromBlock`, `Method#invokeOn`, `Behavior#defineMethod` (floor amendment; amends ADR-0019)](./proposed/metaobject-gate-floor-amendment.md) | 2026-07-20 | The metaobject gate: `Method.fromBlock`, `Method#invokeOn`, `Behavior#defineMethod` (floor amendment; amends ADR-0019) | PDR-0024 | Proposed |
 | [TDR — `Archon.toml` is the only manifest: names normalize to identifiers and development worlds are declared](./proposed/archon-manifest-names-and-declared-dev-worlds.md) | 2026-10-25 | `Archon.toml` is the only manifest: names normalize to identifiers and development worlds are declared | none | Proposed |
+| [TDR — Optional generic constraints use explicit caller evidence](./proposed/optional-generic-constraints-with-explicit-evidence.md) | 2026-11-02 | Optional generic constraints use explicit caller evidence | none | Proposed |
 
 ## Retired registry
 

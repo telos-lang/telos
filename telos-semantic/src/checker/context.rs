@@ -827,6 +827,11 @@ pub struct CheckingContext<'a> {
 }
 
 impl<'a> CheckingContext<'a> {
+    /// Returns lexical evidence until branch escape validation is implemented.
+    /// Flow can collect condition facts without making them proof authority.
+    pub(crate) fn effective_generic_evidence(&self) -> std::borrow::Cow<'_, crate::generic_evidence::GenericEvidenceEnvironment> {
+        std::borrow::Cow::Borrowed(&self.generic_evidence)
+    }
     pub fn new(
         store: &'a mut TypeStore,
         hierarchy: &'a dyn TypeHierarchy,
@@ -1879,7 +1884,13 @@ impl<'a> CheckingContext<'a> {
 
         for (expression, name, source) in pending {
             let is_live_lexical_miss = self.expressions.get(&expression).is_some_and(|analysis| {
-                analysis.status.is_ready()
+                (analysis.status.is_ready()
+                    || matches!(
+                        &analysis.status,
+                        AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                            UnknownReason::UnresolvedName(actual)
+                        )) if actual == &name
+                    ))
                     && matches!(analysis.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean)
                     && matches!(&analysis.knowledge, TypeKnowledge::Unknown(UnknownReason::UnresolvedName(actual)) if actual == &name)
             });
@@ -2448,7 +2459,7 @@ impl<'a> CheckingContext<'a> {
     }
 
     fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
-        self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven()
+        self.effective_generic_evidence().are_types_equivalent(self.store, actual, expected).is_proven()
     }
 
     pub fn apply_assignability(
@@ -4545,6 +4556,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: std::sync::Arc::new(self.positional_expansions),
             known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
             type_tests: std::sync::Arc::new(self.type_tests),
+            proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
             bindings,
             binding_origins,

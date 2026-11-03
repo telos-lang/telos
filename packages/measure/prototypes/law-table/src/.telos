@@ -1,0 +1,7 @@
+//! Experimental law-table package; not part of the production measure API.
+
+expose .laws
+expose .resolver
+expose .validation
+expose .representation
+expose .fixtures

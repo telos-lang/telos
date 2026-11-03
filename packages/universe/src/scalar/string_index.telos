@@ -6,6 +6,8 @@
 ///
 /// Distinguishes logical character boundaries and slicing positions
 /// from arbitrary integers.
+from universe.errors.argument import ArgumentError
+
 class StringIndex {
   _offset: Int
 

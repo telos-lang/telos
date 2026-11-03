@@ -1860,7 +1860,16 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
                 subject: crate::types::parameter::clone_type_term_with_allocation_budget(&evidence.key.subject, allocations).map_err(allocation_error)?,
                 trait_ref: evidence.key.trait_ref.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             },
-            owner: evidence.owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+            origin: match &evidence.origin {
+                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } => {
+                    crate::generic_evidence::AssumedConformanceOrigin::GenericParameter {
+                        owner: owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                    }
+                }
+                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression } => {
+                    crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression: *expression }
+                }
+            },
         }),
         GenericConformanceEvidence::Derived(evidence) => GenericConformanceEvidence::Derived(Arc::clone(evidence)),
         GenericConformanceEvidence::CompilerDerived(evidence) => GenericConformanceEvidence::CompilerDerived(Arc::clone(evidence)),
@@ -1926,7 +1935,9 @@ impl<'a> CallableEvidenceImporter<'a> {
             wire::CallableConformanceEvidenceNodeV1::Assumed { key, owner } => Ok(crate::generic_evidence::GenericConformanceEvidence::Assumed(
                 crate::generic_evidence::AssumedConformanceEvidence {
                     key: import_generic_conformance_key_with_allocation_budget(key, self.relocation, self.allocations)?,
-                    owner: import_parameter_owner_with_allocation_budget(owner, self.allocations)?,
+                    origin: crate::generic_evidence::AssumedConformanceOrigin::GenericParameter {
+                        owner: import_parameter_owner_with_allocation_budget(owner, self.allocations)?,
+                    },
                 },
             )),
             wire::CallableConformanceEvidenceNodeV1::CompilerDerived { evidence } => self.import_compiler_derived(evidence),
@@ -2323,7 +2334,7 @@ pub(crate) fn import_callable_call_specializations(
     Ok(output)
 }
 
-fn import_generic_conformance_key_with_allocation_budget(
+pub(super) fn import_generic_conformance_key_with_allocation_budget(
     key: &telos_compiler_artifact::semantic::world::GenericConformanceKeyV1,
     relocation: &TypeRelocation,
     allocations: &mut AllocationBudget,
@@ -6097,6 +6108,7 @@ pub(super) fn import_callable_analysis_records(
             positional_expansions: resolutions.positional_expansions,
             known_invalid_positional_expansions: resolutions.known_invalid_positional_expansions,
             type_tests: resolutions.type_tests,
+            proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
             sequence_literals: resolutions.sequence_literals,
             associated_resolutions: resolutions.associated_resolutions,
             callable_reference_resolutions: resolutions.callable_reference_resolutions,

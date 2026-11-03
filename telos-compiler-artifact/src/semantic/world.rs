@@ -346,9 +346,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticFuel,
-                7 if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticSemanticBytes,
-                8 if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -3405,6 +3405,10 @@ impl SemanticWorldValidationView<'_> {
                 program.patterns.len(),
                 0,
                 limits,
+                crate::semantic::operational::OperationalValidationContext {
+                    type_graph: self.type_graph,
+                    trait_surfaces: self.trait_surfaces,
+                },
             )?;
 
             let mut pattern_provenance = allocations
@@ -3605,6 +3609,8 @@ pub const SEMANTIC_WORLD_SCHEMA_V7: u32 = 7;
 pub const SEMANTIC_WORLD_SCHEMA_V8: u32 = 8;
 /// Budget reports distinguish static execution limits from query-complexity limits.
 pub const SEMANTIC_WORLD_SCHEMA_V9: u32 = 9;
+/// Static operational programs may carry symbolic proof-predicate goals.
+pub const SEMANTIC_WORLD_SCHEMA_V10: u32 = 10;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3666,7 +3672,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V9);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V10);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3676,7 +3682,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V9);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V10);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3700,7 +3706,7 @@ impl SemanticWorldV4 {
                 )));
             }
             // Earlier schemas predate portable static callable bodies.
-            if !matches!(schema, SEMANTIC_WORLD_SCHEMA_V8 | SEMANTIC_WORLD_SCHEMA_V9) {
+            if !matches!(schema, SEMANTIC_WORLD_SCHEMA_V8 | SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10) {
                 return Err(invalid("unsupported semantic world schema"));
             }
             input.semantic_world_schema = Some(schema);
@@ -4042,7 +4048,20 @@ fn validate_static_definitions(
         }
         validate_static_definition_signature(&definition.signature, &definition.id, world.type_graph, limits)?;
         let program = &definition.canonical_program;
-        crate::semantic::operational::validate_op(&program.root, program.parameter_count, program.local_count, &program.applications, 0, 0, 0, limits)?;
+        crate::semantic::operational::validate_op(
+            &program.root,
+            program.parameter_count,
+            program.local_count,
+            &program.applications,
+            0,
+            0,
+            0,
+            limits,
+            crate::semantic::operational::OperationalValidationContext {
+                type_graph: world.type_graph,
+                trait_surfaces: world.trait_surfaces,
+            },
+        )?;
         if program.applications.len() > limits.max_semantic_entries_per_family
             || program.kinded_parameters.windows(2).any(|pair| pair[0] >= pair[1])
             || program.kinded_parameters.iter().any(|index| *index >= program.parameter_count)

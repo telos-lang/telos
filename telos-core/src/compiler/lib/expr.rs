@@ -2003,7 +2003,8 @@ impl<'vm> Compiler<'vm> {
                             self.emit_declaration_class_reference(&declaration, range)?;
                             return Ok(());
                         }
-                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. } => {
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. }
+                        | crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::AbstractProjection => {
                             self.emit(Bytecode::Nil, range);
                             return Ok(());
                         }
@@ -2487,7 +2488,10 @@ impl<'vm> Compiler<'vm> {
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { declaration }) => {
                         self.emit_declaration_class_reference(&declaration, type_annotation.range)?;
                     }
-                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. }) => {
+                    Some(
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. }
+                        | crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::AbstractProjection,
+                    ) => {
                         self.emit(Bytecode::Nil, type_annotation.range);
                     }
                     None => match &type_annotation.expr {
@@ -2505,6 +2509,11 @@ impl<'vm> Compiler<'vm> {
                                     type_annotation.range
                                 )));
                             }
+                        }
+                        telos_ast::ast::TypeAnnotationExpr::QualifiedAssociatedTypeProjection { .. }
+                        | telos_ast::ast::TypeAnnotationExpr::AssociatedTypeProjection { .. }
+                        | telos_ast::ast::TypeAnnotationExpr::TypeMemberProjection { .. } => {
+                            self.emit(Bytecode::Nil, type_annotation.range);
                         }
                         _ => {
                             return Err(CompilerError::Message(format!(

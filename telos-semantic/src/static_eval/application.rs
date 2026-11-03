@@ -131,6 +131,18 @@ impl StaticTrustedBranchContext {
         self.type_bindings.is_empty() && self.constraints.is_empty()
     }
 
+    /// Adds propositions proved by active condition scopes to a residual key.
+    /// The proof objects themselves remain evaluator-local.
+    pub(crate) fn overlay_condition_conformances<'a>(
+        &self,
+        keys: impl IntoIterator<Item = &'a GenericConformanceKey>,
+    ) -> Self {
+        Self::from_parts(
+            self.type_bindings.iter().copied(),
+            self.constraints.iter().cloned().chain(keys.into_iter().cloned().map(|key| CanonicalStaticProofFact::Conforms { key })),
+        )
+    }
+
     pub(crate) fn overlay_branch_proofs<'a, R: 'a, K: 'a>(
         &self,
         environments: impl IntoIterator<Item = &'a crate::match_semantics::BranchProofEnvironment<R, K>>,

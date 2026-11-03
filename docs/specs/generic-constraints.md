@@ -608,6 +608,38 @@ class Renderer {
 
 `outer` may satisfy `inner`'s corresponding obligation with its existing assumed evidence; it need not invent an exact conformance for abstract `T`.
 
+### Branch-local assumptions from proof conditions
+
+The direct compiler-owned proof predicates `Conforms`, `Equivalent`, and
+`Subtype` may supply temporary assumptions inside proof-refining condition
+regions ([Static Evaluation §7.1](static-evaluation.md#71-proof-refining-conditions),
+[TDR-0106](../decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md)).
+The positive region treats a proven goal like an assumed generic obligation.
+For example, a proven `Conforms<T, Iterator>` may justify forming
+`<T as Iterator>::Item` in that region without selecting an exact conformance
+for abstract `T`.
+
+These assumptions are limited to the region and to static contexts. A
+predicate result stored in a `let` binding or wrapped in a user `type` alias
+does not carry evidence. The false region records negative facts for
+reachability only; it never supplies a constraint. At control-flow joins,
+only facts common to reachable predecessors survive. An early exit may make a
+positive fact available on the remaining path. Facts do not satisfy a
+signature's declared `where` obligations after their region ends and do not
+propagate across function boundaries.
+
+For short-circuit conditions, a direct proof on the left of `and` is available
+while checking the right operand. For `or`, check the right operand under the
+left operand's false facts; those facts are for pruning only. Proof conditions
+joined by `or` add no positive facts to the true region in this version. This
+restriction concerns generic type-relation evidence; the value refinements
+specified for `is` remain separate.
+
+In a runtime-lowered body, an open proof-refining condition is rejected. A
+closed exact predicate may be decided statically. No runtime evidence slot is
+created for a branch-local assumption; callers may still supply evidence
+through the ordinary declared generic constraints of the callable.
+
 ---
 
 ## 13. Instantiation and inference

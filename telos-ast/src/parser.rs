@@ -4368,6 +4368,9 @@ impl<'source> Parser<'source> {
 
     /// Returns `true` if the current token can begin an expression.
     fn at_expr_start(&self) -> bool {
+        if self.is_qualified_projection_ahead() {
+            return true;
+        }
         matches!(
             self.peek(),
             Token::Int { .. }
@@ -7415,6 +7418,15 @@ impl<'source> Parser<'source> {
     /// Parses a member body, distinguishing between a braced `{ ... }` block and a declaration-only terminator.
     fn parse_member_body(&mut self) -> ParserResult<crate::ast::MemberBody> {
         match self.peek() {
+            // `-> T = expr` is shorthand for a block whose only statement is
+            // the result expression.
+            Token::Equal => {
+                self.advance();
+                self.skip_newlines();
+                let expr = self.parse_expr()?;
+                let range = expr.range();
+                Ok(crate::ast::MemberBody::Block(vec![Statement::Expr { expr, range }]))
+            }
             Token::LBrace => {
                 self.advance();
                 let stmts = self.parse_block_statements()?;
@@ -9907,6 +9919,10 @@ impl<'source> Parser<'source> {
             Token::Less if self.is_type_lambda_ahead() => {
                 let lambda = self.parse_type_lambda()?;
                 Ok(Expr::TypeForm(Box::new(lambda)))
+            }
+            Token::Less if self.is_qualified_projection_ahead() => {
+                let projection = self.parse_type_form()?;
+                Ok(Expr::TypeForm(Box::new(projection)))
             }
             Token::Less if self.is_bracket_literal_head_ahead() => {
                 let head = self.parse_bracket_literal_head()?;

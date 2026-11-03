@@ -1,0 +1,28 @@
+trait QuantityKind {
+  Self.canonical -> Self
+}
+
+data ResultKind()
+impl QuantityKind for ResultKind {
+  Self.canonical -> Self = ResultKind()
+}
+
+type Product<A: Type, B: Type>: Type {
+  if Equivalent<A, Int> {
+    if Equivalent<B, String> {
+      return ResultKind
+    }
+  }
+  throw Error.new("MissingKindLaw.product")
+}
+
+class Resolver {
+  Self.resolve<A: Type, B: Type>() -> Product<A, B>
+    where Product<A, B> |= QuantityKind
+  {
+    Product<A, B>.canonical
+  }
+}
+
+let result = Resolver.resolve<Int, String>()
+System.print(result)

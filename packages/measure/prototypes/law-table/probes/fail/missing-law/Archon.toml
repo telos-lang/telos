@@ -1,0 +1,11 @@
+[package]
+name = "measure-law-table-missing-law-probe"
+namespace = "measure_law_table_missing_law_probe"
+version = "0.0.0"
+
+[[bin]]
+name = "measure-law-table-missing-law-probe"
+entry = "measure_law_table_missing_law_probe.main"
+
+[dependencies]
+measure_law_table_prototype = { path = "../../.." }

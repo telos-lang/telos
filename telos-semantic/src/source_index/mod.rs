@@ -470,6 +470,32 @@ impl ModuleSourceIndex {
                         exact_targets.insert(occurrence.site.clone(), target.clone());
                     }
                 }
+                if matches!(target, SemanticTargetId::Callable(_)) {
+                    for occurrence in &all {
+                        if occurrence.kind != OccurrenceKind::Binding
+                            || occurrence.role != OccurrenceRole::Read
+                            || occurrence.range != formal_source.range
+                        {
+                            continue;
+                        }
+                        let Some(OccurrenceHint::Name(name)) = &occurrence.hint else {
+                            continue;
+                        };
+                        if !matches!(
+                            structure.resolve_name(structure.scope_at(occurrence.range.start), name, occurrence.range.start),
+                            SourceNameResolution::Unresolved
+                        ) || exact_targets.contains_key(&occurrence.site)
+                        {
+                            continue;
+                        }
+
+                        // The checker attachment is the authority that this
+                        // otherwise unresolved bare read selected a callable.
+                        // Project it only to the exact token occurrence, and
+                        // preserve any source binding target already recorded.
+                        exact_targets.insert(occurrence.site.clone(), target.clone());
+                    }
+                }
             }
         }
         let occurrences = OccurrenceIndex::new(all, exact_targets);
@@ -1273,6 +1299,7 @@ mod tests {
                 .unwrap();
             CallableAnalysis {
                 type_tests: Default::default(),
+                proof_predicates: Default::default(),
                 callable,
                 body_range: SourceRange::new(0, source.len()),
                 body_source_owner: Some(SourceOwner::Module(module.clone())),

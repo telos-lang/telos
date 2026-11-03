@@ -43,14 +43,12 @@ data Dimension private(
 
 impl Dimension {
   /// Multiplicative identity / dimensionless dimension.
-  @class
-  one -> Dimension {
+  @class const one -> Dimension {
     Dimension(DimensionTerms::Empty)
   }
 
   /// Creates one base dimension axis with exponent +1.
-  @class
-  base(_ axis: String) -> Dimension {
+  @class const base(_ axis: String) -> Dimension {
     if axis.size == 0 {
       throw ArgumentError.new("dimension axis cannot be empty")
     }
@@ -63,7 +61,7 @@ impl Dimension {
     )
   }
 
-  isDimensionless -> Bool {
+  const isDimensionless -> Bool {
     match self.terms {
       DimensionTerms::Empty => true
       DimensionTerms::Cons(_, _) => false
@@ -73,7 +71,7 @@ impl Dimension {
   /// Structural multiplication.
   ///
   /// Exponents of equal axes are added and zero results are eliminated.
-  *(_ other: Dimension) -> Dimension {
+  const *(_ other: Dimension) -> Dimension {
     Dimension(
       Dimension.apply(
         self.terms,
@@ -86,7 +84,7 @@ impl Dimension {
   /// Structural division.
   ///
   /// Exponents of RHS axes are subtracted and zero results are eliminated.
-  /(_ other: Dimension) -> Dimension {
+  const /(_ other: Dimension) -> Dimension {
     Dimension(
       Dimension.apply(
         self.terms,
@@ -100,7 +98,7 @@ impl Dimension {
   ///
   /// Power zero produces the dimensionless identity. Negative powers negate
   /// every exponent.
-  **(_ exponent: Int) -> Dimension {
+  const **(_ exponent: Int) -> Dimension {
     if exponent == 0 {
       return Dimension.one
     }
@@ -114,7 +112,7 @@ impl Dimension {
   }
 
   /// Order-insensitive structural equivalence.
-  equivalent(_ other: Dimension) -> Bool {
+  const equivalent(_ other: Dimension) -> Bool {
     if Dimension.count(self.terms) != Dimension.count(other.terms) {
       return false
     }
@@ -126,7 +124,7 @@ impl Dimension {
   }
 
   /// Exponent associated with `axis`, or zero if the axis is absent.
-  exponent(of axis: String) -> Int {
+  const exponent(of axis: String) -> Int {
     Dimension.findExponent(
       self.terms,
       axis: axis
@@ -150,8 +148,7 @@ impl Dimension {
   }
 
   /// Applies every term from `incoming` to `base`.
-  @class
-  private apply(
+  @class private const apply(
     _ base: DimensionTerms,
     _ incoming: DimensionTerms,
     sign: Int
@@ -176,8 +173,7 @@ impl Dimension {
   }
 
   /// Adds `delta` to one axis while preserving normalization.
-  @class
-  private adjust(
+  @class private const adjust(
     _ terms: DimensionTerms,
     axis: String,
     by delta: Int
@@ -221,8 +217,7 @@ impl Dimension {
   }
 
   /// Multiplies every exponent by `factor`.
-  @class
-  private scaleExponents(
+  @class private const scaleExponents(
     _ terms: DimensionTerms,
     by factor: Int
   ) -> DimensionTerms {
@@ -254,8 +249,7 @@ impl Dimension {
   }
 
   /// Finds one axis exponent. Normalization guarantees uniqueness.
-  @class
-  private findExponent(
+  @class private const findExponent(
     _ terms: DimensionTerms,
     axis: String
   ) -> Int {
@@ -276,8 +270,7 @@ impl Dimension {
   }
 
   /// Number of non-zero dimension axes.
-  @class
-  private count(
+  @class private const count(
     _ terms: DimensionTerms
   ) -> Int {
     match terms {
@@ -290,8 +283,7 @@ impl Dimension {
   }
 
   /// Returns true when every term in `left` appears identically in `right`.
-  @class
-  private everyTermMatches(
+  @class private const everyTermMatches(
     _ left: DimensionTerms,
     _ right: DimensionTerms
   ) -> Bool {
@@ -314,8 +306,7 @@ impl Dimension {
     }
   }
 
-  @class
-  private render(
+  @class private render(
     _ terms: DimensionTerms,
     first: Bool
   ) -> String {

@@ -6,6 +6,12 @@ use crate::semantic::type_store::ArtifactTypeId;
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
 use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
 
+tagged!(ProofPredicateGoalV1 {
+    0 => Equivalent { left: ArtifactTypeId, right: ArtifactTypeId },
+    1 => Subtype { lower: ArtifactTypeId, upper: ArtifactTypeId },
+    2 => Conforms { key: super::world::GenericConformanceKeyV1 },
+});
+
 tagged!(StaticBinaryOpV1 {
     0 => Add,
     1 => Sub,
@@ -39,7 +45,57 @@ tagged!(OperationalTargetV1 {
     2 => VariantConstructor { owner: StableDeclarationRef, selector: Box<str> },
 });
 
-tagged!(OperationalOpV1 limit max_semantic_entries_per_family {
+// This op family is inline in SemanticWorldV4, so its new symbolic-goal tag is
+// accepted only when the containing semantic-world schema is V10.
+macro_rules! operational_op_v1 {
+    ($( $tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* $(,)? } )? ),* $(,)?) => {
+        #[allow(clippy::large_enum_variant)]
+        #[derive(Clone, Debug, Eq, PartialEq)]
+        pub enum OperationalOpV1 {
+            $( $variant $( { $($field: $ty),* } )?, )*
+            ProofPredicate { goal: ProofPredicateGoalV1, result_type: ArtifactTypeId },
+        }
+
+        impl Wire for OperationalOpV1 {
+            fn collection_limit(limits: &ValidationLimits) -> usize {
+                limits.max_semantic_entries_per_family
+            }
+
+            fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+                match self {
+                    $(
+                        Self::$variant $( { $($field),* } )? => {
+                            out.write_u8($tag);
+                            $( $( $field.write(out)?; )* )?
+                        }
+                    )*
+                    Self::ProofPredicate { goal, result_type } => {
+                        out.write_u8(24);
+                        goal.write(out)?;
+                        result_type.write(out)?;
+                    }
+                }
+                Ok(())
+            }
+
+            fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+                input.nested(|input| match input.reader.read_u8()? {
+                    $(
+                        $tag => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
+                    )*
+                    24 if input.semantic_world_schema == Some(super::world::SEMANTIC_WORLD_SCHEMA_V10) => Ok(Self::ProofPredicate {
+                        goal: ProofPredicateGoalV1::read(input)?,
+                        result_type: ArtifactTypeId::read(input)?,
+                    }),
+                    24 => Err(invalid("proof predicate operational op requires semantic-world schema V10")),
+                    _ => Err($crate::CodecError::CorruptedData("invalid OperationalOpV1 tag".into()).into()),
+                })
+            }
+        }
+    };
+}
+
+operational_op_v1! {
     0 => Constant { value: ArtifactStaticValueId },
     1 => ReadParameter { index: u32 },
     2 => ReadLocal { slot: u32 },
@@ -64,12 +120,18 @@ tagged!(OperationalOpV1 limit max_semantic_entries_per_family {
     21 => Continue,
     22 => Match { scrutinee: Box<OperationalOpV1>, arms: Vec<OperationalMatchArmV1> },
     23 => Raise,
-});
+}
 
 record!(OperationalMatchArmV1 {
     pattern: u32,
     body: OperationalOpV1,
 });
+
+#[derive(Clone, Copy)]
+pub(crate) struct OperationalValidationContext<'a> {
+    pub type_graph: &'a super::type_store::TypeGraphV1,
+    pub trait_surfaces: &'a [super::world::TraitSurfaceRecordV1],
+}
 
 pub(crate) fn validate_op(
     op: &OperationalOpV1,
@@ -80,6 +142,7 @@ pub(crate) fn validate_op(
     pattern_count: usize,
     depth: usize,
     limits: &ValidationLimits,
+    context: OperationalValidationContext<'_>,
 ) -> Result<(), ArtifactError> {
     if depth > limits.max_recursion_depth {
         return Err(invalid("operational template recursion depth exceeded"));
@@ -106,15 +169,18 @@ pub(crate) fn validate_op(
             if *slot >= local_count {
                 return Err(invalid("operational local slot write out of range"));
             }
-            validate_op(value, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(value, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
         }
         OperationalOpV1::TypeForm { .. } => {}
+        OperationalOpV1::ProofPredicate { goal, result_type } => {
+            validate_proof_goal(goal, *result_type, context, limits)?;
+        }
         OperationalOpV1::Binary { left, right, .. } => {
-            validate_op(left, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
-            validate_op(right, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(left, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(right, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
         }
         OperationalOpV1::Unary { operand, .. } => {
-            validate_op(operand, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(operand, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
         }
         OperationalOpV1::StaticApplication {
             application_ordinal,
@@ -148,7 +214,7 @@ pub(crate) fn validate_op(
                 }
             }
             for arg in arguments {
-                validate_op(arg, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(arg, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::StaticConstruction { target, arguments, .. } => {
@@ -166,24 +232,24 @@ pub(crate) fn validate_op(
                 return Err(invalid("static construction argument budget exceeded"));
             }
             for arg in arguments {
-                validate_op(arg, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(arg, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::MemberProjection { target, member } => {
             if member.is_empty() || member.len() > limits.max_string_bytes {
                 return Err(invalid("invalid member projection name"));
             }
-            validate_op(target, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(target, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
         }
         OperationalOpV1::If {
             condition,
             then_branch,
             else_branch,
         } => {
-            validate_op(condition, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
-            validate_op(then_branch, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(condition, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(then_branch, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             if let Some(eb) = else_branch {
-                validate_op(eb, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(eb, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::Sequence { elements, .. } => {
@@ -191,7 +257,7 @@ pub(crate) fn validate_op(
                 return Err(invalid("sequence element budget exceeded"));
             }
             for el in elements {
-                validate_op(el, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(el, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::Tuple { elements } => {
@@ -199,7 +265,7 @@ pub(crate) fn validate_op(
                 return Err(invalid("tuple element budget exceeded"));
             }
             for el in elements {
-                validate_op(el, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(el, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::Block {
@@ -211,15 +277,15 @@ pub(crate) fn validate_op(
                 return Err(invalid("operational block local count exceeds its static-definition frame"));
             }
             for s in statements {
-                validate_op(s, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(s, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
             if let Some(res) = result {
-                validate_op(res, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(res, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::Return { value } => {
             if let Some(val) = value {
-                validate_op(val, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(val, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::ReadReceiver | OperationalOpV1::Break | OperationalOpV1::Continue | OperationalOpV1::Raise => {}
@@ -230,33 +296,139 @@ pub(crate) fn validate_op(
                 return Err(invalid("operational call references an absent checked call row or exceeds its argument budget"));
             }
             if let Some(receiver) = receiver {
-                validate_op(receiver, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(receiver, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
             for argument in arguments {
-                validate_op(argument, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(argument, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
         OperationalOpV1::ComponentProjection { target, .. } => {
-            validate_op(target, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(target, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
         }
         OperationalOpV1::While { condition, body } => {
-            validate_op(condition, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
-            validate_op(body, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(condition, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(body, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
         }
         OperationalOpV1::Match { scrutinee, arms } => {
             if arms.len() > limits.max_semantic_entries_per_family {
                 return Err(invalid("operational match arm budget exceeded"));
             }
-            validate_op(scrutinee, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+            validate_op(scrutinee, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             for arm in arms {
                 if usize::try_from(arm.pattern).map_or(true, |index| index >= pattern_count) {
                     return Err(invalid("operational match references an absent checked pattern row"));
                 }
-                validate_op(&arm.body, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits)?;
+                validate_op(&arm.body, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
         }
     }
     Ok(())
+}
+
+fn validate_proof_goal(
+    goal: &ProofPredicateGoalV1,
+    result_type: ArtifactTypeId,
+    context: OperationalValidationContext<'_>,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    validate_type_id(result_type, context.type_graph)?;
+    if !is_bool_type(result_type, context.type_graph) {
+        return Err(invalid("proof predicate result type is not the canonical Bool type"));
+    }
+    match goal {
+        ProofPredicateGoalV1::Equivalent { left, right } => {
+            validate_type_id(*left, context.type_graph)?;
+            validate_type_id(*right, context.type_graph)?;
+        }
+        ProofPredicateGoalV1::Subtype { lower, upper } => {
+            validate_type_id(*lower, context.type_graph)?;
+            validate_type_id(*upper, context.type_graph)?;
+        }
+        ProofPredicateGoalV1::Conforms { key } => {
+            validate_type_term(&key.subject, context.type_graph, limits)?;
+            validate_owner(&key.trait_ref.declaration, limits)?;
+            if key.trait_ref.arguments.len() > limits.max_semantic_entries_per_family {
+                return Err(invalid("proof predicate trait argument budget exceeded"));
+            }
+            for argument in &key.trait_ref.arguments {
+                validate_type_id(*argument, context.type_graph)?;
+            }
+
+            let surface = context
+                .trait_surfaces
+                .binary_search_by(|surface| surface.declaration.cmp(&key.trait_ref.declaration))
+                .ok()
+                .map(|index| &context.trait_surfaces[index]);
+            let structural = is_structural_classifier_declaration(&key.trait_ref.declaration);
+            if surface.is_none() && !structural {
+                return Err(invalid("proof predicate conformance goal has no nominal trait surface"));
+            }
+            if let Some(surface) = surface {
+                let expected_arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+                if key.trait_ref.arguments.len() != expected_arity {
+                    return Err(invalid("proof predicate conformance goal has the wrong trait argument arity"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_type_term(
+    term: &super::aggregates::TypeTermV1,
+    type_graph: &super::type_store::TypeGraphV1,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    match term {
+        super::aggregates::TypeTermV1::Canonical { ty } => validate_type_id(*ty, type_graph),
+        super::aggregates::TypeTermV1::SelfType { term } => validate_owner(&term.owner, limits),
+    }
+}
+
+fn validate_type_id(ty: ArtifactTypeId, type_graph: &super::type_store::TypeGraphV1) -> Result<(), ArtifactError> {
+    if usize::try_from(ty.0).map_or(true, |index| index >= type_graph.types.len()) {
+        return Err(invalid("proof predicate references an absent canonical type"));
+    }
+    Ok(())
+}
+
+fn is_bool_type(ty: ArtifactTypeId, type_graph: &super::type_store::TypeGraphV1) -> bool {
+    let Some(entry) = usize::try_from(ty.0).ok().and_then(|index| type_graph.types.get(index)) else {
+        return false;
+    };
+    let super::type_store::TypeV1::Nominal { declaration } = &entry.form else {
+        return false;
+    };
+    is_universe_declaration(declaration, &["scalar", "bool"], "Bool")
+}
+
+fn is_structural_classifier_declaration(declaration: &StableDeclarationRef) -> bool {
+    if !is_universe_project(&declaration.module.project)
+        || declaration.module.path.iter().map(AsRef::as_ref).ne(["reflection", "structural"])
+    {
+        return false;
+    }
+    declaration.path.len() == 1
+        && matches!(
+            declaration.path[0].as_ref(),
+            "Product" | "OrderedProduct" | "UnorderedProduct" | "Sum"
+        )
+}
+
+fn is_universe_declaration(declaration: &StableDeclarationRef, module: &[&str], name: &str) -> bool {
+    is_universe_project(&declaration.module.project)
+        && declaration.module.path.iter().map(AsRef::as_ref).eq(module.iter().copied())
+        && declaration.path.len() == 1
+        && declaration.path[0].as_ref() == name
+}
+
+fn is_universe_project(project: &StableProjectRef) -> bool {
+    matches!(
+        project,
+        StableProjectRef::Builtin { namespace, version }
+            if namespace.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.namespace
+                && version.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.version
+    )
 }
 
 pub(crate) fn validate_module(module: &StableModuleRef, limits: &ValidationLimits) -> Result<(), ArtifactError> {

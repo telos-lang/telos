@@ -1,0 +1,13 @@
+from measure_law_table_prototype.resolver import ProductLaw
+
+data GridWidth()
+data GridHeight()
+data GridArea()
+
+// The law is owned by this provider package and published through its package
+// artifact. The consumer will ask the resolver in both operand orders.
+impl ProductLaw<GridWidth> for GridHeight {
+  type Output = GridArea
+}
+
+export GridWidth, GridHeight, GridArea

@@ -40,7 +40,7 @@ native class Bijection<K, V> is Collection {
   removingValue(_ value: V) -> Bijection<K, V> {
     let k = self.keyFor(value)
     if k.isSome {
-      let actualKey = k.unwrapOr(None)
+      let actualKey = k.unwrap
       return self.removingKey(actualKey)
     }
     return self
@@ -57,8 +57,9 @@ native class Bijection<K, V> is Collection {
     while i < keys.size {
       let k = keys.at(i)
       let optVal = self.get(k)
-      let v = optVal.unwrapOr(None)
-      out.append((key: k, value: v))
+      if optVal.isSome {
+        out.append((key: k, value: optVal.unwrap))
+      }
       i = i + 1
     }
     return out
@@ -92,8 +93,10 @@ native class Bijection<K, V> is Collection {
     while i < keys.size {
       let k = keys.at(i)
       let optV = self.get(k)
-      let v = optV.unwrapOr(None)
-      acc = acc ^ (k.hash * 31 + v.hash)
+      if optV.isSome {
+        let v = optV.unwrap
+        acc = acc ^ (k.hash * 31 + v.hash)
+      }
       i = i + 1
     }
     return acc
@@ -113,12 +116,13 @@ class BijectionIterator<K, V> {
   }
 
   next -> Option<(key: K, value: V)> {
-    if _index < _keys.size {
+    while _index < _keys.size {
       let k = _keys[_index]
       _index = _index + 1
       let optVal = _bijection.get(k)
-      let v = optVal.unwrapOr(None)
-      return Some((key: k, value: v))
+      if optVal.isSome {
+        return Some((key: k, value: optVal.unwrap))
+      }
     }
     return None
   }

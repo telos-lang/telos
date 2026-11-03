@@ -185,7 +185,7 @@ impl<'a> StaticSemanticFingerprinter<'a> {
         Ok(())
     }
 
-    fn conformance(&mut self, key: &GenericConformanceKey, hash: &mut FingerprintBuilder) -> Result<(), String> {
+    pub(crate) fn conformance(&mut self, key: &GenericConformanceKey, hash: &mut FingerprintBuilder) -> Result<(), String> {
         self.type_term(&key.subject, hash)?;
         hash.write_fingerprint(self.declaration(&key.trait_ref.declaration));
         hash.write_u32(key.trait_ref.arguments.len() as u32);

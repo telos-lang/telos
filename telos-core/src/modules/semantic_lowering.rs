@@ -147,6 +147,7 @@ pub enum ExecutableInvocationTarget {
 pub enum RuntimeTypeFormValueSpec {
     ClassObject { declaration: DeclarationId },
     TypeParameter { parameter: telos_semantic::types::id::TypeParameterId },
+    AbstractProjection,
 }
 
 /// Target of a member entry in an executable family descriptor.
@@ -2290,6 +2291,12 @@ fn project_type_form_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> B
                 projected.insert(expression.range, RuntimeTypeFormValueSpec::ClassObject { declaration });
             } else if let telos_semantic::types::store::TypeData::Parameter(parameter) = snapshot.store.get(*form) {
                 projected.insert(expression.range, RuntimeTypeFormValueSpec::TypeParameter { parameter: *parameter });
+            } else if matches!(
+                snapshot.store.get(*form),
+                telos_semantic::types::store::TypeData::AssociatedProjection(_)
+                    | telos_semantic::types::store::TypeData::TypeMemberProjection(_)
+            ) {
+                projected.insert(expression.range, RuntimeTypeFormValueSpec::AbstractProjection);
             }
         }
     }
@@ -3812,9 +3819,9 @@ fn project_callable_reference_resolution(
     }
 }
 
-type ProjectedAntecedentSlot = (u16, telos_semantic::impls::RequirementSelectionTemplate, telos_common::selector::Selector);
+pub(crate) type ProjectedAntecedentSlot = (u16, telos_semantic::impls::RequirementSelectionTemplate, telos_common::selector::Selector);
 
-fn exact_prerequisite_has_flat_runtime_environment(exact: &telos_semantic::impls::ConformanceEvidence) -> bool {
+pub(crate) fn exact_prerequisite_has_flat_runtime_environment(exact: &telos_semantic::impls::ConformanceEvidence) -> bool {
     !exact
         .trait_header_contract
         .iter()
@@ -3822,7 +3829,7 @@ fn exact_prerequisite_has_flat_runtime_environment(exact: &telos_semantic::impls
         && exact.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
 }
 
-fn project_antecedent_slots(
+pub(crate) fn project_antecedent_slots(
     evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
     snapshot: &SemanticSnapshot,
 ) -> Result<Box<[ProjectedAntecedentSlot]>, ProjectionError> {
@@ -3996,7 +4003,7 @@ pub(crate) fn trait_default_requirement_slots(
 /// callable body. Abstract requirement slots are offset by this complete
 /// layout, including owner bounds, the implicit receiver conformance, and
 /// callable-local bounds.
-fn trait_default_body_evidence_layout(
+pub(crate) fn trait_default_body_evidence_layout(
     callable: &telos_semantic::identity::CallableId,
     snapshot: &SemanticSnapshot,
 ) -> Result<telos_semantic::generic_evidence::GenericEvidenceEnvironment, ProjectionError> {
@@ -4595,7 +4602,7 @@ mod tests {
     use crate::typing::RuntimeTypeRef;
     use telos_modules::identity::ModuleId;
     use telos_semantic::generic_evidence::{
-        AssumedConformanceEvidence, DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey,
+        AssumedConformanceEvidence, AssumedConformanceOrigin, DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey,
         NestedGenericEvidence,
     };
     use telos_semantic::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide, ImplId, ImplLocalId, VariantFieldId, VariantId};
@@ -4636,7 +4643,7 @@ mod tests {
         let key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), TraitRef::new(trait_declaration, Box::<[TypeId]>::default()));
         NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
             key,
-            owner: TypeParameterOwner::Declaration(owner),
+            origin: AssumedConformanceOrigin::GenericParameter { owner: TypeParameterOwner::Declaration(owner) },
         }))
     }
 

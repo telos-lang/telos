@@ -1,0 +1,114 @@
+//! Isolated representation sketch: the kind exists only in the type argument.
+//! This file is intentionally outside the measure package's exported modules.
+// UNVERIFIED: imported resolver's projection syntax (P4) and computed-type
+// runtime dispatch (P3/P6) still need a working compiler and focused probes.
+
+from ..resolver import Product, Quotient
+from measure.algebra.scalar import QuantityScalar
+from measure.dimension.dimension import Dimension
+from measure.errors import InvalidSemanticLawError
+from measure.exact.rational import Rational
+from measure.standard.kinds import Length, Area, Volume
+
+const phantomLengthDimension = Dimension.base("measure.si.length")
+const phantomAreaDimension = phantomLengthDimension ** 2
+const phantomVolumeDimension = phantomLengthDimension ** 3
+
+/// Prototype class-side metadata for a phantom kind representation.
+trait PhantomKind {
+  Self.name -> String
+  Self.dimension -> Dimension
+}
+
+impl PhantomKind for Length {
+  Self.name -> String = "Length"
+  Self.dimension -> Dimension = phantomLengthDimension
+}
+
+impl PhantomKind for Area {
+  Self.name -> String = "Area"
+  Self.dimension -> Dimension = phantomAreaDimension
+}
+
+impl PhantomKind for Volume {
+  Self.name -> String = "Volume"
+  Self.dimension -> Dimension = phantomVolumeDimension
+}
+
+/// Runtime representation containing only the normalized numeric value.
+/// The `K` type argument remains part of the nominal type and its reflection.
+data PhantomQuantity<K, N> package(
+  _ referenceMagnitude: N
+)
+where K |= PhantomKind
+
+impl<K, N> PhantomQuantity<K, N>
+  where K |= PhantomKind
+{
+  Self.reference(_ magnitude: N) -> PhantomQuantity<K, N> {
+    PhantomQuantity(magnitude)
+  }
+
+  magnitude -> N = self.referenceMagnitude
+
+  const *<R>(_ other: PhantomQuantity<R, N>)
+    -> PhantomQuantity<Product<K, R>, N>
+    where
+      R |= PhantomKind,
+      Product<K, R> |= PhantomKind,
+      N |= QuantityScalar
+  {
+    // UNVERIFIED: P3/P6 cover computed result types and class-side lookup
+    // through those types. The class-side Dimension calls also remain runtime.
+    let expectedDimension = K.dimension * R.dimension
+    if not Product<K, R>.dimension.equivalent(expectedDimension) {
+      throw InvalidSemanticLawError.new(
+        "Product law result dimension does not match its operands"
+      )
+    }
+
+    PhantomQuantity(
+      self.referenceMagnitude.multiplyScalar(other.referenceMagnitude)
+    )
+  }
+
+  /<R>(_ other: PhantomQuantity<R, N>)
+    -> PhantomQuantity<Quotient<K, R>, N>
+    where
+      R |= PhantomKind,
+      Quotient<K, R> |= PhantomKind,
+      N |= QuantityScalar
+  {
+    // UNVERIFIED: computed type-function receivers need the same P3/P6 coverage.
+    let expectedDimension = K.dimension / R.dimension
+    if not Quotient<K, R>.dimension.equivalent(expectedDimension) {
+      throw InvalidSemanticLawError.new(
+        "Quotient law result dimension does not match its operands"
+      )
+    }
+
+    PhantomQuantity(
+      self.referenceMagnitude.divideScalar(other.referenceMagnitude)
+    )
+  }
+
+  /// Kind-preserving numeric scaling operates only on the stored magnitude.
+  scaled(by scalar: N) -> PhantomQuantity<K, N>
+    where N |= QuantityScalar
+  {
+    PhantomQuantity(
+      self.referenceMagnitude.multiplyScalar(scalar)
+    )
+  }
+
+  toString -> String { "\(self.referenceMagnitude) \(K.name)" }
+}
+
+// The result kind is inferred from the type function; constructors take no kind.
+// UNVERIFIED: this requires the law-table resolver plus generic class-side lookup.
+let length: PhantomQuantity<Length, Rational> =
+  PhantomQuantity<Length, Rational>.reference(Rational.one)
+let area: PhantomQuantity<Area, Rational> = length * length
+let volume: PhantomQuantity<Volume, Rational> = area * length
+
+export PhantomKind, PhantomQuantity

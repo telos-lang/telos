@@ -1,0 +1,38 @@
+from measure.algebra.kind import QuantityKind, ProductKind
+from measure.dimension.dimension import Dimension
+from measure.exact.rational import Rational
+from measure.quantity.quantity import Quantity
+
+data BadKindA()
+data BadKindB()
+data BadKindC()
+
+impl QuantityKind for BadKindA {
+  @class const canonical -> BadKindA { BadKindA() }
+  name -> String = "BadKindA"
+  const dimension -> Dimension = Dimension.base("bad.a")
+}
+
+impl QuantityKind for BadKindB {
+  @class const canonical -> BadKindB { BadKindB() }
+  name -> String = "BadKindB"
+  const dimension -> Dimension = Dimension.base("bad.b")
+}
+
+impl QuantityKind for BadKindC {
+  @class const canonical -> BadKindC { BadKindC() }
+  name -> String = "BadKindC"
+  // Deliberate defect: dimensionless identity instead of product of axes!
+  const dimension -> Dimension = Dimension.one
+}
+
+impl ProductKind<BadKindB> for BadKindA {
+  type Output = BadKindC
+}
+
+const a = Quantity<BadKindA, Rational>.reference(BadKindA(), Rational.whole(1))
+const b = Quantity<BadKindB, Rational>.reference(BadKindB(), Rational.whole(1))
+
+// Multiplies a * b: Quantity.* executes at compile time and throws
+// InvalidSemanticLawError when outputKind.dimension != a.dimension * b.dimension.
+const badProduct = a * b

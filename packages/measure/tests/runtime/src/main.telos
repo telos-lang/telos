@@ -8,6 +8,7 @@ import measure_tests.quantity_test as QuantityTest
 import measure_tests.temperature_test as TemperatureTest
 import measure_tests.standard_test as StandardTest
 import measure_tests.measure_test as MeasureTest
+import measure_tests.static_agreement_test as StaticAgreementTest
 
 let harness = Harness.new()
 harness.register(RationalTest.suite)
@@ -19,4 +20,5 @@ harness.register(QuantityTest.suite)
 harness.register(TemperatureTest.suite)
 harness.register(StandardTest.suite)
 harness.register(MeasureTest.suite)
+harness.register(StaticAgreementTest.suite)
 harness.run

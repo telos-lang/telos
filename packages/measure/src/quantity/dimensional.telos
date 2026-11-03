@@ -18,12 +18,11 @@ data DimQuantity<N> private(
 )
 
 impl<N> DimQuantity<N> {
-  @class
-  reference(_ dimension: Dimension, _ magnitude: N) -> DimQuantity<N> {
+  @class const reference(_ dimension: Dimension, _ magnitude: N) -> DimQuantity<N> {
     DimQuantity(dimension, magnitude)
   }
 
-  magnitude -> N { self.referenceMagnitude }
+  const magnitude -> N = self.referenceMagnitude
 
   *(_ other: DimQuantity<N>) -> DimQuantity<N>
     where N |= QuantityScalar

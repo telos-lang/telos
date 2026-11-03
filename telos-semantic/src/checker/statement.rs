@@ -154,12 +154,14 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     origin: BindingContractOrigin::SourceAnnotation,
                     source: binding.annotation.as_ref().map(|annotation| annotation.range),
                 })
-            } else {
+            } else if binding.annotation.is_none() {
                 val_typed.knowledge.ty().map(|ty| BindingContract {
                     ty,
                     origin: BindingContractOrigin::InferredInitializer,
                     source: binding.value.as_ref().map(|value| value.range()),
                 })
+            } else {
+                None
             };
             let relation = match contract.as_ref() {
                 None => RelationOutcome::proven(()),

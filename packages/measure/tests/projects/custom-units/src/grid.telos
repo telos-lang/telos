@@ -12,29 +12,26 @@ data GridVelocity()
 let gridD = Dimension.base("test.grid.length")
 
 impl QuantityKind for GridLength {
-  name -> String { "GridLength" }
-  dimension -> Dimension { gridD }
+  @class canonical -> GridLength { GridLength() }
+  name -> String = "GridLength"
+  dimension -> Dimension = gridD
 }
 
 impl QuantityKind for GridArea {
-  name -> String { "GridArea" }
-  dimension -> Dimension { gridD ** 2 }
+  @class canonical -> GridArea { GridArea() }
+  name -> String = "GridArea"
+  dimension -> Dimension = gridD ** 2
 }
 
 impl QuantityKind for GridVelocity {
-  name -> String { "GridVelocity" }
-  dimension -> Dimension { gridD / ElapsedTime().dimension }
+  @class canonical -> GridVelocity { GridVelocity() }
+  name -> String = "GridVelocity"
+  dimension -> Dimension = gridD / ElapsedTime().dimension
 }
 
-impl ProductKind<GridLength> for GridLength {
-  type Output = GridArea
-  productKind(_ other: GridLength) -> GridArea { GridArea() }
-}
+impl ProductKind<GridLength> for GridLength { type Output = GridArea }
 
-impl ProductKind<ElapsedTime> for GridVelocity {
-  type Output = GridLength
-  productKind(_ other: ElapsedTime) -> GridLength { GridLength() }
-}
+impl ProductKind<ElapsedTime> for GridVelocity { type Output = GridLength }
 
 let tile = LinearUnit<GridLength>.base(GridLength(), "tile")
 let chunk = tile.scaled(by: Rational.whole(32), symbol: "chunk")

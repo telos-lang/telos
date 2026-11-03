@@ -17,14 +17,13 @@ where K |= QuantityKind
 impl<K, N> Quantity<K, N>
   where K |= QuantityKind
 {
-  @class
-  reference(_ kind: K, _ magnitude: N) -> Quantity<K, N> {
+  @class const reference(_ kind: K, _ magnitude: N) -> Quantity<K, N> {
     Quantity(kind, magnitude)
   }
 
-  magnitude -> N { self.referenceMagnitude }
+  const magnitude -> N = self.referenceMagnitude
 
-  +(_ other: Quantity<K, N>) -> Quantity<K, N>
+  const +(_ other: Quantity<K, N>) -> Quantity<K, N>
     where N |= QuantityScalar
   {
     Quantity<K, N>.reference(
@@ -42,7 +41,7 @@ impl<K, N> Quantity<K, N>
     )
   }
 
-  - -> Quantity<K, N>
+  const - -> Quantity<K, N>
     where N |= QuantityScalar
   {
     Quantity<K, N>.reference(self.kind, self.referenceMagnitude.negateScalar)
@@ -52,7 +51,7 @@ impl<K, N> Quantity<K, N>
   ///
   /// Named rather than `*` because `*(_)` is already the semantic quantity
   /// product selector and Telos does not overload by RHS parameter type.
-  scaled(by scalar: N) -> Quantity<K, N>
+  const scaled(by scalar: N) -> Quantity<K, N>
     where N |= QuantityScalar
   {
     Quantity<K, N>.reference(
@@ -61,7 +60,7 @@ impl<K, N> Quantity<K, N>
     )
   }
 
-  divided(by scalar: N) -> Quantity<K, N>
+  const divided(by scalar: N) -> Quantity<K, N>
     where N |= QuantityScalar
   {
     Quantity<K, N>.reference(
@@ -71,34 +70,34 @@ impl<K, N> Quantity<K, N>
   }
 
   /// Dimensionless numeric ratio of two quantities with the same semantic kind.
-  ratio(to other: Quantity<K, N>) -> N
+  const ratio(to other: Quantity<K, N>) -> N
     where N |= QuantityScalar
   {
     self.referenceMagnitude.divideScalar(other.referenceMagnitude)
   }
 
-  compare(_ other: Quantity<K, N>) -> Ordering
+  const compare(_ other: Quantity<K, N>) -> Ordering
     where N |= QuantityScalar
   {
     self.referenceMagnitude.compareScalar(other.referenceMagnitude)
   }
 
-  <(_ other: Quantity<K, N>) -> Bool
+  const <(_ other: Quantity<K, N>) -> Bool
     where N |= QuantityScalar
   { self.compare(other) === Ordering::Less }
 
-  <=(_ other: Quantity<K, N>) -> Bool
+  const <=(_ other: Quantity<K, N>) -> Bool
     where N |= QuantityScalar
   {
     let order = self.compare(other)
     order === Ordering::Less or order === Ordering::Equal
   }
 
-  >(_ other: Quantity<K, N>) -> Bool
+  const >(_ other: Quantity<K, N>) -> Bool
     where N |= QuantityScalar
   { self.compare(other) === Ordering::Greater }
 
-  >=(_ other: Quantity<K, N>) -> Bool
+  const >=(_ other: Quantity<K, N>) -> Bool
     where N |= QuantityScalar
   {
     let order = self.compare(other)
@@ -113,7 +112,7 @@ impl<K, N> Quantity<K, N>
       <K as ProductKind<R>>::Output |= QuantityKind,
       N |= QuantityScalar
   {
-    let outputKind = self.kind.productKind(other.kind)
+    let outputKind = (<K as ProductKind<R>>::Output).canonical
     let expected = self.kind.dimension * other.kind.dimension
     if not outputKind.dimension.equivalent(expected) {
       throw InvalidSemanticLawError.new("ProductKind result dimension does not match operand product")
@@ -124,7 +123,7 @@ impl<K, N> Quantity<K, N>
     )
   }
 
-  /<R>(_ other: Quantity<R, N>)
+  const /<R>(_ other: Quantity<R, N>)
     -> Quantity<<K as QuotientKind<R>>::Output, N>
     where
       R |= QuantityKind,
@@ -132,7 +131,7 @@ impl<K, N> Quantity<K, N>
       <K as QuotientKind<R>>::Output |= QuantityKind,
       N |= QuantityScalar
   {
-    let outputKind = self.kind.quotientKind(other.kind)
+    let outputKind = (<K as QuotientKind<R>>::Output).canonical
     let expected = self.kind.dimension / other.kind.dimension
     if not outputKind.dimension.equivalent(expected) {
       throw InvalidSemanticLawError.new("QuotientKind result dimension does not match operand quotient")

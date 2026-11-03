@@ -4,6 +4,7 @@
 //! constant-time indexing and amortized constant-time append operations.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import ArgumentError, IndexError, SliceError
 from universe.text.builder import StringBuilder
 
 /// Dynamically sized ordered sequence of elements.
@@ -33,12 +34,12 @@ native class List<T> is Collection {
 
   size { self.rawLength }
 
-  first {
+  first -> Option<T> {
     if self.size == 0 { return None }
     return Some(self.at(0))
   }
 
-  last {
+  last -> Option<T> {
     if self.size == 0 { return None }
     return Some(self.at(self.size - 1))
   }
@@ -156,7 +157,7 @@ native class List<T> is Collection {
     return ()
   }
 
-  insert(_ value, at index) {
+  insert(_ value, at index) -> Result<Unit, Error> {
     let mut n = self.size
     let mut p = index
     if p < 0 { p = n + p }
@@ -170,7 +171,7 @@ native class List<T> is Collection {
     return ok
   }
 
-  remove(at index) {
+  remove(at index) -> Result<T, Error> {
     let mut n = self.size
     let mut p = index
     if p < 0 { p = n + p }
@@ -184,7 +185,7 @@ native class List<T> is Collection {
     return ok
   }
 
-  popFirst {
+  popFirst -> Option<T> {
     let mut n = self.size
     if n == 0 { return None }
     let mut captured = self.rawAt(0)
@@ -193,7 +194,7 @@ native class List<T> is Collection {
     return Some(captured)
   }
 
-  popLast {
+  popLast -> Option<T> {
     let mut n = self.size
     if n == 0 { return None }
     let mut captured = self.rawAt(n - 1)
@@ -220,7 +221,7 @@ native class List<T> is Collection {
     return count
   }
 
-  swap(first a, second b) {
+  swap(first a, second b) -> Result<Unit, Error> {
     let mut n = self.size
     let mut idxA = a
     if idxA < 0 { idxA = n + idxA }
@@ -257,7 +258,7 @@ native class List<T> is Collection {
   }
 
   /// Replaces the selected range with elements from a list.
-  replace(_ range, with replacements) {
+  replace(_ range, with replacements) -> Result<Unit, Error> {
     if not Range.hasInstance(range) {
       return Result::Error(SliceError.new("List#replace: first argument must be a Range"))
     }

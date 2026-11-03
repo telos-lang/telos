@@ -33,8 +33,7 @@ const MHz = mega(Hz)
 /// ambiguous products.
 class Mechanics {
   /// Mechanical work performed by a force over a displacement magnitude.
-  @class
-  work<N>(
+  @class const work<N>(
     _ force: Quantity<Force, N>,
     over distance: Quantity<Length, N>
   ) -> Quantity<Energy, N>
@@ -47,8 +46,7 @@ class Mechanics {
   }
 
   /// Torque magnitude produced by a force acting at a lever arm.
-  @class
-  torque<N>(
+  @class const torque<N>(
     _ force: Quantity<Force, N>,
     arm: Quantity<Length, N>
   ) -> Quantity<Torque, N>

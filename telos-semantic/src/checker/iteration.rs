@@ -67,10 +67,11 @@ fn proof_reason(proof: &GenericConformanceProof, range: SourceRange) -> Unresolv
 pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) -> ProjectionNormalizationResult {
     let empty_surfaces = crate::traits::TraitSurfaceTable::new();
     let view = ctx.conformance_semantics;
+    let evidence = ctx.effective_generic_evidence().into_owned();
     ctx.control.relation(|budget, cancellation| {
         let mut normalization = crate::types::ProjectionNormalizationContext::new(
             ProjectionNormalizationMode::Generic {
-                evidence: &ctx.generic_evidence,
+                evidence: &evidence,
                 conformance_index: view.map(|view| view.conformance_index),
                 witness_plans: view.map(|view| view.witness_plans),
                 trait_surfaces: view.map(|view| view.trait_surfaces).unwrap_or(&empty_surfaces),
@@ -89,8 +90,9 @@ fn prove(ctx: &mut CheckingContext<'_>, subject: TypeTerm, trait_ref: &TraitRef)
     let Some(view) = ctx.conformance_semantics else {
         return GenericConformanceProof::InternalFailure("conformance semantics are unavailable for canonical iteration".into());
     };
+    let evidence = ctx.effective_generic_evidence().into_owned();
     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
-        Some(&ctx.generic_evidence),
+        Some(&evidence),
         Some(view.conformance_index),
         Some(view.witness_plans),
         Some(view.trait_surfaces),
@@ -103,6 +105,29 @@ fn prove(ctx: &mut CheckingContext<'_>, subject: TypeTerm, trait_ref: &TraitRef)
     let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut proof_context);
     ctx.record_exact_conformance_query_dependency(&key, &proof);
     proof
+}
+
+fn evidence_requires_missing_runtime_slot(evidence: &GenericConformanceEvidence) -> bool {
+    let mut pending = vec![evidence];
+    while let Some(evidence) = pending.pop() {
+        match evidence {
+            GenericConformanceEvidence::Assumed(assumed)
+                if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) =>
+            {
+                return true;
+            }
+            GenericConformanceEvidence::Derived(derived) => {
+                pending.extend(derived.nested.iter().filter_map(|nested| match nested {
+                    crate::generic_evidence::NestedGenericEvidence::Conformance(evidence) => Some(evidence),
+                    crate::generic_evidence::NestedGenericEvidence::Equivalent | crate::generic_evidence::NestedGenericEvidence::Subtype => None,
+                }));
+            }
+            GenericConformanceEvidence::Exact(_)
+            | GenericConformanceEvidence::Assumed(_)
+            | GenericConformanceEvidence::CompilerDerived(_) => {}
+        }
+    }
+    false
 }
 
 fn evidence_status(evidence: &GenericConformanceEvidence) -> EvidenceStatus {
@@ -239,6 +264,9 @@ fn resolve_implicit_iteration(
     let GenericConformanceProof::Proven(iterable_evidence) = iterable_proof.clone() else {
         return Err(proof_reason(&iterable_proof, source_range));
     };
+    if evidence_requires_missing_runtime_slot(&iterable_evidence) {
+        return Err(UnresolvedApplicationReason::DispatchMissing);
+    }
 
     let item_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), item_requirement.clone());
     let iterator_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), iterator_requirement.clone());
@@ -257,6 +285,9 @@ fn resolve_implicit_iteration(
     let GenericConformanceProof::Proven(iterator_evidence) = iterator_proof.clone() else {
         return Err(proof_reason(&iterator_proof, source_range));
     };
+    if evidence_requires_missing_runtime_slot(&iterator_evidence) {
+        return Err(UnresolvedApplicationReason::DispatchMissing);
+    }
 
     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(iterable_decl));
     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(iterator_decl));

@@ -5,6 +5,7 @@
 //! and Unicode scalar decoding.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import ArgumentError, IndexError
 from universe.scalar.string_index import StringIndex
 from universe.text.errors import Utf8Error
 from universe.text.substring import (
@@ -37,7 +38,7 @@ native primitive class String is Object {
   fromUtf8(_ source) -> Result<String, Utf8Error> {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
-    if s == None {
+    if s == Option<String>::None {
       return Result::Error(Utf8Error.new(0, None))
     }
     Result::Ok(s)
@@ -349,7 +350,7 @@ native primitive class String is Object {
   leadByteLen(_ i) {
     match decodeCharAt(i) {
       Option::Some(c) => c.utf8Length
-      _ => None
+      _ => Option<Dynamic>::None
     }
   }
 
@@ -361,8 +362,8 @@ native primitive class String is Object {
   /// @returns Decoded Unicode codepoint as an `Int`, or `None`.
   codePointAt(_ i) {
     match decodeCharAt(i) {
-      Option::Some(c) => Some(c.codePoint)
-      _ => None
+      Option::Some(c) => Option<Int>::Some(c.codePoint)
+      _ => Option<Int>::None
     }
   }
 
@@ -973,13 +974,13 @@ class StringByteSequence {
   // Iterate over byte offsets: cursor steps to next lead byte.
   private nextCursor(_ cursor) {
     let mut next = 0
-    if cursor != None {
+    if cursor != Option<Dynamic>::None {
       next = cursor + 1
     }
     if next < _string.rawByteCount {
       return next
     } else {
-      return None
+      return Option<Dynamic>::None
     }
   }
 }

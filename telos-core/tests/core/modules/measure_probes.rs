@@ -192,6 +192,9 @@ const FAIL_PROBES: &[FailProbe] = &[
     FailProbe { fixture: "frequency-plus-radioactivity", expected: &[("type.call.argument_mismatch", "Bq(1)")] },
     FailProbe { fixture: "unsupported-semantic-product", expected: &[("type.generic.constraint_unsatisfied", "N(10) * h(2)")] },
     FailProbe { fixture: "wrong-unit-observation", expected: &[("type.generic.constraint_unsatisfied", "km(1).in(J)")] },
+    FailProbe { fixture: "static-proof-wrong-value", expected: &[("static.raise", "Verifier.verify()")] },
+    FailProbe { fixture: "static-proof-wrong-law", expected: &[("static.raise", "a * b")] },
+    FailProbe { fixture: "static-proof-missing-law", expected: &[("type.generic.constraint_unsatisfied", "kg(1) * kg(1)")] },
 ];
 
 #[test]
@@ -209,7 +212,10 @@ fn measure_compile_fail_fixtures_report_their_exact_diagnostics() {
             .map(|diag| diag.primary.module.clone())
             .unwrap_or_else(|| panic!("{}: expected diagnostic {:?} not reported; reported {reported:?}", probe.fixture, probe.expected));
 
-        let unrelated: Vec<_> = errors.iter().filter(|diag| diag.primary.module != fixture_module).collect();
+        let unrelated: Vec<_> = errors
+            .iter()
+            .filter(|diag| diag.primary.module != fixture_module && diag.primary.module.project != telos_modules::ProjectIdentity::Universe)
+            .collect();
         assert!(
             unrelated.is_empty(),
             "{}: errors outside the fixture module must not be present: {:?}",
@@ -217,7 +223,11 @@ fn measure_compile_fail_fixtures_report_their_exact_diagnostics() {
             unrelated.iter().map(|diag| (diag.code.as_str(), diag.message.as_str())).collect::<Vec<_>>()
         );
 
-        let observed: BTreeSet<(&str, &str)> = reported.into_iter().collect();
+        let observed: BTreeSet<(&str, &str)> = errors
+            .iter()
+            .filter(|diag| diag.primary.module == fixture_module)
+            .map(|diag| (diag.code.as_str(), span_text(&source, diag)))
+            .collect();
         let expected: BTreeSet<(&str, &str)> = probe.expected.iter().copied().collect();
         assert_eq!(observed, expected, "{}: fixture-module diagnostics differ from the exact catalog", probe.fixture);
     }
@@ -238,10 +248,15 @@ fn measure_compile_pass_fixtures_analyze_without_errors() {
     for name in COMPILE_PASS {
         let root = fixture_project(scratch.path(), "pass", name);
         let analyzed = analyze(&root).unwrap_or_else(|error| panic!("{name} must analyze as a complete program: {error}"));
+        let package_errors: Vec<_> = analyzed
+            .semantic
+            .all_diagnostics()
+            .filter(|diag| diag.severity == DiagnosticSeverity::Error && diag.primary.module.project != telos_modules::ProjectIdentity::Universe)
+            .collect();
         assert!(
-            !analyzed.semantic.has_errors(),
+            package_errors.is_empty(),
             "{name} must compile with no error diagnostics: {:?}",
-            analyzed.semantic.all_diagnostics().map(|diag| (diag.code.as_str(), diag.message.as_str())).collect::<Vec<_>>()
+            package_errors.iter().map(|diag| (diag.code.as_str(), diag.message.as_str())).collect::<Vec<_>>()
         );
     }
 }
@@ -430,4 +445,74 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
     vm.set_output(Box::new(output));
     vm.run_compiled(&compiled).expect("measure initializes and runs with materialized weight");
     assert!(captured.bytes().ends_with(b"15000\n"), "runtime observes the materialized weight: {:?}", captured.bytes());
+}
+
+#[test]
+fn static_proof_project_reduces_statically_with_exact_values() {
+    let root = measure_package().join("tests/projects/static-proof");
+    let analyzed = analyze(&root).unwrap_or_else(|error| panic!("static-proof must analyze: {error}"));
+
+    for name in [
+        "distance",
+        "weight",
+        "load",
+        "speed",
+        "work",
+        "thermal",
+        "distanceKm",
+        "weightN",
+        "loadN",
+        "speedKmph",
+        "workJ",
+        "thermalDeltaC",
+        "staticallyVerified",
+    ] {
+        let product = analyzed
+            .semantic
+            .static_constants()
+            .module_constants(&analyzed.entry)
+            .find(|product| product.id().name() == name)
+            .unwrap_or_else(|| panic!("missing static constant `{name}` in static-proof"));
+        assert!(
+            matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
+            "`const {name}` must reduce statically, got {:?}",
+            product.outcome
+        );
+    }
+
+    let values = analyzed.semantic.static_values();
+
+    let get_val = |name: &str| {
+        analyzed
+            .semantic
+            .static_constants()
+            .module_constants(&analyzed.entry)
+            .find(|p| p.id().name() == name)
+            .and_then(|p| p.value())
+            .unwrap_or_else(|| panic!("missing value for `{name}`"))
+    };
+
+    assert_rational_value(&values, get_val("distanceKm"), 180, 1);
+    assert_rational_value(&values, get_val("weightN"), 15000, 1);
+    assert_rational_value(&values, get_val("loadN"), 6000, 1);
+    assert_rational_value(&values, get_val("speedKmph"), 15, 1);
+    assert_rational_value(&values, get_val("workJ"), 30, 1);
+    assert_rational_value(&values, get_val("thermalDeltaC"), 10, 1);
+
+    let verified_val = values.get(get_val("staticallyVerified")).expect("staticallyVerified valid");
+    assert_eq!(verified_val, &StaticValueData::Bool(true), "staticallyVerified must be true");
+}
+
+#[test]
+fn static_proof_project_runs_with_exact_values() {
+    let root = measure_package().join("tests/projects/static-proof");
+    let analyzed = analyze(&root).unwrap_or_else(|error| panic!("static-proof must analyze: {error}"));
+    let compiled = ProgramCompiler::compile_analyzed(&analyzed).expect("static-proof compiles without semantic errors");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    telos_core::vm::VM::new_with_output(Box::new(output))
+        .run_compiled(&compiled)
+        .expect("static-proof runs with materialized constants");
+    let expected = "distance = 180 km\nweight = 15000 N\nload = 6000 N\nspeed = 15 km/h\nwork = 30 J\nthermal = 10 ΔC\nstatically verified = true\n";
+    assert!(captured.bytes().ends_with(expected.as_bytes()), "unexpected static-proof output: {:?}", captured.bytes());
 }

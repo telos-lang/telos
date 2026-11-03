@@ -2561,6 +2561,61 @@ fn c4_static_definition_legacy_alias() {
 }
 
 #[test]
+fn qualified_projection_is_a_type_form_expression_in_if_and_return() {
+    let source = "type Select<T: Type>: Type = if 1 < 2 { <T as Trait>::Item } else { T }\n\
+                  type ReturnProjection<T: Type>: Type { if true { return <T as Trait>::Item }; T }\n";
+    let program = parse_source(source, 0).expect("qualified projections parse as type-valued expressions");
+    assert_eq!(program.statements.len(), 2);
+
+    let Statement::TypeDefinition(select) = &program.statements[0] else {
+        panic!("expected type definition")
+    };
+    let StaticDefinitionBody::Expression(body) = &select.body else {
+        panic!("expected expression body")
+    };
+    let Expr::If(if_expr) = body.as_ref() else {
+        panic!("expected if expression")
+    };
+    let Expr::Binary(condition) = &if_expr.condition else {
+        panic!("expected comparison condition")
+    };
+    assert!(matches!(condition.op, telos_ast::ast::BinaryOp::LessThan));
+    let Statement::Expr { expr: Expr::TypeForm(projection), .. } = &if_expr.then_body.body[0] else {
+        panic!("expected projection TypeForm in then branch")
+    };
+    assert!(matches!(&projection.expr, TypeAnnotationExpr::QualifiedAssociatedTypeProjection { .. }));
+
+    let Statement::TypeDefinition(return_projection) = &program.statements[1] else {
+        panic!("expected type definition")
+    };
+    let StaticDefinitionBody::Block(body) = &return_projection.body else {
+        panic!("expected block body")
+    };
+    let Statement::Expr { expr: Expr::If(if_expr), .. } = &body.body[0] else {
+        panic!("expected if statement")
+    };
+    let Statement::Return(return_statement) = &if_expr.then_body.body[0] else {
+        panic!("expected return statement")
+    };
+    let Some(Expr::TypeForm(projection)) = &return_statement.value else {
+        panic!("expected projection TypeForm as return value")
+    };
+    assert!(matches!(&projection.expr, TypeAnnotationExpr::QualifiedAssociatedTypeProjection { .. }));
+}
+
+#[test]
+fn type_lambda_expression_still_parses_after_projection_primary() {
+    let program = parse_source("let t = <T> =>> List<T>\n", 0).expect("type lambda expression should parse");
+    let Statement::Let(binding) = &program.statements[0] else {
+        panic!("expected let binding")
+    };
+    let Some(Expr::TypeForm(form)) = &binding.value else {
+        panic!("expected type-form expression")
+    };
+    assert!(matches!(&form.expr, TypeAnnotationExpr::TypeLambda { .. }));
+}
+
+#[test]
 fn c4_static_definition_canonical_order_and_domains() {
     // N: Int
     let p = parse_source("type IsZero<N: Int>: Bool = N == 0\n", 0).expect("IsZero should parse");
@@ -2872,4 +2927,17 @@ fn classifier_arrow_is_right_associative() {
 fn classifier_pack_prefix_outside_arrow_parameters_is_invalid() {
     let p = parse_source("data Holder<F: *Type>()\n", 0);
     assert!(p.is_err() || p.is_ok_and(|program| matches!(&program.statements[0], Statement::Data(data) if matches!(data.generic_parameters[0].kind, Some(ClassifierSyntax::Invalid { .. })))));
+}
+
+#[test]
+fn expression_bodied_members_parse_as_single_expression_blocks() {
+    let source = "trait Named {\n  name -> String\n  @class canonical -> Self\n}\n\
+                  impl Named for Unit {\n  name -> String = \"unit\"\n  @class canonical -> Unit { Unit() }\n}\n";
+    let program = parse_source(source, 0).expect("`-> T = expr` member bodies parse");
+    let Statement::Impl(implementation) = &program.statements[1] else {
+        panic!("expected impl")
+    };
+    let printed = format!("{implementation:?}");
+    assert!(printed.contains("Block([Expr"), "expression body lowers to a one-statement block: {printed}");
+    assert!(!printed.contains("Declaration"), "expression body is not a bare declaration");
 }

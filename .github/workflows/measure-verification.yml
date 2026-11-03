@@ -54,6 +54,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
+      - name: Validate measure kind law table
+        run: python3 packages/measure/prototypes/law-table/tools/laws.py packages/measure
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly-2026-07-10

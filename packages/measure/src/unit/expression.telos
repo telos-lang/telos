@@ -20,22 +20,21 @@ trait UnitLike {
 }
 
 impl UnitExpr {
-  @class
-  define(_ dimension: Dimension, scale: Rational, symbol: String) -> UnitExpr {
+  @class const define(_ dimension: Dimension, scale: Rational, symbol: String) -> UnitExpr {
     if scale <= Rational.zero {
       throw UnitDefinitionError.new("linear unit scale must be positive")
     }
     UnitExpr(dimension, scale, symbol)
   }
 
-  expression -> UnitExpr { self }
+  const expression -> UnitExpr = self
 
   /// Constructs an exact structural quantity without assigning a nominal kind.
-  call(_ magnitude: Int) -> DimQuantity<Rational> {
+  const call(_ magnitude: Int) -> DimQuantity<Rational> {
     self.exact(Rational.whole(magnitude))
   }
 
-  exact(_ magnitude: Rational) -> DimQuantity<Rational> {
+  const exact(_ magnitude: Rational) -> DimQuantity<Rational> {
     DimQuantity<Rational>.reference(self.dimension, magnitude * self.scale)
   }
 
@@ -43,7 +42,7 @@ impl UnitExpr {
     DimQuantity<Float>.reference(self.dimension, magnitude * self.scale.toFloat)
   }
 
-  *<U>(_ other: U) -> UnitExpr
+  const *<U>(_ other: U) -> UnitExpr
     where U |= UnitLike
   {
     let rhs = other.expression
@@ -54,7 +53,7 @@ impl UnitExpr {
     )
   }
 
-  /<U>(_ other: U) -> UnitExpr
+  const /<U>(_ other: U) -> UnitExpr
     where U |= UnitLike
   {
     let rhs = other.expression
@@ -65,7 +64,7 @@ impl UnitExpr {
     )
   }
 
-  **(_ exponent: Int) -> UnitExpr {
+  const **(_ exponent: Int) -> UnitExpr {
     UnitExpr(
       self.dimension ** exponent,
       self.scale ** exponent,
@@ -73,27 +72,27 @@ impl UnitExpr {
     )
   }
 
-  scaled(by factor: Rational, symbol: String) -> UnitExpr {
+  const scaled(by factor: Rational, symbol: String) -> UnitExpr {
     if factor <= Rational.zero {
       throw UnitDefinitionError.new("linear unit scale factor must be positive")
     }
     UnitExpr(self.dimension, self.scale * factor, symbol)
   }
 
-  equivalent(_ other: UnitExpr) -> Bool {
-    self.dimension.equivalent(other.dimension) and self.scale == other.scale
+  const equivalent(_ other: UnitExpr) -> Bool {
+    self.dimension.equivalent(other.dimension) and self.scale.isEqualTo(other.scale)
   }
 
-  toString -> String { self.symbol }
+  toString -> String = self.symbol
 }
 
 impl UnitLike for UnitExpr {
-  expression -> UnitExpr { self }
+  const expression -> UnitExpr = self
 }
 
 impl ExactStructuralUnit for UnitExpr {
-  dimension -> Dimension { self.dimension }
-  scale -> Rational { self.scale }
+  const dimension -> Dimension = self.dimension
+  const scale -> Rational = self.scale
 }
 
 export UnitExpr, UnitLike

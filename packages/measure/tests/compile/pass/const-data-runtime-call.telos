@@ -1,7 +1,7 @@
 data Scale(_ factor: Int)
 
 impl Scale {
-  call(_ value: Int) -> Int { value * factor }
+  call(_ value: Int) -> Int = value * factor
 }
 
 const thousand = Scale(1000)

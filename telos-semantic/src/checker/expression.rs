@@ -431,6 +431,8 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     && let Some(result) = synthesize_contextual_variant(ctx, value, &selector, None, expected, *range)
                 {
                     result
+                } else if let Some(result) = synthesize_implicit_self_getter(ctx, value, expected, *range) {
+                    result
                 } else {
                     ctx.record_unresolved_lexical_name(value.as_str(), *range);
                     TypedExpression::unknown(UnknownReason::UnresolvedName(value.as_str().into()))
@@ -1184,6 +1186,15 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             }
             let (resolution, causal_invalidity) = ctx.resolve_type_form(&resolver, &site, annotation);
             let mut typed = match resolution {
+                crate::types::annotation::TypeFormResolution::Ready(form)
+                    if matches!(ctx.store.get(form), TypeData::TypeMemberProjection(_) | TypeData::AssociatedProjection(_)) =>
+                {
+                    // An unnormalized projection is abstract like a type
+                    // parameter: its value is its own form, so class-side
+                    // sends find `where <A as T>::Out |= Trait` evidence.
+                    TypedExpression::established(form, EvidenceOrigin::DeclarationSemantics, annotation.range)
+                        .with_denotation(SemanticDenotation::TypeForm(form))
+                }
                 crate::types::annotation::TypeFormResolution::Ready(form) => {
                     let denotation = SemanticDenotation::TypeForm(form);
                     match type_form_descriptor_type(ctx, form) {
@@ -4350,28 +4361,9 @@ fn synthesize_control_method_call(
                     }
 
                     let (when_true, when_false) = if let (Some(cond_expr), Some(cond_typed)) = (condition_expr, &cond_res.value) {
-                        let truth = super::control::condition_truth(cond_expr);
-                        let when_true = match truth {
-                            super::control::ConditionTruth::AlwaysFalse => FlowState::unreachable(),
-                            _ => {
-                                step_ctx.flow = cond_res.flow.clone();
-                                if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(step_ctx, cond_expr, cond_typed, true) {
-                                    step_ctx.apply_flow_predicate(&predicate);
-                                }
-                                step_ctx.flow.clone()
-                            }
-                        };
-                        let when_false = match truth {
-                            super::control::ConditionTruth::AlwaysTrue => FlowState::unreachable(),
-                            _ => {
-                                step_ctx.flow = cond_res.flow.clone();
-                                if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(step_ctx, cond_expr, cond_typed, false) {
-                                    step_ctx.apply_flow_predicate(&predicate);
-                                }
-                                step_ctx.flow.clone()
-                            }
-                        };
-                        (when_true, when_false)
+                        step_ctx.flow = cond_res.flow.clone();
+                        let split = super::control::analyze_condition_split_with_typed(step_ctx, cond_expr, cond_typed.clone());
+                        (split.when_true, split.when_false)
                     } else {
                         (cond_res.flow.clone(), cond_res.flow.clone())
                     };
@@ -4418,7 +4410,14 @@ fn synthesize_control_method_call(
             };
 
             // Final real pass at stable header
-            let (_backedge, when_false, breaks, causal) = evaluate_step(ctx, &fixpoint.header);
+            let (_backedge, when_false, mut breaks, causal) = evaluate_step(ctx, &fixpoint.header);
+
+            let condition_true_facts = condition_expr
+                .map(|condition| crate::checker::flow::extract_flow_proof_facts(ctx, condition, true))
+                .unwrap_or_default();
+            for break_flow in &mut breaks {
+                super::control::discard_loop_condition_positive_facts(break_flow, &before, &condition_true_facts);
+            }
 
             let mut exit_states = Vec::new();
             if when_false.is_reachable() {
@@ -4479,27 +4478,10 @@ fn synthesize_while_expr(ctx: &mut CheckingContext<'_>, while_expr: &telos_ast::
             return (None, FlowState::unreachable(), Vec::new(), cond_typed.causal_invalidity);
         }
 
-        let truth = super::control::condition_truth(&while_expr.condition);
-        let when_true = match truth {
-            super::control::ConditionTruth::AlwaysFalse => FlowState::unreachable(),
-            _ => {
-                step_ctx.flow = condition_flow.clone();
-                if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(step_ctx, &while_expr.condition, &cond_typed, true) {
-                    step_ctx.apply_flow_predicate(&predicate);
-                }
-                step_ctx.flow.clone()
-            }
-        };
-        let when_false = match truth {
-            super::control::ConditionTruth::AlwaysTrue => FlowState::unreachable(),
-            _ => {
-                step_ctx.flow = condition_flow;
-                if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(step_ctx, &while_expr.condition, &cond_typed, false) {
-                    step_ctx.apply_flow_predicate(&predicate);
-                }
-                step_ctx.flow.clone()
-            }
-        };
+        step_ctx.flow = condition_flow;
+        let split = super::control::analyze_condition_split_with_typed(step_ctx, &while_expr.condition, cond_typed.clone());
+        let when_true = split.when_true;
+        let when_false = split.when_false;
 
         if !when_true.is_reachable() {
             return (None, when_false, Vec::new(), cond_typed.causal_invalidity);
@@ -4546,7 +4528,11 @@ fn synthesize_while_expr(ctx: &mut CheckingContext<'_>, while_expr: &telos_ast::
         }
     };
 
-    let (_backedge, when_false, breaks, causal) = evaluate_step(ctx, &fixpoint.header);
+    let (_backedge, when_false, mut breaks, causal) = evaluate_step(ctx, &fixpoint.header);
+    let condition_true_facts = crate::checker::flow::extract_flow_proof_facts(ctx, &while_expr.condition, true);
+    for break_flow in &mut breaks {
+        super::control::discard_loop_condition_positive_facts(break_flow, &before, &condition_true_facts);
+    }
     let mut exit_states = Vec::new();
     if when_false.is_reachable() {
         exit_states.push(when_false);
@@ -4644,6 +4630,16 @@ fn synthesize_contextual_variant(
         });
     }
     if candidates.is_empty() {
+        // Contextual inference only claims the bare name when an exact case
+        // exists. Keep refuted or otherwise discovered cases terminal; a
+        // genuine no-case miss may still denote an implicit receiver getter.
+        if args.is_none()
+            && discovered == 0
+            && !refuted
+            && let Some(result) = synthesize_implicit_self_getter(ctx, name, expected, range)
+        {
+            return Some(result);
+        }
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             if discovered > 0 {
@@ -4752,6 +4748,56 @@ fn apply_contextual_variant(
             range,
         };
         synthesize_associated_lookup_with_receiver(ctx, &lookup, expected, receiver)
+    }
+}
+
+/// Resolves a bare unresolved name as a getter send to the lexical receiver.
+/// Ordinary lexical, module, type, and contextual-variant authority is checked
+/// before this fallback is reached.
+fn synthesize_implicit_self_getter(
+    ctx: &mut CheckingContext<'_>,
+    name: &str,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> Option<TypedExpression> {
+    let class_decl = ctx.current_class.clone()?;
+    let receiver_ty = if ctx.current_side == DispatchSide::Class {
+        if let Some(info) = ctx.declaration_info(&class_decl) {
+            Some(info.class_object_type)
+        } else {
+            ctx.nominal_type_of(&class_decl)
+        }
+    } else {
+        ctx.instance_type_of(&class_decl)
+    };
+    let Some(receiver_ty) = receiver_ty else {
+        return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
+    };
+    let Ok(selector) = Selector::getter(name) else {
+        return None;
+    };
+    let premise = CallPremise::established(TypeKnowledge::established(receiver_ty, EvidenceOrigin::DeclarationSemantics));
+    match ctx.resolve_dispatch_target(receiver_ty, &selector, crate::dispatch::DispatchLookup::Normal) {
+        ResolvedDispatchResult::Found(resolved) => {
+            let target = CallableApplicationTarget::from_dispatch(resolved);
+            Some(apply_resolved_callable(ctx, &target, &premise, &[], expected, range).into())
+        }
+        ResolvedDispatchResult::Missing { .. } => None,
+        ResolvedDispatchResult::Ambiguous(_) => Some(
+            analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::DispatchAmbiguous(range)).into(),
+        ),
+        ResolvedDispatchResult::TraitTerminal(terminal) => Some(
+            analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::TraitTerminal(terminal)).into(),
+        ),
+        ResolvedDispatchResult::Dynamic => Some(
+            analyze_unresolved_application(
+                ctx,
+                &premise,
+                &[],
+                UnresolvedApplicationReason::PremiseDynamic(DynamicReason::RuntimeReflection),
+            )
+            .into(),
+        ),
     }
 }
 
@@ -5216,6 +5262,9 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
 
 fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &BinaryExpr, expected: &ExpectedType) -> TypedExpression {
     let left_typed = analyze_expression(ctx, &binary.left, &ExpectedType::None);
+    if matches!(binary.op, BinaryOp::And | BinaryOp::Or) {
+        return synthesize_short_circuit_binary_expr(ctx, binary, expected, left_typed);
+    }
     // A contextual enum constructor on the right needs the already-known left
     // type to establish its exact owner. Probe the canonical candidates first
     // so ordinary equality (including cross-type numeric equality) keeps its
@@ -5232,6 +5281,52 @@ fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binar
         expected,
         binary.range,
     )
+}
+
+fn synthesize_short_circuit_binary_expr(
+    ctx: &mut CheckingContext<'_>,
+    binary: &BinaryExpr,
+    expected: &ExpectedType,
+    left_typed: TypedExpression,
+) -> TypedExpression {
+    let split = super::control::analyze_condition_split_with_typed(ctx, &binary.left, left_typed.clone());
+    let (evaluated_flow, skipped_flow) = if matches!(binary.op, BinaryOp::And) {
+        (split.when_true, split.when_false)
+    } else {
+        // TDR-0106: `C2` sees the false facts of `C1` for pruning only.
+        let mut evaluated = split.when_false;
+        evaluated.proofs.demote_positive_not_in(&ctx.flow.proofs);
+        (evaluated, split.when_true)
+    };
+
+    // The right operand is checked only under the path that evaluates it.
+    // The skipped path remains a separate predecessor until the operation has
+    // been analyzed, so branch-local proof facts cannot become unconditional.
+    ctx.flow = evaluated_flow;
+    let right_typed = analyze_expression(ctx, &binary.right, &ExpectedType::None);
+    super::control::diagnose_open_runtime_proof_conditions(ctx, &binary.right);
+    let mut result = apply_binary_operation_from_typed(
+        ctx,
+        &binary.left,
+        &left_typed,
+        binary.op.clone(),
+        &binary.right,
+        &right_typed,
+        expected,
+        binary.range,
+    );
+    let evaluated_flow = ctx.flow.clone();
+    let join_status = match ctx.join_flow_states(&[skipped_flow, evaluated_flow]) {
+        Ok(flow) => {
+            ctx.flow = flow;
+            None
+        }
+        Err(failure) => Some(ctx.publish_flow_join_failure(failure, binary.range)),
+    };
+    if let Some(status) = join_status {
+        result.status = status;
+    }
+    result
 }
 
 fn contextual_equality_operand_expectation(ctx: &mut CheckingContext<'_>, op: &BinaryOp, left: &TypedExpression, right: &Expr) -> ExpectedType {
@@ -6291,10 +6386,11 @@ pub(crate) fn coverage_subject_for_expression(
     let original_ty = typed.knowledge.ty().unwrap_or_else(|| ctx.store.unit());
     let refinement = {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+        let evidence = ctx.effective_generic_evidence().into_owned();
         let mut budget = ctx.control.budget.borrow_mut();
         let mut context = crate::types::ProjectionNormalizationContext::new(
             crate::types::ProjectionNormalizationMode::Generic {
-                evidence: &ctx.generic_evidence,
+                evidence: &evidence,
                 conformance_index: ctx.conformance_semantics.map(|cs| cs.conformance_index),
                 witness_plans: ctx.conformance_semantics.map(|cs| cs.witness_plans),
                 trait_surfaces: ctx.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
@@ -6305,7 +6401,7 @@ pub(crate) fn coverage_subject_for_expression(
             &mut budget,
             &ctx.control.cancellation,
         );
-        ctx.generic_evidence.refine_type(ctx.store, original_ty, &mut context)
+        evidence.refine_type(ctx.store, original_ty, &mut context)
     };
     let (scrutinee_ty, refinement_block) = match refinement {
         crate::generic_evidence::GenericTypeRefinement::Known(ty) | crate::generic_evidence::GenericTypeRefinement::Refined(ty) => (ty, None),

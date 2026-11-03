@@ -1,0 +1,42 @@
+from measure.exact.rational import Rational
+from measure.standard.si.base import m, km, h, kg, s
+from measure.standard.si.geometry import m2
+from measure.standard.si.mechanics import kmph, mps, mps2, N, kPa, J, Mechanics
+from measure.standard.si.temperature import degC, degF, deltaC
+
+// Every value below must be computed by the compiler.
+const distance = kmph(90) * h(2)
+const weight = kg(1500) * mps2(10)
+const load = kPa(2) * m2(3)
+const speed = km(30) / h(2)
+const work = Mechanics.work(N(10), over: m(3))
+const thermal = degC(20) - degF(50)
+
+const distanceKm: Rational = distance.in(km)
+const weightN: Rational = weight.in(N)
+const loadN: Rational = load.in(N)
+const speedKmph: Rational = speed.in(kmph)
+const workJ: Rational = work.in(J)
+const thermalDeltaC: Rational = thermal.in(deltaC)
+
+// Static assertions: a wrong compile-time value is a compile error.
+class Verifier {
+  @class const verify() -> Bool {
+    if not distanceKm.isEqualTo(Rational.whole(180)) { throw Error.new("distance") }
+    if not weightN.isEqualTo(Rational.whole(15000)) { throw Error.new("weight") }
+    if not loadN.isEqualTo(Rational.whole(6000)) { throw Error.new("load") }
+    if not speedKmph.isEqualTo(Rational.whole(15)) { throw Error.new("speed") }
+    if not workJ.isEqualTo(Rational.whole(30)) { throw Error.new("work") }
+    if not thermalDeltaC.isEqualTo(Rational.whole(10)) { throw Error.new("thermal") }
+    true
+  }
+}
+const staticallyVerified: Bool = Verifier.verify()
+
+System.print("distance = \(distanceKm) km")
+System.print("weight = \(weightN) N")
+System.print("load = \(loadN) N")
+System.print("speed = \(speedKmph) km/h")
+System.print("work = \(workJ) J")
+System.print("thermal = \(thermalDeltaC) ΔC")
+System.print("statically verified = \(staticallyVerified)")

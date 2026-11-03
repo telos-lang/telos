@@ -1,8 +1,8 @@
 //! Artifact export, import, and lowering for checked operational static templates (`PERF003.C2.P7.T7.B`).
 
 use super::import::{
-    import_generic_signature_with_allocation_budget, import_stable_declaration_with_allocation_budget, import_stable_module_with_allocation_budget,
-    import_stable_selector_with_allocation_budget,
+    import_generic_conformance_key_with_allocation_budget, import_generic_signature_with_allocation_budget,
+    import_stable_declaration_with_allocation_budget, import_stable_module_with_allocation_budget, import_stable_selector_with_allocation_budget,
 };
 use crate::identity::VariantId;
 use crate::metadata::stable_identity::{to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context};
@@ -162,6 +162,26 @@ fn checked_application_for_range(
     Ok(Some(application))
 }
 
+fn checked_proof_predicate_for_range(
+    body: &CheckedStaticBody,
+    range: telos_common::range::SourceRange,
+) -> Result<Option<&crate::checker::proof_predicate::ProofPredicateResolution>, ArtifactError> {
+    let mut expressions = body.expressions.iter().filter(|(_, analysis)| analysis.range == range).map(|(id, _)| *id);
+    let Some(expression) = expressions.next() else {
+        return Ok(None);
+    };
+    if expressions.next().is_some() {
+        return Err(referential("proof predicate expression range is ambiguous"));
+    }
+    let Some(predicate) = body.proof_predicates.get(&expression) else {
+        return Ok(None);
+    };
+    if predicate.expression != expression || predicate.range != range {
+        return Err(referential("proof predicate resolution disagrees with its checked expression"));
+    }
+    Ok(Some(predicate))
+}
+
 fn lower_application_node(
     body: &CheckedStaticBody,
     application: &CheckedStaticApplication,
@@ -255,6 +275,12 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             }
         }
         Expr::TypeForm(_) => {
+            if let Some(predicate) = checked_proof_predicate_for_range(body, expr.range())? {
+                return Ok(OperationalNode::ProofPredicate {
+                    goal: predicate.goal.clone(),
+                    result_type: predicate.result_type,
+                });
+            }
             if let Some(application) = checked_application_for_range(body, expr.range())? {
                 return lower_application_node(body, application, &mut std::collections::BTreeSet::new());
             }
@@ -463,6 +489,53 @@ fn lower_block(block: &LexicalBlock, body: &CheckedStaticBody, values: &mut Stat
     })
 }
 
+fn register_extra_type_root(
+    type_context: &mut TypeExportContext<'_>,
+    owner: &telos_compiler_artifact::semantic::type_store::StableOwnerRef,
+    ordinal: &mut u32,
+    ty: crate::types::id::TypeId,
+) -> Result<(), ArtifactError> {
+    use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, CanonicalTypeRootKey};
+    let key = CanonicalTypeRootKey {
+        family_tag: CanonicalRootFamilyTag::StaticDefAndBinding,
+        owner: owner.clone(),
+        product_subkey: *ordinal,
+    };
+    *ordinal = ordinal.checked_add(1).ok_or_else(|| referential("proof predicate type-root ordinal overflow"))?;
+    type_context.register_type_root(type_context.expected_lineage(), key, ty)?;
+    Ok(())
+}
+
+fn register_proof_predicate_type_roots(
+    goal: &crate::checker::proof_predicate::ProofPredicateGoal,
+    result_type: crate::types::id::TypeId,
+    key: telos_compiler_artifact::semantic::type_store::CanonicalTypeRootKey,
+    owner: &telos_compiler_artifact::semantic::type_store::StableOwnerRef,
+    ordinal: &mut u32,
+    type_context: &mut TypeExportContext<'_>,
+) -> Result<(), ArtifactError> {
+    type_context.register_type_root(type_context.expected_lineage(), key, result_type)?;
+    match goal {
+        crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+            register_extra_type_root(type_context, owner, ordinal, *left)?;
+            register_extra_type_root(type_context, owner, ordinal, *right)?;
+        }
+        crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+            register_extra_type_root(type_context, owner, ordinal, *lower)?;
+            register_extra_type_root(type_context, owner, ordinal, *upper)?;
+        }
+        crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+            if let crate::types::parameter::TypeTerm::Canonical(subject) = &key.subject {
+                register_extra_type_root(type_context, owner, ordinal, *subject)?;
+            }
+            for argument in key.trait_ref.arguments.iter() {
+                register_extra_type_root(type_context, owner, ordinal, *argument)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn register_operational_template_roots(
     template: &OperationalTemplate,
     static_context: &mut StaticExportContext,
@@ -488,6 +561,9 @@ pub fn register_operational_template_roots(
             }
             OperationalNode::TypeForm(ty) => {
                 type_context.register_type_root(type_context.expected_lineage(), key, *ty)?;
+            }
+            OperationalNode::ProofPredicate { goal, result_type } => {
+                register_proof_predicate_type_roots(goal, *result_type, key, owner, ordinal, type_context)?;
             }
             OperationalNode::ReadParameter(_) | OperationalNode::ReadLocal(_) | OperationalNode::ReadStaticConstant(_) => {}
             OperationalNode::WriteLocal(_, val) => {
@@ -592,6 +668,9 @@ pub(crate) fn register_static_callable_program_roots(
         match node {
             OperationalNode::Constant(value) => static_context.register_root(key, *value)?,
             OperationalNode::TypeForm(ty) => type_context.register_type_root(type_context.expected_lineage(), key, *ty)?,
+            OperationalNode::ProofPredicate { goal, result_type } => {
+                register_proof_predicate_type_roots(goal, *result_type, key, owner, ordinal, type_context)?;
+            }
             OperationalNode::Sequence { result_type, elements } => {
                 type_context.register_type_root(type_context.expected_lineage(), key, *result_type)?;
                 for element in elements {
@@ -847,6 +926,22 @@ pub(crate) fn export_op(node: &OperationalNode, static_context: &StaticExportCon
             value: Box::new(export_op(val, static_context, type_context)?),
         },
         OperationalNode::TypeForm(ty) => OperationalOpV1::TypeForm { ty: type_context.ty(*ty)? },
+        OperationalNode::ProofPredicate { goal, result_type } => OperationalOpV1::ProofPredicate {
+            goal: match goal {
+                crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => ProofPredicateGoalV1::Equivalent {
+                    left: type_context.ty(*left)?,
+                    right: type_context.ty(*right)?,
+                },
+                crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => ProofPredicateGoalV1::Subtype {
+                    lower: type_context.ty(*lower)?,
+                    upper: type_context.ty(*upper)?,
+                },
+                crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => ProofPredicateGoalV1::Conforms {
+                    key: super::export::export_generic_conformance_key(key, type_context)?,
+                },
+            },
+            result_type: type_context.ty(*result_type)?,
+        },
         OperationalNode::Binary { op, left, right } => OperationalOpV1::Binary {
             op: export_binary_op(*op),
             left: Box::new(export_op(left, static_context, type_context)?),
@@ -1023,6 +1118,22 @@ pub(crate) fn import_op(
             OperationalNode::WriteLocal(*slot, import_boxed_op(value, static_relocation, type_relocation, allocations)?)
         }
         OperationalOpV1::TypeForm { ty } => OperationalNode::TypeForm(type_relocation.ty(*ty)?),
+        OperationalOpV1::ProofPredicate { goal, result_type } => OperationalNode::ProofPredicate {
+            goal: match goal {
+                ProofPredicateGoalV1::Equivalent { left, right } => crate::checker::proof_predicate::ProofPredicateGoal::Equivalent {
+                    left: type_relocation.ty(*left)?,
+                    right: type_relocation.ty(*right)?,
+                },
+                ProofPredicateGoalV1::Subtype { lower, upper } => crate::checker::proof_predicate::ProofPredicateGoal::Subtype {
+                    lower: type_relocation.ty(*lower)?,
+                    upper: type_relocation.ty(*upper)?,
+                },
+                ProofPredicateGoalV1::Conforms { key } => crate::checker::proof_predicate::ProofPredicateGoal::Conforms {
+                    key: import_generic_conformance_key_with_allocation_budget(key, type_relocation, allocations)?,
+                },
+            },
+            result_type: type_relocation.ty(*result_type)?,
+        },
         OperationalOpV1::Binary { op, left, right } => OperationalNode::Binary {
             op: import_binary_op(op),
             left: import_boxed_op(left, static_relocation, type_relocation, allocations)?,

@@ -1165,7 +1165,7 @@ fn export_callable_expression_status(
     })
 }
 
-fn export_generic_conformance_key(
+pub(super) fn export_generic_conformance_key(
     key: &crate::generic_evidence::GenericConformanceKey,
     types: &TypeExportContext<'_>,
 ) -> Result<telos_compiler_artifact::semantic::world::GenericConformanceKeyV1, ArtifactError> {
@@ -1548,10 +1548,15 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                 self.active_arc_addresses.remove(&address);
                 result
             }
-            GenericConformanceEvidence::Assumed(assumed) => self.push_node(wire::CallableConformanceEvidenceNodeV1::Assumed {
-                key: export_generic_conformance_key(&assumed.key, self.types)?,
-                owner: export_parameter_owner(&assumed.owner, self.types.identity_context())?,
-            }),
+            GenericConformanceEvidence::Assumed(assumed) => {
+                let crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } = &assumed.origin else {
+                    return Err(referential("branch-local proof evidence cannot be exported as callable generic evidence"));
+                };
+                self.push_node(wire::CallableConformanceEvidenceNodeV1::Assumed {
+                    key: export_generic_conformance_key(&assumed.key, self.types)?,
+                    owner: export_parameter_owner(owner, self.types.identity_context())?,
+                })
+            }
             GenericConformanceEvidence::Derived(derived) => {
                 let address = std::sync::Arc::as_ptr(derived) as usize;
                 if !self.active_arc_addresses.insert(address) {
@@ -6754,6 +6759,7 @@ mod callable_analysis_status_tests {
         let initializer = CallableId::method(owner.clone(), Selector::getter("initialize").unwrap(), DispatchSide::Instance);
         let mut analysis = CallableAnalysis {
             type_tests: Default::default(),
+            proof_predicates: Default::default(),
             callable: callable.clone(),
             body_source_owner: None,
             body_range: SourceRange::default(),
@@ -7168,6 +7174,7 @@ mod callable_analysis_status_tests {
 
         CallableAnalysis {
             type_tests: Default::default(),
+            proof_predicates: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,

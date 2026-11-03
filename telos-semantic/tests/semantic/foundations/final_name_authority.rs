@@ -147,6 +147,95 @@ class Probe {
 }
 
 #[test]
+fn bare_names_fall_back_to_exact_implicit_self_getters_on_both_sides() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  value -> Int { 7 }
+  read -> Int { value }
+
+  @class
+  classValue -> Int { 9 }
+  @class
+  readClassValue -> Int { classValue }
+}
+"#,
+    );
+    let read = fixture.callable("Probe", "read", DispatchSide::Instance);
+    let instance_getter = fixture.callable_id("Probe", "value", DispatchSide::Instance);
+    assert_eq!(fixture.expression(read, "value").callable.as_ref(), Some(&instance_getter));
+
+    let read_class = fixture.callable("Probe", "readClassValue", DispatchSide::Class);
+    let class_getter = fixture.callable_id("Probe", "classValue", DispatchSide::Class);
+    assert_eq!(fixture.expression(read_class, "classValue").callable.as_ref(), Some(&class_getter));
+    assert!(name_unresolved_diagnostics(&fixture).is_empty());
+}
+
+#[test]
+fn lexical_binding_shadows_implicit_self_getter() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  value -> Int { 7 }
+  read -> Int {
+    let value = 5
+    value
+  }
+}
+"#,
+    );
+    let read = fixture.callable("Probe", "read", DispatchSide::Instance);
+    let value = fixture.expression(read, "value");
+
+    assert!(value.callable.is_none(), "lexical value must not select the getter: {value:#?}");
+    assert!(value.binding_read.is_some(), "the local binding must remain the selected authority: {value:#?}");
+    assert!(name_unresolved_diagnostics(&fixture).is_empty());
+}
+
+#[test]
+fn invalid_lexical_binding_still_shadows_implicit_self_getter() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  value -> Int { 7 }
+  read -> Int {
+    let value = missing
+    value
+  }
+}
+"#,
+    );
+    let read = fixture.callable("Probe", "read", DispatchSide::Instance);
+    let unresolved_initializer = fixture.expression(read, "missing");
+    let value_read = fixture.expression(read, "value");
+    let diagnostics = name_unresolved_diagnostics(&fixture);
+
+    assert!(value_read.callable.is_none(), "failed lexical authority must not fall through: {value_read:#?}");
+    assert!(value_read.binding_read.is_some(), "the failed local is still the selected binding: {value_read:#?}");
+    assert_eq!(diagnostics.len(), 1, "only the original miss owns a diagnostic: {diagnostics:#?}");
+    assert_eq!(diagnostics[0].primary_range, unresolved_initializer.range);
+}
+
+#[test]
+fn implicit_self_bare_name_requires_a_getter_selector() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  work() -> Int { 1 }
+  read -> Int { work }
+}
+"#,
+    );
+    let read = fixture.callable("Probe", "read", DispatchSide::Instance);
+    let work = fixture.expression(read, "work");
+    let diagnostics = name_unresolved_diagnostics(&fixture);
+
+    assert_eq!(work.callable, None, "a method selector is not a bare getter: {work:#?}");
+    assert_eq!(diagnostics.len(), 1, "the missing getter remains unresolved: {diagnostics:#?}");
+    assert_eq!(diagnostics[0].primary_range, work.range);
+}
+
+#[test]
 fn final_authority_validator_rejects_injected_ready_unresolved_name_but_allows_partial_analysis() {
     let fixture = Fixture::new(
         r#"

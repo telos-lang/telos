@@ -7,6 +7,7 @@
 - `exact-unit-observation.telos` — exact observation is kind-constrained.
 - `affine-difference.telos` — point subtraction projects `PointKind::Difference`.
 - `const-prefix-runtime-call.telos` — package const Prefix materializes with behavior.
+- `semantic-kind-laws.telos` — product results commute and quotients invert the declared products.
 
 ## Fail
 
@@ -17,3 +18,6 @@
 - `unsupported-semantic-product.telos` — missing semantic algebra is a type error.
 - `absorbed-plus-equivalent-dose.telos` — same dimension, distinct dose kinds.
 - `frequency-plus-radioactivity.telos` — same inverse-time dimension, distinct kinds.
+- `static-proof-wrong-value.telos` — static expectation mismatch raises at compile time.
+- `static-proof-wrong-law.telos` — dimensionally invalid semantic law throws at compile time.
+- `static-proof-missing-law.telos` — missing semantic product law causes unsatisfied generic constraint.

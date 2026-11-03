@@ -1,0 +1,38 @@
+//! Candidate static key validation. Requires compiler probes P1 and P7.
+//! Dimension validation and validation of extension laws are not implemented;
+//! the quantity prototypes must keep their runtime dimension checks.
+
+from .laws import StandardLaws
+from measure.errors import InvalidSemanticLawError
+
+// Each unordered factor pair and each (result, factor) pair may occur in
+// only one row. A square contributes a single quotient key within its row.
+type ValidateStandardKeys: Bool {
+  for left at i in StandardLaws {
+    for right at j in StandardLaws {
+      if i < j {
+        if Equivalent<left[1], right[1]> and Equivalent<left[2], right[2]> {
+          throw InvalidSemanticLawError.new("duplicate product law key")
+          // InvalidSemanticLawError("duplicate product law key").raise()
+        }
+        if Equivalent<left[1], right[2]> and Equivalent<left[2], right[1]> {
+          throw InvalidSemanticLawError.new("duplicate product law key")
+        }
+        if Equivalent<left[0], right[0]> {
+          if Equivalent<left[1], right[1]> or Equivalent<left[1], right[2]> {
+            throw InvalidSemanticLawError.new("duplicate quotient law key")
+          }
+          if Equivalent<left[2], right[1]> or Equivalent<left[2], right[2]> {
+            throw InvalidSemanticLawError.new("duplicate quotient law key")
+          }
+        }
+      }
+    }
+  }
+  true
+}
+
+// A closed const is intended to force validation independent of law use.
+const standardKeysValid: Bool = ValidateStandardKeys<>
+
+export standardKeysValid

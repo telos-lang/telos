@@ -1,0 +1,42 @@
+trait QuantityKind {
+  @class kindName -> String
+}
+
+trait ProductKind<Rhs> {
+  type Output
+}
+
+data Length()
+data Area()
+data Volume()
+
+impl QuantityKind for Length { @class kindName -> String { "Length" } }
+impl QuantityKind for Area { @class kindName -> String { "Area" } }
+impl QuantityKind for Volume { @class kindName -> String { "Volume" } }
+
+impl ProductKind<Length> for Length { type Output = Area }
+impl ProductKind<Length> for Area { type Output = Volume }
+
+data Q<K>(_ magnitude: Int)
+where K |= QuantityKind
+
+impl<K> Q<K>
+  where K |= QuantityKind
+{
+  *<R>(_ other: Q<R>) -> Q<<K as ProductKind<R>>::Output>
+    where
+      R |= QuantityKind,
+      K |= ProductKind<R>,
+      <K as ProductKind<R>>::Output |= QuantityKind
+  {
+    Q(self.magnitude * other.magnitude)
+  }
+
+  toString -> String { "\(self.magnitude) \(K.kindName)" }
+}
+
+let length = Q<Length>(2)
+let area: Q<Area> = length * length
+let volume: Q<Volume> = area * length
+System.print(area)
+System.print(volume)

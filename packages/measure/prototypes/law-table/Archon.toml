@@ -1,0 +1,9 @@
+[package]
+name = "measure-law-table-prototype"
+namespace = "measure_law_table_prototype"
+version = "0.0.0"
+
+[lib]
+
+[dependencies]
+measure = { path = "../.." }

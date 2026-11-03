@@ -1,0 +1,16 @@
+from measure_law_table_p10_provider.grid import GridWidth, GridHeight, GridArea
+from measure_law_table_prototype.resolver import Product
+
+// Build P10-provider first, then check or run this package to exercise its
+// published conformance from a separate consumer package.
+data TypeWitness<T: Type>(_ marker: Int)
+
+// These expected types make both directions an explicit compile-time check.
+// Resolution crosses the consumer -> provider package boundary to find the
+// ProductLaw implementation, then reduces in the prototype resolver package.
+let forward: TypeWitness<GridArea> =
+  TypeWitness<Product<GridHeight, GridWidth>>(1)
+let reverse: TypeWitness<GridArea> =
+  TypeWitness<Product<GridWidth, GridHeight>>(1)
+
+System.print(forward.marker + reverse.marker)

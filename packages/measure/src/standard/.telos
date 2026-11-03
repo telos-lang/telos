@@ -3,3 +3,4 @@ expose .kinds
 expose .accepted
 expose .information
 expose .si
+expose .validation

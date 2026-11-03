@@ -1,0 +1,158 @@
+from measure.quantity.quantity import Quantity
+from measure.exact.rational import Rational
+from measure.standard.kinds import (
+  Scalar, Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity,
+  ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Power, Frequency,
+  TemperatureDifference, TemperatureRate,
+  ElectricCurrent, ElectricCharge, Voltage, Resistance, Conductance,
+  Capacitance, MagneticFlux, MagneticFluxDensity, Inductance,
+  AmountOfSubstance, CatalyticActivity,
+  LuminousIntensity, LuminousFlux, Illuminance, SolidAngle,
+  Information, DataRate
+)
+
+let scalar: Quantity<Scalar, Rational> = Quantity<Scalar, Rational>.reference(Scalar(), Rational.one)
+let length: Quantity<Length, Rational> = Quantity<Length, Rational>.reference(Length(), Rational.one)
+let area: Quantity<Area, Rational> = Quantity<Area, Rational>.reference(Area(), Rational.one)
+let volume: Quantity<Volume, Rational> = Quantity<Volume, Rational>.reference(Volume(), Rational.one)
+let mass: Quantity<Mass, Rational> = Quantity<Mass, Rational>.reference(Mass(), Rational.one)
+let density: Quantity<Density, Rational> = Quantity<Density, Rational>.reference(Density(), Rational.one)
+let areaDensity: Quantity<AreaDensity, Rational> = Quantity<AreaDensity, Rational>.reference(AreaDensity(), Rational.one)
+let linearDensity: Quantity<LinearDensity, Rational> = Quantity<LinearDensity, Rational>.reference(LinearDensity(), Rational.one)
+let elapsedTime: Quantity<ElapsedTime, Rational> = Quantity<ElapsedTime, Rational>.reference(ElapsedTime(), Rational.one)
+let velocity: Quantity<Velocity, Rational> = Quantity<Velocity, Rational>.reference(Velocity(), Rational.one)
+let acceleration: Quantity<Acceleration, Rational> = Quantity<Acceleration, Rational>.reference(Acceleration(), Rational.one)
+let force: Quantity<Force, Rational> = Quantity<Force, Rational>.reference(Force(), Rational.one)
+let pressure: Quantity<Pressure, Rational> = Quantity<Pressure, Rational>.reference(Pressure(), Rational.one)
+let energy: Quantity<Energy, Rational> = Quantity<Energy, Rational>.reference(Energy(), Rational.one)
+let power: Quantity<Power, Rational> = Quantity<Power, Rational>.reference(Power(), Rational.one)
+let frequency: Quantity<Frequency, Rational> = Quantity<Frequency, Rational>.reference(Frequency(), Rational.one)
+let temperatureDifference: Quantity<TemperatureDifference, Rational> = Quantity<TemperatureDifference, Rational>.reference(TemperatureDifference(), Rational.one)
+let temperatureRate: Quantity<TemperatureRate, Rational> = Quantity<TemperatureRate, Rational>.reference(TemperatureRate(), Rational.one)
+let electricCurrent: Quantity<ElectricCurrent, Rational> = Quantity<ElectricCurrent, Rational>.reference(ElectricCurrent(), Rational.one)
+let electricCharge: Quantity<ElectricCharge, Rational> = Quantity<ElectricCharge, Rational>.reference(ElectricCharge(), Rational.one)
+let voltage: Quantity<Voltage, Rational> = Quantity<Voltage, Rational>.reference(Voltage(), Rational.one)
+let resistance: Quantity<Resistance, Rational> = Quantity<Resistance, Rational>.reference(Resistance(), Rational.one)
+let conductance: Quantity<Conductance, Rational> = Quantity<Conductance, Rational>.reference(Conductance(), Rational.one)
+let capacitance: Quantity<Capacitance, Rational> = Quantity<Capacitance, Rational>.reference(Capacitance(), Rational.one)
+let magneticFlux: Quantity<MagneticFlux, Rational> = Quantity<MagneticFlux, Rational>.reference(MagneticFlux(), Rational.one)
+let magneticFluxDensity: Quantity<MagneticFluxDensity, Rational> = Quantity<MagneticFluxDensity, Rational>.reference(MagneticFluxDensity(), Rational.one)
+let inductance: Quantity<Inductance, Rational> = Quantity<Inductance, Rational>.reference(Inductance(), Rational.one)
+let amount: Quantity<AmountOfSubstance, Rational> = Quantity<AmountOfSubstance, Rational>.reference(AmountOfSubstance(), Rational.one)
+let catalyticActivity: Quantity<CatalyticActivity, Rational> = Quantity<CatalyticActivity, Rational>.reference(CatalyticActivity(), Rational.one)
+let luminousIntensity: Quantity<LuminousIntensity, Rational> = Quantity<LuminousIntensity, Rational>.reference(LuminousIntensity(), Rational.one)
+let luminousFlux: Quantity<LuminousFlux, Rational> = Quantity<LuminousFlux, Rational>.reference(LuminousFlux(), Rational.one)
+let illuminance: Quantity<Illuminance, Rational> = Quantity<Illuminance, Rational>.reference(Illuminance(), Rational.one)
+let solidAngle: Quantity<SolidAngle, Rational> = Quantity<SolidAngle, Rational>.reference(SolidAngle(), Rational.one)
+let information: Quantity<Information, Rational> = Quantity<Information, Rational>.reference(Information(), Rational.one)
+let dataRate: Quantity<DataRate, Rational> = Quantity<DataRate, Rational>.reference(DataRate(), Rational.one)
+
+// Every non-identical product is accepted in both operand orders.
+let areaFromLengths: Quantity<Area, Rational> = length * length
+let volumeFromLengthArea: Quantity<Volume, Rational> = length * area
+let volumeFromAreaLength: Quantity<Volume, Rational> = area * length
+let massFromDensityVolume: Quantity<Mass, Rational> = density * volume
+let massFromVolumeDensity: Quantity<Mass, Rational> = volume * density
+let areaDensityFromDensityLength: Quantity<AreaDensity, Rational> = density * length
+let areaDensityFromLengthDensity: Quantity<AreaDensity, Rational> = length * density
+let linearDensityFromDensityArea: Quantity<LinearDensity, Rational> = density * area
+let linearDensityFromAreaDensity: Quantity<LinearDensity, Rational> = area * density
+let linearDensityFromAreaDensityLength: Quantity<LinearDensity, Rational> = areaDensity * length
+let linearDensityFromLengthAreaDensity: Quantity<LinearDensity, Rational> = length * areaDensity
+let massFromAreaDensityArea: Quantity<Mass, Rational> = areaDensity * area
+let massFromAreaAreaDensity: Quantity<Mass, Rational> = area * areaDensity
+let massFromLinearDensityLength: Quantity<Mass, Rational> = linearDensity * length
+let massFromLengthLinearDensity: Quantity<Mass, Rational> = length * linearDensity
+let lengthFromVelocityTime: Quantity<Length, Rational> = velocity * elapsedTime
+let lengthFromTimeVelocity: Quantity<Length, Rational> = elapsedTime * velocity
+let velocityFromAccelerationTime: Quantity<Velocity, Rational> = acceleration * elapsedTime
+let velocityFromTimeAcceleration: Quantity<Velocity, Rational> = elapsedTime * acceleration
+let forceFromMassAcceleration: Quantity<Force, Rational> = mass * acceleration
+let forceFromAccelerationMass: Quantity<Force, Rational> = acceleration * mass
+let forceFromPressureArea: Quantity<Force, Rational> = pressure * area
+let forceFromAreaPressure: Quantity<Force, Rational> = area * pressure
+let energyFromPowerTime: Quantity<Energy, Rational> = power * elapsedTime
+let energyFromTimePower: Quantity<Energy, Rational> = elapsedTime * power
+let scalarFromFrequencyTime: Quantity<Scalar, Rational> = frequency * elapsedTime
+let scalarFromTimeFrequency: Quantity<Scalar, Rational> = elapsedTime * frequency
+let differenceFromRateTime: Quantity<TemperatureDifference, Rational> = temperatureRate * elapsedTime
+let differenceFromTimeRate: Quantity<TemperatureDifference, Rational> = elapsedTime * temperatureRate
+let chargeFromCurrentTime: Quantity<ElectricCharge, Rational> = electricCurrent * elapsedTime
+let chargeFromTimeCurrent: Quantity<ElectricCharge, Rational> = elapsedTime * electricCurrent
+let powerFromVoltageCurrent: Quantity<Power, Rational> = voltage * electricCurrent
+let powerFromCurrentVoltage: Quantity<Power, Rational> = electricCurrent * voltage
+let voltageFromResistanceCurrent: Quantity<Voltage, Rational> = resistance * electricCurrent
+let voltageFromCurrentResistance: Quantity<Voltage, Rational> = electricCurrent * resistance
+let currentFromConductanceVoltage: Quantity<ElectricCurrent, Rational> = conductance * voltage
+let currentFromVoltageConductance: Quantity<ElectricCurrent, Rational> = voltage * conductance
+let chargeFromCapacitanceVoltage: Quantity<ElectricCharge, Rational> = capacitance * voltage
+let chargeFromVoltageCapacitance: Quantity<ElectricCharge, Rational> = voltage * capacitance
+let fluxFromVoltageTime: Quantity<MagneticFlux, Rational> = voltage * elapsedTime
+let fluxFromTimeVoltage: Quantity<MagneticFlux, Rational> = elapsedTime * voltage
+let fluxFromFluxDensityArea: Quantity<MagneticFlux, Rational> = magneticFluxDensity * area
+let fluxFromAreaFluxDensity: Quantity<MagneticFlux, Rational> = area * magneticFluxDensity
+let fluxFromInductanceCurrent: Quantity<MagneticFlux, Rational> = inductance * electricCurrent
+let fluxFromCurrentInductance: Quantity<MagneticFlux, Rational> = electricCurrent * inductance
+let amountFromActivityTime: Quantity<AmountOfSubstance, Rational> = catalyticActivity * elapsedTime
+let amountFromTimeActivity: Quantity<AmountOfSubstance, Rational> = elapsedTime * catalyticActivity
+let fluxFromIntensityAngle: Quantity<LuminousFlux, Rational> = luminousIntensity * solidAngle
+let fluxFromAngleIntensity: Quantity<LuminousFlux, Rational> = solidAngle * luminousIntensity
+let fluxFromIlluminanceArea: Quantity<LuminousFlux, Rational> = illuminance * area
+let fluxFromAreaIlluminance: Quantity<LuminousFlux, Rational> = area * illuminance
+let informationFromRateTime: Quantity<Information, Rational> = dataRate * elapsedTime
+let informationFromTimeRate: Quantity<Information, Rational> = elapsedTime * dataRate
+
+// Quotients invert every declared product on either side.
+let lengthFromAreaQuotient: Quantity<Length, Rational> = area / length
+let areaFromVolumeLength: Quantity<Area, Rational> = volume / length
+let lengthFromVolumeArea: Quantity<Length, Rational> = volume / area
+let volumeFromMassDensity: Quantity<Volume, Rational> = mass / density
+let densityFromMassVolume: Quantity<Density, Rational> = mass / volume
+let lengthFromAreaDensityDensity: Quantity<Length, Rational> = areaDensity / density
+let densityFromAreaDensityLength: Quantity<Density, Rational> = areaDensity / length
+let areaFromLinearDensityDensity: Quantity<Area, Rational> = linearDensity / density
+let densityFromLinearDensityArea: Quantity<Density, Rational> = linearDensity / area
+let lengthFromLinearDensityAreaDensity: Quantity<Length, Rational> = linearDensity / areaDensity
+let areaDensityFromLinearDensityLength: Quantity<AreaDensity, Rational> = linearDensity / length
+let areaFromMassAreaDensity: Quantity<Area, Rational> = mass / areaDensity
+let areaDensityFromMassArea: Quantity<AreaDensity, Rational> = mass / area
+let lengthFromMassLinearDensity: Quantity<Length, Rational> = mass / linearDensity
+let linearDensityFromMassLength: Quantity<LinearDensity, Rational> = mass / length
+let velocityFromLengthTime: Quantity<Velocity, Rational> = length / elapsedTime
+let timeFromLengthVelocity: Quantity<ElapsedTime, Rational> = length / velocity
+let accelerationFromVelocityTime: Quantity<Acceleration, Rational> = velocity / elapsedTime
+let timeFromVelocityAcceleration: Quantity<ElapsedTime, Rational> = velocity / acceleration
+let accelerationFromForceMass: Quantity<Acceleration, Rational> = force / mass
+let massFromForceAcceleration: Quantity<Mass, Rational> = force / acceleration
+let pressureFromForceArea: Quantity<Pressure, Rational> = force / area
+let areaFromForcePressure: Quantity<Area, Rational> = force / pressure
+let powerFromEnergyTime: Quantity<Power, Rational> = energy / elapsedTime
+let timeFromEnergyPower: Quantity<ElapsedTime, Rational> = energy / power
+let frequencyFromScalarTime: Quantity<Frequency, Rational> = scalar / elapsedTime
+let timeFromScalarFrequency: Quantity<ElapsedTime, Rational> = scalar / frequency
+let rateFromDifferenceTime: Quantity<TemperatureRate, Rational> = temperatureDifference / elapsedTime
+let timeFromDifferenceRate: Quantity<ElapsedTime, Rational> = temperatureDifference / temperatureRate
+let currentFromChargeTime: Quantity<ElectricCurrent, Rational> = electricCharge / elapsedTime
+let timeFromChargeCurrent: Quantity<ElapsedTime, Rational> = electricCharge / electricCurrent
+let voltageFromPowerCurrent: Quantity<Voltage, Rational> = power / electricCurrent
+let currentFromPowerVoltage: Quantity<ElectricCurrent, Rational> = power / voltage
+let resistanceFromVoltageCurrent: Quantity<Resistance, Rational> = voltage / electricCurrent
+let currentFromVoltageResistance: Quantity<ElectricCurrent, Rational> = voltage / resistance
+let conductanceFromCurrentVoltage: Quantity<Conductance, Rational> = electricCurrent / voltage
+let voltageFromCurrentConductance: Quantity<Voltage, Rational> = electricCurrent / conductance
+let capacitanceFromChargeVoltage: Quantity<Capacitance, Rational> = electricCharge / voltage
+let voltageFromChargeCapacitance: Quantity<Voltage, Rational> = electricCharge / capacitance
+let voltageFromFluxTime: Quantity<Voltage, Rational> = magneticFlux / elapsedTime
+let timeFromFluxVoltage: Quantity<ElapsedTime, Rational> = magneticFlux / voltage
+let fieldFromFluxArea: Quantity<MagneticFluxDensity, Rational> = magneticFlux / area
+let areaFromFluxField: Quantity<Area, Rational> = magneticFlux / magneticFluxDensity
+let inductanceFromFluxCurrent: Quantity<Inductance, Rational> = magneticFlux / electricCurrent
+let currentFromFluxInductance: Quantity<ElectricCurrent, Rational> = magneticFlux / inductance
+let activityFromAmountTime: Quantity<CatalyticActivity, Rational> = amount / elapsedTime
+let timeFromAmountActivity: Quantity<ElapsedTime, Rational> = amount / catalyticActivity
+let intensityFromFluxAngle: Quantity<LuminousIntensity, Rational> = luminousFlux / solidAngle
+let angleFromFluxIntensity: Quantity<SolidAngle, Rational> = luminousFlux / luminousIntensity
+let illuminanceFromFluxArea: Quantity<Illuminance, Rational> = luminousFlux / area
+let areaFromFluxIlluminance: Quantity<Area, Rational> = luminousFlux / illuminance
+let rateFromInformationTime: Quantity<DataRate, Rational> = information / elapsedTime
+let timeFromInformationRate: Quantity<ElapsedTime, Rational> = information / dataRate

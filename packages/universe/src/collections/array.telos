@@ -4,6 +4,7 @@
 //! indexed lookup, slice projections, and iteration.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import IndexError
 
 export Array
 
@@ -19,12 +20,12 @@ native class Array<T> is Collection {
 
   size { self.rawLength }
 
-  first {
+  first -> Option<T | None> {
     if self.size == 0 { return None }
     return Some(self.at(0))
   }
 
-  last {
+  last -> Option<T | None> {
     if self.size == 0 { return None }
     return Some(self.at(self.size - 1))
   }

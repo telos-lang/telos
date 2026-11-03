@@ -19,10 +19,6 @@ native class Error is Object {
   /// Creates a blank `Error` with no message.
   @constructor
   new() {
-    _message = None
-    _kind = None
-    _cause = None
-    _displaced = None
   }
 
   /// Creates an `Error` initialized with a message string.
@@ -31,9 +27,6 @@ native class Error is Object {
   @constructor
   new(_ msg) {
     _message = msg
-    _kind = None
-    _cause = None
-    _displaced = None
   }
 
   /// Initializes all metadata fields of this error.
@@ -82,3 +75,5 @@ class UnwrapError is Error {
 
 /// Raised when an asynchronous operation or future times out.
 class TimeoutError is Error {}
+
+export MessageNotUnderstood, TimeoutError, UseAfterCloseError
