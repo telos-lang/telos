@@ -1,4 +1,4 @@
 class Service {
-  @constructor new() { }
-  consume(_ value) { value }
+  init Self() { }
+  consume(_ value: Cat | Dog) -> Cat | Dog = value
 }

@@ -14,7 +14,7 @@ data ParseStep<T> {
 /// Commitment operations for explicit parser sequencing and choice.
 class ParseControl {
   /// Commit a failure; successful steps pass through unchanged.
-  @class const commit<T>(_ step: ParseStep<T>) -> ParseStep<T> {
+  const Self.commit<T>(_ step: ParseStep<T>) -> ParseStep<T> {
     match step {
       ParseStep::Success(value, next) => ParseStep<T>::Success(value, next)
       ParseStep::Failure(error, _) => ParseStep<T>::Failure(error, true)
@@ -22,7 +22,7 @@ class ParseControl {
   }
 
   /// Make a failure recoverable without discarding its diagnostic offset.
-  @class const attempt<T>(_ step: ParseStep<T>) -> ParseStep<T> {
+  const Self.attempt<T>(_ step: ParseStep<T>) -> ParseStep<T> {
     match step {
       ParseStep::Success(value, next) => ParseStep<T>::Success(value, next)
       ParseStep::Failure(error, _) => ParseStep<T>::Failure(error, false)
@@ -30,7 +30,7 @@ class ParseControl {
   }
 
   /// Propagate a nested result after a preceding successful step.
-  @class const afterProgress<T>(_ step: ParseStep<T>, _ start: Int, _ current: Int) -> ParseStep<T> {
+  const Self.afterProgress<T>(_ step: ParseStep<T>, _ start: Int, _ current: Int) -> ParseStep<T> {
     match step {
       ParseStep::Success(value, next) => ParseStep<T>::Success(value, next)
       ParseStep::Failure(error, committed) => ParseStep<T>::Failure(error, committed or current != start)

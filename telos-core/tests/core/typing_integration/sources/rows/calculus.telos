@@ -1,18 +1,15 @@
 class RowCalculusProbe {
-    @class
-    preserveRemainder() {
+    Self.preserveRemainder() -> { name: String, stable: Bool, version: Int } {
         let mut result = RowCalculus.preserve({ name: "Telos", stable: true, version: 1 })
         result
     }
 
-    @class
-    preserveValueAndRow() {
+    Self.preserveValueAndRow() -> { value: Int, cached: Bool, label: String } {
         let mut result = RowCalculus.preserveValue({ value: 42, cached: true, label: "answer" })
         result
     }
 
-    @class
-    annotateHigherOrder() {
+    Self.annotateHigherOrder() -> { value: Int, mapped: Bool, cached: Bool, name: String } {
         let mut result = RowCalculus.annotate(
             { value: 42, cached: true, name: "answer" },
             |value| { value == 42 }
@@ -20,14 +17,12 @@ class RowCalculusProbe {
         result
     }
 
-    @class
-    preserveEmptyRemainder() {
+    Self.preserveEmptyRemainder() -> { name: String } {
         let mut result = RowCalculus.preserve({ name: "Telos" })
         result
     }
 
-    @class
-    expectedResultSelectsRow() {
+    Self.expectedResultSelectsRow() -> { value: Int, label: String } {
         let mut result: { value: Int, label: String } = RowCalculus.make()
         result
     }

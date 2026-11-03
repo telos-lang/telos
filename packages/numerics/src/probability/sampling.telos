@@ -6,14 +6,12 @@ class SampleIterator<D, G> {
   _distribution: D
   mut _generator: G
 
-  @constructor
-  private create(_ distribution: D, _ generator: G) {
+  private init Self.create(_ distribution: D, _ generator: G) {
     _distribution = distribution
     _generator = generator
   }
 
-  @class
-  new(_ distribution: D, _ generator: G) -> SampleIterator<D, G> {
+  Self.new(_ distribution: D, _ generator: G) -> SampleIterator<D, G> {
     SampleIterator.create(distribution, generator)
   }
 
@@ -29,8 +27,7 @@ impl<D, G> Iterator for SampleIterator<D, G>
 }
 
 class Sampling {
-  @class
-  sampleMany<D, G>(_ distribution: D, count n: Int, using generator: G) -> List<<D as Distribution>::Output>
+  Self.sampleMany<D, G>(_ distribution: D, count n: Int, using generator: G) -> List<<D as Distribution>::Output>
     where D |= Distribution, G |= Generator
   {
     if n < 0 { ArgumentError.new("sampleMany count must be nonnegative").raise() }
@@ -45,8 +42,7 @@ class Sampling {
     return result
   }
 
-  @class
-  samples<D, G>(of distribution: D, using generator: G) -> SampleIterator<D, G>
+  Self.samples<D, G>(of distribution: D, using generator: G) -> SampleIterator<D, G>
     where D |= Distribution, G |= Generator
   { SampleIterator.new(distribution, generator) }
 }

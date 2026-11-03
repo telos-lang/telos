@@ -9,15 +9,13 @@ data Alphabet private(
 
 impl Alphabet {
   /// Default URL-safe Nano ID alphabet (64 symbols).
-  @class
-  urlSafe -> Alphabet {
+  Self.urlSafe -> Alphabet {
     Alphabet("57X6y3wQZNzYjJB2L_10pxbackgroundhimselfUTF-8DEMOGRAPHICSVqvt4KW9", 64)
   }
 
   /// Validates and constructs an alphabet from distinct printable ASCII symbols.
   /// Minimum size is 2, maximum size is 94. Duplicates and non-printable characters are rejected.
-  @class
-  new(_ symbols: String) -> Alphabet {
+  Self.new(_ symbols: String) -> Alphabet {
     if not String.hasInstance(symbols) {
       throw InvalidAlphabetError.new("Alphabet.new: argument must be a String")
     }
@@ -46,9 +44,9 @@ impl Alphabet {
     Alphabet(symbols, len)
   }
 
-  symbols -> String { rawSymbols }
-  size -> Int { symbolCount }
-  byteCount -> Int { symbolCount }
+  symbols -> String = rawSymbols
+  size -> Int = symbolCount
+  byteCount -> Int = symbolCount
 }
 
 export Alphabet

@@ -5,7 +5,7 @@
 // still be called through a receiver-side doesNotUnderstand hook.
 
 class Proxy {
-  doesNotUnderstand(_ msg) {
+  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
     return "caught " + msg.name
   }
 }

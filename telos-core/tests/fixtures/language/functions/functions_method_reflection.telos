@@ -12,7 +12,7 @@
 // needed (those are U-LEX-gated, see the `pending/` fixtures in this
 // directory).
 class Greeter {
-  greet(_ name) {
+  greet(_ name: String) -> String {
     return "Hello, " + name
   }
 }

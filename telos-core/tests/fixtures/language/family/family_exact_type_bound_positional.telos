@@ -4,8 +4,7 @@
 // A class expression is the bound receiver for a class-side exact Family.
 
 class MathUtil {
-  @class
-  square(_ n) { return n * n }
+  Self.square(_ n: Int) -> Int { return n * n }
 }
 let f = &MathUtil.square(_)
 System.print(f(6))

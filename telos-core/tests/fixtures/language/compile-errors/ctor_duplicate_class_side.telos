@@ -1,6 +1,4 @@
 class Foo {
-  @class
-  new(_ value) { 1 }
-  @class
-  new(_ value) { 2 }
+  Self.new(_ value: Int) -> Int = 1
+  Self.new(_ value: Int) -> Int = 2
 }

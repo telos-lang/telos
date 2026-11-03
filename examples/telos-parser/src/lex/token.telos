@@ -104,8 +104,7 @@ class TokenBuffer {
 }
 
 impl TokenBuffer {
-    @class
-    new(
+    Self.new(
         _ source: SourceText,
         _ tokens: List<Token>
     ) -> TokenBuffer {

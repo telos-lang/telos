@@ -10,16 +10,16 @@ data Rule<Head, *Body> {
 
 impl<Head, *Body> Rule<Head, *Body> {
   /// Returns the number of stored entries.
-  size -> Int { body.size }
+  size -> Int = body.size
 
   /// Reports whether the rule has an empty body.
-  isFact -> Bool { size == 0 }
+  isFact -> Bool = size == 0
 
   /// Reads a zero-based body goal.
-  goal(at index: Int) -> Dynamic { body[index] }
+  goal(at index: Int) -> Dynamic = body[index]
 
   /// Renders the value for diagnostics and examples.
-  toString -> String { "Rule(\(head) :- \(body))" }
+  toString -> String = "Rule(\(head) :- \(body))"
 }
 
 impl<Head, *Body> Clause for Rule<Head, *Body> {}

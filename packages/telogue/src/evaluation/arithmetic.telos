@@ -12,8 +12,7 @@ from .numeric_functions import NumericFunctions
 /// Evaluates numeric expression trees using scoped variable bindings.
 class ArithmeticEvaluator {
   /// Resolves a numeric leaf, reporting unbound or nonnumeric operands.
-  @class
-  internal arithmeticTerm(
+  internal Self.arithmeticTerm(
     _ value: Dynamic,
     in substitution: Substitution,
     scope: VariableScopeId
@@ -33,8 +32,7 @@ class ArithmeticEvaluator {
   }
 
   /// Evaluates an expression from left to right against the current bindings.
-  @class
-  internal evaluate(
+  internal Self.evaluate(
     _ expression: ArithmeticExpr,
     in substitution: Substitution,
     scope: VariableScopeId

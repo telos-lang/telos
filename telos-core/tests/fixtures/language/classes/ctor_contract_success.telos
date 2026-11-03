@@ -1,8 +1,7 @@
 class Positive {
   mut _value
-  @constructor
   @requires(value > 0)
-  new(_ value) { _value = value }
-  value { _value }
+  init Self(_ value) { _value = value }
+  value -> Int = _value
 }
 System.print(Positive.new(3).value)

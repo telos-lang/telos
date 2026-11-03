@@ -17,8 +17,8 @@ native class Error is Object {
   mut _displaced
 
   /// Creates a blank `Error` with no message.
-  @constructor
-  new() {
+
+  init Self() {
     _message = None
     _kind = None
     _cause = None
@@ -28,8 +28,8 @@ native class Error is Object {
   /// Creates an `Error` initialized with a message string.
   ///
   /// @param msg The error description.
-  @constructor
-  new(_ msg) {
+
+  init Self(_ msg) {
     _message = msg
     _kind = None
     _cause = None
@@ -37,7 +37,7 @@ native class Error is Object {
   }
 
   /// Initializes all metadata fields of this error.
-  initialize(with msg, of kind, from cause, displaced) {
+  initialize(with msg: String, of kind: Symbol, from cause: Option<Error>, displaced: Option<Dynamic>) -> Unit {
     _message = msg
     _kind = kind
     _cause = cause
@@ -45,22 +45,14 @@ native class Error is Object {
   }
 
   /// The symbolic error classification kind, if set.
-  kind { _kind }
-
-  /// Sets the symbolic error classification kind.
-  kind=(_ value) { _kind = value }
+  kind=(_) via mut _kind
 
   /// The underlying cause of this error, if chained.
-  cause { _cause }
-
-  /// Sets the underlying causal error.
-  cause=(_ value) { _cause = value }
+  cause=(_) via mut _cause
 
   /// The displaced object associated with this error, if any.
-  displaced { _displaced }
+  displaced=(_) via mut _displaced
 
-  /// Sets the displaced object for this error.
-  displaced=(_ value) { _displaced = value }
 }
 
 /// Raised when a receiver does not understand an invoked selector.

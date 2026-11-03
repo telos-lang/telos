@@ -4,10 +4,10 @@
 // AnyNamed includes getter/setter/method selectors. `name(...)` is method-only.
 
 class Box {
-  value { 1 }
-  value() { 2 }
-  value(_ x) { 3 }
-  value=(_ x) { 4 }
+  value -> Int = 1
+  value() -> Int = 2
+  value(_ x: Int) -> Int = 3
+  value=(_ x) -> Int { 4 }
 }
 
 System.print((Box >> #value...).size)

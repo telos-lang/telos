@@ -1,6 +1,5 @@
 class ShapeOps {
-    @class
-    identityRecord<**R>(
+    Self.identityRecord<**R>(
         _ value: { label: String, **R }
     ) -> { label: String, **R} {
         value

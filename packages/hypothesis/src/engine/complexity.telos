@@ -6,8 +6,7 @@ data ExampleComplexity(choiceCount: Int, magnitude: Int)
 
 impl ExampleComplexity {
   /// Measures choice count first, then distance from each shrink target.
-  @class
-  of(example: Examples.Example) -> ExampleComplexity {
+  Self.of(example: Examples.Example) -> ExampleComplexity {
     let mut magnitude = 0
     let choices = example.choices
     let mut index = 0

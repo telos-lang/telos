@@ -7,11 +7,9 @@
 class Person {
   mut _name
   mut _city
-  @constructor
-  new(name, city) { _name = name; _city = city }
-  @constructor
-  new(name) { _name = name; _city = "Unknown" }
-  city { _city }
+  init Self(name, city) { _name = name; _city = city }
+  init Self(name) { _name = name; _city = "Unknown" }
+  city -> String = _city
 }
 System.print(Person.new(name: "Ada", city: "London").city)
 System.print(Person.new(name: "Bob").city)

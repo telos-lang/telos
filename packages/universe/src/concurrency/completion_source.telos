@@ -13,8 +13,8 @@ class CompletionSource<T> {
   mut _future
 
   /// Creates a new completion source and its underlying pending future.
-  @constructor
-  new() {
+
+  init Self() {
     let f: Future<T> = Future.new()
     _future = f
   }

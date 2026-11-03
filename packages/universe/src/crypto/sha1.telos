@@ -11,29 +11,29 @@ from universe.errors.argument import ArgumentError
 /// Provided for standard compatibility (such as UUIDv5 generation);
 /// SHA-1 is not collision-resistant and must not be used for new security protocols.
 class SHA1 {
-  @class
-  private rotate(_ word: Int, _ count: Int) -> Int {
+
+  private Self.rotate(_ word: Int, _ count: Int) -> Int {
     ((word << count) | (word >> (32 - count))) & 0xffffffff
   }
 
-  @class
-  private roundFunction(_ t: Int, _ b: Int, _ c: Int, _ d: Int) -> Int {
+
+  private Self.roundFunction(_ t: Int, _ b: Int, _ c: Int, _ d: Int) -> Int {
     if t < 20 { return (b & c) | ((~b) & d) }
     if t < 40 { return b ^ c ^ d }
     if t < 60 { return (b & c) | (b & d) | (c & d) }
     b ^ c ^ d
   }
 
-  @class
-  private roundConstant(_ t: Int) -> Int {
+
+  private Self.roundConstant(_ t: Int) -> Int {
     if t < 20 { return 0x5a827999 }
     if t < 40 { return 0x6ed9eba1 }
     if t < 60 { return 0x8f1bbcdc }
     0xca62c1d6
   }
 
-  @class
-  private schedule(_ padded: Bytes, _ offset: Int) -> List<Int> {
+
+  private Self.schedule(_ padded: Bytes, _ offset: Int) -> List<Int> {
     let words = List<Int>.new()
     let mut t = 0
     while t < 16 {
@@ -50,8 +50,8 @@ class SHA1 {
     words
   }
 
-  @class
-  private compress(_ padded: Bytes, _ offset: Int, _ h: (Int, Int, Int, Int, Int)) -> (Int, Int, Int, Int, Int) {
+
+  private Self.compress(_ padded: Bytes, _ offset: Int, _ h: (Int, Int, Int, Int, Int)) -> (Int, Int, Int, Int, Int) {
     let words = SHA1.schedule(padded, offset)
     let mut a = h[0]
     let mut b = h[1]
@@ -79,8 +79,8 @@ class SHA1 {
     )
   }
 
-  @class
-  private writeWord(_ out: Bytes, _ offset: Int, _ word: Int) -> Unit {
+
+  private Self.writeWord(_ out: Bytes, _ offset: Int, _ word: Int) -> Unit {
     let mut i = 0
     while i < 4 {
       out.set(offset + i, (word >> ((3 - i) * 8)) & 255)
@@ -93,8 +93,8 @@ class SHA1 {
   /// @param input — Message data to hash.
   /// @returns Exactly 20 digest octets as [`Bytes`].
   /// @raises ArgumentError — When `input` length exceeds the 64-bit length limit.
-  @class
-  hash(_ input: Bytes) -> Bytes {
+
+  Self.hash(_ input: Bytes) -> Bytes {
     let length = input.size
     if length >= (1 << 61) {
       throw ArgumentError.new("SHA-1 message exceeds the 64-bit length field")

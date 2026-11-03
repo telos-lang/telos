@@ -12,8 +12,7 @@
 // ============================================================
 
 class Check {
-  @class
-  approx(_ a, _ b) {
+  Self.approx(_ a: Number, _ b: Number) -> Bool {
     let d = a - b
     if (d < 0) { d = 0 - d }
     return d < 0.00001
@@ -24,8 +23,7 @@ class Simpson {
   // Composite Simpson's rule over [a, b] with n (even) subintervals:
   //   h/3 * [ f(x0) + 4 f(x1) + 2 f(x2) + 4 f(x3) + ... + f(xn) ]
   // `f` is any block taking one number and returning a number.
-  @class
-  integrate(_ f, _ a, _ b, _ n) {
+  Self.integrate(_ f: (Number) -> Number, _ a: Number, _ b: Number, _ n: Int) -> Number {
     let h = (b - a) / n
     let s = f.call(a) + f.call(b)
     let k = 1

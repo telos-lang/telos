@@ -4,10 +4,9 @@
 
 class Box {
   mut _value
-  @constructor
-  new() { _value = 1 }
-  value { _value }
-  value=(_ x) { _value = x }
+  init Self() { _value = 1 }
+  value -> Int = _value
+  value=(_ x: Int) -> Unit { _value = x }
 }
 let b = Box.new()
 let setter = (Box >> #value=(_)).bind(b)

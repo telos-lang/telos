@@ -1,6 +1,5 @@
 class Probe {
-    @class
-    run() {
+    Self.run() -> Unit {
         let mut value = Either::Left("failure")
     }
 }

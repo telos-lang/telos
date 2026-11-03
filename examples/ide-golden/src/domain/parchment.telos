@@ -56,19 +56,19 @@ class Hummingbird is ApodiformBird {}
 class Colibri is Hummingbird {}
 
 class Falcons {
-  @class Peregrine {
+  Self.Peregrine -> Peregrine {
     Peregrine.new()
   }
 
-  @class Saker {
+  Self.Saker -> Saker {
     Saker.new()
   }
 
-  @class Gyrfalcon {
+  Self.Gyrfalcon -> Gyrfalcon {
     Gyrfalcon.new()
   }
 
-  @class doesBelong(_ bird: Bird) {
+  Self.doesBelong(_ bird: Bird) -> Bool {
     if bird is Falcon {
       true
     } else {
@@ -78,7 +78,7 @@ class Falcons {
 }
 
 class Main {
-  @class main {
+  Self.main -> Unit {
     let mut peregrine = Falcons.Peregrine
     let mut saker = Falcons.Saker
     let mut gyrfalcon = Falcons.Gyrfalcon

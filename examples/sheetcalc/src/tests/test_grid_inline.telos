@@ -1,17 +1,16 @@
 class TestGrid {
-  mut _cells
-  mut _minCol
-  @constructor
-  new() {
+  mut _cells: Map<String, String>
+  mut _minCol: Int
+  init Self() {
     System.print("[TestGrid construct] running")
     _cells = Map.new()
     _minCol = -1
   }
 
-  minCol { _minCol }
-  cells { _cells }
+  minCol -> Int = _minCol
+  cells -> Map<String, String> = _cells
 
-  set(_ ref, _ cell) {
+  set(_ ref: String, _ cell: String) -> Unit {
     System.print("[TestGrid.set] called")
     _cells.at(ref, put: cell)
     System.print("[TestGrid.set] done")
@@ -19,8 +18,7 @@ class TestGrid {
 }
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("Test inline Grid")
     let g = TestGrid.new()
     System.print("Grid created, minCol = " + g.minCol.toString)

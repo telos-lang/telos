@@ -1,5 +1,5 @@
 class MyList {
-  map(f) { f(self) }
+  map<T: Type>(_ f: (Self) -> T) -> T = f(self)
 }
 let map_ref = &MyList.map...;
 System.print(Family.hasInstance(map_ref))

@@ -15,8 +15,7 @@ class TypeParameter is Descriptors.TypeDescriptor || {
   const _bound: Option<Type>
   const _constraints: const List<Type>
 
-  @constructor
-  new(
+  init Self(
     name: Symbol,
     owner: TypeParameterOwner,
     index: Int,
@@ -50,8 +49,7 @@ class TypeParameter is Descriptors.TypeDescriptor || {
     _constraints = constraints
   }
 
-  @class
-  invariant(name: Symbol, owner: TypeParameterOwner, index: Int) -> TypeParameter {
+  Self.invariant(name: Symbol, owner: TypeParameterOwner, index: Int) -> TypeParameter {
     return TypeParameter.new(
       name: name,
       owner: owner,

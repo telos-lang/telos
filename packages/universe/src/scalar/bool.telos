@@ -8,15 +8,15 @@ from universe.text.errors import BoolParseError
 ///
 /// `Bool` provides core logical operations (`and`, `or`, `not`) and string conversion.
 native primitive class Bool is Object {
-  @class
-  native new() -> Bool
 
-  @class
-  native new(_ value: Dynamic) -> Bool
+  native Self.new() -> Bool
+
+
+  native Self.new(_ value: Dynamic) -> Bool
 
   /// Parses a boolean from text (`"true"` or `"false"`).
-  @class
-  parse(_ text) -> Result<Bool, BoolParseError> {
+
+  Self.parse(_ text: Dynamic) -> Result<Bool, BoolParseError> {
     let s = text.toString
     if s == "true" {
       return Result::Ok(true)
@@ -36,7 +36,7 @@ native primitive class Bool is Object {
   native hash -> Int
 
   /// Returns the string representation (`"true"` or `"false"`).
-  toString {
+  toString -> String {
     if self {
       "true"
     } else {

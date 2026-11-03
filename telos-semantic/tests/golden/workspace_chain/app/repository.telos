@@ -4,8 +4,7 @@
 import app.model.User
 
 class UserRepository {
-  @class
-  load() -> User {
+  Self.load() -> User {
     User.new()
   }
 }

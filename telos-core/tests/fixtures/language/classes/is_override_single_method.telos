@@ -15,8 +15,8 @@ class Shape {
 }
 
 class Probe {
-  @class drawable(_ o: Object) -> Bool { o is Drawable }
-  @class notDrawable(_ o: Object) -> Bool { o is not Drawable }
+  Self.drawable(_ o: Object) -> Bool = o is Drawable
+  Self.notDrawable(_ o: Object) -> Bool = o is not Drawable
 }
 
 let s = Shape.new()

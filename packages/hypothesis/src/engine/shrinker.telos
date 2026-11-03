@@ -20,8 +20,7 @@ class Shrinker<T, S>
   _pass: IntegerShrinkPass
   _specification: PropertySpec<T, S>
 
-  @constructor
-  new(specification: PropertySpec<T, S>, pass: IntegerShrinkPass) {
+  init Self.new(specification: PropertySpec<T, S>, pass: IntegerShrinkPass) {
     _specification = specification
     _pass = pass
   }

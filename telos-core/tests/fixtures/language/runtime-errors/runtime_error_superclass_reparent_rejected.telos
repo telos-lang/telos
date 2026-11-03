@@ -8,11 +8,9 @@
 // method to an existing class) is unaffected by the seal — see
 // `classes/class_method_reopen_after_definition.telos`.
 class A {
-  @constructor
-  new() { }
+  init Self() { }
 }
 class B is A {
-  @constructor
-  new() { }
+  init Self() { }
 }
 B.superclass = Object

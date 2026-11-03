@@ -1,13 +1,13 @@
 class FieldBase {
   mut _count: Int
-  @constructor new() { _count = 5 }
-  value() { _count }
+  init Self() { _count = 5 }
+  value() -> Int = _count
 }
 
 class FieldChild is FieldBase {
   _label: String = "child"
-  @constructor new() { super.new() }
-  label() { _label }
+  init Self() { super.new() }
+  label() -> String = _label
 }
 
 let child = FieldChild.new()

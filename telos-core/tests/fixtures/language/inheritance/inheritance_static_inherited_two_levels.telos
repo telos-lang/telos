@@ -8,17 +8,13 @@
 // hop, to find it.
 
 class Grand {
-  @constructor
-  new() { }
-  @class
-  kingdom { "Animalia" }
+  init Self() { }
+  Self.kingdom -> String = "Animalia"
 }
 class Animal is Grand {
-  @constructor
-  new() { }
+  init Self() { }
 }
 class Dog is Animal {
-  @constructor
-  new() { }
+  init Self() { }
 }
 System.print(Dog.kingdom)

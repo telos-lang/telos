@@ -6,13 +6,12 @@
 
 class Vec {
   mut _x
-  @constructor
-  new(_ x) { _x = x }
-  x { _x }
-  +(_ other) { return Vec.new(_x + other.x) }
+  init Self(_ x) { _x = x }
+  x -> Int = _x
+  +(_ other: Vec) -> Vec { return Vec.new(_x + other.x) }
 }
 class Vec3 is Vec {
-  +(_ other) {
+  +(_ other: Vec3) -> Int {
     let r = super.+(other);
     return r.x;
   }

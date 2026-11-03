@@ -1,12 +1,12 @@
 class Parent {
-  run() {}
-  parentOnly() {}
+  run() -> Unit {}
+  parentOnly() -> Unit {}
 }
 
 class Child is Parent {
-  @constructor new() {}
-  run() {}
-  childOnly() {}
+  init Self() {}
+  run() -> Unit {}
+  childOnly() -> Unit {}
 }
 
 let child = Child.new()

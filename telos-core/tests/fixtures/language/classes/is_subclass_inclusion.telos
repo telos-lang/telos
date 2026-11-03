@@ -9,9 +9,9 @@ class Animal {}
 class Dog is Animal {}
 
 class Probe {
-  @class isAnimal(_ a: Object) -> Bool { a is Animal }
-  @class isDog(_ a: Animal) -> Bool { a is Dog }
-  @class notDog(_ a: Animal) -> Bool { a is not Dog }
+  Self.isAnimal(_ a: Object) -> Bool { a is Animal }
+  Self.isDog(_ a: Animal) -> Bool { a is Dog }
+  Self.notDog(_ a: Animal) -> Bool { a is not Dog }
 }
 
 let d = Dog.new()

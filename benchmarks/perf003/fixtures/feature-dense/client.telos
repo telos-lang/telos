@@ -4,7 +4,7 @@ from .helpers import Floats, Helpers
 import .helpers as helpers
 
 class Client {
-  @class run<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
+  Self.run<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
     let local = snapshot
     let a = local(input)
     let b = helpers.snapshot(input)

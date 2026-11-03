@@ -12,7 +12,7 @@
 // NEGATIVE lane (U-REOPEN-FIX graduation from `iteration/pending`): the
 // process exits non-zero with the diagnostic on stdout/stderr.
 class Truthy {
-    ifTrue(_ block) { return block.call() }
+    ifTrue(_ block: () -> Unit) -> Unit { return block.call() }
 }
 
 for x in [1, 2, 3] {

@@ -5,11 +5,10 @@
 class Person {
   mut _name
   mut _age
-  @constructor
-  new(name) { _name = name }
-  name { _name }
-  age { _age }
-  age=(_ v) { _age = v }
+  init Self(name) { _name = name }
+  name -> String = _name
+  age -> Int = _age
+  age=(_ v: Int) -> Unit { _age = v }
 }
 let p = Person.new(name: "Ada")
 System.print(p.age)

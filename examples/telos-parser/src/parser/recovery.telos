@@ -1,7 +1,7 @@
 from parser.parser import Parser
 
 impl Parser {
-    recoverDeclaration {
+    recoverDeclaration -> Unit {
         recoverDeclaration(current.kind)
     }
 
@@ -15,11 +15,11 @@ impl Parser {
             | Keyword(Type)
             | RightBrace
             | Eof
-    ) {
+    ) -> Unit {
         ()
     }
 
-    recoverDeclaration(_ kind: TokenKind) {
+    recoverDeclaration(_ kind: TokenKind) -> Unit {
         advance
         recoverDeclaration()
     }

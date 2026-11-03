@@ -13,8 +13,7 @@ class SnowflakeNode {
   mut _lastMillis: Int
   mut _sequence: Int
 
-  @constructor
-  private create(_ nodeId: Int, _ layout: SnowflakeLayout) {
+  private init Self.create(_ nodeId: Int, _ layout: SnowflakeLayout) {
     self._nodeId = nodeId
     self._layout = layout
     self._started = false
@@ -22,21 +21,19 @@ class SnowflakeNode {
     self._sequence = 0
   }
 
-  @class
-  new(_ nodeId: Int) -> SnowflakeNode {
+  Self.new(_ nodeId: Int) -> SnowflakeNode {
     SnowflakeNode.configured(nodeId: nodeId, layout: SnowflakeLayout.twitter)
   }
 
-  @class
-  configured(nodeId: Int, layout: SnowflakeLayout) -> SnowflakeNode {
+  Self.configured(nodeId: Int, layout: SnowflakeLayout) -> SnowflakeNode {
     if nodeId < 0 or nodeId > layout.nodeMax {
       throw ArgumentError.new("Snowflake node ID is outside the configured node-bit range")
     }
     SnowflakeNode.create(nodeId, layout)
   }
 
-  nodeId -> Int { self._nodeId }
-  layout -> SnowflakeLayout { self._layout }
+  nodeId -> Int = self._nodeId
+  layout -> SnowflakeLayout = self._layout
 
   /// Raises rather than wrapping on clock rollback, sequence exhaustion, or
   /// timestamp overflow. Repeated calls in one millisecond advance the step.

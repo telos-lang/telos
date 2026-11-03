@@ -7,8 +7,8 @@
 class Tracer {
 
   /// Returns a standard output tracer.
-  @class
-  stdout -> Tracer { Tracer.new() }
+
+  Self.stdout -> Tracer = Tracer.new()
 
   /// Records callable entry with argument representation.
   enter(_ name: Object, _ args: Object) -> Unit {

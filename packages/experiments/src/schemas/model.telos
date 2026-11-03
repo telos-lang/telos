@@ -18,14 +18,14 @@ impl<P, N: Int> ModelSchema<P, N> where P |= Product {
   type Model = P
   type Shape = <P as Product>::Shape
   type Coordinates = Sized<Float, N>
-  @class empty() -> ModelSchema<P, N> where N == 0 {
+  Self.empty() -> ModelSchema<P, N> where N == 0 {
     ModelSchema<P, N>(Sized<Column, N>.from(Chain<Column>::Empty),
       |_| { Result::Ok(Sized<Float, N>.from(Chain<Float>::Empty)) },
       |_, base| { Result::Ok(base) })
   }
-  columns -> Sized<Column, N> { self.columns }
-  encode(_ model: P) -> Result<Sized<Float, N>, ModelError> { self.encodeModel.call(model) }
-  decode(_ coordinates: Sized<Float, N>, into base: P) -> Result<P, ModelError> { self.decodeModel.call(coordinates, base) }
+  columns -> Sized<Column, N> = self.columns
+  encode(_ model: P) -> Result<Sized<Float, N>, ModelError> = self.encodeModel.call(model)
+  decode(_ coordinates: Sized<Float, N>, into base: P) -> Result<P, ModelError> = self.decodeModel.call(coordinates, base)
 
   /// Append in declaration order. M must be the successor extent; it is checked
   /// before composition, avoiding a claim of symbolic arithmetic normalization.

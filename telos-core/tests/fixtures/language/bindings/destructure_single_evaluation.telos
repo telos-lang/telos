@@ -7,8 +7,7 @@
 let mut count = 0
 
 class Producer {
-  @class
-  counterTuple() {
+  Self.counterTuple() -> (Int, Int) {
     count = count + 1
     return (1, 2)
   }

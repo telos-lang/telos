@@ -3,11 +3,11 @@
 // status: PASS
 
 class ParentRest {
-  route(*items) { return 100 + items.size }
+  route(*items: PositionalPack<Dynamic>) -> Int { return 100 + items.size }
 }
 
 class ChildRest is ParentRest {
-  route(_ fixed, **extra) { return 200 + extra.size }
+  route(_ fixed: Int, **extra: LabeledPack<Dynamic>) -> Int { return 200 + extra.size }
 }
 
 let child = ChildRest.new()

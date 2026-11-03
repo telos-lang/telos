@@ -21,8 +21,7 @@ data SolutionStream private(
 
 impl SolutionStream {
   /// Creates an answer cursor positioned before the first proof.
-  @class
-  internal from(
+  internal Self.from(
     _ search: SearchSession,
     _ goals: LogicSequence<Dynamic>,
     _ scope: VariableScopeId,

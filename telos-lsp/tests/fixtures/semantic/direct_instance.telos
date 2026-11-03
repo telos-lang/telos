@@ -1,8 +1,8 @@
 class Person {
-  @constructor new() {}
-  greet() { "hello" }
-  name { "Ada" }
-  rename(_ value) { value }
+  init Self() {}
+  greet() -> String = "hello"
+  name -> String = "Ada"
+  rename(_ value: Dynamic) -> Dynamic = value
 }
 
 let person = Person.new()

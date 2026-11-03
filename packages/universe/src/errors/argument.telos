@@ -21,13 +21,13 @@ class DuplicateKeyError is Error {
   /// Creates a duplicate key error for `key`.
   ///
   /// @param key — The duplicated key.
-  @constructor
-  new(_ key) {
+
+  init Self(_ key) {
     super.new("Duplicate key: " + key.toString)
     _key = key
   }
   /// Returns the duplicate key that caused this error.
-  key { _key }
+  key via _key
 }
 
 /// Raised when associating a pair in a Bijection conflicts with an existing mapping.

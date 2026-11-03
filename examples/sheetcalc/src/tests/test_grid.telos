@@ -5,8 +5,7 @@ import "./src/grid/ref_range" as RefRange
 import "./src/value/cell_value" as Value
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("L2 Grid layer tests")
     System.print("")
 

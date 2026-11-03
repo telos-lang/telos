@@ -4,8 +4,7 @@ from .errors import SnowflakeParseError
 /// Encoding helpers shared by the value's text representations. All decoders
 /// accumulate bounded positive Ints; they never wrap the host's signed i64.
 class SnowflakeCodec {
-  @class
-  internal encode(_ raw: Int, _ alphabet: String) -> String {
+  internal Self.encode(_ raw: Int, _ alphabet: String) -> String {
     let digits = Bytes.fromString(alphabet)
     let base = digits.size
     if raw == 0 { return digits.slice(0, 1).utf8.unwrap }
@@ -20,8 +19,7 @@ class SnowflakeCodec {
     out.slice(end, 64).utf8.unwrap
   }
 
-  @class
-  internal decode(_ text: String, _ alphabet: String, _ ignoreCase: Bool) -> Result<Int, SnowflakeParseError> {
+  internal Self.decode(_ text: String, _ alphabet: String, _ ignoreCase: Bool) -> Result<Int, SnowflakeParseError> {
     let bytes = Bytes.fromString(text)
     if bytes.size == 0 { return Result::Error(SnowflakeParseError::InvalidLength(0)) }
     if bytes.size > 63 { return Result::Error(SnowflakeParseError::OutOfRange) }
@@ -50,8 +48,7 @@ class SnowflakeCodec {
 
   /// Go Snowflake's Base64 form encodes the decimal ASCII representation,
   /// rather than an eight-byte binary integer.
-  @class
-  internal encodeBase64(_ decimal: String) -> String {
+  internal Self.encodeBase64(_ decimal: String) -> String {
     let input = Bytes.fromString(decimal)
     let alphabet = Bytes.fromString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
     let out = Bytes.new(((input.size + 2) ~/ 3) * 4)
@@ -71,8 +68,7 @@ class SnowflakeCodec {
     out.utf8.unwrap
   }
 
-  @class
-  private base64Digit(_ byte: Int, _ alphabet: Bytes) -> Int {
+  private Self.base64Digit(_ byte: Int, _ alphabet: Bytes) -> Int {
     let mut i = 0
     while i < 64 {
       if alphabet.at(i) == byte { return i }
@@ -81,8 +77,7 @@ class SnowflakeCodec {
     -1
   }
 
-  @class
-  internal decodeBase64(_ text: String) -> Result<String, SnowflakeParseError> {
+  internal Self.decodeBase64(_ text: String) -> Result<String, SnowflakeParseError> {
     let input = Bytes.fromString(text)
     if input.size == 0 or input.size % 4 != 0 { return Result::Error(SnowflakeParseError::InvalidFormat) }
     if input.size > 28 { return Result::Error(SnowflakeParseError::OutOfRange) }

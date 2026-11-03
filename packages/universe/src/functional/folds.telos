@@ -5,8 +5,8 @@ from .validation import Validation
 from universe.collections.iteration import Iterable
 
 class Folds {
-  @class
-  foldMap<I, M>(_ source: I, using f: (<I as Iterable>::Item) -> M) -> M
+
+  Self.foldMap<I, M>(_ source: I, using f: (<I as Iterable>::Item) -> M) -> M
     where I |= Iterable, M |= Semigroup, M |= Monoid
   {
     let mut result = M.empty
@@ -17,15 +17,15 @@ class Folds {
     result
   }
 
-  @class
-  combineAll<I, M>(_ source: I) -> M
+
+  Self.combineAll<I, M>(_ source: I) -> M
     where I |= Iterable, <I as Iterable>::Item == M, M |= Semigroup, M |= Monoid
   { Folds.foldMap(source, using: |value| { value }) }
 
   /// Stops at the first Error; neither f nor next is called for later inputs.
   /// Empty input succeeds with an empty persistent sequence.
-  @class
-  traverseResult<I, T, E>(_ source: I, using f: (<I as Iterable>::Item) -> Result<T, E>) -> Result<Chain<T>, E>
+
+  Self.traverseResult<I, T, E>(_ source: I, using f: (<I as Iterable>::Item) -> Result<T, E>) -> Result<Chain<T>, E>
     where I |= Iterable
   {
     let mut result: Chain<T> = Chain<T>::Empty
@@ -39,8 +39,8 @@ class Folds {
     Result<Chain<T>, E>::Ok(result.reverse)
   }
 
-  @class
-  traverseOption<I, T>(_ source: I, using f: (<I as Iterable>::Item) -> Option<T>) -> Option<Chain<T>>
+
+  Self.traverseOption<I, T>(_ source: I, using f: (<I as Iterable>::Item) -> Option<T>) -> Option<Chain<T>>
     where I |= Iterable
   {
     let mut result: Chain<T> = Chain<T>::Empty
@@ -56,8 +56,8 @@ class Folds {
 
   /// Visits every input and accumulates all errors in order. No Semigroup
   /// constraint is needed on E; a NonEmpty<E> preserves the failure invariant.
-  @class
-  validateAll<I, T, E>(_ source: I, using f: (<I as Iterable>::Item) -> Validation<T, E>) -> Validation<Chain<T>, NonEmpty<E>>
+
+  Self.validateAll<I, T, E>(_ source: I, using f: (<I as Iterable>::Item) -> Validation<T, E>) -> Validation<Chain<T>, NonEmpty<E>>
     where I |= Iterable
   {
     let mut values: Chain<T> = Chain<T>::Empty

@@ -11,8 +11,7 @@
 // ============================================================
 
 class Check {
-  @class
-  approx(_ a, _ b) {
+  Self.approx(_ a: Number, _ b: Number) -> Bool {
     let d = a - b
     if (d < 0) { d = 0 - d }
     return d < 0.0000001
@@ -21,8 +20,7 @@ class Check {
 
 class Fn {
   // exp(x) = sum_{k>=0} x^k / k!   (term_k = term_{k-1} * x / k)
-  @class
-  exp(_ x) {
+  Self.exp(_ x: Number) -> Number {
     let term = 1
     let sum = 1
     let k = 1
@@ -35,8 +33,7 @@ class Fn {
   }
 
   // sin(x) = x - x^3/3! + x^5/5! - ...
-  @class
-  sin(_ x) {
+  Self.sin(_ x: Number) -> Number {
     let term = x
     let sum = x
     let k = 1
@@ -49,8 +46,7 @@ class Fn {
   }
 
   // cos(x) = 1 - x^2/2! + x^4/4! - ...
-  @class
-  cos(_ x) {
+  Self.cos(_ x: Number) -> Number {
     let term = 1
     let sum = 1
     let k = 1
@@ -63,8 +59,7 @@ class Fn {
   }
 
   // atan(x) = x - x^3/3 + x^5/5 - ...   (converges for |x| < 1)
-  @class
-  atan(_ x) {
+  Self.atan(_ x: Number) -> Number {
     let power = x
     let sum = x
     let k = 1
@@ -77,8 +72,7 @@ class Fn {
   }
 
   // Machin's formula: pi = 16*atan(1/5) - 4*atan(1/239). Fast convergence.
-  @class
-  pi {
+  Self.pi -> Number {
     return 16 * Fn.atan(1 / 5) - 4 * Fn.atan(1 / 239)
   }
 }

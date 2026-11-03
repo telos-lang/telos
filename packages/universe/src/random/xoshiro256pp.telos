@@ -22,21 +22,21 @@ class Xoshiro256PlusPlus {
   mut _s2: Int
   mut _s3: Int
 
-  @constructor
-  private create(_ s0: Int, _ s1: Int, _ s2: Int, _ s3: Int) {
+
+  private init Self.create(_ s0: Int, _ s1: Int, _ s2: Int, _ s3: Int) {
     _s0 = s0
     _s1 = s1
     _s2 = s2
     _s3 = s3
   }
 
-  @class
-  private rotl(_ value: Int, _ shift: Int) -> Int {
+
+  private Self.rotl(_ value: Int, _ shift: Int) -> Int {
     ((value << shift) | (value >> (64 - shift))) & WORD_MASK
   }
 
-  @class
-  private mix(_ value: Int) -> Int {
+
+  private Self.mix(_ value: Int) -> Int {
     let mut z = value
     z = ((z ^ (z >> 30)) * MUL1) & WORD_MASK
     z = ((z ^ (z >> 27)) * MUL2) & WORD_MASK
@@ -48,8 +48,8 @@ class Xoshiro256PlusPlus {
   /// @param seed — 64-bit integer seed in the range `0..<2^64`.
   /// @returns An initialized [`Xoshiro256PlusPlus`] generator.
   /// @raises ArgumentError — When `seed` is negative or outside `0..<2^64`.
-  @class
-  seed(_ seed: Int) -> Xoshiro256PlusPlus {
+
+  Self.seed(_ seed: Int) -> Xoshiro256PlusPlus {
     if seed < 0 or seed >= WORD_MODULUS { ArgumentError.new("Xoshiro256PlusPlus.seed: seed must be in 0..<2^64").raise() }
     let mut x = seed
     x = (x + GAMMA) & WORD_MASK

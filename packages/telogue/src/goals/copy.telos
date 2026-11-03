@@ -12,8 +12,7 @@ from ..evaluation.term_copy import TermCopy
 /// Evaluates this family of built-ins without scheduling the remaining goals.
 class CopyGoals {
   /// Returns bindings, logical failure, or an evaluation error for this goal.
-  @class
-  internal evaluate(
+  internal Self.evaluate(
     _ goal: Dynamic,
     in substitution: Substitution,
     scope: VariableScopeId

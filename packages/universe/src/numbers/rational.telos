@@ -13,11 +13,11 @@ from ..math.integer import IntegerMath
 data Rational private(_ numerator: Int, _ denominator: Int)
 
 impl Rational {
-  @class
-  private failDivisionByZero(_ denominator: Int) -> Int { 1 ~/ denominator }
 
-  @class
-  new(_ numerator: Int, _ denominator: Int) -> Rational {
+  private Self.failDivisionByZero(_ denominator: Int) -> Int = 1 ~/ denominator
+
+
+  Self.new(_ numerator: Int, _ denominator: Int) -> Rational {
     if denominator == 0 { Rational.failDivisionByZero(denominator) }
     if numerator == 0 { return Rational(0, 1) }
 
@@ -29,8 +29,8 @@ impl Rational {
     Rational(signedNumerator ~/ divisor, positiveDenominator ~/ divisor)
   }
 
-  @class
-  fromInt(_ value: Int) -> Rational { Rational(value, 1) }
+
+  Self.fromInt(_ value: Int) -> Rational = Rational(value, 1)
 
   /// Converts an integer exactly, rejecting a fractional value.
   toIntExact -> Int {
@@ -56,7 +56,7 @@ impl Rational {
   }
 
   /// Rounds toward negative infinity.
-  floor -> Int { self.numerator ~/ self.denominator }
+  floor -> Int = self.numerator ~/ self.denominator
 
   /// Rounds toward zero, matching the explicit narrowing operation.
   truncated -> Int {
@@ -115,7 +115,7 @@ impl Rational {
     Rational.new(self.numerator * other.denominator, self.denominator * other.numerator)
   }
 
-  - -> Rational { Rational(-self.numerator, self.denominator) }
+  - -> Rational = Rational(-self.numerator, self.denominator)
 
   **(_ exponent: Int) -> Rational {
     if exponent == 0 { return Rational(1, 1) }
@@ -130,13 +130,13 @@ impl Rational {
     (self.numerator * other.denominator).compare(other.numerator * self.denominator)
   }
 
-  <(_ other: Rational) -> Bool { self.compare(other) === Ordering::Less }
+  <(_ other: Rational) -> Bool = self.compare(other) === Ordering::Less
   <=(_ other: Rational) -> Bool {
     let order = self.compare(other)
     if order === Ordering::Less { return true }
     return order === Ordering::Equal
   }
-  >(_ other: Rational) -> Bool { self.compare(other) === Ordering::Greater }
+  >(_ other: Rational) -> Bool = self.compare(other) === Ordering::Greater
   >=(_ other: Rational) -> Bool {
     let order = self.compare(other)
     if order === Ordering::Greater { return true }
@@ -151,7 +151,7 @@ impl Rational {
     return false
   }
 
-  hash -> Int { (self.numerator.hash * 31) + self.denominator.hash }
+  hash -> Int = (self.numerator.hash * 31) + self.denominator.hash
 
   toString -> String {
     if self.denominator == 1 { "\(self.numerator)" } else { "\(self.numerator)/\(self.denominator)" }
@@ -165,11 +165,11 @@ impl Negatable for Rational {}
 impl IntegerPower for Rational {}
 
 impl Zero for Rational {
-  @class zero -> Rational { Rational.new(0, 1) }
+  Self.zero -> Rational = Rational.new(0, 1)
 }
 
 impl One for Rational {
-  @class one -> Rational { Rational.new(1, 1) }
+  Self.one -> Rational = Rational.new(1, 1)
 }
 
 export Rational

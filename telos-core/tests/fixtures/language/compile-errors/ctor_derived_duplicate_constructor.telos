@@ -1,6 +1,4 @@
-@construct
-class Foo {
+class Foo deriving Init {
   mut _value
-  @constructor
-  new(value) { _value = value }
+  init Self(value) { _value = value }
 }

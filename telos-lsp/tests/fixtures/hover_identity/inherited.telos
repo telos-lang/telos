@@ -1,10 +1,10 @@
 class Animal {
   /// Animal speech documentation.
-  speak() { }
+  speak() -> Unit { }
 }
 
 class Dog is Animal {
-  @constructor new() { }
+  init Self() { }
 }
 
 let dog = Dog.new()

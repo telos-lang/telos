@@ -3,8 +3,8 @@
 // status: PASS
 
 class Box {
-  value { 11 }
-  value() { 12 }
+  value -> Int = 11
+  value() -> Int = 12
 }
 let b = Box.new()
 let getter = (Box >> #value).bind(b)

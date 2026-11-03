@@ -9,8 +9,7 @@ class TokenPicker<T, U>
 {
   mut _selector: (T) -> Option<U>
 
-  @constructor
-  new(_ selector: (T) -> Option<U>) {
+  init Self.new(_ selector: (T) -> Option<U>) {
     _selector = selector
   }
 
@@ -27,8 +26,7 @@ class TokenPicker<T, U>
 class ListSource<T> {
   _items: Slice<T>
 
-  @constructor
-  new(_ items: List<T>) {
+  init Self.new(_ items: List<T>) {
     let backing: Array<T> = <T>[*items]
     _items = backing.slice(..)
   }
@@ -44,8 +42,7 @@ class ListSource<T> {
   }
 
   /// A rule matching any single token that satisfies `predicate`.
-  @class
-  satisfy(_ expected: String, _ predicate: (T) -> Bool) -> Rule<ListSource<T>, T> {
+  Self.satisfy(_ expected: String, _ predicate: (T) -> Bool) -> Rule<ListSource<T>, T> {
     Rule.new |cursor| {
       let source = cursor.source
       if cursor.offset < source.size {
@@ -69,8 +66,7 @@ class ListSource<T> {
 
   /// Recognizes and transforms a token in one step: the selector returns
   /// `Some(value)` to accept or `None` to reject.
-  @class
-  select<U>(_ expected: String, _ selector: (T) -> Option<U>) -> Rule<ListSource<T>, U> {
+  Self.select<U>(_ expected: String, _ selector: (T) -> Option<U>) -> Rule<ListSource<T>, U> {
     let picker = TokenPicker.new(selector)
     return Rule.new |cursor| {
       let source = cursor.source
@@ -98,8 +94,7 @@ class ListSource<T> {
   }
 
   /// A rule that succeeds only at end of input.
-  @class
-  end -> Rule<ListSource<T>, Unit> {
+  Self.end -> Rule<ListSource<T>, Unit> {
     Rule.new |cursor| {
       if cursor.atEnd {
         ParseResult<ListSource<T>, Unit>::Success((), cursor)

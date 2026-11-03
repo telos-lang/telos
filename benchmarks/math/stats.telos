@@ -19,8 +19,7 @@
 // ============================================================
 
 class Check {
-  @class
-  approx(_ a, _ b) {
+  Self.approx(_ a: Number, _ b: Number) -> Bool {
     let d = a - b
     if (d < 0) { d = 0 - d }
     return d < 0.0000001
@@ -28,19 +27,16 @@ class Check {
 }
 
 class Stats {
-  @class
-  sum(_ xs) {
+  Self.sum(_ xs: List<Int>) -> Int {
     return xs.fold(initial: 0) |acc, x| { acc + x }
   }
 
-  @class
-  mean(_ xs) {
+  Self.mean(_ xs: List<Int>) -> Number {
     return Stats.sum(xs) / xs.size
   }
 
   // Two-pass variance: (1/n) * sum (x - mean)^2
-  @class
-  variance(_ xs) {
+  Self.variance(_ xs: List<Int>) -> Number {
     const m = Stats.mean(xs)
     let acc = 0
     for (x in xs) {
@@ -50,16 +46,14 @@ class Stats {
   }
 
   // Alternate route: E[x^2] - (E[x])^2. Must match variance() up to rounding.
-  @class
-  varianceMoment(_ xs) {
+  Self.varianceMoment(_ xs: List<Int>) -> Number {
     const m = Stats.mean(xs)
     let sq = 0
     for (x in xs) { sq = sq + x * x }
     return sq / xs.size - m * m
   }
 
-  @class
-  median(_ xs) {
+  Self.median(_ xs: List<Int>) -> Number {
     let s = List.new()
     for (x in xs) { s.add(x) }
     let i = 0

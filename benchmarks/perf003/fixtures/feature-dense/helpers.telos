@@ -1,8 +1,8 @@
 trait Iterable { type Item }
 
 class Helpers {
-  @class snapshot<J>(_ value: J) -> Float where J |= Iterable<Item = Float> { 0.0 }
-  @class local<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
+  Self.snapshot<J>(_ value: J) -> Float where J |= Iterable<Item = Float> { 0.0 }
+  Self.local<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
     let family = &Helpers.snapshot(_)
     let values = family(input)
     values
@@ -10,6 +10,6 @@ class Helpers {
 }
 
 let snapshot = &Helpers.snapshot(_)
-class Floats { @constructor new() {} }
+class Floats { init Self() {} }
 impl Iterable for Floats { type Item = Float }
 export snapshot, Iterable, Floats, Helpers

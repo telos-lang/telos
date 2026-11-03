@@ -1,4 +1,4 @@
 class Product {
-  @constructor new() { }
-  productOnly() { }
+  init Self() { }
+  productOnly() -> Unit { }
 }

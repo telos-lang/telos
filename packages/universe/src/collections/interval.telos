@@ -14,18 +14,18 @@ data Bound<T> {
 }
 
 impl<T> Bound<T> {
-  @class
-  unbounded -> Bound<T> {
+
+  Self.unbounded -> Bound<T> {
     Bound<T>::Unbounded
   }
 
-  @class
-  included(_ value: T) -> Bound<T> {
+
+  Self.included(_ value: T) -> Bound<T> {
     Bound<T>::Included(value)
   }
 
-  @class
-  excluded(_ value: T) -> Bound<T> {
+
+  Self.excluded(_ value: T) -> Bound<T> {
     Bound<T>::Excluded(value)
   }
 
@@ -62,7 +62,7 @@ impl<T> Bound<T> {
     }
   }
 
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if not Bound.hasInstance(other) { return false }
     match self {
       Unbounded => {
@@ -110,70 +110,70 @@ impl<T> Interval<T> {
   // --- Convenience Factory Methods ---
 
   /// Creates a closed interval [a, b].
-  @class
-  closed(_ a: T, _ b: T) -> Interval<T> {
+
+  Self.closed(_ a: T, _ b: T) -> Interval<T> {
     Interval(Bound<T>::Included(a), Bound<T>::Included(b))
   }
 
   /// Creates an open interval (a, b).
-  @class
-  open(_ a: T, _ b: T) -> Interval<T> {
+
+  Self.open(_ a: T, _ b: T) -> Interval<T> {
     Interval(Bound<T>::Excluded(a), Bound<T>::Excluded(b))
   }
 
   /// Creates a half-open interval [a, b).
-  @class
-  halfOpenRight(_ a: T, _ b: T) -> Interval<T> {
+
+  Self.halfOpenRight(_ a: T, _ b: T) -> Interval<T> {
     Interval(Bound<T>::Included(a), Bound<T>::Excluded(b))
   }
 
   /// Creates a half-open interval (a, b].
-  @class
-  halfOpenLeft(_ a: T, _ b: T) -> Interval<T> {
+
+  Self.halfOpenLeft(_ a: T, _ b: T) -> Interval<T> {
     Interval(Bound<T>::Excluded(a), Bound<T>::Included(b))
   }
 
   /// Creates an unbounded-right interval [a, +inf).
-  @class
-  atLeast(_ a: T) -> Interval<T> {
+
+  Self.atLeast(_ a: T) -> Interval<T> {
     Interval(Bound<T>::Included(a), Bound<T>.unbounded)
   }
 
   /// Creates an unbounded-right interval (a, +inf).
-  @class
-  greaterThan(_ a: T) -> Interval<T> {
+
+  Self.greaterThan(_ a: T) -> Interval<T> {
     Interval(Bound<T>::Excluded(a), Bound<T>.unbounded)
   }
 
   /// Creates an unbounded-left interval (-inf, b].
-  @class
-  atMost(_ b: T) -> Interval<T> {
+
+  Self.atMost(_ b: T) -> Interval<T> {
     Interval(Bound<T>.unbounded, Bound<T>::Included(b))
   }
 
   /// Creates an unbounded-left interval (-inf, b).
-  @class
-  lessThan(_ b: T) -> Interval<T> {
+
+  Self.lessThan(_ b: T) -> Interval<T> {
     Interval(Bound<T>.unbounded, Bound<T>::Excluded(b))
   }
 
   /// Creates the fully unbounded interval (-inf, +inf).
-  @class
-  all -> Interval<T> {
+
+  Self.all -> Interval<T> {
     Interval(Bound<T>.unbounded, Bound<T>.unbounded)
   }
 
   /// Creates a singleton interval [point, point].
-  @class
-  singleton(_ point: T) -> Interval<T> {
+
+  Self.singleton(_ point: T) -> Interval<T> {
     Interval(Bound<T>::Included(point), Bound<T>::Included(point))
   }
 
   // --- Endpoint Algebra Kernel Methods ---
 
   /// Compares two finite domain values via <=>, raising InvalidIntervalError if Unordered.
-  @class
-  compareDomain<K>(_ a: K, _ b: K) -> Ordering {
+
+  Self.compareDomain<K>(_ a: K, _ b: K) -> Ordering {
     let ord = a <=> b
     if ord == Ordering::Unordered {
       InvalidIntervalError.new("Ordered domain comparison yielded Ordering::Unordered").raise()
@@ -182,8 +182,8 @@ impl<T> Interval<T> {
   }
 
   /// Canonical lower bound comparison: Unbounded (-inf) < Included(x) < Excluded(x).
-  @class
-  compareLower(_ a: Bound<T>, _ b: Bound<T>) -> Ordering {
+
+  Self.compareLower(_ a: Bound<T>, _ b: Bound<T>) -> Ordering {
     match a {
       Unbounded => {
         match b {
@@ -219,8 +219,8 @@ impl<T> Interval<T> {
   }
 
   /// Canonical upper bound comparison: Excluded(y) < Included(y) < Unbounded (+inf).
-  @class
-  compareUpper(_ a: Bound<T>, _ b: Bound<T>) -> Ordering {
+
+  Self.compareUpper(_ a: Bound<T>, _ b: Bound<T>) -> Ordering {
     match a {
       Unbounded => {
         match b {
@@ -256,8 +256,8 @@ impl<T> Interval<T> {
   }
 
   /// Complement of a lower boundary for a left remainder's upper boundary.
-  @class
-  complementLowerForLeftUpper(_ bound: Bound<T>) -> Bound<T> {
+
+  Self.complementLowerForLeftUpper(_ bound: Bound<T>) -> Bound<T> {
     match bound {
       Included(x) => Bound<T>::Excluded(x)
       Excluded(x) => Bound<T>::Included(x)
@@ -266,8 +266,8 @@ impl<T> Interval<T> {
   }
 
   /// Complement of an upper boundary for a right remainder's lower boundary.
-  @class
-  complementUpperForRightLower(_ bound: Bound<T>) -> Bound<T> {
+
+  Self.complementUpperForRightLower(_ bound: Bound<T>) -> Bound<T> {
     match bound {
       Included(x) => Bound<T>::Excluded(x)
       Excluded(x) => Bound<T>::Included(x)
@@ -276,8 +276,8 @@ impl<T> Interval<T> {
   }
 
   /// Returns the shared finite coordinate when two facing bounds have one.
-  @class
-  private equalFiniteBoundary(_ upper: Bound<T>, _ lower: Bound<T>) -> Option<T> {
+
+  private Self.equalFiniteBoundary(_ upper: Bound<T>, _ lower: Bound<T>) -> Option<T> {
     match upper.value {
       Option::Some(upperValue) => {
         match lower.value {
@@ -529,7 +529,7 @@ impl<T> Interval<T> {
     return []
   }
 
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if not Interval.hasInstance(other) { return false }
     self.lower == other.lower and self.upper == other.upper
   }

@@ -1,5 +1,5 @@
 class Person {
-  greet() {}
+  greet() -> Unit {}
 }
 
 let count = 42

@@ -9,8 +9,7 @@ from parse.text import Text
 /// TOML grammar rules. Each accessor builds a fresh rule graph.
 class TomlGrammar {
   /// Bytes allowed in a bare key: `A-Za-z0-9_-`.
-  @class
-  isBareKeyByte(_ byte: Int) -> Bool {
+  Self.isBareKeyByte(_ byte: Int) -> Bool {
     if (byte >= 97 and byte <= 122) or (byte >= 65 and byte <= 90) or (byte >= 48 and byte <= 57) or byte == 45 or byte == 95 {
       true
     } else {
@@ -19,16 +18,14 @@ class TomlGrammar {
   }
 
   /// `# ...` up to, not including, the line terminator.
-  @class
-  comment -> Rule<TextSource, Unit> {
+  Self.comment -> Rule<TextSource, Unit> {
     Text.char("#").then(Text.takeWhile() |byte| {
       if byte != 10 and byte != 13 { true } else { false }
     }).discard
   }
 
   /// Whitespace, newlines, and comments, as allowed inside arrays.
-  @class
-  trivia -> Rule<TextSource, Unit> {
+  Self.trivia -> Rule<TextSource, Unit> {
     let space = Text.takeWhile1("whitespace") |byte| {
       if byte == 32 or byte == 9 or byte == 10 or byte == 13 { true } else { false }
     }
@@ -36,8 +33,7 @@ class TomlGrammar {
   }
 
   /// Basic string `"..."` with escapes `\" \\ \n \t \r`.
-  @class
-  basicString -> Rule<TextSource, String> {
+  Self.basicString -> Rule<TextSource, String> {
     let chunk = Text.takeWhile1("string character") |byte| {
       if byte != 34 and byte != 92 and byte != 10 and byte != 13 { true } else { false }
     }
@@ -64,8 +60,7 @@ class TomlGrammar {
   }
 
   /// Literal string `'...'`: no escapes, single line.
-  @class
-  literalString -> Rule<TextSource, String> {
+  Self.literalString -> Rule<TextSource, String> {
     let body = Text.takeWhile() |byte| {
       if byte != 39 and byte != 10 and byte != 13 { true } else { false }
     }
@@ -73,8 +68,7 @@ class TomlGrammar {
   }
 
   /// Decimal integer with optional sign and `_` digit separators.
-  @class
-  integer -> Rule<TextSource, Int> {
+  Self.integer -> Rule<TextSource, Int> {
     let sign = Text.oneOf("+-").optional
     let digits = Text.asciiDigit.zip(Text.oneOf("0123456789_").many)
     sign.zip(digits).map |parts| {
@@ -98,22 +92,19 @@ class TomlGrammar {
   }
 
   /// A key segment: bare, basic-quoted, or literal-quoted.
-  @class
-  simpleKey -> Rule<TextSource, String> {
+  Self.simpleKey -> Rule<TextSource, String> {
     let bare = Text.takeWhile1("bare key") |byte| { TomlGrammar.isBareKeyByte(byte) }
     bare.orElse(TomlGrammar.basicString).orElse(TomlGrammar.literalString).named("key")
   }
 
   /// Dotted key `a."b c".d`.
-  @class
-  key -> Rule<TextSource, List<String>> {
+  Self.key -> Rule<TextSource, List<String>> {
     let hws = Text.horizontalSpace
     TomlGrammar.simpleKey.sepBy1(hws.then(Text.char(".")).then(hws).attempt)
   }
 
   /// Any TOML value. Recursive through arrays and inline tables.
-  @class
-  value -> Rule<TextSource, TomlValue> {
+  Self.value -> Rule<TextSource, TomlValue> {
     let value: Rule<TextSource, TomlValue> = Rule.defer
     let hws = Text.horizontalSpace
     let trivia = TomlGrammar.trivia
@@ -153,8 +144,7 @@ class TomlGrammar {
   }
 
   /// Parses source-ordered statements, comments, and blank lines.
-  @class
-  document -> Rule<TextSource, TomlDocument> {
+  Self.document -> Rule<TextSource, TomlDocument> {
     let value = TomlGrammar.value
     let key = TomlGrammar.key
     let comment = TomlGrammar.comment

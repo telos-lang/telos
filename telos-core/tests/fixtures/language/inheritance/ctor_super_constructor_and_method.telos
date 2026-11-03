@@ -6,15 +6,13 @@
 class Base {
   mut _base
   mut _marked
-  @constructor
-  new(_ value) { _base = value }
-  mark(_ value) { _marked = value + 10 }
-  base { _base }
-  marked { _marked }
+  init Self(_ value) { _base = value }
+  mark(_ value: Int) -> Int = _marked = value + 10
+  base -> Int = _base
+  marked -> Int = _marked
 }
 class Derived is Base {
-  @constructor
-  new(_ value) {
+  init Self(_ value) {
     super.new(value)
     super.mark(value)
   }

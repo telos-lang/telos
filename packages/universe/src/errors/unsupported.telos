@@ -6,11 +6,11 @@
 /// Sentinel error indicating an operation is unsupported by the receiver.
 @sealed
 class Unsupported is Error {
-  @class mut _instance
+  mut Self._instance
 
   /// Returns the canonical singleton instance of [`Unsupported`].
-  @class
-  instance {
+
+  Self.instance -> Unsupported {
     if (_instance == None) {
       _instance = Unsupported.create()
     }
@@ -18,8 +18,8 @@ class Unsupported is Error {
     _instance
   }
 
-  @constructor
-  private create() {
+
+  private init Self.create() {
     super.new()
     super.initialize(
       with: "unsupported",
@@ -32,12 +32,12 @@ class Unsupported is Error {
   /// Enforces singleton uniqueness.
   ///
   /// @raises Error — Always raised to disallow secondary instantiation.
-  @class new() {
+  Self.new() -> Dynamic {
     Error.new("There can be only one Unsupported instance").raise()
   }
 
   /// Callable invocation returning the canonical singleton instance.
-  @class call() {
+  Self.call() -> Unsupported {
     Unsupported.instance
   }
 }

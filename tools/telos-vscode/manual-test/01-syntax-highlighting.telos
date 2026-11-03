@@ -13,27 +13,23 @@ export T as Public
 
 /// Outer doc: documents the class below (this whole comment block is a
 /// distinct comment.block.documentation scope, not a plain `//` comment).
-class Account is Object {
+class Account is Object deriving Init {
   //! Inner doc: documents the enclosing class from inside its body.
 
-  // _balance / _owner below are field identifiers (leading underscore) —
-  // distinct scope from a bare `foo`. Fields are declared implicitly by
-  // assignment (ADR-0011), not by a standalone declaration statement.
+  // Raw fields, stored-property projections, and `via` target keywords.
+  mut _balance: Int = 0
+  _owner: String
+  mut balance via _balance
+  owner via _owner
 
   @requires(amount > 0)                 // @ attribute token
   @ensures(self._balance == old(self._balance) + amount)
-  deposit(_ amount) {
+  deposit(_ amount: Int) -> Account {
     self._balance = self._balance + amount
     return self
   }
 
-  @constructor
-  new(_ owner) {
-    _owner = owner
-    _balance = 0
-  }
-
-  toString {
+  toString -> String {
     // NOTE: `return "..."` directly with a string-interpolation literal
     // currently fails to parse (return + \(expr) interaction) — assigning
     // to a local first is a workaround, unrelated to this fixture's own
@@ -43,7 +39,7 @@ class Account is Object {
   }
 
   // Symbol literals
-  describeSelector {
+  describeSelector -> Symbol {
     let sel = #deposit           // name symbol
     let full = #deposit(_)       // selector symbol, contiguous with (
     let op = #==                 // operator selector
@@ -56,28 +52,28 @@ class Account is Object {
   }
 
   // Method reference `::`
-  boundDeposit {
+  boundDeposit -> Dynamic {
     let ref = self::deposit
     let pinned = self::deposit(_)
     return ref
   }
 
   // Option operators
-  maybeOwner(_ opt) {
+  maybeOwner(_ opt: Dynamic) -> Dynamic {
     let name = opt?.name
     let fallback = opt ?? "unknown"
     return name ?? fallback
   }
 
   // Index sugar
-  firstTransaction(_ list) {
+  firstTransaction(_ list: Dynamic) -> Dynamic {
     let first = list[0]
     list[0] = "replaced"
     return first
   }
 
   // Error-handling keywords
-  safeWithdraw(_ amount) {
+  safeWithdraw(_ amount: Int) -> Unit {
     try {
       self.withdraw(amount)
     } on InsufficientFunds e {
@@ -89,19 +85,56 @@ class Account is Object {
     }
   }
 
-  withdraw(_ amount) {
+  withdraw(_ amount: Int) -> Unit {
     (amount > self._balance).ifTrue { throw InsufficientFunds.new("not enough funds") }
     self._balance = self._balance - amount
   }
 }
 
+// Initializer heads and expression-bodied callables.
+class InitializationExamples {
+  _value: Int
+
+  init Self(_ value: Int) {
+    _value = value
+  }
+
+  init Self.zero() {
+    _value = 0
+  }
+
+  Self.value -> Int = _value
+}
+
+// `new` remains an ordinary class-side selector; `init` carries initializer syntax.
+class Factory {
+  Self.label: String
+  Self.new(_ owner: String) -> Account = Account(owner)
+}
+
+// The two call-selector declaration heads have different dispatch sides.
+class CallableHeads {
+  self(_ value: Int) -> Int = value
+  Self(_ value: Int) -> Int = value
+}
+
+data Point (x: Int, y: Int)
+data Person { name: String, age: Int }
+
+let name = "Ada"
+let age = 37
+let record = { name, age }
+let person = Person { name, age }
+let tuple = (0, _: name)
+let labeledCall = move(_: name, _: age)
+let (_, _: name) = tuple
+
 // Keyword coverage: class is super self static try catch on ensure
 // throw break continue match return while for let
 class Savings is Account {
-  @class
-  rate { return 0.05 }
+  Self.rate -> Float = 0.05
 
-  applyInterest() {
+  applyInterest() -> String {
     let i = 0
     while (i < 3) {
       i = i + 1

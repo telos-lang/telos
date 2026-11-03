@@ -8,17 +8,16 @@
 
 class Counter {
   mut _count
-  @constructor
-  new(_ start) {
+  init Self(_ start) {
     _count = start
   }
 
-  increment() {
+  increment() -> Counter {
     _count = _count + 1
     return self
   }
 
-  count { _count }
+  count -> Int = _count
 }
 
 let c = Counter.new(10)

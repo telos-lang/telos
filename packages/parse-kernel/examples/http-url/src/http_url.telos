@@ -8,9 +8,9 @@ const pathBytes = ByteSet.asciiAlphanumeric.union(ByteSet.fromBytes("-._~/"))
 data HttpUrl(_ schemeValue: String, _ hostValue: String, _ pathValue: String)
 
 impl HttpUrl {
-  const scheme -> String { self.schemeValue }
-  const host -> String { self.hostValue }
-  const path -> String { self.pathValue }
+  const scheme -> String = self.schemeValue
+  const host -> String = self.hostValue
+  const path -> String = self.pathValue
 
   /// Parses this example grammar:
   ///
@@ -22,8 +22,7 @@ impl HttpUrl {
   ///
   /// Hosts are limited to 253 bytes and labels to 63 bytes. This is an
   /// illustrative grammar, not a complete URL standard implementation.
-  @class
-  const parse(_ source: String) -> ParseStep<HttpUrl> {
+  const Self.parse(_ source: String) -> ParseStep<HttpUrl> {
     let isHttps = match Text.byteAt(source, 4) {
       Option::Some(byte) => byte == 115
       Option::None => false
@@ -127,8 +126,7 @@ impl HttpUrl {
     }
   }
 
-  @class
-  private invalidHostOffset(_ source: String, _ start: Int, _ end: Int) -> Option<Int> {
+  private Self.invalidHostOffset(_ source: String, _ start: Int, _ end: Int) -> Option<Int> {
     if end - start > 253 { return Option::Some(start + 253) }
     if start == end { return Option::Some(start) }
 

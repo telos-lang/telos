@@ -8,14 +8,13 @@ class Guard {
   mut _n
   @invariant(self.n >= 0)
 
-  @constructor
-  new(_ n) {
+  init Self(_ n) {
     _n = n
   }
 
-  n { _n }
+  n -> Int = _n
 
-  bump(_ shouldYield) {
+  bump(_ shouldYield: Bool) -> Unit {
     if (shouldYield) {
       Fiber.yield(0)
     }

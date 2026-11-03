@@ -18,8 +18,7 @@ class Type {
 
   // This is a method on the first-class Protocol descriptor named Type.
   // It is not an instance requirement imposed on conforming type objects.
-  @class
-  currentApplication -> Option<AppliedType> {
+  Self.currentApplication -> Option<AppliedType> {
     return Runtime.TypeRuntime.currentApplication
   }
 }

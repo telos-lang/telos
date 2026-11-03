@@ -5,12 +5,11 @@
 // 4. Factory -> Service -> Probe publishes one composed result.
 
 class Animal {}
-class Cat is Animal { @constructor new() {} }
-class Dog is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
+class Dog is Animal { init Self() {} }
 
 class Factory {
-  @class
-  pair(_ flag: Bool) {
+  Self.pair(_ flag: Bool) -> (Cat | Dog, Int) {
     if flag {
       (Cat.new(), 1)
     } else {
@@ -20,8 +19,7 @@ class Factory {
 }
 
 class Service {
-  @class
-  choose(_ flag: Bool, _ abort: Bool) {
+  Self.choose(_ flag: Bool, _ abort: Bool) -> (Cat | Dog, Int) {
     let mut pair = Factory.pair(flag)
     let mut (animal, count) = pair
 
@@ -36,8 +34,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ flag: Bool, _ abort: Bool) {
+  Self.run(_ flag: Bool, _ abort: Bool) -> (Cat | Dog, Int) {
     let mut result = Service.choose(flag, abort)
     let mut (animal, count) = result
     (animal, count)

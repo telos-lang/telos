@@ -15,8 +15,8 @@ impl UniformInt {
   /// @param upper — Exclusive upper bound.
   /// @returns A [`UniformInt`] distribution.
   /// @raises ArgumentError — When `upper <= lower`.
-  @class
-  from(_ lower: Int, below upper: Int) -> UniformInt {
+
+  Self.from(_ lower: Int, below upper: Int) -> UniformInt {
     if upper <= lower { ArgumentError.new("UniformInt.from: upper bound must be greater than lower bound").raise() }
     UniformInt(lower, upper)
   }

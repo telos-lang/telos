@@ -1,21 +1,18 @@
 class Base {
-  @class mut _count = 0
+  mut Self._count = 0
 
-  @constructor
-  new() {
+  init Self() {
     class.bump()
   }
 
-  @class
-  bump() {
+  Self.bump() -> Unit {
     if (_count == None) {
       _count = 0
     }
     _count = _count + 1
   }
 
-  @class
-  count { _count }
+  Self.count -> Int = _count
 }
 
 class Derived is Base {}

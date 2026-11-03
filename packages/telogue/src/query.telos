@@ -12,8 +12,7 @@ data Query<*Goals> private(
 
 impl<*Goals> Query<*Goals> {
   /// Captures goals in order and allocates their query scope.
-  @class
-  of(*goals: Pack<*Goals>) -> Self {
+  Self.of(*goals: Pack<*Goals>) -> Self {
     Query<*Goals>(
       goals: LogicSequence<Dynamic>.fromView(goals.positionalView),
       scope: VariableScopeId.fresh
@@ -21,22 +20,22 @@ impl<*Goals> Query<*Goals> {
   }
 
   /// Returns the number of goals in the conjunction.
-  size -> Int { goals.size }
+  size -> Int = goals.size
 
   /// Reports whether the conjunction has no goals; an empty query succeeds once.
-  isEmpty -> Bool { goals.isEmpty }
+  isEmpty -> Bool = goals.isEmpty
 
   /// Reads a zero-based goal from the conjunction.
-  goal(at index: Int) -> Dynamic { goals.at(index) }
+  goal(at index: Int) -> Dynamic = goals.at(index)
 
   /// Returns a fresh list; changing it cannot change the query.
-  goalList -> List<Dynamic> { goals.toList }
+  goalList -> List<Dynamic> = goals.toList
 
   /// Shares immutable goal storage with the resolver and control constructors.
-  internal goalSequence -> LogicSequence<Dynamic> { goals }
+  internal goalSequence -> LogicSequence<Dynamic> = goals
 
   /// Returns the scope qualifying variables during this query's execution.
-  variableScope -> VariableScopeId { scope }
+  variableScope -> VariableScopeId = scope
 }
 
 export Query

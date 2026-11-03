@@ -2,7 +2,7 @@ from universe.functional import Chain
 from experiments.semirings import Edge, Paths, Count, Reachability, Tropical
 
 class Graphs {
-  @class run() -> Unit {
+  Self.run() -> Unit {
     // Two parallel alternatives reach vertex 1, then one edge reaches vertex 2.
     let edges = Chain<Edge<Count>>::Empty
       .prepend(Edge<Count>(1, 2, Count.one))

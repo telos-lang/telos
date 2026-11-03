@@ -5,18 +5,17 @@
 // 4. Independent literal and downstream publication remain recoverable.
 
 class Animal {}
-class Cat is Animal { @constructor new() {} }
-class Dog is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
+class Dog is Animal { init Self() {} }
 
 class Producer<+T> {
   mut _value: T
-  @constructor new(_ value: T) { _value = value }
-  value() -> T { _value }
+  init Self(_ value: T) { _value = value }
+  value() -> T = _value
 }
 
 class Shelter {
-  @class
-  choose(_ flag: Bool) {
+  Self.choose(_ flag: Bool) -> Producer<Cat> | Producer<Dog> {
     if flag {
       Producer<Cat>.new(Cat.new())
     } else {
@@ -26,8 +25,7 @@ class Shelter {
 }
 
 class Service {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> (Animal, Int) {
     let mut producer: Producer<Animal> = Shelter.choose(flag)
     let mut animal = producer.value()
 
@@ -39,8 +37,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> (Animal, Int) {
     Service.run(flag)
   }
 }

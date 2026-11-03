@@ -15,8 +15,8 @@ impl Time {
   /// @param nanosecond — Subsecond nanoseconds (0..999,999,999).
   /// @returns A validated [`Time`].
   /// @raises ArgumentError — When any field is outside its valid range.
-  @class
-  new(_ hour: Int, _ minute: Int, _ second: Int, _ nanosecond: Int) -> Time {
+
+  Self.new(_ hour: Int, _ minute: Int, _ second: Int, _ nanosecond: Int) -> Time {
     if hour < 0 or hour > 23 { ArgumentError.new("Time.new: hour must be between 0 and 23").raise() }
     if minute < 0 or minute > 59 { ArgumentError.new("Time.new: minute must be between 0 and 59").raise() }
     if second < 0 or second > 59 { ArgumentError.new("Time.new: second must be between 0 and 59").raise() }
@@ -31,8 +31,8 @@ impl Time {
   /// @param text — String representation to parse.
   /// @returns Parsed [`Time`].
   /// @raises ArgumentError — When `text` is malformed or components are out of range.
-  @class
-  parse(_ text: String) -> Time {
+
+  Self.parse(_ text: String) -> Time {
     let parts = text.split(":")
     if parts.size != 3 { ArgumentError.new("Time.parse: expected HH:MM:SS[.fraction]").raise() }
     let secondParts = parts.at(2).split(".")
@@ -56,8 +56,8 @@ impl Time {
     Time.new(Time.parseField(parts.at(0)), Time.parseField(parts.at(1)), Time.parseField(secondParts.at(0)), nanos)
   }
 
-  @class
-  private parseField(_ text: String) -> Int {
+
+  private Self.parseField(_ text: String) -> Int {
     if text.size != 2 { ArgumentError.new("Time.parse: fields must have two digits").raise() }
     let a = text.codePointAt(0)
     let b = text.codePointAt(1)
@@ -66,12 +66,12 @@ impl Time {
   }
 
   /// Returns the midnight time value (`00:00:00`).
-  @class
-  midnight -> Time { Time(0, 0, 0, 0) }
+
+  Self.midnight -> Time = Time(0, 0, 0, 0)
 
   /// Returns the noon time value (`12:00:00`).
-  @class
-  noon -> Time { Time(12, 0, 0, 0) }
+
+  Self.noon -> Time = Time(12, 0, 0, 0)
 
   /// Compares this time with another chronologically.
   compare(_ other: Time) -> Ordering {
@@ -82,7 +82,7 @@ impl Time {
   }
 
   /// Returns `true` if this time is strictly earlier than `other`.
-  <(_ other: Time) -> Bool { self.compare(other) === Ordering::Less }
+  <(_ other: Time) -> Bool = self.compare(other) === Ordering::Less
 
   /// Returns `true` if this time is earlier than or equal to `other`.
   <=(_ other: Time) -> Bool {
@@ -91,7 +91,7 @@ impl Time {
   }
 
   /// Returns `true` if this time is strictly later than `other`.
-  >(_ other: Time) -> Bool { self.compare(other) === Ordering::Greater }
+  >(_ other: Time) -> Bool = self.compare(other) === Ordering::Greater
 
   /// Returns `true` if this time is later than or equal to `other`.
   >=(_ other: Time) -> Bool {

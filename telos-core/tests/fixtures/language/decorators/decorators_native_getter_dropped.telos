@@ -5,7 +5,7 @@
 // selector does not resolve.
 
 class Gizmo {
-  @ignore shown { "SHOULD NEVER RUN" }
+  @ignore shown -> String = "SHOULD NEVER RUN"
 }
 
 try {

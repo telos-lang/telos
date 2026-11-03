@@ -23,12 +23,12 @@ data Ordering {
 }
 
 impl Ordering {
-  @class less { Ordering::Less }
-  @class equal { Ordering::Equal }
-  @class greater { Ordering::Greater }
-  @class unordered(_ type1: Object, _ type2: Object) { Ordering::Unordered(type1, type2) }
+  Self.less -> Ordering = Ordering::Less
+  Self.equal -> Ordering = Ordering::Equal
+  Self.greater -> Ordering = Ordering::Greater
+  Self.unordered(_ type1: Object, _ type2: Object) -> Ordering = Ordering::Unordered(type1, type2)
 
-  reverse {
+  reverse -> Ordering {
     if (self == Ordering::Less) {
       return Ordering::Greater
     }

@@ -23,19 +23,17 @@ class Substitution {
   mut _bindings: BindingChain
 
   /// Creates a substitution with no bindings.
-  @constructor
-  new() {
+  init Self.new() {
     _bindings = BindingChain::Empty
   }
 
   /// Creates a branch cursor sharing the supplied immutable binding history.
-  @constructor
-  private newWith(_ values: BindingChain) {
+  private init Self.newWith(_ values: BindingChain) {
     _bindings = values
   }
 
   /// Forks a cursor without copying or changing the immutable binding history.
-  copy -> Substitution { Substitution.newWith(_bindings) }
+  copy -> Substitution = Substitution.newWith(_bindings)
 
   /// Finds the newest binding for the scoped variable.
   private binding(for variable: ScopedVariable) -> Option<ScopedTerm> {

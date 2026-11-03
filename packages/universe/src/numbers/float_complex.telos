@@ -7,15 +7,15 @@ from ..math.float_kernel import FloatMathKernel as F
 
 /// Scalar-pair helpers; independent of Complex to keep the package graph acyclic.
 class FloatComplex {
-  @class
-  negative(_ x: Float) -> Bool {
+
+  Self.negative(_ x: Float) -> Bool {
     if x < 0.0 { return true }
     if x == 0.0 { return 1.0 / x < 0.0 }
     return false
   }
 
-  @class
-  normalize(_ value: Float) -> (Float, Int) {
+
+  Self.normalize(_ value: Float) -> (Float, Int) {
     if value == 0.0 { return (value, 0) }
     let mut x = value
     let mut n = 0
@@ -29,8 +29,8 @@ class FloatComplex {
   }
 
   // Separate product exponents retain small components beside huge partners.
-  @class
-  dot(_ a: Float, _ c: Float, _ b: Float, _ d: Float) -> (Float, Int) {
+
+  Self.dot(_ a: Float, _ c: Float, _ b: Float, _ d: Float) -> (Float, Int) {
     let aa = FloatComplex.normalize(a)
     let cc = FloatComplex.normalize(c)
     let bb = FloatComplex.normalize(b)
@@ -45,8 +45,8 @@ class FloatComplex {
     return (x.scalePow2(xe - ye) + y, ye)
   }
 
-  @class
-  divide(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> (Float, Float) {
+
+  Self.divide(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> (Float, Float) {
     let infinity = 1.0 / 0.0
     let nan = 0.0 / 0.0
     if c == 0.0 and d == 0.0 {
@@ -77,8 +77,8 @@ class FloatComplex {
     return (nan, nan)
   }
 
-  @class
-  polar(_ radius: Float, _ angle: Float) -> (Float, Float) {
+
+  Self.polar(_ radius: Float, _ angle: Float) -> (Float, Float) {
     let nan = 0.0 / 0.0
     if angle == 0.0 {
       if radius.isInfinite {

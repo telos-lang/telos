@@ -1,6 +1,6 @@
 from .base import Config
 
 class ServiceB {
-  config { Config.value }
+  config -> Int = Config.value
 }
 export ServiceB

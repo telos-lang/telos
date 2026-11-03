@@ -3,8 +3,7 @@ from lex.lexer import Lexer
 from parser.parser import Parser
 
 class TelosSyntax {
-    @class
-    parse(_ text: String) -> ParseResult {
+    Self.parse(_ text: String) -> ParseResult {
         let mut source = SourceText.new(text)
         let mut (tokens, lexicalDiagnostics) =
             Lexer.lex(source)

@@ -10,24 +10,21 @@ data RealSupport private(
 )
 
 impl RealSupport {
-  @class
-  closed(_ lower: Float, _ upper: Float) -> RealSupport {
+  Self.closed(_ lower: Float, _ upper: Float) -> RealSupport {
     if not lower.isFinite or not upper.isFinite or lower > upper {
       ArgumentError.new("closed real support requires finite lower <= upper").raise()
     }
     return RealSupport(lower, upper, true, true)
   }
 
-  @class
-  atLeast(_ lower: Float) -> RealSupport {
+  Self.atLeast(_ lower: Float) -> RealSupport {
     if not lower.isFinite {
       ArgumentError.new("real support lower bound must be finite").raise()
     }
     return RealSupport(lower, 1.0 / 0.0, true, false)
   }
 
-  @class
-  allReal() -> RealSupport {
+  Self.allReal() -> RealSupport {
     RealSupport(-1.0 / 0.0, 1.0 / 0.0, false, false)
   }
 
@@ -44,19 +41,16 @@ impl RealSupport {
 data IntegerSupport private(_ lower: Int, _ upperBound: Option<Int>)
 
 impl IntegerSupport {
-  @class
-  closed(_ lower: Int, _ upper: Int) -> IntegerSupport {
+  Self.closed(_ lower: Int, _ upper: Int) -> IntegerSupport {
     if lower > upper { ArgumentError.new("integer support requires lower <= upper").raise() }
     IntegerSupport(lower, Some(upper))
   }
 
-  @class
-  atLeast(_ lower: Int) -> IntegerSupport {
+  Self.atLeast(_ lower: Int) -> IntegerSupport {
     IntegerSupport(lower, None)
   }
 
-  @class
-  singleton(_ value: Int) -> IntegerSupport {
+  Self.singleton(_ value: Int) -> IntegerSupport {
     IntegerSupport(value, Some(value))
   }
 
@@ -73,8 +67,7 @@ impl IntegerSupport {
 data FiniteSupport<T> private(_ labels: List<T>, _ members: Set<T>)
 
 impl<T> FiniteSupport<T> {
-  @class
-  from<I>(_ values: I) -> FiniteSupport<T>
+  Self.from<I>(_ values: I) -> FiniteSupport<T>
     where I |= Iterable, <I as Iterable>::Item == T
   {
     let labels = List<T>.new()
@@ -94,7 +87,7 @@ impl<T> FiniteSupport<T> {
     return FiniteSupport(labels, members)
   }
 
-  contains(_ value: T) -> Bool { self.members.contains(value) }
+  contains(_ value: T) -> Bool = self.members.contains(value)
 
   values -> List<T> {
     let result = List<T>.new()

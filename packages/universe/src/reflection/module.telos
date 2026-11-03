@@ -14,8 +14,8 @@ from .package_object import Package
 /// Reflected runtime module object.
 native primitive class Module is Object {
   /// Allocates a new empty module instance.
-  @class
-  native new() -> Module
+
+  native Self.new() -> Module
 
   /// Fallback handler for unhandled message sends on this module.
   ///

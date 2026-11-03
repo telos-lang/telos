@@ -20,8 +20,7 @@ class Parser {
 }
 
 impl Parser {
-    @class
-    parse(_ tokens: TokenBuffer) -> ParseResult {
+    Self.parse(_ tokens: TokenBuffer) -> ParseResult {
         let parser = Parser(
             tokens: tokens,
             arena: AstArena.new(),
@@ -136,7 +135,7 @@ impl Parser {
         }
     }
 
-    skipSeparators {
+    skipSeparators -> Unit {
         while match current.kind {
             Newline | Semicolon => true
             _ => false
@@ -149,7 +148,7 @@ impl Parser {
         _ kind: DiagnosticKind,
         _ span: Span,
         _ message: String
-    ) {
+    ) -> Unit {
         diagnostics.push(
             Diagnostic(kind, span, message)
         )

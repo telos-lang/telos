@@ -6,24 +6,21 @@ from .capabilities import HasDensity, HasOrderedTails, HasQuantile
 from .support import RealSupport
 
 class DistributionNumeric {
-  @class
-  validateProbability(_ q: Float, _ name: String) -> Unit {
+  Self.validateProbability(_ q: Float, _ name: String) -> Unit {
     if not q.isFinite or q < 0.0 or q > 1.0 {
       ArgumentError.new(name + " must be finite and in [0, 1]").raise()
     }
     return ()
   }
 
-  @class
-  interpolate(_ lower: Float, _ upper: Float, _ fraction: Float) -> Float {
+  Self.interpolate(_ lower: Float, _ upper: Float, _ fraction: Float) -> Float {
     if lower <= 0.0 and upper >= 0.0 or lower >= 0.0 and upper <= 0.0 {
       return lower * (1.0 - fraction) + upper * fraction
     }
     return lower + (upper - lower) * fraction
   }
 
-  @class
-  normalZ(_ value: Float, mean: Float, stddev: Float) -> Float {
+  Self.normalZ(_ value: Float, mean: Float, stddev: Float) -> Float {
     if value.isInfinite { return value }
     let scale = if value.abs >= mean.abs { value.abs } else { mean.abs }
     if scale == 0.0 { return 0.0 }
@@ -33,8 +30,7 @@ class DistributionNumeric {
     return difference / (stddev / scale)
   }
 
-  @class
-  normalAffine(_ mean: Float, _ stddev: Float, _ z: Float) -> Float {
+  Self.normalAffine(_ mean: Float, _ stddev: Float, _ z: Float) -> Float {
     let scale = if mean.abs >= stddev { mean.abs } else { stddev }
     let normalized = mean / scale + (stddev / scale) * z
     let result = scale * normalized
@@ -48,17 +44,16 @@ class DistributionNumeric {
 data Uniform private(_ lower: Float, _ upper: Float)
 
 impl Uniform {
-  @class
-  new(lower: Float, upper: Float) -> Uniform {
+  Self.new(lower: Float, upper: Float) -> Uniform {
     if not lower.isFinite or not upper.isFinite or lower >= upper {
       ArgumentError.new("Uniform requires finite lower < upper").raise()
     }
     return Uniform(lower, upper)
   }
 
-  mean -> Float { DistributionNumeric.interpolate(self.lower, self.upper, 0.5) }
+  mean -> Float = DistributionNumeric.interpolate(self.lower, self.upper, 0.5)
 
-  support -> RealSupport { RealSupport.closed(self.lower, self.upper) }
+  support -> RealSupport = RealSupport.closed(self.lower, self.upper)
 
   variance -> Float {
     let width = self.upper - self.lower
@@ -190,8 +185,7 @@ impl HasQuantile for Uniform {
 data Exponential private(_ rate: Float)
 
 impl Exponential {
-  @class
-  new(rate: Float) -> Exponential {
+  Self.new(rate: Float) -> Exponential {
     if not rate.isFinite or rate <= 0.0 {
       ArgumentError.new("Exponential requires a positive finite rate").raise()
     }
@@ -204,7 +198,7 @@ impl Exponential {
     return result
   }
 
-  support -> RealSupport { RealSupport.atLeast(0.0) }
+  support -> RealSupport = RealSupport.atLeast(0.0)
 
   variance -> Float {
     let mean = self.mean
@@ -313,16 +307,14 @@ impl HasQuantile for Exponential {
 data Normal private(_ mean: Float, _ stddev: Float)
 
 impl Normal {
-  @class
-  new(mean: Float, stddev: Float) -> Normal {
+  Self.new(mean: Float, stddev: Float) -> Normal {
     if not mean.isFinite or not stddev.isFinite or stddev <= 0.0 {
       ArgumentError.new("Normal requires finite mean and positive finite stddev").raise()
     }
     return Normal(mean, stddev)
   }
 
-  @class
-  fromVariance(mean: Float, variance: Float) -> Normal {
+  Self.fromVariance(mean: Float, variance: Float) -> Normal {
     if not variance.isFinite or variance <= 0.0 {
       ArgumentError.new("Normal variance must be positive and finite").raise()
     }
@@ -333,7 +325,7 @@ impl Normal {
     return Normal.new(mean: mean, stddev: stddev)
   }
 
-  support -> RealSupport { RealSupport.allReal() }
+  support -> RealSupport = RealSupport.allReal()
 
   variance -> Float {
     let result = self.stddev * self.stddev

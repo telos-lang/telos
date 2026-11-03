@@ -6,7 +6,7 @@
 // then resume with builder/source/cursor state intact until the final send.
 
 class YieldingSource is Iterable {
-  iterate(_ cursor) {
+  iterate(_ cursor: Int | None) -> Int | None {
     let mut next = (cursor == None).ifTrue(|| { 1 }, ifFalse: || { cursor + 1 })
     return (next <= 3).ifTrue(|| {
       Fiber.yield(next * 10)
@@ -14,11 +14,11 @@ class YieldingSource is Iterable {
     }, ifFalse: || { None })
   }
 
-  iteratorValue(_ cursor) { return cursor }
+  iteratorValue(_ cursor: Int | None) -> Int | None { return cursor }
 }
 
 class Receiver {
-  collect(_ a, _ b, _ c) { return a * 100 + b * 10 + c }
+  collect(_ a: Int, _ b: Int, _ c: Int) -> Int { return a * 100 + b * 10 + c }
 }
 
 let f = Fiber.new || {

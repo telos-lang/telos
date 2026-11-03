@@ -10,8 +10,7 @@ class TextSource {
   mut _text: String
   mut _view
 
-  @constructor
-  new(_ text: String) {
+  init Self.new(_ text: String) {
     _text = text
     _view = text.bytes
   }

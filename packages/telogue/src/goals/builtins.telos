@@ -17,8 +17,7 @@ from .copy import CopyGoals
 /// Dispatches stateless built-ins without owning search counters or alternatives.
 class Builtins {
   /// Evaluates a recognized built-in or leaves the goal to the search scheduler.
-  @class
-  internal evaluate(
+  internal Self.evaluate(
     _ goal: Dynamic,
     in substitution: Substitution,
     scope: VariableScopeId

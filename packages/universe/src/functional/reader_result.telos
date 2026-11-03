@@ -3,18 +3,18 @@ from .reader import Reader
 
 data ReaderResult<R, T, E> private(_ read: (R) -> Result<T, E>)
 impl<R, T, E> ReaderResult<R, T, E> {
-  @class new(_ read: (R) -> Result<T, E>) -> ReaderResult<R, T, E> { ReaderResult<R, T, E>(read) }
-  @class pure(_ value: T) -> ReaderResult<R, T, E> {
+  Self.new(_ read: (R) -> Result<T, E>) -> ReaderResult<R, T, E> = ReaderResult<R, T, E>(read)
+  Self.pure(_ value: T) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>.new(|_| { Result<T, E>::Ok(value) })
   }
-  @class fail(_ error: E) -> ReaderResult<R, T, E> {
+  Self.fail(_ error: E) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>.new(|_| { Result<T, E>::Error(error) })
   }
-  @class fromReader(_ computation: Reader<R, T>) -> ReaderResult<R, T, E> {
+  Self.fromReader(_ computation: Reader<R, T>) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>.new(|environment| { Result<T, E>::Ok(computation.run(environment)) })
   }
-  run(_ environment: R) -> Result<T, E> { self.read.call(environment) }
-  toReader -> Reader<R, Result<T, E>> { Reader<R, Result<T, E>>.new(self.read) }
+  run(_ environment: R) -> Result<T, E> = self.read.call(environment)
+  toReader -> Reader<R, Result<T, E>> = Reader<R, Result<T, E>>.new(self.read)
   map<U>(_ f: (T) -> U) -> ReaderResult<R, U, E> {
     ReaderResult<R, U, E>.new(|environment| { self.run(environment).map(f) })
   }

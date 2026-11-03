@@ -17,13 +17,11 @@ System.print(UniformInt.from(1, below: 7).sample(using: rng) >= 1)
 System.print(Bernoulli.new(0.0).sample(using: rng))
 
 class Check {
-  @class
-  ok(_ condition: Bool) -> Unit {
+  Self.ok(_ condition: Bool) -> Unit {
     if not condition { Error.new("random acceptance assertion failed").raise() }
     ()
   }
-  @class
-  argument(_ action) -> Unit {
+  Self.argument(_ action) -> Unit {
     let mut caught = false
     try { action.call() } on ArgumentError error { caught = true }
     Check.ok(caught)
@@ -34,8 +32,7 @@ class Check {
 class Sequence {
   mut _words: List<Int>
   mut _count: Int
-  @constructor
-  new(_ words: List<Int>) { _words = words; _count = 0 }
+  init Self(_ words: List<Int>) { _words = words; _count = 0 }
   count -> Int { _count }
   nextU64 -> Int {
     let value = if _words.size == 0 { 0 } else { _words.at(_count % _words.size) }
@@ -46,8 +43,7 @@ class Sequence {
 impl Generator for Sequence {}
 
 class Vectors {
-  @class
-  check(_ seed: Int, _ expected: List<Int>) -> Unit {
+  Self.check(_ seed: Int, _ expected: List<Int>) -> Unit {
     let generator = Xoshiro256PlusPlus.seed(seed)
     let mut index = 0
     while index < expected.size {

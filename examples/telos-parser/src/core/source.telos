@@ -8,8 +8,7 @@ where start <= end
 
 
 impl Span {
-    @class
-    empty(at offset: SourceOffset) -> Span {
+    Self.empty(at offset: SourceOffset) -> Span {
         Span(offset, offset)
     }
 
@@ -34,8 +33,7 @@ data SourceText private(
 )
 
 impl SourceText {
-    @class
-    new(_ text: String) -> SourceText {
+    Self.new(_ text: String) -> SourceText {
         SourceText(text)
     }
 

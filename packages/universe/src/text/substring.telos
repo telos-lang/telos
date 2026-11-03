@@ -12,8 +12,8 @@ class Substring {
   _start: Int
   _end: Int
 
-  @constructor
-  new(_ string: String, _ start: Int, _ end: Int) {
+
+  init Self(_ string: String, _ start: Int, _ end: Int) {
     if not String.hasInstance(string) {
       throw ArgumentError.new("Substring: source must be a String")
     }
@@ -32,25 +32,25 @@ class Substring {
     _end = end
   }
 
-  @class
-  call(_ string: String, _ start: Int, _ end: Int) -> Substring {
+
+  Self.call(_ string: String, _ start: Int, _ end: Int) -> Substring {
     Substring.new(string, start, end)
   }
 
   /// The underlying string storage.
-  string -> String { _string }
+  string -> String = _string
 
   /// The starting byte offset within the underlying string.
-  startOffset -> Int { _start }
+  startOffset -> Int = _start
 
   /// The ending byte offset within the underlying string.
-  endOffset -> Int { _end }
+  endOffset -> Int = _end
 
   /// The byte length of this substring view.
-  byteCount -> Int { _end - _start }
+  byteCount -> Int = _end - _start
 
   /// Indicates whether the substring contains zero bytes.
-  isEmpty -> Bool { _start == _end }
+  isEmpty -> Bool = _start == _end
 
   /// The number of Unicode scalars contained in this substring (O(n)).
   charCount -> Int {
@@ -63,10 +63,10 @@ class Substring {
   }
 
   /// Logical start position of the substring.
-  startIndex -> StringIndex { StringIndex(0) }
+  startIndex -> StringIndex = StringIndex(0)
 
   /// Logical end position of the substring.
-  endIndex -> StringIndex { StringIndex(_end - _start) }
+  endIndex -> StringIndex = StringIndex(_end - _start)
 
   /// The first Unicode scalar character in the substring, or None if empty.
   first -> Option<Char> {
@@ -142,7 +142,7 @@ class Substring {
   }
 
   /// Returns this substring view.
-  asSubstring -> Substring { self }
+  asSubstring -> Substring = self
 
   /// Searches for the first occurrence of this substring in `source` from the beginning.
   findIn(_ source: Substring) -> Option<(Int, Int)> {
@@ -160,7 +160,7 @@ class Substring {
   }
 
   /// Checks whether this substring contains the given pattern.
-  contains(_ pattern) -> Bool {
+  contains(_ pattern: Dynamic) -> Bool {
     let opt = pattern.findIn(self, 0)
     match opt {
       Option::Some(_) => true
@@ -169,7 +169,7 @@ class Substring {
   }
 
   /// Determines whether the substring begins with the given prefix pattern.
-  startsWith(_ prefix) -> Bool {
+  startsWith(_ prefix: Dynamic) -> Bool {
     if Char.hasInstance(prefix) {
       if first.isSome {
         return first.unwrap == prefix
@@ -204,7 +204,7 @@ class Substring {
   }
 
   /// Determines whether the substring terminates with the given suffix pattern.
-  endsWith(_ suffix) -> Bool {
+  endsWith(_ suffix: Dynamic) -> Bool {
     if Char.hasInstance(suffix) {
       if last.isSome {
         return last.unwrap == suffix
@@ -237,7 +237,7 @@ class Substring {
   }
 
   /// Searches for the first occurrence of `pattern`, returning its start `StringIndex`.
-  find(_ pattern) -> Option<StringIndex> {
+  find(_ pattern: Dynamic) -> Option<StringIndex> {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
       return Some(StringIndex(opt.unwrap.rawAt(0)))
@@ -246,7 +246,7 @@ class Substring {
   }
 
   /// Searches for the last occurrence of `pattern`, returning its start `StringIndex`.
-  findLast(_ pattern) -> Option<StringIndex> {
+  findLast(_ pattern: Dynamic) -> Option<StringIndex> {
     let needle = if Char.hasInstance(pattern) {
       pattern.toString
     } else if String.hasInstance(pattern) {
@@ -267,7 +267,7 @@ class Substring {
   }
 
   /// Searches for the first occurrence of `pattern`, returning the matching byte range.
-  findRange(_ pattern) -> Option<Range> {
+  findRange(_ pattern: Dynamic) -> Option<Range> {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
       let pair = opt.unwrap
@@ -369,7 +369,7 @@ class Substring {
   }
 
   /// If the substring starts with `prefix`, returns the Substring after the prefix; otherwise None.
-  stripPrefix(_ prefix) -> Option<Substring> {
+  stripPrefix(_ prefix: Dynamic) -> Option<Substring> {
     if not startsWith(prefix) {
       return None
     }
@@ -386,7 +386,7 @@ class Substring {
   }
 
   /// If the substring ends with `suffix`, returns the Substring before the suffix; otherwise None.
-  stripSuffix(_ suffix) -> Option<Substring> {
+  stripSuffix(_ suffix: Dynamic) -> Option<Substring> {
     if not endsWith(suffix) {
       return None
     }
@@ -403,7 +403,7 @@ class Substring {
   }
 
   /// Replaces the first occurrence of `pattern` with `replacement`.
-  replaceFirst(_ pattern, with replacement: String) -> String {
+  replaceFirst(_ pattern: Dynamic, with replacement: String) -> String {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
       let pair = opt.unwrap
@@ -415,7 +415,7 @@ class Substring {
   }
 
   /// Replaces all occurrences of `pattern` with `replacement`.
-  replaceAll(_ pattern, with replacement: String) -> String {
+  replaceAll(_ pattern: Dynamic, with replacement: String) -> String {
     let mut out = ""
     let mut cursor = 0
     let total = byteCount
@@ -446,12 +446,12 @@ class Substring {
   }
 
   /// Splits this substring around matches of `pattern` into a lazy sequence of Substrings.
-  split(_ pattern) -> Split {
+  split(_ pattern: Dynamic) -> Split {
     Split.new(self, pattern)
   }
 
   /// Splits this substring around the first match of `separator` into a pair of Substrings.
-  splitOnce(_ separator) -> Option<(Substring, Substring)> {
+  splitOnce(_ separator: Dynamic) -> Option<(Substring, Substring)> {
     let opt = separator.findIn(self, 0)
     if opt.isSome {
       let pair = opt.unwrap
@@ -480,7 +480,7 @@ class Substring {
   }
 
   /// Subscript operator for Substring.
-  [_ index] {
+  [_ index: Dynamic] -> Dynamic {
     if StringIndex.hasInstance(index) {
       let rel = index.offset
       let abs = _start + rel
@@ -500,7 +500,7 @@ class Substring {
   }
 
   /// Slices a sub-view without allocating new string storage.
-  slice(_ start, _ end) -> Substring {
+  slice(_ start: Dynamic, _ end: Dynamic) -> Substring {
     let s = if StringIndex.hasInstance(start) { start.offset } else { start }
     let e = if StringIndex.hasInstance(end) { end.offset } else { end }
     if not Number.hasInstance(s) or not Number.hasInstance(e) {
@@ -513,7 +513,7 @@ class Substring {
     Substring.new(_string, _start + s, _start + e)
   }
 
-  private sliceByRange(_ range) -> Substring {
+  private sliceByRange(_ range: Range) -> Substring {
     let lower = range.rawLower
     let upper = range.rawUpper
     let len = byteCount
@@ -580,7 +580,7 @@ class Substring {
     return false
   }
 
-  compare(_ other) {
+  compare(_ other: Dynamic) -> Ordering {
     if Substring.hasInstance(other) {
       return toString.compare(other.toString)
     } else if String.hasInstance(other) {
@@ -598,12 +598,12 @@ class Substring {
 class SubstringChars {
   _substring: Substring
 
-  @constructor
-  new(_ sub: Substring) { _substring = sub }
 
-  substring -> Substring { _substring }
+  init Self(_ sub: Substring) { _substring = sub }
 
-  iterator -> SubstringCharIterator { SubstringCharIterator.new(self) }
+  substring -> Substring = _substring
+
+  iterator -> SubstringCharIterator = SubstringCharIterator.new(self)
 }
 
 class SubstringCharIterator {
@@ -611,8 +611,8 @@ class SubstringCharIterator {
   mut _relOffset: Int
   mut _done: Bool
 
-  @constructor
-  new(_ source: SubstringChars) {
+
+  init Self(_ source: SubstringChars) {
     _source = source
     _relOffset = 0
     _done = false
@@ -638,7 +638,7 @@ class SubstringCharIterator {
     }
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl CanonicalIterator for SubstringCharIterator {
@@ -648,21 +648,21 @@ impl CanonicalIterator for SubstringCharIterator {
 impl CanonicalIterable for SubstringChars {
   type Item = Char
   type Iterator = SubstringCharIterator
-  iterator -> SubstringCharIterator { SubstringCharIterator.new(self) }
+  iterator -> SubstringCharIterator = SubstringCharIterator.new(self)
 }
 
 /// Byte sequence view over a Substring.
 class SubstringBytes {
   _substring: Substring
 
-  @constructor
-  new(_ sub: Substring) { _substring = sub }
 
-  size -> Int { _substring.byteCount }
+  init Self(_ sub: Substring) { _substring = sub }
 
-  rawByteAt(_ i: Int) -> Option<Int> { _substring.rawByteAt(i) }
+  size -> Int = _substring.byteCount
 
-  iterator -> SubstringByteIterator { SubstringByteIterator.new(self) }
+  rawByteAt(_ i: Int) -> Option<Int> = _substring.rawByteAt(i)
+
+  iterator -> SubstringByteIterator = SubstringByteIterator.new(self)
 }
 
 class SubstringByteIterator {
@@ -670,8 +670,8 @@ class SubstringByteIterator {
   mut _offset: Int
   mut _done: Bool
 
-  @constructor
-  new(_ source: SubstringBytes) {
+
+  init Self(_ source: SubstringBytes) {
     _source = source
     _offset = 0
     _done = false
@@ -688,7 +688,7 @@ class SubstringByteIterator {
     value
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl CanonicalIterator for SubstringByteIterator {
@@ -698,7 +698,7 @@ impl CanonicalIterator for SubstringByteIterator {
 impl CanonicalIterable for SubstringBytes {
   type Item = Int
   type Iterator = SubstringByteIterator
-  iterator -> SubstringByteIterator { SubstringByteIterator.new(self) }
+  iterator -> SubstringByteIterator = SubstringByteIterator.new(self)
 }
 
 /// A lazy sequence that yields Substring components separated by a pattern.
@@ -706,19 +706,19 @@ class Split {
   _source: Substring
   _pattern: Dynamic
 
-  @constructor
-  new(_ source: Substring, _ pattern: Dynamic) {
+
+  init Self(_ source: Substring, _ pattern: Dynamic) {
     _source = source
     _pattern = pattern
   }
 
-  @class
-  call(_ source: Substring, _ pattern: Dynamic) -> Split {
+
+  Self.call(_ source: Substring, _ pattern: Dynamic) -> Split {
     Split.new(source, pattern)
   }
 
-  source -> Substring { _source }
-  pattern -> Dynamic { _pattern }
+  source -> Substring = _source
+  pattern -> Dynamic = _pattern
 
   /// Collects all split segments into a List.
   toList -> List<Substring> {
@@ -757,8 +757,8 @@ class SplitIterator {
   mut _cursor: Int
   mut _done: Bool
 
-  @constructor
-  new(_ split: Split) {
+
+  init Self(_ split: Split) {
     _source = split.source
     _pattern = split.pattern
     _cursor = 0
@@ -800,7 +800,7 @@ class SplitIterator {
     }
   }
 
-  iterator -> SplitIterator { self }
+  iterator -> SplitIterator = self
 }
 
 impl CanonicalIterator for SplitIterator {
@@ -810,24 +810,24 @@ impl CanonicalIterator for SplitIterator {
 impl CanonicalIterable for Split {
   type Item = Substring
   type Iterator = SplitIterator
-  iterator -> SplitIterator { SplitIterator.new(self) }
+  iterator -> SplitIterator = SplitIterator.new(self)
 }
 
 /// A lazy sequence that yields non-empty words separated by Unicode whitespace.
 class SplitWhitespace {
   _source: Substring
 
-  @constructor
-  new(_ source: Substring) {
+
+  init Self(_ source: Substring) {
     _source = source
   }
 
-  @class
-  call(_ source: Substring) -> SplitWhitespace {
+
+  Self.call(_ source: Substring) -> SplitWhitespace {
     SplitWhitespace.new(source)
   }
 
-  source -> Substring { _source }
+  source -> Substring = _source
 
   /// Collects all words into a List.
   toList -> List<Substring> {
@@ -864,8 +864,8 @@ class SplitWhitespaceIterator {
   _source: Substring
   mut _cursor: Int
 
-  @constructor
-  new(_ split: SplitWhitespace) {
+
+  init Self(_ split: SplitWhitespace) {
     _source = split.source
     _cursor = 0
   }
@@ -905,7 +905,7 @@ class SplitWhitespaceIterator {
     return Some(_source.slice(wordStart, wordEnd))
   }
 
-  iterator -> SplitWhitespaceIterator { self }
+  iterator -> SplitWhitespaceIterator = self
 }
 
 impl CanonicalIterator for SplitWhitespaceIterator {
@@ -915,7 +915,7 @@ impl CanonicalIterator for SplitWhitespaceIterator {
 impl CanonicalIterable for SplitWhitespace {
   type Item = Substring
   type Iterator = SplitWhitespaceIterator
-  iterator -> SplitWhitespaceIterator { SplitWhitespaceIterator.new(self) }
+  iterator -> SplitWhitespaceIterator = SplitWhitespaceIterator.new(self)
 }
 
 /// A lazy sequence that yields lines separated by newline terminators (\r\n, \n, or \r).
@@ -923,24 +923,24 @@ class Lines {
   _source: Substring
   _keepTerminators: Bool
 
-  @constructor
-  new(_ source: Substring, _ keepingTerminators: Bool) {
+
+  init Self(_ source: Substring, _ keepingTerminators: Bool) {
     _source = source
     _keepTerminators = keepingTerminators
   }
 
-  @class
-  call(_ source: Substring) -> Lines {
+
+  Self.call(_ source: Substring) -> Lines {
     Lines.new(source, false)
   }
 
-  @class
-  call(_ source: Substring, keepingTerminators keep: Bool) -> Lines {
+
+  Self.call(_ source: Substring, keepingTerminators keep: Bool) -> Lines {
     Lines.new(source, keep)
   }
 
-  source -> Substring { _source }
-  keepingTerminators -> Bool { _keepTerminators }
+  source -> Substring = _source
+  keepingTerminators -> Bool = _keepTerminators
 
   /// Collects all lines into a List.
   toList -> List<Substring> {
@@ -979,8 +979,8 @@ class LinesIterator {
   mut _cursor: Int
   mut _done: Bool
 
-  @constructor
-  new(_ lines: Lines) {
+
+  init Self(_ lines: Lines) {
     _source = lines.source
     _keep = lines.keepingTerminators
     _cursor = 0
@@ -1028,7 +1028,7 @@ class LinesIterator {
     return Some(chunk)
   }
 
-  iterator -> LinesIterator { self }
+  iterator -> LinesIterator = self
 }
 
 impl CanonicalIterator for LinesIterator {
@@ -1038,7 +1038,7 @@ impl CanonicalIterator for LinesIterator {
 impl CanonicalIterable for Lines {
   type Item = Substring
   type Iterator = LinesIterator
-  iterator -> LinesIterator { LinesIterator.new(self) }
+  iterator -> LinesIterator = LinesIterator.new(self)
 }
 
 export (

@@ -1,19 +1,16 @@
 class EitherGenericProbe {
-    @class
-    preserve<L, R>(_ value: Either<L, R>) -> Either<L, R> {
+    Self.preserve<L, R>(_ value: Either<L, R>) -> Either<L, R> {
         value
     }
 
-    @class
-    lift<L, A, B>(
+    Self.lift<L, A, B>(
         _ value: Either<L, A>,
         _ transform: (A) -> B
     ) -> Either<L, B> {
         value.map(transform)
     }
 
-    @class
-    flatten<L, R>(
+    Self.flatten<L, R>(
         _ value: Either<L, Either<L, R>>
     ) -> Either<L, R> {
         value.flatMap(|inner| {
@@ -21,8 +18,7 @@ class EitherGenericProbe {
         })
     }
 
-    @class
-    merge<T>(_ value: Either<T, T>) -> T {
+    Self.merge<T>(_ value: Either<T, T>) -> T {
         value.fold(
             left: |v| { v },
             right: |v| { v }
@@ -31,40 +27,34 @@ class EitherGenericProbe {
 }
 
 class EitherInferenceProbe {
-    @class
-    contextualLeft() {
+    Self.contextualLeft() -> Unit {
         let mut contextualLeft: Either<String, Int> = Either::Left("failure")
     }
 
-    @class
-    contextualRight() {
+    Self.contextualRight() -> Unit {
         let mut contextualRight: Either<String, Int> = Either::Right(42)
     }
 
-    @class
-    canonicalPaths() {
+    Self.canonicalPaths() -> Unit {
         let mut fromLeft: Either<String, Int> = Either::Left("left")
         let mut fromRight: Either<String, Int> = Either::Right(42)
     }
 
-    @class
-    mapInference() {
+    Self.mapInference() -> Unit {
         let mut source: Either<String, Int> = Either::Right(42)
         let mut mapped = source.map(|value| {
             value > 0
         })
     }
 
-    @class
-    mapLeftInference() {
+    Self.mapLeftInference() -> Unit {
         let mut source: Either<String, Int> = Either::Right(42)
         let mut mappedLeft = source.mapLeft(|value| {
             value == "failure"
         })
     }
 
-    @class
-    bimapInference() {
+    Self.bimapInference() -> Unit {
         let mut source: Either<String, Int> = Either::Right(42)
         let mut bimapped = source.bimap(
             left: |value| { value == "failure" },
@@ -72,21 +62,18 @@ class EitherInferenceProbe {
         )
     }
 
-    @class
-    swapInference() {
+    Self.swapInference() -> Unit {
         let mut source: Either<String, Int> = Either::Right(42)
         let mut swapped = source.swap
     }
 
-    @class
-    orElseInference() {
+    Self.orElseInference() -> Unit {
         let mut source: Either<String, Int> = Either::Left("failure")
         let mut replacement: Either<Bool, Int> = Either::Right(100)
         let mut recovered = source.orElse(replacement)
     }
 
-    @class
-    chainedInference() {
+    Self.chainedInference() -> Unit {
         let mut initial: Either<String, Int> = Either::Right(41)
         let mut mapped = initial.map(|value| { value == 41 })
         let mut leftMapped = mapped.mapLeft(|value| { 100 })
@@ -95,8 +82,7 @@ class EitherInferenceProbe {
 }
 
 class EitherHigherOrderProbe {
-    @class
-    inferAcrossArguments() {
+    Self.inferAcrossArguments() -> Unit {
         let mut source: Either<String, Int> = Either::Right(41)
         let mut lifted = EitherGenericProbe.lift(
             source,
@@ -104,8 +90,7 @@ class EitherHigherOrderProbe {
         )
     }
 
-    @class
-    freshCalls() {
+    Self.freshCalls() -> Unit {
         let mut firstInput: Either<String, Int> = Either::Right(41)
         let mut first = EitherGenericProbe.lift(
             firstInput,
@@ -121,15 +106,13 @@ class EitherHigherOrderProbe {
 }
 
 class EitherNestedProbe {
-    @class
-    flattenNested() {
+    Self.flattenNested() -> Unit {
         let mut inner: Either<String, Int> = Either::Right(73)
         let mut outer: Either<String, Either<String, Int>> = Either::Right(inner)
         let mut flattened = EitherGenericProbe.flatten(outer)
     }
 
-    @class
-    repeatedVariable() {
+    Self.repeatedVariable() -> Unit {
         let mut left: Either<Int, Int> = Either::Left(10)
         let mut right: Either<Int, Int> = Either::Right(20)
         let mut leftValue = EitherGenericProbe.merge(left)

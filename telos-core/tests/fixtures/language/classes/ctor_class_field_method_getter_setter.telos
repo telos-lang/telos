@@ -1,8 +1,8 @@
 class Counter {
-  @class mut _count = 1
-  @class bump() { _count = _count + 1 }
-  @class count { _count }
-  @class count=(_ value) { _count = value }
+  mut Self._count = 1
+  Self.bump() -> Int = _count = _count + 1
+  Self.count = _count
+  Self.count=(_ value) { _count = value }
 }
 Counter.bump()
 System.print(Counter.count)

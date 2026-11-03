@@ -361,10 +361,10 @@ impl Parser {
         )
     }
 
-    unaryOperator(_ kind: Plus) -> UnaryOperator { Positive }
-    unaryOperator(_ kind: Minus) -> UnaryOperator { Negative }
-    unaryOperator(_ kind: Bang | Keyword(Not)) -> UnaryOperator { LogicalNot }
-    unaryOperator(_ kind: Ampersand) -> UnaryOperator { Reference }
+    unaryOperator(_ kind: Plus) -> UnaryOperator = Positive
+    unaryOperator(_ kind: Minus) -> UnaryOperator = Negative
+    unaryOperator(_ kind: Bang | Keyword(Not)) -> UnaryOperator = LogicalNot
+    unaryOperator(_ kind: Ampersand) -> UnaryOperator = Reference
 
     parseCallExpression(_ callee: ExprId) -> ExprId {
         let arguments = List<CallArgument>.new()
@@ -567,16 +567,16 @@ impl Parser {
 
     // Expression-start family -------------------------------------------------
 
-    beginsExpression(_ kind: Identifier) -> Bool { true }
-    beginsExpression(_ kind: Integer) -> Bool { true }
-    beginsExpression(_ kind: Float) -> Bool { true }
-    beginsExpression(_ kind: String) -> Bool { true }
-    beginsExpression(_ kind: Character) -> Bool { true }
-    beginsExpression(_ kind: LeftParen) -> Bool { true }
-    beginsExpression(_ kind: LeftBracket) -> Bool { true }
-    beginsExpression(_ kind: LeftBrace) -> Bool { true }
-    beginsExpression(_ kind: Pipe) -> Bool { true }
-    beginsExpression(_ kind: Plus | Minus | Bang | Ampersand) -> Bool { true }
-    beginsExpression(_ kind: Keyword(True | False | If | Match | Not)) -> Bool { true }
-    beginsExpression(_ kind: TokenKind) -> Bool { false }
+    beginsExpression(_ kind: Identifier) -> Bool = true
+    beginsExpression(_ kind: Integer) -> Bool = true
+    beginsExpression(_ kind: Float) -> Bool = true
+    beginsExpression(_ kind: String) -> Bool = true
+    beginsExpression(_ kind: Character) -> Bool = true
+    beginsExpression(_ kind: LeftParen) -> Bool = true
+    beginsExpression(_ kind: LeftBracket) -> Bool = true
+    beginsExpression(_ kind: LeftBrace) -> Bool = true
+    beginsExpression(_ kind: Pipe) -> Bool = true
+    beginsExpression(_ kind: Plus | Minus | Bang | Ampersand) -> Bool = true
+    beginsExpression(_ kind: Keyword(True | False | If | Match | Not)) -> Bool = true
+    beginsExpression(_ kind: TokenKind) -> Bool = false
 }

@@ -13,7 +13,7 @@ native class Slice<T> is Collection {
   internal native rawAt(_ index: Int) -> T
   internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
 
-  size -> Int { self.rawLength }
+  size -> Int = self.rawLength
 
   first -> Option<T> {
     if self.size == 0 { return None }
@@ -25,7 +25,7 @@ native class Slice<T> is Collection {
     Some(self.rawAt(self.size - 1))
   }
 
-  at(_ index: Int) -> T { self.rawAt(index) }
+  at(_ index: Int) -> T = self.rawAt(index)
 
   get(_ index: Int) -> Option<T> {
     let mut i = index
@@ -34,9 +34,9 @@ native class Slice<T> is Collection {
     None
   }
 
-  [_ index: Int] -> T { self.rawAt(index) }
+  [_ index: Int] -> T = self.rawAt(index)
 
-  iterator -> SliceIterator<T> { SliceIterator<T>.new(self) }
+  iterator -> SliceIterator<T> = SliceIterator<T>.new(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -50,7 +50,7 @@ native class Slice<T> is Collection {
     )
   }
 
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if not Slice.hasInstance(other) { return false }
     if self.size != other.size { return false }
     let mut i = 0
@@ -61,7 +61,7 @@ native class Slice<T> is Collection {
     true
   }
 
-  !=(_ other) -> Bool { not (self == other) }
+  !=(_ other: Dynamic) -> Bool = not (self == other)
 
   toList -> List<T> {
     let result = List<T>.new()
@@ -78,7 +78,7 @@ class SliceIterator<T> {
   _values: Slice<T>
   mut _index: Int
 
-  @constructor new(_ values: Slice<T>) {
+  init Self(_ values: Slice<T>) {
     _values = values
     _index = 0
   }
@@ -92,7 +92,7 @@ class SliceIterator<T> {
     None
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<T> CanonicalIterator for SliceIterator<T> {
@@ -102,7 +102,7 @@ impl<T> CanonicalIterator for SliceIterator<T> {
 impl<T> CanonicalIterable for Slice<T> {
   type Item = T
   type Iterator = SliceIterator<T>
-  iterator -> SliceIterator<T> { SliceIterator<T>.new(self) }
+  iterator -> SliceIterator<T> = SliceIterator<T>.new(self)
 }
 
 export Slice

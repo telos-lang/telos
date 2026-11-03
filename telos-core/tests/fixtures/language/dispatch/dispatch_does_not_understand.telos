@@ -3,7 +3,7 @@
 // status: PASS
 
 class Proxy {
-  doesNotUnderstand(_ msg) {
+  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
     return "missing: " + msg.name;
   }
 }

@@ -9,12 +9,12 @@
 // happened. A sibling member on the same class must still compile and work.
 
 class Draft {
-  @ignore halfFinished(_ x) {
+  @ignore halfFinished(_ x: Dynamic) -> Dynamic {
     System.print("SHOULD NEVER RUN")
     x.someMethodThatDoesNotExistYet()
   }
 
-  finished { "ok" }
+  finished -> String = "ok"
 }
 
 let d = Draft.new()

@@ -4,11 +4,10 @@
 // contract: a @requires-only method called with a valid argument runs normally
 
 class Divider {
-  @constructor
-  new() { }
+  init Self() { }
 
   @requires(divisor > 0)
-  divide(_ value, _ divisor) {
+  divide(_ value: Int, _ divisor: Int) -> Int {
     return value / divisor
   }
 }

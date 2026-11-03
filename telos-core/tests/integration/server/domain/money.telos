@@ -15,7 +15,7 @@ impl Money {
       Money(0)
     }
 
-    dollars(self) -> Int { cents / 100 }
+    dollars(self) -> Int = cents / 100
 
     +(_ other: Money) -> Money {
         Money(cents + other.cents)

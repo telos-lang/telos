@@ -32,15 +32,15 @@ impl<**Fs: RecordFields> Record<**Fs> {
   internal native rawSameKeys(_ other: Dynamic) -> Bool
   internal native rawKeyHashAt(_ index: Int) -> Int
   internal native rawLookup(_ key: FieldKey) -> Option<Record<**Fs>::Value>
-  size { self.rawSize }
-  labelAt(_ index) { self.rawLabelAt(index) }
-  keyAt(_ index) { self.rawKeyAt(index) }
+  size -> Int = self.rawSize
+  labelAt(_ index: Int) -> Symbol = self.rawLabelAt(index)
+  keyAt(_ index: Int) -> FieldKey = self.rawKeyAt(index)
 
   /// Returns the value for `key`, or `None` when the label is absent.
-  get(_ key: FieldKey) -> Option<Record<**Fs>::Value> { self.rawLookup(key) }
+  get(_ key: FieldKey) -> Option<Record<**Fs>::Value> = self.rawLookup(key)
 
   /// Compares records by canonical key set and corresponding value equality.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not Record.hasInstance(other) {
       return false
     }
@@ -59,7 +59,7 @@ impl<**Fs: RecordFields> Record<**Fs> {
     same
   }
 
-  hash {
+  hash -> Int {
     let mut acc = 5391693 + self.size
     let mut i = 0
     while i < self.size {

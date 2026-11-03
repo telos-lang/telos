@@ -15,12 +15,11 @@ let mut s = Set.new()
 
 class SK {
   mut _triggered
-  @constructor
-  new() {
+  init Self() {
     _triggered = false
   }
-  hash { 0 }
-  ==(_ other) {
+  hash -> Int = 0
+  ==(_ other: BadKey) -> Bool {
     if (not _triggered) {
       _triggered = true
       s.remove(other)

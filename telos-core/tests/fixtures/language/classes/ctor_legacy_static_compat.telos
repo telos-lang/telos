@@ -1,5 +1,4 @@
 class Legacy {
-  @class
-  answer() { 7 }
+  Self.answer() -> Int = 7
 }
 System.print(Legacy.answer())

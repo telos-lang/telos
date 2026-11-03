@@ -7,8 +7,7 @@ from ..errors import LogicError
 /// Builds compound terms after validating their symbolic shape.
 class TermConstruction {
   /// Checks functor and arity, then constructs a term with fresh arguments.
-  @class
-  internal constructedFunctor(
+  internal Self.constructedFunctor(
     _ functor: Dynamic,
     _ arity: Dynamic
   ) -> Result<Object, LogicError> {
@@ -45,8 +44,7 @@ class TermConstruction {
   }
 
   /// Builds a term from a nonempty univ list, recognizing the ./2 list cell.
-  @class
-  internal constructedFromComponents(_ values: List<Dynamic>) -> Result<Object, LogicError> {
+  internal Self.constructedFromComponents(_ values: List<Dynamic>) -> Result<Object, LogicError> {
     if values.isEmpty {
       return Result<Object, LogicError>::Error(LogicError.domain("univ requires a non-empty list"))
     }

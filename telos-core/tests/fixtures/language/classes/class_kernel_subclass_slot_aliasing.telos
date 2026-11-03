@@ -1,8 +1,7 @@
 class Sub is List {
   mut _tag
-  @constructor
-  new(_ t) { _tag = t }
-  tag { _tag }
+  init Self(_ t) { _tag = t }
+  tag -> String = _tag
 }
 
 let mut s = Sub.new("ok")

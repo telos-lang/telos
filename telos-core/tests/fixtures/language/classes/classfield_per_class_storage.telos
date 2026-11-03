@@ -1,7 +1,7 @@
 class Base {
-  @class mut _count = 0
-  @class bump() { _count = _count + 1 }
-  @class count { _count }
+  mut Self._count = 0
+  Self.bump() -> Int = _count = _count + 1
+  Self.count = _count
 }
 class Derived is Base {}
 Base.bump()

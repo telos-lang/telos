@@ -3,8 +3,7 @@ from universe.random import Bernoulli
 from .support import FiniteSupport
 
 class BernoulliSupport {
-  @class
-  of(_ distribution: Bernoulli) -> FiniteSupport<Bool> {
+  Self.of(_ distribution: Bernoulli) -> FiniteSupport<Bool> {
     let values = List<Bool>.new()
     if distribution.probability < 1.0 { values.append(false) }
     if distribution.probability > 0.0 { values.append(true) }

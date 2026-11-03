@@ -1,6 +1,5 @@
 class RowTransformationsProbe {
-    @class
-    taggedPreservesRemainder() {
+    Self.taggedPreservesRemainder() -> { name: String, tag: String, age: Int, enabled: Bool } {
         let mut result = RowCalculus.tagged({ name: "Telos", age: 8, enabled: true })
         result
     }

@@ -1,7 +1,5 @@
 class Foo {
   mut _value
-  @constructor
-  new(_ value) { _value = value }
-  @class
-  new(_ value) { 1 }
+  init Self(_ value) { _value = value }
+  Self.new(_ value: Int) -> Int = 1
 }

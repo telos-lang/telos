@@ -8,31 +8,31 @@ from .lens import Lens
 data StateResult<S, T, E> private(_ transition: (S) -> StateStep<S, Result<T, E>>)
 
 impl<S, T, E> StateResult<S, T, E> {
-  @class new(_ transition: (S) -> StateStep<S, Result<T, E>>) -> StateResult<S, T, E> {
+  Self.new(_ transition: (S) -> StateStep<S, Result<T, E>>) -> StateResult<S, T, E> {
     StateResult<S, T, E>(transition)
   }
-  @class pure(_ value: T) -> StateResult<S, T, E> {
+  Self.pure(_ value: T) -> StateResult<S, T, E> {
     StateResult<S, T, E>.new(|state| {
       StateStep<S, Result<T, E>>(state: state, value: Result<T, E>::Ok(value))
     })
   }
-  @class fail(_ error: E) -> StateResult<S, T, E> {
+  Self.fail(_ error: E) -> StateResult<S, T, E> {
     StateResult<S, T, E>.new(|state| {
       StateStep<S, Result<T, E>>(state: state, value: Result<T, E>::Error(error))
     })
   }
-  @class fromState(_ computation: State<S, T>) -> StateResult<S, T, E> {
+  Self.fromState(_ computation: State<S, T>) -> StateResult<S, T, E> {
     StateResult<S, T, E>.new(|initial| {
       let step = computation.run(initial)
       StateStep<S, Result<T, E>>(state: step.state, value: Result<T, E>::Ok(step.value))
     })
   }
-  @class fromResult(_ result: Result<T, E>) -> StateResult<S, T, E> {
+  Self.fromResult(_ result: Result<T, E>) -> StateResult<S, T, E> {
     StateResult<S, T, E>.new(|state| { StateStep<S, Result<T, E>>(state: state, value: result) })
   }
-  run(_ initial: S) -> StateStep<S, Result<T, E>> { self.transition.call(initial) }
-  eval(_ initial: S) -> Result<T, E> { self.run(initial).value }
-  toState -> State<S, Result<T, E>> { State<S, Result<T, E>>.new(self.transition) }
+  run(_ initial: S) -> StateStep<S, Result<T, E>> = self.transition.call(initial)
+  eval(_ initial: S) -> Result<T, E> = self.run(initial).value
+  toState -> State<S, Result<T, E>> = State<S, Result<T, E>>.new(self.transition)
 
   map<U>(_ f: (T) -> U) -> StateResult<S, U, E> {
     StateResult<S, U, E>.new(|initial| {

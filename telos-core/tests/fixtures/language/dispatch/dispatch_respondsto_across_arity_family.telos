@@ -8,9 +8,9 @@
 // selector match, not an arity-family membership test.
 
 class Overload {
-  m() { return 0; }
-  m(_ a) { return a; }
-  m(_ a, _ b) { return a + b; }
+  m() -> Int = 0
+  m(_ a: Int) -> Int = a
+  m(_ a: Int, _ b: Int) -> Int = a + b
 }
 let o = Overload.new()
 System.print(o.respondsTo(Symbol.new("m()")))

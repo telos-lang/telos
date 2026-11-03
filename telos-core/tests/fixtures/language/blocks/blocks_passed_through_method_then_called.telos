@@ -8,11 +8,11 @@
 // across method-call boundaries.
 class Box {
   mut _block
-  store(_ block) {
+  store(_ block: () -> Int) -> Box {
     _block = block
     return self
   }
-  fetch() {
+  fetch() -> () -> Int {
     return _block
   }
 }

@@ -11,20 +11,19 @@ class Box {
   mut _val
   @invariant(self.val >= 0)
 
-  @constructor
-  new(_ init) {
+  init Self(_ init) {
     _val = init
   }
 
-  val { _val }
+  val -> Int = _val
 
   @requires(amount > 0)
   @ensures(false)
-  badSet(_ amount) {
+  badSet(_ amount: Int) -> Unit {
     _val = amount
   }
 
-  breakInvariant() {
+  breakInvariant() -> Unit {
     _val = -1
   }
 }

@@ -1,10 +1,9 @@
 class Box {
   mut _value
-  @constructor
-  new(_ value) {
+  init Self(_ value) {
     _value = value
     "body value"
   }
-  value { _value }
+  value -> Int = _value
 }
 System.print(Box.new(9).value)

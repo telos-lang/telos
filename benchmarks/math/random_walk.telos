@@ -12,15 +12,13 @@
 // ============================================================
 
 class Check {
-  @class
-  within(_ a, _ b, _ tol) {
+  Self.within(_ a: Number, _ b: Number, _ tol: Number) -> Bool {
     const d = a - b
     if (d < 0) { d = 0 - d }
     return d < tol
   }
   // relative tolerance for quantities that scale with n
-  @class
-  withinRel(_ a, _ b, _ rel) {
+  Self.withinRel(_ a: Number, _ b: Number, _ rel: Number) -> Bool {
     const d = a - b
     if (d < 0) { d = 0 - d }
     const scale = b
@@ -30,26 +28,24 @@ class Check {
 }
 
 class Rng {
-  @class
-  seed(_ s) {
+  Self.seed(_ s: Int) -> Rng {
     const r = self.new()
     r.setState(s)
     return r
   }
-  setState(_ s) { _state = s }
-  nextInt {
+  setState(_ s: Int) -> Unit = _state = s
+  nextInt -> Int {
     _state = (16807 * _state) % 2147483647
     return _state
   }
-  uniform { return self.nextInt / 2147483647 }
+  uniform -> Float { return self.nextInt / 2147483647 }
   // Fair Bernoulli step: +1 or -1 with equal probability.
-  step { if (self.uniform < 0.5) { return 0 - 1 } return 1 }
+  step -> Int { if (self.uniform < 0.5) { return 0 - 1 } return 1 }
 }
 
 class Walk {
   // Fraction of heads over n fair coin flips.
-  @class
-  headRate(_ rng, _ n) {
+  Self.headRate(_ rng: Rng, _ n: Int) -> Number {
     const heads = 0
     const i = 0
     while (i < n) {
@@ -60,8 +56,7 @@ class Walk {
   }
 
   // Average final position over `trials` 1D walks of `steps` each. -> 0.
-  @class
-  meanEndpoint(_ rng, _ trials, _ steps) {
+  Self.meanEndpoint(_ rng: Rng, _ trials: Int, _ steps: Int) -> Number {
     const total = 0
     const t = 0
     while (t < trials) {
@@ -75,8 +70,7 @@ class Walk {
   }
 
   // Mean of S_n^2 over `trials` 1D walks of `steps` each. -> steps.
-  @class
-  meanSquare1D(_ rng, _ trials, _ steps) {
+  Self.meanSquare1D(_ rng: Rng, _ trials: Int, _ steps: Int) -> Number {
     const total = 0
     const t = 0
     while (t < trials) {
@@ -90,8 +84,7 @@ class Walk {
   }
 
   // Mean squared displacement of a 2D walk (independent x,y steps). -> 2*steps.
-  @class
-  meanSquare2D(_ rng, _ trials, _ steps) {
+  Self.meanSquare2D(_ rng: Rng, _ trials: Int, _ steps: Int) -> Number {
     const total = 0
     const t = 0
     while (t < trials) {

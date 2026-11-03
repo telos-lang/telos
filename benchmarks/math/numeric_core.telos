@@ -18,8 +18,7 @@ class Check {
   /// @param a — first Number
   /// @param b — second Number
   /// @returns a `Bool`: `true` iff `|a - b| < 1e-6`
-  @class
-  approx(_ a, _ b) {
+  Self.approx(_ a: Number, _ b: Number) -> Bool {
     let d = a - b
     if (d < 0) { d = 0 - d }
     return d < 0.000001
@@ -29,8 +28,7 @@ class Check {
 /// Pure static numeric routines. Stateless — every method is a `static`.
 class Math {
   /// @param x — a Number. @returns `|x|`.
-  @class
-  abs(_ x) {
+  Self.abs(_ x: Number) -> Number {
     if (x < 0) { return 0 - x }
     return x
   }
@@ -41,8 +39,7 @@ class Math {
   /// @returns an approximation of `√a` accurate to `Check.approx` tolerance
   /// @example
   /// System.print(Check.approx(Math.sqrt(2) * Math.sqrt(2), 2))   // true
-  @class
-  sqrt(_ a) {
+  Self.sqrt(_ a: Number) -> Number {
     if (a == 0) { return 0 }
     let g = a
     let i = 0
@@ -54,19 +51,16 @@ class Math {
   }
 
   // Euclid's algorithm.
-  @class
-  gcd(_ a, _ b) {
+  Self.gcd(_ a: Int, _ b: Int) -> Int {
     if (b == 0) { return a }
     return Math.gcd(b, a % b)
   }
 
-  @class
-  lcm(_ a, _ b) {
+  Self.lcm(_ a: Int, _ b: Int) -> Int {
     return a * b / Math.gcd(a, b)
   }
 
-  @class
-  factIter(_ n) {
+  Self.factIter(_ n: Int) -> Int {
     let acc = 1
     let k = 2
     while (k <= n) {
@@ -76,15 +70,13 @@ class Math {
     return acc
   }
 
-  @class
-  factRec(_ n) {
+  Self.factRec(_ n: Int) -> Int {
     if (n < 2) { return 1 }
     return n * Math.factRec(n - 1)
   }
 
   // Exponentiation by squaring: O(log e) multiplications.
-  @class
-  ipow(_ base, _ e) {
+  Self.ipow(_ base: Int, _ e: Int) -> Int {
     if (e == 0) { return 1 }
     let half = Math.ipow(base, (e - (e % 2)) / 2)
     let sq = half * half
@@ -93,8 +85,7 @@ class Math {
   }
 
   // Trial division; O(sqrt n).
-  @class
-  isPrime(_ n) {
+  Self.isPrime(_ n: Int) -> Bool {
     if (n < 2) { return false }
     let d = 2
     while (d * d <= n) {

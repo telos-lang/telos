@@ -3,11 +3,10 @@
 // status: PASS
 
 class Calc {
-  @class
-  double(_ n) {
+  Self.double(_ n: Int) -> Int {
     return n * 2;
   }
-  triple(_ n) {
+  triple(_ n: Int) -> Int {
     return n * 3;
   }
 }

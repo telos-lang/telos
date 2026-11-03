@@ -10,23 +10,21 @@
 @On(Class)
 class Author is Attribute {
   mut _name
-  @constructor
-  new(_ name) { _name = name }
-  name { _name }
+  init Self(_ name) { _name = name }
+  name -> String = _name
 }
 
 @On(Method)
 class Tag is Attribute {
   mut _label
-  @constructor
-  new(_ label) { _label = label }
-  label { _label }
+  init Self(_ label) { _label = label }
+  label -> String = _label
 }
 
 @Author("Ada")
 class Engine {
   @Tag("hot")
-  run() { return 42 }
+  run() -> Int { return 42 }
 }
 
 System.print(Engine.attributesOfType(Author).at(0).name)

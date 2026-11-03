@@ -1,8 +1,7 @@
 class Path {
   mut _segments: List<String>
 
-  @constructor
-  new() {
+  init Self() {
     _segments = []
   }
 

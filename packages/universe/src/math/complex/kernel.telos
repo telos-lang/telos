@@ -12,10 +12,10 @@ from ..float_kernel import FloatMathKernel as F
 
 /// Principal binary64 complex functions; nonfinite cases return IEEE components.
 class ComplexMathKernel {
-  @class powInt(_ z: Complex<Float>, _ exponent: Int) -> Complex<Float> { z ** exponent }
+  Self.powInt(_ z: Complex<Float>, _ exponent: Int) -> Complex<Float> = z ** exponent
 
-  @class
-  pow(_ z: Complex<Float>, _ exponent: Complex<Float>) -> Complex<Float> {
+
+  Self.pow(_ z: Complex<Float>, _ exponent: Complex<Float>) -> Complex<Float> {
     if exponent.real == 0.0 and exponent.imag == 0.0 { return Complex<Float>(1.0, 0.0) }
     if z.real == 0.0 and z.imag == 0.0 {
       if exponent.imag != 0.0 or exponent.real.isNaN { return Complex<Float>(0.0 / 0.0, 0.0 / 0.0) }
@@ -25,8 +25,8 @@ class ComplexMathKernel {
     return ComplexMathKernel.exp(exponent * ComplexMathKernel.log(z))
   }
 
-  @class
-  sqrt(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.sqrt(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -50,8 +50,8 @@ class ComplexMathKernel {
     return Complex<Float>(d, H.copySign(s, y))
   }
 
-  @class
-  log(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.log(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -77,8 +77,8 @@ class ComplexMathKernel {
     return Complex<Float>(real, F.atan2(y, x))
   }
 
-  @class
-  log1p(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.log1p(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     if x == 0.0 and y == 0.0 { return z }
@@ -88,16 +88,16 @@ class ComplexMathKernel {
     return ComplexMathKernel.log(Complex<Float>(1.0 + x, y))
   }
 
-  @class
-  expTimes(_ x: Float, _ factor: Float) -> Float {
+
+  Self.expTimes(_ x: Float, _ factor: Float) -> Float {
     if factor == 0.0 { return factor }
     if x <= 700.0 { return F.exp(x) * factor }
     if x < 1400.0 { return (F.exp(x - 700.0) * factor) * 1.0142320547350045e304 }
     return H.copySign(F.exp(x + F.ln(factor.abs)), factor)
   }
 
-  @class
-  exp(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.exp(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -116,8 +116,8 @@ class ComplexMathKernel {
     return Complex<Float>(ComplexMathKernel.expTimes(x, F.cos(y)), ComplexMathKernel.expTimes(x, F.sin(y)))
   }
 
-  @class
-  cosh(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.cosh(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -139,8 +139,8 @@ class ComplexMathKernel {
     return Complex<Float>(F.cosh(x) * F.cos(y), F.sinh(x) * F.sin(y))
   }
 
-  @class
-  sinh(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.sinh(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -162,8 +162,8 @@ class ComplexMathKernel {
     return Complex<Float>(F.sinh(x) * F.cos(y), F.cosh(x) * F.sin(y))
   }
 
-  @class
-  tanh(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.tanh(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let nan = 0.0 / 0.0
@@ -186,18 +186,18 @@ class ComplexMathKernel {
     return Complex<Float>(tx * (1.0 + ty * ty) / denominator, ((ty / denominator) * cx) * cx)
   }
 
-  @class cos(_ z: Complex<Float>) -> Complex<Float> { ComplexMathKernel.cosh(Complex<Float>(-z.imag, z.real)) }
-  @class sin(_ z: Complex<Float>) -> Complex<Float> {
+  Self.cos(_ z: Complex<Float>) -> Complex<Float> = ComplexMathKernel.cosh(Complex<Float>(-z.imag, z.real))
+  Self.sin(_ z: Complex<Float>) -> Complex<Float> {
     let s = ComplexMathKernel.sinh(Complex<Float>(-z.imag, z.real))
     return Complex<Float>(s.imag, -s.real)
   }
-  @class tan(_ z: Complex<Float>) -> Complex<Float> {
+  Self.tan(_ z: Complex<Float>) -> Complex<Float> {
     let s = ComplexMathKernel.tanh(Complex<Float>(-z.imag, z.real))
     return Complex<Float>(s.imag, -s.real)
   }
 
-  @class
-  acos(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.acos(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -216,8 +216,8 @@ class ComplexMathKernel {
     return Complex<Float>(2.0 * F.atan2(s1.real, s2.real), F.asinh(s2.real * s1.imag - s2.imag * s1.real))
   }
 
-  @class
-  acosh(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.acosh(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -233,8 +233,8 @@ class ComplexMathKernel {
     return Complex<Float>(F.asinh(s1.real * s2.real + s1.imag * s2.imag), 2.0 * F.atan2(s1.imag, s2.real))
   }
 
-  @class
-  asinh(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.asinh(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -251,8 +251,8 @@ class ComplexMathKernel {
     return Complex<Float>(F.asinh(s1.real * s2.imag - s2.real * s1.imag), F.atan2(y, s1.real * s2.real - s1.imag * s2.imag))
   }
 
-  @class
-  atanh(_ z: Complex<Float>) -> Complex<Float> {
+
+  Self.atanh(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
     let y = z.imag
     let inf = 1.0 / 0.0
@@ -278,11 +278,11 @@ class ComplexMathKernel {
                           -F.atan2(-2.0 * y, (1.0 - x) * (1.0 + x) - ay * ay) / 2.0)
   }
 
-  @class asin(_ z: Complex<Float>) -> Complex<Float> {
+  Self.asin(_ z: Complex<Float>) -> Complex<Float> {
     let s = ComplexMathKernel.asinh(Complex<Float>(-z.imag, z.real))
     return Complex<Float>(s.imag, -s.real)
   }
-  @class atan(_ z: Complex<Float>) -> Complex<Float> {
+  Self.atan(_ z: Complex<Float>) -> Complex<Float> {
     let s = ComplexMathKernel.atanh(Complex<Float>(-z.imag, z.real))
     return Complex<Float>(s.imag, -s.real)
   }

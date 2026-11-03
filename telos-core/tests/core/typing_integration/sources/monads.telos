@@ -80,8 +80,7 @@ class EitherMonad<E> is Monad<<X> =>> Either<E, X>> {
 class StringEitherMonad is EitherMonad<String> {}
 
 class MonadAlgorithms {
-    @class
-    bind<F: Type -> Type, A, B>(
+    Self.bind<F: Type -> Type, A, B>(
         _ monad: Monad<F>,
         _ value: F<A>,
         _ next: (A) -> F<B>
@@ -89,16 +88,14 @@ class MonadAlgorithms {
         monad.flatMap(value, next)
     }
 
-    @class
-    sameConstructor<F: Type -> Type, A, B>(
+    Self.sameConstructor<F: Type -> Type, A, B>(
         _ left: F<A>,
         _ right: F<B>
     ) -> F<B> {
         right
     }
 
-    @class
-    sequenceSeed<F: Type -> Type, A>(
+    Self.sequenceSeed<F: Type -> Type, A>(
         _ monad: Monad<F>,
         _ values: List<F<A>>,
         _ initial: F<List<A>>
@@ -106,8 +103,7 @@ class MonadAlgorithms {
         initial
     }
 
-    @class
-    sequence<F: Type -> Type, A>(
+    Self.sequence<F: Type -> Type, A>(
         _ monad: Monad<F>,
         _ values: List<F<A>>
     ) -> F<List<A>> {
@@ -127,15 +123,13 @@ class MonadAlgorithms {
         state
     }
 
-    @class
-    constructorIdentity<F: Type -> Type, A>(
+    Self.constructorIdentity<F: Type -> Type, A>(
         _ value: F<A>
     ) -> F<A> {
         value
     }
 
-    @class
-    kleisli<F: Type -> Type, A, B, C>(
+    Self.kleisli<F: Type -> Type, A, B, C>(
         _ monad: Monad<F>,
         _ first: (A) -> F<B>,
         _ second: (B) -> F<C>
@@ -145,8 +139,7 @@ class MonadAlgorithms {
         }
     }
 
-    @class
-    traverse<F: Type -> Type, A, B>(
+    Self.traverse<F: Type -> Type, A, B>(
         _ monad: Monad<F>,
         _ values: List<A>,
         _ transform: (A) -> F<B>

@@ -12,8 +12,8 @@ export IndexedDict
 /// @typeparam K — Key type.
 /// @typeparam V — Value type.
 native class IndexedDict<K, V> is Collection {
-  @class
-  native new() -> IndexedDict<K, V>
+
+  native Self.new() -> IndexedDict<K, V>
   internal native rawSize -> Int
   internal native rawPut(_ key: Dynamic, _ value: Dynamic) -> Option<V>
   internal native rawKeyAt(_ index: Int) -> K
@@ -24,7 +24,7 @@ native class IndexedDict<K, V> is Collection {
   internal native rawIndexOfKey(_ key: Dynamic) -> Option<Int>
   internal native rawClear -> Unit
 
-  size { self.rawSize }
+  size -> Int = self.rawSize
   get(_ key: K) -> Option<V> {
     match self.rawIndexOfKey(key) {
       Option::Some(index) => Option::Some(self.rawValueAt(index))
@@ -37,9 +37,9 @@ native class IndexedDict<K, V> is Collection {
       none: || { KeyError.new("IndexedDict key not found").raise() }
     )
   }
-  contains(_ key: K) -> Bool { self.rawIndexOfKey(key).isSome }
+  contains(_ key: K) -> Bool = self.rawIndexOfKey(key).isSome
 
-  insert(_ value: V, for key: K) -> Option<V> { self.rawPut(key, value) }
+  insert(_ value: V, for key: K) -> Option<V> = self.rawPut(key, value)
   remove(_ key: K) -> IndexedDict<K, V> {
     let mut position = self.rawIndexOfKey(key)
     match position {
@@ -48,7 +48,7 @@ native class IndexedDict<K, V> is Collection {
     }
     return self
   }
-  clear -> Unit { self.rawClear }
+  clear -> Unit = self.rawClear
 
   entryAt(_ index: Int) -> Option<(key: K, value: V)> {
     let mut normalized = index
@@ -71,7 +71,7 @@ native class IndexedDict<K, V> is Collection {
     return Some(self.rawValueAt(normalized))
   }
 
-  indexOfKey(_ key: K) -> Option<Int> { self.rawIndexOfKey(key) }
+  indexOfKey(_ key: K) -> Option<Int> = self.rawIndexOfKey(key)
 
   insert(_ entry: (key: K, value: V), at index: Int) -> Result<Unit, Error> {
     let mut normalized = index
@@ -115,10 +115,10 @@ native class IndexedDict<K, V> is Collection {
     return Result::Ok((key: key, value: value))
   }
 
-  iterator -> IndexedDictIterator<K, V> { IndexedDictIterator<K, V>.new(self) }
+  iterator -> IndexedDictIterator<K, V> = IndexedDictIterator<K, V>.new(self)
 
-  @class
-  from<I>(_ source: I) -> IndexedDict<K, V>
+
+  Self.from<I>(_ source: I) -> IndexedDict<K, V>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == (key: K, value: V)
   {
     let mut result = IndexedDict<K, V>.new()
@@ -135,7 +135,7 @@ native class IndexedDict<K, V> is Collection {
     return result
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not (IndexedDict.hasInstance(other)) { return false }
     let mut left = List<Dynamic>.new()
     let mut i = 0
@@ -170,8 +170,8 @@ class IndexedDictIterator<K, V> {
   mut _source: IndexedDict<K, V>
   mut _index: Int
 
-  @constructor
-  new(_ source: IndexedDict<K, V>) {
+
+  init Self(_ source: IndexedDict<K, V>) {
     _source = source
     _index = 0
   }
@@ -182,7 +182,7 @@ class IndexedDictIterator<K, V> {
     return entry
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<K, V> CanonicalIterator for IndexedDictIterator<K, V> {
@@ -192,5 +192,5 @@ impl<K, V> CanonicalIterator for IndexedDictIterator<K, V> {
 impl<K, V> CanonicalIterable for IndexedDict<K, V> {
   type Item = (key: K, value: V)
   type Iterator = IndexedDictIterator<K, V>
-  iterator -> IndexedDictIterator<K, V> { IndexedDictIterator<K, V>.new(self) }
+  iterator -> IndexedDictIterator<K, V> = IndexedDictIterator<K, V>.new(self)
 }

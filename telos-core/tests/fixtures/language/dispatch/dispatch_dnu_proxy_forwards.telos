@@ -6,18 +6,17 @@
 // proxy/forwarding mechanism. Both a getter (`greet`) and a two-arg method
 // (`add`) round-trip through the miss path.
 
-class Target { greet { "hello" }
-  add(_ x, _ y) {
+class Target { greet -> String = "hello"
+  add(_ x: Int, _ y: Int) -> Int {
     return x + y
   }
 }
 class Proxy {
   mut _target
-  @constructor
-  new(_ t) {
+  init Self(_ t) {
     _target = t
   }
-  doesNotUnderstand(_ msg) {
+  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
     return _target.perform(msg.selector, ***msg.args)
   }
 }

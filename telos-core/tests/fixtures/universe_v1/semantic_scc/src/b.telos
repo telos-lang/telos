@@ -1,5 +1,5 @@
 class Beta {
-    name() { "Beta" }
+    name() -> String = "Beta"
 }
 
 export Beta

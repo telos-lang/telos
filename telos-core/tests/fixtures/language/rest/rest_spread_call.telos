@@ -5,7 +5,7 @@
 // already-evaluated receiver window of the enclosing static send.
 
 class Adder {
-  add(_ a, _ b, _ c) {
+  add(_ a: Int, _ b: Int, _ c: Int) -> Int {
     return a + b + c
   }
 }

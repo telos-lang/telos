@@ -14,15 +14,15 @@ data ByteSet {
 
 impl ByteSet {
   /// Empty byte set.
-  @class const empty -> ByteSet { ByteSet::Empty }
+  const Self.empty -> ByteSet = ByteSet::Empty
 
   /// Set containing every encoded byte present in `bytes`.
   /// Membership scans `bytes` from left to right.
-  @class const fromBytes(_ bytes: String) -> ByteSet { ByteSet::Bytes(bytes) }
+  const Self.fromBytes(_ bytes: String) -> ByteSet = ByteSet::Bytes(bytes)
 
   /// Set containing the inclusive byte range `first..last`.
   /// Invalid ranges are caller errors.
-  @class const range(_ first: Int, _ last: Int) -> ByteSet {
+  const Self.range(_ first: Int, _ last: Int) -> ByteSet {
     if first < 0 or first > 255 or last < 0 or last > 255 or first > last {
       throw ArgumentError.new("ByteSet.range: bounds must satisfy 0 <= first <= last <= 255")
     }
@@ -30,20 +30,18 @@ impl ByteSet {
   }
 
   /// ASCII decimal digits `0` through `9`.
-  @class const asciiDigit -> ByteSet { ByteSet::Range(48, 57) }
+  const Self.asciiDigit -> ByteSet = ByteSet::Range(48, 57)
 
   /// ASCII letters `a` through `z` and `A` through `Z`.
-  @class const asciiAlpha -> ByteSet {
-    ByteSet::Union(ByteSet::Range(65, 90), ByteSet::Range(97, 122))
-  }
+  const Self.asciiAlpha -> ByteSet
+    = ByteSet::Union(ByteSet::Range(65, 90), ByteSet::Range(97, 122))
 
   /// ASCII letters and decimal digits.
-  @class const asciiAlphanumeric -> ByteSet {
-    ByteSet::Union(ByteSet.asciiAlpha, ByteSet.asciiDigit)
-  }
+  const Self.asciiAlphanumeric -> ByteSet
+    = ByteSet::Union(ByteSet.asciiAlpha, ByteSet.asciiDigit)
 
   /// ASCII hexadecimal digits.
-  @class const hexDigit -> ByteSet {
+  const Self.hexDigit -> ByteSet {
     ByteSet::Union(
       ByteSet::Union(ByteSet.asciiDigit, ByteSet::Range(65, 70)),
       ByteSet::Range(97, 102)
@@ -51,7 +49,7 @@ impl ByteSet {
   }
 
   /// Space, tab, carriage return, and line feed.
-  @class const whitespace -> ByteSet { ByteSet::Bytes(" \t\r\n") }
+  const Self.whitespace -> ByteSet = ByteSet::Bytes(" \t\r\n")
 
   /// Tests membership. Values outside the byte domain are never members.
   /// Range checks are constant-time; byte-string and union checks scale with
@@ -70,11 +68,10 @@ impl ByteSet {
   }
 
   /// Combines two membership descriptions without materializing a byte table.
-  const union(_ other: ByteSet) -> ByteSet {
-    ByteSet::Union(self, other)
-  }
+  const union(_ other: ByteSet) -> ByteSet
+    = ByteSet::Union(self, other)
 
-  @class private const containsBytes(_ bytes: String, _ expected: Int) -> Bool {
+  private const Self.containsBytes(_ bytes: String, _ expected: Int) -> Bool {
     let byteCount = bytes.byteCount
     let mut index = 0
     while index < byteCount {

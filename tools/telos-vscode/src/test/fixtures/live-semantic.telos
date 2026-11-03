@@ -1,9 +1,9 @@
 class Animal {
-  move() {}
+  move() -> Unit {}
 }
 
 class Dog is Animal {
-  bark() {}
+  bark() -> Unit {}
 }
 
 let dog = Dog.new()

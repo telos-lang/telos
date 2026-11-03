@@ -1,4 +1,4 @@
 class Foo {
   @construct
-  value() { 1 }
+  value() -> Int = 1
 }

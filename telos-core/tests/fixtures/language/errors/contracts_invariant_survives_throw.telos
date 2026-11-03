@@ -7,14 +7,13 @@ class Vault {
   mut _balance
   @invariant(self.balance >= 0)
 
-  @constructor
-  new(_ init) {
+  init Self(_ init) {
     _balance = init
   }
 
-  balance { _balance }
+  balance -> Int = _balance
 
-  withdraw(_ amount) {
+  withdraw(_ amount: Int) -> Unit {
     if (amount > _balance) {
       throw Error.new("insufficient funds")
     }

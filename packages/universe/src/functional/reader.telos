@@ -6,19 +6,19 @@
 data Reader<R, T> private(_ read: (R) -> T)
 
 impl<R, T> Reader<R, T> {
-  @class
-  new(_ read: (R) -> T) -> Reader<R, T> { Reader<R, T>(read) }
+
+  Self.new(_ read: (R) -> T) -> Reader<R, T> = Reader<R, T>(read)
 
   /// Produces a constant value for any environment.
-  @class
-  pure(_ value: T) -> Reader<R, T> { Reader<R, T>.new(|_| { value }) }
+
+  Self.pure(_ value: T) -> Reader<R, T> { Reader<R, T>.new(|_| { value }) }
 
   /// Produces the environment itself. Available on Reader<R, R>.
-  @class
-  ask() -> Reader<R, T> where T == R { Reader<R, R>.new(|environment| { environment }) }
+
+  Self.ask() -> Reader<R, T> where T == R { Reader<R, R>.new(|environment| { environment }) }
 
   /// Runs this computation with the supplied environment.
-  run(_ environment: R) -> T { self.read.call(environment) }
+  run(_ environment: R) -> T = self.read.call(environment)
 
   /// When run, transforms the produced value and retains the same environment.
   map<U>(_ f: (T) -> U) -> Reader<R, U> {

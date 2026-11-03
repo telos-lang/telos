@@ -11,8 +11,8 @@ class StringBuilder {
   mut _byteCount: Int
 
   /// Constructs an empty string builder.
-  @constructor
-  new() {
+
+  init Self() {
     _chunks = List<Dynamic>.new()
     _byteCount = 0
   }
@@ -20,19 +20,19 @@ class StringBuilder {
   /// Constructs an empty string builder with initial capacity hint.
   ///
   /// @param capacity — Initial capacity hint in bytes.
-  @constructor
-  new(capacity: Int) {
+
+  init Self(capacity: Int) {
     _chunks = List<Dynamic>.new()
     _byteCount = 0
   }
 
-  @class
-  call() -> StringBuilder {
+
+  Self.call() -> StringBuilder {
     StringBuilder.new()
   }
 
-  @class
-  call(capacity: Int) -> StringBuilder {
+
+  Self.call(capacity: Int) -> StringBuilder {
     StringBuilder.new(capacity)
   }
 
@@ -40,7 +40,7 @@ class StringBuilder {
   ///
   /// @param text — Text value to append.
   /// @returns This [`StringBuilder`] for chaining.
-  append(_ text) -> StringBuilder {
+  append(_ text: Dynamic) -> StringBuilder {
     if Char.hasInstance(text) {
       _chunks.append(text.toString)
       _byteCount = _byteCount + text.utf8Length
@@ -68,7 +68,7 @@ class StringBuilder {
   ///
   /// @param text — Text value to append before the newline.
   /// @returns This [`StringBuilder`] for chaining.
-  appendLine(_ text) -> StringBuilder {
+  appendLine(_ text: Dynamic) -> StringBuilder {
     self.append(text)
     self.appendLine()
   }
@@ -77,7 +77,7 @@ class StringBuilder {
   ///
   /// @param additionalBytes — Extra capacity to reserve.
   /// @returns This [`StringBuilder`].
-  reserve(_ additionalBytes: Int) {
+  reserve(_ additionalBytes: Int) -> StringBuilder {
     self
   }
 
@@ -92,7 +92,7 @@ class StringBuilder {
   }
 
   /// Clears all accumulated text from the buffer.
-  clear() {
+  clear() -> Unit {
     _chunks = List<Dynamic>.new()
     _byteCount = 0
   }

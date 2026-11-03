@@ -13,8 +13,7 @@ class GenericSignature {
   const _owner: TypeParameterOwner
   const _parameters: const List<TypeParameter>
 
-  @constructor
-  new(owner: TypeParameterOwner, parameters: const List<TypeParameter>) {
+  init Self(owner: TypeParameterOwner, parameters: const List<TypeParameter>) {
     let index = 0
     while index < parameters.size || {
       const parameter = parameters.at(index)

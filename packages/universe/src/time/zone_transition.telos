@@ -20,13 +20,13 @@ impl ZoneTransition {
   /// @param offsetBefore — UTC offset active immediately prior to the transition.
   /// @param offsetAfter — UTC offset active immediately following the transition.
   /// @returns A new [`ZoneTransition`].
-  @class
-  new(_ timestamp: Timestamp, _ offsetBefore: UtcOffset, _ offsetAfter: UtcOffset) -> ZoneTransition {
+
+  Self.new(_ timestamp: Timestamp, _ offsetBefore: UtcOffset, _ offsetAfter: UtcOffset) -> ZoneTransition {
     ZoneTransition(timestamp, offsetBefore, offsetAfter)
   }
 
   /// Formats this transition as `<timestamp><offsetBefore>-><offsetAfter>`.
-  toString -> String { "\(self.timestamp)\(self.offsetBefore)->\(self.offsetAfter)" }
+  toString -> String = "\(self.timestamp)\(self.offsetBefore)->\(self.offsetAfter)"
 }
 
 export ZoneTransition

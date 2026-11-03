@@ -1,5 +1,4 @@
 class Config {
-  @class
-  value { 42 }
+  Self.value -> Int = 42
 }
 export Config

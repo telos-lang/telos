@@ -11,8 +11,7 @@ from .relationship import Relationship
 /// structurally and lexicographically.
 class TermOrder {
   /// Ranks variables before numbers, atoms, and compounds.
-  @class
-  private category(_ value: Dynamic) -> Int {
+  private Self.category(_ value: Dynamic) -> Int {
     if Variable.hasInstance(value) {
       return 0
     }
@@ -38,8 +37,7 @@ class TermOrder {
   }
 
   /// Returns the textual key used to order atom-like values.
-  @class
-  private atomText(_ value: Dynamic) -> String {
+  private Self.atomText(_ value: Dynamic) -> String {
     if value is LogicList {
       return if value.isNil { "[]" } else { "." }
     }
@@ -47,14 +45,12 @@ class TermOrder {
   }
 
   /// Recognizes a floating-point NaN without coercing other values.
-  @class
-  private isNaN(_ value: Dynamic) -> Bool {
+  private Self.isNaN(_ value: Dynamic) -> Bool {
     value is Float and value.isNaN
   }
 
   /// Orders numeric values, placing NaNs after other numbers.
-  @class
-  private compareNumbers(_ left: Dynamic, _ right: Dynamic) -> Ordering {
+  private Self.compareNumbers(_ left: Dynamic, _ right: Dynamic) -> Ordering {
     // NaNs share an ordering position, even though strict identity rejects them.
     let leftNaN = self.isNaN(left)
     let rightNaN = self.isNaN(right)
@@ -81,8 +77,7 @@ class TermOrder {
   }
 
   /// Reads the functor text, treating list cells as ./2.
-  @class
-  private compoundFunctor(_ value: Dynamic) -> String {
+  private Self.compoundFunctor(_ value: Dynamic) -> String {
     if value is LogicList {
       return "."
     }
@@ -98,8 +93,7 @@ class TermOrder {
   }
 
   /// Reads the arity, treating list cells as two-argument compounds.
-  @class
-  private compoundArity(_ value: Dynamic) -> Int {
+  private Self.compoundArity(_ value: Dynamic) -> Int {
     if value is LogicList {
       return if value.isNil { 0 } else { 2 }
     }
@@ -107,8 +101,7 @@ class TermOrder {
   }
 
   /// Reads a compound argument, including a list cell's head or tail.
-  @class
-  private compoundArgument(_ value: Dynamic, at index: Int) -> Dynamic {
+  private Self.compoundArgument(_ value: Dynamic, at index: Int) -> Dynamic {
     if LogicList.hasInstance(value) {
       if value.isNil {
         return value
@@ -125,8 +118,7 @@ class TermOrder {
 
   /// Compares terms by category, arity, functor, and lexicographic arguments.
   /// Scoped variable identities and typed predicate identities break remaining ties.
-  @class
-  compare(
+  Self.compare(
     _ left: Dynamic,
     _ right: Dynamic,
     _ leftScope: VariableScopeId,
@@ -196,8 +188,7 @@ class TermOrder {
 
   /// Compares terms by category, arity, functor, and lexicographic arguments.
   /// Scoped variable identities and typed predicate identities break remaining ties.
-  @class
-  compare(_ left: Dynamic, _ right: Dynamic) -> Ordering {
+  Self.compare(_ left: Dynamic, _ right: Dynamic) -> Ordering {
     let scope = VariableScopeId.fresh
     self.compare(
       left,

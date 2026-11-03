@@ -7,8 +7,7 @@ from .core.source import Source
 /// Execution helpers distinct from parser construction.
 class Parse {
   /// Runs `rule` against `source`; does not require exhaustion.
-  @class
-  run<S, T>(_ rule: Rule<S, T>, _ source: S) -> RunResult<T> {
+  Self.run<S, T>(_ rule: Rule<S, T>, _ source: S) -> RunResult<T> {
     let cursor = Cursor.new(source, 0)
     let step = rule.parse(cursor)
     match step {
@@ -23,8 +22,7 @@ class Parse {
 
   /// Runs `rule` against `source` and requires end of input: parse one
   /// complete document and reject trailing garbage.
-  @class
-  runAll<S, T>(_ rule: Rule<S, T>, _ source: S) -> RunResult<T>
+  Self.runAll<S, T>(_ rule: Rule<S, T>, _ source: S) -> RunResult<T>
     where S |= Source
   {
     let cursor = Cursor.new(source, 0)

@@ -11,8 +11,7 @@
 // slot.
 
 class C {
-  @class
-  get { return List }
+  Self.get -> List { return List }
 }
 
 // Resolve through the core fallback, repeatedly, so any cache is warm.
@@ -22,8 +21,7 @@ System.print(C.get)
 
 // A lexical shadow does not rewrite the already-linked prelude reference.
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut List = 42
     System.print(C.get)
     List = 99
@@ -34,8 +32,7 @@ Probe.run()
 
 let mut x = 1
 class D {
-  @class
-  get { x }
+  Self.get -> Int = x
 }
 System.print(D.get)
 x = 2

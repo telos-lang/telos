@@ -1,9 +1,8 @@
 class RetryWriter {
   mut _reject
-  @constructor
-  new() { _reject = true }
+  init Self() { _reject = true }
 
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     if (_reject) {
       _reject = false
       throw Error.new("not accepted")
@@ -11,7 +10,7 @@ class RetryWriter {
     return Future.value(src.size)
   }
 
-  close { Result::Ok(None) }
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 let mut writer = RetryWriter.new()

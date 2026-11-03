@@ -5,14 +5,13 @@
 class Point {
   mut _x
   mut _y
- x { _x }
-  y { _y }
-  @constructor
-  new(_ x, _ y) {
+ x -> Int = _x
+  y -> Int = _y
+  init Self(_ x, _ y) {
     _x = x
     _y = y
   }
-  move(to, at) {
+  move(to: Int, at: Int) -> Point {
     return Point.new(to, at)
   }
 }

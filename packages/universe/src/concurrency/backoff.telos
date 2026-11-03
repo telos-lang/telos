@@ -13,22 +13,22 @@ class Backoff {
   mut _b
 
   /// Immediate retry without delay.
-  @class
-  none -> Backoff { Backoff.new("none", 0, 0) }
+
+  Self.none -> Backoff = Backoff.new("none", 0, 0)
 
   /// Fixed constant delay between attempts.
   ///
   /// @param ms Delay in milliseconds.
-  @class
-  fixed(_ ms: Int) -> Backoff {
+
+  Self.fixed(_ ms: Int) -> Backoff {
     if ms < 0 {
       throw ArgumentError.new("Backoff.fixed: delay must be non-negative")
     }
     Backoff.new("fixed", ms, ms)
   }
 
-  @class
-  fixed(ms: Int) -> Backoff {
+
+  Self.fixed(ms: Int) -> Backoff {
     fixed(ms)
   }
 
@@ -36,8 +36,8 @@ class Backoff {
   ///
   /// @param base Initial delay base in milliseconds.
   /// @param max Maximum capped delay in milliseconds.
-  @class
-  exponential(_ base: Int, _ max: Int) -> Backoff {
+
+  Self.exponential(_ base: Int, _ max: Int) -> Backoff {
     if base < 0 {
       throw ArgumentError.new("Backoff.exponential: base must be non-negative")
     }
@@ -47,20 +47,20 @@ class Backoff {
     Backoff.new("exponential", base, max)
   }
 
-  @class
-  exponential(base: Int, max: Int) -> Backoff {
+
+  Self.exponential(base: Int, max: Int) -> Backoff {
     exponential(base, max)
   }
 
-  @constructor
-  new(_ kind: String, _ a: Int, _ b: Int) {
+
+  init Self(_ kind: String, _ a: Int, _ b: Int) {
     _kind = kind
     _a = a
     _b = b
   }
 
   /// Strategy kind (`"none"`, `"fixed"`, `"exponential"`).
-  kind -> String { _kind }
+  kind -> String = _kind
 
   /// Computes the delay in milliseconds for a specific attempt index.
   ///

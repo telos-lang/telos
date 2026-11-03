@@ -9,7 +9,7 @@
 // does, proving the fencing is fiber-agnostic (ADR-0013).
 
 class Maker {
-  make() { return || { return 1 } }
+  make() -> () -> Int { return || { return 1 } }
 }
 let escaped = Maker.new().make()
 let f = Fiber.new(escaped)

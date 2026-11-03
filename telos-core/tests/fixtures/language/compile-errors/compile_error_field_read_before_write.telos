@@ -7,8 +7,7 @@
 
 class Typo {
   mut _naem
-  @constructor
-  new(_ name) { _naem = name }
-  name { _name }
+  init Self(_ name) { _naem = name }
+  name -> String = _name
 }
 System.print(Typo.new("x").name)

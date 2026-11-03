@@ -11,7 +11,7 @@ data Journal<T> {
 }
 
 impl<T> Journal<T> {
-  @class empty -> Journal<T> { Journal<T>::Empty }
+  Self.empty -> Journal<T> = Journal<T>::Empty
 
   isEmpty -> Bool {
     // A user-created Concat may contain only empty subtrees.
@@ -34,7 +34,7 @@ impl<T> Journal<T> {
   }
 
   /// Appends one entry in O(1), retaining earlier versions unchanged.
-  append(_ value: T) -> Journal<T> { self.combine(Journal<T>::Entry(value)) }
+  append(_ value: T) -> Journal<T> = self.combine(Journal<T>::Entry(value))
 
   /// Flattens left to right in O(tree nodes + entries), with no recursive calls.
   entries -> Chain<T> {
@@ -79,7 +79,7 @@ impl<T> Journal<T> {
 
   /// Entry-wise equality makes combination associative under == regardless
   /// of tree grouping. Exact data identity (===) still includes the tree shape.
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if not Journal.hasInstance(other) { return false }
     let mut left = self.entries
     let mut right = other.entries
@@ -90,7 +90,7 @@ impl<T> Journal<T> {
     }
     left.isEmpty and right.isEmpty
   }
-  !=(_ other) -> Bool { not (self == other) }
+  !=(_ other: Dynamic) -> Bool = not (self == other)
   hash -> Int {
     self.fold(initial: 17, using: |hash, entry| { (hash * 31 + entry.hash) % 999999937 })
   }

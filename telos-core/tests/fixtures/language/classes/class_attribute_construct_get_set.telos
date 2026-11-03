@@ -2,8 +2,7 @@
 // spec: classes.md; selectors.md
 // status: PENDING
 
-@construct
-class Point {
+class Point deriving Init {
   mut _x
   mut _y
   @get mut _label

@@ -12,8 +12,8 @@ from universe.time.zone_transition import ZoneTransition
 /// Time zone abstraction supporting fixed offsets and Olson/IANA named zones.
 class TimeZone {
   /// Returns the UTC time zone (`Etc/UTC`).
-  @class
-  utc -> TimeZone {
+
+  Self.utc -> TimeZone {
     TimeZone.utcNative
   }
 
@@ -21,8 +21,8 @@ class TimeZone {
   ///
   /// @param offset — Constant UTC displacement.
   /// @returns A fixed [`TimeZone`].
-  @class
-  fixed(_ offset: UtcOffset) -> TimeZone {
+
+  Self.fixed(_ offset: UtcOffset) -> TimeZone {
     TimeZone.fixedNative(offset.seconds)
   }
 
@@ -30,28 +30,28 @@ class TimeZone {
   ///
   /// @param identifier — Time zone name (e.g. `"America/New_York"`, `"Europe/London"`).
   /// @returns The named [`TimeZone`].
-  @class
-  named(_ identifier: String) -> TimeZone {
+
+  Self.named(_ identifier: String) -> TimeZone {
     TimeZone.namedNative(identifier)
   }
 
   /// Returns the current local system default time zone.
-  @class
-  system -> TimeZone {
+
+  Self.system -> TimeZone {
     TimeZone.systemNative
   }
 
-  @class
-  internal native utcNative -> TimeZone
 
-  @class
-  internal native fixedNative(_ seconds: Int) -> TimeZone
+  internal native Self.utcNative -> TimeZone
 
-  @class
-  internal native namedNative(_ identifier: String) -> TimeZone
 
-  @class
-  internal native primitive systemNative -> TimeZone
+  internal native Self.fixedNative(_ seconds: Int) -> TimeZone
+
+
+  internal native Self.namedNative(_ identifier: String) -> TimeZone
+
+
+  internal native primitive Self.systemNative -> TimeZone
 
   /// Returns the active UTC displacement in seconds at the specified `timestamp`.
   ///
@@ -73,10 +73,10 @@ class TimeZone {
   }
 
   /// Computes a hash code based on internal zone identity.
-  hash -> Int { self.identityNative }
+  hash -> Int = self.identityNative
 
   /// Returns the canonical display name or identifier of this time zone.
-  toString -> String { self.displayNative }
+  toString -> String = self.displayNative
 
   internal native localNative(_ timestampNanoseconds: Int) -> List<Int>
 

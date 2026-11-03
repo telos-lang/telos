@@ -4,12 +4,11 @@
 
 class CustomString {
   mut _text
-  @constructor
-  new(_ text) {
+  init Self(_ text) {
     _text = text
   }
 
-  toString {
+  toString -> String {
     return "custom:" + _text
   }
 }

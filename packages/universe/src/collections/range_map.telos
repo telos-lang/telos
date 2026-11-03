@@ -14,8 +14,8 @@ class RangeMapNode<K, V> {
   _right: Option<RangeMapNode<K, V>>
   _height: Int
 
-  @constructor
-  new(
+
+  init Self(
     _ interval: Interval<K>,
     _ value: V,
     left: Option<RangeMapNode<K, V>>,
@@ -29,30 +29,30 @@ class RangeMapNode<K, V> {
     _height = height
   }
 
-  interval -> Interval<K> { self._interval }
-  value -> V { self._value }
-  left -> Option<RangeMapNode<K, V>> { self._left }
-  right -> Option<RangeMapNode<K, V>> { self._right }
-  height -> Int { self._height }
+  interval -> Interval<K> = self._interval
+  value -> V = self._value
+  left -> Option<RangeMapNode<K, V>> = self._left
+  right -> Option<RangeMapNode<K, V>> = self._right
+  height -> Int = self._height
 
-  @class
-  nodeHeight(_ node: Option<RangeMapNode<K, V>>) -> Int {
+
+  Self.nodeHeight(_ node: Option<RangeMapNode<K, V>>) -> Int {
     match node {
       Option::Some(n) => n.height
       _ => 0
     }
   }
 
-  @class
-  balanceFactor(_ node: Option<RangeMapNode<K, V>>) -> Int {
+
+  Self.balanceFactor(_ node: Option<RangeMapNode<K, V>>) -> Int {
     match node {
       Option::Some(n) => RangeMapNode.nodeHeight(n.left) - RangeMapNode.nodeHeight(n.right)
       _ => 0
     }
   }
 
-  @class
-  create(
+
+  Self.create(
     _ interval: Interval<K>,
     _ value: V,
     left: Option<RangeMapNode<K, V>>,
@@ -64,24 +64,24 @@ class RangeMapNode<K, V> {
     RangeMapNode<K, V>.new(interval, value, left: left, right: right, height: h)
   }
 
-  @class
-  rotateRight(_ y: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
+
+  Self.rotateRight(_ y: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
     let x = y.left.unwrap
     let t2 = x.right
     let newY = RangeMapNode.create(y.interval, y.value, left: t2, right: y.right)
     RangeMapNode.create(x.interval, x.value, left: x.left, right: Option::Some(newY))
   }
 
-  @class
-  rotateLeft(_ x: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
+
+  Self.rotateLeft(_ x: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
     let y = x.right.unwrap
     let t2 = y.left
     let newX = RangeMapNode.create(x.interval, x.value, left: x.left, right: t2)
     RangeMapNode.create(y.interval, y.value, left: Option::Some(newX), right: y.right)
   }
 
-  @class
-  rebalance(_ node: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
+
+  Self.rebalance(_ node: RangeMapNode<K, V>) -> RangeMapNode<K, V> {
     let bf = RangeMapNode.balanceFactor(Option::Some(node))
     if bf > 1 {
       let leftChild = node.left.unwrap
@@ -106,8 +106,8 @@ class RangeMapNode<K, V> {
 
   // --- Search & Insertion ---
 
-  @class
-  findPoint(_ node: Option<RangeMapNode<K, V>>, _ point: K) -> Option<V> {
+
+  Self.findPoint(_ node: Option<RangeMapNode<K, V>>, _ point: K) -> Option<V> {
     match node {
       Option::None => Option::None
       Option::Some(n) => {
@@ -140,8 +140,8 @@ class RangeMapNode<K, V> {
     }
   }
 
-  @class
-  insert(
+
+  Self.insert(
     _ node: Option<RangeMapNode<K, V>>,
     _ interval: Interval<K>,
     _ value: V
@@ -167,8 +167,8 @@ class RangeMapNode<K, V> {
 
   /// Rebuilds a pivot between ordered left/right trees without mutating either input.
   /// Recursing down the taller spine keeps the result AVL-balanced in O(height difference).
-  @class
-  joinWithPivot(
+
+  Self.joinWithPivot(
     _ left: Option<RangeMapNode<K, V>>,
     _ interval: Interval<K>,
     _ value: V,
@@ -192,8 +192,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Joins two AVL trees whose in-order keys are strictly separated.
-  @class
-  join(
+
+  Self.join(
     _ left: Option<RangeMapNode<K, V>>,
     _ right: Option<RangeMapNode<K, V>>
   ) -> Option<RangeMapNode<K, V>> {
@@ -218,8 +218,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Removes the smallest node, rebuilding only its search path.
-  @class
-  extractMin(_ node: RangeMapNode<K, V>) -> (Option<RangeMapNode<K, V>>, RangeMapNode<K, V>) {
+
+  Self.extractMin(_ node: RangeMapNode<K, V>) -> (Option<RangeMapNode<K, V>>, RangeMapNode<K, V>) {
     match node.left {
       Option::None => (node.right, node)
       Option::Some(leftRoot) => {
@@ -232,8 +232,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Removes the largest node, rebuilding only its search path.
-  @class
-  extractMax(_ node: RangeMapNode<K, V>) -> (Option<RangeMapNode<K, V>>, RangeMapNode<K, V>) {
+
+  Self.extractMax(_ node: RangeMapNode<K, V>) -> (Option<RangeMapNode<K, V>>, RangeMapNode<K, V>) {
     match node.right {
       Option::None => (node.left, node)
       Option::Some(rightRoot) => {
@@ -246,8 +246,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Finds the smallest node without rebuilding its search path.
-  @class
-  minimum(_ node: Option<RangeMapNode<K, V>>) -> Option<RangeMapNode<K, V>> {
+
+  Self.minimum(_ node: Option<RangeMapNode<K, V>>) -> Option<RangeMapNode<K, V>> {
     match node {
       Option::None => Option::None
       Option::Some(root) => match root.left {
@@ -258,8 +258,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Finds the greatest node without rebuilding its search path.
-  @class
-  maximum(_ node: Option<RangeMapNode<K, V>>) -> Option<RangeMapNode<K, V>> {
+
+  Self.maximum(_ node: Option<RangeMapNode<K, V>>) -> Option<RangeMapNode<K, V>> {
     match node {
       Option::None => Option::None
       Option::Some(root) => match root.right {
@@ -270,8 +270,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Splits the tree at a lower-bound key: left keys are strictly less than pivot.
-  @class
-  splitByLower(
+
+  Self.splitByLower(
     _ node: Option<RangeMapNode<K, V>>,
     _ pivot: Bound<K>
   ) -> (Option<RangeMapNode<K, V>>, Option<RangeMapNode<K, V>>) {
@@ -293,8 +293,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Counts a discarded middle range in O(k), where k is the affected entry count.
-  @class
-  countNodes(_ node: Option<RangeMapNode<K, V>>) -> Int {
+
+  Self.countNodes(_ node: Option<RangeMapNode<K, V>>) -> Int {
     match node {
       Option::None => 0
       Option::Some(root) => 1 + RangeMapNode.countNodes(root.left) + RangeMapNode.countNodes(root.right)
@@ -302,8 +302,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Removes the only node left of the lower cut that can cross into the range.
-  @class
-  removeLeftBoundary(
+
+  Self.removeLeftBoundary(
     _ left: Option<RangeMapNode<K, V>>,
     _ interval: Interval<K>
   ) -> (Option<RangeMapNode<K, V>>, Option<RangeMapNode<K, V>>, Int, Int) {
@@ -340,8 +340,8 @@ class RangeMapNode<K, V> {
   }
 
   /// Discards fully covered middle nodes and preserves the single right boundary.
-  @class
-  removeMiddleBoundary(
+
+  Self.removeMiddleBoundary(
     _ middle: Option<RangeMapNode<K, V>>,
     _ left: Option<RangeMapNode<K, V>>,
     _ right: Option<RangeMapNode<K, V>>,
@@ -387,20 +387,20 @@ class RangeMap<K, V> is Collection {
   _root: Option<RangeMapNode<K, V>>
   _size: Int
 
-  @constructor
-  new() {
+
+  init Self() {
     _root = Option::None
     _size = 0
   }
 
-  @constructor
-  new(root: Option<RangeMapNode<K, V>>, size: Int) {
+
+  init Self(root: Option<RangeMapNode<K, V>>, size: Int) {
     _root = root
     _size = size
   }
 
-  size -> Int { self._size }
-  isEmpty -> Bool { self._size == 0 }
+  size -> Int = self._size
+  isEmpty -> Bool = self._size == 0
 
   get(_ point: K) -> Option<V> {
     RangeMapNode.findPoint(self._root, point)
@@ -535,7 +535,7 @@ class RangeMap<K, V> is Collection {
     RangeMapIterator<K, V>.new(self._root)
   }
 
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if not (RangeMap.hasInstance(other)) { return false }
     let a = self.entries
     let b = other.entries
@@ -581,13 +581,13 @@ class RangeMap<K, V> is Collection {
 class RangeMapIterator<K, V> {
   mut _pending: List<RangeMapNode<K, V>>
 
-  @constructor
-  new(_ root: Option<RangeMapNode<K, V>>) {
+
+  init Self(_ root: Option<RangeMapNode<K, V>>) {
     _pending = List<RangeMapNode<K, V>>.new()
     self.pushLeftSpine(root)
   }
 
-  pushLeftSpine(_ node: Option<RangeMapNode<K, V>>) {
+  pushLeftSpine(_ node: Option<RangeMapNode<K, V>>) -> Unit {
     let mut current = node
     while current.isSome {
       let entry = current.unwrap
@@ -604,7 +604,7 @@ class RangeMapIterator<K, V> {
     Option::Some((interval: entry.interval, value: entry.value))
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<K, V> CanonicalIterator for RangeMapIterator<K, V> {
@@ -614,7 +614,7 @@ impl<K, V> CanonicalIterator for RangeMapIterator<K, V> {
 impl<K, V> CanonicalIterable for RangeMap<K, V> {
   type Item = (interval: Interval<K>, value: V)
   type Iterator = RangeMapIterator<K, V>
-  iterator -> RangeMapIterator<K, V> { self.iterator }
+  iterator -> RangeMapIterator<K, V> = self.iterator
 }
 
 export RangeMap, RangeMapIterator

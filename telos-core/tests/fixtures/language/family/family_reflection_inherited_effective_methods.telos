@@ -5,11 +5,11 @@
 // exact route while unmatched inherited routes remain in the snapshot.
 
 class Base {
-  route(_ value) { "base-positional" }
-  route(to) { "base-labeled" }
+  route(_ value: Int) -> String = "base-positional"
+  route(to: Int) -> String = "base-labeled"
 }
 class Child is Base {
-  route(_ value) { "child-positional" }
+  route(_ value: Int) -> String = "child-positional"
 }
 
 let family = Child >> #route(...)

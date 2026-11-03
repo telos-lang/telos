@@ -4,12 +4,11 @@
 
 class Counter {
   mut _v
- value { _v }
-  @constructor
-  new(_ v) {
+ value -> Int = _v
+  init Self(_ v) {
     _v = v
   }
-  inc() {
+  inc() -> Counter {
     return Counter.new(_v + 1)
   }
 }

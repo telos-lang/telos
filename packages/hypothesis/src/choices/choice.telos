@@ -50,8 +50,7 @@ impl Choice {
 }
 
 class ByteCopies {
-  @class
-  copy(value: Bytes) -> Bytes {
+  Self.copy(value: Bytes) -> Bytes {
     let copied = Bytes.new(value.size)
     let mut index = 0
 

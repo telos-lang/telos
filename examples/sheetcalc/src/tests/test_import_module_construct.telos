@@ -1,8 +1,7 @@
 import sheetcalc.test_construct_module as TCM
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("About to call TCM.TestConstructModule.new()")
     let obj = TCM.TestConstructModule.new()
     System.print("Called, got: " + obj.toString)

@@ -10,8 +10,7 @@ const maxApproximateCount: Int = 9007199254740991
 data BernoulliCounts private(_ successes: Int, _ failures: Int)
 
 impl BernoulliCounts {
-  @class
-  fromBools<I>(_ values: I) -> BernoulliCounts
+  Self.fromBools<I>(_ values: I) -> BernoulliCounts
     where I |= Iterable, <I as Iterable>::Item == Bool
   {
     let mut successes = 0
@@ -29,13 +28,12 @@ impl BernoulliCounts {
     return BernoulliCounts(successes, failures)
   }
 
-  @class
-  one(_ success: Bool) -> BernoulliCounts {
+  Self.one(_ success: Bool) -> BernoulliCounts {
     if success { return BernoulliCounts(1, 0) }
     return BernoulliCounts(0, 1)
   }
 
-  count -> Int { self.successes + self.failures }
+  count -> Int = self.successes + self.failures
 
   merged(_ other: BernoulliCounts) -> BernoulliCounts {
     if self.count > maxApproximateCount - other.count {
@@ -48,8 +46,7 @@ impl BernoulliCounts {
 data BinomialObservation private(_ trials: Int, _ successes: Int)
 
 impl BinomialObservation {
-  @class
-  new(trials: Int, successes: Int) -> BinomialObservation {
+  Self.new(trials: Int, successes: Int) -> BinomialObservation {
     if trials < 0 or trials > maxApproximateCount or successes < 0 or successes > trials {
       ArgumentError.new("BinomialObservation requires 0 <= successes <= trials <= 2^53-1").raise()
     }
@@ -60,8 +57,7 @@ impl BinomialObservation {
 data PoissonCounts private(_ observations: Int, _ totalCount: Int)
 
 impl PoissonCounts {
-  @class
-  fromCounts<I>(_ counts: I) -> PoissonCounts
+  Self.fromCounts<I>(_ counts: I) -> PoissonCounts
     where I |= Iterable, <I as Iterable>::Item == Int
   {
     let mut observations = 0
@@ -90,8 +86,7 @@ impl PoissonCounts {
 }
 
 class Bayes {
-  @class
-  betaBernoulli(prior: Beta, counts: BernoulliCounts) -> Beta {
+  Self.betaBernoulli(prior: Beta, counts: BernoulliCounts) -> Beta {
     if counts.count == 0 { return prior }
     let alpha = prior.alpha + Float.new(counts.successes)
     let beta = prior.beta + Float.new(counts.failures)
@@ -101,8 +96,7 @@ class Bayes {
     return Beta.new(alpha: alpha, beta: beta)
   }
 
-  @class
-  betaBinomial(prior: Beta, observation: BinomialObservation) -> Beta {
+  Self.betaBinomial(prior: Beta, observation: BinomialObservation) -> Beta {
     if observation.trials == 0 { return prior }
     let alpha = prior.alpha + Float.new(observation.successes)
     let failures = observation.trials - observation.successes
@@ -113,13 +107,11 @@ class Bayes {
     return Beta.new(alpha: alpha, beta: beta)
   }
 
-  @class
-  bernoulliPredictive(_ posterior: Beta) -> Bernoulli {
+  Self.bernoulliPredictive(_ posterior: Beta) -> Bernoulli {
     return Bernoulli.new(posterior.mean)
   }
 
-  @class
-  logBernoulliSequenceEvidence(prior: Beta, counts: BernoulliCounts) -> Float {
+  Self.logBernoulliSequenceEvidence(prior: Beta, counts: BernoulliCounts) -> Float {
     let result = special.Beta.log(
       prior.alpha + Float.new(counts.successes),
       prior.beta + Float.new(counts.failures)
@@ -130,8 +122,7 @@ class Bayes {
     return result
   }
 
-  @class
-  logBinomialEvidence(prior: Beta, observation: BinomialObservation) -> Float {
+  Self.logBinomialEvidence(prior: Beta, observation: BinomialObservation) -> Float {
     let result = special.logChoose(observation.trials, observation.successes)
       + special.Beta.log(
         prior.alpha + Float.new(observation.successes),
@@ -144,8 +135,7 @@ class Bayes {
     return result
   }
 
-  @class
-  gammaPoisson(prior: Gamma, counts: PoissonCounts) -> Gamma {
+  Self.gammaPoisson(prior: Gamma, counts: PoissonCounts) -> Gamma {
     if counts.observations == 0 and counts.totalCount == 0 { return prior }
     let shape = prior.shape + Float.new(counts.totalCount)
     let rate = prior.rate + Float.new(counts.observations)

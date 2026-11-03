@@ -2,11 +2,10 @@
 //!
 //! ┌─ NOT RUNNABLE TODAY ────────────────────────────────────────────────────┐
 //! │ This file is a **visual design showcase**, deliberately kept OUT of      │
-//! │ benchmarks/math/ so `run.sh` never executes it. It will not lex on the   │
-//! │ current tree: the code-level `@`-attributes below need `Token::At` and   │
-//! │ the desugar pass, which are unbuilt (annotations-core.md). The Phaldoc   │
-//! │ `///`/`//!` comments ARE inert today; the `@requires`/`@construct`/etc.  │
-//! │ lines are not. Do not wire this into CI until the `@` lexer lands.       │
+//! │ benchmarks/math/ so `run.sh` never executes it. Its annotation examples │
+//! │ depend on expansion and contract semantics that are not implemented     │
+//! │ (annotations-core.md). Phaldoc `///`/`//!` comments remain comments; the │
+//! │ code-level annotations do not. Do not wire this into CI as a test.      │
 //! └─────────────────────────────────────────────────────────────────────────┘
 //!
 //! It shows the two annotation worlds side by side, per Phaldoc §8:
@@ -36,7 +35,7 @@ class BankAccount {
   /// a.deposit(0 - 1)              // raises PreconditionError
   @requires(amount > 0)
   @ensures(_balance == old(_balance) + amount)
-  deposit(_ amount) { _balance = _balance + amount }
+  deposit(_ amount: Number) -> Unit = _balance = _balance + amount
 
   /// Withdraw funds, refusing to overdraw.
   ///
@@ -46,24 +45,24 @@ class BankAccount {
   /// @throws InsufficientFunds — when `amount` exceeds the balance
   @requires(amount > 0)
   @ensures(_balance == old(_balance) - amount)
-  withdraw(_ amount) {
+  withdraw(_ amount: Number) -> Unit {
     (amount > _balance).ifTrue || { InsufficientFunds.raise("overdraw") }
     _balance = _balance - amount
   }
 
   /// The current balance. A pure query — no contract needed.
-  balance { return _balance }
+  balance -> Number { return _balance }
 }
 
-// ── Layout tier: field declarations + @construct + @get/@set ──────────────────
+// ── Layout tier: field declarations + deriving Init + @get/@set ───────────────
 
-/// A 2-D point. `@construct` derives `new(x:, y:)` from the declared field order.
+/// A 2-D point. The retired `@construct` request is now written `deriving Init`;
+/// field order still determines the generated initializer's parameter order.
 ///
 /// Field-declaration order **is** the constructor's calling convention
 /// (Phaldoc §8.5 / annotations-construct.md): reordering `_x` and `_y` silently
 /// changes `new(x:,y:)` and is a breaking API change. Documented, not routed around.
-@construct
-class Point {
+class Point deriving Init {
   /// The horizontal coordinate. This `///` flows to both the `x` getter and the
   /// `x=(_)` setter that `@get`/`@set` derive.
   @get @set _x
@@ -73,7 +72,7 @@ class Point {
   /// Euclidean distance to another point.
   /// @param o — the other `Point`
   /// @returns the distance as a `Number`
-  distanceTo(_ o) {
+  distanceTo(_ o: Point) -> Number {
     const dx = _x - o.x
     const dy = _y - o.y
     return Math.sqrt(dx * dx + dy * dy)
@@ -95,7 +94,7 @@ data Shape {
 impl Shape {
   /// Area of the shape, by exhaustive match over the closed case set.
   /// @returns the area as a `Number`
-  area {
+  area -> Number {
     match self {
       Shape::Circle(r) => 3.14159 * r * r
       Shape::Rect(w, h) => w * h
@@ -112,5 +111,5 @@ class Cart {
   /// The running total. `@computed` memoizes and recomputes when `_items` goes
   /// dirty; the glitch policy (recompute once after inputs settle) is a
   /// documented semantic, not an accident.
-  @computed total { _items.fold(initial: 0, using: |s, it| { s + it.price }) }
+  @computed total -> Number = _items.fold(initial: 0, using: |s, it| { s + it.price })
 }

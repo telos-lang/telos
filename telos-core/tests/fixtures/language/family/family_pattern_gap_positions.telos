@@ -3,14 +3,14 @@
 // status: PASS
 
 class Router {
-  route() { "zero" }
-  route(_ a) { "one" }
-  route(_ a, _ b) { "two" }
-  route(foo) { "foo" }
-  route(_ a, foo) { "prefix+foo" }
-  route(_ a, mid, foo) { "prefix+mid+foo" }
-  route(_ a, _ b, mid, foo) { "prefix+two+mid+foo" }
-  route(bar) { "bar" }
+  route() -> String = "zero"
+  route(_ a: Int) -> String = "one"
+  route(_ a: Int, _ b: Int) -> String = "two"
+  route(foo: Int) -> String = "foo"
+  route(_ a: Int, foo: Int) -> String = "prefix+foo"
+  route(_ a: Int, mid: Int, foo: Int) -> String = "prefix+mid+foo"
+  route(_ a: Int, _ b: Int, mid: Int, foo: Int) -> String = "prefix+two+mid+foo"
+  route(bar: Int) -> String = "bar"
 }
 
 let r = Router.new()

@@ -14,7 +14,7 @@
 // before x=2/x=3) ever print — and the process exits non-zero with the
 // diagnostic on stdout/stderr.
 class Truthy {
-    ifTrue(_ block) { return block.call() }
+    ifTrue(_ block: () -> Unit) -> Unit { return block.call() }
 }
 
 for x in [1, 2, 3] {

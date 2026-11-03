@@ -11,16 +11,14 @@ from .metadata import UUIDVersion, UUIDVariant
 data UUID private(_ high: Int, _ low: Int)
 
 impl UUID {
-  @class
-  internal fromWords(_ high: Int, _ low: Int) -> UUID {
+  internal Self.fromWords(_ high: Int, _ low: Int) -> UUID {
     if high < 0 or high > 0xffffffffffffffff or low < 0 or low > 0xffffffffffffffff {
       throw ArgumentError.new("UUID words must be unsigned 64-bit values")
     }
     UUID(high, low)
   }
 
-  @class
-  internal fromBytesUnchecked(_ bytes: Bytes) -> UUID {
+  internal Self.fromBytesUnchecked(_ bytes: Bytes) -> UUID {
     if bytes.size != 16 { throw ArgumentError.new("UUID requires exactly 16 bytes") }
     let mut high = 0
     let mut low = 0
@@ -33,8 +31,7 @@ impl UUID {
     UUID(high, low)
   }
 
-  @class
-  fromBytes(_ bytes: Bytes) -> Result<UUID, UUIDBytesError> {
+  Self.fromBytes(_ bytes: Bytes) -> Result<UUID, UUIDBytesError> {
     if bytes.size != 16 { return Result::Error(UUIDBytesError::InvalidLength(bytes.size)) }
     Result::Ok(UUID.fromBytesUnchecked(bytes))
   }
@@ -52,19 +49,14 @@ impl UUID {
 
   /// Accepts lowercase/uppercase canonical or simple text, a lowercase URN
   /// prefix, or a braced canonical representation. No whitespace is stripped.
-  @class
-  parse(_ text: String) -> Result<UUID, UUIDParseError> {
-    UUID.parseText(text, false)
-  }
+  Self.parse(_ text: String) -> Result<UUID, UUIDParseError>
+    = UUID.parseText(text, false)
 
   /// Requires precisely the lowercase 8-4-4-4-12 textual representation.
-  @class
-  parseCanonical(_ text: String) -> Result<UUID, UUIDParseError> {
-    UUID.parseText(text, true)
-  }
+  Self.parseCanonical(_ text: String) -> Result<UUID, UUIDParseError>
+    = UUID.parseText(text, true)
 
-  @class
-  private parseText(_ text: String, _ strict: Bool) -> Result<UUID, UUIDParseError> {
+  private Self.parseText(_ text: String, _ strict: Bool) -> Result<UUID, UUIDParseError> {
     let length = text.byteCount
     if strict and length != 36 { return Result::Error(UUIDParseError::InvalidLength(length)) }
     if length != 32 and length != 36 and length != 38 and length != 45 {
@@ -114,12 +106,10 @@ impl UUID {
     Result::Ok(UUID(high, low))
   }
 
-  @class
-  nil -> UUID { UUID(0, 0) }
-  @class
-  max -> UUID { UUID(0xffffffffffffffff, 0xffffffffffffffff) }
-  isNil -> Bool { self.high == 0 and self.low == 0 }
-  isMax -> Bool { self.high == 0xffffffffffffffff and self.low == 0xffffffffffffffff }
+  Self.nil -> UUID = UUID(0, 0)
+  Self.max -> UUID = UUID(0xffffffffffffffff, 0xffffffffffffffff)
+  isNil -> Bool = self.high == 0 and self.low == 0
+  isMax -> Bool = self.high == 0xffffffffffffffff and self.low == 0xffffffffffffffff
 
   variant -> UUIDVariant {
     let field = (self.low >> 56) & 255
@@ -151,8 +141,7 @@ impl UUID {
     }
   }
 
-  @class
-  internal hex(_ digit: Int) -> Int {
+  internal Self.hex(_ digit: Int) -> Int {
     if digit < 10 { 48 + digit } else { 87 + digit }
   }
 
@@ -177,17 +166,17 @@ impl UUID {
     out.utf8.unwrap
   }
 
-  toString -> String { self.format(true) }
-  simple -> String { self.format(false) }
-  urn -> String { "urn:uuid:" + self.toString }
-  braced -> String { "{" + self.toString + "}" }
+  toString -> String = self.format(true)
+  simple -> String = self.format(false)
+  urn -> String = "urn:uuid:" + self.toString
+  braced -> String = "{" + self.toString + "}"
 
   ==(_ other: Dynamic) -> Bool {
     if other is not UUID { return false }
     self.high == other.high and self.low == other.low
   }
 
-  hash -> Int { ((self.high.hash * 31) + self.low.hash) % 999999937 }
+  hash -> Int = ((self.high.hash * 31) + self.low.hash) % 999999937
 
   compare(_ other: UUID) -> Ordering {
     if self.high < other.high { return Ordering::Less }
@@ -195,10 +184,9 @@ impl UUID {
     self.low.compare(other.low)
   }
 
-  <(_ other: UUID) -> Bool { self.compare(other) === Ordering::Less }
+  <(_ other: UUID) -> Bool = self.compare(other) === Ordering::Less
 
-  @class
-  v4() -> UUID {
+  Self.v4() -> UUID {
     let bytes = SecureRandom.system.bytes(16)
     if bytes.size != 16 { throw UUIDGenerationError.new("UUIDv4 entropy length mismatch") }
     bytes.set(6, (bytes.at(6) & 15) | 0x40)
@@ -206,8 +194,7 @@ impl UUID {
     UUID.fromBytesUnchecked(bytes)
   }
 
-  @class
-  internal fromV7Parts(_ millis: Int, _ entropy: Bytes) -> UUID {
+  internal Self.fromV7Parts(_ millis: Int, _ entropy: Bytes) -> UUID {
     if millis < 0 or millis > 0xffffffffffff {
       throw UUIDGenerationError.new("UUIDv7 timestamp exceeds 48-bit Unix milliseconds")
     }
@@ -222,8 +209,7 @@ impl UUID {
     UUID(high, (low & 0x3fffffffffffffff) | 0x8000000000000000)
   }
 
-  @class
-  v7() -> UUID {
+  Self.v7() -> UUID {
     let millis = Timestamp.now.unixNanoseconds ~/ 1000000
     if millis < 0 or millis > 0xffffffffffff {
       throw UUIDGenerationError.new("UUIDv7 timestamp exceeds 48-bit Unix milliseconds")
@@ -232,13 +218,11 @@ impl UUID {
   }
 
   /// RFC 9562 name-based SHA-1 over binary namespace and raw UTF-8 name bytes.
-  @class
-  v5(namespace: UUID, name: String) -> UUID {
+  Self.v5(namespace: UUID, name: String) -> UUID {
     UUID.v5Bytes(namespace: namespace, name: Bytes.fromString(name))
   }
 
-  @class
-  v5Bytes(namespace: UUID, name: Bytes) -> UUID {
+  Self.v5Bytes(namespace: UUID, name: Bytes) -> UUID {
     let digest = SHA1.hash(namespace.toBytes().concat(name))
     let bytes = digest.slice(0, 16)
     bytes.set(6, (bytes.at(6) & 15) | 0x50)
@@ -246,14 +230,10 @@ impl UUID {
     UUID.fromBytesUnchecked(bytes)
   }
 
-  @class
-  namespaceDNS -> UUID { UUID.parseCanonical("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap }
-  @class
-  namespaceURL -> UUID { UUID.parseCanonical("6ba7b811-9dad-11d1-80b4-00c04fd430c8").unwrap }
-  @class
-  namespaceOID -> UUID { UUID.parseCanonical("6ba7b812-9dad-11d1-80b4-00c04fd430c8").unwrap }
-  @class
-  namespaceX500 -> UUID { UUID.parseCanonical("6ba7b814-9dad-11d1-80b4-00c04fd430c8").unwrap }
+  Self.namespaceDNS -> UUID = UUID.parseCanonical("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap
+  Self.namespaceURL -> UUID = UUID.parseCanonical("6ba7b811-9dad-11d1-80b4-00c04fd430c8").unwrap
+  Self.namespaceOID -> UUID = UUID.parseCanonical("6ba7b812-9dad-11d1-80b4-00c04fd430c8").unwrap
+  Self.namespaceX500 -> UUID = UUID.parseCanonical("6ba7b814-9dad-11d1-80b4-00c04fd430c8").unwrap
 }
 
 export UUID

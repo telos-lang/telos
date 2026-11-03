@@ -21,8 +21,7 @@ class LogicEngine {
   _search: SearchSession
 
   /// Creates an engine that observes the supplied database handle.
-  @constructor
-  new(_ knowledgeBase: KnowledgeBase) {
+  init Self.new(_ knowledgeBase: KnowledgeBase) {
     _search = SearchSession.new(knowledgeBase)
   }
 

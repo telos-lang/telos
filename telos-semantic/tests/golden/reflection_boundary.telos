@@ -21,19 +21,17 @@
 class User {
   mut _name: String
 
-  @constructor
-  new(_ name: String) {
+  init Self(_ name: String) {
     _name = name
   }
 
-  name() -> String { _name }
+  name() -> String = _name
 }
 
 class Admin is User {}
 
 class Registry {
-  @class
-  lookup(_ name: String) {
+  Self.lookup(_ name: String) {
     if name == "user" {
       User.new("Ada")
     } else {
@@ -43,8 +41,7 @@ class Registry {
 }
 
 class Inspector {
-  @class
-  inspect(_ candidate) {
+  Self.inspect(_ candidate) {
     let mut runtimeClass = candidate.class
     let mut canConstruct = candidate.respondsTo(#new)
     let mut isUser = candidate.isA(User)
@@ -61,8 +58,7 @@ class Inspector {
 }
 
 class Service {
-  @class
-  run(_ name: String) {
+  Self.run(_ name: String) {
     let mut candidate = Registry.lookup(name)
     let mut reflection = Inspector.inspect(candidate)
     let mut knownName = User.new("known").name()
@@ -71,8 +67,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ name: String) {
+  Self.run(_ name: String) {
     Service.run(name)
   }
 }

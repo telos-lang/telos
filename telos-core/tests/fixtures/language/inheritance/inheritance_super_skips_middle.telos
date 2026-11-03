@@ -6,17 +6,14 @@
 // `super` does not require the immediate parent to implement it.
 
 class A {
-  @constructor
-  new() { }
-  origin { "from A" }
+  init Self() { }
+  origin -> String = "from A"
 }
 class B is A {
-  @constructor
-  new() { }
+  init Self() { }
 }
 class C is B {
-  @constructor
-  new() { }
-  origin { super.origin + " via C" }
+  init Self() { }
+  origin -> String = super.origin + " via C"
 }
 System.print(C.new().origin)

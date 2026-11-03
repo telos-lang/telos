@@ -29,8 +29,8 @@ impl Date {
   /// @param day — Day of the month (1..31).
   /// @returns A validated [`Date`].
   /// @raises ArgumentError — When `day` is outside the valid range for that month and year.
-  @class
-  new(_ year: Int, _ month: Month, _ day: Int) -> Date {
+
+  Self.new(_ year: Int, _ month: Month, _ day: Int) -> Date {
     let lastDay = Gregorian.daysInMonth(year, month.number)
     if day < 1 or day > lastDay {
       ArgumentError.new("Date.new: day is outside the month").raise()
@@ -43,15 +43,15 @@ impl Date {
   /// @param text — String representation to parse.
   /// @returns Parsed [`Date`].
   /// @raises ArgumentError — When `text` is malformed or represents an invalid date.
-  @class
-  parse(_ text: String) -> Date {
+
+  Self.parse(_ text: String) -> Date {
     let parts = text.split("-")
     if parts.size != 3 { ArgumentError.new("Date.parse: expected YYYY-MM-DD").raise() }
     Date.new(Date.parseInteger(parts.at(0)), Month.fromNumber(Date.parseInteger(parts.at(1))), Date.parseInteger(parts.at(2)))
   }
 
-  @class
-  private parseInteger(_ text: String) -> Int {
+
+  private Self.parseInteger(_ text: String) -> Int {
     if text.size == 0 { ArgumentError.new("Date.parse: invalid integer").raise() }
     let mut sign = 1
     let mut index = 0
@@ -67,26 +67,26 @@ impl Date {
   }
 
   /// Returns the current date according to the system default time zone.
-  @class
-  today -> Date { Date.fromLocalParts(TimeZone.system.localNative(Timestamp.now.unixNanoseconds)) }
+
+  Self.today -> Date = Date.fromLocalParts(TimeZone.system.localNative(Timestamp.now.unixNanoseconds))
 
   /// Returns the current date in the specified time zone.
   ///
   /// @param zone — Time zone in which to evaluate today's date.
   /// @returns Current local [`Date`].
-  @class
-  todayIn(_ zone: TimeZone) -> Date { Date.fromLocalParts(zone.localNative(Timestamp.now.unixNanoseconds)) }
 
-  @class
-  private fromLocalParts(_ parts: List<Int>) -> Date {
+  Self.todayIn(_ zone: TimeZone) -> Date = Date.fromLocalParts(zone.localNative(Timestamp.now.unixNanoseconds))
+
+
+  private Self.fromLocalParts(_ parts: List<Int>) -> Date {
     Date.new(parts.at(0), Month.fromNumber(parts.at(1)), parts.at(2))
   }
 
   /// Returns the number of days in this date's month and year.
-  daysInMonth -> Int { Gregorian.daysInMonth(self.year, self.month.number) }
+  daysInMonth -> Int = Gregorian.daysInMonth(self.year, self.month.number)
 
   /// Returns `true` if this date falls within a leap year.
-  isLeapYear -> Bool { Gregorian.isLeapYear(self.year) }
+  isLeapYear -> Bool = Gregorian.isLeapYear(self.year)
 
   /// Returns the 1-based day of the year (1 through 366).
   dayOfYear -> Int {
@@ -103,7 +103,7 @@ impl Date {
   }
 
   /// Returns the signed number of days from 1970-01-01 to this date.
-  daysSince -> Int { Gregorian.daysFromCivil(self.year, self.month.number, self.day) }
+  daysSince -> Int = Gregorian.daysFromCivil(self.year, self.month.number, self.day)
 
   /// Compares this date with another chronologically.
   compare(_ other: Date) -> Ordering {
@@ -111,7 +111,7 @@ impl Date {
   }
 
   /// Returns `true` if this date is strictly before `other`.
-  <(_ other: Date) -> Bool { self.compare(other) === Ordering::Less }
+  <(_ other: Date) -> Bool = self.compare(other) === Ordering::Less
 
   /// Returns `true` if this date is on or before `other`.
   <=(_ other: Date) -> Bool {
@@ -120,7 +120,7 @@ impl Date {
   }
 
   /// Returns `true` if this date is strictly after `other`.
-  >(_ other: Date) -> Bool { self.compare(other) === Ordering::Greater }
+  >(_ other: Date) -> Bool = self.compare(other) === Ordering::Greater
 
   /// Returns `true` if this date is on or after `other`.
   >=(_ other: Date) -> Bool {
@@ -135,7 +135,7 @@ impl Date {
   }
 
   /// Computes a hash code based on year, month, and day.
-  hash -> Int { (self.year * 1_000_000) + (self.month.number * 10_000) + self.day }
+  hash -> Int = (self.year * 1_000_000) + (self.month.number * 10_000) + self.day
 
   /// Advances this date by a calendar `period`, resolving month-end differences with `overflowStrategy`.
   ///

@@ -14,13 +14,11 @@ class TypeBinding {
 class TypeEnvironment {
   const _bindings: const List<TypeBinding>
 
-  @class
-  empty -> TypeEnvironment {
+  Self.empty -> TypeEnvironment {
     return TypeEnvironment.new(bindings: const [])
   }
 
-  @constructor
-  new(bindings: const List<TypeBinding>) {
+  init Self(bindings: const List<TypeBinding>) {
     _bindings = bindings
   }
 

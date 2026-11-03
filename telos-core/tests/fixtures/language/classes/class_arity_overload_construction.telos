@@ -5,17 +5,15 @@
 class Person {
   mut _name
   mut _age
-  @constructor
-  new(_ name) {
+  init Self(_ name) {
     _name = name
   }
-  @constructor
-  new(_ name, _ age) {
+  init Self(_ name, _ age) {
     _name = name
     _age = age
   }
-  name { _name }
-  age { _age }
+  name -> String = _name
+  age -> Int = _age
 }
 let p1 = Person.new("Ada")
 let p2 = Person.new("Grace", 36)

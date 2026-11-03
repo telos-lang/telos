@@ -4,10 +4,9 @@
 
 class Circle {
   mut _r
-  @constructor
-  new(_ r) {
+  init Self(_ r) {
     _r = r
   }
-  radius { _r }
+  radius -> Int = _r
 }
 System.print(Circle.new(9).radius)

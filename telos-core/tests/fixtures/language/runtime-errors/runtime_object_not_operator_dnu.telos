@@ -12,7 +12,6 @@
 // (U-NEG: prefix `!` retired; `not` is the sole prefix-negation surface.)
 
 class Foo {
-  @constructor
-  new() {}
+  init Self() {}
 }
 System.print(not Foo.new())

@@ -9,35 +9,35 @@ from universe.text.errors import FloatParseError
 /// IEEE 754 double-precision (binary64) floating-point scalar type.
 native primitive class Float is Number {
   /// Machine epsilon for 64-bit floating-point numbers.
-  @class
-  native epsilon -> Float
+
+  native Self.epsilon -> Float
 
   /// Smallest positive subnormal value.
-  @class
-  native minPositiveSubnormal -> Float
+
+  native Self.minPositiveSubnormal -> Float
 
   /// Smallest positive normal value.
-  @class
-  native minNormal -> Float
+
+  native Self.minNormal -> Float
 
   /// Maximum finite representable value.
-  @class
-  native maxFinite -> Float
 
-  @class
-  native new() -> Float
+  native Self.maxFinite -> Float
 
-  @class
-  native new(_ value: Dynamic) -> Float
 
-  @class
-  internal native rawParse(_ text: String) -> Option<Float>
+  native Self.new() -> Float
+
+
+  native Self.new(_ value: Dynamic) -> Float
+
+
+  internal native Self.rawParse(_ text: String) -> Option<Float>
 
   /// Parses a floating-point number from text.
   ///
   /// @param text — String representation of float to parse.
-  @class
-  parse(_ text) -> Result<Float, FloatParseError> {
+
+  Self.parse(_ text: Dynamic) -> Result<Float, FloatParseError> {
     let s = text.toString
     let opt = Float.rawParse(s)
     if opt.isSome {

@@ -12,50 +12,50 @@ data StateStep<S, T>(state: S, value: T)
 data State<S, T> private(_ transition: (S) -> StateStep<S, T>)
 
 impl<S, T> State<S, T> {
-  @class
-  new(_ transition: (S) -> StateStep<S, T>) -> State<S, T> {
+
+  Self.new(_ transition: (S) -> StateStep<S, T>) -> State<S, T> {
     State<S, T>(transition)
   }
 
   /// Produces a value without changing the supplied state.
-  @class
-  pure(_ value: T) -> State<S, T> {
+
+  Self.pure(_ value: T) -> State<S, T> {
     State<S, T>.new(|state| { StateStep<S, T>(state: state, value: value) })
   }
 
   /// Reads the supplied state as the produced value.
-  @class
-  get() -> State<S, T> where T == S {
+
+  Self.get() -> State<S, T> where T == S {
     State<S, S>.new(|state| { StateStep<S, S>(state: state, value: state) })
   }
 
   /// Replaces the supplied state. Available on State<S, Unit>.
-  @class
-  put(_ replacement: S) -> State<S, T> where T == Unit {
+
+  Self.put(_ replacement: S) -> State<S, T> where T == Unit {
     State<S, Unit>.new(|_| { StateStep<S, Unit>(state: replacement, value: ()) })
   }
 
   /// Updates the supplied state once per run, producing Unit.
-  @class
-  modify(_ f: (S) -> S) -> State<S, T> where T == Unit {
+
+  Self.modify(_ f: (S) -> S) -> State<S, T> where T == Unit {
     State<S, Unit>.new(|state| { StateStep<S, Unit>(state: f.call(state), value: ()) })
   }
 
   /// Reads a projection of the state without changing it.
-  @class
-  inspect(_ f: (S) -> T) -> State<S, T> {
+
+  Self.inspect(_ f: (S) -> T) -> State<S, T> {
     State<S, T>.new(|state| { StateStep<S, T>(state: state, value: f.call(state)) })
   }
 
   /// Runs this transition with the supplied initial state.
   /// The returned `StateStep` contains the produced value and successor state.
-  run(_ initial: S) -> StateStep<S, T> { self.transition.call(initial) }
+  run(_ initial: S) -> StateStep<S, T> = self.transition.call(initial)
 
   /// Executes the transition once and returns only its value.
-  eval(_ initial: S) -> T { self.run(initial).value }
+  eval(_ initial: S) -> T = self.run(initial).value
 
   /// Executes the transition once and returns only its successor state.
-  exec(_ initial: S) -> S { self.run(initial).state }
+  exec(_ initial: S) -> S = self.run(initial).state
 
   /// Transforms the produced value, preserving the successor state.
   map<U>(_ f: (T) -> U) -> State<S, U> {

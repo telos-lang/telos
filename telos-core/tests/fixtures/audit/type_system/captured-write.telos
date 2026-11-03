@@ -1,6 +1,5 @@
 class Probe {
-  @class
-  run() -> Int {
+  Self.run() -> Int {
     let mut x: Int | String = 1
     let mut action = || { x = "changed" }
     action()

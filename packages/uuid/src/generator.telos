@@ -11,14 +11,12 @@ class UUIDv7Generator {
   mut _lastMillis: Int
   mut _lastTail: Int
 
-  @constructor
-  private create() {
+  private init Self.create() {
     self._lastMillis = -1
     self._lastTail = -1
   }
 
-  @class
-  monotonic() -> UUIDv7Generator { UUIDv7Generator.create() }
+  Self.monotonic() -> UUIDv7Generator = UUIDv7Generator.create()
 
   generate() -> UUID {
     let millis = Timestamp.now.unixNanoseconds ~/ 1000000
@@ -26,7 +24,7 @@ class UUIDv7Generator {
   }
 
   /// The monotonic generator always constructs a checked RFC UUIDv7.
-  generateTyped() -> UUIDv7 { UUIDv7.fromUUID(self.generate()).unwrap }
+  generateTyped() -> UUIDv7 = UUIDv7.fromUUID(self.generate()).unwrap
 
   /// Explicit time input permits reproducible testing of rollback and overflow.
   internal generateAt(_ millis: Int) -> UUID {

@@ -11,19 +11,19 @@ data Sample<G, T> private(_ draw: (G) -> T) where G |= Generator
 impl<G, T> Sample<G, T> where G |= Generator {
   type Output = T
   type RandomSource = G
-  @class new(_ draw: (G) -> T) -> Sample<G, T> { Sample<G, T>(draw) }
-  @class pure(_ value: T) -> Sample<G, T> { Sample<G, T>.new(|_| { value }) }
-  @class from<D>(_ distribution: D) -> Sample<G, T>
+  Self.new(_ draw: (G) -> T) -> Sample<G, T> = Sample<G, T>(draw)
+  Self.pure(_ value: T) -> Sample<G, T> { Sample<G, T>.new(|_| { value }) }
+  Self.from<D>(_ distribution: D) -> Sample<G, T>
     where D |= Distribution, <D as Distribution>::Output == T
   { Sample<G, T>.new(|generator| { distribution.sample(using: generator) }) }
-  @class uniform -> Sample<G, T> where T == Float {
+  Self.uniform -> Sample<G, T> where T == Float {
     Sample<G, T>.new(|generator| { generator.nextFloat })
   }
-  @class integer(from lower: Int, below upper: Int) -> Sample<G, T> where T == Int {
+  Self.integer(from lower: Int, below upper: Int) -> Sample<G, T> where T == Int {
     if lower >= upper { ArgumentError.new("Sample.integer: bounds must be ordered").raise() }
     Sample<G, T>.new(|generator| { generator.nextInt(from: lower, below: upper) })
   }
-  run(using generator: G) -> T { self.draw.call(generator) }
+  run(using generator: G) -> T = self.draw.call(generator)
   map<U>(_ f: (T) -> U) -> Sample<G, U> {
     Sample<G, U>.new(|generator| { f.call(self.run(using: generator)) })
   }
@@ -74,7 +74,7 @@ impl<G, T> Sample<G, T> where G |= Generator {
     })
   }
   /// Traversal preserves experiment and generator-consumption order.
-  @class sequence(_ programs: Chain<Sample<G, T>>) -> Sample<G, Chain<T>> {
+  Self.sequence(_ programs: Chain<Sample<G, T>>) -> Sample<G, Chain<T>> {
     Sample<G, Chain<T>>.new(|generator| { programs.map(|program| { program.run(using: generator) }) })
   }
 }

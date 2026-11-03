@@ -9,7 +9,7 @@
 // for genuinely synchronous host algorithms (Map/Set hashing/equality).
 
 class Probe {
-  hash {
+  hash -> Int {
     let f = Fiber.new || { 1 }
     f.call()
     return 0

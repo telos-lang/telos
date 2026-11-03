@@ -9,8 +9,7 @@ from .support import RealSupport
 data Gamma private(_ shape: Float, _ rate: Float)
 
 impl Gamma {
-  @class
-  new(shape: Float, rate: Float) -> Gamma {
+  Self.new(shape: Float, rate: Float) -> Gamma {
     if not shape.isFinite or not rate.isFinite or shape <= 0.0 or rate <= 0.0 {
       ArgumentError.new("Gamma requires positive finite shape and rate").raise()
     }
@@ -29,10 +28,9 @@ impl Gamma {
     return result
   }
 
-  support -> RealSupport { RealSupport.atLeast(0.0) }
+  support -> RealSupport = RealSupport.atLeast(0.0)
 
-  @class
-  fromScale(shape: Float, scale: Float) -> Gamma {
+  Self.fromScale(shape: Float, scale: Float) -> Gamma {
     if not scale.isFinite or scale <= 0.0 {
       ArgumentError.new("Gamma scale must be positive and finite").raise()
     }
@@ -146,8 +144,7 @@ impl Distribution for Gamma {
 }
 
 impl Gamma {
-  @class
-  internal searchUpperQuantile(_ distribution: Gamma, _ target: Float) -> Float {
+  internal Self.searchUpperQuantile(_ distribution: Gamma, _ target: Float) -> Float {
     let targetLog = math.ln(target)
     let mut high = distribution.shape / distribution.rate
     if not high.isFinite { high = Float.maxFinite }
@@ -188,8 +185,7 @@ impl Gamma {
 data Beta private(_ alpha: Float, _ beta: Float)
 
 impl Beta {
-  @class
-  new(alpha: Float, beta: Float) -> Beta {
+  Self.new(alpha: Float, beta: Float) -> Beta {
     if not alpha.isFinite or not beta.isFinite or alpha <= 0.0 or beta <= 0.0 {
       ArgumentError.new("Beta requires positive finite alpha and beta").raise()
     }
@@ -215,7 +211,7 @@ impl Beta {
     return mean * (1.0 - mean) * inverseTotal / (1.0 + inverseTotal)
   }
 
-  support -> RealSupport { RealSupport.closed(0.0, 1.0) }
+  support -> RealSupport = RealSupport.closed(0.0, 1.0)
 }
 
 impl HasDensity for Beta {
@@ -314,8 +310,7 @@ impl Distribution for Beta {
 
 /// Stateless source-level Marsaglia–Tsang gamma variate kernel.
 class GammaKernel {
-  @class
-  sampleLog<G>(_ shape: Float, using generator: G) -> Float where G |= Generator {
+  Self.sampleLog<G>(_ shape: Float, using generator: G) -> Float where G |= Generator {
     if shape < 1.0 {
       let boosted = GammaKernel.sampleLog(shape + 1.0, using: generator)
       let result = boosted + math.ln(generator.openUnit) / shape

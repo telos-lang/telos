@@ -18,8 +18,7 @@ class SearchEngine<T, S>
 {
   _specification: Specifications.PropertySpec<T, S>
 
-  @constructor
-  new(specification: Specifications.PropertySpec<T, S>) {
+  init Self.new(specification: Specifications.PropertySpec<T, S>) {
     _specification = specification
   }
 

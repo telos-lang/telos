@@ -8,7 +8,7 @@
 // isolation for genuinely synchronous host algorithms (Map/Set hashing/equality).
 
 class Probe {
-  hash {
+  hash -> Int {
     Fiber.yield(1)
     return 0
   }

@@ -10,20 +10,20 @@ data LinearMap<S, Input: Int, Output: Int, From, To> private(
 impl<S, Input: Int, Output: Int, From, To> LinearMap<S, Input, Output, From, To> {
   type Source = From
   type Target = To
-  @class fromRows(_ rows: Sized<Sized<S, Input>, Output>) -> LinearMap<S, Input, Output, From, To> {
+  Self.fromRows(_ rows: Sized<Sized<S, Input>, Output>) -> LinearMap<S, Input, Output, From, To> {
     LinearMap<S, Input, Output, From, To>(rows)
   }
-  @class tabulate(_ f: (Int, Int) -> S) -> LinearMap<S, Input, Output, From, To> {
+  Self.tabulate(_ f: (Int, Int) -> S) -> LinearMap<S, Input, Output, From, To> {
     LinearMap<S, Input, Output, From, To>.fromRows(Sized<Sized<S, Input>, Output>.tabulate(
       |row| { Sized<S, Input>.tabulate(|column| { f.call(row, column) }) }))
   }
-  @class identity -> LinearMap<S, Input, Output, From, To>
+  Self.identity -> LinearMap<S, Input, Output, From, To>
     where Input == Output, From == To, S |= Zero, S |= One
   {
     LinearMap<S, Input, Output, From, To>.tabulate(|row, column| { if row == column { S.one } else { S.zero } })
   }
-  rows -> Sized<Sized<S, Input>, Output> { self.rows }
-  coefficient(row: Int, column: Int) -> S { self.rows.at(row).at(column) }
+  rows -> Sized<Sized<S, Input>, Output> = self.rows
+  coefficient(row: Int, column: Int) -> S = self.rows.at(row).at(column)
   apply(_ vector: Vector<S, Input, From>) -> Vector<S, Output, To>
     where S |= Addable, S |= Multipliable, S |= Zero
   {

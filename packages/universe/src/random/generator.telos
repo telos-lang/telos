@@ -13,10 +13,10 @@ trait Generator {
   nextU64 -> Int
 
   /// Consumes one word and returns `true` if its most significant bit is set.
-  nextBool -> Bool { (self.nextU64 >> 63) != 0 }
+  nextBool -> Bool = (self.nextU64 >> 63) != 0
 
   /// Consumes one word and maps its top 53 bits to an exact IEEE binary64 float in `[0, 1)`.
-  nextFloat -> Float { Float.new(self.nextU64 >> 11) / 9007199254740992.0 }
+  nextFloat -> Float = Float.new(self.nextU64 >> 11) / 9007199254740992.0
 
   /// Consumes until the binary64 grid draw is non-zero, producing a value in the open interval `(0, 1)`.
   openUnit -> Float {

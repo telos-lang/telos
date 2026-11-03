@@ -7,10 +7,9 @@
 
 class Counter {
   mut _value
-  @constructor
-  new(_ value) { _value = value }
+  init Self(_ value) { _value = value }
 
-  render(_ prefix) {
+  render(_ prefix: String) -> String {
     return "\(prefix): \(_value + 1)"
   }
 }

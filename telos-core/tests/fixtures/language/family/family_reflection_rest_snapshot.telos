@@ -6,8 +6,8 @@
 // receiver's class for a new implementation.
 
 class Adder {
-  sum(_ a, _ b) { -1 }
-  sum(*numbers) {
+  sum(_ a: Int, _ b: Int) -> Int = -1
+  sum(*numbers: PositionalPack<Int>) -> Int {
     let mut total = 0
     numbers.each(|n| { total = total + n })
     return total

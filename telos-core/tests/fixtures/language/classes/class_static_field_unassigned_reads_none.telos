@@ -6,10 +6,8 @@
 // same absence helper as instance fields — the private Nil sentinel never leaks.
 // `_last` is in the static layout (assigned in `register`), but never written.
 class Registry {
-  @class mut _last
-  @class
-  register(_ v) { _last = v }
-  @class
-  last { _last }
+  mut Self._last
+  Self.register(_ v: Dynamic) -> Dynamic = _last = v
+  Self.last -> Dynamic = _last
 }
 System.print(Registry.last)

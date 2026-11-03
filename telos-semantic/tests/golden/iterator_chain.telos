@@ -8,14 +8,13 @@ class Entry<K, V> {
   mut _key: K
   mut _value: V
 
-  @constructor
-  new(_ key: K, _ value: V) {
+  init Self(_ key: K, _ value: V) {
     _key = key
     _value = value
   }
 
-  key() -> K { _key }
-  value() -> V { _value }
+  key() -> K = _key
+  value() -> V = _value
 }
 
 class Strange<A, B> {
@@ -25,13 +24,11 @@ class Strange<A, B> {
 }
 
 class Decoder {
-  @class
-  decode(_ value: Int) -> Int { value }
+  Self.decode(_ value: Int) -> Int = value
 }
 
 class Service {
-  @class
-  collect(_ source: Strange<Int, String>, _ stop: Bool) {
+  Self.collect(_ source: Strange<Int, String>, _ stop: Bool) -> (Int, String) {
     let mut last = 0
 
     for entry in source {
@@ -49,8 +46,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ source: Strange<Int, String>, _ stop: Bool) {
+  Self.run(_ source: Strange<Int, String>, _ stop: Bool) -> Unit {
     let mut result = Service.collect(source, stop)
     let mut (last, status) = result
   }

@@ -9,16 +9,14 @@ from testkit import Suite
 
 /// Typed assertions over parsed TOML documents.
 class Documents {
-  @class
-  parse(_ input: String) -> TomlDocument {
+  Self.parse(_ input: String) -> TomlDocument {
     match Toml.parse(input) {
       RunResult::Ok(parsed) => { parsed }
       RunResult::Err(error) => { throw Error.new("Unexpected document failure: " + error.describe) }
     }
   }
 
-  @class
-  rejects(_ input: String, _ message: String) -> Unit {
+  Self.rejects(_ input: String, _ message: String) -> Unit {
     match Toml.parse(input) {
       RunResult::Ok(parsed) => { throw Error.new("Expected failure: " + message) }
       RunResult::Err(error) => {}
@@ -26,8 +24,7 @@ class Documents {
   }
 
   /// Statement kind and key segment count, e.g. `table:2`.
-  @class
-  kind(_ statement: TomlStatement) -> String {
+  Self.kind(_ statement: TomlStatement) -> String {
     match statement {
       TomlStatement::Assignment(key, value) => { "assign:" + key.size.toString }
       TomlStatement::Table(key) => { "table:" + key.size.toString }
@@ -35,8 +32,7 @@ class Documents {
     }
   }
 
-  @class
-  kindAt(_ parsed: TomlDocument, _ index: Int) -> String {
+  Self.kindAt(_ parsed: TomlDocument, _ index: Int) -> String {
     let item: Spanned<TomlStatement> = parsed.statements.at(index)
     Documents.kind(item.value)
   }

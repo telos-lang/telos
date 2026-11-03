@@ -1,16 +1,16 @@
 class Grandparent {
-  grandOnly() {}
+  grandOnly() -> Unit {}
 }
 
 class Parent is Grandparent {
-  parentOnly() {}
-  shared() {}
+  parentOnly() -> Unit {}
+  shared() -> Unit {}
 }
 
 class Child is Parent {
-  childOnly() {}
+  childOnly() -> Unit {}
 
-  shared() {
+  shared() -> Unit {
     super./*@super*/shared()
   }
 }

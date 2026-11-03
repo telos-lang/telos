@@ -6,15 +6,13 @@
 // true for everything, yet `on Other` must not match an `Oops` error.
 
 class Oops is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 
   is(_ cls: Dynamic) -> Bool { true }
 }
 
 class Other is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 
 try {

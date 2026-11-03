@@ -6,8 +6,7 @@ data Settings(
 
 impl Settings {
   /// Provides the default example and accepted-shrink-step limits.
-  @class
-  defaults -> Settings {
+  Self.defaults -> Settings {
     Settings(maxExamples: 100, maxShrinkSteps: 500)
   }
 }

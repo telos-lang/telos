@@ -7,16 +7,13 @@
 // walk starts at the *metaclass's* superclass.
 
 class Animal {
-  @class
-  greet { "hi" }
+  Self.greet -> String = "hi"
 }
 class Dog is Animal {
-  @class
-  greet { super.greet + "-dog" }
+  Self.greet -> String = super.greet + "-dog"
 }
 class Puppy is Dog {
-  @class
-  greet { super.greet + "-puppy" }
+  Self.greet -> String = super.greet + "-puppy"
 }
 System.print(Dog.greet)
 System.print(Puppy.greet)

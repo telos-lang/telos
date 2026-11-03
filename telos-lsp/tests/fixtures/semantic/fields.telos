@@ -1,16 +1,15 @@
 class Client {
-  @constructor new() {}
-  request() {}
+  init Self() {}
+  request() -> Unit {}
 }
 
 class Service {
   mut _client: Client
-  @constructor
-  new() {
+  init Self() {
     _client = Client.new()
   }
 
-  run() {
+  run() -> Unit {
     _client./*@field*/request()
   }
 }

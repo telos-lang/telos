@@ -7,18 +7,17 @@ class Parcel {
   mut _destination: Point
   mut _weight: Weight
 
-  @constructor
-  new(_ id: String, destination: Point, weight: Weight) {
+  init Self(_ id: String, destination: Point, weight: Weight) {
     _id = id
     _destination = destination
     _weight = weight
   }
 
-  id -> String { _id }
+  id -> String = _id
 
-  destination -> Point { _destination }
+  destination -> Point = _destination
 
-  weight -> Weight { _weight }
+  weight -> Weight = _weight
 }
 
 export Parcel

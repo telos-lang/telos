@@ -6,43 +6,43 @@
 /// Singleton sentinel representing an ellipsis (`...`).
 @sealed
 class Ellipsis {
-  @class mut _instance
+  mut Self._instance
 
   /// Returns the canonical singleton instance of [`Ellipsis`].
-  @class
-  instance {
+
+  Self.instance -> Ellipsis {
     if (_instance == None) {
       _instance = Ellipsis.create()
     }
     _instance
   }
 
-  @constructor
-  private create() { self }
+
+  private init Self.create() { self }
 
   /// Disallows secondary instantiation of [`Ellipsis`].
   ///
   /// @raises Error — Always raised to enforce singleton uniqueness.
-  @class
-  new() { Error.new("There can be only one Ellipsis instance").raise() }
+
+  Self.new() -> Dynamic = Error.new("There can be only one Ellipsis instance").raise()
 
   /// Callable invocation returning the canonical singleton instance.
-  @class
-  call() { Ellipsis.instance }
+
+  Self.call() -> Ellipsis = Ellipsis.instance
 
   /// Exact identity comparison with `other`.
   ///
   /// @param other — The value to compare against.
-  ==(_ other) { self === other }
+  ==(_ other: Dynamic) -> Bool = self === other
 
   /// Returns the constant hash code for [`Ellipsis`].
-  hash { #ellipsis.hash }
+  hash -> Int = #ellipsis.hash
 
   /// Returns `"..."`.
-  toString { "..." }
+  toString -> String = "..."
 
   /// Returns `"..."`.
-  toRepr { "..." }
+  toRepr -> String = "..."
 }
 
 /// The canonical singleton instance of [`Ellipsis`].

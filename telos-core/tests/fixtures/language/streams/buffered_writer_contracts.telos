@@ -3,15 +3,14 @@ class ScriptedWriter {
   mut _index
   mut _out
   mut _written
-  @constructor
-  new(_ counts) {
+  init Self(_ counts) {
     _counts = counts
     _index = 0
     _out = Bytes.new(5)
     _written = 0
   }
 
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     let mut count = _counts.at(_index)
     _index = _index + 1
     src.slice(0, count).copyInto(_out, _written)
@@ -19,19 +18,19 @@ class ScriptedWriter {
     Future.value(count)
   }
 
-  flush { Future.value(None) }
+  flush -> Future<Dynamic> = Future.value(None)
 
-  toBytes {
+  toBytes -> Bytes {
     _out.slice(0, _written)
   }
 
-  close { Result::Ok(None) }
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 class ZeroWriter {
-  write(_ src) { Future.value(0) }
-  flush { Future.value(None) }
-  close { Result::Ok(None) }
+  write(_ src: Bytes) -> Future<Int> = Future.value(0)
+  flush -> Future<Dynamic> = Future.value(None)
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 class FailingWriter {
@@ -39,15 +38,14 @@ class FailingWriter {
   mut _written
   mut _failed
   mut _recovered
-  @constructor
-  new() {
+  init Self() {
     _out = Bytes.new(3)
     _written = 0
     _failed = false
     _recovered = false
   }
 
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     if (not _failed) {
       _failed = true
       src.slice(0, 2).copyInto(_out, 0)
@@ -63,85 +61,82 @@ class FailingWriter {
     Future.value(src.size)
   }
 
-  flush { Future.value(None) }
+  flush -> Future<Dynamic> = Future.value(None)
 
-  toBytes {
+  toBytes -> Bytes {
     _out.slice(0, _written)
   }
 
-  close { Result::Ok(None) }
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 class FlushCountingWriter {
   mut _out
   mut _written
   mut _flushes
-  @constructor
-  new() {
+  init Self() {
     _out = Bytes.new(32)
     _written = 0
     _flushes = 0
   }
 
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     src.copyInto(_out, _written)
     _written = _written + src.size
     Future.value(src.size)
   }
 
-  flush {
+  flush -> Future<Dynamic> {
     _flushes = _flushes + 1
     Future.value(None)
   }
 
-  toBytes { _out.slice(0, _written) }
-  flushes { _flushes }
-  close { Result::Ok(None) }
+  toBytes -> Bytes = _out.slice(0, _written)
+  flushes -> Int = _flushes
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 class PendingWriter {
   mut _pending
   mut _size
-  @constructor
-  new() {
+  init Self() {
     _pending = Future.new()
     _size = 0
   }
 
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     _size = src.size
     _pending
   }
-  flush { Future.value(None) }
-  release { _pending.settleValue(_size) }
-  close { Result::Ok(None) }
+  flush -> Future<Dynamic> = Future.value(None)
+  release -> Future<Int> = _pending.settleValue(_size)
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 class SnapshotWriter {
   mut _pending
   mut _source
   mut _out
-  @constructor
-  new() {
+  init Self() {
     _pending = Future.new()
     _source = None
     _out = None
   }
 
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     _source = Some(src)
     _pending
   }
 
-  flush { Future.value(None) }
+  flush -> Future<Dynamic> = Future.value(None)
 
-  release {
+  release -> Future<Int> {
     _out = Some(_source.unwrapOr(None).slice(0, _source.unwrapOr(None).size))
     _pending.settleValue(_source.unwrapOr(None).size)
   }
 
-  toBytes { _out.unwrapOr(Bytes.new(0)) }
-  close { Result::Ok(None) }
+  toBytes -> Bytes = _out.unwrapOr(Bytes.new(0))
+  close -> Result<Unit, Error> = Result::Ok(None)
 }
 
 let shortSink = ScriptedWriter.new([2, 1, 2])

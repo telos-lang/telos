@@ -1,5 +1,5 @@
 class Relay {
-  @constructor new() { }
-  sink(_ value) { value }
-  forward(_ value) { sink(value) }
+  init Self() { }
+  sink<T>(_ value: T) -> T = value
+  forward<T>(_ value: T) -> T = sink(value)
 }

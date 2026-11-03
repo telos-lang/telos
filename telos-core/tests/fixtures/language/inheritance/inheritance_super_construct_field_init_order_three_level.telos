@@ -8,27 +8,24 @@
 
 class A {
   mut _a
-  @constructor
-  new() { _a = "A" }
-  a { _a }
+  init Self() { _a = "A" }
+  a -> String = _a
 }
 class B is A {
   mut _b
-  @constructor
-  new() {
+  init Self() {
     super.new()
     _b = "B"
   }
-  b { _b }
+  b -> String = _b
 }
 class C is B {
   mut _c
-  @constructor
-  new() {
+  init Self() {
     super.new()
     _c = "C"
   }
-  c { _c }
+  c -> String = _c
 }
 let x = C.new()
 System.print(x.a)

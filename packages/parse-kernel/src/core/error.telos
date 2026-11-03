@@ -14,9 +14,8 @@ data ParseError(
 )
 
 impl ParseError {
-  @class const expecting(_ offset: Int, _ expected: Expectation) -> ParseError {
-    ParseError(offset, Expectations::One(expected), ParseContext::Root)
-  }
+  const Self.expecting(_ offset: Int, _ expected: Expectation) -> ParseError
+    = ParseError(offset, Expectations::One(expected), ParseContext::Root)
 
   /// Add an outer context, suppressing an immediately repeated frame.
   const withContext(_ name: String) -> ParseError {

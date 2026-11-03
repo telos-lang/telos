@@ -8,7 +8,7 @@ from universe.errors.argument import ArgumentError
 /// Const-executable, byte-oriented scanners over immutable UTF-8 strings.
 class Text {
   /// Encoded byte at `at`, or None when the offset is out of range.
-  @class const byteAt(_ source: String, _ at: Int) -> Option<Int> {
+  const Self.byteAt(_ source: String, _ at: Int) -> Option<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at >= sourceLength {
       return None
@@ -17,7 +17,7 @@ class Text {
   }
 
   /// Matches one exact byte.
-  @class const byte(_ source: String, _ at: Int, _ expected: Int) -> ParseStep<Int> {
+  const Self.byte(_ source: String, _ at: Int, _ expected: Int) -> ParseStep<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
       throw ArgumentError.new("Text.byte: offset must be within the source byte bounds")
@@ -47,7 +47,7 @@ class Text {
   /// Matches a literal by encoded bytes and returns its half-open source span.
   /// Mismatch is recoverable even after a matching prefix; the offset identifies
   /// the furthest byte inspected by the primitive.
-  @class const literal(_ source: String, _ at: Int, _ literal: String) -> ParseStep<TextSpan> {
+  const Self.literal(_ source: String, _ at: Int, _ literal: String) -> ParseStep<TextSpan> {
     let sourceLength = source.byteCount
     let literalLength = literal.byteCount
     if at < 0 or at > sourceLength {
@@ -75,7 +75,7 @@ class Text {
   }
 
   /// Scans a possibly empty run of bytes in `set` and returns its span.
-  @class const takeWhile(_ source: String, _ at: Int, _ set: ByteSet) -> ParseStep<TextSpan> {
+  const Self.takeWhile(_ source: String, _ at: Int, _ set: ByteSet) -> ParseStep<TextSpan> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
       throw ArgumentError.new("Text.takeWhile: offset must be within the source byte bounds")
@@ -95,7 +95,7 @@ class Text {
   }
 
   /// Scans one or more bytes in `set` and returns their span.
-  @class const takeWhile1(
+  const Self.takeWhile1(
     _ source: String,
     _ at: Int,
     _ set: ByteSet,
@@ -121,7 +121,7 @@ class Text {
   /// Scans exactly `digits` ASCII decimal digits and returns their value.
   /// A primitive mismatch is recoverable; the error offset identifies the first
   /// missing or non-digit byte.
-  @class const fixedDecimal(_ source: String, _ at: Int, _ digits: Int) -> ParseStep<Int> {
+  const Self.fixedDecimal(_ source: String, _ at: Int, _ digits: Int) -> ParseStep<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
       throw ArgumentError.new("Text.fixedDecimal: offset must be within the source byte bounds")
@@ -151,7 +151,7 @@ class Text {
 
   /// Scans between `minDigits` and `maxDigits` ASCII decimal digits.
   /// `maxDigits` is a scan bound: a following digit is left for the next scan.
-  @class const decimal(
+  const Self.decimal(
     _ source: String,
     _ at: Int,
     _ minDigits: Int,
@@ -191,7 +191,7 @@ class Text {
   /// Scans between `minDigits` and `maxDigits` ASCII hexadecimal digits.
   /// Letters may be lowercase or uppercase. `maxDigits` is a scan bound; a
   /// following hexadecimal digit is left for the next scan.
-  @class const hexadecimal(
+  const Self.hexadecimal(
     _ source: String,
     _ at: Int,
     _ minDigits: Int,
@@ -239,7 +239,7 @@ class Text {
   }
 
   /// Succeeds only when `at` is the byte length of `source`.
-  @class const end(_ source: String, _ at: Int) -> ParseStep<ParseUnit> {
+  const Self.end(_ source: String, _ at: Int) -> ParseStep<ParseUnit> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
       throw ArgumentError.new("Text.end: offset must be within the source byte bounds")

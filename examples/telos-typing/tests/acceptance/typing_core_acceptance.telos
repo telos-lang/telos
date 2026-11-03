@@ -6,8 +6,7 @@ import Type, TypeParameter, AppliedType, Variance from typing
 class Box<T> {
   const _value: T
 
-  @constructor
-  new(value: T) {
+  init Self(value: T) {
     _value = value
   }
 
@@ -15,8 +14,7 @@ class Box<T> {
     return _value
   }
 
-  @class
-  applicationSeen() -> Option<AppliedType> {
+  Self.applicationSeen() -> Option<AppliedType> {
     return Type.currentApplication
   }
 }

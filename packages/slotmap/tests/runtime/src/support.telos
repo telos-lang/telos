@@ -1,22 +1,19 @@
 class Test {
-  @class
-  expect(_ condition: Bool, _ message: String) {
+  Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
       throw Error.new("test failure: \(message)")
     }
     ()
   }
 
-  @class
-  expectEqual<T>(_ actual: T, _ expected: T) {
+  Self.expectEqual<T>(_ actual: T, _ expected: T) -> Unit {
     if actual != expected {
       throw Error.new("test failure: expected \(expected), got \(actual)")
     }
     ()
   }
 
-  @class
-  pass(_ name: String) {
+  Self.pass(_ name: String) -> Unit {
     System.print("ok: \(name)")
     ()
   }

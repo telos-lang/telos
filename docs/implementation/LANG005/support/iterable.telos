@@ -9,7 +9,7 @@ trait Iterator {
 
   next -> Option<Self::Item>
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 trait Iterable {

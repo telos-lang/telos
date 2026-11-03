@@ -7,8 +7,7 @@ import .support.sort as Sort
 import .value.cell_value as Value
 
 class Main {
-  @class
-  main -> () {
+  Self.main -> () {
     System.print("SheetCalc phase 1: support + value model")
     System.print("")
 

@@ -5,8 +5,7 @@ from units.weight import Weight
 from .domain.shipment import Shipment
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     let origin: Point = Point.new(0, y: 0)
     let destination: Point = Point.new(3, y: 4)
 

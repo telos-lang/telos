@@ -3,10 +3,9 @@
 // status: NEGATIVE
 
 class BadToString {
-  @constructor
-  new() {}
+  init Self() {}
 
-  toString {
+  toString -> Int {
     return 123
   }
 }

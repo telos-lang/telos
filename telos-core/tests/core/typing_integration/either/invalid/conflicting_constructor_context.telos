@@ -1,6 +1,5 @@
 class Probe {
-    @class
-    run() {
+    Self.run() -> Unit {
         let mut bad: Either<String, Int> = Either::Left(42)
     }
 }

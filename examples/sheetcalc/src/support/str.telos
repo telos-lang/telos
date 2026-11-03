@@ -1,8 +1,7 @@
 /// String utilities missing from the core String class.
 class Str {
   /// Pad str on the left to width characters, using padChar (default space).
-  @class
-  padLeft(_ str, _ width, _ padChar) {
+  Self.padLeft(_ str: String, _ width: Int, _ padChar: Dynamic) -> String {
     let pc = if (padChar == nil) { " " } else { padChar }
     let current = str.size
     if (current >= width) {
@@ -13,8 +12,7 @@ class Str {
   }
 
   /// Pad str on the right to width characters, using padChar (default space).
-  @class
-  padRight(_ str, _ width, _ padChar) {
+  Self.padRight(_ str: String, _ width: Int, _ padChar: Dynamic) -> String {
     let pc = if (padChar == nil) { " " } else { padChar }
     let current = str.size
     if (current >= width) {
@@ -25,8 +23,7 @@ class Str {
   }
 
   /// Repeat str count times.
-  @class
-  repeat(_ str, _ count) {
+  Self.repeat(_ str: String, _ count: Int) -> String {
     let mut result = ""
     let mut i = 0
     while (i < count) {
@@ -37,8 +34,7 @@ class Str {
   }
 
   /// Test whether str starts with prefix.
-  @class
-  startsWith(_ str, _ prefix) {
+  Self.startsWith(_ str: String, _ prefix: String) -> Bool {
     if (prefix.size > str.size) {
       return false
     }
@@ -47,8 +43,7 @@ class Str {
   }
 
   /// Test whether str ends with suffix.
-  @class
-  endsWith(_ str, _ suffix) {
+  Self.endsWith(_ str: String, _ suffix: String) -> Bool {
     if (suffix.size > str.size) {
       return false
     }

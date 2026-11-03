@@ -16,8 +16,7 @@ trait ProbeDistribution {
 
 data ProbeUniform private(_ lower: Int, _ upper: Int)
 impl ProbeUniform {
-  @class
-  from(_ lower: Int, below upper: Int) -> ProbeUniform {
+  Self.from(_ lower: Int, below upper: Int) -> ProbeUniform {
     ProbeUniform(lower, upper)
   }
 }
@@ -29,8 +28,7 @@ impl ProbeDistribution for ProbeUniform {
 }
 
 class ProbeSequence {
-  @constructor
-  new() { self }
+  init Self() { self }
 }
 impl ProbeGenerator for ProbeSequence {
   nextU64 -> Int { 0 }

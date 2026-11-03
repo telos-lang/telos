@@ -7,16 +7,13 @@
 // reaches the outer `catch` (the eventual catch-all).
 
 class AErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 class BErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 class CErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 
 try {

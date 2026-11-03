@@ -16,8 +16,7 @@ data MonteCarloEstimate private(
 )
 
 impl MonteCarloEstimate {
-  @class
-  internal fromSummary(_ count: Int, _ summary: MomentSummary) -> MonteCarloEstimate {
+  internal Self.fromSummary(_ count: Int, _ summary: MomentSummary) -> MonteCarloEstimate {
     let sampleVariance = summary.sampleVariance.match(
       some: |value| { value },
       none: || { UndefinedStatisticError.new("Monte Carlo estimate requires at least two values").raise() }
@@ -35,8 +34,7 @@ impl MonteCarloEstimate {
 }
 
 class MonteCarlo {
-  @class
-  expectation<D, G>(_ distribution: D, count n: Int, using generator: G,
+  Self.expectation<D, G>(_ distribution: D, count n: Int, using generator: G,
       evaluate f: (<D as Distribution>::Output) -> Float) -> MonteCarloEstimate
     where D |= Distribution, G |= Generator
   {

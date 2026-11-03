@@ -2,7 +2,7 @@ from universe.random import Xoshiro256PlusPlus
 from experiments.sampling import Sample
 
 class Simulations {
-  @class run() -> Unit {
+  Self.run() -> Unit {
     let die = Sample<Xoshiro256PlusPlus, Int>.integer(from: 1, below: 7)
     let twoDice = die.zipWith(die, combine: |left, right| { left + right })
     let generator = Xoshiro256PlusPlus.seed(2026)

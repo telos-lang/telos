@@ -7,18 +7,17 @@ let mut trace: List<String> = []
 class Probe {
   mut _label
   mut _trace
-  @constructor
-  new(_ label, _ trace) {
+  init Self(_ label, _ trace) {
     _label = label
     _trace = trace
   }
 
-  value {
+  value -> Probe {
     _trace.append("expr:" + _label)
     return self
   }
 
-  toString {
+  toString -> String {
     _trace.append("string:" + _label)
     return _label
   }

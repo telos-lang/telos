@@ -3,8 +3,7 @@
 /// Minimal assertions used by the standalone runtime fixture modules.
 class Test {
   /// Raises a fixture failure when the condition is false.
-  @class
-  expect(_ condition: Bool, _ message: String) {
+  Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
       throw Error.new("test failure: \(message)")
     }
@@ -12,8 +11,7 @@ class Test {
   }
 
   /// Raises a fixture failure including both unequal values.
-  @class
-  expectEqual(_ actual: Object, _ expected: Object) {
+  Self.expectEqual(_ actual: Object, _ expected: Object) -> Unit {
     if actual != expected {
       throw Error.new("test failure: expected \(expected), got \(actual)")
     }
@@ -21,8 +19,7 @@ class Test {
   }
 
   /// Prints the completion marker for one fixture module.
-  @class
-  pass(_ name: String) {
+  Self.pass(_ name: String) -> Unit {
     System.print("ok: \(name)")
     ()
   }

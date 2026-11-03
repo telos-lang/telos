@@ -1,14 +1,12 @@
 class Base {
   mut _base
-  @constructor
-  new(_ value) { _base = value }
-  base { _base }
+  init Self(_ value) { _base = value }
+  base -> Int = _base
 }
 class Derived is Base {
   mut _derived
-  @constructor
-  new(_ value) { super.new(value); _derived = value + 1 }
-  derived { _derived }
+  init Self(_ value) { super.new(value); _derived = value + 1 }
+  derived -> Int = _derived
 }
 let mut d = Derived.new(2)
 System.print(d.base)

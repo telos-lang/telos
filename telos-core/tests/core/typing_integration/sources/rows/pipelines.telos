@@ -1,6 +1,5 @@
 class RowPipelineProbe {
-    @class
-    redecompose() {
+    Self.redecompose() -> { tag: String, name: String, age: Int, enabled: Bool } {
         let mut input = { name: "Telos", age: 8, enabled: true }
         let mut tagged = RowCalculus.tagged(input)
         let mut result = RowCalculus.consumeTagged(tagged)

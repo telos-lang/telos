@@ -1,5 +1,5 @@
 class Probe {
-  inspect(_ mystery) {
+  inspect(_ mystery: Dynamic) -> Dynamic {
     mystery./*@unknown*/anything()
   }
 }

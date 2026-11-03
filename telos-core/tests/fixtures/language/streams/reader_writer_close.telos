@@ -18,17 +18,16 @@ try {
 
 class CloseCountingReader {
   mut _closeCount
-  @constructor
-  new() {
+  init Self() {
     _closeCount = 0
   }
 
-  close {
+  close -> Result<Unit, Error> {
     _closeCount = _closeCount + 1
     Result::Ok(None)
   }
 
-  closeCount { _closeCount }
+  closeCount -> Int = _closeCount
 }
 
 let mut innerReader = CloseCountingReader.new()

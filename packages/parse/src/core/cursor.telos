@@ -10,8 +10,7 @@ class Cursor<S> {
   mut _source: S
   mut _offset: Int
 
-  @constructor
-  new(_ source: S, _ offset: Int) {
+  init Self.new(_ source: S, _ offset: Int) {
     _source = source
     _offset = offset
   }

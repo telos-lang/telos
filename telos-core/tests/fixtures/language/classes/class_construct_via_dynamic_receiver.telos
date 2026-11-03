@@ -14,11 +14,10 @@
 
 class Counter {
   mut _n
-  @constructor
-  new(_ start) {
+  init Self(_ start) {
     _n = start
   }
-  n { _n }
+  n -> Int = _n
 }
 
 // Literal class-name receiver.

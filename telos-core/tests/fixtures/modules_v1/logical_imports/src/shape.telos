@@ -1,9 +1,8 @@
 class Shape {
   mut _sides
-  @constructor
-  new(_ sides) {
+  init Self(_ sides) {
     _sides = sides
   }
-  sides { _sides }
+  sides -> Int = _sides
 }
 export Shape

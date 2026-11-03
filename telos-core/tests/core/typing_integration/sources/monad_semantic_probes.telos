@@ -1,78 +1,69 @@
 class MonadSemanticProbe {
-    @class
-    inheritedMap(
+    Self.inheritedMap(
         _ monad: StringContractEitherMonad,
         _ source: Either<String, Int>
-    ) {
+    ) -> Unit {
         let mut mapped = monad.map(
             source,
             |value| { value > 0 }
         )
     }
 
-    @class
-    inheritedPure(_ monad: StringContractEitherMonad) {
+    Self.inheritedPure(_ monad: StringContractEitherMonad) -> Unit {
         let mut lifted = monad.pure(42)
     }
 
-    @class
-    inheritedFlatMap(
+    Self.inheritedFlatMap(
         _ monad: StringContractEitherMonad,
         _ source: Either<String, Int>,
         _ next: (Int) -> Either<String, Bool>
-    ) {
+    ) -> Unit {
         let mut chained = monad.flatMap(source, next)
     }
 
-    @class
-    algorithmBind(
+    Self.algorithmBind(
         _ monad: StringEitherMonad,
         _ source: Either<String, Int>,
         _ next: (Int) -> Either<String, Bool>
-    ) {
+    ) -> Unit {
         let mut bound = MonadAlgorithms.bind(monad, source, next)
     }
 
-    @class
-    constructorAgreement(
+    Self.constructorAgreement(
         _ left: Either<String, Int>,
         _ right: Either<String, Bool>
-    ) {
+    ) -> Unit {
         let mut agreed = MonadAlgorithms.sameConstructor(left, right)
     }
 
-    @class
-    nestedSequenceEvidence(
+    Self.nestedSequenceEvidence(
         _ monad: StringEitherMonad,
         _ values: List<Either<String, Int>>,
         _ initial: Either<String, List<Int>>
-    ) {
+    ) -> Unit {
         let mut sequenced = MonadAlgorithms.sequenceSeed(monad, values, initial)
     }
 
-    @class
-    sequenceEvidence(
+    Self.sequenceEvidence(
         _ monad: StringEitherMonad,
         _ values: List<Either<String, Int>>
-    ) {
+    ) -> Unit {
         let mut sequenced = MonadAlgorithms.sequence(monad, values)
     }
 
-    @class
-    kleisliEvidence(
+    Self.kleisliEvidence(
         _ monad: StringEitherMonad,
         _ first: (String) -> Either<String, Int>,
         _ second: (Int) -> Either<String, Bool>
-    ) {
+    ) -> Unit {
         let mut composed = MonadAlgorithms.kleisli(monad, first, second)
     }
 
-    @class
-    traverseEvidence(
+    Self.traverseEvidence(
         _ monad: StringEitherMonad,
         _ values: List<Int>,
         _ transform: (Int) -> Either<String, Bool>
-    ) {
+    ) -> Unit {
         let mut traversed = MonadAlgorithms.traverse(monad, values, transform)
     }
 }

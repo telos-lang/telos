@@ -5,15 +5,14 @@
 
 class Box {
   mut _val
-  @constructor
-  new(_ init) {
+  init Self(_ init) {
     _val = init
   }
 
-  val { _val }
+  val -> Int = _val
 
   @ensures(self.val == old(self.val) * 2)
-  double() {
+  double() -> Unit {
     _val = _val * 2
   }
 }

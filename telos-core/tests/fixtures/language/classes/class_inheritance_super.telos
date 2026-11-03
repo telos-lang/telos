@@ -3,13 +3,13 @@
 // status: PASS
 
 class Animal {
-  speak() {
+  speak() -> String {
     return "...";
   }
 }
 
 class Dog is Animal {
-  speak() {
+  speak() -> String {
     return super.speak() + " Woof";
   }
 }

@@ -16,8 +16,7 @@ data Predicate<*Ts> private(
 
 impl<*Ts> Predicate<*Ts> {
   /// Declares a fresh predicate identity with the supplied display name.
-  @class
-  named(name: Symbol) -> Self {
+  Self.named(name: Symbol) -> Self {
     Predicate<*Ts>(
       id: PredicateId.fresh,
       name: name
@@ -35,13 +34,13 @@ impl<*Ts> Predicate<*Ts> {
   }
 
   /// Returns the identity used to distinguish predicate declarations.
-  identity -> PredicateId { id }
+  identity -> PredicateId = id
 
   /// Returns the predicate's display label.
-  symbol -> Symbol { name }
+  symbol -> Symbol = name
 
   /// Renders the value for diagnostics and examples.
-  toString -> String { "\(name)" }
+  toString -> String = "\(name)"
 }
 
 /// A typed predicate application that can act as either a goal or a fact.
@@ -93,21 +92,21 @@ impl<*Ts> Relationship<*Ts> {
   }
 
   /// Returns the called predicate's identity.
-  predicateIdentity -> PredicateId { predicate.id }
+  predicateIdentity -> PredicateId = predicate.id
 
   /// Returns the called predicate's display label.
-  predicateSymbol -> Symbol { predicate.name }
+  predicateSymbol -> Symbol = predicate.name
 }
 
 impl<*Ts> Goal for Relationship<*Ts> {
   /// Exposes predicate identity through the Goal interface.
-  predicateId -> PredicateId { predicate.id }
+  predicateId -> PredicateId = predicate.id
 
   /// Exposes the predicate display name through the Goal interface.
-  predicateName -> Symbol { predicate.name }
+  predicateName -> Symbol = predicate.name
 
   /// Returns the number of supplied arguments.
-  arity -> Int { args.size }
+  arity -> Int = args.size
 
   /// Reads a zero-based positional argument, rejecting negative indices.
   argument(at index: Int) -> Dynamic {

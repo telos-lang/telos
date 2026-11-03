@@ -10,8 +10,7 @@ from ..term import (Structure, ResolvedStructure, LogicList)
 /// Reads term structure and tests properties without changing bindings.
 class TermInspection {
   /// Recursively checks that no unbound variable remains in the term.
-  @class
-  internal isGround(
+  internal Self.isGround(
     _ value: Dynamic,
     in substitution: Substitution,
     scope: VariableScopeId
@@ -51,8 +50,7 @@ class TermInspection {
   }
 
   /// Reads a zero-based compound argument; list cells expose head and tail.
-  @class
-  internal termArgument(_ value: Dynamic, at index: Int) -> Option<Dynamic> {
+  internal Self.termArgument(_ value: Dynamic, at index: Int) -> Option<Dynamic> {
     if Relationship.hasInstance(value) or value is Structure or value is ResolvedStructure {
       if index < 0 or index >= value.arity {
         return Option<Dynamic>::None
@@ -82,8 +80,7 @@ class TermInspection {
   }
 
   /// Reads the symbolic functor, list-cell name, or atomic value.
-  @class
-  internal termFunctor(_ value: Dynamic) -> Dynamic {
+  internal Self.termFunctor(_ value: Dynamic) -> Dynamic {
     if Relationship.hasInstance(value) {
       return value.predicateName
     }
@@ -107,8 +104,7 @@ class TermInspection {
   }
 
   /// Returns the compound arity, treating a nonempty list cell as arity two.
-  @class
-  internal termArity(_ value: Dynamic) -> Int {
+  internal Self.termArity(_ value: Dynamic) -> Int {
     if Relationship.hasInstance(value) or value is Structure or value is ResolvedStructure {
       return value.arity
     }
@@ -121,8 +117,7 @@ class TermInspection {
   }
 
   /// Collects a closed logic list, rejecting open or improper tails.
-  @class
-  internal properList(_ value: Dynamic) -> Option<List<Dynamic>> {
+  internal Self.properList(_ value: Dynamic) -> Option<List<Dynamic>> {
     let result = List<Dynamic>.new()
     let mut current = value
 
@@ -139,8 +134,7 @@ class TermInspection {
   }
 
   /// Interprets a comparison operator against a standard-order result.
-  @class
-  internal termRelation(_ operator: Symbol, _ order: Ordering) -> Bool {
+  internal Self.termRelation(_ operator: Symbol, _ order: Ordering) -> Bool {
     if operator == #equal {
       return order == Ordering::Equal
     }
@@ -164,8 +158,7 @@ class TermInspection {
   }
 
   /// Converts an ordering result into the symbol returned by compare/3.
-  @class
-  internal orderSymbol(_ order: Ordering) -> Symbol {
+  internal Self.orderSymbol(_ order: Ordering) -> Symbol {
     if order == Ordering::Less {
       return #less
     }
@@ -177,8 +170,7 @@ class TermInspection {
   }
 
   /// Decomposes a term into a logic list of functor followed by arguments.
-  @class
-  internal termComponents(_ value: Dynamic) -> LogicList {
+  internal Self.termComponents(_ value: Dynamic) -> LogicList {
     let values = List<Dynamic>.new()
     values.append(self.termFunctor(value))
     let mut index = 0

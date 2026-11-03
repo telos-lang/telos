@@ -7,7 +7,7 @@
 let mut trace: List<String> = []
 
 class ExplodingKey {
-  hash {
+  hash -> Int {
     trace.append("hash")
     throw Error.new("hash failed")
   }

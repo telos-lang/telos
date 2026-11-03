@@ -5,8 +5,7 @@
 // selector specs are written directly, without the first-class-symbol `#`.
 
 class Point {
-  @class
-  square() { return "Point.square" }
+  Self.square() -> String { return "Point.square" }
 }
 let f = &Point.square()
 System.print(f())

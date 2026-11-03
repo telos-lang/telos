@@ -3,9 +3,9 @@
 
 class NumWrapper {
   @get mut _n
-  @constructor new(_ n) { _n = n }
+  init Self(_ n) { _n = n }
 
-  compare(_ other: Dynamic) {
+  compare(_ other: Dynamic) -> Ordering {
     if (other is NumWrapper) {
       return _n <=> other.n
     }
@@ -15,7 +15,7 @@ class NumWrapper {
     unsupported
   }
 
-  toString { "NumWrapper(\(_n))" }
+  toString -> String = "NumWrapper(\(_n))"
 }
 
 let mut w1 = NumWrapper.new(10)

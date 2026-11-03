@@ -5,8 +5,7 @@
 import app.base.Packet
 
 class ProviderA {
-  @class
-  load(_ value: Int) -> Packet<Int> {
+  Self.load(_ value: Int) -> Packet<Int> {
     Packet<Int>.new(value + 10)
   }
 }

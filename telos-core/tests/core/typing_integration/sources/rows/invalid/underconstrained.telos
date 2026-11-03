@@ -1,6 +1,5 @@
 class RowCalculusUnderconstrainedProbe {
-    @class
-    resultOnlyUnderconstrained() {
+    Self.resultOnlyUnderconstrained() -> Unit {
         let mut result = RowCalculus.make()
         result
     }

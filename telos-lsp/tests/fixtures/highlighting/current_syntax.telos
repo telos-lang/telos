@@ -1,28 +1,26 @@
 import .module as Module
 
 class Base {
-  base() {}
+  base() -> Unit {}
 }
 
 class Widget is Base {
   mut _value
-  @constructor
-  new(_ value) {
+  init Self(_ value) {
     _value = value
   }
 
-  @class
-  make() {
+  Self.make() -> Widget {
     Widget.new(42)
   }
 
-  value { _value }
+  value -> Int = _value
 
-  value=(_ next) {
+  value=(_ next: Int) -> Unit {
     _value = next
   }
 
-  move(_ x, to dest) {
+  move(_ x: Int, to dest: Int) -> Dynamic {
     let tuple = (x, dest)
     let list = [1, 2, 3]
     let record = { name: "widget", value: _value }
@@ -35,11 +33,11 @@ class Widget is Base {
     block
   }
 
-  [_ index] {
+  [_ index: Int] -> Int {
     return index
   }
 
-  [_ index]=(_ value) {
+  [_ index: Int]=(_ value: Int) -> Unit {
     _value = value
   }
 }

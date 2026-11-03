@@ -8,8 +8,8 @@
 // the program.
 
 class Adder {
-  add(_ a, _ b) { a + b }
-  zero() { 0 }
+  add(_ a: Int, _ b: Int) -> Int = a + b
+  zero() -> Int = 0
 }
 let obj = Adder.new()
 let args = (3, 4)

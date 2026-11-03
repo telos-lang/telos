@@ -40,10 +40,10 @@ impl<***Es: CompleteTypePack> Pack<***Es> {
   internal native rawPositionalRestSlice -> Dynamic
   internal native rawLabeledRestSlice -> Dynamic
 
-  positionalSize { self.rawPositionalSize }
-  labeledSize { self.rawLabeledSize }
-  size { self.rawPositionalSize + self.rawLabeledSize }
-  isEmpty { self.size == 0 }
+  positionalSize -> Int = self.rawPositionalSize
+  labeledSize -> Int = self.rawLabeledSize
+  size -> Int = self.rawPositionalSize + self.rawLabeledSize
+  isEmpty -> Bool = self.size == 0
 
   positionalView -> PositionalPackView<Dynamic> {
     if self.rawPositionalSize == 0 {
@@ -59,7 +59,7 @@ impl<***Es: CompleteTypePack> Pack<***Es> {
     return LabeledPackView<Dynamic>::Entry(self.rawLabelAt(0), self.rawLabeledValueAt(0), self.rawLabeledRestSlice)
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not Pack.hasInstance(other) {
       return false
     }
@@ -77,11 +77,11 @@ impl<***Es: CompleteTypePack> Pack<***Es> {
     return same
   }
 
-  !=(_ other) {
+  !=(_ other: Dynamic) -> Bool {
     return not (self == other)
   }
 
-  hash {
+  hash -> Int {
     let mut acc = 17 + self.rawPositionalSize
     let mut i = 0
     while i < self.rawPositionalSize {

@@ -10,8 +10,8 @@ from universe.collections.iteration import Iterable
 class FloatReduction {
   /// Computes a compensated sum of finite Float values; empty input returns zero.
   /// Non-finite inputs raise ArgumentError; non-finite results raise NumericalRangeError.
-  @class
-  sum<I>(_ values: I) -> Float
+
+  Self.sum<I>(_ values: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let mut iterator = values.iterator
@@ -52,8 +52,8 @@ class FloatReduction {
   }
 
   /// Computes the mean of finite Float values; empty input raises ArgumentError.
-  @class
-  mean<I>(_ values: I) -> Float
+
+  Self.mean<I>(_ values: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let result: Option<Float> = FloatReduction.meanOption(values)
@@ -67,8 +67,8 @@ class FloatReduction {
   }
 
   /// Returns None for an empty input; otherwise computes the stable mean in one pass.
-  @class
-  meanOption<I>(_ values: I) -> Option<Float>
+
+  Self.meanOption<I>(_ values: I) -> Option<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let mut iterator = values.iterator
@@ -117,8 +117,8 @@ class FloatReduction {
 
   /// Computes stable log-add-exp: NaN propagates; otherwise positive infinity
   /// dominates, and negative infinity is the additive identity.
-  @class
-  logAddExp(_ a: Float, _ b: Float) -> Float {
+
+  Self.logAddExp(_ a: Float, _ b: Float) -> Float {
     if a != a { return a }
     if b != b { return b }
     let infinity = 1.0 / 0.0
@@ -131,8 +131,8 @@ class FloatReduction {
 
   /// Computes log(1 - exp(x)) for x <= 0; x > 0 returns NaN.
   /// NaN propagates, zero returns negative infinity, and negative infinity returns zero.
-  @class
-  log1mexp(_ x: Float) -> Float {
+
+  Self.log1mexp(_ x: Float) -> Float {
     if x != x { return x }
     let infinity = 1.0 / 0.0
     if x > 0.0 { return 0.0 / 0.0 }
@@ -147,8 +147,8 @@ class FloatReduction {
   /// Computes stable log-sum-exp in one pass over Float values.
   /// Empty and all-negative-infinity inputs return negative infinity.
   /// NaN propagates; otherwise positive infinity dominates.
-  @class
-  logSumExp<I>(_ values: I) -> Float
+
+  Self.logSumExp<I>(_ values: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let infinity = 1.0 / 0.0

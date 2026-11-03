@@ -20,8 +20,8 @@ impl Weekday {
   /// @param number — Integer between 1 and 7.
   /// @returns Corresponding [`Weekday`] variant.
   /// @raises ArgumentError — When `number` is not between 1 and 7.
-  @class
-  fromNumber(_ number: Int) -> Weekday {
+
+  Self.fromNumber(_ number: Int) -> Weekday {
     if number == 1 { return Weekday::Monday }
     if number == 2 { return Weekday::Tuesday }
     if number == 3 { return Weekday::Wednesday }

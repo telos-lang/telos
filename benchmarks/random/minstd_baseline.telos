@@ -1,8 +1,7 @@
 class Minstd {
   mut _state: Int
 
-  @constructor
-  new(_ seed: Int) { _state = seed }
+  init Self(_ seed: Int) { _state = seed }
 
   next -> Int {
     _state = (16807 * _state) % 2147483647

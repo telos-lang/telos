@@ -4,13 +4,12 @@
 class Person {
   mut _name
   mut _age
-  @constructor
-  new(name, age) {
+  init Self(name, age) {
     _name = name
     _age = age
   }
 
-  name { _name }
+  name -> String = _name
 }
 
 System.print(Person.new(name: "Ada", age: 7).name)

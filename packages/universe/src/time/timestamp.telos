@@ -14,22 +14,22 @@ class WallClock {
 
 /// Host system wall-clock providing real-time clock timestamps.
 class SystemWallClock is WallClock {
-  @class mut _instance
+  mut Self._instance
 
   /// Returns the shared singleton instance of [`SystemWallClock`].
-  @class
-  instance -> SystemWallClock {
+
+  Self.instance -> SystemWallClock {
     if (_instance == None) {
       _instance = SystemWallClock.create()
     }
     _instance
   }
 
-  @constructor
-  private create() { self }
 
-  @class
-  internal native primitive unixNanoseconds -> Int
+  private init Self.create() { self }
+
+
+  internal native primitive Self.unixNanoseconds -> Int
 
   /// Samples the current POSIX time as a [`Timestamp`].
   now -> Timestamp {
@@ -45,15 +45,15 @@ data Timestamp private(_ unixNanoseconds: Int)
 
 impl Timestamp {
   /// Returns the Unix epoch instant (1970-01-01T00:00:00Z).
-  @class
-  epoch -> Timestamp { Timestamp.nanoseconds(0) }
+
+  Self.epoch -> Timestamp = Timestamp.nanoseconds(0)
 
   /// Creates a timestamp from signed nanoseconds since the Unix epoch.
   ///
   /// @param value — Signed nanoseconds since 1970-01-01T00:00:00Z.
   /// @returns A [`Timestamp`].
-  @class
-  nanoseconds(_ value: Int) -> Timestamp {
+
+  Self.nanoseconds(_ value: Int) -> Timestamp {
     Timestamp(value)
   }
 
@@ -61,8 +61,8 @@ impl Timestamp {
   ///
   /// @param value — Signed microseconds since 1970-01-01T00:00:00Z.
   /// @returns A [`Timestamp`].
-  @class
-  microseconds(_ value: Int) -> Timestamp {
+
+  Self.microseconds(_ value: Int) -> Timestamp {
     Timestamp(value * 1_000)
   }
 
@@ -70,8 +70,8 @@ impl Timestamp {
   ///
   /// @param value — Signed milliseconds since 1970-01-01T00:00:00Z.
   /// @returns A [`Timestamp`].
-  @class
-  milliseconds(_ value: Int) -> Timestamp {
+
+  Self.milliseconds(_ value: Int) -> Timestamp {
     Timestamp(value * 1_000_000)
   }
 
@@ -79,23 +79,23 @@ impl Timestamp {
   ///
   /// @param value — Signed seconds since 1970-01-01T00:00:00Z.
   /// @returns A [`Timestamp`].
-  @class
-  seconds(_ value: Int) -> Timestamp {
+
+  Self.seconds(_ value: Int) -> Timestamp {
     Timestamp(value * 1_000_000_000)
   }
 
   /// Converts this timestamp to fractional microseconds since the epoch.
-  microseconds -> Float { self.unixNanoseconds / 1_000 }
+  microseconds -> Float = self.unixNanoseconds / 1_000
 
   /// Converts this timestamp to fractional milliseconds since the epoch.
-  milliseconds -> Float { self.unixNanoseconds / 1_000_000 }
+  milliseconds -> Float = self.unixNanoseconds / 1_000_000
 
   /// Converts this timestamp to fractional seconds since the epoch.
-  seconds -> Float { self.unixNanoseconds / 1_000_000_000 }
+  seconds -> Float = self.unixNanoseconds / 1_000_000_000
 
   /// Returns the current system wall-clock timestamp.
-  @class
-  now -> Timestamp { wallClock.now }
+
+  Self.now -> Timestamp = wallClock.now
 
   /// Returns a new timestamp advanced by `duration`.
   ///
@@ -167,7 +167,7 @@ impl Timestamp {
   }
 
   /// Computes a hash code based on epoch nanoseconds.
-  hash -> Int { self.unixNanoseconds.hash }
+  hash -> Int = self.unixNanoseconds.hash
 
   /// Formats this timestamp in ISO 8601 UTC representation (`YYYY-MM-DDTHH:MM:SS[.fraction]Z`).
   toString -> String {
@@ -196,15 +196,15 @@ impl Timestamp {
     "\(yearText)-\(monthText)-\(dayText)T\(hourText):\(minuteText):\(secondText)\(fraction)Z"
   }
 
-  @class
-  internal floorDiv(_ value: Int, _ divisor: Int) -> Int {
+
+  internal Self.floorDiv(_ value: Int, _ divisor: Int) -> Int {
     let quotient = value ~/ divisor
     let remainder = value % divisor
     if remainder < 0 { quotient - 1 } else { quotient }
   }
 
-  @class
-  internal civilFromDays(_ days: Int) -> Record<**{ year: Int, month: Int, day: Int }> {
+
+  internal Self.civilFromDays(_ days: Int) -> Record<**{ year: Int, month: Int, day: Int }> {
     let adjustedDays = days + 719468
     let era = Timestamp.floorDiv(adjustedDays, 146097)
     let dayOfEra = adjustedDays - (era * 146097)

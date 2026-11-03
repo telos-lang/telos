@@ -1,11 +1,11 @@
 class Animal {
-  move() {}
-  name { "animal" }
+  move() -> Unit {}
+  name -> String = "animal"
 }
 
 class Dog is Animal {
-  @constructor new() {}
-  bark() {}
+  init Self() {}
+  bark() -> Unit {}
 }
 
 let dog = Dog.new()

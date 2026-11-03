@@ -3,27 +3,27 @@
 // status: PASS
 
 class GrandRest {
-  choose(*items) { return 300 + items.size }
-  fallback(*items) { return 400 + items.size }
+  choose(*items: PositionalPack<Int>) -> Int { return 300 + items.size }
+  fallback(*items: PositionalPack<Int>) -> Int { return 400 + items.size }
 }
 
 class ParentRestBoundary is GrandRest {
-  choose(_ left, _ right) { return 500 }
-  fallback(_ fixed, **extra) { return 600 + extra.size }
+  choose(_ left: Int, _ right: Int) -> Int { return 500 }
+  fallback(_ fixed: Int, **extra: LabeledPack<Dynamic>) -> Int { return 600 + extra.size }
 }
 
 class ChildRestBoundary is ParentRestBoundary {
-  choose(*items) { return 700 + items.size }
-  fallback(*items) { return 800 + items.size }
+  choose(*items: PositionalPack<Int>) -> Int { return 700 + items.size }
+  fallback(*items: PositionalPack<Int>) -> Int { return 800 + items.size }
 
-  exactSuper() { return super.choose(1, 2) }
-  exactSuperDynamic() {
+  exactSuper() -> Int { return super.choose(1, 2) }
+  exactSuperDynamic() -> Int {
     let args = (1, 2)
     return super.choose(*args)
   }
 
-  fallbackSuper() { return super.fallback(1, 2) }
-  fallbackSuperDynamic() {
+  fallbackSuper() -> Int { return super.fallback(1, 2) }
+  fallbackSuperDynamic() -> Int {
     let args = (1, 2)
     return super.fallback(*args)
   }

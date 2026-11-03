@@ -1,5 +1,5 @@
 class Person {
-  greet() {}
+  greet() -> Unit {}
 
-  work() {
+  work() -> Unit {
     self./*@completion*/

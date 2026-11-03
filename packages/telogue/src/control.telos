@@ -8,22 +8,19 @@ from .sequence import LogicSequence
 /// A goal that continues the current conjunction.
 class SucceedGoal {
   /// Creates the control goal value.
-  @constructor
-  new() {}
+  init Self.new() {}
 }
 
 /// A goal that rejects the current branch.
 class FailGoal {
   /// Creates the control goal value.
-  @constructor
-  new() {}
+  init Self.new() {}
 }
 
 /// A goal that commits choices within the owning invocation.
 class CutGoal {
   /// Creates the control goal value.
-  @constructor
-  new() {}
+  init Self.new() {}
 }
 
 /// An equality goal that may extend the branch substitution.
@@ -75,56 +72,46 @@ data TermVariablesGoal(term: Dynamic, variables: Dynamic)
 /// same goal stream as relationships, so control remains explicit in SLD search.
 class Goals {
   /// Constructs true: continue with the remaining goals.
-  @class
-  succeed -> SucceedGoal { SucceedGoal.new() }
+  Self.succeed -> SucceedGoal = SucceedGoal.new()
 
   /// Constructs fail: reject this branch without producing an error.
-  @class
-  fail -> FailGoal { FailGoal.new() }
+  Self.fail -> FailGoal = FailGoal.new()
 
   /// Constructs cut: commit choices within the owning invocation.
-  @class
-  cut -> CutGoal { CutGoal.new() }
+  Self.cut -> CutGoal = CutGoal.new()
 
   /// Constructs an equality goal that may bind variables and performs an occurs check.
-  @class
-  unify(_ left: Dynamic, with right: Dynamic) -> UnifyGoal {
+  Self.unify(_ left: Dynamic, with right: Dynamic) -> UnifyGoal {
     UnifyGoal(left: left, right: right)
   }
 
   /// Constructs an equality goal that may bind variables and performs an occurs check.
-  @class
-  unify(_ left: Dynamic, _ right: Dynamic) -> UnifyGoal {
+  Self.unify(_ left: Dynamic, _ right: Dynamic) -> UnifyGoal {
     self.unify(left, with: right)
   }
 
   /// Constructs an immediate non-unifiability test; it does not retain a constraint.
-  @class
-  disequal(_ left: Dynamic, with right: Dynamic) -> DisequalGoal {
+  Self.disequal(_ left: Dynamic, with right: Dynamic) -> DisequalGoal {
     DisequalGoal(left: left, right: right)
   }
 
   /// Constructs an immediate non-unifiability test; it does not retain a constraint.
-  @class
-  disequal(_ left: Dynamic, _ right: Dynamic) -> DisequalGoal {
+  Self.disequal(_ left: Dynamic, _ right: Dynamic) -> DisequalGoal {
     self.disequal(left, with: right)
   }
 
   /// Constructs negation-as-failure with isolated trial bindings.
-  @class
-  not<*Goals>(_ query: Query<*Goals>) -> NegationGoal {
+  Self.not<*Goals>(_ query: Query<*Goals>) -> NegationGoal {
     NegationGoal(goals: query.goalSequence)
   }
 
   /// Constructs a goal retaining only the first proof of the supplied conjunction.
-  @class
-  once<*Goals>(_ query: Query<*Goals>) -> OnceGoal {
+  Self.once<*Goals>(_ query: Query<*Goals>) -> OnceGoal {
     OnceGoal(goals: query.goalSequence)
   }
 
   /// Constructs a disjunction, trying the left conjunction before the right.
-  @class
-  either(
+  Self.either(
     _ left: List<Dynamic>,
     alternative right: List<Dynamic>
   ) -> DisjunctionGoal {
@@ -134,8 +121,7 @@ class Goals {
   }
 
   /// Disjunction of conjunctions: either (left goals) or (right goals).
-  @class
-  either<*Left, *Right>(
+  Self.either<*Left, *Right>(
     _ left: Query<*Left>,
     alternative right: Query<*Right>
   ) -> DisjunctionGoal {
@@ -145,152 +131,127 @@ class Goals {
   }
 
   /// Constructs an arithmetic evaluation goal that unifies its result with the target.
-  @class
-  is(_ target: Dynamic, _ expression: ArithmeticExpr) -> ArithmeticIsGoal {
+  Self.is(_ target: Dynamic, _ expression: ArithmeticExpr) -> ArithmeticIsGoal {
     ArithmeticIsGoal(target: target, expression: expression)
   }
 
   /// Tests whether the left evaluated number is less than the right.
-  @class
-  numericLess(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
+  Self.numericLess(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
     NumericComparisonGoal(operator: #less, left: left, right: right)
   }
 
   /// Tests whether the left evaluated number is at most the right.
-  @class
-  numericLessEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
+  Self.numericLessEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
     NumericComparisonGoal(operator: #lessEqual, left: left, right: right)
   }
 
   /// Tests whether the left evaluated number is greater than the right.
-  @class
-  numericGreater(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
+  Self.numericGreater(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
     NumericComparisonGoal(operator: #greater, left: left, right: right)
   }
 
   /// Tests whether the left evaluated number is at least the right.
-  @class
-  numericGreaterEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
+  Self.numericGreaterEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
     NumericComparisonGoal(operator: #greaterEqual, left: left, right: right)
   }
 
   /// Tests numeric equality after evaluating both expressions.
-  @class
-  numericEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
+  Self.numericEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
     NumericComparisonGoal(operator: #equal, left: left, right: right)
   }
 
   /// Tests numeric inequality after evaluating both expressions.
-  @class
-  numericNotEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
+  Self.numericNotEqual(_ left: ArithmeticExpr, _ right: ArithmeticExpr) -> NumericComparisonGoal {
     NumericComparisonGoal(operator: #notEqual, left: left, right: right)
   }
 
   /// Tests standard term order without binding variables.
-  @class
-  termLess(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
+  Self.termLess(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
     TermComparisonGoal(operator: #less, left: left, right: right)
   }
 
   /// Tests standard term order, accepting equality.
-  @class
-  termLessEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
+  Self.termLessEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
     TermComparisonGoal(operator: #lessEqual, left: left, right: right)
   }
 
   /// Tests reverse standard term order without binding variables.
-  @class
-  termGreater(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
+  Self.termGreater(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
     TermComparisonGoal(operator: #greater, left: left, right: right)
   }
 
   /// Tests reverse standard term order, accepting equality.
-  @class
-  termGreaterEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
+  Self.termGreaterEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
     TermComparisonGoal(operator: #greaterEqual, left: left, right: right)
   }
 
   /// Tests strict term identity without binding variables.
-  @class
-  termEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
+  Self.termEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
     TermComparisonGoal(operator: #equal, left: left, right: right)
   }
 
   /// Tests the negation of strict term identity.
-  @class
-  termNotEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
+  Self.termNotEqual(_ left: Dynamic, _ right: Dynamic) -> TermComparisonGoal {
     TermComparisonGoal(operator: #notEqual, left: left, right: right)
   }
 
   /// Unifies order with less, equal, or greater under standard term ordering.
-  @class
-  compare(_ order: Dynamic, _ left: Dynamic, _ right: Dynamic) -> CompareTermsGoal {
+  Self.compare(_ order: Dynamic, _ left: Dynamic, _ right: Dynamic) -> CompareTermsGoal {
     CompareTermsGoal(order: order, left: left, right: right)
   }
 
   /// Tests whether the dereferenced term is unbound.
-  @class
-  isVariable(_ term: Dynamic) -> TermPredicateGoal {
+  Self.isVariable(_ term: Dynamic) -> TermPredicateGoal {
     TermPredicateGoal(kind: #var, term: term)
   }
 
   /// Tests whether the dereferenced term is instantiated.
-  @class
-  isNonVariable(_ term: Dynamic) -> TermPredicateGoal {
+  Self.isNonVariable(_ term: Dynamic) -> TermPredicateGoal {
     TermPredicateGoal(kind: #nonvar, term: term)
   }
 
   /// Tests whether the term is a Symbol or the empty logic list.
-  @class
-  isAtom(_ term: Dynamic) -> TermPredicateGoal {
+  Self.isAtom(_ term: Dynamic) -> TermPredicateGoal {
     TermPredicateGoal(kind: #atom, term: term)
   }
 
   /// Tests whether the term is an Int or Float.
-  @class
-  isNumber(_ term: Dynamic) -> TermPredicateGoal {
+  Self.isNumber(_ term: Dynamic) -> TermPredicateGoal {
     TermPredicateGoal(kind: #number, term: term)
   }
 
   /// Tests whether the term is compound data or a nonempty logic list.
-  @class
-  isCompound(_ term: Dynamic) -> TermPredicateGoal {
+  Self.isCompound(_ term: Dynamic) -> TermPredicateGoal {
     TermPredicateGoal(kind: #compound, term: term)
   }
 
   /// Tests whether recursive dereferencing leaves no unbound variables.
-  @class
-  isGround(_ term: Dynamic) -> TermPredicateGoal {
+  Self.isGround(_ term: Dynamic) -> TermPredicateGoal {
     TermPredicateGoal(kind: #ground, term: term)
   }
 
   /// Unifies argument with the selected one-based compound argument.
-  @class
-  arg(_ index: Dynamic, _ term: Dynamic, into argument: Dynamic) -> ArgGoal {
+  Self.arg(_ index: Dynamic, _ term: Dynamic, into argument: Dynamic) -> ArgGoal {
     ArgGoal(index: index, term: term, argument: argument)
   }
 
   /// Decomposes a term into functor and arity, or constructs a fresh compound.
-  @class
-  functor(_ term: Dynamic, _ functor: Dynamic, _ arity: Dynamic) -> FunctorGoal {
+  Self.functor(_ term: Dynamic, _ functor: Dynamic, _ arity: Dynamic) -> FunctorGoal {
     FunctorGoal(term: term, functor: functor, arity: arity)
   }
 
   /// Relates a term to the logic list containing its functor and arguments.
-  @class
-  univ(_ term: Dynamic, into components: Dynamic) -> UnivGoal {
+  Self.univ(_ term: Dynamic, into components: Dynamic) -> UnivGoal {
     UnivGoal(term: term, components: components)
   }
 
   /// Copies a term with fresh variables while preserving repeated-variable sharing.
-  @class
-  copyTerm(_ term: Dynamic, into copy: Dynamic) -> CopyTermGoal {
+  Self.copyTerm(_ term: Dynamic, into copy: Dynamic) -> CopyTermGoal {
     CopyTermGoal(term: term, copy: copy)
   }
 
   /// Collects distinct unbound variables in first-occurrence order.
-  @class
-  termVariables(_ term: Dynamic, into variables: Dynamic) -> TermVariablesGoal {
+  Self.termVariables(_ term: Dynamic, into variables: Dynamic) -> TermVariablesGoal {
     TermVariablesGoal(term: term, variables: variables)
   }
 }

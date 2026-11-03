@@ -67,7 +67,7 @@ System.print(Future.error(Error.new("catch")).recoverWith |e| { Future.value(e.m
 
 // C-FUT-7: await under native frame raises CannotYieldAcrossNativeFrame
 class Probe {
-  hash {
+  hash -> Int {
     f10.await
     return 0
   }

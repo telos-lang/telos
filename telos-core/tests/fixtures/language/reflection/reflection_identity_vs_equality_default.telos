@@ -9,8 +9,7 @@
 
 class Point {
   mut _x
-  @constructor
-  new(_ x) { _x = x }
+  init Self(_ x) { _x = x }
 }
 let a = Point.new(1)
 let b = Point.new(1)

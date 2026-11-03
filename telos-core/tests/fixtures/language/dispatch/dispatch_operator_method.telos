@@ -5,10 +5,9 @@
 class Vec {
   mut _x
   mut _y
- x { _x }
-  y { _y }
-  @class
-  new(_ x, _ y) {
+ x -> Int = _x
+  y -> Int = _y
+  Self.new(_ x: Int, _ y: Int) -> Vec {
     let v = self.new();
     v.init(x, y);
     return v;
@@ -17,7 +16,7 @@ class Vec {
     _x = x;
     _y = y;
   }
-  +(_ other) {
+  +(_ other: Vec) -> Vec {
     return Vec.new(_x + other.x, _y + other.y);
   }
 }

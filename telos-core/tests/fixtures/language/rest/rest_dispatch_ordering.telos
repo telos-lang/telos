@@ -4,7 +4,7 @@
 // A miss with no rest entry falls through to `doesNotUnderstand(_)`.
 
 class Proxy3 {
-  doesNotUnderstand(_ msg) {
+  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
     return "proxied"
   }
 }

@@ -17,8 +17,7 @@ class Categorical<T> {
   _lastPositive: Int
   _support: FiniteSupport<T>
 
-  @constructor
-  private create(
+  private init Self.create(
     _ labels: List<T>,
     _ probabilities: List<Float>,
     _ logMasses: List<Float>,
@@ -34,8 +33,7 @@ class Categorical<T> {
     _support = support
   }
 
-  @class
-  fromWeights<L, W>(_ labels: L, weights weightInput: W) -> Categorical<T>
+  Self.fromWeights<L, W>(_ labels: L, weights weightInput: W) -> Categorical<T>
     where L |= Iterable, W |= Iterable,
       <L as Iterable>::Item == T, <W as Iterable>::Item == Float
   {
@@ -109,8 +107,7 @@ class Categorical<T> {
     )
   }
 
-  @class
-  fromProbabilities<L, P>(_ labels: L, probabilities probabilityInput: P) -> Categorical<T>
+  Self.fromProbabilities<L, P>(_ labels: L, probabilities probabilityInput: P) -> Categorical<T>
     where L |= Iterable, P |= Iterable,
       <L as Iterable>::Item == T, <P as Iterable>::Item == Float
   {
@@ -140,8 +137,7 @@ class Categorical<T> {
     return Categorical.fromWeights(labels, weights: probabilities)
   }
 
-  @class
-  fromLogWeights<L, W>(_ labels: L, logWeights weightInput: W) -> Categorical<T>
+  Self.fromLogWeights<L, W>(_ labels: L, logWeights weightInput: W) -> Categorical<T>
     where L |= Iterable, W |= Iterable,
       <L as Iterable>::Item == T, <W as Iterable>::Item == Float
   {
@@ -218,10 +214,9 @@ class Categorical<T> {
   }
 
   /// Mathematical support, preserving positive source weights after Float underflow.
-  support -> FiniteSupport<T> { _support }
+  support -> FiniteSupport<T> = _support
 
-  @class
-  private copyLabels<L>(_ input: L) -> List<T>
+  private Self.copyLabels<L>(_ input: L) -> List<T>
     where L |= Iterable, <L as Iterable>::Item == T
   {
     let result = List<T>.new()
@@ -237,8 +232,7 @@ class Categorical<T> {
     return result
   }
 
-  @class
-  private copyWeights<W>(_ input: W) -> List<Float>
+  private Self.copyWeights<W>(_ input: W) -> List<Float>
     where W |= Iterable, <W as Iterable>::Item == Float
   {
     let result = List<Float>.new()
@@ -254,8 +248,7 @@ class Categorical<T> {
     return result
   }
 
-  @class
-  private requireUnique(_ labels: List<T>) -> Unit {
+  private Self.requireUnique(_ labels: List<T>) -> Unit {
     let seen = Set<T>.new()
     let mut i = 0
     while i < labels.size {
@@ -269,8 +262,7 @@ class Categorical<T> {
     return ()
   }
 
-  @class
-  private prefixes(_ probabilities: List<Float>, _ lastPositive: Int) -> List<Float> {
+  private Self.prefixes(_ probabilities: List<Float>, _ lastPositive: Int) -> List<Float> {
     let result = List<Float>.new()
     let mut total = 0.0
     let mut i = 0

@@ -45,37 +45,37 @@ impl ComplexDivision for Rational {
 }
 
 impl<T> Complex<T> {
-  @class
-  new<C>(_ real: C, _ imag: C) -> Complex<C> { Complex<C>(real, imag) }
 
-  @class
-  fromPolar(radius: Float, angle: Float) -> Complex<Float> {
+  Self.new<C>(_ real: C, _ imag: C) -> Complex<C> = Complex<C>(real, imag)
+
+
+  Self.fromPolar(radius: Float, angle: Float) -> Complex<Float> {
     let parts = FC.polar(radius, angle)
     return Complex<Float>(parts[0], parts[1])
   }
 
   /// Both components remain visible, including zero signs.
-  toString -> String { "\(real) + \(imag)i" }
+  toString -> String = "\(real) + \(imag)i"
 }
 
 impl<T> Zero for Complex<T> where T |= Zero {
-  @class zero -> Complex<T> { Complex<T>(T.zero, T.zero) }
+  Self.zero -> Complex<T> = Complex<T>(T.zero, T.zero)
 }
 
 impl<T> One for Complex<T> where T |= Zero, T |= One {
-  @class one -> Complex<T> { Complex<T>(T.one, T.zero) }
+  Self.one -> Complex<T> = Complex<T>(T.one, T.zero)
 }
 
 impl<T> RealEmbeddable for Complex<T> where T |= Zero {
   type Scalar = T
 
-  @class fromReal(_ value: T) -> Complex<T> { Complex<T>(value, T.zero) }
+  Self.fromReal(_ value: T) -> Complex<T> = Complex<T>(value, T.zero)
 }
 
 impl<T> BasisRealizable<Basis<I>> for Complex<T> where T |= Zero, T |= One {
   type Scalar = T
 
-  @class along(_ coefficient: T, _ basis: Basis<I>) -> Complex<T> {
+  Self.along(_ coefficient: T, _ basis: Basis<I>) -> Complex<T> {
     Complex<T>(T.zero, coefficient)
   }
 }
@@ -93,13 +93,13 @@ impl<T> Complex<T> where T |= Subtractable {
 }
 
 impl<T> Complex<T> where T |= Negatable {
-  - -> Complex<T> { Complex<T>(-self.real, -self.imag) }
-  conjugate -> Complex<T> { Complex<T>(self.real, -self.imag) }
+  - -> Complex<T> = Complex<T>(-self.real, -self.imag)
+  conjugate -> Complex<T> = Complex<T>(self.real, -self.imag)
 }
 
 impl<T> Complex<T> where T |= Addable, T |= Multipliable {
   /// Algebraic squared norm; Float component products can overflow.
-  normSquared -> T { self.real * self.real + self.imag * self.imag }
+  normSquared -> T = self.real * self.real + self.imag * self.imag
 }
 
 impl<T> Complex<T> where T |= Addable, T |= Subtractable, T |= Multipliable {
@@ -120,15 +120,15 @@ impl<T> Complex<T> where T |= ComplexDivision {
 
 impl<T> Complex<T> where T == Int {
   /// Explicit component conversion; no implicit promotion is performed.
-  toFloat -> Complex<Float> { Complex<Float>(Float.new(self.real), Float.new(self.imag)) }
+  toFloat -> Complex<Float> = Complex<Float>(Float.new(self.real), Float.new(self.imag))
 }
 
 impl Complex<Float> {
-  abs -> Float { F.hypot(self.real, self.imag) }
-  arg -> Float { F.atan2(self.imag, self.real) }
-  isFinite -> Bool { self.real.isFinite and self.imag.isFinite }
-  isNaN -> Bool { self.real.isNaN or self.imag.isNaN }
-  isInfinite -> Bool { self.real.isInfinite or self.imag.isInfinite }
+  abs -> Float = F.hypot(self.real, self.imag)
+  arg -> Float = F.atan2(self.imag, self.real)
+  isFinite -> Bool = self.real.isFinite and self.imag.isFinite
+  isNaN -> Bool = self.real.isNaN or self.imag.isNaN
+  isInfinite -> Bool = self.real.isInfinite or self.imag.isInfinite
 }
 
 impl IntegerPower for Complex<Rational> {

@@ -8,41 +8,39 @@
 /// comparisons, and rendering.
 class CellValue {
   /// Subclasses must override all arithmetic operations.
-  plus(_ other) { ErrorVal.typeError }
+  plus(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  minus(_ other) { ErrorVal.typeError }
+  minus(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  times(_ other) { ErrorVal.typeError }
+  times(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  dividedBy(_ other) { ErrorVal.typeError }
+  dividedBy(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  modulo(_ other) { ErrorVal.typeError }
+  modulo(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  lessThan(_ other) { ErrorVal.typeError }
+  lessThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  lessThanOrEqual(_ other) { ErrorVal.typeError }
+  lessThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThan(_ other) { ErrorVal.typeError }
+  greaterThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThanOrEqual(_ other) { ErrorVal.typeError }
+  greaterThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  isError { false }
+  isError -> Bool = false
 }
 
 /// A numeric cell value. Stores an f64.
 class CellNum is CellValue {
-  mut _n
-  @constructor
-  new(_ n) {
+  mut _n: Float
+  init Self(_ n) {
     _n = n
   }
 
-  @class
-  of(_ n) -> CellNum { CellNum.new(n) }
+  Self.of(_ n: Float) -> CellNum = CellNum.new(n)
 
-  value { _n }
+  value -> Float = _n
 
-  plus(_ other) {
+  plus(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -54,7 +52,7 @@ class CellNum is CellValue {
     CellNum.of(_n + other.value)
   }
 
-  minus(_ other) {
+  minus(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -66,7 +64,7 @@ class CellNum is CellValue {
     CellNum.of(_n - other.value)
   }
 
-  times(_ other) {
+  times(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -78,7 +76,7 @@ class CellNum is CellValue {
     CellNum.of(_n * other.value)
   }
 
-  dividedBy(_ other) {
+  dividedBy(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -95,7 +93,7 @@ class CellNum is CellValue {
     CellNum.of(_n / on)
   }
 
-  modulo(_ other) {
+  modulo(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -112,7 +110,7 @@ class CellNum is CellValue {
     CellNum.of(_n % on)
   }
 
-  lessThan(_ other) {
+  lessThan(_ other: CellValue) -> Bool | ErrorVal {
     if (not (other is CellNum)) {
       return ErrorVal.typeError
     }
@@ -120,7 +118,7 @@ class CellNum is CellValue {
     _n < other.value
   }
 
-  lessThanOrEqual(_ other) {
+  lessThanOrEqual(_ other: CellValue) -> Bool | ErrorVal {
     if (not (other is CellNum)) {
       return ErrorVal.typeError
     }
@@ -128,7 +126,7 @@ class CellNum is CellValue {
     _n <= other.value
   }
 
-  greaterThan(_ other) {
+  greaterThan(_ other: CellValue) -> Bool | ErrorVal {
     if (not (other is CellNum)) {
       return ErrorVal.typeError
     }
@@ -136,7 +134,7 @@ class CellNum is CellValue {
     _n > other.value
   }
 
-  greaterThanOrEqual(_ other) {
+  greaterThanOrEqual(_ other: CellValue) -> Bool | ErrorVal {
     if (not (other is CellNum)) {
       return ErrorVal.typeError
     }
@@ -144,17 +142,17 @@ class CellNum is CellValue {
     _n >= other.value
   }
 
-  asNumber -> Float { _n }
+  asNumber -> Float = _n
 
-  toString {
+  toString -> String {
     _n.toString
   }
 
-  hash {
+  hash -> Int {
     _n.hash
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if (not (other is CellNum)) {
       return false
     }
@@ -165,18 +163,16 @@ class CellNum is CellValue {
 
 /// A text cell value. Stores a string.
 class CellText is CellValue {
-  mut _s
-  @constructor
-  new(_ s) {
+  mut _s: String
+  init Self(_ s) {
     _s = s
   }
 
-  @class
-  of(_ s) { CellText.new(s) }
+  Self.of(_ s: String) -> CellText = CellText.new(s)
 
-  value { _s }
+  value -> String = _s
 
-  plus(_ other) {
+  plus(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -184,27 +180,27 @@ class CellText is CellValue {
     CellText.of(_s + other.toString)
   }
 
-  minus(_ other) { ErrorVal.typeError }
+  minus(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  times(_ other) { ErrorVal.typeError }
+  times(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  dividedBy(_ other) { ErrorVal.typeError }
+  dividedBy(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  modulo(_ other) { ErrorVal.typeError }
+  modulo(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  lessThan(_ other) { ErrorVal.typeError }
+  lessThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  lessThanOrEqual(_ other) { ErrorVal.typeError }
+  lessThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThan(_ other) { ErrorVal.typeError }
+  greaterThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThanOrEqual(_ other) { ErrorVal.typeError }
+  greaterThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  toString { _s }
+  toString -> String = _s
 
-  hash { _s.hash }
+  hash -> Int = _s.hash
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if (not (other is CellText)) {
       return false
     }
@@ -215,36 +211,34 @@ class CellText is CellValue {
 
 /// A boolean cell value.
 class CellBool is CellValue {
-  mut _b
-  @constructor
-  new(_ b) {
+  mut _b: Bool
+  init Self(_ b) {
     _b = b
   }
 
-  @class
-  of(_ b) { CellBool.new(b) }
+  Self.of(_ b: Bool) -> CellBool = CellBool.new(b)
 
-  value { _b }
+  value -> Bool = _b
 
-  plus(_ other) { ErrorVal.typeError }
+  plus(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  minus(_ other) { ErrorVal.typeError }
+  minus(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  times(_ other) { ErrorVal.typeError }
+  times(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  dividedBy(_ other) { ErrorVal.typeError }
+  dividedBy(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  modulo(_ other) { ErrorVal.typeError }
+  modulo(_ other: CellValue) -> CellValue = ErrorVal.typeError
 
-  lessThan(_ other) { ErrorVal.typeError }
+  lessThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  lessThanOrEqual(_ other) { ErrorVal.typeError }
+  lessThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThan(_ other) { ErrorVal.typeError }
+  greaterThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThanOrEqual(_ other) { ErrorVal.typeError }
+  greaterThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  toString {
+  toString -> String {
     if (_b) {
       return "true"
     }
@@ -252,9 +246,9 @@ class CellBool is CellValue {
     "false"
   }
 
-  hash { _b.hash }
+  hash -> Int = _b.hash
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if (other == nil) {
       return false
     }
@@ -269,13 +263,11 @@ class CellBool is CellValue {
 
 /// Empty cell (no value entered).
 class CellEmpty is CellValue {
-  @constructor
-  new() {}
+  init Self() {}
 
-  @class
-  of { CellEmpty.new() }
+  Self.of -> CellEmpty = CellEmpty.new()
 
-  plus(_ other) {
+  plus(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -287,7 +279,7 @@ class CellEmpty is CellValue {
     other
   }
 
-  minus(_ other) {
+  minus(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -299,7 +291,7 @@ class CellEmpty is CellValue {
     ErrorVal.typeError
   }
 
-  times(_ other) {
+  times(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -307,7 +299,7 @@ class CellEmpty is CellValue {
     CellNum.of(0)
   }
 
-  dividedBy(_ other) {
+  dividedBy(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -328,7 +320,7 @@ class CellEmpty is CellValue {
     CellNum.of(0)
   }
 
-  modulo(_ other) {
+  modulo(_ other: CellValue) -> CellValue {
     if (other.isError) {
       return other
     }
@@ -336,19 +328,19 @@ class CellEmpty is CellValue {
     CellNum.of(0)
   }
 
-  lessThan(_ other) { typeError }
+  lessThan(_ other: CellValue) -> Bool | ErrorVal = typeError
 
-  lessThanOrEqual(_ other) { ErrorVal.typeError }
+  lessThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThan(_ other) { ErrorVal.typeError }
+  greaterThan(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  greaterThanOrEqual(_ other) { ErrorVal.typeError }
+  greaterThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = ErrorVal.typeError
 
-  toString { "" }
+  toString -> String = ""
 
-  hash { 0 }
+  hash -> Int = 0
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if (other == nil) {
       return false
     }
@@ -365,55 +357,50 @@ let mut result2 = z.minus(x)
 
 /// An error cell value. Stores a symbol like #DIV0 and display name.
 class ErrorVal is CellValue {
-  mut _sym
-  mut _display
-  @constructor
-  new(_ sym, _ display) {
+  mut _sym: Symbol
+  mut _display: String
+  init Self(_ sym, _ display) {
     _sym = sym
     _display = display
   }
 
-  @class
-  typeError { ErrorVal.new(#TYPE, "#VALUE!") }
+  Self.typeError -> ErrorVal = ErrorVal.new(#TYPE, "#VALUE!")
 
-  @class
-  divByZero { ErrorVal.new(#DIV0, "#DIV/0!") }
+  Self.divByZero -> ErrorVal = ErrorVal.new(#DIV0, "#DIV/0!")
 
-  @class
-  circRef { ErrorVal.new(#CIRC, "#CIRC!") }
+  Self.circRef -> ErrorVal = ErrorVal.new(#CIRC, "#CIRC!")
 
-  @class
-  nameError { ErrorVal.new(#NAME, "#NAME?") }
+  Self.nameError -> ErrorVal = ErrorVal.new(#NAME, "#NAME?")
 
-  symbol { _sym }
+  symbol -> Symbol = _sym
 
-  displayName { _display }
+  displayName -> String = _display
 
-  isError { true }
+  isError -> Bool = true
 
-  plus(_ other) { self }
+  plus(_ other: CellValue) -> CellValue = self
 
-  minus(_ other) { self }
+  minus(_ other: CellValue) -> CellValue = self
 
-  times(_ other) { self }
+  times(_ other: CellValue) -> CellValue = self
 
-  dividedBy(_ other) { self }
+  dividedBy(_ other: CellValue) -> CellValue = self
 
-  modulo(_ other) { self }
+  modulo(_ other: CellValue) -> CellValue = self
 
-  lessThan(_ other) { self }
+  lessThan(_ other: CellValue) -> Bool | ErrorVal = self
 
-  lessThanOrEqual(_ other) { self }
+  lessThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = self
 
-  greaterThan(_ other) { self }
+  greaterThan(_ other: CellValue) -> Bool | ErrorVal = self
 
-  greaterThanOrEqual(_ other) { self }
+  greaterThanOrEqual(_ other: CellValue) -> Bool | ErrorVal = self
 
-  toString { _display }
+  toString -> String = _display
 
-  hash { _sym.hash }
+  hash -> Int = _sym.hash
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if (other == nil) {
       return false
     }

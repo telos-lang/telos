@@ -8,14 +8,13 @@ import .ref as RefModule
 /// order (B7:A1 == A1:B7). Implements Iterable so it works with for/map/where
 /// (REQ-GRID-7, REQ-GRID-8). Iterates in row-major order.
 class RefRange is Collection {
-  mut _minCol
-  mut _maxCol
-  mut _minRow
-  mut _maxRow
-  mut _width
+  mut _minCol: Float
+  mut _maxCol: Float
+  mut _minRow: Float
+  mut _maxRow: Float
+  mut _width: Float
   /// Construct a range between two corners. Normalizes order.
-  @constructor
-  fromTo(_ a, _ b) {
+  init Self.fromTo(_ a, _ b) {
     let columns: List<Float> = [a.col, b.col]
     let rows: List<Float> = [a.row, b.row]
     _minCol = NumModule.Num.min(columns)
@@ -25,30 +24,29 @@ class RefRange is Collection {
     _width = (_maxCol - _minCol) + 1
   }
 
-  topLeft { RefModule.Ref.at(_minCol, _minRow) }
-  bottomRight { RefModule.Ref.at(_maxCol, _maxRow) }
-  size { _width * ((_maxRow - _minRow) + 1) }
+  topLeft -> Ref = RefModule.Ref.at(_minCol, _minRow)
+  bottomRight -> Ref = RefModule.Ref.at(_maxCol, _maxRow)
+  size -> Float = _width * ((_maxRow - _minRow) + 1)
 
-  minCol { _minCol }
-  maxCol { _maxCol }
-  minRow { _minRow }
-  maxRow { _maxRow }
-  width { _width }
+  minCol -> Float = _minCol
+  maxCol -> Float = _maxCol
+  minRow -> Float = _minRow
+  maxRow -> Float = _maxRow
+  width -> Float = _width
 
-  iterator -> RefRangeIterator { RefRangeIterator.new(self) }
+  iterator -> RefRangeIterator = RefRangeIterator.new(self)
 
   /// Test whether a Ref is in this range.
-  contains(_ ref) {
+  contains(_ ref: Ref) -> Bool {
     return (ref.col >= _minCol) and (ref.col <= _maxCol) and (ref.row >= _minRow) and (ref.row <= _maxRow)
   }
 
-  toString {
+  toString -> String {
     return self.topLeft.toA1 + ":" + self.bottomRight.toA1
   }
 
   /// Parse A1:B7 notation into a RefRange.
-  @class
-  fromA1(_ text) {
+  Self.fromA1(_ text: String) -> RefRange {
     let mut parts = text.split(":")
     return RefRange.fromTo(RefModule.Ref.fromA1(parts.at(0)), RefModule.Ref.fromA1(parts.at(1)))
   }
@@ -60,8 +58,7 @@ class RefRangeIterator {
   mut _size: Int
   mut _done: Bool
 
-  @constructor
-  new(_ range: RefRange) {
+  init Self(_ range: RefRange) {
     _range = range
     _cursor = 0
     _size = range.size
@@ -80,7 +77,7 @@ class RefRangeIterator {
     return Some(ref)
   }
 
-  iterator { self }
+  iterator -> RefRangeIterator = self
 }
 
 impl CanonicalIterator for RefRangeIterator {
@@ -90,5 +87,5 @@ impl CanonicalIterator for RefRangeIterator {
 impl CanonicalIterable for RefRange {
   type Item = Dynamic
   type Iterator = RefRangeIterator
-  iterator -> RefRangeIterator { RefRangeIterator.new(self) }
+  iterator -> RefRangeIterator = RefRangeIterator.new(self)
 }

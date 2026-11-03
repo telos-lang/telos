@@ -1,5 +1,5 @@
 class Interceptable {
-    __intercept__() {
+    __intercept__() -> String {
         "hook allowed"
     }
 }

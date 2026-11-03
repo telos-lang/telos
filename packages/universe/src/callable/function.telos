@@ -29,7 +29,7 @@ native primitive class Function is Object {
   /// if an error was raised.
   ///
   /// @returns Execution outcome as a `Result`.
-  attempt() {
+  attempt() -> Result<Dynamic, Error> {
     return || { Result::Ok(self.call()) }.on(Error) |e| { Result::Error(e) }
   }
 }

@@ -6,12 +6,11 @@
 
 class Box {
   mut _value
-  @constructor
-  new() { _value = 1 }
-  value { _value }
-  value() { _value + 10 }
-  value(_ delta) { _value + delta }
-  value=(_ next) { _value = next }
+  init Self() { _value = 1 }
+  value -> Int = _value
+  value() -> Int = _value + 10
+  value(_ delta: Int) -> Int = _value + delta
+  value=(_ next: Int) -> Unit { _value = next }
 }
 
 let family = &Box.value...;

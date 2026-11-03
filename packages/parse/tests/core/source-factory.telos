@@ -15,16 +15,14 @@ data Token {
 // The String payload makes the Array -> Slice -> element tracing path observable
 // after a collection cycle as well as through parser execution.
 class SourceFactory {
-  @class
-  sourceWithHeapToken -> ListSource<Token> {
+  Self.sourceWithHeapToken -> ListSource<Token> {
     let caller = List<Token>.new()
     caller.append(Token::Text("retained through ListSource Slice owner"))
     ListSource<Token>.new(caller)
   }
 
   // Invoked by the native integration test after collecting the caller List.
-  @class
-  verifyStrings(_ source: ListSource<String>) -> Bool {
+  Self.verifyStrings(_ source: ListSource<String>) -> Bool {
     let cursor = Cursor.new(source, 0)
     Testing.Test.expect(cursor.current == Some("first heap token"), "post-GC cursor reads the first token")
     Testing.Test.expect(cursor.advance.current == Some("second heap token"), "post-GC cursor reads the second token")

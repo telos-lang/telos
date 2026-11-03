@@ -8,48 +8,42 @@ from testkit import Suite
 
 /// Typed assertions over parsed TOML values.
 class Values {
-  @class
-  parse(_ input: String) -> TomlValue {
+  Self.parse(_ input: String) -> TomlValue {
     match Toml.parseValue(input) {
       RunResult::Ok(parsed) => { parsed }
       RunResult::Err(error) => { throw Error.new("Unexpected value failure for " + input + ": " + error.describe) }
     }
   }
 
-  @class
-  rejects(_ input: String, _ message: String) -> Unit {
+  Self.rejects(_ input: String, _ message: String) -> Unit {
     match Toml.parseValue(input) {
       RunResult::Ok(parsed) => { throw Error.new("Expected failure: " + message) }
       RunResult::Err(error) => {}
     }
   }
 
-  @class
-  str(_ input: String, _ expected: String) -> Unit {
+  Self.str(_ input: String, _ expected: String) -> Unit {
     match Values.parse(input) {
       TomlValue::Str(text) => { Testing.Test.expect(text == expected, "string payload of " + input) }
       _ => { throw Error.new("Expected TomlValue::Str for " + input) }
     }
   }
 
-  @class
-  integer(_ input: String, _ expected: Int) -> Unit {
+  Self.integer(_ input: String, _ expected: Int) -> Unit {
     match Values.parse(input) {
       TomlValue::Integer(number) => { Testing.Test.expect(number == expected, "integer payload of " + input) }
       _ => { throw Error.new("Expected TomlValue::Integer for " + input) }
     }
   }
 
-  @class
-  boolean(_ input: String, _ expected: Bool) -> Unit {
+  Self.boolean(_ input: String, _ expected: Bool) -> Unit {
     match Values.parse(input) {
       TomlValue::Boolean(flag) => { Testing.Test.expect(flag == expected, "Boolean payload of " + input) }
       _ => { throw Error.new("Expected TomlValue::Boolean for " + input) }
     }
   }
 
-  @class
-  arraySize(_ input: String) -> Int {
+  Self.arraySize(_ input: String) -> Int {
     match Values.parse(input) {
       TomlValue::Array(items) => { items.size }
       _ => { throw Error.new("Expected TomlValue::Array for " + input) }
@@ -57,8 +51,7 @@ class Values {
   }
 
   /// Entry count and the segment count of entry `index`'s key.
-  @class
-  tableShape(_ input: String, _ index: Int) -> String {
+  Self.tableShape(_ input: String, _ index: Int) -> String {
     match Values.parse(input) {
       TomlValue::InlineTable(entries) => {
         if index < entries.size {

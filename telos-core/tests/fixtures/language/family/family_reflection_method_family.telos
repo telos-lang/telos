@@ -5,9 +5,9 @@
 // captured implementations without receiver-side reselection.
 
 class Router {
-  route() { "zero" }
-  route(_ value) { "one" }
-  route(to) { "to" }
+  route() -> String = "zero"
+  route(_ value: Int) -> String = "one"
+  route(to: Int) -> String = "to"
 }
 
 let methods = Router >> #route(...)

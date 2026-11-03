@@ -26,19 +26,18 @@ class DenseSlotMap<Tag, T> {
   mut _values: List<T>
   mut _free: Option<Int>
 
-  @constructor
-  call() {
+  init Self() {
     _slots = List<DenseSlot>.new()
     _keys = List<SlotKey<Tag>>.new()
     _values = List<T>.new()
     _free = Option::None
   }
 
-  len -> Int { _values.size }
+  len -> Int = _values.size
 
-  size -> Int { _values.size }
+  size -> Int = _values.size
 
-  isEmpty -> Bool { _values.size == 0 }
+  isEmpty -> Bool = _values.size == 0
 
   containsKey(_ key: SlotKey<Tag>) -> Bool {
     match _slots.get(key.index) {
@@ -182,7 +181,7 @@ class DenseSlotMap<Tag, T> {
   ///
   /// Generations for occupied slots are advanced, so pre-clear handles remain
   /// permanently stale.
-  clear {
+  clear() -> Unit {
     _keys.clear
     _values.clear
 
@@ -211,7 +210,7 @@ class DenseSlotMap<Tag, T> {
   /// Retains values accepted by the predicate.
   ///
   /// Dense swap-removal means the current index is rechecked after a removal.
-  retain(_ predicate: (SlotKey<Tag>, T) -> Bool) {
+  retain(_ predicate: (SlotKey<Tag>, T) -> Bool) -> Unit {
     let mut i = 0
 
     while i < _values.size {
@@ -237,7 +236,7 @@ class DenseSlotMap<Tag, T> {
     DenseSlotMapIterator<Tag, T>(_keys, _values)
   }
 
-  [_ key] {
+  [_ key: SlotKey<Tag>] -> T {
     match self.get(key) {
       Option::Some(value) => value
       Option::None => { throw IndexError.new("invalid or stale DenseSlotMap key") }
@@ -250,8 +249,7 @@ class DenseSlotMapIterator<Tag, T> {
   mut _values: List<T>
   mut _index: Int
 
-  @constructor
-  call(
+  init Self(
     _ keys: List<SlotKey<Tag>>,
     _ values: List<T>
   ) {
@@ -270,7 +268,7 @@ class DenseSlotMapIterator<Tag, T> {
     Option::Some((_keys[index], _values[index]))
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<Tag, T> CanonicalIterator for DenseSlotMapIterator<Tag, T> {

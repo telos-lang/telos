@@ -1,22 +1,21 @@
 class TypeError is Error {}
 
 class Expr {
-  +(_ other) { BinOp.+(self, other) }
+  +(_ other: Expr) -> BinOp = BinOp.+(self, other)
 
-  -(_ other) { BinOp.-(self, other) }
+  -(_ other: Expr) -> BinOp = BinOp.-(self, other)
 
-  *(_ other) { BinOp.*(self, other) }
+  *(_ other: Expr) -> BinOp = BinOp.*(self, other)
 
-  /(_ other) { BinOp./(self, other) }
+  /(_ other: Expr) -> BinOp = BinOp./(self, other)
 
-  %(_ other) { BinOp.%(self, other) }
+  %(_ other: Expr) -> BinOp = BinOp.%(self, other)
 
-  and(_ other) { BinOp.and(self, other) }
+  and(_ other: Expr) -> BinOp = BinOp.and(self, other)
 
-  or(_ other) { BinOp.or(self, Expr.coerce(other)) }
+  or(_ other: Dynamic) -> BinOp = BinOp.or(self, Expr.coerce(other))
 
-  @class
-  coerce(_ other) {
+  Self.coerce(_ other: Dynamic) -> Expr {
     if (value is Expr) {
       value
     } else if (value is Number) {
@@ -30,88 +29,80 @@ class Expr {
 }
 
 class Var is Expr {
-  @get _symbol
-  @get _type
+  @get _symbol: Symbol
+  @get _type: Class
 
-  @constructor
-  call(_ symbol) {
+  init Self(_ symbol) {
     _symbol = symbol
   }
 
-  @constructor
-  number(_ symbol) {
+  init Self.number(_ symbol) {
     _symbol = symbol
     _type = Number
   }
 
-  @constructor
-  bool(_ symbol) {
+  init Self.bool(_ symbol) {
     _symbol = symbol
     _type = Bool
   }
 
-  symbolTrimmed {
+  symbolTrimmed -> String {
     _symbol.toString.trimStart("#")
   }
 
-  toString {
+  toString -> String {
     symbolTrimmed
   }
 
-  toRepr {
+  toRepr -> String {
     "Var(\(symbolTrimmed) is \(type))"
   }
 }
 
 class Const is Expr {
-  @get _value
-  @get _type
+  @get _value: Number | Bool
+  @get _type: Class
 
-  @constructor
   @requires([Number, Bool].includes(value.class))
-  new(_ value) {
+  init Self(_ value) {
     _value = value
     _type = value.class
   }
 
-  toString {
+  toString -> String {
     _value.toString
   }
 }
 
 class UnaryOp {
-  @get _op
-  @get _operand
+  @get _op: String
+  @get _operand: Expr
 
-  @constructor
-  new(_ operand, of op) {
+  init Self(_ operand, of op) {
     _op = op
     _operand = operand
   }
 
-  @class
-  negated(operand) {
+  Self.negated(operand: Expr) -> UnaryOp {
     UnaryOp.new(operand, of: "-")
   }
 
-  @class
-  logicalNot(operand) {
+  Self.logicalNot(operand: Expr) -> UnaryOp {
     UnaryOp.new(operand, of: "not")
   }
 
-  toString {
+  toString -> String {
     "\(op)\(operand.toString)"
   }
 }
 
 class BinOp {
-  @get _op
-  @get _left
-  @get _right
-  @get _type
+  @get _op: String
+  @get _left: Expr
+  @get _right: Expr
+  @get _type: Class
 
-  @constructor
-  new(_ left, _ right, of op) {
+  init Self(_ left, _ right, of op) {
     if (left.type != right.type) {
       throw TypeError.new("Operands must be of the same type for binary operation")
     }
@@ -121,91 +112,83 @@ class BinOp {
     _type = left.type
   }
 
-  @class
-  +(_ left, _ right) {
+  Self.+(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
       throw TypeError.new("Both operands must be of type Number for addition")
     }
     BinOp.new(left, right, of: "+")
   }
 
-  @class
-  -(_ left, _ right) {
+  Self.-(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
       throw TypeError.new("Both operands must be of type Number for subtraction")
     }
     BinOp.new(left, right, of: "-")
   }
 
-  @class
-  *(_ left, _ right) {
+  Self.*(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
       throw TypeError.new("Both operands must be of type Number for multiplication")
     }
     BinOp.new(left, right, of: "*")
   }
 
-  @class
-  /(_ left, _ right) {
+  Self./(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
       throw TypeError.new("Both operands must be of type Number for division")
     }
     BinOp.new(left, right, of: "/")
   }
 
-  @class
-  %(_ left, _ right) {
+  Self.%(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
       throw TypeError.new("Both operands must be of type Number for modulo")
     }
     BinOp.new(left, right, of: "%")
   }
 
-  @class
-  and(_ left, _ right) {
+  Self.and(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Bool and right.type != Bool) {
       throw TypeError.new("Both operands must be of type Bool for logical AND")
     }
     BinOp.new(left, right, of: "and")
   }
 
-  @class
-  or(_ left, _ right) {
+  Self.or(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Bool and right.type != Bool) {
       throw TypeError.new("Both operands must be of type Bool for logical OR")
     }
     BinOp.new(left, right, of: "or")
   }
 
-  @class
-  ==(_ left, _ right) {
+  Self.==(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != right.type) {
       throw TypeError.new("Operands must be of the same type for equality comparison")
     }
     BinOp.new(left, right, of: "==")
   }
 
-  +(_ other) { BinOp.+(self, other) }
+  +(_ other: Expr) -> BinOp = BinOp.+(self, other)
 
-  -(_ other) { BinOp.-(self, other) }
+  -(_ other: Expr) -> BinOp = BinOp.-(self, other)
 
-  *(_ other) { BinOp.*(self, other) }
+  *(_ other: Expr) -> BinOp = BinOp.*(self, other)
 
-  /(_ other) { BinOp./(self, other) }
+  /(_ other: Expr) -> BinOp = BinOp./(self, other)
 
-  %(_ other) { BinOp.%(self, other) }
+  %(_ other: Expr) -> BinOp = BinOp.%(self, other)
 
-  and(_ other) { BinOp.and(self, other) }
+  and(_ other: Expr) -> BinOp = BinOp.and(self, other)
 
-  or(_ other) { BinOp.or(self, other) }
+  or(_ other: Expr) -> BinOp = BinOp.or(self, other)
 
-  toString {
+  toString -> String {
     const left = if (left is BinOp) { "(\(left.toString))" } else { left.toString }
     const right = if (right is BinOp) { "(\(right.toString))" } else { right.toString }
     "\(left) \(op) \(right)"
   }
 
-  toRepr {
+  toRepr -> String {
     const left = if (left is BinOp) { "(\(left.toRepr))" } else { left.toRepr }
     const right = if (right is BinOp) { "(\(right.toRepr))" } else { right.toRepr }
     "BinOp(op: \(op), left: \(left), right: \(right))"

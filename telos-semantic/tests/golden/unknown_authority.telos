@@ -5,25 +5,22 @@
 // 4. Independent certain.value() remains established Int.
 
 class CellNum {
-  @constructor new() {}
-  value() -> Int { 1 }
+  init Self() {}
+  value() -> Int = 1
 }
 
 class Factory {
-  @class
-  known() -> CellNum {
+  Self.known() -> CellNum {
     CellNum.new()
   }
 
-  @class
-  opaque() {
+  Self.opaque() -> CellNum {
     mystery()
   }
 }
 
 class Service {
-  @class
-  run(_ chooseKnown: Bool) {
+  Self.run(_ chooseKnown: Bool) -> (CellNum, Int) {
     let mut certain: CellNum = Factory.known()
     let mut uncertain: CellNum = Factory.opaque()
 
@@ -39,8 +36,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> (CellNum, Int) {
     Service.run(flag)
   }
 }

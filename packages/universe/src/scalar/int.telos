@@ -52,14 +52,14 @@ native primitive class Int is Number {
 
   internal native rawToStringRadix(_ radix: Int) -> String
 
-  @class
-  internal native rawParse(_ text: String, _ radix: Int) -> Option<Int>
 
-  @class
-  native new() -> Int
+  internal native Self.rawParse(_ text: String, _ radix: Int) -> Option<Int>
 
-  @class
-  native new(_ value: Dynamic) -> Int
+
+  native Self.new() -> Int
+
+
+  native Self.new(_ value: Dynamic) -> Int
 
   /// Formats this integer in the given radix (2..36).
   ///
@@ -71,8 +71,8 @@ native primitive class Int is Number {
   /// Parses an integer from text in base 10.
   ///
   /// @param text — String representation to parse.
-  @class
-  parse(_ text) -> Result<Int, IntParseError> {
+
+  Self.parse(_ text: Dynamic) -> Result<Int, IntParseError> {
     Int.parse(text, radix: 10)
   }
 
@@ -80,8 +80,8 @@ native primitive class Int is Number {
   ///
   /// @param text — String representation to parse.
   /// @param radix — Number base between 2 and 36 inclusive.
-  @class
-  parse(_ text, radix: Int) -> Result<Int, IntParseError> {
+
+  Self.parse(_ text: Dynamic, radix: Int) -> Result<Int, IntParseError> {
     let s = text.toString
     let opt = Int.rawParse(s, radix)
     if opt.isSome {

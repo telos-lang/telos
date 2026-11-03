@@ -11,8 +11,8 @@ impl Period {
   ///
   /// @param value — Number of years.
   /// @returns A [`Period`] representing `value * 12` months.
-  @class
-  years(_ value: Int) -> Period {
+
+  Self.years(_ value: Int) -> Period {
     Period.months(value * 12)
   }
 
@@ -20,8 +20,8 @@ impl Period {
   ///
   /// @param value — Number of months.
   /// @returns A [`Period`].
-  @class
-  months(_ value: Int) -> Period {
+
+  Self.months(_ value: Int) -> Period {
     Period(value, 0)
   }
 
@@ -29,8 +29,8 @@ impl Period {
   ///
   /// @param value — Number of weeks.
   /// @returns A [`Period`] representing `value * 7` days.
-  @class
-  weeks(_ value: Int) -> Period {
+
+  Self.weeks(_ value: Int) -> Period {
     Period.days(value * 7)
   }
 
@@ -38,22 +38,22 @@ impl Period {
   ///
   /// @param value — Number of days.
   /// @returns A [`Period`].
-  @class
-  days(_ value: Int) -> Period {
+
+  Self.days(_ value: Int) -> Period {
     Period(0, value)
   }
 
   /// Returns a zero-length period (`P0M0D`).
-  @class
-  zero -> Period { Period(0, 0) }
+
+  Self.zero -> Period = Period(0, 0)
 
   /// Parses an ISO 8601 calendar period formatted as `P<months>M<days>D`.
   ///
   /// @param text — String representation to parse.
   /// @returns Parsed [`Period`].
   /// @raises ArgumentError — When `text` is malformed or missing fields.
-  @class
-  parse(_ text: String) -> Period {
+
+  Self.parse(_ text: String) -> Period {
     if text.size < 5 or text.codePointAt(0) != 80 { ArgumentError.new("Period.parse: expected P<months>M<days>D").raise() }
     let monthEnd = text.indexOf("M")
     let dayEnd = text.indexOf("D")
@@ -63,11 +63,11 @@ impl Period {
     Period.newParsed(Period.parseInteger(monthText), Period.parseInteger(dayText))
   }
 
-  @class
-  private newParsed(_ months: Int, _ days: Int) -> Period { Period(months, days) }
 
-  @class
-  private parseInteger(_ text: String) -> Int {
+  private Self.newParsed(_ months: Int, _ days: Int) -> Period = Period(months, days)
+
+
+  private Self.parseInteger(_ text: String) -> Int {
     let mut sign = 1
     let mut index = 0
     if text.size > 0 and text.codePointAt(0) == 45 { sign = -1; index = 1 }
@@ -98,7 +98,7 @@ impl Period {
   }
 
   /// Returns the negated period.
-  negated -> Period { Period(-self.months, -self.days) }
+  negated -> Period = Period(-self.months, -self.days)
 
   /// Returns `true` if both month and day components are zero.
   isZero -> Bool {
@@ -106,7 +106,7 @@ impl Period {
   }
 
   /// Returns an ISO 8601 string representation (`P<months>M<days>D`).
-  toString -> String { "P\(self.months)M\(self.days)D" }
+  toString -> String = "P\(self.months)M\(self.days)D"
 }
 
 export Period

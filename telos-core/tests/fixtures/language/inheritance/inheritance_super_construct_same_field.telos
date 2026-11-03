@@ -7,18 +7,16 @@
 
 class A {
   mut _slot
-  @constructor
-  new() { _slot = "A-slot" }
-  aValue { _slot }
+  init Self() { _slot = "A-slot" }
+  aValue -> String = _slot
 }
 class B is A {
   mut _slot
-  @constructor
-  new() {
+  init Self() {
     super.new()
     _slot = "B-slot"
   }
-  bValue { _slot }
+  bValue -> String = _slot
 }
 let b = B.new()
 System.print(b.aValue)

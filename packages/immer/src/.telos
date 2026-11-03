@@ -2,8 +2,7 @@ type Base = List<{name: String} | List<String>>
 type Producer<T> = (T) -> Unit
 
 class Immer<T> {
-  @class
-  call(base: T, with producer: Producer<T>) -> T {
+  Self.call(base: T, with producer: Producer<T>) -> T {
     let draft = base.clone()
     producer(draft)
     draft

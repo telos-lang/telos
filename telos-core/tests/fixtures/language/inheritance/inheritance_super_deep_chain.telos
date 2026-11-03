@@ -7,23 +7,19 @@
 // defining class arbitrarily deep, not just for 2-3 levels.
 
 class A {
-  @constructor
-  new() { }
-  tag { "A" }
+  init Self() { }
+  tag -> String = "A"
 }
 class B is A {
-  @constructor
-  new() { }
-  tag { super.tag + "B" }
+  init Self() { }
+  tag -> String = super.tag + "B"
 }
 class C is B {
-  @constructor
-  new() { }
-  tag { super.tag + "C" }
+  init Self() { }
+  tag -> String = super.tag + "C"
 }
 class D is C {
-  @constructor
-  new() { }
-  tag { super.tag + "D" }
+  init Self() { }
+  tag -> String = super.tag + "D"
 }
 System.print(D.new().tag)

@@ -22,8 +22,7 @@ data SearchSignal {
 /// Builds pending goal sequences while preserving source order and ownership.
 class Scheduling {
   /// Attaches the owning variable scope and cut barrier to ordered goal values.
-  @class
-  internal pending(
+  internal Self.pending(
     _ goals: LogicSequence<Dynamic>,
     scope: VariableScopeId,
     barrier: Int
@@ -44,8 +43,7 @@ class Scheduling {
   }
 
   /// Schedules a clause body before the existing continuation.
-  @class
-  internal prepend(
+  internal Self.prepend(
     _ prefix: LogicSequence<Dynamic>,
     scope: VariableScopeId,
     barrier: Int,

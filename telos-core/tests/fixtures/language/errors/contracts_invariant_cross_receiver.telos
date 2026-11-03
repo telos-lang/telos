@@ -7,26 +7,24 @@ class B {
   mut _val
   @invariant(self.val >= 0)
 
-  @constructor
-  new(_ init) {
+  init Self(_ init) {
     _val = init
   }
 
-  val { _val }
+  val -> Int = _val
 
-  drain(_ amount) {
+  drain(_ amount: Int) -> Unit {
     _val = _val - amount
   }
 }
 
 class A {
   mut _b
-  @constructor
-  new(_ b) {
+  init Self(_ b) {
     _b = b
   }
 
-  poke(_ amount) {
+  poke(_ amount: Int) -> Unit {
     _b.drain(amount)
   }
 }

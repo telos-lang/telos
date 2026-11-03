@@ -18,25 +18,21 @@ native data Ordering {
 
 impl Ordering {
     /// Returns [`Ordering::Less`].
-    // @class
-    // less { Ordering::Less }
+    // Self.less -> Ordering::Less
 
     /// Returns [`Ordering::Equal`].
-    // @class
-    // equal { Ordering::Equal }
+    // Self.equal -> Ordering::Equal
 
     /// Returns [`Ordering::Greater`].
-    // @class
-    // greater { Ordering::Greater }
+    // Self.greater -> Ordering::Greater
 
     /// Returns [`Ordering::Unordered`].
-    // @class
-    // unordered { Ordering::Unordered }
+    // Self.unordered -> Ordering::Unordered
 
     /// Reverses the ordering outcome: Less becomes Greater, Greater becomes Less.
     ///
     /// [`Ordering::Equal`] and [`Ordering::Unordered`] remain unchanged.
-    reverse {
+    reverse -> Ordering {
         match self {
             Less => Ordering::Greater
             Equal => Ordering::Equal
@@ -46,10 +42,10 @@ impl Ordering {
     }
 
     /// Returns a human-readable string representation of this ordering.
-    toString { toRepr }
+    toString -> String = toRepr
 
     /// Returns the debug representation of this ordering.
-    toRepr {
+    toRepr -> String {
         match self {
             Less => "Ordering.less"
             Equal => "Ordering.equal"

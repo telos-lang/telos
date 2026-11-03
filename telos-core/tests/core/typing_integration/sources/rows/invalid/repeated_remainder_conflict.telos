@@ -1,6 +1,5 @@
 class RowCorrelationConflictProbe {
-    @class
-    incompatible() {
+    Self.incompatible() -> Unit {
         let mut result = RowCalculus.sameRemainder(
             { id: 1, label: "left" },
             { id: 2, count: 3 }

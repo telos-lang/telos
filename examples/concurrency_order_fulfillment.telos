@@ -20,8 +20,7 @@ from universe.concurrency.fiber import Future
 // -----------------------------------------------------------------------------
 
 class Assert {
-  @class
-  equal(_ actual, _ expected, _ message) {
+  Self.equal(_ actual: Dynamic, _ expected: Dynamic, _ message: String) -> Unit {
     if not (actual == expected) {
       return Error.new(
         "ASSERTION FAILED: \(message); expected=\(expected), actual=\(actual)"
@@ -30,16 +29,14 @@ class Assert {
     ()
   }
 
-  @class
-  truth(_ condition, _ message) {
+  Self.truth(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
       return Error.new("ASSERTION FAILED: \(message)").raise()
     }
     ()
   }
 
-  @class
-  falsehood(_ condition, _ message) {
+  Self.falsehood(_ condition: Bool, _ message: String) -> Unit {
     if condition {
       return Error.new("ASSERTION FAILED: \(message)").raise()
     }
@@ -52,71 +49,67 @@ class Assert {
 // -----------------------------------------------------------------------------
 
 class Order {
-  _id = None
-  _sku = None
-  _units = 0
-  _subtotalCents = 0
+  _id: String
+  _sku: String
+  _units: Int = 0
+  _subtotalCents: Int = 0
 
-  @constructor
-  new(_ id, _ sku, _ units, _ subtotalCents) {
+  init Self(_ id, _ sku, _ units, _ subtotalCents) {
     _id = id
     _sku = sku
     _units = units
     _subtotalCents = subtotalCents
   }
 
-  id { _id }
-  sku { _sku }
-  units { _units }
-  subtotalCents { _subtotalCents }
+  id -> String = _id
+  sku -> String = _sku
+  units -> Int = _units
+  subtotalCents -> Int = _subtotalCents
 }
 
 class Reservation {
-  _orderId = None
-  _sku = None
-  _units = 0
+  _orderId: String
+  _sku: String
+  _units: Int = 0
 
-  @constructor
-  new(_ orderId, _ sku, _ units) {
+  init Self(_ orderId, _ sku, _ units) {
     _orderId = orderId
     _sku = sku
     _units = units
   }
 
-  orderId { _orderId }
-  sku { _sku }
-  units { _units }
+  orderId -> String = _orderId
+  sku -> String = _sku
+  units -> Int = _units
 }
 
 class ShippingQuote {
-  _carrier = None
-  _cents = 0
+  _carrier: String
+  _cents: Int = 0
 
-  @constructor
-  new(_ carrier, _ cents) {
+  init Self(_ carrier, _ cents) {
     _carrier = carrier
     _cents = cents
   }
 
-  carrier { _carrier }
-  cents { _cents }
+  carrier -> String = _carrier
+  cents -> Int = _cents
 }
 
 class Authorization {
-  _orderId = None
-  _code = None
-  _amountCents = 0
+  _orderId: String
+  _code: String
+  _amountCents: Int = 0
 
-  @constructor
-  new(_ orderId, _ code, _ amountCents) {
+  init Self(_ orderId, _ code, _ amountCents) {
     _orderId = orderId
     _code = code
     _amountCents = amountCents
   }
 
-  orderId { _orderId }
-  code { _code }
-  amountCents { _amountCents }
+  orderId -> String = _orderId
+  code -> String = _code
+  amountCents -> Int = _amountCents
 }
 
 // -----------------------------------------------------------------------------
@@ -128,8 +121,7 @@ class Authorization {
 // -----------------------------------------------------------------------------
 
 class InventoryService {
-  @class
-  reserve(_ order) {
+  Self.reserve(_ order: Order) -> Future<Reservation> {
     let future = Future.new()
 
     System.schedule {
@@ -144,8 +136,7 @@ class InventoryService {
 }
 
 class ShippingService {
-  @class
-  quote(_ order) {
+  Self.quote(_ order: Order) -> Future<ShippingQuote> {
     let future = Future.new()
 
     System.schedule {
@@ -160,8 +151,7 @@ class ShippingService {
 }
 
 class PaymentGateway {
-  @class
-  authorize(_ order, _ amountCents) {
+  Self.authorize(_ order: Order, _ amountCents: Int) -> Future<Authorization> {
     let future = Future.new()
 
     System.schedule {

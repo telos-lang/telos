@@ -4,8 +4,7 @@ from universe.collections.iteration import Iterable
 from .capabilities import HasMass, HasDensity, HasOrderedTails, HasQuantile
 
 class Likelihood {
-  @class
-  iidLogMassLikelihood<D, I>(_ distribution: D, observations: I) -> Float
+  Self.iidLogMassLikelihood<D, I>(_ distribution: D, observations: I) -> Float
     where D |= HasMass, I |= Iterable,
       <I as Iterable>::Item == <D as HasMass>::Observation
   {
@@ -41,8 +40,7 @@ class Likelihood {
     return result
   }
 
-  @class
-  iidLogDensityLikelihood<D, I>(_ distribution: D, observations: I) -> Float
+  Self.iidLogDensityLikelihood<D, I>(_ distribution: D, observations: I) -> Float
     where D |= HasDensity, I |= Iterable,
       <I as Iterable>::Item == <D as HasDensity>::Observation
   {
@@ -85,8 +83,7 @@ class Likelihood {
     return result
   }
 
-  @class
-  tailDiagnostics<D>(_ distribution: D, at cut: <D as HasOrderedTails>::Cut) -> Tuple<***(Float, Float, Float, Float)>
+  Self.tailDiagnostics<D>(_ distribution: D, at cut: <D as HasOrderedTails>::Cut) -> Tuple<***(Float, Float, Float, Float)>
     where D |= HasOrderedTails
   {
     return (
@@ -97,8 +94,7 @@ class Likelihood {
     )
   }
 
-  @class
-  equalTailedInterval<D>(_ distribution: D, mass: Float) -> Tuple<***(<D as HasQuantile>::Quantile, <D as HasQuantile>::Quantile)>
+  Self.equalTailedInterval<D>(_ distribution: D, mass: Float) -> Tuple<***(<D as HasQuantile>::Quantile, <D as HasQuantile>::Quantile)>
     where D |= HasQuantile
   {
     if not mass.isFinite or mass <= 0.0 or mass >= 1.0 {

@@ -6,8 +6,7 @@ import universe.math as math
 /// Evaluates named numeric functions after checking arity and domain.
 class NumericFunctions {
   /// Checks a named function's arity and numeric domain before evaluation.
-  @class
-  internal arithmeticFunction(
+  internal Self.arithmeticFunction(
     _ name: Symbol,
     _ arguments: List<Dynamic>
   ) -> Result<Object, LogicError> {

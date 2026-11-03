@@ -6,12 +6,11 @@
 class Id {
   _id
 
-  @constructor
-  new(_ v) {
+  init Self(_ v) {
     _id = v
   }
 
-  get { return _id }
+  get -> Int { return _id }
 }
 
 System.print(Id.new(7).get)

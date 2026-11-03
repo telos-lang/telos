@@ -1,5 +1,4 @@
 class Box<T> {
-  @constructor
-  new() {}
+  init Self() {}
 }
 System.print(Box<Int>.new().class)

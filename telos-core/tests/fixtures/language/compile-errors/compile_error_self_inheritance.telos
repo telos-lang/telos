@@ -4,7 +4,6 @@
 // U-INH: a class cannot name itself as its superclass — that would make method
 // lookup non-terminating.
 class A is A {
-  @constructor
-  new() { }
+  init Self() { }
 }
 System.print(1)

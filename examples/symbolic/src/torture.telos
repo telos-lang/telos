@@ -26,14 +26,14 @@ data Option<T> {
 }
 
 impl Option<T> {
-  is_some() {
+  is_some() -> Bool {
     match self {
       Option::Some(_) => true
       Option::None => false
     }
   }
 
-  unwrap_or(_ fallback) {
+  unwrap_or(_ fallback: T) -> T {
     match self {
       Option::Some(value) => value
       Option::None => fallback
@@ -44,72 +44,70 @@ impl Option<T> {
 
 @derive(Equatable, Printable)
 class Demo is Base {
-  _name
-  _count = 0
+  _name: String
+  _count: Int = 0
 
   const _kind = #demo
 
-  @class _default_name = "anonymous"
+  Self._default_name = "anonymous"
 
-  @constructor
-  new(_ name, count) {
+  init Self(_ name, count) {
     _name = name
     _count = count
   }
 
-  @class
-  default() {
+  Self.default() -> Demo {
     Demo.new(_default_name, 0)
   }
 
-  name {
+  name -> String {
     _name
   }
 
-  name=(_ next) {
+  name=(_ next: String) {
     _name = next
   }
 
-  count {
+  count -> Int {
     _count
   }
 
-  increment() {
+  increment() -> Demo {
     _count += 1
     self
   }
 
-  reset() {
+  reset() -> Demo {
     _count = 0
     self
   }
 
   // Operator methods are ordinary message implementations.
-  +(_ other) { _count + other.count }
-  -(_ other) { _count - other.count }
-  *(_ factor) { _count * factor }
-  /(_ divisor) { _count / divisor }
-  %(_ divisor) { _count % divisor }
-  ~/(_ divisor) { _count ~/ divisor }
-  **(_ exponent) { _count ** exponent }
-  &(_ other) { _count & other }
-  |(_ other) { _count | other }
-  ^(_ other) { _count ^ other }
-  ~() { ~_count }
-  <<(_ bits) { _count << bits }
-  >>(_ bits) { _count >> bits }
-  ==(_ other) { _count == other.count }
-  !=(_ other) { _count != other.count }
-  <(_ other) { _count < other.count }
-  <=(_ other) { _count <= other.count }
-  >(_ other) { _count > other.count }
-  >=(_ other) { _count >= other.count }
-  and(_ other) { _count and other }
-  or(_ other) { _count or other }
-  is(_ candidate) { self.class == candidate }
-  not() { false }
+  +(_ other: Demo) -> Int = _count + other.count
+  -(_ other: Demo) -> Int = _count - other.count
+  *(_ factor: Int) -> Int = _count * factor
+  /(_ divisor: Int) -> Int = _count / divisor
+  %(_ divisor: Int) -> Int = _count % divisor
+  ~/(_ divisor: Int) -> Int = _count ~/ divisor
+  **(_ exponent: Int) -> Int = _count ** exponent
+  &(_ other: Int) -> Int = _count & other
+  |(_ other: Int) -> Int = _count | other
+  ^(_ other: Int) -> Int = _count ^ other
+  ~() -> Int = ~_count
+  <<(_ bits: Int) -> Int = _count << bits
+  >>(_ bits: Int) -> Int = _count >> bits
+  ==(_ other: Demo) -> Bool = _count == other.count
+  !=(_ other: Demo) -> Bool = _count != other.count
+  <(_ other: Demo) -> Bool = _count < other.count
+  <=(_ other: Demo) -> Bool = _count <= other.count
+  >(_ other: Demo) -> Bool = _count > other.count
+  >=(_ other: Demo) -> Bool = _count >= other.count
+  and(_ other: Dynamic) -> Dynamic = _count and other
+  or(_ other: Dynamic) -> Dynamic = _count or other
+  is(_ candidate: Dynamic) -> Bool = self.class == candidate
+  not() -> Bool = false
 
-  [_ index] {
+  [_ index: Int] -> String | Int {
     if (index == 0) {
       _name
     } else {
@@ -117,7 +115,7 @@ class Demo is Base {
     }
   }
 
-  [_ index]=(_ value) {
+  [_ index: Int]=(_ value: String | Int) {
     if (index == 0) {
       _name = value
     } else {
@@ -127,7 +125,7 @@ class Demo is Base {
 
   @requires(_name != "")
   @ensures(result != None)
-  describe() {
+  describe() -> String {
     let prefix = "Demo"
     "\(prefix)(name=\(_name), count=\(_count))"
   }
@@ -138,12 +136,11 @@ class Demo is Base {
 
 @native
 class FileDescriptor {
-  @constructor
-  open(_ path) {
+  init Self.open(_ path) {
     _path = path
   }
 
-  close() {
+  close() -> FileDescriptor {
     self
   }
 }
@@ -309,20 +306,18 @@ let ranges = 1..10
 // ---------------------------------------------------------------------------
 
 class DemoError is Error {
-  @get @set _message
+  @get @set _message: String
 
-  @constructor
-  new(_ message) {
+  init Self(_ message) {
     _message = message
   }
 
-  message { _message }
+  message -> String = _message
 }
 
 
 class Harness {
-  @class
-  safe_operation() {
+  Self.safe_operation() -> Dynamic {
     try {
       if (answer == 42) {
         DemoError.new("expected demo failure").raise()
@@ -339,21 +334,21 @@ class Harness {
     }
   }
 
-  @class
-  raise_directly() {
+  Self.raise_directly() -> Never {
     throw DemoError.new("raised")
   }
 
-  @class
-  early_return(_ flag) {
+  Self.early_return(_ flag: Bool) -> Symbol {
     if (flag) {
       return #early
     }
     return #late
   }
 
-  @class
-  render(_ value, count) {
+  Self.render(
+    _ value: Demo | None,
+    count: Int
+  ) -> { value: String, count: Int, ok: Bool } {
     let normalized = value?.name ?? "unknown"
     let numbers = [1, 2, 3]
     let summary = {

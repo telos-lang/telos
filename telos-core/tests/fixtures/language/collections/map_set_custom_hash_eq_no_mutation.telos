@@ -10,18 +10,17 @@
 class Pt {
   mut _x
   mut _y
-  x { _x }
-  y { _y }
+  x -> Int = _x
+  y -> Int = _y
 
-  @constructor
-  new(_ x, _ y) {
+  init Self(_ x, _ y) {
     _x = x
     _y = y
   }
-  ==(_ other) {
+  ==(_ other: Pt) -> Bool {
     return _x == other.x and _y == other.y
   }
-  hash {
+  hash -> Int {
     return _x * 31 + _y
   }
 }

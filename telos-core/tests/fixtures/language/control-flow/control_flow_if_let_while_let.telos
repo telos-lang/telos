@@ -10,7 +10,7 @@ if let Option::Some(x) = opt {
 }
 
 class Helper {
-  @class makeNone -> Option<Int> { Option::None }
+  Self.makeNone -> Option<Int> = Option::None
 }
 let mut optNone = Helper.makeNone
 if let Option::Some(y) = optNone {
@@ -33,7 +33,7 @@ if let { name: n, version: v } = rec {
 // 3. while let with iterator/cursor
 class Counter {
   @get mut _curr
-  @constructor new() { _curr = 0 }
+  init Self() { _curr = 0 }
 
   next -> Option<Int> {
     if (_curr < 3) {
@@ -53,7 +53,7 @@ while let Option::Some(val) = c.next {
 // 4. while let with tuple destructuring
 class PairGen {
   @get mut _step
-  @constructor new() { _step = 0 }
+  init Self() { _step = 0 }
 
   next -> Option<(Int, Int)> {
     if (_step < 2) {

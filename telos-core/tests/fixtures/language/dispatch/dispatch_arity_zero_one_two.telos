@@ -3,13 +3,13 @@
 // status: PASS
 
 class Overload {
-  m() {
+  m() -> Int {
     return 0;
   }
-  m(_ a) {
+  m(_ a: Int) -> Int {
     return a;
   }
-  m(_ a, _ b) {
+  m(_ a: Int, _ b: Int) -> Int {
     return a + b;
   }
 }

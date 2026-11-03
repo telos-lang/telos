@@ -7,7 +7,7 @@
 // `functions_method_reflection.telos`).
 
 class Greeter {
-  greet(_ name) {
+  greet(_ name: String) -> String {
     return "Hello, " + name;
   }
 }

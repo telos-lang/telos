@@ -3,43 +3,43 @@
 
 class CustomVal {
   @get mut _val
-  @constructor new(_ val) { _val = val }
+  init Self(_ val) { _val = val }
 
-  +(_ other: Dynamic) {
+  +(_ other: Dynamic) -> CustomVal {
     if (other is CustomVal) {
       return CustomVal.new(_val + other.val)
     }
     unsupported
   }
 
-  +(from other: Dynamic) {
+  +(from other: Dynamic) -> CustomVal {
     if (other is Int) {
       return CustomVal.new(other + _val)
     }
     unsupported
   }
 
-  -(from other: Dynamic) {
+  -(from other: Dynamic) -> CustomVal {
     if (other is Int) {
       return CustomVal.new(other - _val)
     }
     unsupported
   }
 
-  /(from other: Dynamic) {
+  /(from other: Dynamic) -> CustomVal {
     if (other is Int) {
       return CustomVal.new(other ~/ _val)
     }
     unsupported
   }
 
-  toString { "CustomVal(\(_val))" }
+  toString -> String = "CustomVal(\(_val))"
 }
 
 class SubVal is CustomVal {
-  @constructor new(_ val) { super.new(val) }
+  init Self(_ val) { super.new(val) }
 
-  +(from other: Dynamic) {
+  +(from other: Dynamic) -> CustomVal {
     CustomVal.new(999)
   }
 }

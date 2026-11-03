@@ -7,10 +7,10 @@ from universe.collections.iteration import Iterator as CanonicalIterator, Iterab
 
 /// Mutable sequence of octets with byte-oriented operations.
 native class Bytes is Collection {
-  @class
-  native new(_ value: Dynamic) -> Bytes
-  @class
-  internal native rawFromString(_ value: String) -> Bytes
+
+  native Self.new(_ value: Dynamic) -> Bytes
+
+  internal native Self.rawFromString(_ value: String) -> Bytes
   internal native rawSize -> Int
   internal native rawAt(_ index: Int) -> Int
   internal native rawSet(_ index: Int, _ value: Int) -> Dynamic
@@ -20,21 +20,21 @@ native class Bytes is Collection {
   internal native rawUtf8 -> Option<String>
   internal native rawUtf8Lossy -> String
   internal native rawEqualsConstantTime(_ other: Bytes) -> Bool
-  size { self.rawSize }
+  size -> Int = self.rawSize
 
-  first {
+  first -> Option<Int> {
     if self.size == 0 { return None }
     return Some(self.at(0))
   }
 
-  last {
+  last -> Option<Int> {
     if self.size == 0 { return None }
     return Some(self.at(self.size - 1))
   }
 
-  at(_ i) { self.rawAt(i) }
+  at(_ i: Int) -> Int = self.rawAt(i)
 
-  get(_ index) {
+  get(_ index: Int) -> Option<Int> {
     let mut raw = self.rawAt(index)
     let mut len = self.size
     let mut i = index
@@ -45,7 +45,7 @@ native class Bytes is Collection {
     return None
   }
 
-  [_ index] {
+  [_ index: Dynamic] -> Dynamic {
     if Range.hasInstance(index) {
       return index.rawSliceBounds(self.size).match(
         ok: |bounds| {
@@ -69,7 +69,7 @@ native class Bytes is Collection {
     throw IndexError.new("Bytes index out of range")
   }
 
-  [_ index, default] {
+  [_ index: Dynamic, default: Dynamic] -> Dynamic {
     let mut raw = self.rawAt(index)
     let mut len = self.size
     let mut i = index
@@ -80,7 +80,7 @@ native class Bytes is Collection {
     return default
   }
 
-  get(_ index, orElse) {
+  get(_ index: Int, orElse: (Int) -> Int) -> Int {
     let mut raw = self.rawAt(index)
     let mut len = self.size
     let mut i = index
@@ -92,10 +92,10 @@ native class Bytes is Collection {
   }
 
   /// Returns a fresh iterator over the bytes.
-  iterator -> BytesIterator { BytesIterator.new(self) }
+  iterator -> BytesIterator = BytesIterator.new(self)
 
   /// Writes an octet at `i` and returns the byte buffer.
-  set(_ i, _ v) {
+  set(_ i: Int, _ v: Dynamic) -> Bytes {
     if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
       throw ArgumentError.new("Bytes#set: value must be an integer in 0..255")
     }
@@ -110,13 +110,13 @@ native class Bytes is Collection {
   }
 
   /// Writes an octet using the collection assignment protocol.
-  at(_ i, put) { return self.set(i, put) }
+  at(_ i: Int, put: Dynamic) -> Bytes { return self.set(i, put) }
 
   /// Writes an octet using subscript assignment.
-  [_ i]=(_ val) { return self.set(i, val) }
+  [_ i: Int]=(_ val: Dynamic) -> Bytes { return self.set(i, val) }
 
   /// Fills the buffer with one octet and returns the buffer.
-  fill(_ v) {
+  fill(_ v: Dynamic) -> Bytes {
     if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
       throw ArgumentError.new("Bytes#fill: value must be an integer in 0..255")
     }
@@ -125,19 +125,19 @@ native class Bytes is Collection {
   }
 
   /// Overwrites every byte with zero and returns the byte buffer.
-  zeroize {
+  zeroize -> Bytes {
     self.rawFill(0)
     return self
   }
 
   /// Decodes bytes as UTF-8, returning `None` for invalid data.
-  utf8 { self.rawUtf8 }
+  utf8 -> Option<String> = self.rawUtf8
 
   /// Decodes bytes as UTF-8, replacing invalid sequences.
-  utf8Lossy { self.rawUtf8Lossy }
+  utf8Lossy -> String = self.rawUtf8Lossy
 
   /// Returns the half-open slice `[start, end)`.
-  slice(_ start, _ end) {
+  slice(_ start: Int, _ end: Int) -> Bytes {
     if start < 0 or end < start or end > self.size {
       throw ArgumentError.new("Bytes#slice: range must satisfy 0 <= start <= end <= size")
     }
@@ -145,7 +145,7 @@ native class Bytes is Collection {
   }
 
   /// Copies this buffer into `dst` starting at `offset`.
-  copyInto(_ dst, _ offset) {
+  copyInto(_ dst: Bytes, _ offset: Int) -> Bytes {
     if not Bytes.hasInstance(dst) {
       throw ArgumentError.new("Bytes#copyInto: destination must be a Bytes")
     }
@@ -157,7 +157,7 @@ native class Bytes is Collection {
   }
 
   /// Returns a new buffer containing this buffer followed by `other`.
-  concat(_ other) {
+  concat(_ other: Bytes) -> Bytes {
     if not Bytes.hasInstance(other) {
       throw ArgumentError.new("Bytes#concat: argument must be a Bytes")
     }
@@ -168,10 +168,10 @@ native class Bytes is Collection {
   }
 
   /// Compares buffers without early exit on differing bytes.
-  equalsConstantTime(_ other) { self.rawEqualsConstantTime(other) }
+  equalsConstantTime(_ other: Bytes) -> Bool = self.rawEqualsConstantTime(other)
 
   /// Compares byte buffers by length and corresponding octets.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if Bytes.hasInstance(other) {
       let mut same = self.size == other.size
       let mut i = 0
@@ -185,15 +185,15 @@ native class Bytes is Collection {
   }
 
   /// Returns the inverse of structural byte-buffer equality.
-  !=(_ other) {
+  !=(_ other: Dynamic) -> Bool {
     return not (self == other)
   }
 
   /// Renders the byte count without exposing contents.
-  toString { "Bytes(" + self.size.toString + ")" }
+  toString -> String = "Bytes(" + self.size.toString + ")"
 
   /// Copies the bytes into a list of integers.
-  toList {
+  toList -> List<Int> {
     let out: List<Int> = []
     for b in self {
       out.append(b)
@@ -202,10 +202,10 @@ native class Bytes is Collection {
   }
 
   /// Returns an immutable tuple snapshot of the bytes.
-  toTuple { Tuple.rawFromList(self.toList) }
+  toTuple -> Dynamic = Tuple.rawFromList(self.toList)
 
-  @class
-  fromString(_ s) {
+
+  Self.fromString(_ s: String) -> Bytes {
     if not String.hasInstance(s) {
       throw ArgumentError.new("Bytes.fromString: argument must be a String")
     }
@@ -213,8 +213,8 @@ native class Bytes is Collection {
   }
 
   /// Builds a byte buffer from a list of octet values.
-  @class
-  fromList(_ list) {
+
+  Self.fromList(_ list: Dynamic) -> Bytes {
     if not List.hasInstance(list) {
       throw ArgumentError.new("Bytes.fromList: argument must be a List")
     }
@@ -233,8 +233,8 @@ class BytesIterator {
   mut _index: Int
   mut _done: Bool
 
-  @constructor
-  new(_ source: Bytes) {
+
+  init Self(_ source: Bytes) {
     _source = source
     _index = 0
     _done = false
@@ -251,7 +251,7 @@ class BytesIterator {
     Some(value)
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl CanonicalIterator for BytesIterator {
@@ -261,24 +261,24 @@ impl CanonicalIterator for BytesIterator {
 impl CanonicalIterable for Bytes {
   type Item = Int
   type Iterator = BytesIterator
-  iterator -> BytesIterator { BytesIterator.new(self) }
+  iterator -> BytesIterator = BytesIterator.new(self)
 }
 
 class OpenMode {
   mut _name
-  @constructor
-  private named(_ n) { _name = n }
-  @class
-  read { OpenMode.named("read") }
-  @class
-  write { OpenMode.named("write") }
-  @class
-  append { OpenMode.named("append") }
-  @class
-  readWrite { OpenMode.named("readWrite") }
-  name { _name }
+
+  private init Self.named(_ n) { _name = n }
+
+  Self.read -> OpenMode = OpenMode.named("read")
+
+  Self.write -> OpenMode = OpenMode.named("write")
+
+  Self.append -> OpenMode = OpenMode.named("append")
+
+  Self.readWrite -> OpenMode = OpenMode.named("readWrite")
+  name via _name
   /// Compares open modes by name.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not OpenMode.hasInstance(other) {
       return false
     }
@@ -286,17 +286,17 @@ class OpenMode {
   }
 
   /// Returns the inverse of open-mode equality.
-  !=(_ other) { return not (self == other) }
+  !=(_ other: Dynamic) -> Bool { return not (self == other) }
 
   /// Returns the qualified mode name.
-  toString { "OpenMode." + _name }
+  toString -> String = "OpenMode." + _name
 }
 
 class Path {
   mut _bytes
   mut _hash
-  @constructor
-  of(_ s) {
+
+  init Self.of(_ s) {
     if not String.hasInstance(s) {
       throw ArgumentError.new("Path.of: argument must be a String")
     }
@@ -304,8 +304,8 @@ class Path {
     _hash = Path.contentHash(_bytes)
   }
 
-  @constructor
-  ofBytes(_ b) {
+
+  init Self.ofBytes(_ b) {
     if not Bytes.hasInstance(b) {
       throw ArgumentError.new("Path.ofBytes: argument must be a Bytes")
     }
@@ -313,8 +313,8 @@ class Path {
     _hash = Path.contentHash(_bytes)
   }
 
-  @class
-  contentHash(_ bytes) {
+
+  Self.contentHash(_ bytes: Bytes) -> Int {
     let mut acc = 1
     let mut i = 0
     while i < bytes.size {
@@ -324,11 +324,11 @@ class Path {
     return acc
   }
 
-  bytes { _bytes.slice(0, _bytes.size) }
-  hash { _hash }
+  bytes -> Bytes = _bytes.slice(0, _bytes.size)
+  hash -> Int = _hash
 
   /// Compares paths by cached hash and byte contents.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not Path.hasInstance(other) {
       return false
     }
@@ -339,12 +339,12 @@ class Path {
   }
 
   /// Returns the inverse of path equality.
-  !=(_ other) { return not (self == other) }
+  !=(_ other: Dynamic) -> Bool { return not (self == other) }
 
   /// Reports whether the path starts at the root.
-  isAbsolute { _bytes.size > 0 and _bytes.at(0) == 47 }
+  isAbsolute -> Bool = _bytes.size > 0 and _bytes.at(0) == 47
 
-  join(_ other) {
+  join(_ other: Path) -> Path {
     if not Path.hasInstance(other) {
       throw ArgumentError.new("Path#join: argument must be a Path")
     }
@@ -362,7 +362,7 @@ class Path {
     return Path.ofBytes(combined)
   }
 
-  parent {
+  parent -> Option<Path> {
     let mut len = _bytes.size
     while len > 0 and _bytes.at(len - 1) == 47 {
       len = len - 1
@@ -387,7 +387,7 @@ class Path {
     return Path.ofBytes(_bytes.slice(0, pLen))
   }
 
-  fileName {
+  fileName -> Option<Path> {
     let mut len = _bytes.size
     if len > 0 and _bytes.at(len - 1) == 47 {
       return None
@@ -406,7 +406,7 @@ class Path {
     return Path.ofBytes(nameBytes)
   }
 
-  extension {
+  extension -> Option<String> {
     let namePath = self.fileName
     if namePath == None {
       return None
@@ -423,7 +423,7 @@ class Path {
     return extBytes.utf8
   }
 
-  components {
+  components -> List<Dynamic> {
     let mut res = List<Dynamic>.new()
     let mut i = 0
     let mut len = _bytes.size
@@ -442,7 +442,7 @@ class Path {
     return res
   }
 
-  toString { _bytes.utf8Lossy }
+  toString -> String = _bytes.utf8Lossy
 }
 
 
@@ -453,11 +453,11 @@ native class Resource is Object {
   internal native rawClose() -> Dynamic
   internal native rawIsClosed -> Bool
   internal native ensureOpen -> Unit
-  close {
+  close -> Result<Unit, Error> {
     self.rawClose()
     return Result::Ok(None)
   }
-  isClosed { self.rawIsClosed }
+  isClosed -> Bool = self.rawIsClosed
 }
 
 class UnflushedError is Error {}
@@ -468,8 +468,8 @@ class WriteZeroError is Error {}
 class BytesReader is Resource {
   mut _data
   mut _pos
-  @constructor
-  new(_ source) {
+
+  init Self(_ source) {
     if not Bytes.hasInstance(source) {
       throw ArgumentError.new("BytesReader source must be a Bytes")
     }
@@ -479,7 +479,7 @@ class BytesReader is Resource {
   }
 
   /// Reads up to the destination capacity and returns the byte count.
-  read(_ dst) {
+  read(_ dst: Bytes) -> Future<Int> {
     if not Bytes.hasInstance(dst) {
       throw ArgumentError.new("dst must be a Bytes")
     }
@@ -502,14 +502,14 @@ class BytesReader is Resource {
 
 class BytesWriter is Resource {
   mut _chunks
-  @constructor
-  new() {
+
+  init Self() {
     self.attach("BytesWriter")
     _chunks = List<Dynamic>.new()
   }
 
   /// Appends a copy of `src` and returns the number of bytes written.
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     if not Bytes.hasInstance(src) {
       throw ArgumentError.new("src must be a Bytes")
     }
@@ -521,11 +521,11 @@ class BytesWriter is Resource {
     return Future.value(src.size)
   }
 
-  flush {
+  flush -> Future<Dynamic> {
     return Future.value(None)
   }
 
-  toBytes {
+  toBytes -> Bytes {
     let mut total = 0
     let mut it = _chunks.iterator
     let mut step = it.next
@@ -553,8 +553,8 @@ class BufferedWriter is Resource {
   mut _buf
   mut _len
   mut _busy
-  @constructor
-  new(_ inner) {
+
+  init Self(_ inner) {
     self.attach("BufferedWriter")
     _inner = inner
     _buf = Bytes.new(8192)
@@ -562,9 +562,9 @@ class BufferedWriter is Resource {
     _busy = false
   }
 
-  pending { _len }
+  pending -> Int = _len
 
-  restorePending(_ chunk, _ offset) {
+  restorePending(_ chunk: Bytes, _ offset: Int) -> Unit {
     let remaining = chunk.size - offset
     if remaining == 0 {
       _len = 0
@@ -575,7 +575,7 @@ class BufferedWriter is Resource {
     ()
   }
 
-  drainFrom(_ chunk, _ offset) {
+  drainFrom(_ chunk: Bytes, _ offset: Int) -> Future<Dynamic> {
     let remaining = chunk.size - offset
     if remaining == 0 {
       _len = 0
@@ -606,7 +606,7 @@ class BufferedWriter is Resource {
     }
   }
 
-  drainBuffer {
+  drainBuffer -> Future<Dynamic> {
     if _len == 0 {
       return Future.value(None)
     }
@@ -614,14 +614,14 @@ class BufferedWriter is Resource {
     self.drainFrom(chunk, 0)
   }
 
-  closeClean {
+  closeClean -> Result<Unit, Error> {
     let result = _inner.close
     super.close()
     result
   }
 
   /// Writes `src`, buffering small writes and draining large writes.
-  write(_ src) {
+  write(_ src: Bytes) -> Future<Int> {
     if not Bytes.hasInstance(src) {
       throw ArgumentError.new("src must be a Bytes")
     }
@@ -691,7 +691,7 @@ class BufferedWriter is Resource {
   }
 
   /// Drains buffered data and flushes the wrapped writer.
-  flush {
+  flush -> Future<Dynamic> {
     self.ensureOpen
     if self.isClosed {
       throw UseAfterCloseError.new("cannot flush closed BufferedWriter")
@@ -718,7 +718,7 @@ class BufferedWriter is Resource {
     }
   }
 
-  close {
+  close -> Result<Unit, Error> {
     if self.isClosed {
       return Result::Ok(None)
     }
@@ -732,7 +732,7 @@ class BufferedWriter is Resource {
   }
 
   /// Drains, flushes, and closes the wrapped writer.
-  finish {
+  finish -> Future<Result<Unit, Error>> {
     if self.isClosed {
       throw UseAfterCloseError.new("cannot finish closed BufferedWriter")
     }
@@ -766,8 +766,8 @@ class BufferedReader is Resource {
   mut _buf
   mut _pos
   mut _len
-  @constructor
-  new(_ inner) {
+
+  init Self(_ inner) {
     self.attach("BufferedReader")
     _inner = inner
     _buf = Bytes.new(8192)
@@ -776,7 +776,7 @@ class BufferedReader is Resource {
   }
 
   /// Reads from the wrapped reader into `dst`.
-  read(_ dst) {
+  read(_ dst: Bytes) -> Future<Int> {
     if not Bytes.hasInstance(dst) {
       throw ArgumentError.new("dst must be a Bytes")
     }
@@ -813,7 +813,7 @@ class BufferedReader is Resource {
     }
   }
 
-  close {
+  close -> Result<Unit, Error> {
     if self.isClosed {
       return Result::Ok(None)
     }

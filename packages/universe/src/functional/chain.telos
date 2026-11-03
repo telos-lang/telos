@@ -9,10 +9,10 @@ data Chain<T> {
 }
 
 impl<T> Chain<T> {
-  @class empty -> Chain<T> { Chain<T>::Empty }
+  Self.empty -> Chain<T> = Chain<T>::Empty
 
-  @class
-  fromIterable<I>(_ values: I) -> Chain<T>
+
+  Self.fromIterable<I>(_ values: I) -> Chain<T>
     where I |= Iterable, <I as Iterable>::Item == T
   {
     let mut result: Chain<T> = Chain<T>::Empty
@@ -28,7 +28,7 @@ impl<T> Chain<T> {
     result.reverse
   }
 
-  prepend(_ value: T) -> Chain<T> { Chain<T>::Link(value, self) }
+  prepend(_ value: T) -> Chain<T> = Chain<T>::Link(value, self)
 
   isEmpty -> Bool {
     match self {
@@ -196,7 +196,7 @@ impl<T> Chain<T> {
     self.drop(index).first
   }
 
-  iterator -> ChainIterator<T> { ChainIterator<T>.new(self) }
+  iterator -> ChainIterator<T> = ChainIterator<T>.new(self)
 
   /// Finds the first matching value; no later predicate is evaluated.
   find(_ predicate: (T) -> Bool) -> Option<T> {
@@ -251,7 +251,7 @@ impl<T> Chain<T> {
     result.reverse
   }
 
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if not Chain.hasInstance(other) { return false }
     let mut left: Chain<T> = self
     let mut right: Chain<T> = other
@@ -271,7 +271,7 @@ impl<T> Chain<T> {
       }
     }
   }
-  !=(_ other) -> Bool { not (self == other) }
+  !=(_ other: Dynamic) -> Bool = not (self == other)
   hash -> Int {
     self.fold(initial: 17, using: |hash, value| { (hash * 31 + value.hash) % 999999937 })
   }
@@ -281,7 +281,7 @@ data Partition<T>(matching: Chain<T>, remaining: Chain<T>)
 
 class ChainIterator<T> {
   mut _remaining: Chain<T>
-  @constructor new(_ values: Chain<T>) { _remaining = values }
+  init Self(_ values: Chain<T>) { _remaining = values }
   next -> Option<T> {
     match _remaining {
       Chain::Empty => Option::None
@@ -296,23 +296,23 @@ impl<T> Iterator for ChainIterator<T> {
 impl<T> Iterable for Chain<T> {
   type Item = T
   type Iterator = ChainIterator<T>
-  iterator -> ChainIterator<T> { ChainIterator<T>.new(self) }
+  iterator -> ChainIterator<T> = ChainIterator<T>.new(self)
 }
 
 /// A sequence with a statically required first element.
 data NonEmpty<T>(head: T, tail: Chain<T>)
 
 impl<T> NonEmpty<T> {
-  @class
-  fromChain(_ values: Chain<T>) -> Option<NonEmpty<T>> {
+
+  Self.fromChain(_ values: Chain<T>) -> Option<NonEmpty<T>> {
     match values {
       Chain::Empty => Option::None
       Chain::Link(head, rest) => Option::Some(NonEmpty<T>(head: head, tail: rest))
     }
   }
-  @class one(_ value: T) -> NonEmpty<T> { NonEmpty<T>(head: value, tail: Chain<T>::Empty) }
-  toChain -> Chain<T> { self.tail.prepend(self.head) }
-  size -> Int { 1 + self.tail.size }
+  Self.one(_ value: T) -> NonEmpty<T> = NonEmpty<T>(head: value, tail: Chain<T>::Empty)
+  toChain -> Chain<T> = self.tail.prepend(self.head)
+  size -> Int = 1 + self.tail.size
   map<U>(_ f: (T) -> U) -> NonEmpty<U> {
     let head = f.call(self.head)
     NonEmpty<U>(head: head, tail: self.tail.map(f))
@@ -326,23 +326,23 @@ impl<T> NonEmpty<T> {
     NonEmpty<T>(head: self.head, tail: self.tail.append(other.toChain))
   }
   /// No identity argument is needed because a first value always exists.
-  reduce(_ f: (T, T) -> T) -> T { self.tail.fold(initial: self.head, using: f) }
+  reduce(_ f: (T, T) -> T) -> T = self.tail.fold(initial: self.head, using: f)
   /// Filtering may remove every value, so the result deliberately is Chain<U>.
-  filterMap<U>(_ f: (T) -> Option<U>) -> Chain<U> { self.toChain.filterMap(f) }
-  filter(_ predicate: (T) -> Bool) -> Chain<T> { self.toChain.filter(predicate) }
-  iterator -> ChainIterator<T> { self.toChain.iterator }
-  ==(_ other) -> Bool {
+  filterMap<U>(_ f: (T) -> Option<U>) -> Chain<U> = self.toChain.filterMap(f)
+  filter(_ predicate: (T) -> Bool) -> Chain<T> = self.toChain.filter(predicate)
+  iterator -> ChainIterator<T> = self.toChain.iterator
+  ==(_ other: Dynamic) -> Bool {
     if not NonEmpty.hasInstance(other) { return false }
     self.head == other.head and self.tail == other.tail
   }
-  !=(_ other) -> Bool { not (self == other) }
-  hash -> Int { self.toChain.hash }
+  !=(_ other: Dynamic) -> Bool = not (self == other)
+  hash -> Int = self.toChain.hash
 }
 
 impl<T> Iterable for NonEmpty<T> {
   type Item = T
   type Iterator = ChainIterator<T>
-  iterator -> ChainIterator<T> { self.toChain.iterator }
+  iterator -> ChainIterator<T> = self.toChain.iterator
 }
 
 export Chain, ChainIterator, NonEmpty, Partition

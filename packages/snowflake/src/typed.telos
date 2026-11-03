@@ -9,23 +9,21 @@ data TypedSnowflake<Domain, Format> private(_ value: SnowflakeId, _ layout: Snow
 
 impl<Domain, Format> TypedSnowflake<Domain, Format> {
   /// Explicitly assert the domain and format of a validated 63-bit ID.
-  @class
-  fromId(_ value: SnowflakeId, _ layout: SnowflakeLayout) -> TypedSnowflake<Domain, Format> {
+  Self.fromId(_ value: SnowflakeId, _ layout: SnowflakeLayout) -> TypedSnowflake<Domain, Format> {
     TypedSnowflake<Domain, Format>(value, layout)
   }
 
-  @class
-  parse(_ text: String, _ layout: SnowflakeLayout) -> Result<TypedSnowflake<Domain, Format>, SnowflakeParseError> {
+  Self.parse(_ text: String, _ layout: SnowflakeLayout) -> Result<TypedSnowflake<Domain, Format>, SnowflakeParseError> {
     match SnowflakeId.parse(text) {
       Result::Ok(value) => Result::Ok(TypedSnowflake<Domain, Format>(value, layout))
       Result::Error(error) => Result::Error(error)
     }
   }
 
-  timeMillis -> Int { self.value.timeMillis(using: self.layout) }
-  node -> Int { self.value.node(using: self.layout) }
-  step -> Int { self.value.step(using: self.layout) }
-  toString -> String { self.value.toString }
+  timeMillis -> Int = self.value.timeMillis(using: self.layout)
+  node -> Int = self.value.node(using: self.layout)
+  step -> Int = self.value.step(using: self.layout)
+  toString -> String = self.value.toString
 
   ==(_ other: Dynamic) -> Bool {
     if not TypedSnowflake.hasInstance(other) { return false }
@@ -47,24 +45,21 @@ class TypedSnowflakeNode<Domain, Format> {
   _node: SnowflakeNode
   _layout: SnowflakeLayout
 
-  @constructor
-  private create(_ node: SnowflakeNode, _ layout: SnowflakeLayout) {
+  private init Self.create(_ node: SnowflakeNode, _ layout: SnowflakeLayout) {
     self._node = node
     self._layout = layout
   }
 
-  @class
-  configured(_ nodeId: Int, _ layout: SnowflakeLayout) -> TypedSnowflakeNode<Domain, Format> {
+  Self.configured(_ nodeId: Int, _ layout: SnowflakeLayout) -> TypedSnowflakeNode<Domain, Format> {
     TypedSnowflakeNode<Domain, Format>.create(SnowflakeNode.configured(nodeId: nodeId, layout: layout), layout)
   }
 
-  @class
-  twitter(_ nodeId: Int) -> TypedSnowflakeNode<Domain, Format> {
+  Self.twitter(_ nodeId: Int) -> TypedSnowflakeNode<Domain, Format> {
     TypedSnowflakeNode<Domain, Format>.configured(nodeId, SnowflakeLayout.twitter)
   }
 
-  nodeId -> Int { self._node.nodeId }
-  layout -> SnowflakeLayout { self._layout }
+  nodeId -> Int = self._node.nodeId
+  layout -> SnowflakeLayout = self._layout
 
   generate() -> TypedSnowflake<Domain, Format> {
     TypedSnowflake<Domain, Format>.fromId(self._node.generate(), self._layout)

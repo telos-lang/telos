@@ -3,10 +3,10 @@
 // status: PASS
 
 class Point {
-  move(_ to, _ duration) {
+  move(_ to: Int, _ duration: Int) -> String {
     return "positional";
   }
-  move(to, duration) {
+  move(to: Int, duration: Int) -> String {
     return "labeled";
   }
 }

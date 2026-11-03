@@ -12,8 +12,7 @@ class ParseError {
   mut _contexts: List<String>
   mut _message: Option<String>
 
-  @constructor
-  new(
+  init Self.new(
     _ offset: Int,
     _ expected: List<String>,
     _ contexts: List<String>,
@@ -46,28 +45,24 @@ class ParseError {
   }
 
   /// An error expecting a single described token at `offset`.
-  @class
-  expecting(_ offset: Int, _ expected: String) -> ParseError {
+  Self.expecting(_ offset: Int, _ expected: String) -> ParseError {
     let expectedList = List<String>.new()
     expectedList.append(expected)
     ParseError.new(offset, expectedList, List<String>.new(), None)
   }
 
   /// A free-form rejection at `offset`, such as a semantic failure.
-  @class
-  messageAt(_ offset: Int, _ message: String) -> ParseError {
+  Self.messageAt(_ offset: Int, _ message: String) -> ParseError {
     ParseError.new(offset, List<String>.new(), List<String>.new(), Some(message))
   }
 
   /// An internal invariant violation, such as a non-progressing repetition.
-  @class
-  internalAt(_ offset: Int, _ message: String) -> ParseError {
+  Self.internalAt(_ offset: Int, _ message: String) -> ParseError {
     ParseError.messageAt(offset, "internal grammar error: " + message)
   }
 
   /// String-list membership without depending on trait dispatch.
-  @class
-  listContains(_ list: List<String>, _ value: String) -> Bool {
+  Self.listContains(_ list: List<String>, _ value: String) -> Bool {
     let mut i = 0
     while i < list.size {
       if list.at(i) == value {

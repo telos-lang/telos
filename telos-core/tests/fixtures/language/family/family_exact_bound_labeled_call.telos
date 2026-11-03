@@ -7,9 +7,8 @@
 class Point {
   mut _x
   mut _y
-  @constructor
-  new(_ x, _ y) { _x = x; _y = y }
-  move(to, duration) {
+  init Self(_ x, _ y) { _x = x; _y = y }
+  move(to: Int, duration: Int) -> String {
     return "moved to " + to.toString + " over " + duration.toString
   }
 }

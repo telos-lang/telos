@@ -3,7 +3,7 @@ from experiments.schemas import ModelSchema, Parameter, Codecs
 
 data NoiseModel(rate: Float, noise: Float, family: String)
 class Models {
-  @class schema -> ModelSchema<NoiseModel, 3> {
+  Self.schema -> ModelSchema<NoiseModel, 3> {
     let rate = Parameter<NoiseModel, Float>.new("rate",
       focus: Lens<NoiseModel, Float>.new(get: |model| { model.rate }, set: |model, value| {
         NoiseModel(rate: value, noise: model.noise, family: model.family)
@@ -19,7 +19,7 @@ class Models {
       }), codec: Codecs.categorical(labels))
     ModelSchema<NoiseModel, 0>.empty().append<Float, 1>(rate).append<Float, 2>(noise).append<String, 3>(family)
   }
-  @class run() -> Unit {
+  Self.run() -> Unit {
     let model = NoiseModel(rate: 2.0, noise: 0.25, family: "poisson")
     match Models.schema.encode(model) {
       Result::Ok(coordinates) => {

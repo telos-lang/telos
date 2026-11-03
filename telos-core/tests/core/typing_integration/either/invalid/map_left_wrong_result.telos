@@ -1,6 +1,5 @@
 class Probe {
-    @class
-    run(_ source: Either<String, Int>) {
+    Self.run(_ source: Either<String, Int>) -> Unit {
         let mut bad: Either<Int, Int> = source.mapLeft(|value| { true })
     }
 }

@@ -1,6 +1,5 @@
 class RowCorrelationProbe {
-    @class
-    compatible() {
+    Self.compatible() -> { id: Int, label: String } {
         let mut result = RowCalculus.sameRemainder(
             { id: 1, label: "left" },
             { id: 2, label: "right" }

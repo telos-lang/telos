@@ -6,8 +6,7 @@
 // `throw`. Observable side-effect order pins each.
 
 class EErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 
 // (a) normal completion
@@ -15,7 +14,7 @@ class EErr is Error {
 
 // (b) non-local return through the protected block
 class M {
-  run() {
+  run() -> String {
     || { return "early" }.ensure || { System.print("return-cleanup") }
     return "unreached"
   }

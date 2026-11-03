@@ -3,8 +3,10 @@
 class Sort {
   /// Sort list by comparator block, which takes (a, b) and returns true if a < b.
   /// Returns a new sorted list.
-  @class
-  by(_ list, _ comparator) {
+  Self.by<T>(
+    _ list: List<T>,
+    _ comparator: (T, T) -> Bool
+  ) -> List<T> {
     /// For now, return as-is. Full merge sort to be implemented.
     return list
   }

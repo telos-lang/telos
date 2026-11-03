@@ -5,9 +5,9 @@
 // yield one effective Method (or None), while integer `>>` keeps shift meaning.
 
 class Reflector {
-  value { 10 }
-  value() { 11 }
-  double(_ n) { n * 2 }
+  value -> Int = 10
+  value() -> Int = 11
+  double(_ n: Int) -> Int = n * 2
 }
 class Empty {}
 

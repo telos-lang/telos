@@ -7,22 +7,21 @@ class Counter {
   mut _val
   @invariant(self.val >= 0)
   
-  @constructor
-  new(_ init) {
+  init Self(_ init) {
     _val = init
   }
   
-  val { _val }
+  val -> Int = _val
   
   @requires(amount > 0)
   @ensures(self.val == old(self.val) + amount)
-  increment(_ amount) {
+  increment(_ amount: Int) -> Unit {
     _val = _val + amount
   }
   
   @requires(amount > 0)
   @ensures(self.val == old(self.val) - amount)
-  decrement(_ amount) {
+  decrement(_ amount: Int) -> Unit {
     _val = _val - amount
   }
 }

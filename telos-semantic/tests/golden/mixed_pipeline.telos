@@ -8,14 +8,13 @@ class User {
   mut _name: String
   mut _score: Int
 
-  @constructor
-  new(_ name: String, _ score: Int) {
+  init Self(_ name: String, _ score: Int) {
     _name = name
     _score = score
   }
 
-  name() -> String { _name }
-  score() -> Int { _score }
+  name() -> String = _name
+  score() -> Int = _score
 }
 
 class Repository<T> {
@@ -27,15 +26,13 @@ class Repository<T> {
 class UserRepository is Repository<User> {}
 
 class Normalizer {
-  @class
-  normalize(_ user: User) -> {name: String, score: Int} {
+  Self.normalize(_ user: User) -> {name: String, score: Int} {
     {name: user.name(), score: user.score()}
   }
 }
 
 class Pipeline {
-  @class
-  fetch(_ repo: UserRepository, _ fallback: Bool) {
+  Self.fetch(_ repo: UserRepository, _ fallback: Bool) -> {name: String, score: Int} {
     let mut user = if fallback {
       User.new("fallback", 0)
     } else {
@@ -48,15 +45,13 @@ class Pipeline {
 }
 
 class Presenter {
-  @class
-  present(_ record: {name: String, score: Int}) -> (String, Int) {
+  Self.present(_ record: {name: String, score: Int}) -> (String, Int) {
     ("user", 1)
   }
 }
 
 class Probe {
-  @class
-  run(_ repo: UserRepository, _ fallback: Bool) {
+  Self.run(_ repo: UserRepository, _ fallback: Bool) -> (String, Int, Int) {
     let mut record = Pipeline.fetch(repo, fallback)
 
     let mut bad: String = record

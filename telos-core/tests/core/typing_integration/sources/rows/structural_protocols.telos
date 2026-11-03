@@ -1,6 +1,5 @@
 class RowCapabilities {
-    @class
-    port<R: RecordFields>(_ environment: { config: { port: Int }, **R }) -> Int {
+    Self.port<R: RecordFields>(_ environment: { config: { port: Int }, **R }) -> Int {
         match environment {
             { config: c } => match c {
                 { port: p } => p
@@ -10,8 +9,7 @@ class RowCapabilities {
         }
     }
 
-    @class
-    host<R: RecordFields>(_ environment: { config: { host: String }, **R }) -> String {
+    Self.host<R: RecordFields>(_ environment: { config: { host: String }, **R }) -> String {
         match environment {
             { config: c } => match c {
                 { host: h } => h
@@ -23,16 +21,14 @@ class RowCapabilities {
 }
 
 class RowStructuralProbe {
-    @class
-    widthAndDepth() {
+    Self.widthAndDepth() -> Int {
         let mut env = { config: { port: 8080, host: "localhost", debug: true }, cache: "redis", requestId: "req-123" }
         let mut port = RowCapabilities.port(env)
         let mut host = RowCapabilities.host(env)
         port
     }
 
-    @class
-    widthOnly() {
+    Self.widthOnly() -> Int {
         let mut env = { config: { port: 9000 }, extra: "value" }
         RowCapabilities.port(env)
     }

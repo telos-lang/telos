@@ -19,15 +19,13 @@
 // 12 Probe preserves independent Int evidence beside higher-order flow.
 
 class Apply {
-  @class
-  apply(_ value: Int, with f: (Int) -> Int) -> Int {
+  Self.apply(_ value: Int, with f: (Int) -> Int) -> Int {
     f(value)
   }
 }
 
 class Factory {
-  @class
-  make(_ seed: Int) -> (Int) -> Int {
+  Self.make(_ seed: Int) -> (Int) -> Int {
     let mut total = seed
 
     let mut add: (Int) -> Int = |delta| {
@@ -45,8 +43,7 @@ class Factory {
 }
 
 class Service {
-  @class
-  run(_ seed: Int, _ chooseAlias: Bool) {
+  Self.run(_ seed: Int, _ chooseAlias: Bool) -> (Int, Int) {
     let mut original = Factory.make(seed)
     let mut alias = original
 
@@ -63,8 +60,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ seed: Int, _ chooseAlias: Bool) {
+  Self.run(_ seed: Int, _ chooseAlias: Bool) -> (Int, Int, Int) {
     let mut result = Service.run(seed, chooseAlias)
     let mut (first, second) = result
     let mut independent = 42

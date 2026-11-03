@@ -5,8 +5,7 @@ from ..errors import LogicError
 /// Evaluates numeric operators and comparisons without owning search state.
 class NumericOperations {
   /// Evaluates a numeric unary operator.
-  @class
-  internal arithmeticUnary(
+  internal Self.arithmeticUnary(
     _ operator: Symbol,
     _ value: Dynamic
   ) -> Result<Object, LogicError> {
@@ -33,8 +32,7 @@ class NumericOperations {
   }
 
   /// Evaluates binary arithmetic, retaining exact integer paths where available.
-  @class
-  internal arithmeticBinary(
+  internal Self.arithmeticBinary(
     _ operator: Symbol,
     _ left: Dynamic,
     _ right: Dynamic
@@ -180,8 +178,7 @@ class NumericOperations {
   }
 
   /// Tests a numeric relation, keeping integer pairs exact and handling NaN.
-  @class
-  internal numericRelation(_ operator: Symbol, _ left: Dynamic, _ right: Dynamic) -> Bool {
+  internal Self.numericRelation(_ operator: Symbol, _ left: Dynamic, _ right: Dynamic) -> Bool {
     if left is Float and left.isNaN or right is Float and right.isNaN {
       return operator == #notEqual
     }

@@ -1,15 +1,14 @@
 // area: errors
 // spec: annotations-construct.md
 // status: PASS
-// U-ANNOT-LAYOUT step 3: @construct derives a real constructor from declared
-// fields, own-fields-only (no superclass chaining).
+// U-ANNOT-LAYOUT step 3: deriving Init creates a primary initializer from
+// declared fields only, with no superclass chaining.
 
-@construct
-class Point {
+class Point deriving Init {
   mut _x
   mut _y
 
-  sum { _x + _y }
+  sum -> Int = _x + _y
 }
 
 System.print(Point.new(x: 3, y: 4).sum)

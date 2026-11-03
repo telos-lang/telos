@@ -6,18 +6,16 @@
 
 class Animal {
   mut _name
-  @constructor
-  new(_ name) { _name = name }
-  name { _name }
+  init Self(_ name) { _name = name }
+  name -> String = _name
 }
 class Dog is Animal {
   mut _breed
-  @constructor
-  new(_ name, _ breed) {
+  init Self(_ name, _ breed) {
     super.new(name)
     _breed = breed
   }
-  breed { _breed }
+  breed -> String = _breed
 }
 let d = Dog.new("Rex", "Collie")
 System.print(d.name)

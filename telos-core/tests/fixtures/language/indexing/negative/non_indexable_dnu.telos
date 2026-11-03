@@ -1,6 +1,5 @@
 class A {
-  @constructor
-  new() {}
+  init Self() {}
 }
 let a = A.new()
 a[0]

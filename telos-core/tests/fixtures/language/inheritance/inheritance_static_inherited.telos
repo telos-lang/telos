@@ -6,13 +6,10 @@
 // the subclass (the parallel-metaclass rule that makes static inheritance work).
 
 class Animal {
-  @constructor
-  new() { }
-  @class
-  kingdom { "Animalia" }
+  init Self() { }
+  Self.kingdom -> String = "Animalia"
 }
 class Dog is Animal {
-  @constructor
-  new() { }
+  init Self() { }
 }
 System.print(Dog.kingdom)

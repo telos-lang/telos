@@ -11,8 +11,8 @@ export OrderedSet
 ///
 /// @typeparam T — Element type.
 native class OrderedSet<T> is Collection {
-  @class
-  native new() -> OrderedSet<T>
+
+  native Self.new() -> OrderedSet<T>
   internal native rawSize -> Int
   internal native rawAdd(_ value: Dynamic) -> Dynamic
   internal native rawAt(_ index: Int) -> T
@@ -23,17 +23,17 @@ native class OrderedSet<T> is Collection {
   internal native rawRemoveAt(_ index: Int) -> Bool
   internal native rawClear -> Unit
 
-  size { self.rawSize }
+  size -> Int = self.rawSize
 
-  contains(_ value: T) -> Bool { self.rawIndexOf(value).isSome }
-  add(_ value: T) -> Self { self.rawAdd(value) }
+  contains(_ value: T) -> Bool = self.rawIndexOf(value).isSome
+  add(_ value: T) -> Self = self.rawAdd(value)
   at(_ index: Int) -> Option<T> {
     let mut normalized = index
     if normalized < 0 { normalized = self.size + normalized }
     if normalized < 0 or normalized >= self.size { return None }
     return Some(self.rawAt(normalized))
   }
-  indexOf(_ value: T) -> Option<Int> { self.rawIndexOf(value) }
+  indexOf(_ value: T) -> Option<Int> = self.rawIndexOf(value)
 
   insert(_ value: T, at index: Int) -> Result<Unit, Error> {
     let mut normalized = index
@@ -90,11 +90,11 @@ native class OrderedSet<T> is Collection {
     return Result::Ok(value)
   }
 
-  clear -> Unit { self.rawClear }
-  iterator -> OrderedSetIterator<T> { OrderedSetIterator<T>.new(self) }
+  clear -> Unit = self.rawClear
+  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>.new(self)
 
-  @class
-  from<I>(_ source: I) -> OrderedSet<T>
+
+  Self.from<I>(_ source: I) -> OrderedSet<T>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
   {
     let mut result = OrderedSet<T>.new()
@@ -111,7 +111,7 @@ native class OrderedSet<T> is Collection {
     return result
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not (OrderedSet.hasInstance(other)) { return false }
     let mut left = List<Dynamic>.new()
     let mut i = 0
@@ -146,8 +146,8 @@ class OrderedSetIterator<T> {
   mut _source: OrderedSet<T>
   mut _index: Int
 
-  @constructor
-  new(_ source: OrderedSet<T>) {
+
+  init Self(_ source: OrderedSet<T>) {
     _source = source
     _index = 0
   }
@@ -158,7 +158,7 @@ class OrderedSetIterator<T> {
     return value
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<T> CanonicalIterator for OrderedSetIterator<T> {
@@ -168,5 +168,5 @@ impl<T> CanonicalIterator for OrderedSetIterator<T> {
 impl<T> CanonicalIterable for OrderedSet<T> {
   type Item = T
   type Iterator = OrderedSetIterator<T>
-  iterator -> OrderedSetIterator<T> { OrderedSetIterator<T>.new(self) }
+  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>.new(self)
 }

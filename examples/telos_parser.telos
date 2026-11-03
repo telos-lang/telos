@@ -51,8 +51,7 @@ where start <= end
 
 
 impl Span {
-    @class
-    empty(at offset: SourceOffset) -> Span {
+    Self.empty(at offset: SourceOffset) -> Span {
         Span(offset, offset)
     }
 
@@ -97,8 +96,7 @@ data SourceText private(
 )
 
 impl SourceText {
-    @class
-    new(_ text: String) -> SourceText {
+    Self.new(_ text: String) -> SourceText {
         SourceText(text)
     }
 
@@ -229,8 +227,7 @@ class TokenBuffer {
 }
 
 impl TokenBuffer {
-    @class
-    new(
+    Self.new(
         _ source: SourceText,
         _ tokens: List<Token>
     ) -> TokenBuffer {
@@ -317,8 +314,7 @@ class Lexer {
 }
 
 impl Lexer {
-    @class
-    lex(_ source: SourceText) -> (TokenBuffer, List<Diagnostic>) {
+    Self.lex(_ source: SourceText) -> (TokenBuffer, List<Diagnostic>) {
         let lexer = Lexer(
             source: source,
             cursor: 0,
@@ -334,7 +330,7 @@ impl Lexer {
         )
     }
 
-    run {
+    run -> Unit {
         while cursor < source.length {
             scanToken()
         }
@@ -347,7 +343,7 @@ impl Lexer {
         )
     }
 
-    scanToken {
+    scanToken -> Unit {
         let start = cursor
 
         match advanceChar() {
@@ -515,7 +511,7 @@ impl Lexer {
         }
     }
 
-    skipLineComment {
+    skipLineComment -> Unit {
         while cursor < source.length {
             match currentChar {
                 Some('\n') | None => return
@@ -524,7 +520,7 @@ impl Lexer {
         }
     }
 
-    scanString(from start: SourceOffset) {
+    scanString(from start: SourceOffset) -> Unit {
         while cursor < source.length {
             match advanceChar() {
                 Some('"') => {
@@ -554,7 +550,7 @@ impl Lexer {
         emit(String, from: start)
     }
 
-    scanCharacter(from start: SourceOffset) {
+    scanCharacter(from start: SourceOffset) -> Unit {
         if cursor < source.length {
             advanceChar()
 
@@ -575,7 +571,7 @@ impl Lexer {
         emit(Character, from: start)
     }
 
-    scanNumber(from start: SourceOffset) {
+    scanNumber(from start: SourceOffset) -> Unit {
         while match currentChar {
             Some(c) if c.isAsciiDigit => true
             _ => false
@@ -609,7 +605,7 @@ impl Lexer {
         emit(Integer, from: start)
     }
 
-    scanIdentifier(from start: SourceOffset) {
+    scanIdentifier(from start: SourceOffset) -> Unit {
         while match currentChar {
             Some(c) if c.isIdentifierContinue => true
             _ => false
@@ -663,7 +659,7 @@ impl Lexer {
         }
     }
 
-    emit(_ kind: TokenKind, from start: SourceOffset) {
+    emit(_ kind: TokenKind, from start: SourceOffset) -> Unit {
         tokens.push(
             Token(
                 kind,
@@ -1208,8 +1204,7 @@ class AstArena {
 }
 
 impl AstArena {
-    @class
-    new() -> AstArena {
+    Self.new() -> AstArena {
         AstArena(
             expressions: List<Expr>.new(),
             statements: List<Stmt>.new(),
@@ -1306,8 +1301,7 @@ class Parser {
 }
 
 impl Parser {
-    @class
-    parse(_ tokens: TokenBuffer) -> ParseResult {
+    Self.parse(_ tokens: TokenBuffer) -> ParseResult {
         let parser = Parser(
             tokens: tokens,
             arena: AstArena.new(),
@@ -1428,7 +1422,7 @@ impl Parser {
         }
     }
 
-    skipSeparators {
+    skipSeparators -> Unit {
         while match current.kind {
             Newline | Semicolon => true
             _ => false
@@ -1441,7 +1435,7 @@ impl Parser {
         _ kind: DiagnosticKind,
         _ span: Span,
         _ message: String
-    ) {
+    ) -> Unit {
         diagnostics.push(
             Diagnostic(kind, span, message)
         )
@@ -3413,7 +3407,7 @@ impl Parser {
     // Recovery
     // -------------------------------------------------------------------------
 
-    recoverDeclaration {
+    recoverDeclaration -> Unit {
         while current.kind != Eof {
             match current.kind {
                 Keyword(Class)

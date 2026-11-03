@@ -1,16 +1,14 @@
 class RowEitherIntegrationProbe {
 
-    @class
-    standaloneAnnotate(
+    Self.standaloneAnnotate(
         _ record: { cached: Bool, name: String, value: Int }
-    ) {
+    ) -> Unit {
         let mut result = RowCalculus.annotate(record, |value| { value == 0 })
     }
 
-    @class
-    mapRecord(
+    Self.mapRecord(
         _ source: Either<String, { cached: Bool, name: String, value: Int }>
-    ) {
+    ) -> Unit {
         let mut mapped = source.map(|record| {
             RowCalculus.annotate(
                 record,
@@ -21,10 +19,9 @@ class RowEitherIntegrationProbe {
 }
 
 class RowNestedAdtProbe {
-    @class
-    preserveNested(
+    Self.preserveNested(
         _ payload: Either<String, Int>
-    ) {
+    ) -> Unit {
         let mut result = RowCalculus.preserveValue(
             { value: payload, cached: true, label: "nested" }
         )
@@ -32,11 +29,10 @@ class RowNestedAdtProbe {
 }
 
 class RowMonadIntegrationProbe {
-    @class
-    bindRecord(
+    Self.bindRecord(
         _ monad: StringEitherMonad,
         _ source: Either<String, { cached: Bool, name: String, value: Int }>
-    ) {
+    ) -> Unit {
         let mut result = MonadAlgorithms.bind(
             monad,
             source,

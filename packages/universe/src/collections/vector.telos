@@ -16,7 +16,7 @@ native class Vector<T, N: Int> is Collection {
   internal native rawAt(_ index: Int) -> T
   internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
 
-  size -> Int { self.rawLength }
+  size -> Int = self.rawLength
 
   first -> Option<T> {
     if self.size == 0 { return None }
@@ -35,7 +35,7 @@ native class Vector<T, N: Int> is Collection {
     None
   }
 
-  get(_ index: Int) -> Option<T> { self.at(index) }
+  get(_ index: Int) -> Option<T> = self.at(index)
 
   [_ index: Int] -> T {
     let mut i = index
@@ -44,7 +44,7 @@ native class Vector<T, N: Int> is Collection {
     throw IndexError.new("Vector index out of range")
   }
 
-  iterator -> VectorIterator<T, N> { VectorIterator<T, N>.new(self) }
+  iterator -> VectorIterator<T, N> = VectorIterator<T, N>.new(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -58,7 +58,7 @@ native class Vector<T, N: Int> is Collection {
     )
   }
 
-  ==(_ other) -> Bool {
+  ==(_ other: Dynamic) -> Bool {
     if Vector.hasInstance(other) {
       if self.size != other.size { return false }
       let mut i = 0
@@ -71,7 +71,7 @@ native class Vector<T, N: Int> is Collection {
     false
   }
 
-  !=(_ other) -> Bool { not (self == other) }
+  !=(_ other: Dynamic) -> Bool = not (self == other)
 
   hash -> Int {
     let mut acc = 23 + self.size
@@ -94,7 +94,7 @@ native class Vector<T, N: Int> is Collection {
     text + "])"
   }
 
-  toArray -> Array<T> { <T>[*self] }
+  toArray -> Array<T> = <T>[*self]
 
   toList -> List<T> {
     let result = List<T>.new()
@@ -111,7 +111,7 @@ class VectorIterator<T, N: Int> {
   _values: Vector<T, N>
   mut _index: Int
 
-  @constructor new(_ values: Vector<T, N>) {
+  init Self(_ values: Vector<T, N>) {
     _values = values
     _index = 0
   }
@@ -125,7 +125,7 @@ class VectorIterator<T, N: Int> {
     None
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<T, N: Int> CanonicalIterator for VectorIterator<T, N> {
@@ -135,5 +135,5 @@ impl<T, N: Int> CanonicalIterator for VectorIterator<T, N> {
 impl<T, N: Int> CanonicalIterable for Vector<T, N> {
   type Item = T
   type Iterator = VectorIterator<T, N>
-  iterator -> VectorIterator<T, N> { VectorIterator<T, N>.new(self) }
+  iterator -> VectorIterator<T, N> = VectorIterator<T, N>.new(self)
 }

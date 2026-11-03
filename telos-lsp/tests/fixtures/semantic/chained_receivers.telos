@@ -1,11 +1,11 @@
 class User {
-  @constructor new() {}
-  greet() {}
+  init Self() {}
+  greet() -> Unit {}
 }
 
 class Factory {
-  @constructor new() {}
-  make() { User.new() }
+  init Self() {}
+  make() -> User = User.new()
 }
 
 let factory = Factory.new()

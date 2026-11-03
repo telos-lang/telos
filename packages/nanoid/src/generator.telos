@@ -17,10 +17,9 @@ class NanoIdGenerator {
   _mask: Int
   _isPowerOfTwo: Bool
 
-  @class mut _default
+  mut Self._default
 
-  @constructor
-  private create(
+  private init Self.create(
     _ alphabet: Alphabet,
     _ size: Int,
     _ mask: Int,
@@ -33,8 +32,7 @@ class NanoIdGenerator {
     self._isPowerOfTwo = isPowerOfTwo
   }
 
-  @class 
-  default -> NanoIdGenerator {
+  Self.default -> NanoIdGenerator {
     if _default == None {
       _default = NanoIdGenerator.new(Alphabet.urlSafe, 21)
     }
@@ -42,8 +40,7 @@ class NanoIdGenerator {
   }
 
   /// Calculates the smallest bit mask (2^bits - 1) covering all alphabet indexes.
-  @class
-  maskFor(_ alphabetSize: Int) -> Int {
+  Self.maskFor(_ alphabetSize: Int) -> Int {
     let mut mask = 1
     while mask < alphabetSize - 1 {
       mask = (mask << 1) | 1
@@ -52,8 +49,7 @@ class NanoIdGenerator {
   }
 
   /// Constructs a reusable generator for the given alphabet and default size.
-  @class
-  new(_ alphabet: Alphabet, _ size: Int) -> NanoIdGenerator {
+  Self.new(_ alphabet: Alphabet, _ size: Int) -> NanoIdGenerator {
     if size < 0 {
       throw InvalidIdLengthError.new("NanoIdGenerator: size must be non-negative, got: \(size)")
     }
@@ -67,8 +63,8 @@ class NanoIdGenerator {
     NanoIdGenerator.create(alphabet, size, mask, isPowerOfTwo)
   }
 
-  alphabet -> Alphabet { _alphabet }
-  size -> Int { _size }
+  alphabet -> Alphabet = _alphabet
+  size -> Int = _size
 
   /// Calculates the entropy batch size for remaining characters.
   internal batchSizeFor(_ remaining: Int) -> Int {

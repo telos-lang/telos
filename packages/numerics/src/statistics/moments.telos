@@ -16,8 +16,7 @@ data MomentSummary private(
 
 impl MomentSummary {
   /// Constructs a summary from the validated internal scaled state.
-  @class
-  internal fromScaledState(
+  internal Self.fromScaledState(
     _ count: Int, _ scale: Float, _ scaledMean: Float, _ scaledM2: Float,
     _ minimumValue: Float, _ maximumValue: Float
   ) -> MomentSummary {
@@ -114,8 +113,7 @@ class RunningMoments {
   mut _minimumValue
   mut _maximumValue
 
-  @constructor
-  new() {
+  init Self.new() {
     _count = 0
     _scale = 0.0
     _scaledMean = 0.0
@@ -124,7 +122,7 @@ class RunningMoments {
     _maximumValue = 0.0
   }
 
-  count -> Int { _count }
+  count -> Int = _count
 
   push(_ x: Float) -> Unit {
     if not x.isFinite { ArgumentError.new("statistics require finite Float observations").raise() }
@@ -175,8 +173,7 @@ class RunningMoments {
 
 /// Source-owned scaled Welford update for one finite Float stream.
 class MomentKernel {
-  @class
-  from<I>(_ values: I) -> MomentSummary
+  Self.from<I>(_ values: I) -> MomentSummary
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let mut iterator = values.iterator

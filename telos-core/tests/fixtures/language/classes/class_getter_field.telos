@@ -4,11 +4,10 @@
 
 class Box {
   mut _v
-  @constructor
-  new(_ v) {
+  init Self(_ v) {
     _v = v
   }
-  value {
+  value -> Int {
     return _v
   }
 }

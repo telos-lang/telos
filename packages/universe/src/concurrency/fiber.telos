@@ -12,72 +12,72 @@ native class System is Object {
   /// Prints the string representation of an object to the standard output.
   ///
   /// @param value Object to print.
-  @class
-  native print(_ value: Object) -> Unit
+
+  native Self.print(_ value: Object) -> Unit
 
   /// Prevents direct instantiation of `System`.
-  @class
-  native new() -> Dynamic
+
+  native Self.new() -> Dynamic
 
   /// Enqueues a fiber for execution in the cooperative scheduler.
   ///
   /// @param fiber Target fiber to schedule.
   /// @returns The scheduled fiber.
-  @class
-  native primitive schedule(_ fiber: Object) -> Fiber
+
+  native primitive Self.schedule(_ fiber: Object) -> Fiber
 
   /// Suspends the current execution context asynchronously for the given duration.
   ///
   /// @param duration Time duration to sleep.
   /// @returns A `Future` that fulfills with `Unit` when the duration elapses.
-  @class
-  sleep(_ duration: Duration) -> Future<Unit> {
+
+  Self.sleep(_ duration: Duration) -> Future<Unit> {
     sleepRaw(duration.nanoseconds)
   }
 
-  @class
-  internal native primitive sleepRaw(_ nanoseconds: Int) -> Future<Unit>
 
-  @class
-  internal native primitive nextScheduled -> Option<Fiber>
+  internal native primitive Self.sleepRaw(_ nanoseconds: Int) -> Future<Unit>
 
-  @class
-  internal native schedulerFailureCursor -> Int
 
-  @class
-  internal native takeUnhandledScheduledFailures(_ cursor: Int) -> Option<String>
+  internal native primitive Self.nextScheduled -> Option<Fiber>
 
-  @class
-  internal native reportUnhandledScheduledFailures -> Unit
 
-  @class
-  internal native primitive wake(_ fiber: Fiber, _ generation: Int) -> Bool
+  internal native Self.schedulerFailureCursor -> Int
+
+
+  internal native Self.takeUnhandledScheduledFailures(_ cursor: Int) -> Option<String>
+
+
+  internal native Self.reportUnhandledScheduledFailures -> Unit
+
+
+  internal native primitive Self.wake(_ fiber: Fiber, _ generation: Int) -> Bool
 
   /// Triggers a garbage collection cycle.
-  @class
-  native primitive gc -> Unit
 
-  @class
-  internal native primitive rawWrite(_ value: String) -> Unit
+  native primitive Self.gc -> Unit
 
-  @class
-  internal native leakReport -> List<String>
 
-  @class
-  internal native strictResources(_ enabled: Bool) -> Unit
+  internal native primitive Self.rawWrite(_ value: String) -> Unit
+
+
+  internal native Self.leakReport -> List<String>
+
+
+  internal native Self.strictResources(_ enabled: Bool) -> Unit
 
   /// Writes the string representation of an object to the standard output without a newline.
   ///
   /// @param obj Object to write.
   /// @returns The input object.
-  @class
-  write(_ obj: Object) -> Object {
+
+  Self.write(_ obj: Object) -> Object {
     writeObject(obj)
     obj
   }
 
-  @class
-  private writeObject(_ obj: Object) -> Object {
+
+  private Self.writeObject(_ obj: Object) -> Object {
     let s = obj.toString
     if String.hasInstance(s) {
       rawWrite(s)
@@ -91,8 +91,8 @@ native class System is Object {
   ///
   /// Iterates through queued fibers until the run queue is exhausted and reports
   /// any unhandled failures.
-  @class
-  runScheduled() -> Unit {
+
+  Self.runScheduled() -> Unit {
     let mut next = nextScheduled
     while next.isSome {
       let mut f = next.unwrapOr(None)
@@ -112,8 +112,8 @@ native primitive class Fiber is Object {
   /// Creates a new fiber wrapping the given callable entry point.
   ///
   /// @param body Function or closure to execute.
-  @class
-  native primitive new(_ body: Function) -> Fiber
+
+  native primitive Self.new(_ body: Function) -> Fiber
 
   /// Resumes or starts this fiber without arguments.
   native primitive call() -> Dynamic
@@ -138,20 +138,20 @@ native primitive class Fiber is Object {
   internal native terminalValue -> Dynamic
 
   /// Yields execution from the currently active fiber back to its caller or scheduler.
-  @class
-  native primitive yield() -> Dynamic
+
+  native primitive Self.yield() -> Dynamic
 
   /// Yields execution from the active fiber, producing a value for the caller.
-  @class
-  native primitive yield(_ value: Dynamic) -> Dynamic
+
+  native primitive Self.yield(_ value: Dynamic) -> Dynamic
 
   /// Returns the currently executing fiber context.
-  @class
-  native primitive current -> Fiber
+
+  native primitive Self.current -> Fiber
 
   /// Aborts the active fiber immediately with the given error.
-  @class
-  native primitive abort(_ error: Error) -> Never
+
+  native primitive Self.abort(_ error: Error) -> Never
 
   /// Returns `true` if this fiber has terminated.
   native isDone -> Bool
@@ -172,8 +172,8 @@ class FutureSubscription {
   mut _callback
   mut _onDetach
   mut _state
-  @constructor
-  fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
+
+  init Self.fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
     _id = id
     _kind = "fiber"
     _fiber = fiber
@@ -183,8 +183,8 @@ class FutureSubscription {
     _state = "active"
   }
 
-  @constructor
-  callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
+
+  init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
     _id = id
     _kind = "callback"
     _fiber = None
@@ -195,13 +195,13 @@ class FutureSubscription {
   }
 
   /// Subscription identifier.
-  id -> Int { _id }
+  id -> Int = _id
 
   /// Returns `true` if this subscription is actively awaiting delivery.
-  isActive -> Bool { _state == "active" }
+  isActive -> Bool = _state == "active"
 
   /// Returns `true` if this subscription has been cancelled or detached.
-  isDetached -> Bool { _state == "detached" }
+  isDetached -> Bool = _state == "detached"
 
   /// Detaches and cancels this subscription, releasing all references immediately.
   ///
@@ -256,8 +256,8 @@ class Future<T> {
   mut _detachCount
 
   /// Creates a pending future.
-  @constructor
-  new() {
+
+  init Self() {
     _outcome = None
     _registrations = List<FutureSubscription>.new()
     _nextRegId = 0
@@ -267,8 +267,8 @@ class Future<T> {
   /// Creates an already-fulfilled future containing `v`.
   ///
   /// @param v Value to fulfill with.
-  @constructor
-  value(_ v: T) {
+
+  init Self.value(_ v: T) {
     _outcome = None
     _registrations = List<FutureSubscription>.new()
     _nextRegId = 0
@@ -279,8 +279,8 @@ class Future<T> {
   /// Creates an already-rejected future containing `e`.
   ///
   /// @param e Error to reject with.
-  @constructor
-  error(_ e: Error) {
+
+  init Self.error(_ e: Error) {
     _outcome = None
     _registrations = List<FutureSubscription>.new()
     _nextRegId = 0
@@ -289,7 +289,7 @@ class Future<T> {
   }
 
   /// Returns `true` if this future has settled (fulfilled or rejected).
-  isReady -> Bool { _outcome.isSome }
+  isReady -> Bool = _outcome.isSome
 
   /// Internal settlement transition.
   internal trySettle(_ outcome: Result<T, Error>) -> Bool {
@@ -445,8 +445,8 @@ class Future<T> {
   }
 
   // Runs `action` to terminal completion and invokes the matching callback.
-  @class
-  private runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (Error) -> Unit) -> Fiber {
+
+  private Self.runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (Error) -> Unit) -> Fiber {
     let fiber = Fiber.new(action)
     fiber.onComplete(|| {
       if fiber.error.isSome {
@@ -464,8 +464,8 @@ class Future<T> {
   /// @typeparam U Return type of the asynchronous action.
   /// @param action Block to execute asynchronously.
   /// @returns Future tracking execution of the action.
-  @class
-  async<U>(_ action: () -> U) -> Future<U> {
+
+  Self.async<U>(_ action: () -> U) -> Future<U> {
     let result: Future<U> = Future.new()
     Future.runToTerminal(
       action,
@@ -614,8 +614,8 @@ class Future<T> {
   /// @typeparam U Value type of inner future.
   /// @param nested Outer future containing an inner future.
   /// @returns Flattened future.
-  @class
-  flatten<U>(_ nested: Future<Future<U>>) -> Future<U> {
+
+  Self.flatten<U>(_ nested: Future<Future<U>>) -> Future<U> {
     nested.then(|inner| inner)
   }
 
@@ -624,8 +624,8 @@ class Future<T> {
   /// @typeparam U Element value type.
   /// @param inputs List of futures to await.
   /// @returns Future resolving to a list of fulfilled values.
-  @class
-  all<U>(_ inputs: List<Future<U>>) -> Future<List<U>> {
+
+  Self.all<U>(_ inputs: List<Future<U>>) -> Future<List<U>> {
     let n = inputs.size
     if n == 0 {
       return Future.value(List<U>.new())
@@ -701,8 +701,8 @@ class Future<T> {
   /// @typeparam U Element value type.
   /// @param inputs List of futures to monitor.
   /// @returns Future resolving to a list of settlement results.
-  @class
-  allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, Error>>> {
+
+  Self.allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, Error>>> {
     let n = inputs.size
     if n == 0 {
       return Future.value(List<Result<U, Error>>.new())
@@ -747,8 +747,8 @@ class Future<T> {
   /// @typeparam U Element value type.
   /// @param inputs List of futures to race.
   /// @returns Future reflecting the winning outcome.
-  @class
-  race<U>(_ inputs: List<Future<U>>) -> Future<U> {
+
+  Self.race<U>(_ inputs: List<Future<U>>) -> Future<U> {
     let n = inputs.size
     if n == 0 {
       return Future.error(ArgumentError.new("Future.race: cannot race on an empty list"))

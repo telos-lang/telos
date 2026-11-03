@@ -2,8 +2,7 @@
 // Telos parser production (DotDot lexed, never consumed) — replaced with a
 // while-counter. System.clock unimplemented — time externally.
 class Fib {
-  @class
-  get(_ n) {
+  Self.get(_ n: Int) -> Int {
     if (n < 2) { return n }
     return Fib.get(n - 1) + Fib.get(n - 2)
   }

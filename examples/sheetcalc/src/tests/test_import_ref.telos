@@ -1,8 +1,7 @@
 import "./src/grid/ref" as Ref
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("Testing Ref import")
     const r = Ref.Ref.at(1, 1)
     System.print("Ref created: " + r.toString)

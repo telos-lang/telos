@@ -9,20 +9,20 @@ native class Selector is Object {
   /// Constructs a selector from a string or symbol.
   ///
   /// @param value — The selector representation to parse.
-  @class
-  native call(_ value: Dynamic) -> Selector
+
+  native Self.call(_ value: Dynamic) -> Selector
 
   /// Coerces `value` into a canonical [`Selector`].
   ///
   /// @param value — The selector representation to coerce.
-  @class
-  native from(_ value: Dynamic) -> Selector
+
+  native Self.from(_ value: Dynamic) -> Selector
 
   /// Allocates a new [`Selector`] from `value`.
   ///
   /// @param value — The selector representation.
-  @class
-  native new(_ value: Dynamic) -> Selector
+
+  native Self.new(_ value: Dynamic) -> Selector
 
   /// The base identifier of this selector without parameter slots.
   native base -> Symbol
@@ -50,20 +50,20 @@ native class SelectorPattern is Object {
   /// Constructs a selector pattern from `value`.
   ///
   /// @param value — Pattern specification.
-  @class
-  native call(_ value: Dynamic) -> SelectorPattern
+
+  native Self.call(_ value: Dynamic) -> SelectorPattern
 
   /// Coerces `value` into a [`SelectorPattern`].
   ///
   /// @param value — Pattern specification.
-  @class
-  native from(_ value: Dynamic) -> SelectorPattern
+
+  native Self.from(_ value: Dynamic) -> SelectorPattern
 
   /// Allocates a new [`SelectorPattern`] from `value`.
   ///
   /// @param value — Pattern specification.
-  @class
-  native new(_ value: Dynamic) -> SelectorPattern
+
+  native Self.new(_ value: Dynamic) -> SelectorPattern
 
   /// Base symbol pattern.
   native base -> Symbol

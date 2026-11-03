@@ -1,9 +1,8 @@
 class UnifiedTypingProbe {
-    @class
-    run(
+    Self.run(
         _ monad: StringEitherMonad,
         _ source: Either<String, Int>
-    ) {
+    ) -> Unit {
         let mut mapped = source.map(|value| value > 0)
 
         let mut bound = MonadAlgorithms.bind(

@@ -1,6 +1,6 @@
 class Person {
-  @constructor new() {}
-  greet() {}
+  init Self() {}
+  greet() -> Unit {}
 }
 
 const person = Person.new()

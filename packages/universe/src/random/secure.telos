@@ -12,14 +12,14 @@ class EntropyError is Error {}
 /// generate cryptographically secure bytes suitable for secrets, nonces, and keys.
 /// Does not implement [`Generator`] and never falls back to pseudo-random generators.
 class SecureRandom {
-  @class mut _instance
+  mut Self._instance
 
-  @constructor
-  private create() { self }
+
+  private init Self.create() { self }
 
   /// Returns the shared system [`SecureRandom`] capability.
-  @class
-  system -> SecureRandom {
+
+  Self.system -> SecureRandom {
     if _instance == None { _instance = SecureRandom.create() }
     _instance
   }

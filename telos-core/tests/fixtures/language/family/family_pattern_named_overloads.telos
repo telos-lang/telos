@@ -3,8 +3,8 @@
 // status: PASS
 
 class Box {
-  value() { 12 }
-  value(_ x) { x + 1 }
+  value() -> Int = 12
+  value(_ x: Int) -> Int = x + 1
 }
 let b = Box.new()
 let family = (Box >> #value(...)).bind(b)

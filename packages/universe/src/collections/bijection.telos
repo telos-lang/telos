@@ -10,8 +10,8 @@ from universe.collections.iteration import Iterator as CanonicalIterator, Iterab
 /// @typeparam K — Key type.
 /// @typeparam V — Value type.
 native class Bijection<K, V> is Collection {
-  @class
-  native new() -> Bijection<K, V>
+
+  native Self.new() -> Bijection<K, V>
   internal native rawSize -> Int
   internal native rawGet(_ key: Dynamic) -> Option<V>
   internal native rawAssociate(_ key: Dynamic, _ value: Dynamic) -> Bijection<K, V>
@@ -19,15 +19,15 @@ native class Bijection<K, V> is Collection {
   internal native rawInverse -> Bijection<V, K>
   internal native rawKeys -> Array<K>
 
-  size { self.rawSize }
-  isEmpty { self.size == 0 }
+  size -> Int = self.rawSize
+  isEmpty -> Bool = self.size == 0
 
-  get(_ key: K) -> Option<V> { self.rawGet(key) }
-  at(_ key: K) -> Option<V> { self.get(key) }
-  containsKey(_ key: K) -> Bool { self.get(key).isSome }
+  get(_ key: K) -> Option<V> = self.rawGet(key)
+  at(_ key: K) -> Option<V> = self.get(key)
+  containsKey(_ key: K) -> Bool = self.get(key).isSome
 
-  keyFor(_ value: V) -> Option<K> { self.inverse.get(value) }
-  containsValue(_ value: V) -> Bool { self.keyFor(value).isSome }
+  keyFor(_ value: V) -> Option<K> = self.inverse.get(value)
+  containsValue(_ value: V) -> Bool = self.keyFor(value).isSome
 
   associating(_ key: K, _ value: V) -> Bijection<K, V> {
     self.rawAssociate(key, value)
@@ -68,7 +68,7 @@ native class Bijection<K, V> is Collection {
     BijectionIterator<K, V>.new(self)
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not (Bijection.hasInstance(other)) { return false }
     if self.size != other.size { return false }
     let keys = self.rawKeys
@@ -85,7 +85,7 @@ native class Bijection<K, V> is Collection {
     return true
   }
 
-  hash {
+  hash -> Int {
     let keys = self.rawKeys
     let mut acc = 0
     let mut i = 0
@@ -105,8 +105,8 @@ class BijectionIterator<K, V> {
   mut _bijection: Bijection<K, V>
   mut _index: Int
 
-  @constructor
-  new(_ bijection: Bijection<K, V>) {
+
+  init Self(_ bijection: Bijection<K, V>) {
     _bijection = bijection
     _keys = bijection.rawKeys
     _index = 0

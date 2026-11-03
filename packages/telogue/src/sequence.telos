@@ -22,12 +22,10 @@ data LogicSequence<T> private(
 
 impl<T> LogicSequence<T> {
   /// Creates an empty immutable sequence.
-  @class
-  empty -> Self { LogicSequence<T>(nodes: SequenceNode<T>::Empty, count: 0) }
+  Self.empty -> Self = LogicSequence<T>(nodes: SequenceNode<T>::Empty, count: 0)
 
   /// Copies a mutable List into immutable nodes, retaining element identity.
-  @class
-  fromList(_ values: List<T>) -> Self {
+  Self.fromList(_ values: List<T>) -> Self {
     let mut result = self.empty
     let mut index = values.size - 1
 
@@ -39,8 +37,7 @@ impl<T> LogicSequence<T> {
   }
 
   /// Copies positional Pack entries in encounter order into immutable nodes.
-  @class
-  fromView(_ view: PositionalPackView<Dynamic>) -> LogicSequence<Dynamic> {
+  Self.fromView(_ view: PositionalPackView<Dynamic>) -> LogicSequence<Dynamic> {
     let mut reversed = LogicSequence<Dynamic>.empty
     let mut remaining = view
 
@@ -60,10 +57,10 @@ impl<T> LogicSequence<T> {
   }
 
   /// Returns the number of stored entries.
-  size -> Int { count }
+  size -> Int = count
 
   /// Reports whether the sequence contains no entries.
-  isEmpty -> Bool { count == 0 }
+  isEmpty -> Bool = count == 0
 
   /// Reads the first entry, raising IndexError on an empty sequence.
   first -> T {
@@ -145,7 +142,7 @@ impl<T> LogicSequence<T> {
   }
 
   /// Renders the value for diagnostics and examples.
-  toString -> String { self.toList.toString }
+  toString -> String = self.toList.toString
 }
 
 export LogicSequence

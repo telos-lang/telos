@@ -1,8 +1,7 @@
 class RowEitherInvalidProbe {
-    @class
-    collision(
+    Self.collision(
         _ source: Either<String, { name: String, tag: String }>
-    ) {
+    ) -> Unit {
         let mut result = source.map(|record| {
             RowCalculus.tagged(record)
         })

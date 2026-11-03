@@ -6,12 +6,10 @@
 // untyped `catch` is the catch-all, since `Error` is the raisable root.
 
 class ParseError is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 class RangeErrorLike is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 
 try {

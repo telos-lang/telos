@@ -12,8 +12,8 @@ class Gregorian {
   ///
   /// @param year — Astronomical year number (e.g. 2024, -4).
   /// @returns `true` if `year` is divisible by 4 and not by 100, or is divisible by 400.
-  @class
-  isLeapYear(_ year: Int) -> Bool {
+
+  Self.isLeapYear(_ year: Int) -> Bool {
     (year % 4) == 0 and ((year % 100) != 0 or (year % 400) == 0)
   }
 
@@ -23,8 +23,8 @@ class Gregorian {
   /// @param month — Month number (1 for January through 12 for December).
   /// @returns Number of days (28, 29, 30, or 31).
   /// @raises ArgumentError — When `month` is not in `1..12`.
-  @class
-  daysInMonth(_ year: Int, _ month: Int) -> Int {
+
+  Self.daysInMonth(_ year: Int, _ month: Int) -> Int {
     if month < 1 or month > 12 {
       ArgumentError.new("Gregorian.daysInMonth: month must be between 1 and 12").raise()
     }
@@ -51,8 +51,8 @@ class Gregorian {
   /// @param day — Day of the month (1..31).
   /// @returns Signed days since 1970-01-01 (Unix epoch day).
   /// @raises ArgumentError — When `day` is outside the valid range for that month and year.
-  @class
-  daysFromCivil(_ year: Int, _ month: Int, _ day: Int) -> Int {
+
+  Self.daysFromCivil(_ year: Int, _ month: Int, _ day: Int) -> Int {
     let monthLength = Gregorian.daysInMonth(year, month)
     if day < 1 or day > monthLength {
       ArgumentError.new("Gregorian.daysFromCivil: day is outside the month").raise()
@@ -72,8 +72,8 @@ class Gregorian {
   ///
   /// @param days — Signed days from 1970-01-01.
   /// @returns A record containing `year`, `month` (1..12), and `day` (1..31).
-  @class
-  civilFromDays(_ days: Int) -> Record<**{ year: Int, month: Int, day: Int }> {
+
+  Self.civilFromDays(_ days: Int) -> Record<**{ year: Int, month: Int, day: Int }> {
     let adjustedDays = days + 719468
     let era = Gregorian.floorDiv(adjustedDays, 146097)
     let dayOfEra = adjustedDays - (era * 146097)
@@ -95,8 +95,8 @@ class Gregorian {
   /// @param month — Starting month number (1..12).
   /// @param months — Signed number of months to add.
   /// @returns Resulting calendar year.
-  @class
-  addMonthsYear(_ year: Int, _ month: Int, _ months: Int) -> Int {
+
+  Self.addMonthsYear(_ year: Int, _ month: Int, _ months: Int) -> Int {
     if month < 1 or month > 12 {
       ArgumentError.new("Gregorian.addMonthsYear: month must be between 1 and 12").raise()
     }
@@ -110,8 +110,8 @@ class Gregorian {
   /// @param month — Starting month number (1..12).
   /// @param months — Signed number of months to add.
   /// @returns Resulting month number in `1..12`.
-  @class
-  addMonthsNumber(_ year: Int, _ month: Int, _ months: Int) -> Int {
+
+  Self.addMonthsNumber(_ year: Int, _ month: Int, _ months: Int) -> Int {
     if month < 1 or month > 12 {
       ArgumentError.new("Gregorian.addMonthsNumber: month must be between 1 and 12").raise()
     }
@@ -120,8 +120,8 @@ class Gregorian {
     totalMonths - (targetYear * 12) + 1
   }
 
-  @class
-  private floorDiv(_ value: Int, _ divisor: Int) -> Int {
+
+  private Self.floorDiv(_ value: Int, _ divisor: Int) -> Int {
     let quotient = value ~/ divisor
     let remainder = value % divisor
     if remainder < 0 { quotient - 1 } else { quotient }
@@ -150,8 +150,8 @@ impl Month {
   /// @param number — Month index (1 for January, 12 for December).
   /// @returns Corresponding [`Month`] variant.
   /// @raises ArgumentError — When `number` is not between 1 and 12.
-  @class
-  fromNumber(_ number: Int) -> Month {
+
+  Self.fromNumber(_ number: Int) -> Month {
     if not Int.hasInstance(number) { ArgumentError.new("Month.fromNumber: number must be an Int").raise() }
     if number == 1 { return Month::January }
     if number == 2 { return Month::February }

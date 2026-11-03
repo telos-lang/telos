@@ -12,13 +12,12 @@ data Solution private(
 
 impl Solution {
   /// Wraps engine-owned state for an answer value.
-  @class
-  internal from(_ substitution: Substitution, scope: VariableScopeId) -> Self {
+  internal Self.from(_ substitution: Substitution, scope: VariableScopeId) -> Self {
     Solution(substitution: substitution.copy, queryScope: scope)
   }
 
   /// Forks the answer cursor for resuming a nested proof.
-  internal state -> Substitution { substitution.copy }
+  internal state -> Substitution = substitution.copy
 
   /// Returns the deeply reified answer for the supplied query variable.
   value<T>(of variable: Variable<T>) -> Object {

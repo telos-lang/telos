@@ -20,6 +20,6 @@ native primitive class Symbol is Object {
   /// Reifies or interns a symbol from `value`.
   ///
   /// @param value — String or symbol literal.
-  @class
-  native primitive new(_ value: Dynamic) -> Symbol
+
+  native primitive Self.new(_ value: Dynamic) -> Symbol
 }

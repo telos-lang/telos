@@ -99,13 +99,13 @@ native primitive class Object {
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if `self <=> other` evaluates to [`Ordering::Less`].
-  <(_ other) { (self <=> other) === Ordering::Less }
+  <(_ other: Dynamic) -> Bool = (self <=> other) === Ordering::Less
 
   /// Less-than-or-equal comparison derived from `<=>`.
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if `self <=> other` is [`Ordering::Less`] or [`Ordering::Equal`].
-  <=(_ other) {
+  <=(_ other: Dynamic) -> Bool {
     let mut order = (self <=> other)
     (order === Ordering::Less) or (order === Ordering::Equal)
   }
@@ -114,13 +114,13 @@ native primitive class Object {
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if `self <=> other` evaluates to [`Ordering::Greater`].
-  >(_ other) { (self <=> other) === Ordering::Greater }
+  >(_ other: Dynamic) -> Bool = (self <=> other) === Ordering::Greater
 
   /// Greater-than-or-equal comparison derived from `<=>`.
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if `self <=> other` is [`Ordering::Greater`] or [`Ordering::Equal`].
-  >=(_ other) {
+  >=(_ other: Dynamic) -> Bool {
     let mut order = (self <=> other)
     (order === Ordering::Greater) or (order === Ordering::Equal)
   }

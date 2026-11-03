@@ -11,8 +11,8 @@ data Validation<T, E> {
 
 impl<T, E> Validation<T, E> {
   /// Converts `Ok(value)` to `Valid(value)` and `Error(error)` to `Invalid(error)`.
-  @class
-  fromResult(_ result: Result<T, E>) -> Validation<T, E> {
+
+  Self.fromResult(_ result: Result<T, E>) -> Validation<T, E> {
     match result {
       Result::Ok(value) => Validation<T, E>::Valid(value)
       Result::Error(error) => Validation<T, E>::Invalid(error)
@@ -36,7 +36,7 @@ impl<T, E> Validation<T, E> {
   }
 
   /// Returns true for `Invalid` and false for `Valid`.
-  isInvalid -> Bool { not self.isValid }
+  isInvalid -> Bool = not self.isValid
 
   /// Invokes exactly the callback selected by the current variant.
   fold<R>(valid: (T) -> R, invalid: (E) -> R) -> R {

@@ -10,7 +10,7 @@ from universe.numbers.capabilities import Addable, Zero
 data Fold<S, A, B> private(_ initialize: () -> S, _ step: (S, A) -> S, _ finish: (S) -> B)
 
 impl<S, A, B> Fold<S, A, B> {
-  @class new(initialize: () -> S, step: (S, A) -> S, finish: (S) -> B) -> Fold<S, A, B> {
+  Self.new(initialize: () -> S, step: (S, A) -> S, finish: (S) -> B) -> Fold<S, A, B> {
     Fold<S, A, B>(initialize, step, finish)
   }
 
@@ -73,21 +73,21 @@ impl<S, A, B> Fold<S, A, B> {
 }
 
 class FoldFactory {
-  @class count<A>() -> Fold<Int, A, Int> {
+  Self.count<A>() -> Fold<Int, A, Int> {
     Fold<Int, A, Int>.new(initialize: || { 0 }, step: |count, _| { count + 1 }, finish: |count| { count })
   }
-  @class collect<A>() -> Fold<Chain<A>, A, Chain<A>> {
+  Self.collect<A>() -> Fold<Chain<A>, A, Chain<A>> {
     Fold<Chain<A>, A, Chain<A>>.new(
       initialize: || { Chain<A>::Empty },
       step: |values, value| { values.prepend(value) },
       finish: |values| { values.reverse }
     )
   }
-  @class sum<A>() -> Fold<A, A, A> where A |= Addable, A |= Zero {
+  Self.sum<A>() -> Fold<A, A, A> where A |= Addable, A |= Zero {
     Fold<A, A, A>.new(initialize: || { A.zero }, step: |total, value| { total + value }, finish: |total| { total })
   }
   /// Skips predicate calls after the first true value; traversal still completes.
-  @class any<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
+  Self.any<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
     Fold<Bool, A, Bool>.new(
       initialize: || { false },
       step: |found, value| { found or predicate.call(value) },
@@ -95,21 +95,21 @@ class FoldFactory {
     )
   }
   /// Skips predicate calls after the first false value; traversal still completes.
-  @class all<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
+  Self.all<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
     Fold<Bool, A, Bool>.new(
       initialize: || { true },
       step: |valid, value| { valid and predicate.call(value) },
       finish: |valid| { valid }
     )
   }
-  @class first<A>() -> Fold<Option<A>, A, Option<A>> {
+  Self.first<A>() -> Fold<Option<A>, A, Option<A>> {
     Fold<Option<A>, A, Option<A>>.new(
       initialize: || { Option<A>::None },
       step: |current, value| { match current { Option::Some(_) => current; Option::None => Option<A>::Some(value) } },
       finish: |current| { current }
     )
   }
-  @class last<A>() -> Fold<Option<A>, A, Option<A>> {
+  Self.last<A>() -> Fold<Option<A>, A, Option<A>> {
     Fold<Option<A>, A, Option<A>>.new(
       initialize: || { Option<A>::None },
       step: |_, value| { Option<A>::Some(value) },

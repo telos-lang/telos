@@ -11,8 +11,7 @@ class NextPicker<S, T, U>
 {
   mut _callback: (T) -> Rule<S, U>
 
-  @constructor
-  new(_ callback: (T) -> Rule<S, U>) {
+  init Self.new(_ callback: (T) -> Rule<S, U>) {
     _callback = callback
   }
 
@@ -45,8 +44,7 @@ class NextPicker<S, T, U>
 class Rule<S, T> {
   mut _run: (Cursor<S>) -> ParseResult<S, T>
 
-  @constructor
-  new(_ run: (Cursor<S>) -> ParseResult<S, T>) {
+  init Self.new(_ run: (Cursor<S>) -> ParseResult<S, T>) {
     _run = run
   }
 
@@ -70,24 +68,21 @@ class Rule<S, T> {
 
   /// Creates a placeholder for a recursive rule. Executing it before
   /// `define` violates a parser-library invariant and throws.
-  @class
-  defer -> Rule<S, T> {
+  Self.defer -> Rule<S, T> {
     Rule.new |cursor| {
       throw Error.new("parse: deferred rule executed before its definition")
     }
   }
 
   /// A rule that succeeds with `value` without consuming input.
-  @class
-  pure(_ value: T) -> Rule<S, T> {
+  Self.pure(_ value: T) -> Rule<S, T> {
     Rule.new |cursor| {
       ParseResult<S, T>::Success(value, cursor)
     }
   }
 
   /// A rule that always fails with `message` at the current offset.
-  @class
-  fail(_ message: String) -> Rule<S, T> {
+  Self.fail(_ message: String) -> Rule<S, T> {
     Rule.new |cursor| {
       ParseResult<S, T>::Failure(ParseError.messageAt(cursor.offset, message), false)
     }
@@ -512,8 +507,7 @@ class Rule<S, T> {
 
   /// Ordered choice over `alternatives`, folded with `orElse`. An empty
   /// list fails without consuming input.
-  @class
-  choice(_ alternatives: List<Rule<S, T>>) -> Rule<S, T> {
+  Self.choice(_ alternatives: List<Rule<S, T>>) -> Rule<S, T> {
     if alternatives.size == 0 {
       return Rule<S, T>.fail("parse: choice() over no alternatives")
     }

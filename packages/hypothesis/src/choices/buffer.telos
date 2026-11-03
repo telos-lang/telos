@@ -6,7 +6,7 @@ class ChoiceBuffer {
   mut _choices: List<Choices.Choice> = List.new()
 
   /// Number of choices currently stored.
-  size -> Int { _choices.size }
+  size -> Int = _choices.size
 
   /// Appends an isolated copy of a choice to the active tape.
   append(_ choice: Choices.Choice) -> None {

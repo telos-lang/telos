@@ -4,12 +4,11 @@
 
 class Person {
   mut _name
- name { _name }
-  @constructor
-  new(_ n) {
+ name -> String = _name
+  init Self(_ n) {
     _name = n
   }
-  name=(_ value) {
+  name=(_ value: String) -> Unit {
     _name = value
   }
 }

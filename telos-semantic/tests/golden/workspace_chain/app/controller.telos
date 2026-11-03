@@ -4,8 +4,7 @@
 import app.service.UserService
 
 class Controller {
-  @class
-  run() {
+  Self.run() -> (Int, String) {
     let mut user = UserService.current()
     let mut id = user.id()
     let mut name = user.name()

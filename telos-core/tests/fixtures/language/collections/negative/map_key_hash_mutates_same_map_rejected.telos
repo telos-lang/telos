@@ -15,12 +15,11 @@ let mut m = Map.new()
 
 class BadKey {
   mut _triggered
-  @constructor
-  new() {
+  init Self() {
     _triggered = false
   }
-  hash { 0 }
-  ==(_ other) {
+  hash -> Int = 0
+  ==(_ other: BadKey) -> Bool {
     if (not _triggered) {
       _triggered = true
       m.remove(other)

@@ -19,7 +19,7 @@ impl<L, R> Either<L, R> {
     }
   }
   /// Returns true when this value is `Right`.
-  isRight -> Bool { not self.isLeft }
+  isRight -> Bool = not self.isLeft
   /// Returns the left payload, or `None` for a `Right` value.
   left -> Option<L> {
     match self {

@@ -5,9 +5,8 @@
 
 class Origin {
   mut _x = 10
-  @constructor
-  new(_ v) { _x = v }
-  get { return _x }
+  init Self(_ v) { _x = v }
+  get -> Int { return _x }
 }
 
 System.print(Origin.new(10).get)

@@ -5,7 +5,7 @@
 // at its pre-call depth across many calls in one program.
 
 class Summer {
-  sum(*numbers) {
+  sum(*numbers: PositionalPack<Int>) -> Int {
     let mut total = 0
     numbers.each(|n| { total = total + n })
     return total

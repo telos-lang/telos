@@ -40,22 +40,21 @@ impl VersionCursor {
     }
   }
 
-  advance -> VersionCursor { VersionCursor(self.source, self.offset + 1) }
-  atEnd -> Bool { self.offset >= self.source.size }
+  advance -> VersionCursor = VersionCursor(self.source, self.offset + 1)
+  atEnd -> Bool = self.offset >= self.source.size
 }
 
 impl Version {
-  @class
-  const of(_ major: Int, _ minor: Int, _ patch: Int) -> Version {
+  const Self.of(_ major: Int, _ minor: Int, _ patch: Int) -> Version {
     if major < 0 or minor < 0 or patch < 0 {
       throw ArgumentError.new("semantic version components must be non-negative")
     }
     Version(major, minor, patch, Prerelease::Release, BuildMetadata::None)
   }
 
-  const major -> Int { self.majorValue }
-  const minor -> Int { self.minorValue }
-  const patch -> Int { self.patchValue }
+  const major -> Int = self.majorValue
+  const minor -> Int = self.minorValue
+  const patch -> Int = self.patchValue
 
   const isPrerelease -> Bool {
     match self.identifiers {
@@ -99,13 +98,11 @@ impl Version {
     }
   }
 
-  @class
-  const prerelease(_ major: Int, _ minor: Int, _ patch: Int, tag: String) -> Version {
+  const Self.prerelease(_ major: Int, _ minor: Int, _ patch: Int, tag: String) -> Version {
     Version.of(major, minor, patch).withPrerelease(tag)
   }
 
-  @class
-  const prerelease(_ major: Int, _ minor: Int, _ patch: Int, tag: String, number: Int) -> Version {
+  const Self.prerelease(_ major: Int, _ minor: Int, _ patch: Int, tag: String, number: Int) -> Version {
     Version.prerelease(major, minor, patch, tag: tag).appendingPrereleaseNumber(number)
   }
 
@@ -128,9 +125,9 @@ impl Version {
     Version(self.majorValue, self.minorValue, self.patchValue, self.identifiers, BuildMetadata::None)
   }
 
-  const nextMajor -> Version { Version.of(self.majorValue + 1, 0, 0) }
-  const nextMinor -> Version { Version.of(self.majorValue, self.minorValue + 1, 0) }
-  const nextPatch -> Version { Version.of(self.majorValue, self.minorValue, self.patchValue + 1) }
+  const nextMajor -> Version = Version.of(self.majorValue + 1, 0, 0)
+  const nextMinor -> Version = Version.of(self.majorValue, self.minorValue + 1, 0)
+  const nextPatch -> Version = Version.of(self.majorValue, self.minorValue, self.patchValue + 1)
 
   const sameCore(_ other: Version) -> Bool {
     self.majorValue == other.majorValue and
@@ -164,9 +161,9 @@ impl Version {
     }
   }
 
-  const precedes(_ other: Version) -> Bool { self.comparePrecedence(other) === Ordering::Less }
-  const succeeds(_ other: Version) -> Bool { self.comparePrecedence(other) === Ordering::Greater }
-  const samePrecedence(_ other: Version) -> Bool { self.comparePrecedence(other) === Ordering::Equal }
+  const precedes(_ other: Version) -> Bool = self.comparePrecedence(other) === Ordering::Less
+  const succeeds(_ other: Version) -> Bool = self.comparePrecedence(other) === Ordering::Greater
+  const samePrecedence(_ other: Version) -> Bool = self.comparePrecedence(other) === Ordering::Equal
 
   const toString -> String {
     let core = self.majorValue.toString + "." + self.minorValue.toString + "." + self.patchValue.toString
@@ -176,8 +173,7 @@ impl Version {
   }
 
   /// Strict SemVer 2.0.0: no trimming, prefixes, partial versions, or wildcards.
-  @class
-  const parse(_ text: String) -> Result<Version, VersionParseError> {
+  const Self.parse(_ text: String) -> Result<Version, VersionParseError> {
     if text.size == 0 { return Result::Error(VersionParseError::Empty) }
     let major = match Version.parseNumber(VersionCursor(text, 0), VersionComponent::Major) {
       Result::Ok(parsed) => parsed
@@ -219,8 +215,7 @@ impl Version {
     Result::Ok(Version(major.value, minor.value, patch.value, prerelease, build))
   }
 
-  @class
-  private parseNumber(_ start: VersionCursor, _ component: VersionComponent) -> Result<ParsedNumber, VersionParseError> {
+  private Self.parseNumber(_ start: VersionCursor, _ component: VersionComponent) -> Result<ParsedNumber, VersionParseError> {
     if not Version.isDigit(start.byte) { return Result::Error(VersionParseError::ExpectedDigit(start.offset)) }
     let mut cursor = start
     let mut value = 0
@@ -234,8 +229,7 @@ impl Version {
     Result::Ok(ParsedNumber(value, cursor))
   }
 
-  @class
-  private parsePrerelease(_ start: VersionCursor) -> Result<ParsedPrerelease, VersionParseError> {
+  private Self.parsePrerelease(_ start: VersionCursor) -> Result<ParsedPrerelease, VersionParseError> {
     let mut cursor = start
     let mut numeric = true
     let mut value = 0
@@ -268,8 +262,7 @@ impl Version {
     }
   }
 
-  @class
-  private parseBuild(_ start: VersionCursor) -> Result<BuildMetadata, VersionParseError> {
+  private Self.parseBuild(_ start: VersionCursor) -> Result<BuildMetadata, VersionParseError> {
     let mut cursor = start
     while not cursor.atEnd and cursor.byte != 46 {
       if not Version.isIdentifierByte(cursor.byte) {
@@ -291,24 +284,20 @@ impl Version {
     }
   }
 
-  @class
-  private isDigit(_ byte: Int) -> Bool { byte >= 48 and byte <= 57 }
+  private Self.isDigit(_ byte: Int) -> Bool = byte >= 48 and byte <= 57
 
-  @class
-  private isIdentifierByte(_ byte: Int) -> Bool {
+  private Self.isIdentifierByte(_ byte: Int) -> Bool {
     Version.isDigit(byte) or (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122) or byte == 45
   }
 
-  @class
-  private appendNumber(_ identifiers: Prerelease, _ number: Int) -> Prerelease {
+  private Self.appendNumber(_ identifiers: Prerelease, _ number: Int) -> Prerelease {
     match identifiers {
       Prerelease::Release => Prerelease::Cons(PrereleaseIdentifier::Numeric(number), Prerelease::Release)
       Prerelease::Cons(identifier, rest) => Prerelease::Cons(identifier, Version.appendNumber(rest, number))
     }
   }
 
-  @class
-  private compareIdentifiers(_ left: Prerelease, _ right: Prerelease) -> Ordering {
+  private Self.compareIdentifiers(_ left: Prerelease, _ right: Prerelease) -> Ordering {
     match left {
       Prerelease::Release => {
         match right {
@@ -328,8 +317,7 @@ impl Version {
     }
   }
 
-  @class
-  private compareIdentifier(_ left: PrereleaseIdentifier, _ right: PrereleaseIdentifier) -> Ordering {
+  private Self.compareIdentifier(_ left: PrereleaseIdentifier, _ right: PrereleaseIdentifier) -> Ordering {
     match left {
       PrereleaseIdentifier::Numeric(value) => {
         match right {
@@ -346,8 +334,7 @@ impl Version {
     }
   }
 
-  @class
-  private compareText(_ left: String, _ right: String) -> Ordering {
+  private Self.compareText(_ left: String, _ right: String) -> Ordering {
     let mut index = 0
     while index < left.size and index < right.size {
       match left.byte(at: index) {
@@ -367,13 +354,11 @@ impl Version {
     left.size.compare(right.size)
   }
 
-  @class
-  private samePrerelease(_ left: Prerelease, _ right: Prerelease) -> Bool {
+  private Self.samePrerelease(_ left: Prerelease, _ right: Prerelease) -> Bool {
     Version.compareIdentifiers(left, right) === Ordering::Equal
   }
 
-  @class
-  private sameBuild(_ left: BuildMetadata, _ right: BuildMetadata) -> Bool {
+  private Self.sameBuild(_ left: BuildMetadata, _ right: BuildMetadata) -> Bool {
     match left {
       BuildMetadata::None => {
         match right {
@@ -390,8 +375,7 @@ impl Version {
     }
   }
 
-  @class
-  private renderPrerelease(_ identifiers: Prerelease) -> String {
+  private Self.renderPrerelease(_ identifiers: Prerelease) -> String {
     match identifiers {
       Prerelease::Release => ""
       Prerelease::Cons(identifier, rest) => {
@@ -407,8 +391,7 @@ impl Version {
     }
   }
 
-  @class
-  private renderBuild(_ identifiers: BuildMetadata) -> String {
+  private Self.renderBuild(_ identifiers: BuildMetadata) -> String {
     match identifiers {
       BuildMetadata::None => ""
       BuildMetadata::Cons(identifier, rest) => {

@@ -7,16 +7,16 @@
 @sealed
 class Unimplemented is Error {
   /// Returns the singleton instance of [`Unimplemented`].
-  @class
-  call() {
+
+  Self.call() -> Unimplemented {
     return Unimplemented.instance
   }
 
   /// Raises an error indicating the operation is unimplemented.
   ///
   /// @raises Error — Always raised.
-  @class
-  new() {
+
+  Self.new() -> Dynamic {
     Error.new("Not implemented").raise()
   }
 }

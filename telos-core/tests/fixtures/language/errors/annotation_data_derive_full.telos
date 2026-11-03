@@ -2,7 +2,7 @@
 // spec: annotations-data.md §"@data"
 // status: PASS
 // U-ANNOT-LAYOUT step 6: `@data` derives, from declared fields alone, a
-// `new` constructor (reusing `@construct`'s own-fields-only shape),
+// primary initializer, preserving the historical own-fields-only shape,
 // structural `==`, a consistent `hash`, a default `toString`, and a shallow
 // functional-update `with(...)`.
 

@@ -4,12 +4,11 @@
 
 class Pt {
   mut _x
- x { _x }
-  @constructor
-  new(_ x) {
+ x -> Int = _x
+  init Self(_ x) {
     _x = x
   }
-  ==(_ other) {
+  ==(_ other: Pt) -> Bool {
     return true
   }
 }

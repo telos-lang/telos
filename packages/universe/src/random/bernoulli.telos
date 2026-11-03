@@ -14,8 +14,8 @@ impl Bernoulli {
   /// @param probability — Value in the inclusive range `[0.0, 1.0]`.
   /// @returns A [`Bernoulli`] distribution.
   /// @raises ArgumentError — When `probability` is NaN or outside `[0.0, 1.0]`.
-  @class
-  new(_ probability: Float) -> Bernoulli {
+
+  Self.new(_ probability: Float) -> Bernoulli {
     if probability.isNaN or probability < 0.0 or probability > 1.0 {
       ArgumentError.new("Bernoulli.new: probability must be in 0.0..=1.0").raise()
     }
@@ -23,10 +23,10 @@ impl Bernoulli {
   }
 
   /// Expected value (mean) of the boolean indicator (`false = 0`, `true = 1`).
-  mean -> Float { self.probability }
+  mean -> Float = self.probability
 
   /// Variance of the boolean indicator (`false = 0`, `true = 1`).
-  variance -> Float { self.probability * (1.0 - self.probability) }
+  variance -> Float = self.probability * (1.0 - self.probability)
 }
 
 impl Distribution for Bernoulli {

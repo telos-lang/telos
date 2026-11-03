@@ -5,37 +5,34 @@
 // 4. Constrained<Cat> satisfies T <: Animal and publishes Cat members.
 
 class Animal {}
-class Cat is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
 
 class Box<+T> {
   mut _value: T
-  @constructor new(_ value: T) { _value = value }
-  value() -> T { _value }
+  init Self(_ value: T) { _value = value }
+  value() -> T = _value
 }
 
 type BoxOf = <T> =>> Box<T>
 
 class Constrained<T> where T <: Animal {
   mut _value: T
-  @constructor new(_ value: T) { _value = value }
-  value() -> T { _value }
+  init Self(_ value: T) { _value = value }
+  value() -> T = _value
 }
 
 class Factory {
-  @class
-  cat() -> BoxOf<Cat> {
+  Self.cat() -> BoxOf<Cat> {
     Box<Cat>.new(Cat.new())
   }
 
-  @class
-  constrained() -> Constrained<Cat> {
+  Self.constrained() -> Constrained<Cat> {
     Constrained<Cat>.new(Cat.new())
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> (Cat, Cat) {
     let mut box = Factory.cat()
     let mut broad: Box<Animal> = box
     let mut cat = box.value()

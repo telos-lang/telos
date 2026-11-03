@@ -1,6 +1,5 @@
 class Foo {
-  @class
-  test() { class }
+  Self.test() -> Class = class
 }
 
 System.print(Foo.test().name)

@@ -4,8 +4,7 @@ import sheetcalc.grid.grid as Grid
 import sheetcalc.value.cell_value as Value
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("Simple Grid test")
     let grid = Grid.Grid.new()
     System.print("Grid created, type: " + grid.toString)

@@ -3,7 +3,7 @@
 // status: PASS
 
 class Adder {
-  move(_ a, _ b) { return a + b }
+  move(_ a: Int, _ b: Int) -> Int { return a + b }
 }
 let f = (Adder >> #move(_,_)).bind(Adder.new())
 System.print(f(3, 4))

@@ -6,18 +6,17 @@
 // test file, saving this one should clear it for this file's URI.
 
 class Counter {
-  mut _value
-  @constructor
-  new() {
+  mut _value: Int
+  init Self() {
     _value = 0
   }
 
-  increment {
+  increment -> Self {
     self._value = self._value + 1
     return self
   }
 
-  value {
+  value -> Int {
     return self._value
   }
 }

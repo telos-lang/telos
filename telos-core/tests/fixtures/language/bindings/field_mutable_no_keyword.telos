@@ -5,10 +5,9 @@
 
 class Counter {
   mut _n
-  @constructor
-  new() { _n = 0 }
-  bump { _n = _n + 1 }
-  get { return _n }
+  init Self() { _n = 0 }
+  bump -> Int = _n = _n + 1
+  get -> Int { return _n }
 }
 
 let c = Counter.new()

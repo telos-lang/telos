@@ -21,7 +21,7 @@ impl<W, T> Writer<W, T> {
   }
 
   /// Replaces the output log after the computation, preserving the value.
-  censor(_ f: (W) -> W) -> Writer<W, T> { self.mapLog(f) }
+  censor(_ f: (W) -> W) -> Writer<W, T> = self.mapLog(f)
 }
 
 impl<W, T> Writer<W, T> where W |= Semigroup {
@@ -37,8 +37,8 @@ impl<W, T> Writer<W, T> where W |= Semigroup {
 }
 
 impl<W, T> Writer<W, T> where W |= Semigroup, W |= Monoid {
-  @class pure(_ value: T) -> Writer<W, T> { Writer<W, T>(value: value, log: W.empty) }
-  @class tell(_ log: W) -> Writer<W, T> where T == Unit {
+  Self.pure(_ value: T) -> Writer<W, T> = Writer<W, T>(value: value, log: W.empty)
+  Self.tell(_ log: W) -> Writer<W, T> where T == Unit {
     Writer<W, Unit>(value: (), log: log)
   }
 }

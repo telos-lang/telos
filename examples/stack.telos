@@ -11,26 +11,24 @@ class Stack {
 
   // Keyword constructor (`construct`): binds instance state directly
   // from labeled arguments.
-  @constructor
-  new(items) { _items = items }
+  init Self(items) { _items = items }
 
   // Static named constructor — the idiomatic factory pattern.
-  @class
-  empty { Stack.new(items: List.new()) }
+  Self.empty -> Stack = Stack.new(items: List.new())
 
   // Braced getters over private instance vars (`_items`).
-  size { _items.size }
-  isEmpty { _items.isEmpty }
+  size -> Int = _items.size
+  isEmpty -> Bool = _items.isEmpty
 
   // Closure-bodied method returning `self` so calls chain.
-  push(_ v) {
+  push(_ v: Dynamic) -> Stack {
     _items.append(v)
     self
   }
 
   // Partial operation modelled with Option, never nil:
   //   Some(top) on a non-empty stack, None otherwise.
-  top {
+  top -> Option<Dynamic> {
     if (_items.isEmpty) {
       return None
     }
@@ -38,23 +36,23 @@ class Stack {
   }
 
   // Higher-order method: fold with a caller-supplied 2-arity block.
-  fold(initial seed, using f) {
+  fold<R>(initial seed: R, using f: (R, Dynamic) -> R) -> R {
     _items.fold(initial: seed, using: f)
   }
 
   // Operator overloading: `+` concatenates two stacks.
-  +(_ other) {
+  +(_ other: Stack) -> Stack {
     let mut out = List.new()
     _items.each |x| { out.append(x) }
     other.eachItem |x| { out.append(x) }
     return Stack.new(items: out)
   }
 
-  eachItem(_ f) { _items.each(f) }
-  itemAt(_ i) { _items.at(i) }
+  eachItem(_ f: (Dynamic) -> Unit) -> Unit = _items.each(f)
+  itemAt(_ i: Int) -> Dynamic = _items.at(i)
 
   // Structural equality via operator overload.
-  ==(_ other) {
+  ==(_ other: Stack) -> Bool {
     if (self.size != other.size) { return false }
     let mut eq = true
     let mut i = 0
@@ -66,7 +64,7 @@ class Stack {
   }
 
   // String interpolation (`\(expr)`), which stringifies numbers.
-  toString { "Stack(size: \(self.size))" }
+  toString -> String = "Stack(size: \(self.size))"
 }
 
 // ---- Driver: numbers, blocks, control flow, Option, interpolation ----

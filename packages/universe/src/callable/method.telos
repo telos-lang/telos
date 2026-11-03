@@ -8,8 +8,8 @@ native primitive class Method is Object {
   /// Reifies a method descriptor from a native or runtime value.
   ///
   /// @param value — Method descriptor or primitive reference.
-  @class
-  native new(_ value: Dynamic) -> Method
+
+  native Self.new(_ value: Dynamic) -> Method
 
   /// Returns the arity of this method.
   native arity -> Int
@@ -46,13 +46,13 @@ native primitive class Method is Object {
   internal native rawAttributes -> Dynamic
 
   /// Returns all metadata attributes attached to this method declaration.
-  attributes { self.rawAttributes }
+  attributes -> Dynamic = self.rawAttributes
 
   /// Filters attached attributes by target class.
   ///
   /// @param cls — Target attribute class to filter by.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls) { self.rawAttributes.filter |a| { cls.hasInstance(a) } }
+  attributesOfType(_ cls: Behavior) -> Dynamic { self.rawAttributes.filter |a| { cls.hasInstance(a) } }
 }
 
 /// Method bound to a specific receiver instance, behaving as a [`Function`].

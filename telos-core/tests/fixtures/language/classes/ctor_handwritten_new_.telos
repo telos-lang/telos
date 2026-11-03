@@ -1,9 +1,8 @@
 class Person {
   mut _name
-  @constructor
-  make(_ name) {
+  init Self.make(_ name) {
     _name = name
   }
-  name { _name }
+  name -> String = _name
 }
 System.print(Person.make("Ada").name)

@@ -5,15 +5,13 @@
 // 4. Apply -> Service -> Probe composes the callable dependency chain.
 
 class Apply {
-  @class
-  apply(_ value: Int, with f: (Int) -> Int) -> Int {
+  Self.apply(_ value: Int, with f: (Int) -> Int) -> Int {
     f(value)
   }
 }
 
 class Service {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> (Int, Int) {
     let mut base = 1
 
     let mut transform = |x| {
@@ -32,8 +30,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> (Int, Int) {
     Service.run(flag)
   }
 }

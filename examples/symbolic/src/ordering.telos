@@ -1,20 +1,18 @@
 @sealed
 class Ordering {
-  @get mut _kind
+  @get mut _kind: Symbol
 
-  @class mut _less
-  @class mut _equal
-  @class mut _greater
-  @class mut _unordered
+  mut Self._less: Ordering | None
+  mut Self._equal: Ordering | None
+  mut Self._greater: Ordering | None
+  mut Self._unordered: Ordering | None
 
   @private
-  @constructor
-  create(_ kind) {
+  init Self.create(_ kind) {
     _kind = kind
   }
 
-  @class
-  less {
+  Self.less -> Ordering {
     if (_less == None) {
       _less = Ordering.create(#less)
     }
@@ -22,8 +20,7 @@ class Ordering {
     _less
   }
 
-  @class
-  equal {
+  Self.equal -> Ordering {
     if (_equal == None) {
       _equal = Ordering.create(#equal)
     }
@@ -31,8 +28,7 @@ class Ordering {
     _equal
   }
 
-  @class
-  greater {
+  Self.greater -> Ordering {
     if (_greater == None) {
       _greater = Ordering.create(#greater)
     }
@@ -40,8 +36,7 @@ class Ordering {
     _greater
   }
 
-  @class
-  unordered {
+  Self.unordered -> Ordering {
     if (_unordered == None) {
       _unordered = Ordering.create(#unordered)
     }
@@ -49,12 +44,11 @@ class Ordering {
     _unordered
   }
 
-  @class
-  new() {
+  Self.new() -> Never {
     Error.new("Ordering values cannot be constructed directly").raise()
   }
 
-  reverse {
+  reverse -> Ordering {
     if (self == Ordering.less) {
       return Ordering.greater
     }
@@ -66,9 +60,9 @@ class Ordering {
     self
   }
 
-  toString { toRepr }
+  toString -> String = toRepr
 
-  toRepr { "Ordering.\(kind.toString.trimStart("#"))" }
+  toRepr -> String = "Ordering.\(kind.toString.trimStart("#"))"
 }
 
 System.print(Ordering.less) // Ordering.less

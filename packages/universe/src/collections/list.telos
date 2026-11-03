@@ -12,10 +12,10 @@ from universe.text.builder import StringBuilder
 ///
 /// @typeparam T — Element type contained in this list.
 native class List<T> is Collection {
-  @class
-  native new() -> List<T>
-  @class
-  internal native rawWithCapacity(_ capacity: Int) -> List<T>
+
+  native Self.new() -> List<T>
+
+  internal native Self.rawWithCapacity(_ capacity: Int) -> List<T>
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> Dynamic
   internal native rawSet(_ index: Int, _ value: Dynamic) -> Dynamic
@@ -25,28 +25,28 @@ native class List<T> is Collection {
 
   /// Creates an empty list after reserving capacity under the shared List
   /// backing-storage budget. The reservation happens before callers fill it.
-  @class
-  withCapacity(_ capacity: Int) -> List<T> {
+
+  Self.withCapacity(_ capacity: Int) -> List<T> {
     if capacity < 0 { ArgumentError.new("List capacity must be nonnegative").raise() }
     return self.rawWithCapacity(capacity)
   }
 
-  size { self.rawLength }
+  size -> Int = self.rawLength
 
-  first {
+  first -> Option<T> {
     if self.size == 0 { return None }
     return Some(self.at(0))
   }
 
-  last {
+  last -> Option<T> {
     if self.size == 0 { return None }
     return Some(self.at(self.size - 1))
   }
 
   /// Returns a fresh iterator over the list's current elements.
-  iterator -> ListIterator<T> { ListIterator.new(self) }
+  iterator -> ListIterator<T> = ListIterator.new(self)
 
-  at(_ i) {
+  at(_ i: Int) -> T {
     return self.rawAt(i)
   }
 
@@ -61,7 +61,7 @@ native class List<T> is Collection {
     return None
   }
 
-  private sliceByRange(_ range) {
+  private sliceByRange(_ range: Range) -> List<T> {
     return range.rawSliceBounds(self.size).match(
       ok: |bounds| {
         let mut start = bounds[0]
@@ -81,7 +81,7 @@ native class List<T> is Collection {
     )
   }
 
-  [_ index] {
+  [_ index: Dynamic] -> Dynamic {
     if Range.hasInstance(index) {
       return self.sliceByRange(index)
     }
@@ -95,7 +95,7 @@ native class List<T> is Collection {
     throw IndexError.new("List index out of range")
   }
 
-  [_ index, default] {
+  [_ index: Dynamic, default: Dynamic] -> Dynamic {
     let mut raw = self.rawAt(index)
     let mut len = self.size
     let mut i = index
@@ -106,7 +106,7 @@ native class List<T> is Collection {
     return default
   }
 
-  get(_ index, orElse) {
+  get(_ index: Int, orElse: (Int) -> T) -> T {
     let mut raw = self.rawAt(index)
     let mut len = self.size
     let mut i = index
@@ -117,7 +117,7 @@ native class List<T> is Collection {
     return orElse.call(index)
   }
 
-  append(_ value) {
+  append(_ value: T) -> Unit {
     self.rawPush(value)
     return ()
   }
@@ -128,7 +128,7 @@ native class List<T> is Collection {
   }
 
   /// Joins all elements into a single string separated by `sep`.
-  join(_ sep) -> String {
+  join(_ sep: String) -> String {
     let mut sb = StringBuilder.new()
     let mut i = 0
     let total = self.size
@@ -143,20 +143,20 @@ native class List<T> is Collection {
     sb.toString
   }
 
-  prepend(_ value) {
+  prepend(_ value: T) -> Unit {
     let mut oneElementList = List<T>.new()
     oneElementList.rawPush(value)
     self.rawReplaceSlice(0, 0, oneElementList)
     return ()
   }
 
-  clear {
+  clear -> Unit {
     let mut emptyList = List<T>.new()
     self.rawReplaceSlice(0, self.size, emptyList)
     return ()
   }
 
-  insert(_ value, at index) {
+  insert(_ value: T, at index: Int) -> Result<Unit, Error> {
     let mut n = self.size
     let mut p = index
     if p < 0 { p = n + p }
@@ -170,7 +170,7 @@ native class List<T> is Collection {
     return ok
   }
 
-  remove(at index) {
+  remove(at index: Int) -> Result<T, Error> {
     let mut n = self.size
     let mut p = index
     if p < 0 { p = n + p }
@@ -184,7 +184,7 @@ native class List<T> is Collection {
     return ok
   }
 
-  popFirst {
+  popFirst -> Option<T> {
     let mut n = self.size
     if n == 0 { return None }
     let mut captured = self.rawAt(0)
@@ -193,7 +193,7 @@ native class List<T> is Collection {
     return Some(captured)
   }
 
-  popLast {
+  popLast -> Option<T> {
     let mut n = self.size
     if n == 0 { return None }
     let mut captured = self.rawAt(n - 1)
@@ -202,7 +202,7 @@ native class List<T> is Collection {
     return Some(captured)
   }
 
-  removeAll(where predicate) {
+  removeAll(where predicate: (T) -> Bool) -> Int {
     let mut retained = List<T>.new()
     let mut count = 0
     let mut i = 0
@@ -220,7 +220,7 @@ native class List<T> is Collection {
     return count
   }
 
-  swap(first a, second b) {
+  swap(first a: Int, second b: Int) -> Result<Unit, Error> {
     let mut n = self.size
     let mut idxA = a
     if idxA < 0 { idxA = n + idxA }
@@ -245,7 +245,7 @@ native class List<T> is Collection {
   }
 
   /// Replaces the element at `i` and returns the list.
-  at(_ i, put) {
+  at(_ i: Int, put: T) -> Self {
     let mut len = self.size
     let mut norm = i
     if norm < 0 { norm = len + norm }
@@ -257,7 +257,7 @@ native class List<T> is Collection {
   }
 
   /// Replaces the selected range with elements from a list.
-  replace(_ range, with replacements) {
+  replace(_ range: Range, with replacements: List<T>) -> Result<Unit, Error> {
     if not Range.hasInstance(range) {
       return Result::Error(SliceError.new("List#replace: first argument must be a Range"))
     }
@@ -280,7 +280,7 @@ native class List<T> is Collection {
   }
 
   /// Assigns an element or replaces a range through the subscript protocol.
-  [_ i]=(_ val) {
+  [_ i: Dynamic]=(_ val: Dynamic) -> Dynamic {
     if Range.hasInstance(i) {
       return self.replace(i, with: val).unwrap
     }
@@ -288,7 +288,7 @@ native class List<T> is Collection {
   }
 
   /// Compares lists by size and corresponding element equality.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if List.hasInstance(other) {
       let mut same = self.size == other.size
       let mut i = 0
@@ -302,24 +302,24 @@ native class List<T> is Collection {
   }
 
   /// Returns the inverse of structural list equality.
-  !=(_ other) {
+  !=(_ other: Dynamic) -> Bool {
     return not (self == other)
   }
 
-  toList { self }
+  toList -> List<T> = self
 
-  toSet { self.iterator.toSet }
+  toSet -> Set<Dynamic> = self.iterator.toSet
 
-  toMap { self.iterator.toMap }
+  toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> = self.iterator.toMap
 
-  toMap(merging block) { self.iterator.toMap(merging: block) }
+  toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> = self.iterator.toMap(merging: block)
 }
 
 class ListIterator<T> {
   mut _values: List<T>
   mut _index: Int
 
-  @constructor new(_ values: List<T>) {
+  init Self(_ values: List<T>) {
     _values = values
     _index = 0
   }
@@ -333,7 +333,7 @@ class ListIterator<T> {
     None
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<T> CanonicalIterator for ListIterator<T> {
@@ -343,7 +343,7 @@ impl<T> CanonicalIterator for ListIterator<T> {
 impl<T> CanonicalIterable for List<T> {
   type Item = T
   type Iterator = ListIterator<T>
-  iterator -> ListIterator<T> { ListIterator.new(self) }
+  iterator -> ListIterator<T> = ListIterator.new(self)
 }
 
 export List

@@ -14,12 +14,10 @@ data SearchLimits(
 
 impl SearchLimits {
   /// Disables step, depth, and solution budgets.
-  @class
-  unbounded -> Self { SearchLimits(maxSteps: 0, maxDepth: 0, maxSolutions: 0) }
+  Self.unbounded -> Self = SearchLimits(maxSteps: 0, maxDepth: 0, maxSolutions: 0)
 
   /// Sets the three budgets; zero disables an individual limit.
-  @class
-  new(maxSteps: Int, maxDepth: Int, maxSolutions: Int) -> Self {
+  Self.new(maxSteps: Int, maxDepth: Int, maxSolutions: Int) -> Self {
     SearchLimits(
       maxSteps: maxSteps,
       maxDepth: maxDepth,

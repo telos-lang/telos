@@ -11,8 +11,7 @@ class Lexer {
 }
 
 impl Lexer {
-    @class
-    lex(_ source: SourceText) -> (TokenBuffer, List<Diagnostic>) {
+    Self.lex(_ source: SourceText) -> (TokenBuffer, List<Diagnostic>) {
         let lexer = Lexer(
             source: source,
             cursor: 0,
@@ -28,7 +27,7 @@ impl Lexer {
         )
     }
 
-    run {
+    run -> Unit {
         while cursor < source.length {
             scanToken()
         }
@@ -65,7 +64,7 @@ impl Lexer {
         }
     }
 
-    scanToken {
+    scanToken -> Unit {
         let start = cursor
 
         match advanceChar() {
@@ -182,7 +181,7 @@ impl Lexer {
         }
     }
 
-    skipLineComment {
+    skipLineComment -> Unit {
         while cursor < source.length {
             match currentChar {
                 Some('\n') | None => return
@@ -191,7 +190,7 @@ impl Lexer {
         }
     }
 
-    scanString(from start: SourceOffset) {
+    scanString(from start: SourceOffset) -> Unit {
         while cursor < source.length {
             match advanceChar() {
                 Some('"') => {
@@ -221,7 +220,7 @@ impl Lexer {
         emit(String, from: start)
     }
 
-    scanCharacter(from start: SourceOffset) {
+    scanCharacter(from start: SourceOffset) -> Unit {
         if cursor < source.length {
             advanceChar()
 
@@ -242,7 +241,7 @@ impl Lexer {
         emit(Character, from: start)
     }
 
-    scanNumber(from start: SourceOffset) {
+    scanNumber(from start: SourceOffset) -> Unit {
         while match currentChar {
             Some(c) if c.isAsciiDigit => true
             _ => false
@@ -273,7 +272,7 @@ impl Lexer {
         emit(Integer, from: start)
     }
 
-    scanIdentifier(from start: SourceOffset) {
+    scanIdentifier(from start: SourceOffset) -> Unit {
         while match currentChar {
             Some(c) if c.isIdentifierContinue => true
             _ => false
@@ -293,37 +292,37 @@ impl Lexer {
         }
     }
 
-    keyword(_ text: "as") -> Option<Keyword> { Some(As) }
-    keyword(_ text: "break") -> Option<Keyword> { Some(Break) }
-    keyword(_ text: "class") -> Option<Keyword> { Some(Class) }
-    keyword(_ text: "continue") -> Option<Keyword> { Some(Continue) }
-    keyword(_ text: "data") -> Option<Keyword> { Some(Data) }
-    keyword(_ text: "else") -> Option<Keyword> { Some(Else) }
-    keyword(_ text: "enum") -> Option<Keyword> { Some(Enum) }
-    keyword(_ text: "false") -> Option<Keyword> { Some(False) }
-    keyword(_ text: "for") -> Option<Keyword> { Some(For) }
-    keyword(_ text: "if") -> Option<Keyword> { Some(If) }
-    keyword(_ text: "impl") -> Option<Keyword> { Some(Impl) }
-    keyword(_ text: "in") -> Option<Keyword> { Some(In) }
-    keyword(_ text: "is") -> Option<Keyword> { Some(Is) }
-    keyword(_ text: "let") -> Option<Keyword> { Some(Let) }
-    keyword(_ text: "match") -> Option<Keyword> { Some(Match) }
-    keyword(_ text: "none") -> Option<Keyword> { Some(None) }
-    keyword(_ text: "not") -> Option<Keyword> { Some(Not) }
-    keyword(_ text: "or") -> Option<Keyword> { Some(Or) }
-    keyword(_ text: "and") -> Option<Keyword> { Some(And) }
-    keyword(_ text: "private") -> Option<Keyword> { Some(Private) }
-    keyword(_ text: "return") -> Option<Keyword> { Some(Return) }
-    keyword(_ text: "self") -> Option<Keyword> { Some(Self) }
-    keyword(_ text: "trait") -> Option<Keyword> { Some(Trait) }
-    keyword(_ text: "true") -> Option<Keyword> { Some(True) }
-    keyword(_ text: "type") -> Option<Keyword> { Some(Type) }
-    keyword(_ text: "var") -> Option<Keyword> { Some(Var) }
-    keyword(_ text: "where") -> Option<Keyword> { Some(Where) }
-    keyword(_ text: "while") -> Option<Keyword> { Some(While) }
-    keyword(_ text: String) -> Option<Keyword> { None }
+    keyword(_ text: "as") -> Option<Keyword> = Some(As)
+    keyword(_ text: "break") -> Option<Keyword> = Some(Break)
+    keyword(_ text: "class") -> Option<Keyword> = Some(Class)
+    keyword(_ text: "continue") -> Option<Keyword> = Some(Continue)
+    keyword(_ text: "data") -> Option<Keyword> = Some(Data)
+    keyword(_ text: "else") -> Option<Keyword> = Some(Else)
+    keyword(_ text: "enum") -> Option<Keyword> = Some(Enum)
+    keyword(_ text: "false") -> Option<Keyword> = Some(False)
+    keyword(_ text: "for") -> Option<Keyword> = Some(For)
+    keyword(_ text: "if") -> Option<Keyword> = Some(If)
+    keyword(_ text: "impl") -> Option<Keyword> = Some(Impl)
+    keyword(_ text: "in") -> Option<Keyword> = Some(In)
+    keyword(_ text: "is") -> Option<Keyword> = Some(Is)
+    keyword(_ text: "let") -> Option<Keyword> = Some(Let)
+    keyword(_ text: "match") -> Option<Keyword> = Some(Match)
+    keyword(_ text: "none") -> Option<Keyword> = Some(None)
+    keyword(_ text: "not") -> Option<Keyword> = Some(Not)
+    keyword(_ text: "or") -> Option<Keyword> = Some(Or)
+    keyword(_ text: "and") -> Option<Keyword> = Some(And)
+    keyword(_ text: "private") -> Option<Keyword> = Some(Private)
+    keyword(_ text: "return") -> Option<Keyword> = Some(Return)
+    keyword(_ text: "self") -> Option<Keyword> = Some(Self)
+    keyword(_ text: "trait") -> Option<Keyword> = Some(Trait)
+    keyword(_ text: "true") -> Option<Keyword> = Some(True)
+    keyword(_ text: "type") -> Option<Keyword> = Some(Type)
+    keyword(_ text: "var") -> Option<Keyword> = Some(Var)
+    keyword(_ text: "where") -> Option<Keyword> = Some(Where)
+    keyword(_ text: "while") -> Option<Keyword> = Some(While)
+    keyword(_ text: String) -> Option<Keyword> = None
 
-    emit(_ kind: TokenKind, from start: SourceOffset) {
+    emit(_ kind: TokenKind, from start: SourceOffset) -> Unit {
         tokens.push(
             Token(
                 kind,

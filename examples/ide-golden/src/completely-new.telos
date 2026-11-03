@@ -2,13 +2,12 @@ class Person {
     _name: String
     _age: Int
 
-    @constructor
-    new(_ name: String, _ age: Int) {
+    init Self(_ name: String, _ age: Int) {
         _name = name
         _age = age
     }
 
-    setName(_ name: String) {
+    setName(_ name: String) -> String {
         _name = name
     }
 }

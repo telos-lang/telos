@@ -5,14 +5,13 @@
 class Vec {
   mut _x
   mut _y
-  @constructor
-  new(_ x, _ y) {
+  init Self(_ x, _ y) {
     _x = x
     _y = y
   }
-  x { _x }
-  y { _y }
-  +(_ other) {
+  x -> Int = _x
+  y -> Int = _y
+  +(_ other: Vec) -> Vec {
     return Vec.new(_x + other.x, _y + other.y)
   }
 }

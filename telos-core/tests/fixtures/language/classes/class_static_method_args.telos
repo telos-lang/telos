@@ -3,8 +3,7 @@
 // status: PASS
 
 class MathUtil {
-  @class
-  square(_ n) {
+  Self.square(_ n: Int) -> Int {
     return n * n;
   }
 }

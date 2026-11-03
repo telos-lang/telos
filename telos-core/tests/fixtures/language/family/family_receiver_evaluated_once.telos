@@ -3,11 +3,10 @@
 // status: PASS
 
 class Box {
-  value() { 12 }
+  value() -> Int = 12
 }
 class Factory {
-  @class
-  make() {
+  Self.make() -> Box {
     System.print("created")
     return Box.new()
   }

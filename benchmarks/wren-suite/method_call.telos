@@ -6,13 +6,12 @@
 // while-counter. `this` -> `self` (Telos's self-reference keyword).
 class Toggle {
   mut _state
-  @constructor
-  new(_ startState) {
+  init Self(_ startState: Bool) {
     _state = startState
   }
 
-  value { _state }
-  activate {
+  value -> Bool = _state
+  activate -> Toggle {
     _state = not _state
     return self
   }
@@ -21,14 +20,13 @@ class Toggle {
 class NthToggle is Toggle {
   mut _countMax
   mut _count
-  @constructor
-  new(_ startState, _ maxCounter) {
+  init Self(_ startState: Bool, _ maxCounter: Int) {
     super.new(startState)
     _countMax = maxCounter
     _count = 0
   }
 
-  activate {
+  activate -> Toggle {
     _count = _count + 1
     if (_count >= _countMax) {
       super.activate

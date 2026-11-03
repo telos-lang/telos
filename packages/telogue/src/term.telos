@@ -17,29 +17,27 @@ data Structure private(
 
 impl Structure {
   /// Copies argument storage so later List changes cannot alter the compound.
-  @class
-  fromList(_ name: Symbol, _ arguments: List<Dynamic>) -> Self {
+  Self.fromList(_ name: Symbol, _ arguments: List<Dynamic>) -> Self {
     Structure(name: name, arguments: LogicSequence<Dynamic>.fromList(arguments))
   }
 
   /// Builds a symbolic compound from positional arguments.
-  @class
-  named<*Arguments>(_ name: Symbol, *arguments: Pack<*Arguments>) -> Self {
+  Self.named<*Arguments>(_ name: Symbol, *arguments: Pack<*Arguments>) -> Self {
     let values = LogicSequence<Dynamic>.fromView(arguments.positionalView)
     Structure(name: name, arguments: values)
   }
 
   /// Returns the compound's symbolic name.
-  functor -> Symbol { name }
+  functor -> Symbol = name
 
   /// Returns the number of compound arguments.
-  arity -> Int { arguments.size }
+  arity -> Int = arguments.size
 
   /// Reads a zero-based compound argument.
-  argument(at index: Int) -> Dynamic { arguments.at(index) }
+  argument(at index: Int) -> Dynamic = arguments.at(index)
 
   /// Renders the value for diagnostics and examples.
-  toString -> String { "\(name)(\(arguments.toList.join(", ")))" }
+  toString -> String = "\(name)(\(arguments.toList.join(", ")))"
 }
 
 /// Proper and improper Prolog lists. The tail of Cons is intentionally Dynamic
@@ -54,12 +52,10 @@ data LogicList {
 
 impl LogicList {
   /// Returns the empty logic list.
-  @class
-  empty -> LogicList { LogicList::Nil }
+  Self.empty -> LogicList = LogicList::Nil
 
   /// A proper Prolog list. Use cons(..., onto: tail) for an open list.
-  @class
-  of<*Values>(*values: Pack<*Values>) -> LogicList {
+  Self.of<*Values>(*values: Pack<*Values>) -> LogicList {
     let mut remaining = LogicSequence<Dynamic>.fromView(values.positionalView).reversed
     let mut result: LogicList = LogicList::Nil
 
@@ -71,14 +67,12 @@ impl LogicList {
   }
 
   /// Creates one list cell; the tail may be a list, variable, or improper value.
-  @class
-  cons(_ head: Dynamic, onto tail: Dynamic) -> LogicList {
+  Self.cons(_ head: Dynamic, onto tail: Dynamic) -> LogicList {
     LogicList::Cons(head, tail)
   }
 
   /// Builds a proper logic list from a mutable List's current contents.
-  @class
-  from(_ values: List<Dynamic>) -> LogicList {
+  Self.from(_ values: List<Dynamic>) -> LogicList {
     let mut result: LogicList = LogicList::Nil
     let mut index = values.size - 1
 
@@ -147,22 +141,21 @@ data ResolvedStructure private(
 
 impl ResolvedStructure {
   /// Copies argument storage so later List changes cannot alter the compound.
-  @class
-  internal fromList(_ name: Symbol, _ arguments: List<Dynamic>) -> Self {
+  internal Self.fromList(_ name: Symbol, _ arguments: List<Dynamic>) -> Self {
     ResolvedStructure(name: name, arguments: LogicSequence<Dynamic>.fromList(arguments))
   }
 
   /// Returns the compound's symbolic name.
-  functor -> Symbol { name }
+  functor -> Symbol = name
 
   /// Returns the number of compound arguments.
-  arity -> Int { arguments.size }
+  arity -> Int = arguments.size
 
   /// Reads a zero-based compound argument.
-  argument(at index: Int) -> Dynamic { arguments.at(index) }
+  argument(at index: Int) -> Dynamic = arguments.at(index)
 
   /// Renders the value for diagnostics and examples.
-  toString -> String { "\(name)(\(arguments.toList.join(", ")))" }
+  toString -> String = "\(name)(\(arguments.toList.join(", ")))"
 }
 
 export (Term, Structure, LogicList, ResolvedStructure)

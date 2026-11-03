@@ -12,8 +12,7 @@ const maxApproximateCount: Int = 9007199254740991
 data Binomial private(_ trials: Int, _ probability: Float)
 
 impl Binomial {
-  @class
-  new(trials: Int, probability: Float) -> Binomial {
+  Self.new(trials: Int, probability: Float) -> Binomial {
     if trials < 0 or trials > maxApproximateCount {
       ArgumentError.new("Binomial trials must be in 0..=2^53-1").raise()
     }
@@ -21,9 +20,9 @@ impl Binomial {
     return Binomial(trials, probability)
   }
 
-  mean -> Float { Float.new(self.trials) * self.probability }
+  mean -> Float = Float.new(self.trials) * self.probability
 
-  variance -> Float { self.mean * (1.0 - self.probability) }
+  variance -> Float = self.mean * (1.0 - self.probability)
 
   support -> IntegerSupport {
     if self.trials == 0 or self.probability == 0.0 { return IntegerSupport.singleton(0) }
@@ -149,16 +148,15 @@ impl Distribution for Binomial {
 data Poisson private(_ rate: Float)
 
 impl Poisson {
-  @class
-  new(rate: Float) -> Poisson {
+  Self.new(rate: Float) -> Poisson {
     if not rate.isFinite or rate < 0.0 or rate > Float.new(maxApproximateCount) {
       ArgumentError.new("Poisson rate must be finite and within the exact Float count range").raise()
     }
     return Poisson(rate)
   }
 
-  mean -> Float { self.rate }
-  variance -> Float { self.rate }
+  mean -> Float = self.rate
+  variance -> Float = self.rate
 
   support -> IntegerSupport {
     if self.rate == 0.0 { return IntegerSupport.singleton(0) }
@@ -169,7 +167,7 @@ impl Poisson {
 impl HasMass for Poisson {
   type Observation = Int
 
-  pmf(_ value: Int) -> Float { math.exp(self.logPmf(value)) }
+  pmf(_ value: Int) -> Float = math.exp(self.logPmf(value))
 
   logPmf(_ value: Int) -> Float {
     if value < 0 { return -1.0 / 0.0 }
@@ -242,8 +240,7 @@ impl Distribution for Poisson {
 }
 
 impl Poisson {
-  @class
-  internal searchQuantile(_ distribution: Poisson, _ target: Float, upperTail: Bool) -> Int {
+  internal Self.searchQuantile(_ distribution: Poisson, _ target: Float, upperTail: Bool) -> Int {
     let mut low = 0
     let mut high = 1
     let mut found = false

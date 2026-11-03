@@ -1,6 +1,5 @@
 class RowMapInvalidProbe {
-    @class
-    run(_ config: Map<String, Int>) {
+    Self.run(_ config: Map<String, Int>) -> Unit {
         RowCapabilities.port(config)
     }
 }

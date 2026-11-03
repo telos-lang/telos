@@ -6,27 +6,28 @@
 ///
 /// Distinguishes logical character boundaries and slicing positions
 /// from arbitrary integers.
+
 class StringIndex {
   _offset: Int
 
-  @constructor
-  new(_ offset: Int) {
+
+  init Self(_ offset: Int) {
     if not Number.hasInstance(offset) or offset < 0 {
       throw ArgumentError.new("StringIndex: offset must be a non-negative integer")
     }
     _offset = offset
   }
 
-  @class
-  call(_ offset: Int) -> StringIndex {
+
+  Self.call(_ offset: Int) -> StringIndex {
     StringIndex.new(offset)
   }
 
   /// The underlying byte offset.
-  offset -> Int { _offset }
+  offset -> Int = _offset
 
   /// Compares this byte offset with another StringIndex's offset.
-  compare(_ other: StringIndex) {
+  compare(_ other: StringIndex) -> Ordering {
     if not StringIndex.hasInstance(other) {
       throw ArgumentError.new("StringIndex.compare: argument must be a StringIndex")
     }
@@ -70,9 +71,9 @@ class StringIndex {
     _offset >= other.offset
   }
 
-  hash -> Int { _offset.hash }
+  hash -> Int = _offset.hash
 
-  toString -> String { "StringIndex(\(_offset))" }
+  toString -> String = "StringIndex(\(_offset))"
 }
 
 export StringIndex

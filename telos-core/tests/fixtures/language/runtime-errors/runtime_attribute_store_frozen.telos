@@ -8,9 +8,8 @@
 @On(Class)
 class Author is Attribute {
   mut _name
-  @constructor
-  new(_ name) { _name = name }
-  name { _name }
+  init Self(_ name) { _name = name }
+  name -> String = _name
 }
 
 @Author("Ada")

@@ -3,8 +3,7 @@
 // status: NEGATIVE
 // U-INH: a bare `super` is not a value; it only redirects a send's lookup start.
 class X {
-  @constructor
-  new() { }
-  m { super }
+  init Self() { }
+  m -> Dynamic = super
 }
 System.print(X.new().m)

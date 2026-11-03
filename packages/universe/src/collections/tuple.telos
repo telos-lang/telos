@@ -40,8 +40,8 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
 /// Immutable fixed-arity product collection.
 impl<***Es: CompleteTypePack> Tuple<***Es> {
   /// Builds a Tuple whose exact arity and labels come from runtime List contents.
-  @class
-  internal native rawFromList(_ value: List<Dynamic>) -> Dynamic
+
+  internal native Self.rawFromList(_ value: List<Dynamic>) -> Dynamic
   internal native rawSize -> Int
   internal native rawAt(_ index: Int) -> Tuple<***Es>::Element
   internal native rawPositionalSize -> Int
@@ -50,23 +50,23 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
   internal native rawLabeled -> Tuple<**Labeled>
   /// Slice bounds determine the result Tuple shape at runtime.
   internal native rawSlice(_ start: Int, _ end: Int) -> Dynamic
-  size { self.rawSize }
-  positionals { self.rawPositionals }
-  labeled { self.rawLabeled }
-  labelAt(_ index) { self.rawLabelAt(index) }
+  size -> Int = self.rawSize
+  positionals -> Tuple<*Positionals> = self.rawPositionals
+  labeled -> Tuple<**Labeled> = self.rawLabeled
+  labelAt(_ index: Int) -> Symbol = self.rawLabelAt(index)
 
-  first {
+  first -> Option<Tuple<***Es>::Element> {
     if self.size == 0 { return None }
     return Some(self.rawAt(0))
   }
 
-  last {
+  last -> Option<Tuple<***Es>::Element> {
     if self.size == 0 { return None }
     return Some(self.rawAt(self.size - 1))
   }
 
   /// Renders elements in positional order using each element's string form.
-  toString {
+  toString -> String {
     let mut s = "("
     let mut i = 0
     while i < self.rawSize {
@@ -79,7 +79,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     return s + ")"
   }
 
-  at(_ i) -> Option<Tuple<***Es>::Element> {
+  at(_ i: Int) -> Option<Tuple<***Es>::Element> {
     let mut len = self.size
     let mut index = i
     if index < 0 { index = len + index }
@@ -89,7 +89,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     return None
   }
 
-  private findLabel(_ sym) {
+  private findLabel(_ sym: Symbol) -> Option<Int> {
     let mut num_labeled = self.size - self.rawPositionalSize
     let mut i = 0
     while i < num_labeled {
@@ -105,7 +105,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     self.rawAt(index)
   }
 
-  private access(_ key) {
+  private access(_ key: Dynamic) -> Option<Tuple<***Es>::Element> {
     if Symbol.hasInstance(key) {
       return self.findLabel(key).match(
         some: |idx| { Some(self.rawAt(idx)) },
@@ -121,9 +121,9 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     return None
   }
 
-  get(_ key) { self.access(key) }
+  get(_ key: Dynamic) -> Dynamic = self.access(key)
 
-  [_ key] {
+  [_ key: Dynamic] -> Dynamic {
     if Range.hasInstance(key) {
       return key.rawSliceBounds(self.size).match(
         ok: |bounds| {
@@ -152,7 +152,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     throw IndexError.new("Tuple index out of range")
   }
 
-  [_ key, default] {
+  [_ key: Dynamic, default: Dynamic] -> Dynamic {
     if Symbol.hasInstance(key) {
       return self.findLabel(key).match(
         some: |idx| { self.rawAtChecked(idx) },
@@ -168,7 +168,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     return default
   }
 
-  get(_ key, orElse) {
+  get(_ key: Dynamic, orElse: (Dynamic) -> Dynamic) -> Dynamic {
     if Symbol.hasInstance(key) {
       return self.findLabel(key).match(
         some: |idx| { self.rawAtChecked(idx) },
@@ -184,7 +184,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     return orElse.call(key)
   }
 
-  doesNotUnderstand(_ message) {
+  doesNotUnderstand(_ message: Dynamic) -> Dynamic {
     if message.args == () {
       let mut idx = self.findLabel(message.selector)
       return idx.match(
@@ -195,12 +195,12 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     throw MessageNotUnderstood.new("Tuple does not understand " + message.selector.toString)
   }
 
-  iterator -> TupleIterator<***Es> { TupleIterator.new(self) }
+  iterator -> TupleIterator<***Es> = TupleIterator.new(self)
 
-  zipped -> TupleZipView { TupleZipView.new(self) }
+  zipped -> TupleZipView = TupleZipView.new(self)
 
   /// Compares tuples by labels and corresponding element equality.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if Tuple.hasInstance(other) {
       let mut same = self.size == other.size and self.rawPositionalSize == other.rawPositionalSize
       let mut i = 0
@@ -219,12 +219,12 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
   }
 
   /// Returns the inverse of structural tuple equality.
-  !=(_ other) {
+  !=(_ other: Dynamic) -> Bool {
     return not (self == other)
   }
 
   /// Computes an order-sensitive hash from labels and element hashes.
-  hash {
+  hash -> Int {
     let mut acc = 17 + self.rawPositionalSize
     let mut i = 0
     while i < self.size {
@@ -245,8 +245,8 @@ class TupleIterator<***Es: CompleteTypePack> {
   mut _index: Int
   mut _done: Bool
 
-  @constructor
-  new(_ source: Tuple<***Es>) {
+
+  init Self(_ source: Tuple<***Es>) {
     _source = source
     _index = 0
     _done = false
@@ -263,7 +263,7 @@ class TupleIterator<***Es: CompleteTypePack> {
     Some(value)
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<***Es: CompleteTypePack> CanonicalIterator for TupleIterator<***Es> {
@@ -273,7 +273,7 @@ impl<***Es: CompleteTypePack> CanonicalIterator for TupleIterator<***Es> {
 impl<***Es: CompleteTypePack> CanonicalIterable for Tuple<***Es> {
   type Item = Tuple<***Es>::Element
   type Iterator = TupleIterator<***Es>
-  iterator -> TupleIterator<***Es> { TupleIterator.new(self) }
+  iterator -> TupleIterator<***Es> = TupleIterator.new(self)
 }
 
 /// Strict zip produces runtime-shaped tuples because the input lane count is known only at runtime.
@@ -281,8 +281,8 @@ class TupleZipIterator {
   mut _iterators: List<Dynamic>
   mut _done: Bool
 
-  @constructor
-  new(_ tuple: Dynamic) {
+
+  init Self(_ tuple: Dynamic) {
     _iterators = List<Dynamic>.new()
     let mut i = 0
     while i < tuple.size {
@@ -325,17 +325,17 @@ class TupleZipIterator {
     return Some(Tuple.rawFromList(items))
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 /// A strict zip view whose element Tuple shape depends on the runtime source Tuple.
 class TupleZipView is Collection {
   mut _tuple: Dynamic
 
-  @constructor
-  new(_ tuple: Dynamic) { _tuple = tuple }
 
-  iterator -> TupleZipIterator { TupleZipIterator.new(_tuple) }
+  init Self(_ tuple: Dynamic) { _tuple = tuple }
+
+  iterator -> TupleZipIterator = TupleZipIterator.new(_tuple)
 }
 
 impl CanonicalIterator for TupleZipIterator {
@@ -345,5 +345,5 @@ impl CanonicalIterator for TupleZipIterator {
 impl CanonicalIterable for TupleZipView {
   type Item = Dynamic
   type Iterator = TupleZipIterator
-  iterator -> TupleZipIterator { self.iterator }
+  iterator -> TupleZipIterator = self.iterator
 }

@@ -8,7 +8,7 @@
 // not duplicated here.
 
 class Widget {
-    render { "drawn" }
+    render -> String = "drawn"
 }
 
 let w = Widget.new()

@@ -11,8 +11,8 @@ export MutableBag
 ///
 /// @typeparam T — Element type.
 native class MutableBag<T> is Collection {
-  @class
-  native new() -> MutableBag<T>
+
+  native Self.new() -> MutableBag<T>
   internal native rawSize -> Int
   internal native rawDistinctCount -> Int
   internal native rawCount(_ value: Dynamic) -> Int
@@ -22,23 +22,23 @@ native class MutableBag<T> is Collection {
   internal native rawCountAt(_ index: Int) -> Int
   internal native rawClear -> Unit
 
-  size { self.rawSize }
-  totalCount { self.rawSize }
-  distinctCount { self.rawDistinctCount }
-  count(_ value: T) -> Int { self.rawCount(value) }
-  contains(_ value: T) -> Bool { self.count(value) > 0 }
+  size -> Int = self.rawSize
+  totalCount -> Int = self.rawSize
+  distinctCount -> Int = self.rawDistinctCount
+  count(_ value: T) -> Int = self.rawCount(value)
+  contains(_ value: T) -> Bool = self.count(value) > 0
 
-  add(_ value: T) -> Self { self.rawAdd(value, 1) }
-  add(_ value: T, count n: Int) -> Self { self.rawAdd(value, n) }
-  remove(_ value: T) -> Self { self.rawRemove(value, 1) }
-  remove(_ value: T, count n: Int) -> Self { self.rawRemove(value, n) }
-  clear -> Unit { self.rawClear }
+  add(_ value: T) -> Self = self.rawAdd(value, 1)
+  add(_ value: T, count n: Int) -> Self = self.rawAdd(value, n)
+  remove(_ value: T) -> Self = self.rawRemove(value, 1)
+  remove(_ value: T, count n: Int) -> Self = self.rawRemove(value, n)
+  clear -> Unit = self.rawClear
 
-  iterator -> MutableBagIterator<T> { MutableBagIterator<T>.new(self) }
-  entries -> MutableBagEntriesView<T> { MutableBagEntriesView<T>.new(self) }
+  iterator -> MutableBagIterator<T> = MutableBagIterator<T>.new(self)
+  entries -> MutableBagEntriesView<T> = MutableBagEntriesView<T>.new(self)
 
-  @class
-  from<I>(_ source: I) -> MutableBag<T>
+
+  Self.from<I>(_ source: I) -> MutableBag<T>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
   {
     let mut result = MutableBag<T>.new()
@@ -52,7 +52,7 @@ native class MutableBag<T> is Collection {
     return result
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not (MutableBag.hasInstance(other)) { return false }
     let mut left = List<Dynamic>.new()
     let mut i = 0
@@ -97,8 +97,8 @@ class MutableBagIterator<T> {
   mut _remaining: Int
   mut _current: Option<T>
 
-  @constructor
-  new(_ source: MutableBag<T>) {
+
+  init Self(_ source: MutableBag<T>) {
     _source = source
     _index = 0
     _remaining = 0
@@ -124,7 +124,7 @@ class MutableBagIterator<T> {
     return Some(value)
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<T> CanonicalIterator for MutableBagIterator<T> {
@@ -134,32 +134,32 @@ impl<T> CanonicalIterator for MutableBagIterator<T> {
 impl<T> CanonicalIterable for MutableBag<T> {
   type Item = T
   type Iterator = MutableBagIterator<T>
-  iterator -> MutableBagIterator<T> { MutableBagIterator<T>.new(self) }
+  iterator -> MutableBagIterator<T> = MutableBagIterator<T>.new(self)
 }
 
 class MutableBagEntriesView<T> {
   mut _source: MutableBag<T>
-  @constructor
-  new(_ source: MutableBag<T>) { _source = source }
-  size { _source.distinctCount }
+
+  init Self(_ source: MutableBag<T>) { _source = source }
+  size -> Int = _source.distinctCount
   at(_ index: Int) -> Option<(value: T, count: Int)> {
     if index < 0 or index >= _source.distinctCount { return None }
     return Some((value: _source.rawAt(index), count: _source.rawCountAt(index)))
   }
-  iterator -> MutableBagEntriesIterator<T> { MutableBagEntriesIterator<T>.new(self) }
+  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>.new(self)
 }
 
 class MutableBagEntriesIterator<T> {
   mut _source: MutableBagEntriesView<T>
   mut _index: Int
-  @constructor
-  new(_ source: MutableBagEntriesView<T>) { _source = source; _index = 0 }
+
+  init Self(_ source: MutableBagEntriesView<T>) { _source = source; _index = 0 }
   next -> Option<(value: T, count: Int)> {
     let mut value = _source.at(_index)
     if value.isSome { _index = _index + 1 }
     return value
   }
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<T> CanonicalIterator for MutableBagEntriesIterator<T> {
@@ -169,5 +169,5 @@ impl<T> CanonicalIterator for MutableBagEntriesIterator<T> {
 impl<T> CanonicalIterable for MutableBagEntriesView<T> {
   type Item = (value: T, count: Int)
   type Iterator = MutableBagEntriesIterator<T>
-  iterator -> MutableBagEntriesIterator<T> { MutableBagEntriesIterator<T>.new(self) }
+  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>.new(self)
 }

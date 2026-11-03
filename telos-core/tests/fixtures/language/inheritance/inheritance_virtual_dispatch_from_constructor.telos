@@ -9,15 +9,13 @@
 
 class A {
   mut _tag
-  @constructor
-  new() { _tag = self.label }
-  label { "A" }
-  report { _tag }
+  init Self() { _tag = self.label }
+  label -> String = "A"
+  report -> String = _tag
 }
 class B is A {
-  @constructor
-  new() { super.new() }
-  label { "B" }
+  init Self() { super.new() }
+  label -> String = "B"
 }
 let b = B.new()
 System.print(b.report)

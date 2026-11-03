@@ -9,7 +9,7 @@
 class Point {}
 
 class Probe {
-  @class isClass(_ o: Object) -> Bool { o is Class }
+  Self.isClass(_ o: Object) -> Bool = o is Class
 }
 
 System.print(Probe.isClass(Point))

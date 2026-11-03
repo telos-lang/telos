@@ -41,18 +41,17 @@ class SlotMap<Tag, T> {
   mut _free: Option<Int>
   mut _len: Int
 
-  @constructor
-  call() {
+  init Self() {
     _slots = List<Slot<T>>.new()
     _free = Option::None
     _len = 0
   }
 
-  len -> Int { _len }
+  len -> Int = _len
 
-  size -> Int { _len }
+  size -> Int = _len
 
-  isEmpty -> Bool { _len == 0 }
+  isEmpty -> Bool = _len == 0
 
   /// Returns true exactly when `key` currently denotes an occupied slot.
   containsKey(_ key: SlotKey<Tag>) -> Bool {
@@ -186,7 +185,7 @@ class SlotMap<Tag, T> {
   /// Occupied generations are advanced. This is deliberately not implemented
   /// by replacing `_slots` with an empty list: doing that could make a
   /// pre-clear key become valid again after reinsertion.
-  clear {
+  clear() -> Unit {
     let mut next: Option<Int> = Option::None
     let mut i = _slots.size - 1
 
@@ -214,7 +213,7 @@ class SlotMap<Tag, T> {
   ///
   /// The predicate receives both the stable key and value. Removed entries
   /// advance their generation and join the freelist.
-  retain(_ predicate: (SlotKey<Tag>, T) -> Bool) {
+  retain(_ predicate: (SlotKey<Tag>, T) -> Bool) -> Unit {
     let mut i = 0
 
     while i < _slots.size {
@@ -251,7 +250,7 @@ class SlotMap<Tag, T> {
   }
 
   /// Checked indexing. Invalid or stale keys raise IndexError.
-  [_ key] {
+  [_ key: SlotKey<Tag>] -> T {
     match self.get(key) {
       Option::Some(value) => value
       Option::None => { throw IndexError.new("invalid or stale SlotMap key") }
@@ -267,8 +266,7 @@ class SlotMapIterator<Tag, T> {
   mut _slots: List<Slot<T>>
   mut _index: Int
 
-  @constructor
-  call(_ slots: List<Slot<T>>) {
+  init Self(_ slots: List<Slot<T>>) {
     _slots = slots
     _index = 0
   }
@@ -297,7 +295,7 @@ class SlotMapIterator<Tag, T> {
     Option::None
   }
 
-  iterator { self }
+  iterator -> Self = self
 }
 
 impl<Tag, T> CanonicalIterator for SlotMapIterator<Tag, T> {

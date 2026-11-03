@@ -11,29 +11,27 @@ data KnowledgeBase private(
 
 impl KnowledgeBase {
   /// Builds a database in the supplied clause order.
-  @class
-  of<*Clauses>(*clauses: Pack<*Clauses>) -> Self {
+  Self.of<*Clauses>(*clauses: Pack<*Clauses>) -> Self {
     KnowledgeBase(mut: LogicSequence<Dynamic>.fromView(clauses.positionalView))
   }
 
   /// Creates an empty database.
-  @class
-  empty -> Self { KnowledgeBase(mut: LogicSequence<Dynamic>.empty) }
+  Self.empty -> Self = KnowledgeBase(mut: LogicSequence<Dynamic>.empty)
 
   /// Returns the number of stored entries.
-  size -> Int { clauses.size }
+  size -> Int = clauses.size
 
   /// Reports whether this database contains no clauses.
-  isEmpty -> Bool { clauses.isEmpty }
+  isEmpty -> Bool = clauses.isEmpty
 
   /// Reads a clause by its zero-based position.
-  clause(at index: Int) -> Dynamic { clauses.at(index) }
+  clause(at index: Int) -> Dynamic = clauses.at(index)
 
   /// Shares the current immutable clause sequence with the resolver.
-  internal clauseSequence -> LogicSequence<Dynamic> { clauses }
+  internal clauseSequence -> LogicSequence<Dynamic> = clauses
 
   /// Shares immutable storage. Later assertions affect only their own database.
-  snapshot -> Self { KnowledgeBase(mut: clauses) }
+  snapshot -> Self = KnowledgeBase(mut: clauses)
 
   /// Returns a new database with the clause tried after existing clauses.
   withClause(_ clause: Dynamic) -> Self {
@@ -83,7 +81,7 @@ impl KnowledgeBase {
   }
 
   /// Renders the value for diagnostics and examples.
-  toString -> String { "KnowledgeBase(\(clauses))" }
+  toString -> String = "KnowledgeBase(\(clauses))"
 }
 
 export KnowledgeBase

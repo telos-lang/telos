@@ -15,8 +15,7 @@
 // ============================================================
 
 class Check {
-  @class
-  approx(_ a, _ b) {
+  Self.approx(_ a: Number, _ b: Number) -> Bool {
     let mut d = a - b
     if (d < 0) { d = 0 - d }
     return d < 0.0000001
@@ -24,8 +23,7 @@ class Check {
 }
 
 class Vec {
-  @class
-  sqrt(_ a) {
+  Self.sqrt(_ a: Number) -> Number {
     if (a == 0) { return 0 }
     let mut g = a
     let mut i = 0
@@ -34,8 +32,7 @@ class Vec {
   }
 
   // Index-wise fold; assumes equal length.
-  @class
-  dot(_ a, _ b) {
+  Self.dot(_ a: List<Int>, _ b: List<Int>) -> Int {
     let mut acc = 0
     let mut i = 0
     while (i < a.size) {
@@ -45,8 +42,7 @@ class Vec {
     return acc
   }
 
-  @class
-  add(_ a, _ b) {
+  Self.add(_ a: List<Int>, _ b: List<Int>) -> List<Int> {
     let mut out: List<_> = []
     let mut i = 0
     while (i < a.size) {
@@ -56,13 +52,11 @@ class Vec {
     return out
   }
 
-  @class
-  norm(_ a) {
+  Self.norm(_ a: List<Int>) -> Number {
     return Vec.sqrt(Vec.dot(a, a))
   }
 
-  @class
-  cosine(_ a, _ b) {
+  Self.cosine(_ a: List<Int>, _ b: List<Int>) -> Number {
     return Vec.dot(a, b) / (Vec.norm(a) * Vec.norm(b))
   }
 }

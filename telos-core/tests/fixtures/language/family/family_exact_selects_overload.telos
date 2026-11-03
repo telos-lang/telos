@@ -5,12 +5,11 @@
 class Point {
   mut _x
   mut _y
-  @constructor
-  new(_ x, _ y) { _x = x; _y = y }
-  move(to, duration) {
+  init Self(_ x, _ y) { _x = x; _y = y }
+  move(to: Int, duration: Int) -> String {
     return "labeled: to " + to.toString + " over " + duration.toString
   }
-  move(_ a, _ b) {
+  move(_ a: Int, _ b: Int) -> String {
     return "positional: " + a.toString + " " + b.toString
   }
 }

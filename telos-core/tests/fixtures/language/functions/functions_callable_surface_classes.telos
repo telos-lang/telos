@@ -5,7 +5,7 @@
 // each VM-backed callable representation reports its own public class.
 
 class CallableObject {
-  call(_ value) { value + 1 }
+  call(_ value: Int) -> Int = value + 1
 }
 
 let object = CallableObject.new()

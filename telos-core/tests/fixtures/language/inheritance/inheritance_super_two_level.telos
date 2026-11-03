@@ -5,18 +5,15 @@
 // relative to each method's OWN defining class, so C#tag → B#tag → A#tag.
 
 class A {
-  @constructor
-  new() { }
-  tag { "A" }
+  init Self() { }
+  tag -> String = "A"
 }
 class B is A {
-  @constructor
-  new() { }
-  tag { super.tag + "B" }
+  init Self() { }
+  tag -> String = super.tag + "B"
 }
 class C is B {
-  @constructor
-  new() { }
-  tag { super.tag + "C" }
+  init Self() { }
+  tag -> String = super.tag + "C"
 }
 System.print(C.new().tag)

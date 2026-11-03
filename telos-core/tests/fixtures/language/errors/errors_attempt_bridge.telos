@@ -6,8 +6,7 @@
 // (error-handling.md §5's worked example).
 
 class AttErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 
 System.print(|| { 21 * 2 }.attempt().toString)

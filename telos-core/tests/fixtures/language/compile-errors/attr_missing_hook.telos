@@ -7,6 +7,5 @@
 @On(Method, Install)
 class Memoize is Attribute {
   mut _cache
-  @constructor
-  new() { _cache = None }
+  init Self() { _cache = None }
 }

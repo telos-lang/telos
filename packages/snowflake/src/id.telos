@@ -8,25 +8,23 @@ from .layout import SnowflakeLayout
 data SnowflakeId private(_ raw: Int)
 
 impl SnowflakeId {
-  @class
-  fromInt(_ raw: Int) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.fromInt(_ raw: Int) -> Result<SnowflakeId, SnowflakeParseError> {
     if raw < 0 or raw > 0x7fffffffffffffff { return Result::Error(SnowflakeParseError::OutOfRange) }
     Result::Ok(SnowflakeId(raw))
   }
 
-  @class
-  internal assembled(_ raw: Int) -> SnowflakeId {
+  internal Self.assembled(_ raw: Int) -> SnowflakeId {
     SnowflakeId.fromInt(raw).unwrap
   }
 
-  value -> Int { self.raw }
-  toString -> String { self.raw.toString }
-  base2 -> String { self.raw.toString(radix: 2) }
-  base32 -> String { SnowflakeCodec.encode(self.raw, "ybndrfg8ejkmcpqxot1uwisza345h769") }
-  base36 -> String { self.raw.toString(radix: 36) }
-  base58 -> String { SnowflakeCodec.encode(self.raw, "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ") }
-  base64 -> String { SnowflakeCodec.encodeBase64(self.toString) }
-  json -> String { "\"" + self.toString + "\"" }
+  value -> Int = self.raw
+  toString -> String = self.raw.toString
+  base2 -> String = self.raw.toString(radix: 2)
+  base32 -> String = SnowflakeCodec.encode(self.raw, "ybndrfg8ejkmcpqxot1uwisza345h769")
+  base36 -> String = self.raw.toString(radix: 36)
+  base58 -> String = SnowflakeCodec.encode(self.raw, "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ")
+  base64 -> String = SnowflakeCodec.encodeBase64(self.toString)
+  json -> String = "\"" + self.toString + "\""
 
   /// Fixed-width unsigned big-endian encoding; distinct from Go's decimal Bytes().
   toBytes() -> Bytes {
@@ -40,10 +38,9 @@ impl SnowflakeId {
   }
 
   /// Go Snowflake's Bytes() representation: UTF-8 decimal text, not binary.
-  toTextBytes() -> Bytes { Bytes.fromString(self.toString) }
+  toTextBytes() -> Bytes = Bytes.fromString(self.toString)
 
-  @class
-  fromBytes(_ bytes: Bytes) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.fromBytes(_ bytes: Bytes) -> Result<SnowflakeId, SnowflakeParseError> {
     if bytes.size != 8 { return Result::Error(SnowflakeParseError::InvalidLength(bytes.size)) }
     let mut raw = 0
     let mut i = 0
@@ -54,57 +51,48 @@ impl SnowflakeId {
     SnowflakeId.fromInt(raw)
   }
 
-  @class
-  parseTextBytes(_ bytes: Bytes) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseTextBytes(_ bytes: Bytes) -> Result<SnowflakeId, SnowflakeParseError> {
     match bytes.utf8 {
       Option::Some(text) => SnowflakeId.parse(text)
       Option::None => Result::Error(SnowflakeParseError::InvalidFormat)
     }
   }
 
-  @class
-  private fromEncoding(_ text: String, _ alphabet: String, _ ignoreCase: Bool) -> Result<SnowflakeId, SnowflakeParseError> {
+  private Self.fromEncoding(_ text: String, _ alphabet: String, _ ignoreCase: Bool) -> Result<SnowflakeId, SnowflakeParseError> {
     match SnowflakeCodec.decode(text, alphabet, ignoreCase) {
       Result::Ok(value) => SnowflakeId.fromInt(value)
       Result::Error(error) => Result::Error(error)
     }
   }
 
-  @class
-  parse(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parse(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     SnowflakeId.fromEncoding(text, "0123456789", false)
   }
 
-  @class
-  parseBase2(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseBase2(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     SnowflakeId.fromEncoding(text, "01", false)
   }
 
-  @class
-  parseBase32(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseBase32(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     SnowflakeId.fromEncoding(text, "ybndrfg8ejkmcpqxot1uwisza345h769", false)
   }
 
-  @class
-  parseBase36(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseBase36(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     SnowflakeId.fromEncoding(text, "0123456789abcdefghijklmnopqrstuvwxyz", true)
   }
 
-  @class
-  parseBase58(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseBase58(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     SnowflakeId.fromEncoding(text, "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ", false)
   }
 
-  @class
-  parseBase64(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseBase64(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     match SnowflakeCodec.decodeBase64(text) {
       Result::Ok(decimal) => SnowflakeId.parse(decimal)
       Result::Error(error) => Result::Error(error)
     }
   }
 
-  @class
-  parseJSON(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
+  Self.parseJSON(_ text: String) -> Result<SnowflakeId, SnowflakeParseError> {
     let bytes = Bytes.fromString(text)
     if bytes.size < 3 or bytes.at(0) != 34 or bytes.at(bytes.size - 1) != 34 {
       return Result::Error(SnowflakeParseError::InvalidFormat)
@@ -114,9 +102,9 @@ impl SnowflakeId {
 
   /// Default Twitter interpretation. Custom layouts must use the overloads
   /// taking `using:`; the same raw bits have different meanings by layout.
-  timeMillis -> Int { self.timeMillis(using: SnowflakeLayout.twitter) }
-  node -> Int { self.node(using: SnowflakeLayout.twitter) }
-  step -> Int { self.step(using: SnowflakeLayout.twitter) }
+  timeMillis -> Int = self.timeMillis(using: SnowflakeLayout.twitter)
+  node -> Int = self.node(using: SnowflakeLayout.twitter)
+  step -> Int = self.step(using: SnowflakeLayout.twitter)
 
   timeMillis(using layout: SnowflakeLayout) -> Int {
     layout.epochMillis + (self.raw >> layout.timeShift)
@@ -126,16 +114,16 @@ impl SnowflakeId {
     (self.raw >> layout.sequenceBits) & layout.nodeMax
   }
 
-  step(using layout: SnowflakeLayout) -> Int { self.raw & layout.sequenceMax }
+  step(using layout: SnowflakeLayout) -> Int = self.raw & layout.sequenceMax
 
   ==(_ other: Dynamic) -> Bool {
     if other is not SnowflakeId { return false }
     self.raw == other.value
   }
 
-  hash -> Int { self.raw.hash }
-  compare(_ other: SnowflakeId) -> Ordering { self.raw.compare(other.value) }
-  <(_ other: SnowflakeId) -> Bool { self.compare(other) === Ordering::Less }
+  hash -> Int = self.raw.hash
+  compare(_ other: SnowflakeId) -> Ordering = self.raw.compare(other.value)
+  <(_ other: SnowflakeId) -> Bool = self.compare(other) === Ordering::Less
 }
 
 export SnowflakeId

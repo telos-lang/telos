@@ -8,14 +8,14 @@
 data Lens<S, T> private(_ read: (S) -> T, _ replace: (S, T) -> S)
 
 impl<S, T> Lens<S, T> {
-  @class
-  new(get: (S) -> T, set: (S, T) -> S) -> Lens<S, T> {
+
+  Self.new(get: (S) -> T, set: (S, T) -> S) -> Lens<S, T> {
     Lens<S, T>(get, set)
   }
 
-  get(_ source: S) -> T { self.read.call(source) }
+  get(_ source: S) -> T = self.read.call(source)
 
-  set(_ source: S, to value: T) -> S { self.replace.call(source, value) }
+  set(_ source: S, to value: T) -> S = self.replace.call(source, value)
 
   /// Reads once, transforms once, then replaces once.
   modify(_ source: S, using f: (T) -> T) -> S {

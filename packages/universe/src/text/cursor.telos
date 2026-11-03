@@ -14,14 +14,14 @@ class TextCursor {
   /// Constructs a text cursor over `source` starting at offset 0.
   ///
   /// @param source — String or Substring to navigate.
-  @constructor
-  new(_ source) {
+
+  init Self(_ source) {
     _source = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _offset = 0
   }
 
-  @class
-  call(_ text) -> TextCursor {
+
+  Self.call(_ text: Dynamic) -> TextCursor {
     TextCursor.new(text)
   }
 
@@ -70,7 +70,7 @@ class TextCursor {
   }
 
   /// Checks if the remaining text starts with `prefix`.
-  startsWith(_ prefix) -> Bool {
+  startsWith(_ prefix: Dynamic) -> Bool {
     self.remaining.startsWith(prefix)
   }
 
@@ -78,7 +78,7 @@ class TextCursor {
   ///
   /// @param prefix — Prefix to match and consume.
   /// @returns `true` if consumed, `false` otherwise.
-  consume(_ prefix) -> Bool {
+  consume(_ prefix: Dynamic) -> Bool {
     if self.remaining.startsWith(prefix) {
       let len = if Char.hasInstance(prefix) {
         prefix.utf8Length
@@ -103,7 +103,7 @@ class TextCursor {
   /// Restores the cursor position to a previous checkpoint.
   ///
   /// @param cp — Checkpoint offset previously obtained from `checkpoint()`.
-  restore(_ cp: Int) {
+  restore(_ cp: Int) -> Unit {
     _offset = cp
   }
 }

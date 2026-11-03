@@ -12,8 +12,7 @@ const maxApproximateCount: Int = 9007199254740991
 
 /// Descriptive Float statistics. Inputs are consumed once and never mutated.
 class Descriptive {
-  @class
-  private snapshot<I>(_ input: I) -> List<Float>
+  private Self.snapshot<I>(_ input: I) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let result = List<Float>.new()
@@ -35,13 +34,11 @@ class Descriptive {
     return result
   }
 
-  @class
-  sum<I>(_ values: I) -> Float
+  Self.sum<I>(_ values: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   { math.sum(values) }
 
-  @class
-  sumInts<I>(_ values: I) -> Int
+  Self.sumInts<I>(_ values: I) -> Int
     where I |= Iterable, <I as Iterable>::Item == Int
   {
     let mut total = 0
@@ -55,8 +52,7 @@ class Descriptive {
     return total
   }
 
-  @class
-  meanExact<I>(_ values: I) -> Rational
+  Self.meanExact<I>(_ values: I) -> Rational
     where I |= Iterable, <I as Iterable>::Item == Int
   {
     let mut total = 0
@@ -73,8 +69,7 @@ class Descriptive {
     return Rational.new(total, count)
   }
 
-  @class
-  mean<I>(_ input: I) -> Float
+  Self.mean<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let result: Option<Float> = math.meanOption(input)
@@ -87,8 +82,7 @@ class Descriptive {
     )
   }
 
-  @class
-  minimum<I>(_ input: I) -> Float
+  Self.minimum<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let values = Descriptive.snapshot(input)
@@ -103,8 +97,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  maximum<I>(_ input: I) -> Float
+  Self.maximum<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let values = Descriptive.snapshot(input)
@@ -119,8 +112,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  extrema<I>(_ input: I) -> Tuple<***(Float, Float)>
+  Self.extrema<I>(_ input: I) -> Tuple<***(Float, Float)>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let values = Descriptive.snapshot(input)
@@ -137,8 +129,7 @@ class Descriptive {
     return (low, high)
   }
 
-  @class
-  span<I>(_ input: I) -> Float
+  Self.span<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let bounds = Descriptive.extrema(input)
@@ -149,8 +140,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  populationVariance<I>(_ input: I) -> Float
+  Self.populationVariance<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let summary = MomentKernel.from(input)
@@ -164,8 +154,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  sampleVariance<I>(_ input: I) -> Float
+  Self.sampleVariance<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let summary = MomentKernel.from(input)
@@ -179,18 +168,15 @@ class Descriptive {
     return result
   }
 
-  @class
-  populationStddev<I>(_ input: I) -> Float
+  Self.populationStddev<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   { math.sqrt(Descriptive.populationVariance(input)) }
 
-  @class
-  sampleStddev<I>(_ input: I) -> Float
+  Self.sampleStddev<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   { math.sqrt(Descriptive.sampleVariance(input)) }
 
-  @class
-  populationCovariance<I, J>(_ xs: I, with ys: J) -> Float
+  Self.populationCovariance<I, J>(_ xs: I, with ys: J) -> Float
     where I |= Iterable, J |= Iterable,
       <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
   {
@@ -205,8 +191,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  sampleCovariance<I, J>(_ xs: I, with ys: J) -> Float
+  Self.sampleCovariance<I, J>(_ xs: I, with ys: J) -> Float
     where I |= Iterable, J |= Iterable,
       <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
   {
@@ -221,8 +206,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  correlation<I, J>(_ xs: I, with ys: J) -> Float
+  Self.correlation<I, J>(_ xs: I, with ys: J) -> Float
     where I |= Iterable, J |= Iterable,
       <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
   {
@@ -237,13 +221,11 @@ class Descriptive {
     return result
   }
 
-  @class
-  median<I>(_ input: I) -> Float
+  Self.median<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   { Descriptive.quantile(input, probability: 0.5) }
 
-  @class
-  quantile<I>(_ input: I, probability q: Float) -> Float
+  Self.quantile<I>(_ input: I, probability q: Float) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     if not q.isFinite or q < 0.0 or q > 1.0 {
@@ -267,8 +249,7 @@ class Descriptive {
     return lower + (upper - lower) * fraction
   }
 
-  @class
-  weightedMean<I, W>(_ input: I, weights weightInput: W) -> Float
+  Self.weightedMean<I, W>(_ input: I, weights weightInput: W) -> Float
     where I |= Iterable, W |= Iterable,
       <I as Iterable>::Item == Float, <W as Iterable>::Item == Float
   {
@@ -330,8 +311,7 @@ class Descriptive {
     return result
   }
 
-  @class
-  private heapSort(_ values: List<Float>) -> Unit {
+  private Self.heapSort(_ values: List<Float>) -> Unit {
     let mut start = values.size ~/ 2 - 1
     while start >= 0 {
       Descriptive.siftDown(values, start, values.size)
@@ -346,8 +326,7 @@ class Descriptive {
     return ()
   }
 
-  @class
-  private siftDown(_ values: List<Float>, _ rootIndex: Int, _ end: Int) -> Unit {
+  private Self.siftDown(_ values: List<Float>, _ rootIndex: Int, _ end: Int) -> Unit {
     let mut root = rootIndex
     let mut active = true
     while active {

@@ -5,15 +5,13 @@
 // override on the subclass wins over the inherited definition.
 
 class Animal {
-  @constructor
-  new() { }
-  legs { 4 }
-  describe { "an animal" }
+  init Self() { }
+  legs -> Int = 4
+  describe -> String = "an animal"
 }
 class Dog is Animal {
-  @constructor
-  new() { }
-  describe { "a dog" }
+  init Self() { }
+  describe -> String = "a dog"
 }
 let d = Dog.new()
 System.print(d.legs)

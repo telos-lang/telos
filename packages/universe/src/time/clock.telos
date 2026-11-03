@@ -13,20 +13,20 @@ from universe.time.duration import Duration, Measurement
 class Instant {
   mut _clock
   mut _ticks
-  @constructor
-  private create(_ clock: Clock, _ ticks: Int) {
+
+  private init Self.create(_ clock: Clock, _ ticks: Int) {
     _clock = clock
     _ticks = ticks
   }
 
-  @class
-  internal from(_ clock: Clock, _ ticks: Int) -> Instant {
+
+  internal Self.from(_ clock: Clock, _ ticks: Int) -> Instant {
     Instant.create(clock, ticks)
   }
 
-  internal clock -> Clock { _clock }
+  internal clock -> Clock = _clock
 
-  internal ticks -> Int { _ticks }
+  internal ticks -> Int = _ticks
 
   /// Returns the elapsed duration from this instant to the current time on its clock.
   ///
@@ -146,22 +146,22 @@ class Clock {
 
 /// System-wide default monotonic clock backed by the host operating system.
 class SystemClock is Clock {
-  @class mut _instance
+  mut Self._instance
 
   /// Returns the shared singleton instance of [`SystemClock`].
-  @class
-  instance -> SystemClock {
+
+  Self.instance -> SystemClock {
     if (_instance == None) {
       _instance = SystemClock.create()
     }
     _instance
   }
 
-  @constructor
-  private create() { self }
 
-  @class
-  internal native primitive monotonicNanoseconds -> Int
+  private init Self.create() { self }
+
+
+  internal native primitive Self.monotonicNanoseconds -> Int
 
   /// Samples current monotonic time in nanoseconds from the host environment.
   now -> Instant {

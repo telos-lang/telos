@@ -1,17 +1,15 @@
 class MyGrid {
-  mut _x
-  @constructor
-  new() {
+  mut _x: Int
+  init Self() {
     System.print("[MyGrid construct] running")
     _x = 99
   }
 
-  x { _x }
+  x -> Int = _x
 }
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("About to call MyGrid.new()")
     let g = MyGrid.new()
     System.print("Called MyGrid.new()")

@@ -1,8 +1,7 @@
 import sheetcalc.support.num as Num
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("Testing Num.floor")
     System.print(Num.Num.floor(3.7).toString)
   }

@@ -1,9 +1,9 @@
 class A {
-  ping() { }
+  ping() -> Unit { }
 }
 
 class B {
-  ping() { }
+  ping() -> Unit { }
 }
 
 let mystery = missing

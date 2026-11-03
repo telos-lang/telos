@@ -18,8 +18,7 @@ data CovarianceSummary private(
 
 impl CovarianceSummary {
   /// Constructs a summary from the validated internal scaled state.
-  @class
-  internal fromScaledState(
+  internal Self.fromScaledState(
     _ count: Int,
     _ scaleX: Float, _ meanXScaled: Float, _ m2XScaled: Float,
     _ scaleY: Float, _ meanYScaled: Float, _ m2YScaled: Float,
@@ -31,8 +30,7 @@ impl CovarianceSummary {
     )
   }
 
-  @class
-  private restoreProduct(_ scaleX: Float, _ scaleY: Float, _ fraction: Float) -> Float {
+  private Self.restoreProduct(_ scaleX: Float, _ scaleY: Float, _ fraction: Float) -> Float {
     let magnitude = fraction.abs
     let result = if magnitude >= 1.0 {
       if scaleX <= scaleY { (scaleX * fraction) * scaleY } else { (scaleY * fraction) * scaleX }
@@ -119,8 +117,7 @@ impl CovarianceSummary {
 
 /// Scaled Welford update over two strict, single-pass Float streams.
 class CovarianceKernel {
-  @class
-  from<I, J>(_ xs: I, with ys: J) -> CovarianceSummary
+  Self.from<I, J>(_ xs: I, with ys: J) -> CovarianceSummary
     where I |= Iterable, J |= Iterable,
       <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
   {
@@ -200,8 +197,7 @@ class RunningCovariance {
   mut _m2YScaled
   mut _coMomentScaled
 
-  @constructor
-  new() {
+  init Self.new() {
     _count = 0
     _scaleX = 0.0
     _meanXScaled = 0.0
@@ -212,7 +208,7 @@ class RunningCovariance {
     _coMomentScaled = 0.0
   }
 
-  count -> Int { _count }
+  count -> Int = _count
 
   push(_ x: Float, with y: Float) -> Unit {
     if not x.isFinite or not y.isFinite {

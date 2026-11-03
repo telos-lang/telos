@@ -1,8 +1,7 @@
 import sheetcalc.grid.grid as GridMod
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     System.print("Testing Grid import")
     let g = GridMod.Grid.new()
     System.print("Grid created: " + g.toString)

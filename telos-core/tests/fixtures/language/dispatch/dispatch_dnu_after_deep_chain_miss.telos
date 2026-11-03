@@ -9,21 +9,18 @@
 // chain has failed to match.
 
 class A {
-  @constructor
-  new() { }
-  doesNotUnderstand(_ msg) {
+  init Self() { }
+  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
     System.print("DNU: " + msg.name)
     return None
   }
 }
 class B is A {
-  @constructor
-  new() { }
+  init Self() { }
 }
 class C is B {
-  @constructor
-  new() { }
-  greet { "hi" }
+  init Self() { }
+  greet -> String = "hi"
 }
 let c = C.new()
 System.print(c.greet)

@@ -40,50 +40,41 @@ data VersionRanges {
 data Requirement private(_ ranges: VersionRanges)
 
 impl Requirement {
-  @class
-  const any -> Requirement {
+  const Self.any -> Requirement {
     Requirement.single(LowerBound::Unbounded, UpperBound::Unbounded, PrereleasePolicy::StableOnly)
   }
 
-  @class
-  const anyIncludingPrereleases -> Requirement {
+  const Self.anyIncludingPrereleases -> Requirement {
     Requirement.single(LowerBound::Unbounded, UpperBound::Unbounded, PrereleasePolicy::IncludeAll)
   }
 
-  @class
-  const none -> Requirement { Requirement(VersionRanges::Empty) }
+  const Self.none -> Requirement = Requirement(VersionRanges::Empty)
 
   /// Exact precedence, so versions differing only in build metadata match.
-  @class
-  const exactly(_ version: Version) -> Requirement {
+  const Self.exactly(_ version: Version) -> Requirement {
     let endpoint = version.withoutBuild
     Requirement.single(LowerBound::Inclusive(endpoint), UpperBound::Inclusive(endpoint), Requirement.policyFor(version))
   }
 
-  @class
-  const atLeast(_ version: Version) -> Requirement {
+  const Self.atLeast(_ version: Version) -> Requirement {
     Requirement.single(LowerBound::Inclusive(version.withoutBuild), UpperBound::Unbounded, Requirement.policyFor(version))
   }
 
-  @class
-  const greaterThan(_ version: Version) -> Requirement {
+  const Self.greaterThan(_ version: Version) -> Requirement {
     Requirement.single(LowerBound::Exclusive(version.withoutBuild), UpperBound::Unbounded, Requirement.policyFor(version))
   }
 
-  @class
-  const atMost(_ version: Version) -> Requirement {
+  const Self.atMost(_ version: Version) -> Requirement {
     Requirement.single(LowerBound::Unbounded, UpperBound::Inclusive(version.withoutBuild), Requirement.policyFor(version))
   }
 
-  @class
-  const before(_ version: Version) -> Requirement {
+  const Self.before(_ version: Version) -> Requirement {
     Requirement.single(LowerBound::Unbounded, UpperBound::Exclusive(version.withoutBuild), Requirement.policyFor(version))
   }
 
   /// Caret semantics: advance the first nonzero component, or the patch when
   /// all three are zero. The lower endpoint is included and the upper excluded.
-  @class
-  const compatibleWith(_ version: Version) -> Requirement {
+  const Self.compatibleWith(_ version: Version) -> Requirement {
     let upper = if version.major > 0 { version.nextMajor } else {
       if version.minor > 0 { version.nextMinor } else { version.nextPatch }
     }
@@ -91,17 +82,16 @@ impl Requirement {
   }
 
   /// Tilde semantics for a complete version: allow changes within its minor.
-  @class
-  const approximately(_ version: Version) -> Requirement {
+  const Self.approximately(_ version: Version) -> Requirement {
     Requirement.single(
       LowerBound::Inclusive(version.withoutBuild), UpperBound::Exclusive(version.nextMinor), Requirement.policyFor(version)
     )
   }
 
-  const matches(_ version: Version) -> Bool { Requirement.matchesAny(self.ranges, version) }
+  const matches(_ version: Version) -> Bool = Requirement.matchesAny(self.ranges, version)
 
   /// True when there is no valid version admitted by both bounds and policy.
-  const isEmpty -> Bool { not Requirement.hasMatch(self.ranges) }
+  const isEmpty -> Bool = not Requirement.hasMatch(self.ranges)
 
   /// Set intersection, including intersection of prerelease permissions.
   const intersection(_ other: Requirement) -> Requirement {
@@ -128,26 +118,21 @@ impl Requirement {
     Requirement.renderRanges(self.ranges)
   }
 
-  @class
-  private single(_ lower: LowerBound, _ upper: UpperBound, _ policy: PrereleasePolicy) -> Requirement {
+  private Self.single(_ lower: LowerBound, _ upper: UpperBound, _ policy: PrereleasePolicy) -> Requirement {
     Requirement(Requirement.prepend(VersionRange(lower, upper, policy), VersionRanges::Empty))
   }
 
-  @class
-  private core(_ version: Version) -> VersionCore { VersionCore(version.major, version.minor, version.patch) }
+  private Self.core(_ version: Version) -> VersionCore = VersionCore(version.major, version.minor, version.patch)
 
-  @class
-  private coreVersion(_ core: VersionCore) -> Version { Version.of(core.major, core.minor, core.patch) }
+  private Self.coreVersion(_ core: VersionCore) -> Version = Version.of(core.major, core.minor, core.patch)
 
-  @class
-  private policyFor(_ version: Version) -> PrereleasePolicy {
+  private Self.policyFor(_ version: Version) -> PrereleasePolicy {
     if version.isPrerelease {
       PrereleasePolicy::Explicit(PrereleaseCores::Cons(Requirement.core(version), PrereleaseCores::Empty))
     } else { PrereleasePolicy::StableOnly }
   }
 
-  @class
-  private admits(_ policy: PrereleasePolicy, _ version: Version) -> Bool {
+  private Self.admits(_ policy: PrereleasePolicy, _ version: Version) -> Bool {
     if not version.isPrerelease { return true }
     match policy {
       PrereleasePolicy::StableOnly => false
@@ -156,8 +141,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private containsCore(_ cores: PrereleaseCores, _ core: VersionCore) -> Bool {
+  private Self.containsCore(_ cores: PrereleaseCores, _ core: VersionCore) -> Bool {
     match cores {
       PrereleaseCores::Empty => false
       PrereleaseCores::Cons(head, rest) => {
@@ -169,13 +153,11 @@ impl Requirement {
     }
   }
 
-  @class
-  private compareCore(_ left: VersionCore, _ right: VersionCore) -> Ordering {
+  private Self.compareCore(_ left: VersionCore, _ right: VersionCore) -> Ordering {
     Requirement.coreVersion(left).comparePrecedence(Requirement.coreVersion(right))
   }
 
-  @class
-  private unionCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> PrereleaseCores {
+  private Self.unionCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> PrereleaseCores {
     match left {
       PrereleaseCores::Empty => right
       PrereleaseCores::Cons(head, rest) => {
@@ -194,8 +176,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private intersectCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> PrereleaseCores {
+  private Self.intersectCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> PrereleaseCores {
     match left {
       PrereleaseCores::Empty => PrereleaseCores::Empty
       PrereleaseCores::Cons(head, rest) => {
@@ -214,16 +195,14 @@ impl Requirement {
     }
   }
 
-  @class
-  private explicitPolicy(_ cores: PrereleaseCores) -> PrereleasePolicy {
+  private Self.explicitPolicy(_ cores: PrereleaseCores) -> PrereleasePolicy {
     match cores {
       PrereleaseCores::Empty => PrereleasePolicy::StableOnly
       PrereleaseCores::Cons(_, _) => PrereleasePolicy::Explicit(cores)
     }
   }
 
-  @class
-  private unionPolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> PrereleasePolicy {
+  private Self.unionPolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> PrereleasePolicy {
     match left {
       PrereleasePolicy::IncludeAll => left
       PrereleasePolicy::StableOnly => right
@@ -237,8 +216,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private intersectPolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> PrereleasePolicy {
+  private Self.intersectPolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> PrereleasePolicy {
     match left {
       PrereleasePolicy::StableOnly => left
       PrereleasePolicy::IncludeAll => right
@@ -252,8 +230,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private sameCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> Bool {
+  private Self.sameCores(_ left: PrereleaseCores, _ right: PrereleaseCores) -> Bool {
     match left {
       PrereleaseCores::Empty => {
         match right {
@@ -272,8 +249,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private samePolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> Bool {
+  private Self.samePolicy(_ left: PrereleasePolicy, _ right: PrereleasePolicy) -> Bool {
     match left {
       PrereleasePolicy::StableOnly => {
         match right {
@@ -296,8 +272,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private compareLower(_ left: LowerBound, _ right: LowerBound) -> Ordering {
+  private Self.compareLower(_ left: LowerBound, _ right: LowerBound) -> Ordering {
     match left {
       LowerBound::Unbounded => {
         match right {
@@ -328,8 +303,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private compareUpper(_ left: UpperBound, _ right: UpperBound) -> Ordering {
+  private Self.compareUpper(_ left: UpperBound, _ right: UpperBound) -> Ordering {
     match left {
       UpperBound::Unbounded => {
         match right {
@@ -360,18 +334,15 @@ impl Requirement {
     }
   }
 
-  @class
-  private maxLower(_ left: LowerBound, _ right: LowerBound) -> LowerBound {
+  private Self.maxLower(_ left: LowerBound, _ right: LowerBound) -> LowerBound {
     if Requirement.compareLower(left, right) === Ordering::Less { right } else { left }
   }
 
-  @class
-  private minUpper(_ left: UpperBound, _ right: UpperBound) -> UpperBound {
+  private Self.minUpper(_ left: UpperBound, _ right: UpperBound) -> UpperBound {
     if Requirement.compareUpper(left, right) === Ordering::Greater { right } else { left }
   }
 
-  @class
-  private belowLower(_ lower: LowerBound) -> UpperBound {
+  private Self.belowLower(_ lower: LowerBound) -> UpperBound {
     match lower {
       LowerBound::Unbounded => UpperBound::Unbounded
       LowerBound::Inclusive(value) => UpperBound::Exclusive(value)
@@ -379,8 +350,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private aboveUpper(_ upper: UpperBound) -> LowerBound {
+  private Self.aboveUpper(_ upper: UpperBound) -> LowerBound {
     match upper {
       UpperBound::Unbounded => LowerBound::Unbounded
       UpperBound::Inclusive(value) => LowerBound::Exclusive(value)
@@ -388,8 +358,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private meetsLower(_ version: Version, _ lower: LowerBound) -> Bool {
+  private Self.meetsLower(_ version: Version, _ lower: LowerBound) -> Bool {
     match lower {
       LowerBound::Unbounded => true
       LowerBound::Inclusive(value) => not version.precedes(value)
@@ -397,8 +366,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private meetsUpper(_ version: Version, _ upper: UpperBound) -> Bool {
+  private Self.meetsUpper(_ version: Version, _ upper: UpperBound) -> Bool {
     match upper {
       UpperBound::Unbounded => true
       UpperBound::Inclusive(value) => not version.succeeds(value)
@@ -408,8 +376,7 @@ impl Requirement {
 
   // Whether an upper endpoint lies strictly before a lower endpoint. A shared
   // endpoint is an overlap only if both sides include it.
-  @class
-  private separated(_ upper: UpperBound, _ lower: LowerBound) -> Bool {
+  private Self.separated(_ upper: UpperBound, _ lower: LowerBound) -> Bool {
     match upper {
       UpperBound::Unbounded => false
       UpperBound::Inclusive(value) => {
@@ -430,8 +397,7 @@ impl Requirement {
   }
 
   // Adjacent same-policy intervals can join unless both omit the shared point.
-  @class
-  private connected(_ upper: UpperBound, _ lower: LowerBound) -> Bool {
+  private Self.connected(_ upper: UpperBound, _ lower: LowerBound) -> Bool {
     match upper {
       UpperBound::Unbounded => true
       UpperBound::Inclusive(value) => {
@@ -451,8 +417,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private prepend(_ range: VersionRange, _ rest: VersionRanges) -> VersionRanges {
+  private Self.prepend(_ range: VersionRange, _ rest: VersionRanges) -> VersionRanges {
     if Requirement.separated(range.upper, range.lower) { return rest }
     match rest {
       VersionRanges::Empty => VersionRanges::Cons(range, rest)
@@ -465,16 +430,14 @@ impl Requirement {
     }
   }
 
-  @class
-  private unionRanges(_ left: VersionRanges, _ right: VersionRanges) -> VersionRanges {
+  private Self.unionRanges(_ left: VersionRanges, _ right: VersionRanges) -> VersionRanges {
     match left {
       VersionRanges::Empty => right
       VersionRanges::Cons(range, rest) => Requirement.insertRange(range, Requirement.unionRanges(rest, right))
     }
   }
 
-  @class
-  private insertRange(_ range: VersionRange, _ ranges: VersionRanges) -> VersionRanges {
+  private Self.insertRange(_ range: VersionRange, _ ranges: VersionRanges) -> VersionRanges {
     match ranges {
       VersionRanges::Empty => Requirement.prepend(range, ranges)
       VersionRanges::Cons(head, rest) => {
@@ -508,8 +471,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private intersectRanges(_ left: VersionRanges, _ right: VersionRanges, _ comparatorSet: Bool) -> VersionRanges {
+  private Self.intersectRanges(_ left: VersionRanges, _ right: VersionRanges, _ comparatorSet: Bool) -> VersionRanges {
     match left {
       VersionRanges::Empty => VersionRanges::Empty
       VersionRanges::Cons(head, rest) => {
@@ -534,8 +496,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private replacePolicies(_ ranges: VersionRanges, _ policy: PrereleasePolicy) -> VersionRanges {
+  private Self.replacePolicies(_ ranges: VersionRanges, _ policy: PrereleasePolicy) -> VersionRanges {
     match ranges {
       VersionRanges::Empty => ranges
       VersionRanges::Cons(range, rest) => {
@@ -544,8 +505,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private matchesAny(_ ranges: VersionRanges, _ version: Version) -> Bool {
+  private Self.matchesAny(_ ranges: VersionRanges, _ version: Version) -> Bool {
     match ranges {
       VersionRanges::Empty => false
       VersionRanges::Cons(range, rest) => {
@@ -556,8 +516,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private firstStable(_ lower: LowerBound) -> Version {
+  private Self.firstStable(_ lower: LowerBound) -> Version {
     match lower {
       LowerBound::Unbounded => Version.of(0, 0, 0)
       LowerBound::Inclusive(value) => value.withoutPrerelease.withoutBuild
@@ -567,8 +526,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private firstPrerelease(_ lower: LowerBound) -> Version {
+  private Self.firstPrerelease(_ lower: LowerBound) -> Version {
     match lower {
       LowerBound::Unbounded => Version.of(0, 0, 0).appendingPrereleaseNumber(0)
       LowerBound::Inclusive(value) => {
@@ -580,8 +538,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private coresHaveMatch(_ cores: PrereleaseCores, _ range: VersionRange) -> Bool {
+  private Self.coresHaveMatch(_ cores: PrereleaseCores, _ range: VersionRange) -> Bool {
     match cores {
       PrereleaseCores::Empty => false
       PrereleaseCores::Cons(core, rest) => {
@@ -594,8 +551,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private hasMatch(_ ranges: VersionRanges) -> Bool {
+  private Self.hasMatch(_ ranges: VersionRanges) -> Bool {
     match ranges {
       VersionRanges::Empty => false
       VersionRanges::Cons(range, rest) => {
@@ -610,8 +566,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private renderCores(_ cores: PrereleaseCores) -> String {
+  private Self.renderCores(_ cores: PrereleaseCores) -> String {
     match cores {
       PrereleaseCores::Empty => ""
       PrereleaseCores::Cons(core, rest) => {
@@ -624,8 +579,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private renderRange(_ range: VersionRange) -> String {
+  private Self.renderRange(_ range: VersionRange) -> String {
     let lower = match range.lower {
       LowerBound::Unbounded => ""
       LowerBound::Inclusive(value) => ">=" + value.toString
@@ -647,8 +601,7 @@ impl Requirement {
     bounds + policy
   }
 
-  @class
-  private renderRanges(_ ranges: VersionRanges) -> String {
+  private Self.renderRanges(_ ranges: VersionRanges) -> String {
     match ranges {
       VersionRanges::Empty => "<none>"
       VersionRanges::Cons(range, rest) => {
@@ -691,8 +644,8 @@ impl RequirementCursor {
     }
   }
 
-  atEnd -> Bool { self.offset >= self.source.size }
-  advance -> RequirementCursor { RequirementCursor(self.source, self.offset + 1) }
+  atEnd -> Bool = self.offset >= self.source.size
+  advance -> RequirementCursor = RequirementCursor(self.source, self.offset + 1)
 
   skipSpace -> RequirementCursor {
     let mut cursor = self
@@ -716,8 +669,7 @@ impl Requirement {
   /// alternatives separated by ||, and trailing *, x, or X wildcards.
   /// Within one comparator set, any explicit prerelease operand opts that
   /// core into prerelease matching. Public intersection remains set intersection.
-  @class
-  const parse(_ text: String) -> Result<Requirement, RequirementParseError> {
+  const Self.parse(_ text: String) -> Result<Requirement, RequirementParseError> {
     let mut cursor = RequirementCursor(text, 0).skipSpace
     if cursor.atEnd { return Result::Error(RequirementParseError::Empty) }
     let mut result = Requirement.none
@@ -738,8 +690,7 @@ impl Requirement {
     Result::Ok(result)
   }
 
-  @class
-  private parseClause(_ start: RequirementCursor) -> Result<ParsedRequirement, RequirementParseError> {
+  private Self.parseClause(_ start: RequirementCursor) -> Result<ParsedRequirement, RequirementParseError> {
     if start.atEnd or start.byte == 124 {
       return Result::Error(RequirementParseError::EmptyAlternative(start.offset))
     }
@@ -759,8 +710,7 @@ impl Requirement {
     Result::Ok(ParsedRequirement(result, cursor))
   }
 
-  @class
-  private parseComparator(_ start: RequirementCursor) -> Result<ParsedRequirement, RequirementParseError> {
+  private Self.parseComparator(_ start: RequirementCursor) -> Result<ParsedRequirement, RequirementParseError> {
     let mut cursor = start
     let mut operator: RequirementOperator = RequirementOperator::Equal
     if cursor.byte == 94 {
@@ -806,8 +756,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private parsePartial(_ text: String, _ position: Int) -> Result<PartialVersion, RequirementParseError> {
+  private Self.parsePartial(_ text: String, _ position: Int) -> Result<PartialVersion, RequirementParseError> {
     let start = RequirementCursor(text, 0)
     if Requirement.isWildcard(start.byte) {
       if not Requirement.wildcardTail(start.advance, 2) {
@@ -852,8 +801,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private readNumber(_ start: RequirementCursor, _ component: VersionComponent) -> Result<RequirementNumber, VersionParseError> {
+  private Self.readNumber(_ start: RequirementCursor, _ component: VersionComponent) -> Result<RequirementNumber, VersionParseError> {
     let mut cursor = start
     let mut value = 0
     while cursor.byte >= 48 and cursor.byte <= 57 {
@@ -867,18 +815,15 @@ impl Requirement {
     Result::Ok(RequirementNumber(value, cursor))
   }
 
-  @class
-  private isWildcard(_ byte: Int) -> Bool { byte == 42 or byte == 120 or byte == 88 }
+  private Self.isWildcard(_ byte: Int) -> Bool = byte == 42 or byte == 120 or byte == 88
 
-  @class
-  private wildcardTail(_ cursor: RequirementCursor, _ remaining: Int) -> Bool {
+  private Self.wildcardTail(_ cursor: RequirementCursor, _ remaining: Int) -> Bool {
     if cursor.atEnd { return true }
     if remaining == 0 or cursor.byte != 46 or not Requirement.isWildcard(cursor.advance.byte) { return false }
     Requirement.wildcardTail(cursor.advance.advance, remaining - 1)
   }
 
-  @class
-  private lowerPartial(_ partial: PartialVersion, _ operator: RequirementOperator) -> Requirement {
+  private Self.lowerPartial(_ partial: PartialVersion, _ operator: RequirementOperator) -> Requirement {
     match partial {
       PartialVersion::Any => {
         match operator {
@@ -910,8 +855,7 @@ impl Requirement {
     }
   }
 
-  @class
-  private lowerIncomplete(_ lower: Version, _ upper: Version, _ caretUpper: Version, _ operator: RequirementOperator) -> Requirement {
+  private Self.lowerIncomplete(_ lower: Version, _ upper: Version, _ caretUpper: Version, _ operator: RequirementOperator) -> Requirement {
     match operator {
       RequirementOperator::Greater => Requirement.atLeast(upper)
       RequirementOperator::AtLeast => Requirement.atLeast(lower)

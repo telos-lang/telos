@@ -4,10 +4,10 @@
 // contract: a @requires violation raises a catchable PreconditionError
 
 class Divider {
-  @constructor new() { }
+  init Self() { }
 
   @requires(divisor > 0)
-  divide(_ value, _ divisor) {
+  divide(_ value: Int, _ divisor: Int) -> Int {
     return value / divisor
   }
 }

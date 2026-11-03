@@ -5,10 +5,10 @@
 // residual lane.
 
 class Summer {
-  count(*numbers) {
+  count(*numbers: PositionalPack<Int>) -> Int {
     return numbers.size
   }
-  empty(*numbers) { return numbers }
+  empty(*numbers: PositionalPack<Dynamic>) -> PositionalPack<Dynamic> { return numbers }
 }
 let s = Summer.new()
 System.print(s.count(1, 2, 3))

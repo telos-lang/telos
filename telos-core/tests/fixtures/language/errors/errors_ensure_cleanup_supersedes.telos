@@ -5,12 +5,10 @@
 // pending unwind — the cleanup's own outcome wins, not the original one.
 
 class FirstErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 class SecondErr is Error {
-  @constructor
-  new(_ msg) { super.new(msg) }
+  init Self(_ msg) { super.new(msg) }
 }
 
 let r = || { || { throw FirstErr.new("first") }.ensure || { throw SecondErr.new("second") } }.on(Error) |e| { e.message }

@@ -1,9 +1,8 @@
 class Widget {
-  @constructor new() {}
-  @class
-  make() { Widget.new() }
+  init Self() {}
+  Self.make() -> Widget = Widget.new()
 
-  render() {}
+  render() -> Unit {}
 }
 
 Widget./*@class*/make()

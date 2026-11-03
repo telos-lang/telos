@@ -1,8 +1,7 @@
 // A class that defines [] but NOT at — xs[i] works, xs.at(i) doesNotUnderstand.
 class OnlyIndex {
-  @constructor
-  new() {}
-  [_ i] { return i * 2 }
+  init Self() {}
+  [_ i: Int] -> Int = i * 2
 }
 let obj = OnlyIndex.new()
 System.print(obj[3])

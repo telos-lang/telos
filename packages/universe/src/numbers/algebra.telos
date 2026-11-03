@@ -15,14 +15,14 @@ data Basis<Axis>()
 trait RealEmbeddable {
   type Scalar
 
-  @class fromReal(_ value: Self::Scalar) -> Self
+  Self.fromReal(_ value: Self::Scalar) -> Self
 }
 
 /// Constructs one selected basis component in a target algebra.
 trait BasisRealizable<B> {
   type Scalar
 
-  @class along(_ coefficient: Self::Scalar, _ basis: B) -> Self
+  Self.along(_ coefficient: Self::Scalar, _ basis: B) -> Self
 }
 
 // Runtime bindings are used here because structural data constants are still

@@ -4,11 +4,11 @@
 // `@ignore` drops its member. A sibling member still compiles and works.
 
 class Gadget {
-  @ignore frobnicate() {
+  @ignore frobnicate() -> Unit {
     System.print("SHOULD NEVER RUN")
   }
 
-  ok { "fine" }
+  ok -> String = "fine"
 }
 
 let g = Gadget.new()

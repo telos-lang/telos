@@ -7,8 +7,7 @@ import ..strategies.strategy as StrategyModule
 
 class Property {
   /// Runs a typed property with the supplied settings and choice source.
-  @class
-  check<T, S, P>(
+  Self.check<T, S, P>(
     specification: Specifications.PropertySpec<T, S>,
     settings: SettingsModule.Settings,
     providers: ChoiceProviderFactory<P>

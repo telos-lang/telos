@@ -1,12 +1,11 @@
 class Ref {
   mut _row
   mut _col
-  @constructor
-  new(_ row, _ col) {
+  init Self(_ row, _ col) {
     _row = row
     _col = col
   }
-  row { _row }
-  col { _col }
+  row -> Int = _row
+  col -> Int = _col
 }
 export Ref

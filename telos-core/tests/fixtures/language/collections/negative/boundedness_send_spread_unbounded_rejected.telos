@@ -3,7 +3,7 @@
 // status: NEGATIVE
 
 class Sink {
-  take(*items) { return items.size }
+  take(*items: PositionalPack<Dynamic>) -> Int { return items.size }
 }
 
 Sink.new().take(*(0..))

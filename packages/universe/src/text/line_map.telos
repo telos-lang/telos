@@ -15,27 +15,27 @@ class SourceLocation {
   ///
   /// @param line — 1-based line number.
   /// @param column — 1-based column number.
-  @constructor
-  new(_ line: Int, _ column: Int) {
+
+  init Self(_ line: Int, _ column: Int) {
     _line = line
     _column = column
   }
 
-  @class
-  call(_ line: Int, _ column: Int) -> SourceLocation {
+
+  Self.call(_ line: Int, _ column: Int) -> SourceLocation {
     SourceLocation.new(line, column)
   }
 
-  @class
-  call(line: Int, column: Int) -> SourceLocation {
+
+  Self.call(line: Int, column: Int) -> SourceLocation {
     SourceLocation.new(line, column)
   }
 
   /// 1-based line index.
-  line -> Int { _line }
+  line -> Int = _line
 
   /// 1-based column index.
-  column -> Int { _column }
+  column -> Int = _column
 
   /// Formats this location as `<line>:<column>`.
   toString -> String {
@@ -51,8 +51,8 @@ class LineMap {
   /// Constructs a line map over the given `source` string or substring.
   ///
   /// @param source — Source text to index.
-  @constructor
-  new(_ source) {
+
+  init Self(_ source) {
     let sub = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _text = sub
     let starts = List<Dynamic>.new()
@@ -79,8 +79,8 @@ class LineMap {
     _lineStarts = starts
   }
 
-  @class
-  call(_ source) -> LineMap {
+
+  Self.call(_ source: Dynamic) -> LineMap {
     LineMap.new(source)
   }
 
@@ -88,7 +88,7 @@ class LineMap {
   ///
   /// @param index — Offset or index within the indexed text.
   /// @returns Corresponding [`SourceLocation`].
-  location(of index) -> SourceLocation {
+  location(of index: Dynamic) -> SourceLocation {
     let target = if StringIndex.hasInstance(index) { index.offset } else { index }
     let numLines = _lineStarts.size
     let mut low = 0

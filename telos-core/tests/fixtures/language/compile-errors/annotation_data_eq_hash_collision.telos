@@ -8,7 +8,7 @@
 class Money {
   mut _cents
 
-  ==(_ other) {
+  ==(_ other: Money) -> Bool {
     return _cents == other.cents
   }
 }

@@ -35,8 +35,7 @@ data Expression<F: Type -> Type, T> {
 }
 
 class ExpressionEvaluation {
-    @class
-    eval<F: Type -> Type, T>(
+    Self.eval<F: Type -> Type, T>(
         _ monad: Monad<F>,
         _ expression: Expression<F, T>
     ) -> F<T> {

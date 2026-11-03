@@ -1,5 +1,5 @@
 // Tasks 27 and 38: execute through Fiber and emit the stable CI oracle.
-main() {
+main() -> Unit {
     let fiber = Fiber.new {
         runGoldenProgram()
     }

@@ -7,8 +7,7 @@ class Tree {
   mut _item
   mut _left
   mut _right
-  @constructor
-  new(_ item, _ depth) {
+  init Self(_ item: Int, _ depth: Int) {
     _item = item
     if (depth > 0) {
       let mut item2 = item + item
@@ -18,7 +17,7 @@ class Tree {
     }
   }
 
-  check {
+  check -> Int {
     if (_left == None) {
       return _item
     }

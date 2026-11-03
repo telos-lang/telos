@@ -15,16 +15,16 @@ impl YearMonth {
   /// @param year — Gregorian year.
   /// @param month — Calendar [`Month`].
   /// @returns A [`YearMonth`].
-  @class
-  new(_ year: Int, _ month: Month) -> YearMonth {
+
+  Self.new(_ year: Int, _ month: Month) -> YearMonth {
     YearMonth(year, month)
   }
 
   /// Returns the number of days in this month and year.
-  days -> Int { Gregorian.daysInMonth(self.year, self.month.number) }
+  days -> Int = Gregorian.daysInMonth(self.year, self.month.number)
 
   /// Returns `true` if this year is a leap year.
-  isLeapYear -> Bool { Gregorian.isLeapYear(self.year) }
+  isLeapYear -> Bool = Gregorian.isLeapYear(self.year)
 
   /// Adds a signed number of months to this year-month.
   ///
@@ -40,14 +40,14 @@ impl YearMonth {
   ///
   /// @param amount — Signed number of months to subtract.
   /// @returns Resulting [`YearMonth`].
-  minusMonths(_ amount: Int) -> YearMonth { self.plusMonths(-amount) }
+  minusMonths(_ amount: Int) -> YearMonth = self.plusMonths(-amount)
 
   /// Combines this year-month with a day of the month to form a [`Date`].
   ///
   /// @param day — Day of the month (1..31).
   /// @returns A [`Date`].
   /// @raises ArgumentError — When `day` is invalid for this month and year.
-  atDay(_ day: Int) -> Date { Date.new(self.year, self.month, day) }
+  atDay(_ day: Int) -> Date = Date.new(self.year, self.month, day)
 }
 
 /// A recurring month-and-day date in the proleptic Gregorian calendar.
@@ -60,8 +60,8 @@ impl MonthDay {
   /// @param day — Day of the month (1..31).
   /// @returns A [`MonthDay`].
   /// @raises ArgumentError — When `day` is invalid for the month in a leap year.
-  @class
-  new(_ month: Month, _ day: Int) -> MonthDay {
+
+  Self.new(_ month: Month, _ day: Int) -> MonthDay {
     let maximum = Gregorian.daysInMonth(2000, month.number)
     if day < 1 or day > maximum {
       ArgumentError.new("MonthDay.new: day is outside the month").raise()

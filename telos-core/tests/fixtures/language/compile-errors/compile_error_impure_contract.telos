@@ -5,7 +5,7 @@
 
 class Math {
   @requires(x = 10)
-  abs(_ x) {
+  abs(_ x: Int) -> Int {
     return x
   }
 }

@@ -28,7 +28,7 @@ native primitive class Behavior is Object {
   native >>(_ selector: Dynamic) -> Dynamic
 
   /// Returns all metadata attributes attached to this behavior.
-  attributes { rawAttributes }
+  attributes -> Dynamic = rawAttributes
 
   /// Tests whether `value` is a direct or inherited instance of this behavior.
   ///
@@ -53,7 +53,7 @@ native primitive class Behavior is Object {
   ///
   /// @param cls — Target attribute class.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls) { rawAttributes.filter(|a| cls.hasInstance(a)) }
+  attributesOfType(_ cls: Behavior) -> Dynamic = rawAttributes.filter(|a| cls.hasInstance(a))
 }
 
 export Behavior

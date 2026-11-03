@@ -4,21 +4,19 @@
 // 3. Router publishes all call results as String.
 
 class Formatter {
-  render(_ value: Int) -> String { "int" }
-  render(value: String) -> String { value }
-  render() -> String { "empty" }
+  render(_ value: Int) -> String = "int"
+  render(value: String) -> String = value
+  render() -> String = "empty"
 }
 
 class Router {
-  @class
-  use(_ family: (Int) -> String, _ value: Int) -> String {
+  Self.use(_ family: (Int) -> String, _ value: Int) -> String {
     family(value)
   }
 }
 
 class Service {
-  @class
-  run(_ formatter: Formatter) {
+  Self.run(_ formatter: Formatter) -> (String, String, String) {
     let mut exact = &formatter.render(_)
     let mut pattern = &formatter.render
 
@@ -31,8 +29,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ formatter: Formatter) {
+  Self.run(_ formatter: Formatter) -> (String, String, String) {
     Service.run(formatter)
   }
 }

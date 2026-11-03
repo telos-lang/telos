@@ -19,11 +19,11 @@ data Codec<T> private(
 )
 impl<T> Codec<T> {
   type Value = T
-  @class new(encoding: Encoding, encode: (T) -> Result<Float, CodecError>, decode: (Float) -> Result<T, CodecError>) -> Codec<T> {
+  Self.new(encoding: Encoding, encode: (T) -> Result<Float, CodecError>, decode: (Float) -> Result<T, CodecError>) -> Codec<T> {
     Codec<T>(encoding, encode, decode)
   }
-  encoding -> Encoding { self.encoding }
-  encode(_ value: T) -> Result<Float, CodecError> { self.encodeValue.call(value) }
+  encoding -> Encoding = self.encoding
+  encode(_ value: T) -> Result<Float, CodecError> = self.encodeValue.call(value)
   decode(_ value: Float) -> Result<T, CodecError> {
     if not value.isFinite { return Result::Error(CodecError("Coordinate must be finite")) }
     self.decodeValue.call(value)
@@ -31,14 +31,14 @@ impl<T> Codec<T> {
 }
 
 class Codecs {
-  @class continuous -> Codec<Float> {
+  Self.continuous -> Codec<Float> {
     Codec<Float>.new(encoding: Encoding::Continuous,
       encode: |value| {
         if not value.isFinite { return Result::Error(CodecError("Continuous parameter must be finite")) }
         Result::Ok(value)
       }, decode: |value| { Result::Ok(value) })
   }
-  @class positive -> Codec<Float> {
+  Self.positive -> Codec<Float> {
     Codec<Float>.new(encoding: Encoding::PositiveLog,
       encode: |value| {
         if not value.isFinite or value <= 0.0 { return Result::Error(CodecError("Positive parameter must be finite and greater than zero")) }
@@ -49,7 +49,7 @@ class Codecs {
         Result::Ok(decoded)
       })
   }
-  @class bounded(from lower: Float, to upper: Float) -> Codec<Float> {
+  Self.bounded(from lower: Float, to upper: Float) -> Codec<Float> {
     if not lower.isFinite or not upper.isFinite or lower >= upper or not (upper - lower).isFinite {
       ArgumentError.new("Bounded codec requires finite ordered endpoints and width").raise()
     }
@@ -70,7 +70,7 @@ class Codecs {
       })
   }
   /// Stable label order is part of the codec, never inferred from hash iteration.
-  @class categorical(_ labels: Chain<String>) -> Codec<String> {
+  Self.categorical(_ labels: Chain<String>) -> Codec<String> {
     if labels.isEmpty { ArgumentError.new("Categorical codec needs labels").raise() }
     let mut remaining = labels
     while not remaining.isEmpty {

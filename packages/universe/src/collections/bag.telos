@@ -9,8 +9,8 @@ from universe.collections.iteration import Iterator as CanonicalIterator, Iterab
 ///
 /// @typeparam T — Element type.
 native class Bag<T> is Collection {
-  @class
-  native new() -> Bag<T>
+
+  native Self.new() -> Bag<T>
   internal native rawSize -> Int
   internal native rawDistinctCount -> Int
   internal native rawCount(_ value: Dynamic) -> Int
@@ -18,17 +18,17 @@ native class Bag<T> is Collection {
   internal native rawRemoving(_ value: Dynamic, _ count: Int) -> Bag<T>
   internal native rawKeys -> Array<T>
 
-  size { self.rawSize }
-  totalCount { self.rawSize }
-  distinctCount { self.rawDistinctCount }
+  size -> Int = self.rawSize
+  totalCount -> Int = self.rawSize
+  distinctCount -> Int = self.rawDistinctCount
   /// Returns the number of occurrences of the supplied value in this bag.
-  count(_ value: T) -> Int { self.rawCount(value) }
-  contains(_ value: T) -> Bool { self.count(value) > 0 }
+  count(_ value: T) -> Int = self.rawCount(value)
+  contains(_ value: T) -> Bool = self.count(value) > 0
 
-  adding(_ value: T) -> Bag<T> { self.rawAdding(value, 1) }
-  adding(_ value: T, count n: Int) -> Bag<T> { self.rawAdding(value, n) }
-  removing(_ value: T) -> Bag<T> { self.rawRemoving(value, 1) }
-  removing(_ value: T, count n: Int) -> Bag<T> { self.rawRemoving(value, n) }
+  adding(_ value: T) -> Bag<T> = self.rawAdding(value, 1)
+  adding(_ value: T, count n: Int) -> Bag<T> = self.rawAdding(value, n)
+  removing(_ value: T) -> Bag<T> = self.rawRemoving(value, 1)
+  removing(_ value: T, count n: Int) -> Bag<T> = self.rawRemoving(value, n)
 
   entries -> List<(value: T, count: Int)> {
     let keys = self.rawKeys
@@ -42,7 +42,7 @@ native class Bag<T> is Collection {
     return out
   }
 
-  iterator -> BagIterator<T> { BagIterator<T>.new(self) }
+  iterator -> BagIterator<T> = BagIterator<T>.new(self)
 
   +(_ other: Bag<T>) -> Bag<T> {
     let otherKeys = other.rawKeys
@@ -104,8 +104,8 @@ native class Bag<T> is Collection {
     return result
   }
 
-  @class
-  from<I>(_ source: I) -> Bag<T>
+
+  Self.from<I>(_ source: I) -> Bag<T>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
   {
     let mut result = Bag<T>.new()
@@ -119,7 +119,7 @@ native class Bag<T> is Collection {
     return result
   }
 
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not (Bag.hasInstance(other)) { return false }
     if self.distinctCount != other.distinctCount or self.size != other.size {
       return false
@@ -136,7 +136,7 @@ native class Bag<T> is Collection {
     return true
   }
 
-  hash {
+  hash -> Int {
     let keys = self.rawKeys
     let mut acc = 0
     let mut i = 0
@@ -157,8 +157,8 @@ class BagIterator<T> {
   mut _countRemaining: Int
   mut _currentKey: Option<T>
 
-  @constructor
-  new(_ bag: Bag<T>) {
+
+  init Self(_ bag: Bag<T>) {
     _bag = bag
     _keys = bag.rawKeys
     _keyIndex = 0

@@ -33,15 +33,14 @@ class SearchSession {
   mut _steps: Int
 
   /// Creates the search state for one database handle.
-  @constructor
-  new(_ knowledgeBase: KnowledgeBase) {
+  init Self.new(_ knowledgeBase: KnowledgeBase) {
     _knowledgeBase = knowledgeBase
     _nextBarrier = 0
     _steps = 0
   }
 
   /// Creates isolated search state over a snapshot of this session's database.
-  internal snapshot -> SearchSession { SearchSession.new(_knowledgeBase.snapshot) }
+  internal snapshot -> SearchSession = SearchSession.new(_knowledgeBase.snapshot)
 
   /// Allocates the cut boundary for one predicate or control invocation.
   private freshBarrier -> Int {

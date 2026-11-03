@@ -8,14 +8,12 @@
 
 class Foo {
   mut _x
-  @constructor
-  new() {
+  init Self() {
     _x = 1
   }
-  @class
-  new() {
+  Self.new() -> String {
     return "shadowed"
   }
-  x { _x }
+  x -> Int = _x
 }
 System.print(Foo.new().x)

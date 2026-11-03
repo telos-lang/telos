@@ -5,10 +5,9 @@
 // renders an instance by sending it `toString`, not a generic default.
 
 class Foo {
-  @constructor
-  new() {}
+  init Self() {}
 
-  toString { "Foo.toString" }
+  toString -> String = "Foo.toString"
 }
 
 System.print(Foo.new())

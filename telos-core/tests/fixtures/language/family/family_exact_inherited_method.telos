@@ -3,7 +3,7 @@
 // status: PASS
 
 class Animal {
-  speak() { return "..." }
+  speak() -> String { return "..." }
 }
 class Dog is Animal {
 }

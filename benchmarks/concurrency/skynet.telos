@@ -26,8 +26,7 @@
 // ============================================================
 
 class Skynet {
-  @class
-  makeFiber(_ num, _ size, _ div) {
+  Self.makeFiber(_ num: Int, _ size: Int, _ div: Int) -> Fiber {
     return Fiber.new || {
       if (size == 1) {
         Fiber.yield(num)

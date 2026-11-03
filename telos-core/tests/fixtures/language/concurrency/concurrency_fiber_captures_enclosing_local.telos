@@ -4,8 +4,7 @@
 // `Open { fiber, slot }`). Regression for the cross-fiber open-upvalue panic:
 // `gen`'s frame is parked while `f` is resumed, so `x` is reached across fibers.
 class Gen {
-  @class
-  run() {
+  Self.run() -> Int {
     let mut x = 7
     let f = Fiber.new || {
       Fiber.yield(x)   // read x across the fiber boundary (gen's frame parked)

@@ -13,8 +13,7 @@
 
 class NT {
   // Fast modular exponentiation: (base^e) mod m, keeping intermediates small.
-  @class
-  modpow(_ base, _ e, _ m) {
+  Self.modpow(_ base: Int, _ e: Int, _ m: Int) -> Int {
     if (e == 0) { return 1 }
     let half = NT.modpow(base, (e - (e % 2)) / 2, m)
     let sq = (half * half) % m
@@ -22,8 +21,7 @@ class NT {
     return sq
   }
 
-  @class
-  isPrime(_ n) {
+  Self.isPrime(_ n: Int) -> Bool {
     if (n < 2) { return false }
     let d = 2
     while (d * d <= n) {
@@ -33,8 +31,7 @@ class NT {
     return true
   }
 
-  @class
-  countPrimesBelow(_ n) {
+  Self.countPrimesBelow(_ n: Int) -> Int {
     let count = 0
     let k = 2
     while (k < n) {
@@ -45,8 +42,7 @@ class NT {
   }
 
   // Sum of proper divisors (aliquot sum). n is perfect iff this equals n.
-  @class
-  aliquot(_ n) {
+  Self.aliquot(_ n: Int) -> Int {
     let sum = 0
     let d = 1
     while (d < n) {
@@ -57,8 +53,7 @@ class NT {
   }
 
   // Number of Collatz steps to reach 1.
-  @class
-  collatz(_ start) {
+  Self.collatz(_ start: Int) -> Int {
     let n = start
     let steps = 0
     while (n > 1) {

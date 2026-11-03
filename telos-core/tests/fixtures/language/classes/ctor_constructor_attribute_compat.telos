@@ -1,7 +1,6 @@
 class Canonical {
   mut _value
-  @constructor
-  new(_ value) { _value = value }
-  value { _value }
+  init Self(_ value) { _value = value }
+  value -> Int = _value
 }
 System.print(Canonical.new(6).value)

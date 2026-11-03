@@ -5,7 +5,7 @@
 
 class Math {
   @ensures(old(self) == self)
-  abs(_ x) {
+  abs(_ x: Int) -> Int {
     return x
   }
 }

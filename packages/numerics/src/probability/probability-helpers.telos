@@ -6,39 +6,34 @@ class UndefinedNormalizationError is Error {}
 
 /// Checked probability transformations and private-snapshot normalization.
 class ProbabilityHelpers {
-  @class
-  probability(_ p: Float) {
+  Self.probability(_ p: Float) -> Unit {
     if not p.isFinite or p < 0.0 or p > 1.0 {
       ArgumentError.new("probability must be finite and in [0, 1]").raise()
     }
   }
 
-  @class
-  logit(_ p: Float) -> Float {
+  Self.logit(_ p: Float) -> Float {
     ProbabilityHelpers.probability(p)
     if p == 0.0 { return -1.0 / 0.0 }
     if p == 1.0 { return 1.0 / 0.0 }
     return math.ln(p) - math.ln1p(-p)
   }
 
-  @class
-  odds(_ p: Float) -> Float {
+  Self.odds(_ p: Float) -> Float {
     ProbabilityHelpers.probability(p)
     if p == 1.0 { return 1.0 / 0.0 }
     if p == 0.0 { return 0.0 }
     return p / (1.0 - p)
   }
 
-  @class
-  invLogit(_ x: Float) -> Float {
+  Self.invLogit(_ x: Float) -> Float {
     if x.isNaN { ArgumentError.new("invLogit does not accept NaN").raise() }
     if x >= 0.0 { return 1.0 / (1.0 + math.exp(-x)) }
     let e = math.exp(x)
     return e / (1.0 + e)
   }
 
-  @class
-  snapshot<I>(_ input: I) -> List<Float>
+  Self.snapshot<I>(_ input: I) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let result = List<Float>.new()
@@ -48,8 +43,7 @@ class ProbabilityHelpers {
     return result
   }
 
-  @class
-  normalizeWeights<I>(_ input: I) -> List<Float>
+  Self.normalizeWeights<I>(_ input: I) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let values = ProbabilityHelpers.snapshot(input)
@@ -88,8 +82,7 @@ class ProbabilityHelpers {
     return result
   }
 
-  @class
-  normalized<I>(_ input: I, logs: Bool) -> List<Float>
+  Self.normalized<I>(_ input: I, logs: Bool) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
     let values = ProbabilityHelpers.snapshot(input)
@@ -130,13 +123,11 @@ class ProbabilityHelpers {
     return result
   }
 
-  @class
-  normalizeLogWeights<I>(_ input: I) -> List<Float>
+  Self.normalizeLogWeights<I>(_ input: I) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   { ProbabilityHelpers.normalized(input, logs: false) }
 
-  @class
-  normalizedLogWeights<I>(_ input: I) -> List<Float>
+  Self.normalizedLogWeights<I>(_ input: I) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   { ProbabilityHelpers.normalized(input, logs: true) }
 }

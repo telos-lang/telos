@@ -6,10 +6,10 @@
 // while three args miss the fixed selector and use rest-family fallback.
 
 class Adder {
-  sum(_ a, _ b) {
+  sum(_ a: Int, _ b: Int) -> Int {
     return -1
   }
-  sum(*numbers) {
+  sum(*numbers: PositionalPack<Int>) -> Int {
     let mut total = 0
     numbers.each(|n| { total = total + n })
     return total

@@ -1,19 +1,17 @@
 class TestObj {
-  mut _x
-  mut _m
-  @constructor
-  new() {
+  mut _x: Int
+  mut _m: Map<Dynamic, Dynamic>
+  init Self() {
     _x = 42
     _m = Map.new()
   }
 
-  x { _x }
-  m { _m }
+  x -> Int = _x
+  m -> Map<Dynamic, Dynamic> = _m
 }
 
 class Main {
-  @class
-  main {
+  Self.main -> Unit {
     let obj = TestObj.new()
     System.print("obj.x = " + obj.x.toString)
     System.print("obj.m = " + obj.m.toString)

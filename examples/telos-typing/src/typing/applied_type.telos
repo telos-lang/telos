@@ -9,8 +9,7 @@ class AppliedType is Descriptors.TypeDescriptor || {
   const _arguments: const List<Type>
   const _environment: TypeEnvironment
 
-  @constructor
-  new(
+  init Self(
     origin: TypeConstructor,
     arguments: const List<Type>,
     environment: TypeEnvironment

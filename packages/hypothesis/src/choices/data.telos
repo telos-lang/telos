@@ -13,8 +13,7 @@ class DrawData<P>
   mut _provider: P
   mut _buffer: Buffers.ChoiceBuffer
 
-  @constructor
-  new(provider: P, buffer: Buffers.ChoiceBuffer) {
+  init Self.new(provider: P, buffer: Buffers.ChoiceBuffer) {
     _provider = provider
     _buffer = buffer
   }
@@ -27,7 +26,7 @@ class DrawData<P>
   }
 
   /// Number of choices consumed from the provider.
-  consumedChoices -> Int { _provider.consumedChoices }
+  consumedChoices -> Int = _provider.consumedChoices
 
   /// Whether a finite provider tape was consumed in full.
   fullyConsumed -> Bool {
@@ -80,7 +79,7 @@ class DrawData<P>
   }
 
   /// Returns an immutable snapshot of the choices consumed so far.
-  example -> Examples.Example { _buffer.snapshot }
+  example -> Examples.Example = _buffer.snapshot
 }
 
 export DrawData

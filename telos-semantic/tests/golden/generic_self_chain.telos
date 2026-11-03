@@ -6,12 +6,12 @@
 
 class Animal {}
 
-class Cat is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
 
 class Box<+T> {
   mut _value: T
-  @constructor new(_ value: T) { _value = value }
-  value() -> T { _value }
+  init Self(_ value: T) { _value = value }
+  value() -> T = _value
 }
 
 class Maker<T> {
@@ -21,11 +21,11 @@ class Maker<T> {
 }
 
 class AnimalMaker<T> is Maker<T> {
-  echo(_ value: T) -> T { value }
+  echo(_ value: T) -> T = value
 }
 
 class SelfNode {
-  @constructor new() {}
+  init Self() {}
   boxed() -> Box<Self> {
     Box<Self>.new(self)
   }
@@ -34,20 +34,17 @@ class SelfNode {
 class CatNode is SelfNode {}
 
 class Service {
-  @class
-  makeCat(_ maker: AnimalMaker<Cat>) -> Box<Animal> {
+  Self.makeCat(_ maker: AnimalMaker<Cat>) -> Box<Animal> {
     maker.wrap(maker.echo(Cat.new()))
   }
 
-  @class
-  makeNode() {
+  Self.makeNode() -> Box<CatNode> {
     CatNode.new().boxed()
   }
 }
 
 class Probe {
-  @class
-  run(_ maker: AnimalMaker<Cat>) {
+  Self.run(_ maker: AnimalMaker<Cat>) -> (Animal, CatNode) {
     let mut animals: Box<Animal> = Service.makeCat(maker)
     let mut animal = animals.value()
 

@@ -13,8 +13,8 @@ native class Range is Collection {
   internal native rawUpper -> Option<Number>
   internal native rawUpperInclusive -> Bool
   /// Constructs a range from optional lower and upper bounds.
-  @class
-  new(_ lower, _ upper, _ upperInclusive) {
+
+  Self.new(_ lower: Option<Number>, _ upper: Option<Number>, _ upperInclusive: Bool) -> Range {
     if lower == None {
       if upper == None {
         return ..
@@ -34,11 +34,11 @@ native class Range is Collection {
   }
 
   /// Reports whether a value is an integral numeric slice coordinate.
-  private isSliceCoordinate(_ value) {
+  private isSliceCoordinate(_ value: Number) -> Bool {
     return Number.hasInstance(value) and value % 1 == 0
   }
 
-  private sliceBoundary(_ coordinate, _ size) {
+  private sliceBoundary(_ coordinate: Number, _ size: Int) -> Int {
     if coordinate < 0 {
       if coordinate < -size { return 0 }
       return size + coordinate
@@ -47,7 +47,7 @@ native class Range is Collection {
     return coordinate
   }
 
-  private sliceInclusiveEnd(_ coordinate, _ size) {
+  private sliceInclusiveEnd(_ coordinate: Number, _ size: Int) -> Int {
     if coordinate < 0 {
       if coordinate < -size { return 0 }
       return size + coordinate + 1
@@ -57,7 +57,7 @@ native class Range is Collection {
   }
 
   /// Normalizes bounds for a finite sequence of `size` elements.
-  internal rawSliceBounds(_ size) {
+  internal rawSliceBounds(_ size: Int) -> Result<(Int, Int), SliceError> {
     let mut start = 0
     let mut end = size
     let mut lower = self.rawLower
@@ -84,10 +84,10 @@ native class Range is Collection {
   }
 
   /// Returns a fresh iterator over the range.
-  iterator -> RangeIterator { RangeIterator.new(self) }
+  iterator -> RangeIterator = RangeIterator.new(self)
 
   /// Returns the lower bound, or raises for an unbounded lower side.
-  first {
+  first -> Number {
     let mut lower = self.rawLower
     if lower.isNone {
       throw Error.new("Range has no first element because lower bound is absent")
@@ -96,7 +96,7 @@ native class Range is Collection {
   }
 
   /// Returns the last included value, or raises for an unbounded upper side.
-  last {
+  last -> Number {
     let mut upper = self.rawUpper
     if upper.isNone {
       throw Error.new("Range has no last element because upper bound is absent")
@@ -109,7 +109,7 @@ native class Range is Collection {
   }
 
   /// Returns the number of values in a bounded range.
-  size {
+  size -> Number {
     let mut lower = self.rawLower
     let mut upper = self.rawUpper
     if lower.isNone or upper.isNone {
@@ -128,7 +128,7 @@ native class Range is Collection {
   }
 
   /// Reports whether `x` falls within the range bounds.
-  contains(_ x) {
+  contains(_ x: Number) -> Bool {
     let mut lower = self.rawLower
     let mut upper = self.rawUpper
     let mut lowerOk = true
@@ -149,10 +149,10 @@ native class Range is Collection {
   }
 
   /// Reports whether `x` falls within the range bounds.
-  includes(_ x) { self.contains(x) }
+  includes(_ x: Number) -> Bool = self.contains(x)
 
   /// Returns the value at zero-based index `i`, supporting negative indexes.
-  at(_ i) {
+  at(_ i: Number) -> Number {
     let mut lower = self.rawLower
     if lower.isNone {
       throw Error.new("Range index out of range (lower bound is absent)")
@@ -169,7 +169,7 @@ native class Range is Collection {
   }
 
   /// Compares ranges by bounds and upper-bound inclusivity.
-  ==(_ other) {
+  ==(_ other: Dynamic) -> Bool {
     if not Range.hasInstance(other) {
       return false
     }
@@ -179,7 +179,7 @@ native class Range is Collection {
   }
 
   /// Renders the range using its bound syntax.
-  toString {
+  toString -> String {
     let mut lower = ""
     let mut upper = ""
     if self.rawLower.isSome {
@@ -196,7 +196,7 @@ native class Range is Collection {
   }
 
   /// Computes a hash from the range bounds.
-  hash {
+  hash -> Int {
     let mut lower = 17
     let mut upper = 31
     let mut inclusive = 0
@@ -220,8 +220,8 @@ class RangeIterator {
   mut _done: Bool
   mut _nextValue: Number
 
-  @constructor
-  new(_ range: Range) {
+
+  init Self(_ range: Range) {
     _range = range
     _started = false
     _done = false
@@ -273,10 +273,10 @@ class RangeIterator {
     Some(_nextValue)
   }
 
-  iterator { self }
+  iterator -> Self = self
 
   /// Returns all remaining values as a list.
-  toList {
+  toList -> List<Dynamic> {
     let mut result = List<Dynamic>.new()
     let mut step = self.next
     while step.isSome {
@@ -288,7 +288,7 @@ class RangeIterator {
   }
 
   /// Returns the first `n` values from this iterator.
-  take(_ n) { TakeIterator.new(self, n) }
+  take(_ n: Int) -> TakeIterator<Self> = TakeIterator.new(self, n)
 }
 
 impl CanonicalIterator for RangeIterator {
@@ -298,5 +298,5 @@ impl CanonicalIterator for RangeIterator {
 impl CanonicalIterable for Range {
   type Item = Number
   type Iterator = RangeIterator
-  iterator -> RangeIterator { RangeIterator.new(self) }
+  iterator -> RangeIterator = RangeIterator.new(self)
 }

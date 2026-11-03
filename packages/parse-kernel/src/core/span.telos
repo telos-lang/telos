@@ -9,9 +9,9 @@ data TextSpan(
 
 impl TextSpan {
   /// Number of bytes in this interval. This does not validate the interval.
-  const size -> Int { self.end - self.start }
+  const size -> Int = self.end - self.start
 
-  const isEmpty -> Bool { self.start == self.end }
+  const isEmpty -> Bool = self.start == self.end
 
   /// Whether the interval is in range and both endpoints are scalar boundaries.
   const isValidFor(_ source: String) -> Bool {
@@ -29,10 +29,11 @@ impl TextSpan {
     Some(source.byteSlice(self.start, self.end))
   }
 
-  @class private const isBoundary(_ source: String, _ offset: Int) -> Bool {
+  private const Self.isBoundary(_ source: String, _ offset: Int) -> Bool {
     if offset == 0 or offset == source.byteCount {
       return true
     }
+
     match source.byte(at: offset) {
       Some(byte) => byte < 128 or byte > 191
       None => false

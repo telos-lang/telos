@@ -3,8 +3,7 @@
 // status: PASS
 
 class Adder {
-  @class
-  add(_ a, _ b) {
+  Self.add(_ a: Int, _ b: Int) -> Int {
     return a + b;
   }
 }

@@ -22,8 +22,7 @@ data MiniDocument(
 
 class MiniToml {
   /// The value grammar is recursive only through arrays.
-  @class
-  value -> Rule<TextSource, MiniValue> {
+  Self.value -> Rule<TextSource, MiniValue> {
     let isKeyByte = |byte: Int| {
       if (byte >= 97 and byte <= 122) or (byte >= 65 and byte <= 90) or (byte >= 48 and byte <= 57) or byte == 45 or byte == 95 {
         true
@@ -71,8 +70,7 @@ class MiniToml {
   }
 
   /// Parses source-ordered statements, comments, blank lines, and tables.
-  @class
-  document -> Rule<TextSource, MiniDocument> {
+  Self.document -> Rule<TextSource, MiniDocument> {
     let value = MiniToml.value
     let isSpace = |byte: Int| { if byte == 32 or byte == 9 { true } else { false } }
     let keyByte = |byte: Int| {

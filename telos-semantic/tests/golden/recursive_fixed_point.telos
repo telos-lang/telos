@@ -23,19 +23,17 @@ class Item<T> {
   mut _value: T
   mut _next: Item<T> = mystery()
 
-  @constructor
-  new(_ value: T, _ next: Item<T>) {
+  init Self(_ value: T, _ next: Item<T>) {
     _value = value
     _next = next
   }
 
-  value() -> T { _value }
-  next() -> Item<T> { _next }
+  value() -> T = _value
+  next() -> Item<T> = _next
 }
 
 class Walker<T> {
-  @constructor
-  new() {}
+  init Self() {}
 
   visit(_ item: Item<T>, _ fuel: Int) -> T {
     if fuel <= 0 {
@@ -55,8 +53,7 @@ class Walker<T> {
 }
 
 class IntWalker is Walker<Int> {
-  @constructor
-  new() {}
+  init Self() {}
 
   run(_ item: Item<Int>, _ fuel: Int) -> Int {
     self.visit(item, fuel)
@@ -64,8 +61,7 @@ class IntWalker is Walker<Int> {
 }
 
 class Service {
-  @class
-  execute(_ start: Item<Int>, _ limit: Int, _ abort: Bool) {
+  Self.execute(_ start: Item<Int>, _ limit: Int, _ abort: Bool) -> (Int, Int) {
     let mut current = 0
     let mut index = 0
     let mut walker = IntWalker.new()
@@ -93,8 +89,7 @@ class Service {
 }
 
 class Probe {
-  @class
-  run(_ start: Item<Int>, _ limit: Int, _ abort: Bool) {
+  Self.run(_ start: Item<Int>, _ limit: Int, _ abort: Bool) -> (Int, Int, Int) {
     let mut result = Service.execute(start, limit, abort)
     let mut (value, count) = result
     let mut independent = 42

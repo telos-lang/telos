@@ -9,8 +9,7 @@ from ..term import (Structure, ResolvedStructure, LogicList)
 /// Compares dereferenced terms by strict, scope-aware identity.
 class TermIdentity {
   /// Tests strict identity with scoped variables and distinct numeric kinds.
-  @class
-  internal termIdentical(
+  internal Self.termIdentical(
     _ leftInput: ScopedTerm,
     _ rightInput: ScopedTerm,
     substitution: Substitution
