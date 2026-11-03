@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use telos_ast::ast::{
-    BinaryOp, BinaryExpr, BehaviorMember, ClassMember, Expr, IfElseBody, ImplMember, LexicalBlock, MatchArmBody, MemberBody, PackItem, Pattern,
+    BinaryOp, BinaryExpr, BehaviorMember, ClassMember, Expr, IfElseBody, ImplMember, InitializerDef, LexicalBlock, MatchArmBody, MemberBody, PackItem, Pattern,
     Statement,
 };
 use telos_common::range::SourceRange;
@@ -227,23 +227,36 @@ impl StaticCallableProgramTable {
 /// Source syntax of one callable body.
 #[derive(Clone, Copy, Debug)]
 pub struct CallableBodySyntax<'s> {
-    /// The body statements.
-    pub statements: &'s [Statement],
+    /// Source-preserving executable body form.
+    pub body: CallableBodyContent<'s>,
     /// Whether the member is a class constructor.
     pub is_constructor: bool,
+}
+
+/// The syntax-level body payload indexed for one semantic callable.
+#[derive(Clone, Copy, Debug)]
+pub enum CallableBodyContent<'s> {
+    /// A statement block body.
+    Block(&'s [Statement]),
+    /// An expression body, retained as an expression node.
+    Expression(&'s Expr),
 }
 
 /// Indexes every Telos-bodied member of `statements` by its declaration range,
 /// which is the `body_range` of its [`CallableAnalysis`].
 pub fn index_callable_bodies(statements: &[Statement]) -> BTreeMap<(usize, usize), CallableBodySyntax<'_>> {
     fn add<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'s>>, range: SourceRange, body: &'s MemberBody, is_constructor: bool) {
-        if let MemberBody::Block(statements) = body {
-            index.insert((range.start, range.end), CallableBodySyntax { statements, is_constructor });
+        let body = match body {
+            MemberBody::Block(statements) => CallableBodyContent::Block(statements),
+            MemberBody::Expression(expression) => CallableBodyContent::Expression(expression),
+            MemberBody::Declaration => return,
+        };
+        index.insert((range.start, range.end), CallableBodySyntax { body, is_constructor });
         }
     }
     fn behavior<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'s>>, member: &'s BehaviorMember) {
         match member {
-            BehaviorMember::Method(method) => add(index, method.range, &method.body, method.is_constructor),
+            BehaviorMember::Method(method) => add(index, method.range, &method.body, false),
             BehaviorMember::Getter(getter) => add(index, getter.range, &getter.body, false),
             BehaviorMember::Setter(setter) => add(index, setter.range, &setter.body, false),
             BehaviorMember::Index(subscript) => add(index, subscript.range, &subscript.body, false),
@@ -262,14 +275,12 @@ pub fn index_callable_bodies(statements: &[Statement]) -> BTreeMap<(usize, usize
             Statement::Class(class_def) => {
                 for member in &class_def.members {
                     match member {
-                        ClassMember::Method(method) => {
-                            let is_constructor = method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor");
-                            add(&mut index, method.range, &method.body, is_constructor);
-                        }
+                        ClassMember::Method(method) => add(&mut index, method.range, &method.body, false),
+                        ClassMember::Initializer(initializer) => add_initializer(&mut index, initializer),
                         ClassMember::Getter(getter) => add(&mut index, getter.range, &getter.body, false),
                         ClassMember::Setter(setter) => add(&mut index, setter.range, &setter.body, false),
                         ClassMember::Index(subscript) => add(&mut index, subscript.range, &subscript.body, false),
-                        ClassMember::Field(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {}
+                        ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {}
                     }
                 }
             }
@@ -277,6 +288,15 @@ pub fn index_callable_bodies(statements: &[Statement]) -> BTreeMap<(usize, usize
         }
     }
     index
+}
+
+fn add_initializer<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'s>>, initializer: &'s InitializerDef) {
+    let body = match &initializer.body {
+        MemberBody::Block(statements) => CallableBodyContent::Block(statements),
+        MemberBody::Expression(expression) => CallableBodyContent::Expression(expression),
+        MemberBody::Declaration => return,
+    };
+    index.insert((initializer.range.start, initializer.range.end), CallableBodySyntax { body, is_constructor: true });
 }
 
 /// Lowers one checked callable body.
@@ -297,7 +317,11 @@ pub fn lower_callable(
         return block(analysis.body_range, StaticBlockReason::ClassInstantiation);
     }
     let mut lowerer = Lowerer::new(analysis, is_static_constant, values);
-    match lowerer.lower_body(syntax.statements, analysis.body_range) {
+    let root = match syntax.body {
+        CallableBodyContent::Block(statements) => lowerer.lower_body(statements, analysis.body_range),
+        CallableBodyContent::Expression(expression) => lowerer.lower_expr(expression),
+    };
+    match root {
         Ok(root) => StaticCallableLowering::Program(Arc::new(StaticCallableProgram {
             callable: analysis.callable.clone(),
             parameter_count: lowerer.parameter_count,
@@ -486,6 +510,7 @@ impl<'a> Lowerer<'a> {
             Expr::Boolean { value, .. } => Ok(OperationalNode::Constant(self.values.intern_bool(*value))),
             Expr::Char { value, .. } => Ok(OperationalNode::Constant(self.values.intern_char(*value))),
             Expr::SelfVar { .. } => Ok(OperationalNode::ReadReceiver),
+            Expr::SelfClass { range } => Err((*range, StaticBlockReason::Construct("`Self`"))),
             Expr::Var { range, .. } => self.lower_name(*range),
             Expr::Assignment(assignment) => {
                 let target = assignment.name.range();
@@ -966,7 +991,7 @@ fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindings: &mut Ve
         }
         PatternResolution::Tuple(elements) => {
             for element in elements.iter() {
-                collect_pattern_bindings(element, bindings);
+                collect_pattern_bindings(&element.child, bindings);
             }
         }
         PatternResolution::List(list) => {

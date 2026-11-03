@@ -13,7 +13,7 @@ data Expr<T> {
   BoolLit(_ value: Bool) -> Expr<Bool>
 }
 class Probe {
-  @class run() { Expr<String>::IntLit(1) }
+  Self.run() -> Unit { let value = Expr<String>::IntLit(1) }
 }
 "#,
     );

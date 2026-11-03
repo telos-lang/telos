@@ -109,12 +109,11 @@ fn test_parse_impl_with_where_clause() {
 fn test_parse_impl_with_class_side_and_setter_and_index() {
     let source = r#"
 impl Container {
-  @class
-  create() -> Container {
+  Self.create() -> Container {
     Container.new()
   }
 
-  value=(_ v: Int) {
+  value=(_ v: Int) -> Unit {
     _val = v
   }
 
@@ -129,7 +128,7 @@ impl Container {
         panic!("expected Statement::Impl");
     };
     assert_eq!(impl_def.members.len(), 3);
-    assert!(matches!(&impl_def.members[0], ImplMember::Behavior(BehaviorMember::Method(m)) if m.attributes.iter().any(|a| a.name == "class")));
+    assert!(matches!(&impl_def.members[0], ImplMember::Behavior(BehaviorMember::Method(m)) if m.side == telos_ast::ast::MemberSideSyntax::Class));
     assert!(matches!(&impl_def.members[1], ImplMember::Behavior(BehaviorMember::Setter(_))));
     assert!(matches!(&impl_def.members[2], ImplMember::Behavior(BehaviorMember::Index(_))));
 }
@@ -344,7 +343,7 @@ fn test_callable_reference_is_not_confused_with_impl_target() {
 
 #[test]
 fn test_parse_impl_rejects_nested_in_block() {
-    let source = "fn foo() {\n  impl User {\n    bar() {}\n  }\n}\n";
+    let source = "fn foo() -> Int {\n  impl User {\n    bar() {}\n  }\n}\n";
     let err = parse_source(source, 0);
     assert!(err.is_err(), "nested impl must be rejected");
 }

@@ -10,8 +10,7 @@ fn same_type_branch_writes_publish_flow_provenance() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut value = 1
     if flag {
       value = 2
@@ -39,8 +38,7 @@ fn branch_join_preserves_exact_unknown_reason() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let value = if flag { 42 } else { mystery() }
     let observed = value
   }
@@ -61,8 +59,7 @@ fn refuted_branch_write_preserves_recovery_union_and_diagnostic_owner() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut value: Number = 1
     if flag {
       value = "bad"
@@ -102,8 +99,7 @@ fn loop_join_publishes_flow_provenance_without_widening_to_contract() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut value: Number = 1
     while flag {
       value = 2.5
@@ -132,8 +128,7 @@ fn closure_construction_preserves_outer_flow_provenance() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value = 1
     let action = || {
       value = 2
@@ -160,8 +155,7 @@ fn opaque_call_drops_mutable_current_to_its_persistent_contract() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value: Int | String = 1
     let action = || { value = "changed" }
     action()
@@ -189,8 +183,7 @@ fn closure_alias_invocation_drops_captured_mutable_current_knowledge() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value: Int | String = 1
     let action = || { value = "changed" }
     let alias = action
@@ -219,8 +212,7 @@ fn nested_closure_invocation_drops_captured_mutable_current_knowledge() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value: Int | String = 1
     let action = || { value = "changed" }
     let helper = || { action() }
@@ -248,8 +240,7 @@ fn same_type_captured_write_still_drops_stale_current_knowledge() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value: Int | String = 1
     let action = || { value = 2 }
     action()
@@ -275,8 +266,7 @@ fn opaque_call_preserves_immutable_local_current_knowledge() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     const stable = 1
     let action = || { 0 }
     action()
@@ -303,8 +293,7 @@ fn opaque_call_drops_uncaptured_mutable_current_knowledge() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value = 1
     let action = || { 0 }
     action()

@@ -38,7 +38,7 @@ fn positional_spread_captures_pack_for_tuple_unit_and_iterable_lanes() {
         eval_source(
             r#"
 class Receiver {
-  collect(*values) { return values }
+  collect(*values: PositionalPack<Dynamic>) -> PositionalPack<Dynamic> { return values }
 }
 
 let receiver = Receiver.new()
@@ -62,14 +62,14 @@ fn generic_spread_accepts_range_user_iterable_and_bounded_pipeline() {
 from universe.collections.iteration import TakeIterator
 
 class Receiver {
-  collect(*values) { return values.size }
+  collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
 }
 
 class CountdownIterator {
   _n
-  @constructor
-  new(_ n) { _n = n }
-  next {
+
+  init Self(_ n) { _n = n }
+  next -> Option<Int> {
     if (_n >= 0) {
       let current = _n
       _n = _n - 1
@@ -77,12 +77,12 @@ class CountdownIterator {
     }
     return None
   }
-  iterator { self }
+  iterator -> Self = self
 }
 class Countdown {
-  @constructor
-  from(n) { _n = n }
-  iterator { CountdownIterator.new(_n) }
+
+  init Self.from(n) { _n = n }
+  iterator -> CountdownIterator = CountdownIterator.new(_n)
 }
 let receiver = Receiver.new()
 let fromRange = receiver.collect(*(1..=3))
@@ -102,8 +102,8 @@ fn complete_and_labeled_expansion_derive_concrete_selectors() {
         eval_source(
             r#"
 class Receiver {
-  collect(*values) { return values.size }
-  sum(left, right) { return left + right }
+  collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
+  sum(left: Int, right: Int) -> Int { return left + right }
 }
 
 let receiver = Receiver.new()
@@ -123,7 +123,7 @@ fn complete_expansion_allows_multiple_contributions_before_labeled_phase() {
         eval_source(
             r#"
 class Receiver {
-  sum(_ a, _ b, _ c, _ d) { return a * 1000 + b * 100 + c * 10 + d }
+  sum(_ a: Int, _ b: Int, _ c: Int, _ d: Int) -> Int { return a * 1000 + b * 100 + c * 10 + d }
 }
 let first = (1,)
 let second = (2,)
@@ -178,13 +178,13 @@ let summary = count * 100 + positionalCount * 10 + (firstLabel == #tag).ifTrue(|
 fn dynamic_super_callable_and_dnu_sends_keep_their_dispatch_family() {
     let source = r#"
 class Parent {
-  collect(*values) { return values.size }
+  collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
 }
 class Child is Parent {
-  forward(_ source) { return super.collect(*source) }
+  forward(_ source: Tuple) -> Int { return super.collect(*source) }
 }
 class Recorder {
-  doesNotUnderstand(_ message) { return message.selector == #missing(_) }
+  doesNotUnderstand(_ message: Dynamic) -> Dynamic { return message.selector == #missing(_) }
 }
 let child = Child.new()
 let source = (1, 2)
@@ -208,10 +208,10 @@ fn dynamic_subscripts_respect_put_and_assignment_result() {
             r#"
 class Box {
   _values
-  @constructor
-  new() { _values = Map.new() }
-  [_ index] { return _values[index] }
-  [_ index]=(_ value) {
+
+  init Self() { _values = Map.new() }
+  [_ index: Int] -> Int = _values[index]
+  [_ index: Int]=(_ value: Int) -> Int {
     _values[index] = value
     return -1
   }
@@ -231,10 +231,10 @@ let read = box[*index]
             r#"
 class Box {
   _values
-  @constructor
-  new() { _values = Map.new() }
-  [_ index] { return _values[index] }
-  [_ index]=(_ value) { _values[index] = value }
+
+  init Self() { _values = Map.new() }
+  [_ index: Int] -> Int = _values[index]
+  [_ index: Int]=(_ value: Int) -> Unit { _values[index] = value }
 }
 let box = Box.new()
 let index = (5,)
@@ -253,7 +253,7 @@ fn computed_labels_and_iterator_failures_stay_structured() {
         eval_source(
             r#"
 class Receiver {
-  sum(left, right) { return left + right }
+  sum(left: Int, right: Int) -> Int { return left + right }
 }
 
 let receiver = Receiver.new()
@@ -268,10 +268,10 @@ let result = receiver.sum([#left]: 3, [#right]: 4)
         run_source(
             r#"
 class Broken {
-  iterator { throw Error.new("iterate boom") }
+  iterator -> Dynamic { throw Error.new("iterate boom") }
 }
 class Receiver {
-  collect(*values) { return values.size }
+  collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
 }
 Receiver.new().collect(*Broken.new())
 "#,
@@ -287,7 +287,7 @@ fn dynamic_pack_errors_remain_specific_and_stop_dispatch() {
         run_source(
             r#"
 class Receiver {
-  sum(left, right) { return left + right }
+  sum(left: Int, right: Int) -> Int { return left + right }
 }
 Receiver.new().sum(left: 1, **(left: 2, right: 3))
 "#,
@@ -300,7 +300,7 @@ Receiver.new().sum(left: 1, **(left: 2, right: 3))
         run_source(
             r#"
 class Receiver {
-  sum(left, right) { return left + right }
+  sum(left: Int, right: Int) -> Int { return left + right }
 }
 Receiver.new().sum([1]: 2, right: 3)
 "#,
@@ -316,7 +316,7 @@ Receiver.new().sum([1]: 2, right: 3)
         run_source(
             r#"
 class Receiver {
-  sum(left, right) { return left + right }
+  sum(left: Int, right: Int) -> Int { return left + right }
 }
 Receiver.new().sum(**1)
 "#,
@@ -332,7 +332,7 @@ Receiver.new().sum(**1)
         run_source(
             r#"
 class Receiver {
-  sum(left, right) { return left + right }
+  sum(left: Int, right: Int) -> Int { return left + right }
 }
 Receiver.new().sum(***Map.new())
 "#,

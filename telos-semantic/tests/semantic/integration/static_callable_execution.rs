@@ -108,7 +108,7 @@ fn data_methods_and_constructions_run_through_checked_callables() {
 data Pair(_ left: Int, _ right: Int)
 
 impl Pair {
-  @class of(_ a: Int) -> Pair { Pair(a, a % 3) }
+  Self.of(_ a: Int) -> Pair { Pair(a, a % 3) }
   sum -> Int { self.left + self.right }
 }
 
@@ -214,7 +214,7 @@ fn same_project_nested_packages_allow_unannotated_static_helper_inference() {
         (
             provider.clone(),
             ModuleKind::Module,
-            "class Builder {\n  @class build(_ value: Int) -> Int { value + 1 }\n}\nexport Builder\n",
+            "class Builder {\n  Self.build(_ value: Int) -> Int { value + 1 }\n}\nexport Builder\n",
         ),
         (
             consumer.clone(),
@@ -359,7 +359,7 @@ fn while_loops_update_mutable_locals() {
 data Math()
 
 impl Math {
-  @class gcd(_ a: Int, _ b: Int) -> Int {
+  Self.gcd(_ a: Int, _ b: Int) -> Int {
     let mut x = a
     let mut y = b
     while y != 0 {
@@ -405,7 +405,7 @@ data Nat {
 }
 
 impl Nat {
-  @class count(_ n: Nat) -> Int {
+  Self.count(_ n: Nat) -> Int {
     match n {
       Nat::Zero => 0
       Nat::Succ(previous) => 1 + Nat.count(previous)
@@ -446,7 +446,7 @@ fn reaching_throw_reports_a_static_raise() {
 data Check()
 
 impl Check {
-  @class positive(_ n: Int) -> Int {
+  Self.positive(_ n: Int) -> Int {
     if n < 0 {
       throw Error.new("negative")
     }
@@ -526,7 +526,7 @@ data Scale<K> private(_ kind: K, _ factor: Int)
 impl<K> Scale<K>
   where K |= Kind
 {
-  @class base(_ kind: K) -> Scale<K> { Scale(kind, kind.weight * 2) }
+  Self.base(_ kind: K) -> Scale<K> { Scale(kind, kind.weight * 2) }
   factor -> Int { self.factor }
 }
 
@@ -631,9 +631,9 @@ fn logical_operators_do_not_evaluate_a_short_circuited_rhs() {
 data Check()
 
 impl Check {
-  @class fail() -> Bool { throw Error.new("unexpected") }
-  @class falseAnd() -> Bool { 1 === 2 and Check.fail() }
-  @class trueOr() -> Bool { 1 === 1 or Check.fail() }
+  Self.fail() -> Bool { throw Error.new("unexpected") }
+  Self.falseAnd() -> Bool { 1 === 2 and Check.fail() }
+  Self.trueOr() -> Bool { 1 === 1 or Check.fail() }
 }
 
 const falseAnd = Check.falseAnd()
@@ -676,8 +676,8 @@ fn nested_static_calls_share_one_root_call_depth_limit() {
 data Counter()
 
 impl Counter {
-  @class increment(_ value: Int) -> Int { value + 1 }
-  @class twice(_ value: Int) -> Int {
+  Self.increment(_ value: Int) -> Int { value + 1 }
+  Self.twice(_ value: Int) -> Int {
     let first = Counter.increment(value)
     Counter.increment(first)
   }

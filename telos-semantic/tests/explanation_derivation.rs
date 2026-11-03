@@ -10,12 +10,11 @@ fn prints_constructor_type_derivation() {
     let f = Fixture::new(
         r#"
 class CellNum {
-  @constructor new(_ value: Int) {}
+  init Self(_ value: Int) {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> CellNum {
     CellNum.new(42)
   }
 }
@@ -41,7 +40,7 @@ class Probe {
     println!("Type derivation");
     println!();
     println!("CellNum.new(42)");
-    println!("- `CellNum.new` is an @constructor");
+    println!("- `CellNum.new` is backed by an initializer");
     println!("- constructors return `Self`");
     println!("- Self = {return_type}");
     println!("- therefore");

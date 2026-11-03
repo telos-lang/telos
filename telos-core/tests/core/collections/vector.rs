@@ -29,7 +29,7 @@ fn explicit_vector_evaluates_elements_once_in_source_order_and_supports_zero_ext
     let source = r#"
 let trace: List<Int> = []
 class Probe {
-  @class value(_ value: Int) -> Int {
+  Self.value(_ value: Int) -> Int {
     trace.append(value)
     value
   }
@@ -194,7 +194,7 @@ let crossList = first == crossListValues
 fn vector_symbolic_identity_spread_copies_native_storage() {
     let source = r#"
 class Copier<N: Int> {
-  @class copy(_ source: Vector<Int, N>) -> Vector<Int, N> { <Int, N>[*source] }
+  Self.copy(_ source: Vector<Int, N>) -> Vector<Int, N> { <Int, N>[*source] }
 }
 let original = <Int, 2>[7, 8]
 let copied = Copier<2>.copy(original)

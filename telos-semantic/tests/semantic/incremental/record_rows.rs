@@ -43,13 +43,13 @@ fn row_api_source(body: &str, prefix_type: &str, binder: &str) -> String {
     format!(
         r#"
 class Api {{
-  @class preserve<{binder}>(_ value: {{ name: {prefix_type}, **R }}) -> {{ name: {prefix_type}, **R }} {{
+  Self.preserve<{binder}>(_ value: {{ name: {prefix_type}, **R }}) -> {{ name: {prefix_type}, **R }} {{
     {body}
   }}
 }}
 
 class Consumer {{
-  @class read() -> {{ name: String, age: Int }} {{
+  Self.read() -> {{ name: String, age: Int }} {{
     Api.preserve({{name: "n", age: 1}})
   }}
 }}

@@ -73,7 +73,7 @@ impl IncrementalWorkspace {
         let dependency_a = source_location(&root.path().join("dependencya.telos"));
         let dependency_b = source_location(&root.path().join("dependencyb.telos"));
         let main_source = "import .dependencya as dep\nlet mut result = dep.calculate(21)\nexport result\n";
-        let subject_source = "class PerfSubject { @class transform(_ value: Int) -> Int { value + 1 } }\nexport PerfSubject\n";
+        let subject_source = "class PerfSubject { Self.transform(_ value: Int) -> Int { value + 1 } }\nexport PerfSubject\n";
         let dependency_source = "let mut calculate = |x| { x * 2 }\nexport calculate\n";
         let mut session = SemanticWorkspaceSession::new();
         let initial = session
@@ -97,19 +97,19 @@ impl IncrementalWorkspace {
         let variants = [
             (
                 &self.subject,
-                "class PerfSubject { @class transform(_ value: Int) -> Int { value + 2 } }\nexport PerfSubject\n",
+                "class PerfSubject { Self.transform(_ value: Int) -> Int { value + 2 } }\nexport PerfSubject\n",
                 2,
                 "small body edit",
             ),
             (
                 &self.subject,
-                "class PerfSubject { @class transform(_ value: Float) -> Float { value + 1.0 } }\nexport PerfSubject\n",
+                "class PerfSubject { Self.transform(_ value: Float) -> Float { value + 1.0 } }\nexport PerfSubject\n",
                 3,
                 "signature edit",
             ),
             (
                 &self.subject,
-                "class PerfSubject { @class transform(_ value: Float) -> Float { value + 1.0 } }\ndata PerfExtra { count: Int }\nexport PerfSubject, PerfExtra\n",
+                "class PerfSubject { Self.transform(_ value: Float) -> Float { value + 1.0 } }\ndata PerfExtra { count: Int }\nexport PerfSubject, PerfExtra\n",
                 4,
                 "declaration addition",
             ),

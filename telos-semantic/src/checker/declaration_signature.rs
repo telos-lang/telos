@@ -19,7 +19,7 @@ use crate::types::id::KindId;
 use crate::types::parameter::{TypeParameterOwner, TypeTerm};
 use telos_ast::ast::{
     BehaviorMember, ClassMember, DelegatedAccessorDef, DelegatedAccessorKind, ExpansionMode, FunctionDef, GetterDef, IndexAccessor, IndexMethodDef,
-    MethodDef, ParameterAnnotationSyntax, ParameterDef, RestMode, SetterDef,
+    InitializerDef, InitializerFactorySyntax, MethodDef, ParameterAnnotationSyntax, ParameterDef, RestMode, SetterDef,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
@@ -30,6 +30,112 @@ pub(crate) enum DelegationError {
     FieldNotFound(SourceRange),
     FieldTypeRequired(SourceRange),
     SetterRequiresMutableField(SourceRange),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StoredPropertyError {
+    BackingFieldNotFound(SourceRange),
+    BackingFieldMustBeMutable(SourceRange),
+}
+
+pub(crate) fn stored_property_products(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    property: &telos_ast::ast::StoredPropertyDef,
+) -> Result<(crate::signature::StoredPropertyProduct, Vec<CallableSemanticSignature>), StoredPropertyError> {
+    use telos_ast::ast::PropertyBackingSyntax;
+    let backing_field_id = stored_property_backing_field_id(owner, property);
+    let side = backing_field_id.side;
+    let field = ctx.resolve_field_signature(owner, side, &backing_field_id.name).ok_or_else(|| {
+        let range = match &property.backing {
+            PropertyBackingSyntax::Existing { field_range, .. } | PropertyBackingSyntax::Fused { field_range, .. } => *field_range,
+            PropertyBackingSyntax::Implicit => property.name_range,
+        };
+        StoredPropertyError::BackingFieldNotFound(range)
+    })?;
+    let requires_mutable = match &property.backing {
+        PropertyBackingSyntax::Existing { require_mutable, .. } => *require_mutable || property.writable,
+        PropertyBackingSyntax::Fused { mutable, .. } => *mutable,
+        PropertyBackingSyntax::Implicit => property.writable,
+    };
+    if requires_mutable && !field.mutable {
+        let range = match &property.backing {
+            PropertyBackingSyntax::Existing { field_range, .. } | PropertyBackingSyntax::Fused { field_range, .. } => *field_range,
+            PropertyBackingSyntax::Implicit => property.name_range,
+        };
+        return Err(StoredPropertyError::BackingFieldMustBeMutable(range));
+    }
+    let backing_field = field.field.clone();
+    let getter_selector = Selector::getter(&property.name).expect("a parsed property name is a valid getter selector");
+    let getter = CallableId::new(CallableOwnerId::Declaration(owner.clone()), getter_selector.clone(), side);
+    let source = crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), property.range);
+    let getter_signature = CallableSemanticSignature {
+        callable: getter.clone(),
+        owner: owner.clone(),
+        side,
+        selector: getter_selector,
+        generics: None,
+        parameters: Box::new([]),
+        declared_return: field.declared_type.clone(),
+        return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+        inferred_return: None,
+        source: Some(source.clone()),
+        implementation: property.implementation,
+        native_id: None,
+        effects: telos_native_meta::EffectSpec::Unknown,
+        raises: telos_native_meta::RaisesSpec::Unknown,
+        flow: telos_native_meta::ReturnFlowSpec::Value,
+        lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        static_call_contract: StaticCallContract::RuntimeOrdinary,
+    };
+    let setter = if property.writable {
+        let selector = Selector::setter(&property.name).expect("a parsed property name is a valid setter selector");
+        Some(CallableId::new(CallableOwnerId::Declaration(owner.clone()), selector, side))
+    } else {
+        None
+    };
+    let mut signatures = vec![getter_signature];
+    if let Some(setter_id) = &setter {
+        let selector = setter_id.selector.clone();
+        let parameter = CallableParameterSemantic::new(CallableParameterId::new(setter_id.clone(), 0), "value", field.declared_type.clone())
+            .with_source(source.clone());
+        signatures.push(CallableSemanticSignature {
+            callable: setter_id.clone(),
+            owner: owner.clone(),
+            side,
+            selector,
+            generics: None,
+            parameters: vec![parameter].into_boxed_slice(),
+            declared_return: DeclaredTypeFact::known(TypeTerm::Canonical(ctx.store.unit()), DeclaredTypeBasis::DeclarationSemantics),
+            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+            inferred_return: None,
+            source: Some(source),
+            implementation: property.implementation,
+            native_id: None,
+            effects: telos_native_meta::EffectSpec::Unknown,
+            raises: telos_native_meta::RaisesSpec::Unknown,
+            flow: telos_native_meta::ReturnFlowSpec::Value,
+            lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            static_call_contract: StaticCallContract::RuntimeOrdinary,
+        });
+    }
+    let backing_origin = match &property.backing {
+        PropertyBackingSyntax::Implicit => crate::signature::StoredPropertyBackingOrigin::Implicit,
+        PropertyBackingSyntax::Existing { .. } => crate::signature::StoredPropertyBackingOrigin::Existing,
+        PropertyBackingSyntax::Fused { .. } => crate::signature::StoredPropertyBackingOrigin::Fused,
+    };
+    Ok((
+        crate::signature::StoredPropertyProduct {
+            owner: owner.clone(),
+            side,
+            property_name: property.name.clone().into_boxed_str(),
+            backing_field,
+            getter,
+            setter,
+            backing_origin,
+        },
+        signatures,
+    ))
 }
 
 pub(crate) fn delegated_accessor_signatures(
@@ -144,10 +250,10 @@ impl<'a> CallableSyntaxRef<'a> {
 
     pub(crate) fn has_body(&self) -> bool {
         match self {
-            CallableSyntaxRef::Method(m) => m.body.statements().is_some(),
-            CallableSyntaxRef::Getter(g) => g.body.statements().is_some(),
-            CallableSyntaxRef::Setter(s) => s.body.statements().is_some(),
-            CallableSyntaxRef::Index(index) => index.body.statements().is_some(),
+            CallableSyntaxRef::Method(m) => m.body.is_executable(),
+            CallableSyntaxRef::Getter(g) => g.body.is_executable(),
+            CallableSyntaxRef::Setter(s) => s.body.is_executable(),
+            CallableSyntaxRef::Index(index) => index.body.is_executable(),
         }
     }
 
@@ -216,9 +322,7 @@ pub(crate) fn callable_id_for_syntax(owner: &CallableOwnerId, syntax: CallableSy
                 })
                 .collect::<Vec<_>>();
             let selector = Selector::method(&method.name, slots).ok()?;
-            let is_constructor = method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor");
-            let side = if is_constructor { DispatchSide::Class } else { declared_side };
-            Some(CallableId::new(owner.clone(), selector, side))
+            Some(CallableId::new(owner.clone(), selector, declared_side))
         }
         CallableSyntaxRef::Getter(getter) => Selector::getter(&getter.name)
             .ok()
@@ -254,13 +358,16 @@ pub(crate) fn callable_id_for_syntax(owner: &CallableOwnerId, syntax: CallableSy
 }
 
 pub(crate) fn callable_id_for_member(owner: &DeclarationId, member: &ClassMember) -> Option<CallableId> {
+    if let ClassMember::Initializer(initializer) = member {
+        return initializer_factory_id(owner, initializer);
+    }
     let declared_side = super::declaration::member_side(member);
     let syntax = match member {
         ClassMember::Method(m) => CallableSyntaxRef::Method(m),
         ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
         ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
         ClassMember::Index(i) => CallableSyntaxRef::Index(i),
-        ClassMember::Field(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return None,
+        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return None,
     };
     callable_id_for_syntax(&CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
 }
@@ -271,7 +378,7 @@ pub(crate) fn callable_type_annotations(member: &ClassMember) -> Vec<&telos_ast:
         ClassMember::Getter(getter) => CallableSyntaxRef::Getter(getter),
         ClassMember::Setter(setter) => CallableSyntaxRef::Setter(setter),
         ClassMember::Index(index) => CallableSyntaxRef::Index(index),
-        ClassMember::Field(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return Vec::new(),
+        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return Vec::new(),
     };
     callable_syntax_type_annotations(syntax)
 }
@@ -536,10 +643,130 @@ pub(crate) fn canonical_core_class_new_signature(store: &mut crate::types::store
 }
 
 pub(crate) fn field_id_for_member(owner: &DeclarationId, member: &ClassMember) -> Option<FieldId> {
-    let ClassMember::Field(field) = member else {
-        return None;
+    match member {
+        ClassMember::Field(field) => Some(FieldId::new(owner.clone(), field.name.clone(), super::declaration::member_side(member))),
+        ClassMember::StoredProperty(property) => Some(stored_property_backing_field_id(owner, property)),
+        _ => None,
+    }
+}
+
+/// Forms the one canonical backing-field identity from stored-property syntax.
+fn stored_property_backing_field_id(owner: &DeclarationId, property: &telos_ast::ast::StoredPropertyDef) -> FieldId {
+    use telos_ast::ast::PropertyBackingSyntax;
+    let name = match &property.backing {
+        PropertyBackingSyntax::Implicit => format!("_{}", property.name),
+        PropertyBackingSyntax::Existing { field, .. } | PropertyBackingSyntax::Fused { field, .. } => field.clone(),
     };
-    Some(FieldId::new(owner.clone(), field.name.clone(), super::declaration::member_side(member)))
+    FieldId::new(owner.clone(), name, super::declaration::syntax_side(property.side))
+}
+
+/// Builds the canonical class-side factory identity declared by an initializer.
+pub(crate) fn initializer_factory_id(owner: &DeclarationId, initializer: &InitializerDef) -> Option<CallableId> {
+    let name = match &initializer.factory {
+        InitializerFactorySyntax::Primary { .. } => "call",
+        InitializerFactorySyntax::Named { name, .. } => name,
+    };
+    let slots = initializer
+        .params
+        .iter()
+        .filter(|parameter| parameter.rest_mode == RestMode::None)
+        .map(|parameter| {
+            parameter
+                .label
+                .as_ref()
+                .filter(|label| label.as_str() != "_")
+                .map_or(SelectorSlot::Positional, |label| SelectorSlot::Label(label.clone()))
+        })
+        .collect::<Vec<_>>();
+    Some(CallableId::new(owner.clone(), Selector::method(name, slots).ok()?, DispatchSide::Class))
+}
+
+/// Returns the paired instance-side body identity for one source initializer.
+pub(crate) fn initializer_body_id(owner: &DeclarationId, initializer: &InitializerDef) -> Option<CallableId> {
+    let factory = initializer_factory_id(owner, initializer)?;
+    let name = match &factory.selector.base {
+        telos_common::selector::SelectorBase::Named(name) => name.as_str(),
+        telos_common::selector::SelectorBase::Subscript => return None,
+    };
+    let selector = Selector::method(format!("init {name}"), factory.selector.slots.to_vec()).ok()?;
+    Some(CallableId::new(owner.clone(), selector, DispatchSide::Instance))
+}
+
+/// Forms the canonical constructor factory signature directly from `InitializerDef`.
+pub(crate) fn semantic_signature_for_initializer(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    initializer: &InitializerDef,
+) -> Option<CallableSemanticSignature> {
+    let callable = initializer_factory_id(owner, initializer)?;
+    let type_parameters = declaration_type_level_bindings_for_side(ctx, owner, DispatchSide::Class);
+    let parent_resolver = ctx.resolver.clone();
+    let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: &parent_resolver,
+        type_parameters,
+    };
+    let formation_site = TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), DispatchSide::Class);
+    let generic_signature = resolve_callable_local_generics(
+        ctx,
+        &declaration_resolver,
+        &formation_site,
+        &callable,
+        &initializer.generic_parameters,
+        initializer.where_clause.as_ref(),
+        initializer.range,
+        "initializer",
+    );
+    let member_site = formation_site
+        .clone()
+        .with_generic_evidence(compose_signature_evidence(ctx, owner, generic_signature.as_ref()));
+    let initializer_type_parameters = generic_signature
+        .as_ref()
+        .map(|signature| signature.parameters.to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|parameter_id| {
+            let name = ctx.store.type_parameter(parameter_id).name.to_string();
+            (name, parameter_id)
+        })
+        .map(|(name, parameter_id)| (name, type_level_binding_for_parameter(ctx.store, parameter_id)))
+        .collect();
+    let resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: &declaration_resolver,
+        type_parameters: initializer_type_parameters,
+    };
+    let parameters = initializer
+        .params
+        .iter()
+        .enumerate()
+        .map(|(index, parameter)| parameter_fact(ctx, &callable, index, parameter, &resolver, &member_site, UnknownReason::NoTypeEvidence))
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    let self_type = ctx.store.self_type(crate::types::parameter::SelfTypeTerm {
+        owner: owner.clone(),
+        side: DispatchSide::Class,
+        role: crate::types::parameter::SelfRole::InstanceType,
+    });
+    let knowledge = TypeKnowledge::established(self_type, EvidenceOrigin::ConstructorSemantics);
+    let source = crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), initializer.range);
+    Some(CallableSemanticSignature {
+        callable: callable.clone(),
+        owner: owner.clone(),
+        side: DispatchSide::Class,
+        selector: callable.selector.clone(),
+        generics: generic_signature,
+        parameters,
+        declared_return: DeclaredTypeFact::from_knowledge_with_basis(&knowledge, DeclaredTypeBasis::ConstructorSemantics),
+        return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+        inferred_return: None,
+        source: Some(source),
+        implementation: initializer.implementation,
+        native_id: None,
+        effects: telos_native_meta::EffectSpec::Unknown,
+        raises: telos_native_meta::RaisesSpec::Unknown,
+        flow: telos_native_meta::ReturnFlowSpec::Value,
+        lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        static_call_contract: StaticCallContract::RuntimeOrdinary,
+    })
 }
 
 pub(crate) fn semantic_field_signature_for_member(
@@ -547,9 +774,116 @@ pub(crate) fn semantic_field_signature_for_member(
     owner: &DeclarationId,
     member: &ClassMember,
 ) -> Option<FieldSemanticSignature> {
-    let ClassMember::Field(field) = member else {
-        return None;
-    };
+    semantic_field_signature_for_member_with_initializer_mode(ctx, owner, member, StoredPropertyInitializerMode::Ignore)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StoredPropertyInitializerMode {
+    Ignore,
+    Infer,
+    DependenciesOnly,
+}
+
+/// Builds a field signature, optionally using an unannotated stored property's
+/// default expression as its canonical type evidence.
+pub(crate) fn semantic_field_signature_for_member_with_initializer_inference(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    member: &ClassMember,
+    infer_stored_property_initializer: bool,
+) -> Option<FieldSemanticSignature> {
+    semantic_field_signature_for_member_with_initializer_mode(
+        ctx,
+        owner,
+        member,
+        if infer_stored_property_initializer {
+            StoredPropertyInitializerMode::Infer
+        } else {
+            StoredPropertyInitializerMode::Ignore
+        },
+    )
+}
+
+/// Analyzes an unannotated stored property's initializer for semantic
+/// dependencies while deliberately keeping its published field type unknown.
+pub(crate) fn semantic_field_signature_for_member_with_initializer_dependencies(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    member: &ClassMember,
+) -> Option<FieldSemanticSignature> {
+    semantic_field_signature_for_member_with_initializer_mode(ctx, owner, member, StoredPropertyInitializerMode::DependenciesOnly)
+}
+
+pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    member: &ClassMember,
+    initializer_mode: StoredPropertyInitializerMode,
+) -> Option<FieldSemanticSignature> {
+    if let ClassMember::StoredProperty(property) = member {
+        if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }) {
+            return None;
+        }
+        let field = field_id_for_member(owner, member)?;
+        let side = field.side;
+        let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, owner, side);
+        let parent_resolver = ctx.resolver.clone();
+        let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
+            parent: &parent_resolver,
+            type_parameters: declaration_type_parameters,
+        };
+        let formation_site = TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side);
+        let declared_type = if let Some(annotation) = property.annotation.as_ref() {
+            annotation_fact(
+                ctx,
+                &declaration_resolver,
+                &formation_site,
+                Some(annotation),
+                UnknownReason::UnannotatedDeclaration,
+            )
+        } else if initializer_mode == StoredPropertyInitializerMode::Infer
+            && let Some(initializer) = property.default.as_ref()
+        {
+            let old_class = ctx.current_class.replace(owner.clone());
+            let old_side = std::mem::replace(&mut ctx.current_side, side);
+            let knowledge = super::expression::synthesize_expr(ctx, initializer);
+            ctx.current_class = old_class;
+            ctx.current_side = old_side;
+            DeclaredTypeFact::from_knowledge_with_basis(&knowledge, DeclaredTypeBasis::InitializerInference)
+        } else {
+            if initializer_mode == StoredPropertyInitializerMode::DependenciesOnly
+                && let Some(initializer) = property.default.as_ref()
+            {
+                let old_class = ctx.current_class.replace(owner.clone());
+                let old_side = std::mem::replace(&mut ctx.current_side, side);
+                let _ = super::expression::synthesize_expr(ctx, initializer);
+                ctx.current_class = old_class;
+                ctx.current_side = old_side;
+            }
+            annotation_fact(
+                ctx,
+                &declaration_resolver,
+                &formation_site,
+                None,
+                UnknownReason::UnannotatedDeclaration,
+            )
+        };
+        let mutable = match &property.backing {
+            telos_ast::ast::PropertyBackingSyntax::Implicit => property.writable,
+            telos_ast::ast::PropertyBackingSyntax::Fused { mutable, .. } => *mutable,
+            telos_ast::ast::PropertyBackingSyntax::Existing { .. } => unreachable!("existing backing returned above"),
+        };
+        return Some(FieldSemanticSignature {
+            field,
+            owner: owner.clone(),
+            side,
+            name: field_id_for_member(owner, member)?.name.clone().into(),
+            mutable,
+            declared_type,
+            source: None,
+        });
+    }
+    let ClassMember::Field(field) = member else { return None };
     let field_id = field_id_for_member(owner, member)?;
     let side = field_id.side;
     let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, owner, side);
@@ -604,18 +938,8 @@ pub(crate) fn semantic_signature_for_syntax(
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
     let declaration_owner = owner.declaration();
-    let is_constructor = matches!(syntax, CallableSyntaxRef::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor"));
-    let is_class_side = declared_side == DispatchSide::Class;
-    let formation_side = if is_constructor || is_class_side {
-        DispatchSide::Class
-    } else {
-        DispatchSide::Instance
-    };
-    let declaration_type_parameters = if is_constructor {
-        declaration_type_level_bindings(ctx, declaration_owner)
-    } else {
-        declaration_type_level_bindings_for_side(ctx, declaration_owner, formation_side)
-    };
+    let formation_side = declared_side;
+    let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, declaration_owner, formation_side);
     let parent_resolver = ctx.resolver.clone();
     let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
         parent: &parent_resolver,
@@ -649,12 +973,7 @@ pub(crate) fn semantic_signature_for_syntax_with_owner(
     syntax: CallableSyntaxRef<'_>,
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
-    let formation_side = if matches!(syntax, CallableSyntaxRef::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor"))
-    {
-        DispatchSide::Class
-    } else {
-        declared_side
-    };
+    let formation_side = declared_side;
     let formation_site = TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), formation_side);
     semantic_signature_for_syntax_with_owner_and_site(ctx, owner, declaration_owner, declaration_resolver, &formation_site, syntax, declared_side)
 }
@@ -746,7 +1065,6 @@ fn signature_for_callable_syntax(
                 .map(|(index, parameter)| parameter_fact(ctx, &callable, index, parameter, &method_resolver, &member_site, UnknownReason::NoTypeEvidence))
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
-            let is_constructor = method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor");
             let declared_return = if callable == canonical_core_class_new_callable()
                 && generic_signature.is_none()
                 && parameters.is_empty()
@@ -755,14 +1073,6 @@ fn signature_for_callable_syntax(
                 // Source publication supplies the allocator body without replacing
                 // the existing canonical receiver-specialized constructor contract.
                 canonical_core_class_new_signature(ctx.store).declared_return
-            } else if is_constructor {
-                let self_type = ctx.store.self_type(crate::types::parameter::SelfTypeTerm {
-                    owner: declaration_owner.clone(),
-                    side: DispatchSide::Class,
-                    role: crate::types::parameter::SelfRole::InstanceType,
-                });
-                let knowledge = TypeKnowledge::established(self_type, EvidenceOrigin::ConstructorSemantics);
-                DeclaredTypeFact::from_knowledge_with_basis(&knowledge, DeclaredTypeBasis::ConstructorSemantics)
             } else {
                 annotation_fact(
                     ctx,

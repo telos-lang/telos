@@ -17,7 +17,8 @@ use crate::db::budget::{BudgetReport, CancellationToken, QueryBudget};
 use crate::db::key::QueryKey;
 use crate::db::product::EnumRequirementsProduct;
 use crate::db::query::{
-    CallableBodyQuery, DeclarationSurfaceQuery, FormalQueryInputs, HierarchyEdgeQueryInputs, SignatureQueryInputs, bootstrap_advisory_callable,
+    CallableBodyQuery, DeclarationSurfaceQuery, FieldInitializerInferenceContext, FieldSignatureQueryInputs, FormalQueryInputs,
+    HierarchyEdgeQueryInputs, SignatureQueryInputs, bootstrap_advisory_callable,
     query_advisory_callable, query_advisory_module, query_associated_surface, query_bootstrap_callable_signature, query_bootstrap_declaration_surface,
     query_bootstrap_hierarchy_edge, query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs,
     query_constructor_initialization_owner, query_data_declaration, query_declaration_shell, query_declaration_surface, query_enum_declaration,
@@ -59,7 +60,7 @@ use crate::types::parameter::{GenericBinderHeader, GenericSignature, TypeParamet
 use crate::types::relation::MapTypeHierarchy;
 use crate::types::store::TypeStore;
 use crate::workspace::SemanticWorkspaceInput;
-use telos_ast::ast::{ClassMember, PackItem, PackLabel, Statement, TraitMember, TypeAnnotation, TypeAnnotationExpr};
+use telos_ast::ast::{ClassMember, Expr, PackItem, PackLabel, Statement, TraitMember, TypeAnnotation, TypeAnnotationExpr};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::declaration::{DeclarationBlueprint, DeclarationKind, DeclarationRealizationError, DeclarationShellTable};
@@ -74,6 +75,119 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
 static CANONICAL_LINKED_UNIVERSE: OnceLock<Arc<LinkedProgram>> = OnceLock::new();
+
+/// Groups inferred field-signature queries into strongly connected components
+/// and orders those components with dependencies before their dependents.
+fn field_initializer_inference_components(
+    graph: &BTreeMap<FieldId, BTreeSet<FieldId>>,
+) -> Vec<Vec<FieldId>> {
+    fn connect(
+        field: &FieldId,
+        graph: &BTreeMap<FieldId, BTreeSet<FieldId>>,
+        next_index: &mut usize,
+        indices: &mut BTreeMap<FieldId, usize>,
+        lowlinks: &mut BTreeMap<FieldId, usize>,
+        stack: &mut Vec<FieldId>,
+        on_stack: &mut BTreeSet<FieldId>,
+        components: &mut Vec<Vec<FieldId>>,
+    ) {
+        let index = *next_index;
+        *next_index += 1;
+        indices.insert(field.clone(), index);
+        lowlinks.insert(field.clone(), index);
+        stack.push(field.clone());
+        on_stack.insert(field.clone());
+
+        for dependency in graph.get(field).into_iter().flatten() {
+            if !indices.contains_key(dependency) {
+                connect(dependency, graph, next_index, indices, lowlinks, stack, on_stack, components);
+                let dependency_lowlink = lowlinks[dependency];
+                let field_lowlink = lowlinks[field];
+                lowlinks.insert(field.clone(), field_lowlink.min(dependency_lowlink));
+            } else if on_stack.contains(dependency) {
+                let dependency_index = indices[dependency];
+                let field_lowlink = lowlinks[field];
+                lowlinks.insert(field.clone(), field_lowlink.min(dependency_index));
+            }
+        }
+
+        if lowlinks[field] == indices[field] {
+            let mut component = Vec::new();
+            loop {
+                let member = stack.pop().expect("Tarjan stack contains its root");
+                on_stack.remove(&member);
+                component.push(member.clone());
+                if &member == field {
+                    break;
+                }
+            }
+            component.sort();
+            components.push(component);
+        }
+    }
+
+    let mut indices = BTreeMap::new();
+    let mut lowlinks = BTreeMap::new();
+    let mut stack = Vec::new();
+    let mut on_stack = BTreeSet::new();
+    let mut components = Vec::new();
+    let mut next_index = 0;
+    for field in graph.keys() {
+        if !indices.contains_key(field) {
+            connect(
+                field,
+                graph,
+                &mut next_index,
+                &mut indices,
+                &mut lowlinks,
+                &mut stack,
+                &mut on_stack,
+                &mut components,
+            );
+        }
+    }
+
+    let mut component_by_field = BTreeMap::new();
+    for (component_index, component) in components.iter().enumerate() {
+        for field in component {
+            component_by_field.insert(field.clone(), component_index);
+        }
+    }
+    let mut component_dependencies = vec![BTreeSet::new(); components.len()];
+    for (field, dependencies) in graph {
+        let Some(&component_index) = component_by_field.get(field) else { continue };
+        for dependency in dependencies {
+            let Some(&dependency_index) = component_by_field.get(dependency) else { continue };
+            if dependency_index != component_index {
+                component_dependencies[component_index].insert(dependency_index);
+            }
+        }
+    }
+
+    fn order_component(
+        component_index: usize,
+        dependencies: &[BTreeSet<usize>],
+        seen: &mut BTreeSet<usize>,
+        ordered: &mut Vec<usize>,
+    ) {
+        if !seen.insert(component_index) {
+            return;
+        }
+        for dependency in &dependencies[component_index] {
+            order_component(*dependency, dependencies, seen, ordered);
+        }
+        ordered.push(component_index);
+    }
+
+    let mut component_order = (0..components.len()).collect::<Vec<_>>();
+    component_order.sort_by_key(|index| components[*index].first().cloned());
+    let mut ordered = Vec::with_capacity(components.len());
+    let mut seen = BTreeSet::new();
+    for component_index in component_order {
+        order_component(component_index, &component_dependencies, &mut seen, &mut ordered);
+    }
+    ordered.into_iter().map(|index| components[index].clone()).collect()
+}
 
 pub(crate) fn canonical_universe_linked_program(provider: &telos_modules::UniverseSourceProvider) -> Arc<LinkedProgram> {
     if provider.is_canonical() {
@@ -5002,14 +5116,21 @@ impl SemanticWorkspaceSession {
                     continue;
                 }
                 for member in &class_def.members {
+                    if matches!(member, ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })) {
+                        continue;
+                    }
                     let Some(field_id) = crate::checker::declaration_signature::field_id_for_member(&decl_id, member) else {
                         continue;
                     };
                     if previous_snapshot.is_some() && !field_signature_work.contains(&field_id) {
                         continue;
                     }
-                    let key_projections = if let ClassMember::Field(field) = member
-                        && let Some(annotation) = field.annotation.as_ref()
+                    let field_annotation = match member {
+                        ClassMember::Field(field) => field.annotation.as_ref(),
+                        ClassMember::StoredProperty(property) => property.annotation.as_ref(),
+                        _ => None,
+                    };
+                    let key_projections = if let Some(annotation) = field_annotation
                         && !crate::static_key::type_record_key_expressions(annotation, 0).is_empty()
                     {
                         loop {
@@ -5230,6 +5351,7 @@ impl SemanticWorkspaceSession {
                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                     }
                 }
+
                 let mut delegation_context =
                     crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
                 delegation_context.attach_field_signatures(&field_signatures);
@@ -5352,7 +5474,7 @@ impl SemanticWorkspaceSession {
                 .collect::<Vec<_>>();
             for (factory, initializer, origin) in prior_products {
                 callable_signatures.remove(&initializer);
-                if origin != ConstructorOrigin::Source {
+                if origin != ConstructorOrigin::SourceInitializer {
                     callable_signatures.remove(&factory);
                 }
             }
@@ -5373,55 +5495,69 @@ impl SemanticWorkspaceSession {
                     .iter()
                     .filter_map(|member| match member {
                         ClassMember::Field(field) if crate::checker::declaration::member_side(member) == DispatchSide::Instance => {
-                            crate::checker::declaration_signature::field_id_for_member(&owner, member).map(|field_id| (field, field_id))
+                            crate::checker::declaration_signature::field_id_for_member(&owner, member).map(|field_id| ConstructorFieldInput {
+                                name: field.name.clone().into_boxed_str(),
+                                default: field.default.as_ref(),
+                                range: field.range,
+                                field: field_id,
+                            })
+                        }
+                        ClassMember::StoredProperty(property)
+                            if property.side == telos_ast::ast::MemberSideSyntax::Instance
+                                && !matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }) =>
+                        {
+                            crate::checker::declaration_signature::field_id_for_member(&owner, member).map(|field_id| ConstructorFieldInput {
+                                name: field_id.name.clone().into_boxed_str(),
+                                default: property.default.as_ref(),
+                                range: property.range,
+                                field: field_id,
+                            })
                         }
                         _ => None,
                     })
                     .collect::<Vec<_>>();
                 let default_fields = instance_fields
                     .iter()
-                    .filter(|(field, _)| field.default.is_some())
-                    .map(|(_, field_id)| field_id.clone())
+                    .filter(|field| field.default.is_some())
+                    .map(|field| field.field.clone())
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 let field_input_fingerprint = constructor_field_input_fingerprint(&instance_fields, &shard.source.text);
 
-                let source_constructors = class_def
+                let source_initializers = class_def
                     .members
                     .iter()
                     .filter_map(|member| match member {
-                        ClassMember::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor") => {
-                            Some(method)
-                        }
+                        ClassMember::Initializer(initializer) => Some(initializer),
                         _ => None,
                     })
                     .collect::<Vec<_>>();
 
-                for method in &source_constructors {
-                    let Some(factory) = crate::checker::declaration_signature::callable_id_for_member(&owner, &ClassMember::Method((*method).clone())) else {
+                for source_initializer in &source_initializers {
+                    let Some(factory) = crate::checker::declaration_signature::initializer_factory_id(&owner, source_initializer) else {
                         continue;
                     };
                     let Some(factory_signature) = callable_signatures.get(&factory).cloned() else {
                         continue;
                     };
-                    let initializer_selector = Selector::method(format!("init {}", method.name), factory.selector.slots.to_vec())
-                        .expect("a valid constructor selector remains valid with a generated initializer name");
-                    let initializer = CallableId::new(factory.owner.clone(), initializer_selector, DispatchSide::Instance);
+                    let Some(initializer) = crate::checker::declaration_signature::initializer_body_id(&owner, source_initializer) else {
+                        continue;
+                    };
                     let initializer_signature = initializer_signature_for_factory(&factory_signature, initializer.clone());
                     callable_signatures.insert(initializer_signature);
                     constructor_initializations.insert(ConstructorInitializationProduct {
                         factory,
                         initializer,
-                        origin: ConstructorOrigin::Source,
+                        origin: ConstructorOrigin::SourceInitializer,
                         field_input_fingerprint,
                         default_fields: default_fields.clone(),
                         parameter_fields: Box::new([]),
                     });
                 }
 
-                let has_construct_attribute = class_def.attributes.iter().any(|attribute| attribute.name == "construct");
+                let derives_init = class_def.derivations.iter().any(|derivation| derivation.target.leaf_name() == "Init");
                 let has_data_attribute = class_def.attributes.iter().any(|attribute| attribute.name == "data");
-                let source_new = source_constructors.iter().any(|method| method.name == "new");
+                let source_primary = source_initializers.iter().any(|initializer| matches!(&initializer.factory, telos_ast::ast::InitializerFactorySyntax::Primary { .. }));
                 let parent_requires_initialization = hierarchy.superclasses.get(&owner).is_some_and(|parent| {
                     constructor_initializations.iter().any(|(factory, _)| factory.owner == *parent)
                         || self.semantic_structure_shards.get(&parent.module).is_some_and(|parent_shard| {
@@ -5430,12 +5566,12 @@ impl SemanticWorkspaceSession {
                             })
                         })
                 });
-                let generated_origin = if has_construct_attribute {
-                    Some(ConstructorOrigin::Construct)
-                } else if has_data_attribute && !source_new {
-                    Some(ConstructorOrigin::Data)
-                } else if source_constructors.is_empty()
-                    && !has_construct_attribute
+                let generated_origin = if derives_init {
+                    Some(ConstructorOrigin::DerivedFields)
+                } else if has_data_attribute && !source_primary {
+                    Some(ConstructorOrigin::DataPrimary)
+                } else if source_initializers.is_empty()
+                    && !derives_init
                     && !has_data_attribute
                     && !default_fields.is_empty()
                     && !parent_requires_initialization
@@ -5448,17 +5584,17 @@ impl SemanticWorkspaceSession {
                     continue;
                 };
 
-                let parameter_fields = if matches!(origin, ConstructorOrigin::Construct | ConstructorOrigin::Data) {
+                let parameter_fields = if matches!(origin, ConstructorOrigin::DerivedFields | ConstructorOrigin::DataPrimary) {
                     instance_fields
                         .iter()
-                        .filter(|(field, _)| field.default.is_none())
-                        .map(|(field, field_id)| {
+                        .filter(|field| field.default.is_none())
+                        .map(|field| {
                             let label = strip_constructor_field_prefix(&field.name);
                             let declared_type = field_signatures
-                                .get(field_id)
+                                .get(&field.field)
                                 .map(|signature| signature.declared_type.clone())
                                 .unwrap_or_else(|| crate::declaration_type::DeclaredTypeFact::unknown(crate::types::evidence::UnknownReason::NoTypeEvidence));
-                            (label.clone(), label, field_id.clone(), declared_type)
+                            (label.clone(), label, field.field.clone(), declared_type)
                         })
                         .collect::<Vec<_>>()
                 } else {
@@ -5468,20 +5604,21 @@ impl SemanticWorkspaceSession {
                     .iter()
                     .map(|(_, label, _, _)| SelectorSlot::Label(label.clone()))
                     .collect::<Vec<_>>();
-                let Ok(factory_selector) = Selector::method("new", slots) else {
+                let factory_name = if origin == ConstructorOrigin::DerivedFields { "call" } else { "new" };
+                let Ok(factory_selector) = Selector::method(factory_name, slots) else {
                     continue;
                 };
                 let factory = CallableId::new(owner.clone(), factory_selector, DispatchSide::Class);
                 // A source constructor with the generated selector is already
                 // the canonical source path; compiler-side collision handling
                 // remains authoritative for invalid duplicate declarations.
-                if source_constructors.iter().any(|method| {
-                    crate::checker::declaration_signature::callable_id_for_member(&owner, &ClassMember::Method((*method).clone()))
-                        .is_some_and(|source_factory| source_factory == factory)
+                if source_initializers.iter().any(|initializer| {
+                    crate::checker::declaration_signature::initializer_factory_id(&owner, initializer).is_some_and(|source_factory| source_factory == factory)
                 }) {
                     continue;
                 }
-                let initializer_selector = Selector::method("init new", factory.selector.slots.to_vec())
+                let initializer_name = format!("init {factory_name}");
+                let initializer_selector = Selector::method(initializer_name, factory.selector.slots.to_vec())
                     .expect("a valid generated factory selector remains valid with an initializer name");
                 let initializer = CallableId::new(owner.clone(), initializer_selector, DispatchSide::Instance);
                 let (factory_signature, initializer_signature, parameter_bindings) =
@@ -5699,6 +5836,155 @@ impl SemanticWorkspaceSession {
                             dispatch.register_type(ty, decl_id.clone());
                         }
                     }
+                }
+            }
+        }
+
+        // Initializer inference runs only after every source data/enum product
+        // and its associated constructor family is current. Discover field
+        // dependencies against the complete unknown-seeded field table first,
+        // then publish acyclic components dependency-first so forward field
+        // references never depend on source order. Inferred cycles remain
+        // unknown rather than selecting a type from an iteration order.
+        let mut inferred_properties = Vec::<(FieldId, DeclarationId, ClassMember, Arc<ParsedModuleUnit>)>::new();
+        if previous_snapshot.is_none() || !field_signature_work.is_empty() {
+            for module_id in &formal_declaration_modules {
+                let Some(shard) = self.semantic_structure_shards.get(module_id) else {
+                    continue;
+                };
+                for statement in &shard.source.program.statements {
+                    let Statement::Class(class_def) = statement else {
+                        continue;
+                    };
+                    let owner = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                    for member in &class_def.members {
+                        let ClassMember::StoredProperty(property) = member else {
+                            continue;
+                        };
+                        if property.annotation.is_some() || property.default.is_none() {
+                            continue;
+                        }
+                        let Some(field) = crate::checker::declaration_signature::field_id_for_member(&owner, member) else {
+                            continue;
+                        };
+                        inferred_properties.push((field, owner.clone(), member.clone(), shard.source.clone()));
+                    }
+                }
+            }
+        }
+        inferred_properties.sort_by(|left, right| left.0.cmp(&right.0));
+        let inferred_property_ids = inferred_properties.iter().map(|(field, _, _, _)| field.clone()).collect::<BTreeSet<_>>();
+        let mut inference_dependencies = inferred_property_ids
+            .iter()
+            .cloned()
+            .map(|field| (field, BTreeSet::new()))
+            .collect::<BTreeMap<_, _>>();
+        for (field, owner, member, _) in &inferred_properties {
+            let mut context = crate::checker::CheckingContext::new_with_dispatch_ref(
+                Arc::make_mut(&mut self.store),
+                &hierarchy,
+                &resolver,
+                &declarations,
+                &dispatch,
+                field.owner.module.clone(),
+            );
+            context.attach_field_signatures(&field_signatures);
+            context.attach_callable_signatures(&callable_signatures);
+            context.attach_constructor_initializations(&constructor_initializations);
+            context.attach_data_semantics(&data_semantics);
+            context.attach_enum_semantics(&enum_semantics);
+            context.attach_associated_families(&associated_surfaces_table);
+            context.current_class = Some(owner.clone());
+            context.current_side = field.side;
+            let _ = crate::checker::declaration_signature::semantic_field_signature_for_member_with_initializer_dependencies(
+                &mut context,
+                owner,
+                member,
+            );
+            for dependency in context.semantic_dependencies_snapshot() {
+                if let crate::checker::analysis::SemanticDependency::FieldSignature(dependency) = dependency
+                    && inferred_property_ids.contains(&dependency)
+                {
+                    inference_dependencies.entry(field.clone()).or_default().insert(dependency);
+                }
+            }
+        }
+
+        let mut inferred_property_dependents = BTreeMap::<FieldId, BTreeSet<FieldId>>::new();
+        for (field, dependencies) in &inference_dependencies {
+            for dependency in dependencies {
+                inferred_property_dependents.entry(dependency.clone()).or_default().insert(field.clone());
+            }
+        }
+        let mut dirty_inferred_properties = BTreeSet::new();
+        if previous_snapshot.is_none() {
+            dirty_inferred_properties.extend(inferred_property_ids.iter().cloned());
+        } else {
+            let mut pending_fields = field_signature_work.iter().cloned().collect::<Vec<_>>();
+            while let Some(changed_field) = pending_fields.pop() {
+                if inferred_property_ids.contains(&changed_field) {
+                    dirty_inferred_properties.insert(changed_field.clone());
+                }
+                for dependent in inferred_property_dependents.get(&changed_field).into_iter().flatten() {
+                    if dirty_inferred_properties.insert(dependent.clone()) {
+                        pending_fields.push(dependent.clone());
+                    }
+                }
+            }
+        }
+
+        let inference_components = field_initializer_inference_components(&inference_dependencies);
+        for component in inference_components {
+            let cyclic = component.len() > 1
+                || component
+                    .first()
+                    .is_some_and(|field| inference_dependencies.get(field).is_some_and(|dependencies| dependencies.contains(field)));
+            let cyclic_fields = cyclic.then(|| component.iter().cloned().collect::<BTreeSet<_>>());
+            for field in component {
+                if !dirty_inferred_properties.contains(&field) {
+                    continue;
+                }
+                let Some((_, _, _, unit)) = inferred_properties.iter().find(|(candidate, _, _, _)| candidate == &field) else {
+                    continue;
+                };
+                // A cyclic query may have no field-to-field query edges, since
+                // those would make the semantic database dependency graph
+                // cyclic. Reopen dirty inferred properties so the current SCC
+                // and its acyclic dependents are analyzed from this generation.
+                self.db.discard_for_recompute(&QueryKey::FieldSignature(field.clone()));
+                let outcome = query_field_signature_with_inputs(
+                    &mut self.db,
+                    field.clone(),
+                    unit.clone(),
+                    FieldSignatureQueryInputs {
+                        signature: SignatureQueryInputs {
+                            store: Arc::make_mut(&mut self.store),
+                            hierarchy: &hierarchy,
+                            resolver: &resolver,
+                            record_key_projections: None,
+                            declarations: &declarations,
+                            linked: Some(input.linked.as_ref()),
+                            type_aliases: Some(&type_aliases),
+                            import_products: Some(&input.import_products),
+                        },
+                        initializer_inference: Some(FieldInitializerInferenceContext {
+                            field_signatures: &field_signatures,
+                            callable_signatures: &callable_signatures,
+                            constructor_initializations: &constructor_initializations,
+                            data_semantics: &data_semantics,
+                            enum_semantics: &enum_semantics,
+                            associated_families: &associated_surfaces_table,
+                            dispatch: &dispatch,
+                            cyclic_fields: cyclic_fields.as_ref(),
+                        }),
+                    },
+                );
+                match outcome {
+                    QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
             }
         }
@@ -5959,10 +6245,10 @@ impl SemanticWorkspaceSession {
                                         let callable = signature.callable.clone();
                                         conformance_witness_visibilities.insert(callable.clone(), crate::traits::behavior_member_visibility(member));
                                         let has_body = match member {
-                                            telos_ast::ast::BehaviorMember::Method(method) => method.body.statements().is_some(),
-                                            telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.statements().is_some(),
-                                            telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.statements().is_some(),
-                                            telos_ast::ast::BehaviorMember::Index(index) => index.body.statements().is_some(),
+                                            telos_ast::ast::BehaviorMember::Method(method) => method.body.is_executable(),
+                                            telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.is_executable(),
+                                            telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.is_executable(),
+                                            telos_ast::ast::BehaviorMember::Index(index) => index.body.is_executable(),
                                         };
                                         if !has_body {
                                             conformance_invalid_witnesses
@@ -6118,10 +6404,10 @@ impl SemanticWorkspaceSession {
                                     let callable = signature.callable.clone();
                                     conformance_witness_visibilities.insert(callable.clone(), crate::traits::behavior_member_visibility(member));
                                     let has_body = match member {
-                                        telos_ast::ast::BehaviorMember::Method(method) => method.body.statements().is_some(),
-                                        telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.statements().is_some(),
-                                        telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.statements().is_some(),
-                                        telos_ast::ast::BehaviorMember::Index(index) => index.body.statements().is_some(),
+                                        telos_ast::ast::BehaviorMember::Method(method) => method.body.is_executable(),
+                                        telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.is_executable(),
+                                        telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.is_executable(),
+                                        telos_ast::ast::BehaviorMember::Index(index) => index.body.is_executable(),
                                     };
                                     if has_body {
                                         conformance_witness_bodies.insert(callable.clone());
@@ -6215,18 +6501,7 @@ impl SemanticWorkspaceSession {
                             {
                                 continue;
                             }
-                            let is_class_side = syntax.attributes().iter().any(|attribute| attribute.name == "class")
-                                || match member {
-                                    telos_ast::ast::BehaviorMember::Method(method) => method.is_static,
-                                    telos_ast::ast::BehaviorMember::Getter(getter) => getter.is_static,
-                                    telos_ast::ast::BehaviorMember::Setter(setter) => setter.is_static,
-                                    telos_ast::ast::BehaviorMember::Index(_) => false,
-                                };
-                            let side = if is_class_side {
-                                crate::identity::DispatchSide::Class
-                            } else {
-                                crate::identity::DispatchSide::Instance
-                            };
+                            let side = crate::semantic_shard::behavior_side(member);
                             let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_syntax(&target_owner, syntax, side) else {
                                 continue;
                             };
@@ -7173,10 +7448,10 @@ impl SemanticWorkspaceSession {
             };
             conformance_witness_visibilities.insert(definition.callable.clone(), crate::traits::behavior_member_visibility(member));
             let has_body = match member {
-                telos_ast::ast::BehaviorMember::Method(member) => member.body.statements().is_some(),
-                telos_ast::ast::BehaviorMember::Getter(member) => member.body.statements().is_some(),
-                telos_ast::ast::BehaviorMember::Setter(member) => member.body.statements().is_some(),
-                telos_ast::ast::BehaviorMember::Index(member) => member.body.statements().is_some(),
+                telos_ast::ast::BehaviorMember::Method(member) => member.body.is_executable(),
+                telos_ast::ast::BehaviorMember::Getter(member) => member.body.is_executable(),
+                telos_ast::ast::BehaviorMember::Setter(member) => member.body.is_executable(),
+                telos_ast::ast::BehaviorMember::Index(member) => member.body.is_executable(),
             };
             if has_body {
                 conformance_witness_bodies.insert(definition.callable.clone());
@@ -7301,13 +7576,13 @@ impl SemanticWorkspaceSession {
                     ) else {
                         continue;
                     };
-                    let body = match member {
-                        telos_ast::ast::BehaviorMember::Method(method) => method.body.statements().map(|body| (body, method.range)),
-                        telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.statements().map(|body| (body, getter.range)),
-                        telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.statements().map(|body| (body, setter.range)),
-                        telos_ast::ast::BehaviorMember::Index(index) => index.body.statements().map(|body| (body, index.range)),
+                    let (body_content, body_range) = match member {
+                        telos_ast::ast::BehaviorMember::Method(method) => (body_content(&method.body), method.range),
+                        telos_ast::ast::BehaviorMember::Getter(getter) => (body_content(&getter.body), getter.range),
+                        telos_ast::ast::BehaviorMember::Setter(setter) => (body_content(&setter.body), setter.range),
+                        telos_ast::ast::BehaviorMember::Index(index) => (body_content(&index.body), index.range),
                     };
-                    let Some((body, body_range)) = body else { continue };
+                    let Some(body_content) = body_content else { continue };
                     let Some(surface_member) = surface.get_by_selector(&callable.selector, side) else {
                         continue;
                     };
@@ -7342,11 +7617,12 @@ impl SemanticWorkspaceSession {
                         module_values: None,
                         semantic_linked: input.semantic_linked.as_deref(),
                     };
-                    let outcome = query_callable_body_with_formal_inputs(
-                        &mut self.db,
-                        CallableBodyQuery {
+                    let query = CallableBodyQuery {
                             callable: callable.clone(),
-                            body,
+                            body: match body_content {
+                                crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                                crate::checker::body::CallableBodyContent::Expression(_) => &[],
+                            },
                             body_range,
                             declared_signature: Some((&surface_member.callable, &surface_member.signature)),
                             owner_generic_signature: header.generic_signature.as_ref(),
@@ -7362,8 +7638,11 @@ impl SemanticWorkspaceSession {
                             budget,
                             cancel,
                             formal_inputs: Some(&formal_inputs),
-                        },
-                    );
+                        };
+                    let outcome = match body_content {
+                        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(&mut self.db, query),
+                        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(&mut self.db, query, expression),
+                    };
                     match outcome {
                         QueryOutcome::Ready(analysis) => {
                             if forced
@@ -7431,49 +7710,25 @@ impl SemanticWorkspaceSession {
                         }
 
                         for member in &class_def.members {
-                            let is_constructor =
-                                matches!(member, ClassMember::Method(m) if m.is_constructor || m.attributes.iter().any(|a| a.name == "constructor"));
+                            let is_constructor = matches!(member, ClassMember::Initializer(_));
                             if is_constructor != constructors_only {
                                 continue;
                             }
-                            let side = if is_constructor {
-                                crate::identity::DispatchSide::Instance
-                            } else {
-                                crate::checker::declaration::member_side(member)
+                            let callable_body_id = match member {
+                                ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&decl_id, initializer),
+                                _ => crate::checker::declaration_signature::callable_id_for_member(&decl_id, member),
+                            };
+                            let body_content = match member {
+                                ClassMember::Method(method) => body_content(&method.body),
+                                ClassMember::Initializer(initializer) => body_content(&initializer.body),
+                                ClassMember::Getter(getter) => body_content(&getter.body),
+                                ClassMember::Setter(setter) => body_content(&setter.body),
+                                ClassMember::Index(index) => body_content(&index.body),
+                                _ => None,
                             };
 
-                            let (selector_opt, body_opt, range_opt) = match member {
-                                ClassMember::Method(m) => {
-                                    let slots = m
-                                        .params
-                                        .iter()
-                                        .filter(|p| p.rest_mode == telos_ast::ast::RestMode::None)
-                                        .map(|p| {
-                                            if let Some(ref l) = p.label {
-                                                if l == "_" {
-                                                    telos_common::selector::SelectorSlot::Positional
-                                                } else {
-                                                    telos_common::selector::SelectorSlot::Label(l.clone())
-                                                }
-                                            } else {
-                                                telos_common::selector::SelectorSlot::Positional
-                                            }
-                                        })
-                                        .collect::<Vec<_>>();
-                                    (Selector::method(&m.name, slots).ok(), m.body.statements(), Some(m.range))
-                                }
-                                ClassMember::Getter(g) => (Selector::getter(&g.name).ok(), g.body.statements(), Some(g.range)),
-                                ClassMember::Setter(s) => (Selector::setter(&s.name).ok(), s.body.statements(), Some(s.range)),
-                                ClassMember::Index(index) => (
-                                    crate::checker::declaration_signature::callable_id_for_member(&decl_id, member).map(|callable| callable.selector),
-                                    index.body.statements(),
-                                    Some(index.range),
-                                ),
-                                _ => (None, None, None),
-                            };
-
-                            if let (Some(selector), Some(body), Some(range)) = (selector_opt, body_opt, range_opt) {
-                                let callable_id = crate::identity::CallableId::new(decl_id.clone(), selector, side);
+                            if let (Some(callable_id), Some(body_content)) = (callable_body_id, body_content) {
+                                let range = member.range();
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
@@ -7518,11 +7773,12 @@ impl SemanticWorkspaceSession {
                                     refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
                                 }
                                 let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
-                                let outcome = query_callable_body_with_formal_inputs(
-                                    &mut self.db,
-                                    CallableBodyQuery {
+                                let query = CallableBodyQuery {
                                         callable: callable_id.clone(),
-                                        body,
+                                        body: match body_content {
+                                            crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                                            crate::checker::body::CallableBodyContent::Expression(_) => &[],
+                                        },
                                         body_range: range,
                                         declared_signature: None,
                                         owner_generic_signature: None,
@@ -7538,8 +7794,11 @@ impl SemanticWorkspaceSession {
                                         budget,
                                         cancel,
                                         formal_inputs: Some(&formal_inputs),
-                                    },
-                                );
+                                    };
+                                let outcome = match body_content {
+                                    crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(&mut self.db, query),
+                                    crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(&mut self.db, query, expression),
+                                };
 
                                 match outcome {
                                     QueryOutcome::Ready(analysis) => {
@@ -7647,12 +7906,13 @@ impl SemanticWorkspaceSession {
                                 let Some(signature) = callable_signatures.get(&callable) else {
                                     continue;
                                 };
-                                let Some((body, body_range)) = (match member {
-                                    telos_ast::ast::BehaviorMember::Method(method) => method.body.statements().map(|body| (body, method.range)),
-                                    telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.statements().map(|body| (body, getter.range)),
-                                    telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.statements().map(|body| (body, setter.range)),
-                                    telos_ast::ast::BehaviorMember::Index(index) => index.body.statements().map(|body| (body, index.range)),
-                                }) else {
+                                let (body_content, body_range) = match member {
+                                    telos_ast::ast::BehaviorMember::Method(method) => (body_content(&method.body), method.range),
+                                    telos_ast::ast::BehaviorMember::Getter(getter) => (body_content(&getter.body), getter.range),
+                                    telos_ast::ast::BehaviorMember::Setter(setter) => (body_content(&setter.body), setter.range),
+                                    telos_ast::ast::BehaviorMember::Index(index) => (body_content(&index.body), index.range),
+                                };
+                                let Some(body_content) = body_content else {
                                     continue;
                                 };
                                 let query_key = QueryKey::CallableBody(callable.clone());
@@ -7696,11 +7956,12 @@ impl SemanticWorkspaceSession {
                                     refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
                                 }
                                 let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
-                                let outcome = query_callable_body_with_formal_inputs(
-                                    &mut self.db,
-                                    CallableBodyQuery {
+                                let query = CallableBodyQuery {
                                         callable: callable.clone(),
-                                        body,
+                                        body: match body_content {
+                                            crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                                            crate::checker::body::CallableBodyContent::Expression(_) => &[],
+                                        },
                                         body_range,
                                         declared_signature: Some((&signature.callable, signature)),
                                         owner_generic_signature: contribution_generic_signature.as_ref(),
@@ -7716,8 +7977,11 @@ impl SemanticWorkspaceSession {
                                         budget,
                                         cancel,
                                         formal_inputs: Some(&formal_inputs),
-                                    },
-                                );
+                                    };
+                                let outcome = match body_content {
+                                    crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(&mut self.db, query),
+                                    crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(&mut self.db, query, expression),
+                                };
                                 match outcome {
                                     QueryOutcome::Ready(analysis) => {
                                         if self.db.query_state(&query_key).is_some_and(|state| {
@@ -7779,20 +8043,9 @@ impl SemanticWorkspaceSession {
                                 continue;
                             };
                             let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
-                            let is_class_side = syntax.attributes().iter().any(|a| a.name == "class")
-                                || match member {
-                                    telos_ast::ast::BehaviorMember::Method(m) => m.is_static,
-                                    telos_ast::ast::BehaviorMember::Getter(g) => g.is_static,
-                                    telos_ast::ast::BehaviorMember::Setter(s) => s.is_static,
-                                    telos_ast::ast::BehaviorMember::Index(_) => false,
-                                };
-                            let side = if is_class_side {
-                                crate::identity::DispatchSide::Class
-                            } else {
-                                crate::identity::DispatchSide::Instance
-                            };
+                            let side = crate::semantic_shard::behavior_side(member);
 
-                            let (selector_opt, body_opt, range_opt) = match member {
+                            let (selector_opt, body_content_opt, range_opt) = match member {
                                 telos_ast::ast::BehaviorMember::Method(m) => {
                                     let slots = m
                                         .params
@@ -7810,10 +8063,10 @@ impl SemanticWorkspaceSession {
                                             }
                                         })
                                         .collect::<Vec<_>>();
-                                    (Selector::method(&m.name, slots).ok(), m.body.statements(), Some(m.range))
+                                    (Selector::method(&m.name, slots).ok(), body_content(&m.body), Some(m.range))
                                 }
-                                telos_ast::ast::BehaviorMember::Getter(g) => (Selector::getter(&g.name).ok(), g.body.statements(), Some(g.range)),
-                                telos_ast::ast::BehaviorMember::Setter(s) => (Selector::setter(&s.name).ok(), s.body.statements(), Some(s.range)),
+                                telos_ast::ast::BehaviorMember::Getter(g) => (Selector::getter(&g.name).ok(), body_content(&g.body), Some(g.range)),
+                                telos_ast::ast::BehaviorMember::Setter(s) => (Selector::setter(&s.name).ok(), body_content(&s.body), Some(s.range)),
                                 telos_ast::ast::BehaviorMember::Index(i) => {
                                     let slots = i
                                         .params
@@ -7834,11 +8087,11 @@ impl SemanticWorkspaceSession {
                                         telos_ast::ast::IndexAccessor::Get => Selector::subscript_get(slots).ok(),
                                         telos_ast::ast::IndexAccessor::Set { .. } => Selector::subscript_set(slots).ok(),
                                     };
-                                    (sel, i.body.statements(), Some(i.range))
+                                    (sel, body_content(&i.body), Some(i.range))
                                 }
                             };
 
-                            if let (Some(selector), Some(body), Some(range)) = (selector_opt, body_opt, range_opt) {
+                            if let (Some(selector), Some(body_content), Some(range)) = (selector_opt, body_content_opt, range_opt) {
                                 let callable_id = crate::identity::CallableId::new(target_owner.clone(), selector, side);
                                 let accepted_definition = self
                                     .db
@@ -7938,11 +8191,12 @@ impl SemanticWorkspaceSession {
                                     refresh_cached_body_dependencies(&mut self.db, &query_key, &formal_inputs, Arc::make_mut(&mut self.store))?;
                                 }
                                 let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
-                                let outcome = query_callable_body_with_formal_inputs(
-                                    &mut self.db,
-                                    CallableBodyQuery {
+                                let query = CallableBodyQuery {
                                         callable: callable_id.clone(),
-                                        body,
+                                        body: match body_content {
+                                            crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                                            crate::checker::body::CallableBodyContent::Expression(_) => &[],
+                                        },
                                         body_range: range,
                                         declared_signature: Some((&callable_id, &body_signature)),
                                         owner_generic_signature: body_context.as_ref().and_then(|context| context.generic_signature.as_ref()),
@@ -7958,8 +8212,11 @@ impl SemanticWorkspaceSession {
                                         budget,
                                         cancel,
                                         formal_inputs: Some(&formal_inputs),
-                                    },
-                                );
+                                    };
+                                let outcome = match body_content {
+                                    crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(&mut self.db, query),
+                                    crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(&mut self.db, query, expression),
+                                };
 
                                 match outcome {
                                     QueryOutcome::Ready(analysis) => {
@@ -12332,23 +12589,34 @@ fn associated_nested_data_shell(
 }
 
 fn class_declares_constructor_lifecycle(class_def: &telos_ast::ast::ClassDef) -> bool {
-    class_def.members.iter().any(|member| {
-        matches!(member, ClassMember::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor"))
-    }) || class_def.attributes.iter().any(|attribute| matches!(attribute.name.as_str(), "construct" | "data"))
+    class_def.members.iter().any(|member| matches!(member, ClassMember::Initializer(_)))
+        || class_def.derivations.iter().any(|derivation| derivation.target.leaf_name() == "Init")
+        || class_def.attributes.iter().any(|attribute| attribute.name == "data")
         || class_def
             .members
             .iter()
-            .any(|member| matches!(member, ClassMember::Field(field) if !field.is_static && field.default.is_some()))
+            .any(|member| match member {
+                ClassMember::Field(field) => crate::checker::declaration::member_side(member) == DispatchSide::Instance && field.default.is_some(),
+                ClassMember::StoredProperty(property) => property.side == telos_ast::ast::MemberSideSyntax::Instance && property.default.is_some(),
+                _ => false,
+            })
 }
 
 fn strip_constructor_field_prefix(name: &str) -> String {
     name.strip_prefix('_').unwrap_or(name).to_string()
 }
 
-fn constructor_field_input_fingerprint(fields: &[(&telos_ast::ast::FieldDef, FieldId)], source_text: &str) -> crate::db::ProductFingerprint {
+struct ConstructorFieldInput<'a> {
+    name: Box<str>,
+    default: Option<&'a Expr>,
+    range: SourceRange,
+    field: FieldId,
+}
+
+fn constructor_field_input_fingerprint(fields: &[ConstructorFieldInput<'_>], source_text: &str) -> crate::db::ProductFingerprint {
     let mut hasher = StableHasher::new();
-    for (field, field_id) in fields {
-        field_id.hash(&mut hasher);
+    for field in fields {
+        field.field.hash(&mut hasher);
         field.range.hash(&mut hasher);
         source_text.get(field.range.start..field.range.end).hash(&mut hasher);
     }
@@ -12374,8 +12642,9 @@ fn initializer_signature_for_factory(factory: &CallableSemanticSignature, initia
         owner: factory.owner.clone(),
         side: DispatchSide::Instance,
         selector: initializer.selector.clone(),
-        // Constructor lowering does not retain method-local generic binders on
-        // the hidden initializer. Owner-level type terms remain canonical.
+        // The public factory is the sole owner of callable-local generic
+        // binders. Body analysis resolves that declaration signature through
+        // the construction product instead of copying the contract here.
         generics: None,
         parameters,
         declared_return: factory.declared_return.clone(),
@@ -13225,7 +13494,15 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
                     resolve_module_member: Some(&resolve_module_member),
                     resolve_method_family: Some(&resolve_method_family),
                 };
-                let flow = analyze_statements(body, &context, seed_bindings);
+                let flow = match body {
+                    crate::checker::body::CallableBodyContent::Block(statements) => analyze_statements(statements, &context, seed_bindings),
+                    crate::checker::body::CallableBodyContent::Expression(_) => {
+                        // This advisory transfer currently owns statement CFGs;
+                        // preserve uncertainty instead of inventing an empty block.
+                        module_partial = true;
+                        continue;
+                    }
+                };
                 for (field, fact) in &flow.field_writes {
                     fields
                         .entry(field.clone())
@@ -13433,13 +13710,15 @@ fn advisory_field_facts(inputs: AdvisoryFieldFactsInputs<'_>) -> BTreeMap<FieldI
         let Statement::Class(class) = statement else { continue };
         let owner = DeclarationId::new(scope_index.module.clone(), class.name.clone().into());
         for member in &class.members {
-            let ClassMember::Field(field) = member else { continue };
-            let field_id = FieldId::new(
-                owner.clone(),
-                field.name.clone(),
-                if field.is_static { DispatchSide::Class } else { DispatchSide::Instance },
-            );
-            let fact = field.default.as_ref().map_or_else(AdvisoryFact::unknown, |expr| {
+            let field_id = crate::checker::declaration_signature::field_id_for_member(&owner, member);
+            let Some(field_id) = field_id else { continue };
+            let default = match member {
+                ClassMember::Field(field) => field.default.as_ref(),
+                ClassMember::StoredProperty(property)
+                    if !matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }) => property.default.as_ref(),
+                _ => continue,
+            };
+            let fact = default.map_or_else(AdvisoryFact::unknown, |expr| {
                 let no_site = |_range: SourceRange| None;
                 let no_callable = |_range: SourceRange| None;
                 let context = crate::advisory::AdvisoryExpressionContext {
@@ -13473,7 +13752,10 @@ fn advisory_field_facts(inputs: AdvisoryFieldFactsInputs<'_>) -> BTreeMap<FieldI
     fields
 }
 
-fn advisory_callable_member<'a>(declaration: &DeclarationId, member: &'a ClassMember) -> Option<(CallableId, &'a [Statement], SourceRange)> {
+fn advisory_callable_member<'a>(
+    declaration: &DeclarationId,
+    member: &'a ClassMember,
+) -> Option<(CallableId, crate::checker::body::CallableBodyContent<'a>, SourceRange)> {
     match member {
         ClassMember::Method(method) => {
             let slots = method
@@ -13491,20 +13773,24 @@ fn advisory_callable_member<'a>(declaration: &DeclarationId, member: &'a ClassMe
                 })
                 .collect::<Vec<_>>();
             let selector = Selector::method(&method.name, slots).ok()?;
-            let side = if method.is_constructor {
-                DispatchSide::Instance
-            } else {
-                crate::checker::declaration::member_side(member)
-            };
-            Some((CallableId::new(declaration.clone(), selector, side), method.body.statements()?, method.range))
+            Some((
+                CallableId::new(declaration.clone(), selector, crate::checker::declaration::member_side(member)),
+                body_content(&method.body)?,
+                method.range,
+            ))
         }
+        ClassMember::Initializer(initializer) => Some((
+            crate::checker::declaration_signature::initializer_body_id(declaration, initializer)?,
+            body_content(&initializer.body)?,
+            initializer.range,
+        )),
         ClassMember::Getter(getter) => Some((
             CallableId::new(
                 declaration.clone(),
                 Selector::getter(&getter.name).ok()?,
                 crate::checker::declaration::member_side(member),
             ),
-            getter.body.statements()?,
+            body_content(&getter.body)?,
             getter.range,
         )),
         ClassMember::Setter(setter) => Some((
@@ -13513,7 +13799,7 @@ fn advisory_callable_member<'a>(declaration: &DeclarationId, member: &'a ClassMe
                 Selector::setter(&setter.name).ok()?,
                 crate::checker::declaration::member_side(member),
             ),
-            setter.body.statements()?,
+            body_content(&setter.body)?,
             setter.range,
         )),
         ClassMember::Index(index) => {
@@ -13532,12 +13818,12 @@ fn advisory_callable_member<'a>(declaration: &DeclarationId, member: &'a ClassMe
             }
             .ok()?;
             Some((
-                CallableId::new(declaration.clone(), selector, DispatchSide::Instance),
-                index.body.statements()?,
+                CallableId::new(declaration.clone(), selector, crate::checker::declaration::member_side(member)),
+                body_content(&index.body)?,
                 index.range,
             ))
         }
-        ClassMember::Field(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => None,
+        ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => None,
     }
 }
 
@@ -13614,7 +13900,7 @@ fn source_body_for_callable<'a>(
     callable: &CallableId,
     definition: Option<&crate::impls::EffectiveCallableDefinition>,
     unit: &'a ParsedModuleUnit,
-) -> Option<(&'a [Statement], SourceRange)> {
+) -> Option<(crate::checker::body::CallableBodyContent<'a>, SourceRange)> {
     callable.try_declaration_owner()?;
     let owner = callable.declaration_owner();
     for (statement_index, statement) in unit.program.statements.iter().enumerate() {
@@ -13622,25 +13908,23 @@ fn source_body_for_callable<'a>(
             Statement::Class(class_def) if callable.owner == crate::identity::CallableOwnerId::Declaration(owner.clone()) => {
                 let declaration = DeclarationId::new(unit.id.clone(), class_def.name.clone().into());
                 for member in &class_def.members {
-                    let Some(selector) = member_selector(&declaration, member) else {
-                        continue;
+                    let selected = match member {
+                        ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&declaration, initializer),
+                        _ => member_selector(&declaration, member)
+                            .map(|selector| CallableId::new(declaration.clone(), selector, crate::checker::declaration::member_side(member))),
                     };
-                    let side = if matches!(member, ClassMember::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor"))
-                    {
-                        DispatchSide::Instance
-                    } else {
-                        crate::checker::declaration::member_side(member)
-                    };
-                    if CallableId::new(declaration.clone(), selector, side) != *callable {
+                    if selected.as_ref() != Some(callable) {
                         continue;
                     }
-                    return match member {
-                        ClassMember::Method(method) => Some((method.body.statements()?, method.range)),
-                        ClassMember::Getter(getter) => Some((getter.body.statements()?, getter.range)),
-                        ClassMember::Setter(setter) => Some((setter.body.statements()?, setter.range)),
-                        ClassMember::Index(index) => Some((index.body.statements()?, index.range)),
-                        _ => None,
+                    let body = match member {
+                        ClassMember::Method(method) => body_content(&method.body)?,
+                        ClassMember::Initializer(initializer) => body_content(&initializer.body)?,
+                        ClassMember::Getter(getter) => body_content(&getter.body)?,
+                        ClassMember::Setter(setter) => body_content(&setter.body)?,
+                        ClassMember::Index(index) => body_content(&index.body)?,
+                        _ => return None,
                     };
+                    return Some((body, member.range()));
                 }
             }
             Statement::Impl(impl_def) => {
@@ -13658,17 +13942,7 @@ fn source_body_for_callable<'a>(
                         continue;
                     };
                     let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
-                    let side = if syntax.attributes().iter().any(|attr| attr.name == "class")
-                        || match member {
-                            telos_ast::ast::BehaviorMember::Method(m) => m.is_static,
-                            telos_ast::ast::BehaviorMember::Getter(g) => g.is_static,
-                            telos_ast::ast::BehaviorMember::Setter(s) => s.is_static,
-                            telos_ast::ast::BehaviorMember::Index(_) => false,
-                        } {
-                        DispatchSide::Class
-                    } else {
-                        DispatchSide::Instance
-                    };
+                    let side = crate::semantic_shard::behavior_side(member);
                     let matches_callable = match &impl_def.target.expr {
                         telos_ast::ast::TypeAnnotationExpr::Reference(sym) => {
                             let decl = DeclarationId::new(unit.id.clone(), sym.root.clone().into());
@@ -13714,12 +13988,13 @@ fn source_body_for_callable<'a>(
                         _ => false,
                     };
                     if matches_callable {
-                        return match member {
-                            telos_ast::ast::BehaviorMember::Method(method) => Some((method.body.statements()?, method.range)),
-                            telos_ast::ast::BehaviorMember::Getter(getter) => Some((getter.body.statements()?, getter.range)),
-                            telos_ast::ast::BehaviorMember::Setter(setter) => Some((setter.body.statements()?, setter.range)),
-                            telos_ast::ast::BehaviorMember::Index(index) => Some((index.body.statements()?, index.range)),
+                        let body = match member {
+                            telos_ast::ast::BehaviorMember::Method(method) => body_content(&method.body)?,
+                            telos_ast::ast::BehaviorMember::Getter(getter) => body_content(&getter.body)?,
+                            telos_ast::ast::BehaviorMember::Setter(setter) => body_content(&setter.body)?,
+                            telos_ast::ast::BehaviorMember::Index(index) => body_content(&index.body)?,
                         };
+                        return Some((body, syntax.range()));
                     }
                 }
             }
@@ -13727,6 +14002,14 @@ fn source_body_for_callable<'a>(
         }
     }
     None
+}
+
+fn body_content(body: &telos_ast::ast::MemberBody) -> Option<crate::checker::body::CallableBodyContent<'_>> {
+    match body {
+        telos_ast::ast::MemberBody::Block(statements) => Some(crate::checker::body::CallableBodyContent::Block(statements)),
+        telos_ast::ast::MemberBody::Expression(expression) => Some(crate::checker::body::CallableBodyContent::Expression(expression)),
+        telos_ast::ast::MemberBody::Declaration => None,
+    }
 }
 
 struct DownstreamCallableBodyState<'a> {
@@ -13794,8 +14077,13 @@ fn revalidate_downstream_callable_body(
     let key = QueryKey::CallableBody(callable.clone());
     refresh_cached_body_dependencies(db, &key, &body_formal_inputs, store)?;
     let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
-    let signature_id = crate::db::query::declaration_signature_id_for_body(db, callable, unit)
-        .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
+    let signature_id = crate::db::query::declaration_signature_id_for_body(
+        db,
+        callable,
+        unit,
+        Some(formal_inputs.constructor_initializations),
+    )
+    .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
     let canonical_signature = callable_signatures
         .get(&signature_id)
         .cloned()
@@ -13808,11 +14096,12 @@ fn revalidate_downstream_callable_body(
                 .expect("validated covering substitution must materialize its accepted callable signature")
         })
         .unwrap_or(canonical_signature);
-    let outcome = query_callable_body_with_formal_inputs(
-        db,
-        CallableBodyQuery {
+    let query = CallableBodyQuery {
             callable: callable.clone(),
-            body,
+            body: match body {
+                crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                crate::checker::body::CallableBodyContent::Expression(_) => &[],
+            },
             body_range,
             declared_signature: Some((&signature_id, &body_signature)),
             owner_generic_signature: body_context.as_ref().and_then(|context| context.generic_signature.as_ref()),
@@ -13828,8 +14117,11 @@ fn revalidate_downstream_callable_body(
             budget,
             cancel,
             formal_inputs: Some(&body_formal_inputs),
-        },
-    );
+        };
+    let outcome = match body {
+        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
+        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+    };
     match outcome {
         QueryOutcome::Ready(analysis) => {
             // A disposition records whether this revision recomputed the body at
@@ -13925,10 +14217,10 @@ fn revalidate_conformance_witness_body(
         crate::checker::declaration_signature::callable_id_for_syntax(&callable.owner, syntax, side).as_ref() == Some(callable)
     });
     let Some((body, body_range)) = member.and_then(|member| match member {
-        telos_ast::ast::BehaviorMember::Method(method) => method.body.statements().map(|body| (body, method.range)),
-        telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.statements().map(|body| (body, getter.range)),
-        telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.statements().map(|body| (body, setter.range)),
-        telos_ast::ast::BehaviorMember::Index(index) => index.body.statements().map(|body| (body, index.range)),
+        telos_ast::ast::BehaviorMember::Method(method) => body_content(&method.body).map(|body| (body, method.range)),
+        telos_ast::ast::BehaviorMember::Getter(getter) => body_content(&getter.body).map(|body| (body, getter.range)),
+        telos_ast::ast::BehaviorMember::Setter(setter) => body_content(&setter.body).map(|body| (body, setter.range)),
+        telos_ast::ast::BehaviorMember::Index(index) => body_content(&index.body).map(|body| (body, index.range)),
     }) else {
         return Ok(());
     };
@@ -13946,11 +14238,12 @@ fn revalidate_conformance_witness_body(
     let key = QueryKey::CallableBody(callable.clone());
     refresh_cached_body_dependencies(db, &key, formal_inputs, store)?;
     let previous_computation_revision = db.query_state(&key).and_then(|state| state.revision());
-    let outcome = query_callable_body_with_formal_inputs(
-        db,
-        CallableBodyQuery {
+    let query = CallableBodyQuery {
             callable: callable.clone(),
-            body,
+            body: match body {
+                crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                crate::checker::body::CallableBodyContent::Expression(_) => &[],
+            },
             body_range,
             declared_signature: Some((&signature.callable, &signature)),
             owner_generic_signature: generic_signature,
@@ -13966,8 +14259,11 @@ fn revalidate_conformance_witness_body(
             budget,
             cancel,
             formal_inputs: Some(formal_inputs),
-        },
-    );
+        };
+    let outcome = match body {
+        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
+        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+    };
     match outcome {
         QueryOutcome::Ready(analysis) => {
             let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed)
@@ -14425,41 +14721,19 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 };
 
                 for member in &class_def.members {
-                    let side = match member {
-                        ClassMember::Method(m) if m.is_constructor || m.attributes.iter().any(|a| a.name == "constructor") => {
-                            crate::identity::DispatchSide::Instance
-                        }
-                        _ => crate::checker::declaration::member_side(member),
+                    let callable = match member {
+                        ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&decl_id, initializer),
+                        _ => crate::checker::declaration_signature::callable_id_for_member(&decl_id, member),
                     };
-                    let (selector_opt, body_opt, range_opt) = match member {
-                        ClassMember::Method(m) => {
-                            let slots = m
-                                .params
-                                .iter()
-                                .filter(|p| p.rest_mode == telos_ast::ast::RestMode::None)
-                                .map(|p| {
-                                    if let Some(ref label) = p.label {
-                                        if label == "_" {
-                                            telos_common::selector::SelectorSlot::Positional
-                                        } else {
-                                            telos_common::selector::SelectorSlot::Label(label.clone())
-                                        }
-                                    } else {
-                                        telos_common::selector::SelectorSlot::Positional
-                                    }
-                                })
-                                .collect::<Vec<_>>();
-                            (Selector::method(&m.name, slots).ok(), m.body.statements(), Some(m.range))
-                        }
-                        ClassMember::Getter(g) => (Selector::getter(&g.name).ok(), g.body.statements(), Some(g.range)),
-                        ClassMember::Setter(s) => (Selector::setter(&s.name).ok(), s.body.statements(), Some(s.range)),
-                        _ => (None, None, None),
+                    let body = match member {
+                        ClassMember::Method(method) => body_content(&method.body),
+                        ClassMember::Initializer(initializer) => body_content(&initializer.body),
+                        ClassMember::Getter(getter) => body_content(&getter.body),
+                        ClassMember::Setter(setter) => body_content(&setter.body),
+                        _ => None,
                     };
-
-                    let (Some(selector), Some(body), Some(range)) = (selector_opt, body_opt, range_opt) else {
-                        continue;
-                    };
-                    let callable = crate::identity::CallableId::new(decl_id.clone(), selector, side);
+                    let (Some(callable), Some(body)) = (callable, body) else { continue };
+                    let range = member.range();
                     if withheld_result_callables.contains(&callable) {
                         continue;
                     }
@@ -14473,8 +14747,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         continue;
                     }
                     let declared_signature = callable_signatures.get_for_body(&callable).map(|signature| (&signature.callable, signature));
-                    let mut analysis = crate::checker::body::analyze_callable_body(
-                        crate::checker::body::BodyAnalysisContext {
+                    let body_context = crate::checker::body::BodyAnalysisContext {
                             store,
                             hierarchy,
                             resolver: &scoped_resolver,
@@ -14488,8 +14761,8 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                             module_values: None,
                             linked_module: None,
                             semantic_linked_module: None,
-                        },
-                        crate::checker::body::CallableBodyRequest {
+                        };
+                    let body_request = crate::checker::body::CallableBodyRequest {
                             callable: callable.clone(),
                             body,
                             body_range: range,
@@ -14507,8 +14780,13 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                             data_semantics: Some(data_semantics),
                             associated_families: Some(associated_surfaces),
                             conformance_semantics: None,
-                        },
-                    );
+                        };
+                    let mut analysis = match body {
+                        crate::checker::body::CallableBodyContent::Block(_) => crate::checker::body::analyze_callable_body(body_context, body_request),
+                        crate::checker::body::CallableBodyContent::Expression(expression) => {
+                            crate::checker::body::analyze_callable_expression_body(body_context, body_request, expression)
+                        }
+                    };
                     analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
                     let stable_previous = previous_callable_analyses
                         .and_then(|analyses| analyses.get(&callable))
@@ -14947,7 +15225,7 @@ mod tests {
     #[test]
     fn source_body_selection_uses_impl_identity_and_member_index() {
         let module = ModuleId::universe_root();
-        let source = "impl User { ping() -> Unit { 1 } }\nimpl User { ping() -> Unit { 2 } }\n";
+        let source = "impl User { ping() -> Unit = 1 }\nimpl User { ping() -> Unit = 2 }\n";
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
         let unit = crate::source::ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, Arc::from(source), Arc::new(parsed.program));

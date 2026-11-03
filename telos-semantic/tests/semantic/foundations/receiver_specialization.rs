@@ -89,8 +89,7 @@ class Box<T> {
 }
 
 class Probe {
-  @class
-  run(_ box: Box<Int>) {
+  Self.run(_ box: Box<Int>) -> Unit {
     let result = box.value(1)
   }
 }
@@ -112,8 +111,7 @@ class Parent<T> {
 class Child<T> is Parent<List<T>> {}
 
 class Probe {
-  @class
-  run(_ child: Child<Int>) {
+  Self.run(_ child: Child<Int>) -> Unit {
     let result = child.value()
   }
 }
@@ -146,8 +144,7 @@ class Pairer<T> {
 }
 
 class Probe {
-  @class
-  run(_ pairer: Pairer<Int>) {
+  Self.run(_ pairer: Pairer<Int>) -> Unit {
     let result = pairer.pair("text")
   }
 }
@@ -172,8 +169,7 @@ class Middle<T> is Base<Option<T>> {}
 class Leaf<T> is Middle<T> {}
 
 class Probe {
-  @class
-  run(_ leaf: Leaf<Int>) {
+  Self.run(_ leaf: Leaf<Int>) -> Unit {
     let result = leaf.value()
   }
 }
@@ -189,15 +185,14 @@ fn receiver_specialization_carries_method_generic_constraints() {
     let fixture = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
 
 class Holder<T> {
   convert<U>(_ value: U) -> U where U <: T { value }
 }
 
 class Probe {
-  @class
-  run(_ holder: Holder<Animal>, _ cat: Cat) {
+  Self.run(_ holder: Holder<Animal>, _ cat: Cat) -> Unit {
     let result = holder.convert(cat)
   }
 }
@@ -220,8 +215,7 @@ class Parent {
 class Child is Parent {}
 
 class Probe {
-  @class
-  run(_ child: Child) {
+  Self.run(_ child: Child) -> Unit {
     let result = child.wrap()
   }
 }
@@ -237,7 +231,7 @@ fn explicit_dynamic_owner_argument_is_preserved_by_receiver_specialization() {
     fn owner_argument(source_type: &str, dynamic: bool) -> (Fixture, telos_semantic::types::environment::TypeEnvironment) {
         let fixture = Fixture::new_allowing_internal_incidents(&format!(
             "class Box<T> {{ ping() -> Box<T> {{ self }} }}\n\
-             class Probe {{ @class run(_ box: Box<{source_type}>) {{ box.ping() }} }}\n"
+             class Probe {{ Self.run(_ box: Box<{source_type}>) {{ box.ping() }} }}\n"
         ));
         let run = fixture.callable("Probe", "run", DispatchSide::Class);
         let call = fixture.expression(run, "box.ping()");

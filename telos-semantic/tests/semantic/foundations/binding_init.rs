@@ -253,8 +253,7 @@ fn read_definitely_uninitialized_is_diagnostic() {
     let f = Fixture::new_allowing_internal_incidents(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut x: Int
     let y = x
   }
@@ -275,8 +274,7 @@ fn read_after_assignment_is_proven() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut x: Int
     x = 42
     let y = x
@@ -304,8 +302,7 @@ fn conditional_assignment_requires_runtime_check() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ cond: Bool) {
+  Self.run(_ cond: Bool) -> Unit {
     let mut x: Int
     if cond {
       x = 42
@@ -329,8 +326,7 @@ fn explicit_none_is_definitely_initialized() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut x: Option[Int] = None
     let y = x
   }
@@ -351,8 +347,7 @@ fn immutable_let_reassignment_is_diagnostic() {
     let f = Fixture::new_allowing_internal_incidents(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = 1
     x = 2
   }

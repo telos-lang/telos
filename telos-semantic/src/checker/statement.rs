@@ -806,14 +806,32 @@ fn bind_declaration_pattern(
                 }
             }
         }
-        Pattern::Tuple { elements, .. } => {
-            for (index, element) in elements.iter().enumerate() {
-                let knowledge = crate::checker::composition::decompose_tuple_component(ctx.store, &fact.knowledge, index, elements.len());
+        Pattern::Tuple { entries, .. } => {
+            let mut positional_index = 0usize;
+            for entry in entries {
+                let (coordinate, element) = match entry {
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
+                        let index = positional_index;
+                        positional_index += 1;
+                        (crate::match_semantics::TuplePatternCoordinate::Positional { index }, pattern)
+                    }
+                    telos_ast::ast::TuplePatternEntry::Labeled { label, pattern, .. } => (
+                        crate::match_semantics::TuplePatternCoordinate::Labeled { label: label.clone().into_boxed_str() },
+                        pattern,
+                    ),
+                };
+                let component_index = match &fact.knowledge {
+                    TypeKnowledge::Known(evidence) => crate::checker::pattern::tuple_component_index(ctx.store, evidence.ty, &coordinate),
+                    TypeKnowledge::Unknown(_) | TypeKnowledge::Dynamic(_) => None,
+                };
+                let knowledge = component_index
+                    .map(|index| crate::checker::composition::decompose_tuple_component(ctx.store, &fact.knowledge, index, entries.len()))
+                    .unwrap_or_else(|| fact.knowledge.clone());
                 let component_explanation = explanation.map(|source| {
                     ctx.record_derivation(
                         crate::explain::ExplanationStep::ProductComponent {
                             source,
-                            index,
+                            index: component_index.unwrap_or(0),
                             result: knowledge.clone(),
                         },
                         crate::explain::DerivationRule::ProductDecomposition,
@@ -836,7 +854,7 @@ fn bind_declaration_pattern(
                     range,
                     component_explanation,
                     local_type.as_ref().and_then(|local| match local {
-                        LocalType::Tuple(elements) => elements.get(index).map(|element| element.ty.clone()),
+                        LocalType::Tuple(elements) => component_index.and_then(|index| elements.get(index).map(|element| element.ty.clone())),
                         _ => None,
                     }),
                 );
@@ -969,9 +987,13 @@ fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern
                 *range,
             ));
         }
-        Pattern::Tuple { elements, .. } => {
-            for element in elements {
-                validate_declaration_pattern(ctx, element);
+        Pattern::Tuple { entries, .. } => {
+            for entry in entries {
+                let child = match entry {
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                    | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                };
+                validate_declaration_pattern(ctx, child);
             }
         }
         Pattern::List { elements, rest, .. } => {

@@ -36,13 +36,13 @@ fn test_previously_missing_public_name_appears_invalidates_consumer() {
             },
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: consumer,
-                text: Arc::from("import .provider as Provider\nclass Consumer {\n  @class read() -> Int { let value: Provider.Missing }\n}\n"),
+                text: Arc::from("import .provider as Provider\nclass Consumer {\n  Self.read() -> Int { let value: Provider.Missing }\n}\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: unrelated,
-                text: Arc::from("class Unrelated {\n  @class work() -> Int { 100 }\n}\n"),
+                text: Arc::from("class Unrelated {\n  Self.work() -> Int { 100 }\n}\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },
@@ -107,7 +107,7 @@ fn test_reexport_retargeting_invalidates_exact_consumer() {
             },
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: c,
-                text: Arc::from("import .b as B\nclass Consumer {\n  @class read() -> Int { let value: B.TargetFoo }\n}\n"),
+                text: Arc::from("import .b as B\nclass Consumer {\n  Self.read() -> Int { let value: B.TargetFoo }\n}\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },

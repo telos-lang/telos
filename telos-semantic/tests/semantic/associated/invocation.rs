@@ -19,9 +19,9 @@ data Weird {
 }
 
 class Probe {
-  @class singleton() { Weird::Marker }
-  @class nullary() { Weird::Marker() }
-  @class unary() { Weird::Marker(1) }
+  Self.singleton() -> Weird { Weird::Marker }
+  Self.nullary() -> Weird { Weird::Marker() }
+  Self.unary() -> Weird { Weird::Marker(1) }
 }
 "#,
     );

@@ -12,11 +12,9 @@ fn contextual_generic_getter_uses_expected_result() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  value<T> -> T { 0 }
+  Self.value<T> -> T { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Int = Probe.value
   }
 }
@@ -33,11 +31,9 @@ fn generic_getter_without_context_remains_underconstrained() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  value<T> -> T { 0 }
+  Self.value<T> -> T { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.value
   }
 }
@@ -57,11 +53,9 @@ fn generic_getter_where_bound_accepts_expected_subtype() {
 class Number {}
 class Allowed is Number {}
 class Probe {
-  @class
-  value<T> -> T where T <: Number { 0 }
+  Self.value<T> -> T where T <: Number { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Allowed = Probe.value
   }
 }
@@ -79,11 +73,9 @@ fn generic_getter_where_bound_rejects_incompatible_expected_type() {
         r#"
 class Number {}
 class Probe {
-  @class
-  value<T> -> T where T <: Number { 0 }
+  Self.value<T> -> T where T <: Number { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: String = Probe.value
   }
 }
@@ -107,8 +99,7 @@ class Parent<T> {
 class Child is Parent<Int> {}
 
 class Probe {
-  @class
-  run(_ child: Child) {
+  Self.run(_ child: Child) -> Unit {
     let result: Pair<Int, String> = child.value
   }
 }
@@ -134,8 +125,7 @@ class Parent<F: Type -> Type> {
 class Child is Parent<List> {}
 
 class Probe {
-  @class
-  run(_ child: Child) {
+  Self.run(_ child: Child) -> Unit {
     let result: List<Child> = child.value
   }
 }
@@ -155,13 +145,11 @@ data Box {
 }
 
 impl Box {
-  @class
-  value<T> -> T { 0 }
+  Self.value<T> -> T { 0 }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Int = Box.value
   }
 }
@@ -202,13 +190,11 @@ fn class_generic_getter_uses_local_binder_without_ambient_instance_parameter() {
     let fixture = Fixture::new(
         r#"
 class Box<T> {
-  @class
-  value<U> -> U { 0 }
+  Self.value<U> -> U { 0 }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: String = Box.value
   }
 }

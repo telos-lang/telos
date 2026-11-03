@@ -44,15 +44,13 @@ trait ProbeIterable {{
 
 data ProbeChain<T>()
 impl<T> ProbeChain<T> {{
-  @class
-  fromIterable<I>(_ values: I) -> ProbeChain<T>
+  Self.fromIterable<I>(_ values: I) -> ProbeChain<T>
     where I |= ProbeIterable, <I as ProbeIterable>::Item == T
   {{ ProbeChain<T>() }}
 }}
 
 class ProbeEffects {{
-  @class
-  check<{type_parameters}>(source: I) -> Unit
+  Self.check<{type_parameters}>(source: I) -> Unit
     where I |= ProbeIterable, <I as ProbeIterable>::Item == {where_item}
   {{
     let result = ProbeChain<{target_item}>.fromIterable(source)
@@ -111,22 +109,18 @@ fn universe_equality_constrained_constructors_accept_specialized_owners() {
         r#"
 data ProbeArrow<A, B> private(_ run: (A) -> B)
 impl<A, B> ProbeArrow<A, B> {
-  @class
-  new(_ run: (A) -> B) -> ProbeArrow<A, B> { ProbeArrow<A, B>(run) }
+  Self.new(_ run: (A) -> B) -> ProbeArrow<A, B> { ProbeArrow<A, B>(run) }
 
-  @class
-  identity() -> ProbeArrow<A, B> where A == B {
+  Self.identity() -> ProbeArrow<A, B> where A == B {
     ProbeArrow<A, A>.new(|value| { value })
   }
 }
 
 data ProbeReader<R, T> private(_ read: (R) -> T)
 impl<R, T> ProbeReader<R, T> {
-  @class
-  new(_ read: (R) -> T) -> ProbeReader<R, T> { ProbeReader<R, T>(read) }
+  Self.new(_ read: (R) -> T) -> ProbeReader<R, T> { ProbeReader<R, T>(read) }
 
-  @class
-  ask() -> ProbeReader<R, T> where T == R {
+  Self.ask() -> ProbeReader<R, T> where T == R {
     ProbeReader<R, R>.new(|environment| { environment })
   }
 }
@@ -134,20 +128,17 @@ impl<R, T> ProbeReader<R, T> {
 data ProbeStateStep<S, T>(state: S, value: T)
 data ProbeState<S, T> private(_ run: (S) -> ProbeStateStep<S, T>)
 impl<S, T> ProbeState<S, T> {
-  @class
-  new(_ run: (S) -> ProbeStateStep<S, T>) -> ProbeState<S, T> {
+  Self.new(_ run: (S) -> ProbeStateStep<S, T>) -> ProbeState<S, T> {
     ProbeState<S, T>(run)
   }
 
-  @class
-  get() -> ProbeState<S, T> where T == S {
+  Self.get() -> ProbeState<S, T> where T == S {
     ProbeState<S, S>.new(|state| {
       ProbeStateStep<S, S>(state: state, value: state)
     })
   }
 
-  @class
-  put(_ replacement: S) -> ProbeState<S, T> where T == Unit {
+  Self.put(_ replacement: S) -> ProbeState<S, T> where T == Unit {
     ProbeState<S, Unit>.new(|_| {
       ProbeStateStep<S, Unit>(state: replacement, value: ())
     })
@@ -156,8 +147,7 @@ impl<S, T> ProbeState<S, T> {
 
 data ProbeWriter<W, T>(value: T, log: W)
 impl<W, T> ProbeWriter<W, T> {
-  @class
-  tell(_ log: W) -> ProbeWriter<W, T> where T == Unit {
+  Self.tell(_ log: W) -> ProbeWriter<W, T> where T == Unit {
     ProbeWriter<W, Unit>(value: (), log: log)
   }
 }
@@ -389,11 +379,9 @@ fn same_owner_class_generic_dispatch_resolves_current_class() {
     let snapshot = analyze(
         r#"
 class ProbeStatics {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  forward<T>(_ value: T) -> T {
+  Self.forward<T>(_ value: T) -> T {
     ProbeStatics.identity(value)
   }
 }

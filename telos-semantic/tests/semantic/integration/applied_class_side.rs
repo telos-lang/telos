@@ -9,19 +9,15 @@ fn applied_class_side_members_and_constructors_retain_receiver_arguments() {
     let fixture = Fixture::new(
         r#"
 class Box<T> {
-  @class
-  _instances: List<Box<T>> = []
+  Self._instances: List<Box<T>> = []
 
-  @class
-  instances -> List<Box<T>> { _instances }
+  Self.instances -> List<Box<T>> { _instances }
 
-  @constructor
-  new(_ value: T) {}
+  init Self(_ value: T) {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut int_instances = Box<Int>.instances
     let mut string_instances = Box<String>.instances
     let mut inferred = Box.new(10)
@@ -119,13 +115,11 @@ fn raw_generic_class_side_member_is_underconstrained() {
     let fixture = Fixture::new(
         r#"
 class Box<T> {
-  @class
-  instances -> List<Box<T>> { 0 }
+  Self.instances -> List<Box<T>> { 0 }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let raw = Box.instances
   }
 }
@@ -142,8 +136,7 @@ fn native_generic_constructor_uses_contextual_result_type() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let ints: Set<Int> = Set.new()
     let strings: Set<String> = Set.new()
   }

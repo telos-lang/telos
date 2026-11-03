@@ -22,7 +22,7 @@ data Result<T, E> {
 }
 
 class Test {
-    statusWeight(_ s: Status) {
+    statusWeight(_ s: Status) -> Int {
         match s {
             Status::Active => 1
             Status::Inactive => 2
@@ -30,7 +30,7 @@ class Test {
         }
     }
 
-    unwrapOr(_ res: Result<Int, String>, _ defaultVal: Int) {
+    unwrapOr(_ res: Result<Int, String>, _ defaultVal: Int) -> Int {
         match res {
             Result::Ok(val) => val
             Result::Err(err) => defaultVal
@@ -62,7 +62,7 @@ data Expr<T> {
 }
 
 class Test {
-    evalInt(_ e: Expr<Int>) {
+    evalInt(_ e: Expr<Int>) -> Int {
         match e {
             Expr::LitInt(v) => v
             Expr::Add(left, right: r) => 42
@@ -119,7 +119,7 @@ data Command {
 }
 
 class Test {
-    inspect(_ cmd: Command) {
+    inspect(_ cmd: Command) -> Int {
         match cmd {
             Command::Stop => 0
             Command::Move(x, ..., speed: s) => x
@@ -139,7 +139,7 @@ class Test {
 
 #[test]
 fn review_x_01_malformed_pattern_cannot_prove_false_exhaustiveness() {
-    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::Missing => 1 } } }\n");
+    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::Missing => 1 } } }\n");
     assert!(
         !case
             .only_match()
@@ -151,7 +151,7 @@ fn review_x_01_malformed_pattern_cannot_prove_false_exhaustiveness() {
 
 #[test]
 fn review_x_02_invalid_semantic_match_never_reaches_lowering() {
-    let case = super::super::support::analyze_adt("data Choice { A }\nclass Test { run(_ value: Choice) { match value { Choice::Missing => 1 } } }\n");
+    let case = super::super::support::analyze_adt("data Choice { A }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::Missing => 1 } } }\n");
     assert!(
         case.diagnostics()
             .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::MatchPatternUnresolved)
@@ -169,7 +169,7 @@ fn review_x_03_gadt_theorem_remains_present_in_semantic_match_product() {
 
 #[test]
 fn review_x_04_witness_structure_is_separate_from_presentation() {
-    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 } } }\n");
+    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A => 1 } } }\n");
     let diagnostic = case.diagnostic(telos_semantic::diagnostic::DiagnosticCode::MatchNonExhaustive);
     assert!(matches!(
         case.only_match().resolution().exhaustiveness,

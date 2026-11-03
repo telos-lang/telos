@@ -21,7 +21,7 @@ fn generic_index_getter_infers_key_and_result() {
         r#"
 class Store {
   [_ key: U]<U> -> Pair<Int, U> { 0 }
-  run(store: Store) {
+  run(store: Store) -> Unit {
     let value: Pair<Int, String> = store["text"]
   }
 }
@@ -49,7 +49,7 @@ fn generic_index_setter_uses_key_and_put_value_as_arguments() {
         r#"
 class Store {
   [_ key: U]<U>=(_ value: U) { }
-  run(store: Store) { store[1] = "wrong" }
+  run(store: Store) -> Unit { store[1] = "wrong" }
 }
 "#,
     );
@@ -72,7 +72,7 @@ fn generic_index_instantiations_keep_subscript_selector_shape() {
         r#"
 class Store {
   [_ key: U]<U> -> U { key }
-  run(store: Store) {
+  run(store: Store) -> Unit {
     store[1]
     store["text"]
   }

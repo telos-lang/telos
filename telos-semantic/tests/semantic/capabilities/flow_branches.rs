@@ -9,13 +9,11 @@ fn ordinary_bool_queries_preserve_applied_facts_through_branch_and_loop_joins() 
     let f = Fixture::new(
         r#"
 class Ancestry {
-  @class
-  matches(_ value: Dynamic) -> Bool { true }
+  Self.matches(_ value: Dynamic) -> Bool { true }
 }
 
 class Probe {
-  @class
-  check(_ flag: Bool, _ input: List<Int>) -> List<Int> {
+  Self.check(_ flag: Bool, _ input: List<Int>) -> List<Int> {
     let positive = Ancestry.matches(input)
     let negative = not Ancestry.matches(input)
     if flag and Ancestry.matches(input) {
@@ -54,8 +52,7 @@ fn same_type_branch_results_establish_single_result_type() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       1
     } else {
@@ -86,8 +83,7 @@ fn heterogeneous_branch_results_join_into_union() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       1
     } else {
@@ -130,11 +126,10 @@ fn branch_union_validates_common_supertype_without_widening_current_fact() {
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { @constructor new() {} }
-class Dog is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
+class Dog is Animal { init Self() {} }
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x: Animal = if flag {
       Cat.new()
     } else {
@@ -175,8 +170,7 @@ fn returning_branch_does_not_contribute_value_to_continuing_join() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       return 1
     } else {
@@ -199,8 +193,7 @@ fn throwing_branch_is_excluded_from_reachable_value_join() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       throw "bad"
     } else {
@@ -223,8 +216,7 @@ fn refined_branch_with_abrupt_else_publishes_only_normal_value() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Object) {
+  Self.run(_ value: Object) -> Int {
     if (value is Int) {
       return value
     } else {
@@ -253,8 +245,7 @@ class Liar {
 }
 
 class Probe {
-  @class
-  run(_ value: Liar) {
+  Self.run(_ value: Liar) -> Int {
     if (value.is(Int)) {
       return value
     }
@@ -275,8 +266,7 @@ fn same_type_writes_in_both_branches_preserve_flow_type() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = 1
     if flag {
       x = 2
@@ -299,8 +289,7 @@ fn divergent_branch_assignments_join_current_binding_types() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x = 1
     if flag {
       x = 2
@@ -326,8 +315,7 @@ fn branch_join_preserves_narrow_flow_under_broad_declared_contract() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x: Number = 1
     if flag {
       x = 2
@@ -357,8 +345,7 @@ fn refuted_branch_assignment_does_not_fabricate_declared_flow_fact() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x: Number = 1
     if flag {
       x = "bad"
@@ -388,8 +375,7 @@ fn branch_local_shadow_does_not_mutate_outer_binding_flow() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = 1
     if flag {
       let x = "shadow"
@@ -418,12 +404,11 @@ fn nested_branch_results_compose_transitively() {
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { @constructor new() {} }
-class Dog is Animal { @constructor new() {} }
-class Bird is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
+class Dog is Animal { init Self() {} }
+class Bird is Animal { init Self() {} }
 class Probe {
-  @class
-  run(_ a: Bool, _ b: Bool) {
+  Self.run(_ a: Bool, _ b: Bool) -> Unit {
     let x = if a {
       if b { Cat.new() } else { Dog.new() }
     } else {
@@ -446,8 +431,7 @@ fn known_branch_does_not_hide_reachable_unknown_branch_in_formal_analysis() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       42
     } else {
@@ -471,8 +455,7 @@ fn nested_unknown_branch_weakens_transitive_join() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ outer: Bool, _ inner: Bool) {
+  Self.run(_ outer: Bool, _ inner: Bool) -> Unit {
     let value = if outer {
       if inner { 1 } else { mystery() }
     } else {
@@ -495,8 +478,7 @@ fn nested_return_arm_does_not_pollute_outer_value_join() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ outer: Bool, _ inner: Bool) {
+  Self.run(_ outer: Bool, _ inner: Bool) -> Unit {
     let value = if outer {
       if inner { return 1 } else { 2 }
     } else {
@@ -519,8 +501,7 @@ fn branch_collections_join_without_collapsing_to_object() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let values = if flag { [1] } else { ["text"] }
   }
 }
@@ -539,8 +520,7 @@ fn canonical_type_test_can_establish_exact_target_from_assumed_parameter() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Object) {
+  Self.run(_ value: Object) -> Unit {
     if value is Int {
       let narrowed = value
     }
@@ -563,8 +543,7 @@ class Cat is Animal {}
 class Dog is Animal {}
 
 class Probe {
-  @class
-  run(_ value: Cat) {
+  Self.run(_ value: Cat) -> Unit {
     if value is Animal {
       let narrowed = value
     }
@@ -585,8 +564,7 @@ fn trusted_type_test_prunes_branch_contradicting_established_literal_type() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = "hello"
     let result = if value is Int {
       1
@@ -608,8 +586,7 @@ fn contradictory_branch_does_not_publish_bindings_or_diagnostics() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = "hello"
     if value is Int {
       let impossible = mystery()
@@ -631,8 +608,7 @@ fn assumed_type_contradicted_by_runtime_test_degrades_to_inference_conflict_and_
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     if value is not Int {
       let residual = value
     }
@@ -657,8 +633,7 @@ class Liar {
 }
 
 class Probe {
-  @class
-  run(_ liar: Liar) {
+  Self.run(_ liar: Liar) -> Unit {
     if liar == None {
       let unchecked = liar
     }
@@ -679,8 +654,7 @@ fn if_true_uses_only_true_branch_value() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = if true { 1 } else { mystery() }
   }
 }
@@ -697,8 +671,7 @@ fn if_false_uses_only_false_branch_value() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = if false { mystery() } else { "ok" }
   }
 }
@@ -715,8 +688,7 @@ fn if_not_true_and_if_not_false_prune_correct_branches() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let not_true = if not true { mystery() } else { 1 }
     let not_false = if not false { "ok" } else { mystery() }
   }
@@ -735,8 +707,7 @@ fn constant_false_branch_does_not_record_callable_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() -> String {
+  Self.run() -> String {
     if false {
       return 1
     }
@@ -757,8 +728,7 @@ fn trusted_narrowing_can_certify_declared_return_without_laundering_assumptions(
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  normalize(_ value: Object) -> Int {
+  Self.normalize(_ value: Object) -> Int {
     if value is Int {
       return value
     }

@@ -118,7 +118,7 @@ async fn wait_for_definition(client: &mut tokio::io::DuplexStream, id: &mut u64,
 async fn goto_definition_on_relative_import_path_and_selective_export() {
     let workspace = ScratchWorkspace::new("rel_import");
     workspace.write(".telos", "");
-    let shapes_path = workspace.write("shapes.telos", "class Circle {\n  area() { 3.14 }\n}\nexport Circle\n");
+    let shapes_path = workspace.write("shapes.telos", "class Circle {\n  area() -> Float { 3.14 }\n}\nexport Circle\n");
     let main_path = workspace.write("main.telos", "import .shapes as shapes\nfrom .shapes import Circle\n\nlet c = Circle.new();\n");
 
     let (server_end, mut client_end) = tokio::io::duplex(1 << 16);

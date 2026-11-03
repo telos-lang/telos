@@ -146,7 +146,7 @@ fn bare_array_literal_preserves_source_order_of_element_effects() {
     let source = r#"
 let trace: List<Int> = []
 class Probe {
-    @class value(_ value: Int) -> Int {
+    Self.value(_ value: Int) -> Int {
         trace.append(value)
         value
     }
@@ -266,7 +266,7 @@ fn array_disassembly_has_direct_instructions() {
     );
 
     let closure_spread = vm
-        .compile_closure(module, "class Container { @class test(rest: Array<Int>) { let a = <Int>[1, *rest, 3] } }\n")
+        .compile_closure(module, "class Container { Self.test(rest: Array<Int>) { let a = <Int>[1, *rest, 3] } }\n")
         .expect("compiles spread");
     // Find the method closure in constants
     let mut found_spread_ops = false;

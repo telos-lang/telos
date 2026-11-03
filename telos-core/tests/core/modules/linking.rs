@@ -993,10 +993,10 @@ fn finalized_compile_modes_reject_mismatched_vm_before_mutation_and_execute_matc
     .unwrap();
     std::fs::create_dir(root.join("src")).unwrap();
     std::fs::write(root.join("src/.telos"), "expose .main\nexpose .guard\n").unwrap();
-    std::fs::write(root.join("src/guard.telos"), "class Guard { @class allow() -> Bool { true } }\nexport Guard\n").unwrap();
+    std::fs::write(root.join("src/guard.telos"), "class Guard { Self.allow() -> Bool { true } }\nexport Guard\n").unwrap();
     std::fs::write(
         root.join("src/main.telos"),
-        "from .guard import Guard\nclass Probe {\n  @ensures(Guard.allow())\n  @class value() -> Int { 42 }\n}\nlet answer = Probe.value()\nexport answer\n",
+        "from .guard import Guard\nclass Probe {\n  @ensures(Guard.allow())\n  Self.value() -> Int { 42 }\n}\nlet answer = Probe.value()\nexport answer\n",
     )
     .unwrap();
     let modes = [CompileMode::Debug, CompileMode::Release, CompileMode::Unchecked];
@@ -1056,11 +1056,11 @@ fn contract_failure_uses_finalized_canonical_precondition_error_read() {
         root.join("src/main.telos"),
         r#"
 class Guarded {
-  @constructor
-  new() {}
+
+  init Self() {}
 
   @requires(value > 0)
-  check(_ value) { value }
+  check(_ value: Int) -> Int = value
 }
 
 let guarded = Guarded.new()

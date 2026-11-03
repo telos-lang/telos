@@ -35,7 +35,17 @@ pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
             })
             .max()
             .unwrap_or(0),
-        ExecutablePattern::Tuple { elements } => elements.iter().map(|e| 1 + count_pattern_temp_depth(e)).max().unwrap_or(0),
+        ExecutablePattern::Tuple { entries } => entries
+            .iter()
+            .map(|entry| {
+                let scratch = match &entry.coordinate {
+                    crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { .. } => 1,
+                    crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { .. } => 2,
+                };
+                scratch + count_pattern_temp_depth(&entry.child)
+            })
+            .max()
+            .unwrap_or(0),
         ExecutablePattern::List { elements, rest } => {
             let elem_max = elements.iter().map(|e| 1 + count_pattern_temp_depth(e)).max().unwrap_or(0);
             // A rest extraction holds both the newly built tail list and the
@@ -255,12 +265,20 @@ impl<'vm> Compiler<'vm> {
 
                 Ok(())
             }
-            ExecutablePattern::Tuple { elements } => {
+            ExecutablePattern::Tuple { entries } => {
                 self.emit_class_test(value_slot, "Tuple", failures, range)?;
-                self.emit_size_test(value_slot, elements.len(), false, failures, range)?;
-                for (index, element) in elements.iter().enumerate() {
-                    let child = self.emit_element_temp_at_depth(frame, depth, value_slot, index, range)?;
-                    self.emit_executable_pattern_at_depth(element, child, frame, failures, depth + 1, range)?;
+                self.emit_size_test(value_slot, entries.len(), false, failures, range)?;
+                for entry in entries.iter() {
+                    match &entry.coordinate {
+                        crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { index } => {
+                            let child = self.emit_element_temp_at_depth(frame, depth, value_slot, *index, range)?;
+                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range)?;
+                        }
+                        crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { label } => {
+                            let child = self.emit_labeled_tuple_value_temp_at_depth(frame, depth, value_slot, label, range)?;
+                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 2, range)?;
+                        }
+                    }
                 }
                 Ok(())
             }
@@ -390,6 +408,74 @@ impl<'vm> Compiler<'vm> {
     ) -> Result<u16, CompilerError> {
         self.emit_element_read(value_slot, index, range)?;
         self.claim_pattern_temp_at_depth(frame, depth, "$pattern_element", range)
+    }
+
+    fn emit_labeled_tuple_value_temp_at_depth(
+        &mut self,
+        frame: &PatternExecutionFrame,
+        depth: usize,
+        tuple_slot: u16,
+        label: &str,
+        range: SourceRange,
+    ) -> Result<u16, CompilerError> {
+        let index_slot = frame
+            .temp_slots
+            .get(depth)
+            .copied()
+            .ok_or_else(|| CompilerError::Message(format!("tuple label lookup scratch layout under-provisioned at depth {depth}")))?;
+        let zero = self.add_constant(Value::int(0), range)?;
+        self.emit(Bytecode::Constant(zero), range);
+        self.emit(Bytecode::SetLocal(index_slot), range);
+        self.emit(Bytecode::Pop, range);
+
+        let loop_start = self.chunk_len();
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit_getter_send("size", range)?;
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
+        self.emit_operator_send("-", 1, range)?;
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        self.emit_operator_send(">", 1, range)?;
+        let missing = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
+        let label_symbol = self.vm.interner.intern(label);
+        let label_constant = self.add_constant(Value::symbol(label_symbol), range)?;
+        self.emit(Bytecode::Constant(label_constant), range);
+        self.emit(Bytecode::Same, range);
+        let found = self.emit_forward_jump(Bytecode::JumpIfTrue, range);
+
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        let one = self.add_constant(Value::int(1), range)?;
+        self.emit(Bytecode::Constant(one), range);
+        self.emit_operator_send("+", 1, range)?;
+        self.emit(Bytecode::SetLocal(index_slot), range);
+        self.emit(Bytecode::Pop, range);
+        self.emit_backward_loop(loop_start, range);
+
+        let missing_label = self.chunk_len();
+        self.patch_forward_jump_to(missing, missing_label);
+        let failure = self.emit_forward_jump(Bytecode::Jump, range);
+        failures.push(failure);
+
+        let found_label = self.chunk_len();
+        self.patch_forward_jump_to(found, found_label);
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        self.emit_operator_send("+", 1, range)?;
+        self.emit_compiler_internal_operator_send("rawAt", 1, range)?;
+        let value_slot = frame
+            .temp_slots
+            .get(depth + 1)
+            .copied()
+            .ok_or_else(|| CompilerError::Message(format!("tuple label value scratch layout under-provisioned at depth {}", depth + 1)))?;
+        self.emit(Bytecode::SetLocal(value_slot), range);
+        self.emit(Bytecode::Pop, range);
+        Ok(value_slot)
     }
 
     fn emit_option_value_temp_at_depth(
@@ -637,13 +723,23 @@ impl<'vm> Compiler<'vm> {
                 }
                 Ok(())
             }
-            Pattern::Tuple { elements, range } => {
+            Pattern::Tuple { entries, range } => {
                 self.emit_required_class_check(value_slot, "Tuple", *range)?;
-                let message = format!("destructuring pattern expected a {}-element Tuple", elements.len());
-                self.emit_pattern_arity_check(value_slot, elements.len(), false, message, *range)?;
-                for (index, elem) in elements.iter().enumerate() {
-                    self.emit_element_read(value_slot, index, elem.range())?;
-                    self.compile_pattern_bind_top_of_stack(elem, mutable, as_global)?;
+                let message = format!("destructuring pattern expected a {}-element Tuple", entries.len());
+                self.emit_pattern_arity_check(value_slot, entries.len(), false, message, *range)?;
+                let mut positional_index = 0usize;
+                for entry in entries {
+                    match entry {
+                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
+                            self.emit_element_read(value_slot, positional_index, pattern.range())?;
+                            positional_index += 1;
+                            self.compile_pattern_bind_top_of_stack(pattern, mutable, as_global)?;
+                        }
+                        telos_ast::ast::TuplePatternEntry::Labeled { label, pattern, range } => {
+                            let child = self.emit_required_labeled_tuple_value(value_slot, label, *range)?;
+                            self.compile_pattern_bind_from_slot(pattern, child, mutable, as_global)?;
+                        }
+                    }
                 }
                 Ok(())
             }
@@ -748,6 +844,57 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::Nil, range);
         self.emit_operator_send("unwrapOr", 1, range)?;
         Ok(())
+    }
+
+    fn emit_required_labeled_tuple_value(&mut self, tuple_slot: u16, label: &str, range: SourceRange) -> Result<u16, CompilerError> {
+        let index_slot = self.reserve_pack_scratch("$destructure_tuple_label_index", range)?;
+        let zero = self.add_constant(Value::int(0), range)?;
+        self.emit(Bytecode::Constant(zero), range);
+        self.emit(Bytecode::SetLocal(index_slot), range);
+        self.emit(Bytecode::Pop, range);
+
+        let loop_start = self.chunk_len();
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit_getter_send("size", range)?;
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
+        self.emit_operator_send("-", 1, range)?;
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        self.emit_operator_send(">", 1, range)?;
+        let missing = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
+        let label_constant = self.add_constant(Value::symbol(self.vm.interner.intern(label)), range)?;
+        self.emit(Bytecode::Constant(label_constant), range);
+        self.emit(Bytecode::Same, range);
+        let found = self.emit_forward_jump(Bytecode::JumpIfTrue, range);
+
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        let one = self.add_constant(Value::int(1), range)?;
+        self.emit(Bytecode::Constant(one), range);
+        self.emit_operator_send("+", 1, range)?;
+        self.emit(Bytecode::SetLocal(index_slot), range);
+        self.emit(Bytecode::Pop, range);
+        self.emit_backward_loop(loop_start, range);
+
+        let missing_label = self.chunk_len();
+        self.patch_forward_jump_to(missing, missing_label);
+        self.emit_pattern_mismatch_raise(format!("destructuring pattern missing Tuple label `{label}`"), range)?;
+        let skip_read = self.emit_forward_jump(Bytecode::Jump, range);
+
+        let found_label = self.chunk_len();
+        self.patch_forward_jump_to(found, found_label);
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
+        self.emit(Bytecode::GetLocal(index_slot), range);
+        self.emit_operator_send("+", 1, range)?;
+        self.emit_compiler_internal_operator_send("rawAt", 1, range)?;
+        let value_slot = self.claim_pattern_temp("$destructure_tuple_label_value", range)?;
+        self.patch_forward_jump_to(skip_read, self.chunk_len());
+        Ok(value_slot)
     }
 
     fn emit_required_lookup_value(&mut self, value_slot: u16, key: Value, range: SourceRange, message: String) -> Result<u16, CompilerError> {
@@ -877,7 +1024,9 @@ impl<'vm> Compiler<'vm> {
 fn contains_char_literal(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Char { .. } => true,
-        Pattern::Tuple { elements, .. } => elements.iter().any(contains_char_literal),
+        Pattern::Tuple { entries, .. } => entries.iter().any(|entry| match entry {
+            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => contains_char_literal(pattern),
+        }),
         Pattern::List { elements, rest, .. } => elements.iter().any(contains_char_literal) || rest.as_deref().is_some_and(contains_char_literal),
         Pattern::Variant(variant) => match &variant.mode {
             telos_ast::ast::VariantPatternMode::ExactCall { arguments } => arguments.iter().any(|argument| contains_char_literal(&argument.pattern)),

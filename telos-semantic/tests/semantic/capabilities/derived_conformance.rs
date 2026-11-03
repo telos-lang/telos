@@ -475,8 +475,7 @@ trait Stream
 }
 
 class Inspector {
-    @class
-    check<S>(_ stream: S)
+    Self.check<S>(_ stream: S) -> Dynamic
         where S |= Stream
     {
         nil
@@ -549,8 +548,7 @@ trait Stream
 }
 
 class Inspector {
-    @class
-    check<S>(_ stream: S)
+    Self.check<S>(_ stream: S) -> Dynamic
         where S |= Stream
     {
         nil
@@ -678,8 +676,7 @@ trait LoopNode
 }
 
 class Probe<T> {
-    @class
-    check(_ node: T) {
+    Self.check(_ node: T) -> Dynamic {
         nil
     }
 }

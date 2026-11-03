@@ -983,7 +983,7 @@ impl VM {
         self.heap.module(binding.module).get_by_slot(binding.slot as usize)
     }
 
-    /// Constructs a fresh pending `Future<T>` instance by calling `@constructor new()`.
+    /// Constructs a fresh pending `Future<T>` instance through the transitional `new()` selector.
     pub fn create_pending_future(&mut self) -> PhResult<Value> {
         let class_val = self
             .resolve_future_class()

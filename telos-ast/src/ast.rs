@@ -245,6 +245,10 @@ pub struct ClassDef {
     /// superclass type template and its span for compile-time resolution and
     /// diagnostics.
     pub superclass: Option<TypeAnnotation>,
+    /// Header-position compiler derivations requested by this declaration.
+    pub derivations: Vec<DerivationSyntax>,
+    /// Exact source range of the contextual `deriving` keyword, if present.
+    pub deriving_range: Option<SourceRange>,
     /// Generic `where` constraints attached to this class (Spec 04).
     pub where_clause: Option<WhereClauseSyntax>,
     /// Associated type-data declarations owned by this class.
@@ -469,9 +473,20 @@ pub struct AlgebraicDef {
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
     pub generic_parameters: Vec<GenericParameterSyntax>,
+    /// Header-position compiler derivations requested by this declaration.
+    pub derivations: Vec<DerivationSyntax>,
+    /// Exact source range of the contextual `deriving` keyword, if present.
+    pub deriving_range: Option<SourceRange>,
     pub where_clause: Option<WhereClauseSyntax>,
     pub shape: AlgebraicShapeSyntax,
     pub attributes: Vec<Attribute>,
+    pub range: SourceRange,
+}
+
+/// A derivation target written in a declaration header.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DerivationSyntax {
+    pub target: StaticSymbolRef,
     pub range: SourceRange,
 }
 
@@ -587,6 +602,7 @@ pub struct TraitPropertyRequirement {
     pub name: String,
     pub name_range: SourceRange,
     pub annotation: TypeAnnotation,
+    pub side: MemberSideSyntax,
     pub mutable: bool,
     pub attributes: Vec<Attribute>,
     pub range: SourceRange,
@@ -643,6 +659,8 @@ pub enum ImplMember {
     Behavior(BehaviorMember),
     /// A direct-field accessor delegation.
     Delegation(DelegatedAccessorDef),
+    /// A stored-property accessor over existing implementation storage.
+    StoredProperty(StoredPropertyDef),
     /// An associated type binding.
     AssociatedTypeBinding(AssociatedTypeBinding),
     /// An owner-qualified type member declaration. The declaration identity
@@ -655,7 +673,7 @@ impl ImplMember {
     pub fn behavior(&self) -> Option<&BehaviorMember> {
         match self {
             Self::Behavior(member) => Some(member),
-            Self::Delegation(_) | Self::AssociatedTypeBinding(_) | Self::TypeMember(_) => None,
+            Self::Delegation(_) | Self::StoredProperty(_) | Self::AssociatedTypeBinding(_) | Self::TypeMember(_) => None,
         }
     }
 
@@ -664,6 +682,7 @@ impl ImplMember {
         match self {
             Self::Behavior(member) => member.range(),
             Self::Delegation(delegation) => delegation.range,
+            Self::StoredProperty(property) => property.range,
             Self::AssociatedTypeBinding(binding) => binding.range,
             Self::TypeMember(member) => member.range,
         }
@@ -674,6 +693,7 @@ impl ImplMember {
         match self {
             Self::Behavior(member) => member.name_range(),
             Self::Delegation(delegation) => delegation.name_range,
+            Self::StoredProperty(property) => property.name_range,
             Self::AssociatedTypeBinding(binding) => binding.name_range,
             Self::TypeMember(member) => member.selector.range(),
         }
@@ -827,9 +847,6 @@ pub struct DataComponentSyntax {
 /// Builtin attribute variants recognized by the compiler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BuiltinAttr {
-    Construct,
-    Constructor,
-    Class,
     Get,
     Set,
     Data,
@@ -845,9 +862,6 @@ pub enum BuiltinAttr {
 
 impl BuiltinAttr {
     pub const ALL: &'static [BuiltinAttr] = &[
-        BuiltinAttr::Construct,
-        BuiltinAttr::Constructor,
-        BuiltinAttr::Class,
         BuiltinAttr::Get,
         BuiltinAttr::Set,
         BuiltinAttr::Data,
@@ -863,9 +877,6 @@ impl BuiltinAttr {
 
     pub fn name(&self) -> &'static str {
         match self {
-            BuiltinAttr::Construct => "construct",
-            BuiltinAttr::Constructor => "constructor",
-            BuiltinAttr::Class => "class",
             BuiltinAttr::Get => "get",
             BuiltinAttr::Set => "set",
             BuiltinAttr::Data => "data",
@@ -882,9 +893,6 @@ impl BuiltinAttr {
 
     pub fn parse(name: &str) -> Option<Self> {
         match name {
-            "construct" => Some(BuiltinAttr::Construct),
-            "constructor" => Some(BuiltinAttr::Constructor),
-            "class" => Some(BuiltinAttr::Class),
             "get" => Some(BuiltinAttr::Get),
             "set" => Some(BuiltinAttr::Set),
             "data" => Some(BuiltinAttr::Data),
@@ -926,7 +934,7 @@ pub struct Attribute {
 
 /// Computes the documentation attachment anchor offset for a declaration.
 ///
-/// If leading syntactic attributes precede the declaration (e.g. `@constructor`, `@sealed`, `@class`),
+/// If leading attributes precede the declaration (e.g. `@sealed` or `@requires`),
 /// documentation attached above the attributes belongs to this declaration. The anchor offset
 /// is the minimum starting offset among the attributes and the declaration itself.
 pub fn declaration_documentation_anchor(declaration_start: usize, attributes: &[Attribute]) -> usize {
@@ -1695,6 +1703,7 @@ pub type TypeAliasDef = TypeDefinitionDef;
 #[allow(clippy::large_enum_variant)]
 pub enum ClassMember {
     Method(MethodDef),
+    Initializer(InitializerDef),
     Getter(GetterDef),
     Setter(SetterDef),
     /// A direct-field accessor delegation.
@@ -1702,6 +1711,8 @@ pub enum ClassMember {
     /// A declared source/implementation field at class-body position. See
     /// [`FieldDef`].
     Field(FieldDef),
+    /// A source stored property, including its backing-storage declaration.
+    StoredProperty(StoredPropertyDef),
     /// A bracket-delimited subscript method — `[_ idx] { ... }` (read) or
     /// `[_ idx]=(_ value) { ... }` (write), U-INDEX,
     /// [ADR-0060](../../../docs/adr/accepted/0060-index-operator-as-real-selector.md).
@@ -1714,19 +1725,22 @@ pub enum ClassMember {
 impl ClassMember {
     pub fn is_static(&self) -> bool {
         match self {
-            ClassMember::Method(m) => m.is_static,
-            ClassMember::Getter(g) => g.is_static,
-            ClassMember::Setter(s) => s.is_static,
+            ClassMember::Method(m) => m.side == MemberSideSyntax::Class,
+            ClassMember::Initializer(_) => false,
+            ClassMember::Getter(g) => g.side == MemberSideSyntax::Class,
+            ClassMember::Setter(s) => s.side == MemberSideSyntax::Class,
             ClassMember::Delegation(_) => false,
             ClassMember::Index(_) => false,
-            ClassMember::Field(f) => f.is_static,
+            ClassMember::Field(f) => f.side == MemberSideSyntax::Class,
+            ClassMember::StoredProperty(p) => p.side == MemberSideSyntax::Class,
             ClassMember::TypeMember(_) => false,
         }
     }
 
     pub fn is_constructor(&self) -> bool {
         match self {
-            ClassMember::Method(m) => m.is_constructor,
+            ClassMember::Initializer(_) => true,
+            ClassMember::Method(_) => false,
             _ => false,
         }
     }
@@ -1734,11 +1748,13 @@ impl ClassMember {
     pub fn attributes(&self) -> &[Attribute] {
         match self {
             ClassMember::Method(m) => &m.attributes,
+            ClassMember::Initializer(i) => &i.attributes,
             ClassMember::Getter(g) => &g.attributes,
             ClassMember::Setter(s) => &s.attributes,
             ClassMember::Delegation(d) => &d.attributes,
             ClassMember::Index(i) => &i.attributes,
             ClassMember::Field(f) => &f.attributes,
+            ClassMember::StoredProperty(p) => &p.attributes,
             ClassMember::TypeMember(t) => &t.attributes,
         }
     }
@@ -1746,11 +1762,13 @@ impl ClassMember {
     pub fn attributes_mut(&mut self) -> &mut Vec<Attribute> {
         match self {
             ClassMember::Method(m) => &mut m.attributes,
+            ClassMember::Initializer(i) => &mut i.attributes,
             ClassMember::Getter(g) => &mut g.attributes,
             ClassMember::Setter(s) => &mut s.attributes,
             ClassMember::Delegation(d) => &mut d.attributes,
             ClassMember::Index(i) => &mut i.attributes,
             ClassMember::Field(f) => &mut f.attributes,
+            ClassMember::StoredProperty(p) => &mut p.attributes,
             ClassMember::TypeMember(t) => &mut t.attributes,
         }
     }
@@ -1758,11 +1776,13 @@ impl ClassMember {
     pub fn range(&self) -> SourceRange {
         match self {
             ClassMember::Method(m) => m.range,
+            ClassMember::Initializer(i) => i.range,
             ClassMember::Getter(g) => g.range,
             ClassMember::Setter(s) => s.range,
             ClassMember::Delegation(d) => d.range,
             ClassMember::Index(i) => i.range,
             ClassMember::Field(f) => f.range,
+            ClassMember::StoredProperty(p) => p.range,
             ClassMember::TypeMember(t) => t.range,
         }
     }
@@ -1770,11 +1790,13 @@ impl ClassMember {
     pub fn name_range(&self) -> SourceRange {
         match self {
             ClassMember::Method(m) => m.name_range,
+            ClassMember::Initializer(i) => i.factory.name_range(),
             ClassMember::Getter(g) => g.name_range,
             ClassMember::Setter(s) => s.name_range,
             ClassMember::Delegation(d) => d.name_range,
             ClassMember::Index(i) => i.name_range,
             ClassMember::Field(f) => f.name_range,
+            ClassMember::StoredProperty(p) => p.name_range,
             ClassMember::TypeMember(t) => t.selector.range(),
         }
     }
@@ -1782,11 +1804,13 @@ impl ClassMember {
     pub fn visibility(&self) -> Visibility {
         match self {
             ClassMember::Method(m) => m.visibility,
+            ClassMember::Initializer(i) => i.visibility,
             ClassMember::Getter(g) => g.visibility,
             ClassMember::Setter(s) => s.visibility,
             ClassMember::Delegation(_) => Visibility::Public,
             ClassMember::Index(i) => i.visibility,
             ClassMember::Field(f) => f.visibility,
+            ClassMember::StoredProperty(p) => p.visibility,
             ClassMember::TypeMember(_) => Visibility::Public,
         }
     }
@@ -1794,11 +1818,13 @@ impl ClassMember {
     pub fn visibility_range(&self) -> Option<SourceRange> {
         match self {
             ClassMember::Method(m) => m.visibility_range,
+            ClassMember::Initializer(i) => i.visibility_range,
             ClassMember::Getter(g) => g.visibility_range,
             ClassMember::Setter(s) => s.visibility_range,
             ClassMember::Delegation(_) => None,
             ClassMember::Index(i) => i.visibility_range,
             ClassMember::Field(f) => f.visibility_range,
+            ClassMember::StoredProperty(p) => p.visibility_range,
             ClassMember::TypeMember(_) => None,
         }
     }
@@ -1806,11 +1832,13 @@ impl ClassMember {
     pub fn implementation(&self) -> ImplementationKind {
         match self {
             ClassMember::Method(m) => m.implementation,
+            ClassMember::Initializer(i) => i.implementation,
             ClassMember::Getter(g) => g.implementation,
             ClassMember::Setter(s) => s.implementation,
             ClassMember::Delegation(_) => ImplementationKind::Telos,
             ClassMember::Index(i) => i.implementation,
             ClassMember::Field(f) => f.implementation,
+            ClassMember::StoredProperty(p) => p.implementation,
             ClassMember::TypeMember(t) => t.implementation,
         }
     }
@@ -1818,11 +1846,13 @@ impl ClassMember {
     pub fn implementation_range(&self) -> Option<SourceRange> {
         match self {
             ClassMember::Method(m) => m.implementation_range,
+            ClassMember::Initializer(i) => i.implementation_range,
             ClassMember::Getter(g) => g.implementation_range,
             ClassMember::Setter(s) => s.implementation_range,
             ClassMember::Delegation(_) => None,
             ClassMember::Index(i) => i.implementation_range,
             ClassMember::Field(f) => f.implementation_range,
+            ClassMember::StoredProperty(p) => p.implementation_range,
             ClassMember::TypeMember(t) => t.implementation_range,
         }
     }
@@ -1846,6 +1876,13 @@ pub enum IndexAccessor {
     Set { value: Box<ParameterDef> },
 }
 
+/// Source-level dispatch placement for a member declaration.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum MemberSideSyntax {
+    Instance,
+    Class,
+}
+
 #[derive(Debug, Clone)]
 pub struct IndexMethodDef {
     /// Indexing arguments only. The assignment value is not included here.
@@ -1853,6 +1890,7 @@ pub struct IndexMethodDef {
     /// Generic parameter binders for this index member.
     pub generic_parameters: Vec<GenericParameterSyntax>,
     pub accessor: IndexAccessor,
+    pub side: MemberSideSyntax,
     pub visibility: Visibility,
     pub visibility_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
@@ -1901,8 +1939,10 @@ pub struct FieldDef {
     /// Whether the field used the contextual `mut` prefix. Bare field
     /// declarations are immutable; `mut _x` declares mutable storage.
     pub mutable: bool,
-    /// Whether field storage belongs to declaring class object (`@class`).
-    pub is_static: bool,
+    /// Whether field storage belongs to the instance or declaring class object.
+    pub side: MemberSideSyntax,
+    /// Exact range of the `Self` class-side declaration head, if present.
+    pub class_side_range: Option<SourceRange>,
     pub visibility: Visibility,
     pub visibility_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
@@ -1910,8 +1950,8 @@ pub struct FieldDef {
     /// Explicit type annotation, if provided.
     pub annotation: Option<TypeAnnotation>,
     /// The field's default-value expression (`= expr`), or `None` if the
-    /// field was declared with no initializer. A layout-derive attribute
-    /// (e.g. `@construct`) that omits a defaulted field from its generated
+    /// field was declared with no initializer. Deriving `Init` can omit a
+    /// defaulted field from its generated
     /// parameter list evaluates this expression per instance, at
     /// construct time, before the derived body's own labeled-parameter
     /// assignments (`annotations-construct-inheritance.md`'s "supply-and-
@@ -1967,7 +2007,9 @@ pub struct ParameterDef {
     /// The parameter's local binding name.
     pub name: String,
     /// The source span of the local binding name, excluding labels and rest markers.
-    pub name_range: SourceRange,
+    /// Authored binding-name range. `None` for compiler-origin bindings such
+    /// as the implicit setter local `value` introduced by `(_)`.
+    pub name_range: Option<SourceRange>,
     /// The keyword label this parameter is called under, if any. `None` for
     /// an ordinary positional parameter.
     pub label: Option<String>,
@@ -2018,6 +2060,7 @@ pub enum RestMode {
 #[derive(Clone, Debug)]
 pub enum MemberBody {
     Declaration,
+    Expression(Expr),
     Block(Vec<Statement>),
 }
 
@@ -2029,15 +2072,19 @@ impl MemberBody {
     pub fn statements(&self) -> Option<&[Statement]> {
         match self {
             Self::Block(statements) => Some(statements),
-            Self::Declaration => None,
+            Self::Expression(_) | Self::Declaration => None,
         }
     }
 
     pub fn statements_mut(&mut self) -> Option<&mut Vec<Statement>> {
         match self {
             Self::Block(statements) => Some(statements),
-            Self::Declaration => None,
+            Self::Expression(_) | Self::Declaration => None,
         }
+    }
+
+    pub fn is_executable(&self) -> bool {
+        !self.is_declaration()
     }
 }
 
@@ -2060,10 +2107,9 @@ pub struct MethodDef {
     /// Generic `where` constraints attached to this method (Spec 04).
     pub where_clause: Option<WhereClauseSyntax>,
     pub body: MemberBody,
-    pub is_static: bool,
-    /// Marks a source constructor before compiler lowering splits it into a
-    /// class-side factory and an instance-side initializer.
-    pub is_constructor: bool,
+    pub side: MemberSideSyntax,
+    /// Exact range of the `Self` class-side declaration head, if present.
+    pub class_side_range: Option<SourceRange>,
     /// `@name(args…)` attributes attached to this method, in declaration
     /// order (e.g. `@requires`/`@ensures` — U-ANNOT-CONTRACTS). Consumed and
     /// cleared by [`AttributeExpander::expand`](../../../telos-core/src/compiler/attributes.rs)
@@ -2121,7 +2167,9 @@ pub struct GetterDef {
     /// Generic `where` constraints attached to this getter (Spec 04).
     pub where_clause: Option<WhereClauseSyntax>,
     pub body: MemberBody,
-    pub is_static: bool,
+    pub side: MemberSideSyntax,
+    /// Exact range of the `Self` class-side declaration head, if present.
+    pub class_side_range: Option<SourceRange>,
     /// `@name(args…)` attributes attached to this getter, in declaration
     /// order. See [`MethodDef::attributes`].
     pub attributes: Vec<Attribute>,
@@ -2152,7 +2200,9 @@ pub struct SetterDef {
     /// Generic `where` constraints attached to this setter.
     pub where_clause: Option<WhereClauseSyntax>,
     pub body: MemberBody,
-    pub is_static: bool,
+    pub side: MemberSideSyntax,
+    /// Exact range of the `Self` class-side declaration head, if present.
+    pub class_side_range: Option<SourceRange>,
     /// `@name(args…)` attributes attached to this setter, in declaration
     /// order. See [`MethodDef::attributes`].
     pub attributes: Vec<Attribute>,
@@ -2162,6 +2212,93 @@ pub struct SetterDef {
     /// See [`ClassDef::name_range`]'s doc for why this exists as its own
     /// field rather than being re-derived from `range`.
     pub name_range: SourceRange,
+}
+
+/// The factory selector named by an initializer declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InitializerFactorySyntax {
+    Primary { self_range: SourceRange },
+    Named {
+        name: String,
+        name_range: SourceRange,
+        self_range: SourceRange,
+    },
+}
+
+impl InitializerFactorySyntax {
+    /// Returns the exact source range of the `Self` class-side initializer head.
+    pub fn class_side_range(&self) -> SourceRange {
+        match self {
+            Self::Primary { self_range } | Self::Named { self_range, .. } => *self_range,
+        }
+    }
+
+    pub fn name_range(&self) -> SourceRange {
+        match self {
+            Self::Primary { self_range } => *self_range,
+            Self::Named { name_range, .. } => *name_range,
+        }
+    }
+}
+
+/// A source initializer. Its syntax remains distinct from ordinary methods.
+#[derive(Debug, Clone)]
+pub struct InitializerDef {
+    /// Exact source range of the contextual `init` keyword.
+    pub init_range: SourceRange,
+    pub factory: InitializerFactorySyntax,
+    /// Callable-local generic binders on this initializer. These are separate
+    /// from the enclosing class's generic parameters.
+    pub generic_parameters: Vec<GenericParameterSyntax>,
+    pub params: Vec<ParameterDef>,
+    /// Generic `where` constraints attached to this initializer.
+    pub where_clause: Option<WhereClauseSyntax>,
+    pub visibility: Visibility,
+    pub visibility_range: Option<SourceRange>,
+    pub implementation: ImplementationKind,
+    pub implementation_range: Option<SourceRange>,
+    pub body: MemberBody,
+    pub attributes: Vec<Attribute>,
+    pub range: SourceRange,
+}
+
+/// Storage relationship carried by one stored-property declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PropertyBackingSyntax {
+    /// Generate backing storage named from the property.
+    Implicit,
+    /// Reuse an independently declared raw field.
+    Existing {
+        field: String,
+        field_range: SourceRange,
+        require_mutable: bool,
+    },
+    /// Declare backing storage as part of the property declaration.
+    Fused {
+        field: String,
+        field_range: SourceRange,
+        mutable: bool,
+    },
+}
+
+/// A first-class stored property declaration.
+#[derive(Debug, Clone)]
+pub struct StoredPropertyDef {
+    pub side: MemberSideSyntax,
+    /// Exact range of the `Self` class-side declaration head, if present.
+    pub class_side_range: Option<SourceRange>,
+    pub name: String,
+    pub name_range: SourceRange,
+    pub writable: bool,
+    pub annotation: Option<TypeAnnotation>,
+    pub default: Option<Expr>,
+    pub backing: PropertyBackingSyntax,
+    pub visibility: Visibility,
+    pub visibility_range: Option<SourceRange>,
+    pub implementation: ImplementationKind,
+    pub implementation_range: Option<SourceRange>,
+    pub attributes: Vec<Attribute>,
+    pub range: SourceRange,
 }
 
 /// The semantic phase and runtime mutability of a binding declaration.
@@ -2292,10 +2429,9 @@ pub struct LetBinding {
 /// vs the pattern parser in `crate::parser`), so `(a, b)` never parses
 /// ambiguously between the two positions.
 ///
-/// Every destructuring binding compiles to a single evaluation of the
-/// initializer followed by positional element reads through the *same*
-/// `at(_)` selector `List`/`Tuple` already expose (ADR-0020) — there is no
-/// separate `_0`/`_1` accessor protocol. The bind is **irrefutable**: a shape
+/// Positional entries identify positional coordinates; labeled entries keep
+/// their exact structural label. Every destructuring binding compiles to a
+/// single evaluation of the initializer. The bind is **irrefutable**: a shape
 /// mismatch (wrong arity) raises a runtime error rather than failing silently
 /// or falling back — see ADR-0046 §2. This node is intentionally reused by a
 /// future refutable `match`/`if let` (ADR-0046 §4): the "raise on mismatch"
@@ -2313,11 +2449,12 @@ pub enum Pattern {
         /// The source span of the name.
         range: SourceRange,
     },
-    /// A tuple pattern `(p1, …, pn)` — binds against a `Tuple` of the exact
-    /// same arity; any other arity is a runtime error (ADR-0046 §2).
+    /// A tuple pattern `(p1, …, pn)` — binds against a structurally compatible
+    /// `Tuple`; any mismatch is a runtime error (ADR-0046 §2).
     Tuple {
-        /// The sub-patterns, one per tuple slot, in order.
-        elements: Vec<Pattern>,
+        /// The structural tuple contributions in source order. Positional
+        /// coordinates remain distinct from exact labeled coordinates.
+        entries: Vec<TuplePatternEntry>,
         /// The source span of the whole `(…)` pattern.
         range: SourceRange,
     },
@@ -2357,6 +2494,29 @@ pub enum Pattern {
         /// Source span of the complete map pattern.
         range: SourceRange,
     },
+}
+
+/// One structural coordinate in a tuple pattern.
+#[derive(Debug, Clone)]
+pub enum TuplePatternEntry {
+    Positional {
+        pattern: Pattern,
+        range: SourceRange,
+    },
+    Labeled {
+        /// The exact static product label.
+        label: String,
+        pattern: Pattern,
+        range: SourceRange,
+    },
+}
+
+impl TuplePatternEntry {
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Positional { range, .. } | Self::Labeled { range, .. } => *range,
+        }
+    }
 }
 
 impl Pattern {
@@ -2542,6 +2702,10 @@ pub enum Expr {
     SelfVar {
         range: SourceRange,
     },
+    /// The class object associated with the lexical class context.
+    SelfClass {
+        range: SourceRange,
+    },
     /// The value of the module in which the current expression is defined.
     CurrentModule {
         range: SourceRange,
@@ -2632,6 +2796,7 @@ impl Expr {
             | Expr::Var { range, .. }
             | Expr::Field { range, .. }
             | Expr::SelfVar { range }
+            | Expr::SelfClass { range }
             | Expr::CurrentModule { range }
             | Expr::SuperVar { range } => *range,
             Expr::Assignment(e) => e.range,
@@ -3238,6 +3403,8 @@ pub enum ProductLabelSyntax {
     Bare,
     /// An explicit symbol label such as `#name:` or `#":":`.
     ExplicitSymbol,
+    /// Inferred from the bare identifier in `_: name` source syntax.
+    Inferred,
 }
 
 /// A tuple literal written with product syntax.

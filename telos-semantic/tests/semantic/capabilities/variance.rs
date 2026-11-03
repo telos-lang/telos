@@ -38,11 +38,9 @@ class Invariant<T> {}
 class Parent<+T> {}
 class Child<T> is Parent<T> {}
 class Probe {
-  @class
-  accept(_ value: Producer<Animal>) -> Unit { ... }
+  Self.accept(_ value: Producer<Animal>) -> Unit { ... }
 
-  @class
-  run(_ value: Producer<Cat>) {
+  Self.run(_ value: Producer<Cat>) -> Unit {
     let accepted = Probe.accept(value)
   }
 }
@@ -145,8 +143,7 @@ class Base<F: Type -> Type> {
 class Child is Base<List> {}
 
 class Probe {
-  @class
-  run(_ child: Child) {
+  Self.run(_ child: Child) -> Unit {
     let nested = child.nested()
     let higher = child.higher()
   }
@@ -170,11 +167,9 @@ fn source_class_side_self_is_distinct_from_ambient_class_generic() {
         r#"
 class Box<T> {}
 class Generic<T> {
-  @class
-  class_self() -> Box<Self> { 0 }
+  Self.class_self() -> Box<Self> { 0 }
 
-  @class
-  class_generic() -> T { 0 }
+  Self.class_generic() -> T { 0 }
 }
 "#,
     );

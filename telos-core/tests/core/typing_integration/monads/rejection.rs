@@ -12,12 +12,12 @@ fn monad_constructor_conflicts_with_unrelated_value_constructor() {
     let source = with_monads(
         r#"
 class ConstructorConflictProbe {
-    @class
-    run(
+
+    Self.run(
         _ monad: StringEitherMonad,
         _ value: Box<Int>,
         _ next: (Int) -> Box<Bool>
-    ) {
+    ) -> Unit {
         let bad = MonadAlgorithms.bind(monad, value, next)
     }
 }
@@ -46,8 +46,8 @@ fn differing_fixed_either_arguments_cannot_unify_as_one_constructor() {
     let source = with_monads(
         r#"
 class ConstructorAgreement {
-    @class
-    same<F: Type -> Type, A, B>(
+
+    Self.same<F: Type -> Type, A, B>(
         _ left: F<A>,
         _ right: F<B>
     ) -> F<B> {
@@ -56,11 +56,11 @@ class ConstructorAgreement {
 }
 
 class FixedArgumentConflictProbe {
-    @class
-    run(
+
+    Self.run(
         _ left: Either<String, Int>,
         _ right: Either<Bool, Bool>
-    ) {
+    ) -> Unit {
         let bad = ConstructorAgreement.same(left, right)
     }
 }
@@ -86,15 +86,15 @@ fn unconstrained_constructor_parameter_is_reported_not_invented() {
     let source = with_monads(
         r#"
 class UnderconstrainedConstructor {
-    @class
-    fabricate<F: Type -> Type, A>(_ value: A) -> F<A> {
+
+    Self.fabricate<F: Type -> Type, A>(_ value: A) -> F<A> {
         throw Error.new("unreachable")
     }
 }
 
 class UnderconstrainedConstructorProbe {
-    @class
-    run() {
+
+    Self.run() -> Unit {
         let bad = UnderconstrainedConstructor.fabricate(42)
     }
 }

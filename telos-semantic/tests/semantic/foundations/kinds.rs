@@ -360,7 +360,7 @@ fn type_data_case_cannot_be_used_as_a_runtime_value() {
     let source: Arc<str> = Arc::from(
         "data Shape { Scalar }\n\
          class Probe {\n\
-           @class run() {\n\
+           Self.run() -> Shape {\n\
              let value = Shape::Scalar\n\
              value\n\
            }\n\

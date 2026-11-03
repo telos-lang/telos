@@ -15,10 +15,9 @@ fn associated_owner_rejects_runtime_value_type_form() {
     let source: Arc<str> = Arc::from(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = 42
-    x::m
+    let rejected = x::m
   }
 }
 "#,
@@ -45,9 +44,8 @@ fn associated_owner_rejects_generic_parameter() {
     let source: Arc<str> = Arc::from(
         r#"
 class Box<T> {
-  @class
-  run() {
-    T::m
+  Self.run() -> Unit {
+    let rejected = T::m
   }
 }
 "#,
@@ -79,12 +77,10 @@ data Option<T> {
 }
 
 class Test {
-  @class
-  test_some() {
+  Self.test_some() -> Option<Int> {
     Option<Int>::Some(42)
   }
-  @class
-  test_none() {
+  Self.test_none() -> Option<Int> {
     Option<Int>::None
   }
 }
@@ -151,13 +147,11 @@ impl<T, E> Result<T, E> {
 }
 
 class Probe {
-  @class
-  contextual<U, E>() -> Option<Result<U, E>> {
+  Self.contextual<U, E>() -> Option<Result<U, E>> {
     Option::None
   }
 
-  @class
-  conditional(_ flag: Bool) -> Option<Int> {
+  Self.conditional(_ flag: Bool) -> Option<Int> {
     if flag {
       Option::None
     } else {
@@ -165,13 +159,11 @@ class Probe {
     }
   }
 
-  @class
-  conflicting_owner() -> Option<String> {
+  Self.conflicting_owner() -> Option<String> {
     Option<Int>::None
   }
 
-  @class
-  no_context() {
+  Self.no_context() -> Dynamic {
     Option::None
   }
 }
@@ -324,21 +316,18 @@ fn associated_inheritance_keeps_lookup_owner_and_defining_owner_distinct() {
     let source: Arc<str> = Arc::from(
         r#"
 class Animal {
-  @class kind() { 1 }
+  Self.kind() -> Int { 1 }
 }
 
 class Dog is Animal {
-  @class kind() { 2 }
+  Self.kind() -> Int { 2 }
 }
 
 class Cat is Animal {
 }
 
 class Probe {
-  @class run() {
-    let a = &Dog.kind...
-    let b = &Cat.kind...
-  }
+  Self.run() -> Unit {
 }
 "#,
     );
@@ -443,12 +432,10 @@ data Expr<T> {
 }
 
 class Test {
-  @class
-  run_ok() {
+  Self.run_ok() -> Expr<Int> {
     Expr<Int>::IntLit(42)
   }
-  @class
-  run_bad() {
+  Self.run_bad() -> Expr<String> {
     Expr<String>::IntLit(42)
   }
 }
@@ -481,20 +468,16 @@ data Option<T> {
 }
 
 class Test {
-  @class
-  bad_reify_some() {
+  Self.bad_reify_some() -> Dynamic {
     &Option::Some(_)
   }
-  @class
-  bad_reify_none() {
+  Self.bad_reify_none() -> Dynamic {
     Option::None
   }
-  @class
-  bad_reify_family() {
+  Self.bad_reify_family() -> Dynamic {
     &Option::Some...
   }
-  @class
-  good_reify_concrete() {
+  Self.good_reify_concrete() -> (Int) -> Option<Int> {
     &Option<Int>::Some(_)
   }
 }
@@ -527,14 +510,10 @@ fn contextual_enum_expressions_use_expected_owner_and_reject_union_ambiguity() {
 data Choice<T> { Some(_ value: T) None }
 data Other { None }
 class Probe {
-  @class
-  singleton() -> Choice<Int> { None }
-  @class
-  payload() -> Choice<Int> { Some(42) }
-  @class
-  ambiguous() -> Choice<Int> | Other { None }
-  @class
-  no_context() { let x = None }
+  Self.singleton() -> Choice<Int> { None }
+  Self.payload() -> Choice<Int> { Some(42) }
+  Self.ambiguous() -> Choice<Int> | Other { None }
+  Self.no_context() -> Unit { let x = None }
 }
 "#,
     );
@@ -578,14 +557,10 @@ data Boxed<T> { some(_ value: T) none }
 data Text { some(_ value: String) }
 data Restricted<T> { take(_ value: Bool) -> Restricted<Bool> other }
 class Probe {
-  @class
-  forward() -> Boxed<Int> | Boxed<String> { some(1) }
-  @class
-  reverse() -> Boxed<String> | Boxed<Int> { some(1) }
-  @class
-  distinct() -> Text | Boxed<Int> { some(1) }
-  @class
-  gadt() -> Restricted<Int> | Restricted<Bool> { take(true) }
+  Self.forward() -> Boxed<Int> | Boxed<String> { some(1) }
+  Self.reverse() -> Boxed<String> | Boxed<Int> { some(1) }
+  Self.distinct() -> Text | Boxed<Int> { some(1) }
+  Self.gadt() -> Restricted<Int> | Restricted<Bool> { take(true) }
 }
 "#,
     );
@@ -610,8 +585,7 @@ fn contextual_enum_repeated_specialization_singleton_remains_ambiguous() {
         r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  run() -> Boxed<Int> | Boxed<String> { none }
+  Self.run() -> Boxed<Int> | Boxed<String> { none }
 }
 "#,
     );
@@ -640,10 +614,8 @@ fn contextual_enum_candidate_probes_preserve_nested_payloads_and_flow() {
         r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  nested() -> Boxed<Boxed<Int>> | Boxed<Boxed<String>> { some(some(1)) }
-  @class
-  mutable() -> Boxed<Int> | Boxed<String> {
+  Self.nested() -> Boxed<Boxed<Int>> | Boxed<Boxed<String>> { some(some(1)) }
+  Self.mutable() -> Boxed<Int> | Boxed<String> {
     let mut value: Boxed<Int> | Boxed<String> = some(0)
     value = some(1)
     value
@@ -660,8 +632,7 @@ fn contextual_enum_unknown_payload_does_not_refute_an_alternative() {
         r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  run() -> Boxed<Int> | Boxed<String> { some(missing) }
+  Self.run() -> Boxed<Int> | Boxed<String> { some(missing) }
 }
 "#,
     );
@@ -683,8 +654,7 @@ fn contextual_enum_symbolic_candidate_keeps_its_inference_context() {
 data Boxed<T> { some(_ value: T) none }
 data Text { some(_ value: String) }
 class Probe {
-  @class
-  run() -> Boxed<Int> {
+  Self.run() -> Boxed<Int> {
     let value: Boxed<_> | Text = some(1)
     match value { Boxed::some(item) => Boxed<Int>::some(item) }
   }
@@ -717,7 +687,7 @@ fn contextual_enum_all_payload_candidates_refuted_report_argument_mismatch() {
         r#"
 data Text { make(_ value: String) }
 data Boolean { make(_ value: Bool) }
-class Probe { @class run() -> Text | Boolean { make(1) } }
+class Probe { Self.run() -> Text | Boolean { make(1) } }
 "#,
     );
     let diagnostics = case.analysis.snapshot.diagnostics.values().flat_map(|items| items.iter()).collect::<Vec<_>>();
@@ -738,7 +708,7 @@ fn contextual_enum_symbolic_union_rejects_nonproper_members() {
     let case = crate::semantic::adts::support::analyze_adt(
         r#"
 data Boxed<T> { some(_ value: T) none }
-class Probe { @class run() { let value: Boxed<_> | Boxed = some(1) } }
+class Probe { Self.run() -> Unit { let value: Boxed<_> | Boxed = some(1) } }
 "#,
     );
     assert!(
@@ -755,12 +725,10 @@ fn contextual_enum_candidates_respect_private_construction() {
         r#"
 data Secret { @private make(_ value: Int) @private none }
 data Public { make(_ value: Int) none }
-impl Secret { @class factory() -> Secret { make(1) } }
+impl Secret { Self.factory() -> Secret { make(1) } }
 class Probe {
-  @class
-  constructor() -> Secret | Public { make(1) }
-  @class
-  singleton() -> Secret | Public { none }
+  Self.constructor() -> Secret | Public { make(1) }
+  Self.singleton() -> Secret | Public { none }
 }
 "#,
     );
@@ -773,12 +741,9 @@ fn contextual_enum_private_variants_reject_qualified_acquisition() {
         r#"
 data Secret { @private make(_ value: Int) @private none }
 class Probe {
-  @class
-  constructor() { Secret::make(1) }
-  @class
-  singleton() { Secret::none }
-  @class
-  reference() { &Secret::make(_) }
+  Self.constructor() -> Secret { Secret::make(1) }
+  Self.singleton() -> Secret { Secret::none }
+  Self.reference() -> Dynamic { &Secret::make(_) }
 }
 "#,
     );
@@ -797,21 +762,16 @@ fn contextual_enum_canonical_contexts_preserve_qualified_identity() {
     let source = r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  accept(_ value: Boxed<Int>) -> Boxed<Int> { value }
-  @class
-  contextual() -> Boxed<Int> {
+  Self.accept(_ value: Boxed<Int>) -> Boxed<Int> { value }
+  Self.contextual() -> Boxed<Int> {
     let mut value: Boxed<Int> = none
     value = some(1)
     Probe.accept(some(2))
     some(3)
   }
-  @class
-  qualified() -> Boxed<Int> { Boxed<Int>::some(3) }
-  @class
-  nested() -> Boxed<Boxed<Int>> { some(some(4)) }
-  @class
-  shadow() -> Boxed<Int> {
+  Self.qualified() -> Boxed<Int> { Boxed<Int>::some(3) }
+  Self.nested() -> Boxed<Boxed<Int>> { some(some(4)) }
+  Self.shadow() -> Boxed<Int> {
     let some = |value: Int| { Boxed<Int>::some(value) }
     some(5)
   }
@@ -856,14 +816,10 @@ fn contextual_enum_reports_missing_shapes_payload_conflicts_and_no_context() {
         r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  missing() -> Boxed<Int> { absent }
-  @class
-  wrong_shape() -> Boxed<Int> { some(1, 2) }
-  @class
-  wrong_payload() -> Boxed<Int> { some("wrong") }
-  @class
-  no_context() { let x = none; let y = some(1) }
+  Self.missing() -> Boxed<Int> { absent }
+  Self.wrong_shape() -> Boxed<Int> { some(1, 2) }
+  Self.wrong_payload() -> Boxed<Int> { some("wrong") }
+  Self.no_context() -> Unit { let x = none; let y = some(1) }
 }
 "#,
     );
@@ -899,10 +855,8 @@ fn contextual_enum_symbolic_owner_infers_payload_and_rejects_empty_evidence() {
         r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  payload() -> Boxed<Int> { let x: Boxed<_> = some(1); x }
-  @class
-  singleton() { let x: Boxed<_> = none }
+  Self.payload() -> Boxed<Int> { let x: Boxed<_> = some(1); x }
+  Self.singleton() -> Unit { let x: Boxed<_> = none }
 }
 "#,
     );
@@ -936,8 +890,7 @@ fn contextual_enum_gadt_union_excludes_refuted_owners() {
 data Restricted<T> { take(_ value: Bool) -> Restricted<Bool> }
 data Plain { take(_ value: Int) }
 class Probe {
-  @class
-  run() -> Restricted<Int> | Plain { take(42) }
+  Self.run() -> Restricted<Int> | Plain { take(42) }
 }
 "#,
     );
@@ -961,12 +914,10 @@ fn contextual_enum_if_and_while_patterns_preserve_annotations_and_assignments() 
         r#"
 data Boxed<T> { some(_ value: T) none }
 class Probe {
-  @class
-  conditional(_ value: Boxed<Int>) -> Int {
+  Self.conditional(_ value: Boxed<Int>) -> Int {
     if let some(item) = value { item } else { 0 }
   }
-  @class
-  loop(_ value: Boxed<Int>) -> Int {
+  Self.loop(_ value: Boxed<Int>) -> Int {
     let mut remaining: Boxed<Int> = value
     let mut result: Int = 0
     while let some(item) = remaining {
@@ -986,7 +937,7 @@ fn contextual_enum_impossible_gadt_case_reports_conflicting_specialization() {
     let case = crate::semantic::adts::support::analyze_adt(
         r#"
 data Expr<T> { boolean(_ value: Bool) -> Expr<Bool> integer(_ value: Int) -> Expr<Int> }
-class Probe { @class run() -> Expr<Int> { boolean(true) } }
+class Probe { Self.run() -> Expr<Int> { boolean(true) } }
 "#,
     );
     case.assert_diagnostic_primary_contains(DiagnosticCode::AssociatedGadtOwnerConflict, "boolean(true)");
@@ -1006,8 +957,7 @@ data Wrapped<T> {
 class Holder<T> {
   mut _current: Wrapped<T>
 
-  @constructor
-  new(_ value: T) {
+  init Self(_ value: T) {
     _current = wrap(value)
   }
 
@@ -1042,8 +992,7 @@ trait Stream {
   next -> Envelope<Self::Item>
 }
 class Probe {
-  @class
-  consume<I>(_ source: I) -> Int
+  Self.consume<I>(_ source: I) -> Int
     where I |= Stream
   {
     let mut cursor: I = source
@@ -1066,8 +1015,7 @@ fn contextual_enum_completion_mutable_generic_flow_preserves_case_owner() {
         r#"
 data Envelope<T> { some(_ value: T) none }
 class Carrier<T> {
-  @class
-  advance(_ input: T) -> Envelope<T> {
+  Self.advance(_ input: T) -> Envelope<T> {
     let mut state: Envelope<T> = some(input)
     if let some(value) = state {
       state = none

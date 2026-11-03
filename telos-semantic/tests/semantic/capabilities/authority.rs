@@ -140,12 +140,10 @@ fn assert_method_call_evidence(analysis: &CallableAnalysis, expression: &Express
 fn direct_constructor_result_is_proven_and_records_constructor_dependency() {
     let source_text = r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = CellNum.new()
   }
 }
@@ -170,17 +168,14 @@ class Probe {
 fn class_factory_tail_inference_propagates_constructor_proof_to_callsite() {
     let source_text = r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 
-  @class
-  of() {
+  Self.of() -> CellNum {
     CellNum.new()
   }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = CellNum.of()
   }
 }
@@ -211,14 +206,12 @@ class Probe {
 fn refuted_annotation_cannot_override_proven_constructor_type_or_downstream_dispatch() {
     let source_text = r#"
 class CellNum {
-  @constructor
-  new() {} // implicitly -> Self
+  init Self() {} // implicitly -> Self
 
   cellOnly() -> Int { 1 } // -> Int - exact syntax (literal) evidence
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Int = CellNum.new()
     let y = x.cellOnly()
   }
@@ -259,14 +252,12 @@ fn compatible_supertype_annotation_is_proven_but_narrow_value_knowledge_is_prese
     let source_text = r#"
 class Base {}
 class Derived is Base {
-  @constructor
-  new() {}
+  init Self() {}
 
   derivedOnly() -> Int { 1 }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Base = Derived.new()
     let y = x.derivedOnly()
   }
@@ -314,8 +305,7 @@ class Probe {
 fn unknown_initializer_allows_developer_annotation_to_supply_binding_knowledge() {
     let source_text = r#"
 class Probe {
-  @class
-  run(value) {
+  Self.run(value) -> Unit {
     let x: Int = value
   }
 }
@@ -343,17 +333,14 @@ class Probe {
 fn argument_refutation_does_not_erase_independently_known_call_return_type() {
     let source_text = r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 
-  @class
-  fromInt(_ value: Int) -> CellNum {
+  Self.fromInt(_ value: Int) -> CellNum {
     CellNum.new()
   }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = CellNum.fromInt("bad")
   }
 }
@@ -412,12 +399,10 @@ class Probe {
 fn return_annotation_refutation_preserves_proven_tail_expression_evidence() {
     let source_text = r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Factory {
-  @class
-  make() -> Int {
+  Self.make() -> Int {
     CellNum.new()
   }
 }
@@ -446,13 +431,11 @@ class Factory {
 fn inherited_constructor_specializes_self_before_annotation_refutation() {
     let source_text = r#"
 class Base {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Derived is Base {}
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: String = Derived.new()
   }
 }
@@ -493,11 +476,9 @@ class Probe {
 fn ordinary_inherited_class_return_is_not_specialized_like_constructor_self() {
     let source_text = r#"
 class Base {
-  @constructor
-  new() {}
+  init Self() {}
 
-  @class
-  ordinary() -> Base {
+  Self.ordinary() -> Base {
     Base.new()
   }
 }
@@ -505,8 +486,7 @@ class Base {
 class Derived is Base {}
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let constructed = Derived.new() // -> Derived
     let ordinary = Derived.ordinary() // -> Base
   }
@@ -533,8 +513,7 @@ class Probe {
 fn binding_kind_controls_mutability_and_immutable_write_preserves_state() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut mutable = 1
     mutable = 2
     const constant = 1
@@ -564,8 +543,7 @@ class Probe {
 fn same_scope_redeclaration_preserves_first_binding_identity_and_fact() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = 1
     let value = "shadow attempt"
     let copy = value
@@ -587,8 +565,7 @@ class Probe {
 fn missing_initializer_stays_ineligible_instead_of_laundering_annotation() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     const constant: Int
     let annotated: Int
     let plain
@@ -624,8 +601,7 @@ class Probe {
 fn exact_literal_proof_refutes_annotation_and_remains_current_binding_knowledge() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: String = 42
   }
 }
@@ -675,8 +651,7 @@ class Probe {
 fn exact_literal_proof_validates_supertype_annotation_without_losing_precision() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Number = 42
   }
 }
@@ -716,8 +691,7 @@ class Probe {
 fn binding_contract_explanation_preserves_actual_and_relation_outcome() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Number = 42
   }
 }
@@ -751,8 +725,7 @@ class Probe {
 fn annotation_diagnostic_root_cause_marks_binding_without_erasing_value() {
     let source_text = r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Missing = 42
   }
 }
@@ -779,74 +752,33 @@ class Probe {
 }
 
 #[test]
-fn unannotated_callable_summary_distinguishes_value_unit_and_never_paths() {
+fn methods_without_declared_result_are_rejected_for_all_body_paths() {
     let source_text = r#"
 class Probe {
-  @class
-  explicit() {
-    return 42
-  }
-
-  @class
-  tail() {
-    42
-  }
-
-  @class
-  binding() {
-    const x = 42
-  }
-
-  @class
-  abrupt() {
-    throw 42
-  }
+  Self.explicit() { return 42 }
+  Self.tail() { 42 }
+  Self.binding() { const x = 42 }
+  Self.abrupt() { throw 42 }
 }
 "#;
-    let (module, _source, analysis) = analyze(source_text);
-    let int_ty = ty(&analysis, &module, "Int");
-    let unit_ty = analysis.snapshot.store.unit();
-    let never_ty = analysis.snapshot.store.never();
-    let surface = analysis.snapshot.surfaces.get(&decl(&module, "Probe")).unwrap();
-
-    let return_type = |name: &str| {
-        surface
-            .get_callable(DispatchSide::Class, &Selector::method(name, vec![]).unwrap())
-            .unwrap()
-            .return_type
-            .ty()
-    };
-
-    assert_eq!(return_type("explicit"), Some(int_ty));
-    assert_eq!(return_type("tail"), Some(int_ty));
-    assert_eq!(return_type("binding"), Some(unit_ty));
-    assert_eq!(return_type("abrupt"), Some(never_ty));
-
-    for name in ["explicit", "tail", "binding", "abrupt"] {
-        let id = zero_arg_callable(&module, "Probe", name, DispatchSide::Class);
-        let body = callable_analysis(&analysis, &id);
-        assert_eq!(
-            body.exits.normal_returns.len(),
-            if name == "abrupt" { 0 } else { 1 },
-            "summary paths for {name}"
-        );
-    }
+    let (_module, _source, analysis) = analyze(source_text);
+    assert!(
+        analysis.snapshot.has_errors(),
+        "method declarations must not infer value, Unit, or Never results"
+    );
 }
-
 #[test]
 fn exact_dispatch_does_not_upgrade_assumed_source_return() {
     let f = Fixture::new(
         r#"
 class Echo {
-  @class
-  echo(_ value: String) -> String {
+  Self.echo(_ value: String) -> String {
     value
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Echo.echo("hello")
   }
 }
@@ -864,18 +796,15 @@ fn established_body_certifies_declared_public_return_without_narrowing_api() {
         r#"
 class Animal {}
 class Dog is Animal {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Factory {
-  @class
-  make() -> Animal {
+  Self.make() -> Animal {
     Dog.new()
   }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Factory.make()
   }
 }
@@ -894,14 +823,12 @@ fn invalid_tail_recovery_knowledge_is_not_published_as_inferred_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  broken() {
+  Self.broken() {
     let value: Int = "wrong"
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.broken()
   }
 }
@@ -917,8 +844,7 @@ fn incompatible_body_refutes_source_contract_without_establishing_it() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  broken() -> Int {
+  Self.broken() -> Int {
     "wrong"
   }
 }
@@ -935,8 +861,7 @@ fn assumed_body_yields_satisfied_assumed_validation() {
     let f = Fixture::new(
         r#"
 class Echo {
-  @class
-  echo(_ value: String) -> String {
+  Self.echo(_ value: String) -> String {
     value
   }
 }
@@ -955,8 +880,7 @@ fn vacuous_never_body_yields_satisfied_established_validation() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  abrupt() -> String {
+  Self.abrupt() -> String {
     throw "error"
   }
 }
@@ -976,8 +900,7 @@ fn dynamic_return_yields_dynamic_boundary_validation() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  dynamo() -> Dynamic {
+  Self.dynamo() -> Dynamic {
     1
   }
 }
@@ -993,15 +916,13 @@ fn refuted_return_contract_is_not_upgraded_by_caller_callsite() {
     let f = Fixture::new(
         r#"
 class Broken {
-  @class
-  make() -> Int {
+  Self.make() -> Int {
     "string"
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Broken.make()
   }
 }

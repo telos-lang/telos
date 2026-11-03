@@ -701,8 +701,8 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
 
     let api_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_api").unwrap()]));
     let client_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_client").unwrap()]));
-    let api_source = "class Api { @class value() { \"result\" } }\nexport Api\n";
-    let client_source = "import metadata_api.Api\nclass Client { @class value() { Api.value() } }\nexport Client\n";
+    let api_source = "class Api { Self.value() -> String { \"result\" } }\nexport Api\n";
+    let client_source = "import metadata_api.Api\nclass Client { Self.value() -> String { Api.value() } }\nexport Client\n";
     let parse_unit = |module: &ModuleId, source: &str| {
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);

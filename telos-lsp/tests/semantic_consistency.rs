@@ -28,7 +28,7 @@ async fn completion_and_inlay_hints_share_the_same_semantic_fact() {
 #[tokio::test]
 async fn trusted_system_print_return_never_surfaces_as_option_in_ide_hints() {
     let uri = "file:///tmp/telos-system-print-return.telos";
-    let source = "class Demo {\n  run() {\n    System.print(\"hello\")\n  }\n}\n";
+    let source = "class Demo {\n  run() -> Unit {\n    System.print(\"hello\")\n  }\n}\n";
 
     let mut lsp = TestLsp::start().await;
     lsp.initialize(None).await;

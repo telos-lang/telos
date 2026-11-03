@@ -13,16 +13,15 @@ fn ordinary_if_true_selector_on_non_bool_receiver_is_not_control_flow() {
     let f = Fixture::new(
         r#"
 class Strange {
-  @constructor new() {}
+  init Self() {}
 
-  ifTrue(_ yes, ifFalse no) -> String {
+  ifTrue(_ yes: () -> Int, ifFalse no: () -> Int) -> String {
     "ordinary"
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Strange.new().ifTrue(|| { 1 }, ifFalse: || { 2 })
   }
 }
@@ -45,16 +44,15 @@ fn ordinary_while_true_selector_on_non_block_receiver_is_not_control_flow() {
     let f = Fixture::new(
         r#"
 class Strange {
-  @constructor new() {}
+  init Self() {}
 
-  whileTrue(_ body) -> String {
+  whileTrue(_ body: () -> Int) -> String {
     "ordinary"
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Strange.new().whileTrue(|| { 1 })
   }
 }

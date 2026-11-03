@@ -82,7 +82,7 @@ fn match_product_model_shape() {
 fn match_resolution_recorded_in_callable_analysis() {
     let source = r#"
 class Test {
-    run() {
+    run() -> Int {
         const x = 42
         const y = match x {
             _ => 1
@@ -105,7 +105,7 @@ class Test {
 
 #[test]
 fn match_res_01_wildcard_root_records_total_resolution() {
-    let case = analyze_adt("data Status { Ready Done }\nclass Test { run(_ value: Status) { match value { _ => 1 } } }\n");
+    let case = analyze_adt("data Status { Ready Done }\nclass Test { run(_ value: Status) -> Int { match value { _ => 1 } } }\n");
     let handle = case.only_match();
     handle.assert_exhaustive();
     assert!(handle.resolution().arms[0].bindings.is_empty());
@@ -113,7 +113,7 @@ fn match_res_01_wildcard_root_records_total_resolution() {
 
 #[test]
 fn match_res_02_qualified_singleton_has_one_exact_candidate() {
-    let case = analyze_adt("data Status { Ready Done }\nclass Test { run(_ value: Status) { match value { Status::Ready => 1 _ => 0 } } }\n");
+    let case = analyze_adt("data Status { Ready Done }\nclass Test { run(_ value: Status) -> Int { match value { Status::Ready => 1 _ => 0 } } }\n");
     let handle = case.only_match();
     handle.assert_arm_candidate_variants(
         0,
@@ -123,7 +123,7 @@ fn match_res_02_qualified_singleton_has_one_exact_candidate() {
 
 #[test]
 fn match_res_03_qualified_nullary_has_constructor_identity() {
-    let case = analyze_adt("data Status { Ready() Done }\nclass Test { run(_ value: Status) { match value { Status::Ready() => 1 _ => 0 } } }\n");
+    let case = analyze_adt("data Status { Ready() Done }\nclass Test { run(_ value: Status) -> Int { match value { Status::Ready() => 1 _ => 0 } } }\n");
     let handle = case.only_match();
     handle.assert_arm_candidate_variants(
         0,
@@ -134,7 +134,7 @@ fn match_res_03_qualified_nullary_has_constructor_identity() {
 #[test]
 fn match_res_04_exact_positional_constructor_projects_field() {
     let case =
-        analyze_adt("data Status { Ready(_ code: Int) Done }\nclass Test { run(_ value: Status) { match value { Status::Ready(code) => code _ => 0 } } }\n");
+        analyze_adt("data Status { Ready(_ code: Int) Done }\nclass Test { run(_ value: Status) -> Int { match value { Status::Ready(code) => code _ => 0 } } }\n");
     let handle = case.only_match();
     assert_eq!(handle.arm(0).resolution().bindings.len(), 1);
     handle.arm(0).assert_binding_names(&["code"]);
@@ -143,7 +143,7 @@ fn match_res_04_exact_positional_constructor_projects_field() {
 #[test]
 fn match_res_05_exact_labeled_constructor_uses_external_label() {
     let case = analyze_adt(
-        "data Status { Ready(named code: Int) Done }\nclass Test { run(_ value: Status) { match value { Status::Ready(named: code) => code _ => 0 } } }\n",
+        "data Status { Ready(named code: Int) Done }\nclass Test { run(_ value: Status) -> Int { match value { Status::Ready(named: code) => code _ => 0 } } }\n",
     );
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["code"]);
@@ -152,7 +152,7 @@ fn match_res_05_exact_labeled_constructor_uses_external_label() {
 #[test]
 fn match_res_06_contextual_some_uses_scrutinee_owner() {
     let case = analyze_adt(
-        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run(_ value: Option<Int>) { match value { Some(x) => x None => 0 } } }\n",
+        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run(_ value: Option<Int>) -> Int { match value { Some(x) => x None => 0 } } }\n",
     );
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x"]);
@@ -162,7 +162,7 @@ fn match_res_06_contextual_some_uses_scrutinee_owner() {
 #[test]
 fn match_res_07_contextual_none_resolves_singleton_member() {
     let case = analyze_adt(
-        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run(_ value: Option<Int>) { match value { Some(_) => 1 None => 0 } } }\n",
+        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run(_ value: Option<Int>) -> Int { match value { Some(_) => 1 None => 0 } } }\n",
     );
     let handle = case.only_match();
     assert_eq!(handle.arm(1).resolution().bindings.len(), 0);
@@ -170,7 +170,7 @@ fn match_res_07_contextual_none_resolves_singleton_member() {
 
 #[test]
 fn match_res_08_ambiguous_contextual_owner_reports_no_arbitrary_candidate() {
-    let case = analyze_adt("data Left { Same }\ndata Right { Same }\nclass Test { run(_ value: Left | Right) { match value { Same => 1 _ => 0 } } }\n");
+    let case = analyze_adt("data Left { Same }\ndata Right { Same }\nclass Test { run(_ value: Left | Right) -> Int { match value { Same => 1 _ => 0 } } }\n");
     case.assert_diagnostic_primary_contains(telos_semantic::diagnostic::DiagnosticCode::MatchPatternUnresolved, "Same");
     let handle = case.only_match();
     let arm = handle.arm(0);
@@ -194,7 +194,7 @@ fn match_res_08_ambiguous_contextual_owner_reports_no_arbitrary_candidate() {
 #[test]
 fn match_res_09_nested_contextual_resolution_uses_specialized_payload_domain() {
     let case = analyze_adt(
-        "data Result<T, E> { Ok(_ value: T) -> Result<T, E> Error(_ value: E) -> Result<T, E> }\ndata Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run(_ value: Option<Result<Int, String>>) { match value { Some(Ok(x)) => x Some(Error(x)) => 0 None => 0 } } }\n",
+        "data Result<T, E> { Ok(_ value: T) -> Result<T, E> Error(_ value: E) -> Result<T, E> }\ndata Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run(_ value: Option<Result<Int, String>>) -> Int { match value { Some(Ok(x)) => x Some(Error(x)) => 0 None => 0 } } }\n",
     );
     let handle = case.only_match();
     assert_eq!(handle.arm(0).resolution().bindings.len(), 1);
@@ -202,7 +202,7 @@ fn match_res_09_nested_contextual_resolution_uses_specialized_payload_domain() {
 
 #[test]
 fn match_res_10_callable_family_includes_only_callable_candidates() {
-    let case = analyze_adt("data Animal { Dog Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) { match value { Dog(...) => 1 _ => 0 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog(...) => 1 _ => 0 } } }\n");
     let arm = case.only_match().arm(0);
     assert!(arm.resolution().bindings.is_empty());
     let PatternResolution::Variant(pattern) = &arm.resolution().pattern else {
@@ -219,7 +219,7 @@ fn match_res_10_callable_family_includes_only_callable_candidates() {
 #[test]
 fn match_res_11_prefix_gap_records_candidate_specific_projection() {
     let case = analyze_adt(
-        "data Animal { Dog(_ name: String) Dog(_ name: String, age: Int, breed: String) }\nclass Test { run(_ value: Animal) { match value { Dog(name, ..., breed: b) => 1 _ => 0 } } }\n",
+        "data Animal { Dog(_ name: String) Dog(_ name: String, age: Int, breed: String) }\nclass Test { run(_ value: Animal) -> Int { match value { Dog(name, ..., breed: b) => 1 _ => 0 } } }\n",
     );
     assert!(matches!(
         case.only_match().arm(0).resolution().pattern,
@@ -230,7 +230,7 @@ fn match_res_11_prefix_gap_records_candidate_specific_projection() {
 #[test]
 fn match_res_12_suffix_label_gap_matches_canonical_selector_pattern() {
     let case = analyze_adt(
-        "data Animal { Dog(_ name: String) Dog(_ name: String, age: Int, breed: String) }\nclass Test { run(_ value: Animal) { match value { Dog(..., breed: b) => 1 _ => 0 } } }\n",
+        "data Animal { Dog(_ name: String) Dog(_ name: String, age: Int, breed: String) }\nclass Test { run(_ value: Animal) -> Int { match value { Dog(..., breed: b) => 1 _ => 0 } } }\n",
     );
     assert!(matches!(
         case.only_match().arm(0).resolution().pattern,
@@ -241,7 +241,7 @@ fn match_res_12_suffix_label_gap_matches_canonical_selector_pattern() {
 #[test]
 fn match_res_13_prefix_and_suffix_gap_join_field_projections() {
     let case = analyze_adt(
-        "data Animal { Dog(_ name: String) Dog(_ name: String, age: Int, breed: String) }\nclass Test { run(_ value: Animal) { match value { Dog(name, ..., breed: b) => name _ => \"unknown\" } } }\n",
+        "data Animal { Dog(_ name: String) Dog(_ name: String, age: Int, breed: String) }\nclass Test { run(_ value: Animal) -> String { match value { Dog(name, ..., breed: b) => name _ => \"unknown\" } } }\n",
     );
     assert!(matches!(
         case.only_match().arm(0).resolution().pattern,
@@ -251,7 +251,7 @@ fn match_res_13_prefix_and_suffix_gap_join_field_projections() {
 
 #[test]
 fn match_res_14_whole_family_candidate_set_is_explicit() {
-    let case = analyze_adt("data Animal { Dog Dog() Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 Cat => 2 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 Cat => 2 } } }\n");
     let handle = case.only_match();
     let candidates = match &handle.arm(0).resolution().pattern {
         telos_semantic::match_semantics::PatternResolution::Variant(pattern) => pattern.candidates.len(),
@@ -262,7 +262,7 @@ fn match_res_14_whole_family_candidate_set_is_explicit() {
 
 #[test]
 fn match_res_15_candidate_order_is_stable_across_repeated_analysis() {
-    let source = "data Animal { Dog Dog() Dog(_ name: String) }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 } } }\n";
+    let source = "data Animal { Dog Dog() Dog(_ name: String) }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 } } }\n";
     let first = analyze_adt(source);
     let second = analyze_adt(source);
     let first_ids = match &first.only_match().arm(0).resolution().pattern {

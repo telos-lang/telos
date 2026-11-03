@@ -184,7 +184,7 @@ fn toolchain_with_docsite(root: &Path) -> PathBuf {
     directory
 }
 
-const UTIL_KEY: &str = "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n";
+const UTIL_KEY: &str = "class Key {\n  mut _n: Int\n\n  init Self(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int = _n\n}\n\nexport Key\n";
 
 fn standalone_app(root: &Path) -> PathBuf {
     write(
@@ -449,7 +449,7 @@ fn calc_with_tests(root: &Path, cases: &str) -> PathBuf {
     write(
         root,
         "calc/src/math.telos",
-        "class Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n",
+        "class Math {\n  Self.double(_ n: Int) -> Int = n * 2\n}\n\nexport Math\n",
     );
     write(root, "calc/tests/.telos", "expose .main\n");
     write(
@@ -549,7 +549,7 @@ fn a_development_dependency_is_visible_to_tests_and_invisible_to_production_code
     write(
         scratch.path(),
         "calc/src/math.telos",
-        "from testkit.suite import Suite\n\nclass Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n",
+        "from testkit.suite import Suite\n\nclass Math {\n  Self.double(_ n: Int) -> Int = n * 2\n}\n\nexport Math\n",
     );
     let status = archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]);
     assert_eq!(status, 1, "production code cannot see a dev-dependency");

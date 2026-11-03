@@ -453,31 +453,29 @@ impl OccurrenceBuilder<'_> {
                     Some(OccurrenceHint::Name(function.method.name.clone().into())),
                     None,
                 );
-                if let Some(body) = function.method.body.statements() {
-                    self.statements(body);
-                }
+                self.member_body(&function.method.body);
             }
             Statement::Class(class) => {
                 for member in &class.members {
                     match member {
                         telos_ast::ast::ClassMember::Method(method) => {
-                            if let Some(body) = method.body.statements() {
-                                self.statements(body);
-                            }
+                            self.member_body(&method.body);
                         }
+                        telos_ast::ast::ClassMember::Initializer(initializer) => self.member_body(&initializer.body),
                         telos_ast::ast::ClassMember::Getter(getter) => {
-                            if let Some(body) = getter.body.statements() {
-                                self.statements(body);
-                            }
+                            self.member_body(&getter.body);
                         }
                         telos_ast::ast::ClassMember::Setter(setter) => {
-                            if let Some(body) = setter.body.statements() {
-                                self.statements(body);
-                            }
+                            self.member_body(&setter.body);
                         }
-                        telos_ast::ast::ClassMember::Index(index) => self.statements(index.body.statements().unwrap_or(&[])),
+                        telos_ast::ast::ClassMember::Index(index) => self.member_body(&index.body),
                         telos_ast::ast::ClassMember::Field(field) => {
                             if let Some(default) = &field.default {
+                                self.expr(default, OccurrenceRole::Read);
+                            }
+                        }
+                        telos_ast::ast::ClassMember::StoredProperty(property) => {
+                            if let Some(default) = &property.default {
                                 self.expr(default, OccurrenceRole::Read);
                             }
                         }
@@ -530,24 +528,10 @@ impl OccurrenceBuilder<'_> {
                         continue;
                     };
                     match member {
-                        telos_ast::ast::BehaviorMember::Method(m) => {
-                            if let Some(body) = m.body.statements() {
-                                self.statements(body);
-                            }
-                        }
-                        telos_ast::ast::BehaviorMember::Getter(g) => {
-                            if let Some(body) = g.body.statements() {
-                                self.statements(body);
-                            }
-                        }
-                        telos_ast::ast::BehaviorMember::Setter(s) => {
-                            if let Some(body) = s.body.statements() {
-                                self.statements(body);
-                            }
-                        }
-                        telos_ast::ast::BehaviorMember::Index(i) => {
-                            self.statements(i.body.statements().unwrap_or(&[]));
-                        }
+                        telos_ast::ast::BehaviorMember::Method(m) => self.member_body(&m.body),
+                        telos_ast::ast::BehaviorMember::Getter(g) => self.member_body(&g.body),
+                        telos_ast::ast::BehaviorMember::Setter(s) => self.member_body(&s.body),
+                        telos_ast::ast::BehaviorMember::Index(i) => self.member_body(&i.body),
                     }
                 }
             }
@@ -557,6 +541,14 @@ impl OccurrenceBuilder<'_> {
     fn statements(&mut self, statements: &[Statement]) {
         for statement in statements {
             self.statement(statement);
+        }
+    }
+
+    fn member_body(&mut self, body: &telos_ast::ast::MemberBody) {
+        match body {
+            telos_ast::ast::MemberBody::Block(statements) => self.statements(statements),
+            telos_ast::ast::MemberBody::Expression(expression) => self.expr(expression, OccurrenceRole::Read),
+            telos_ast::ast::MemberBody::Declaration => {}
         }
     }
 
@@ -577,6 +569,10 @@ impl OccurrenceBuilder<'_> {
             Expr::SelfVar { range } => {
                 let site = self.record(*range, OccurrenceKind::Binding, role, None, None);
                 self.scopes.register_receiver_kind(site, SourceReceiverKind::SelfValue);
+            }
+            Expr::SelfClass { range } => {
+                let site = self.record(*range, OccurrenceKind::Binding, role, None, None);
+                self.scopes.register_receiver_kind(site, SourceReceiverKind::SelfClassObject);
             }
             Expr::CurrentModule { range } => {
                 self.record_targeted(

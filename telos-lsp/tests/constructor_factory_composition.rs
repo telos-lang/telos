@@ -4,20 +4,18 @@ use tower_lsp::lsp_types::Url;
 use crate::support::{MarkedSource, TestLsp, completion_labels};
 
 #[tokio::test]
-async fn constructor_factory_inference_is_authoritative_across_lsp_features() {
+async fn constructor_factory_signature_is_authoritative_across_lsp_features() {
     let source = MarkedSource::parse(
         r#"
 class CellNum {
   _raw: Int
 
-  @constructor
-  /*@constructor_decl*/new(_ raw: Int) {
+  init /*@initializer_decl*/Self(_ raw: Int) {
     _raw = raw
   }
 
-  @class
-  /*@factory_decl*/of(_ raw: Int) {
-    CellNum./*@constructor_call*/new(raw)
+  /*@factory_decl*/Self.of(_ raw: Int) -> CellNum {
+    CellNum./*@legacy_new_call*/new(raw)
   }
 
   value() -> Int {
@@ -29,7 +27,7 @@ const /*@binding_decl*/x: /*@annotation*/Int =
   CellNum./*@factory_call*/of(42)
 
 class Probe {
-  run() {
+  run() -> Int {
     /*@binding_use*/x./*@member_completion*/value()
   }
 }
@@ -47,12 +45,12 @@ class Probe {
     lsp.open_and_wait(&uri, &source.text).await;
 
     //
-    // 1. The factory itself must be inferred as returning CellNum.
+    // 1. The factory signature must publish its CellNum result.
     //
     // This is the central semantic fact:
     //
-    //     CellNum.new(raw)       -> CellNum   (@constructor)
-    //     CellNum.of(raw) body   -> CellNum
+    //     CellNum.new(raw)       -> CellNum   (legacy construction call)
+    //     CellNum.of(raw) signature -> CellNum
     //     CellNum.of(42)         -> CellNum
     //
     let factory_hover = lsp.hover(&uri, source.position("factory_call")).await;
@@ -61,19 +59,19 @@ class Probe {
 
     assert!(
         factory_hover_text.contains("CellNum"),
-        "factory hover must expose inferred CellNum return type:\n{factory_hover:#?}"
+        "factory hover must expose its declared CellNum return type:\n{factory_hover:#?}"
     );
 
     //
     // 2. The constructor call inside `of` must resolve to the actual
-    //    @constructor declaration.
+    //    initializer declaration.
     //
     let constructor_def = lsp
         .request(
             "textDocument/definition",
             json!({
                 "textDocument": { "uri": uri },
-                "position": source.position("constructor_call"),
+                "position": source.position("legacy_new_call"),
             }),
         )
         .await;
@@ -81,7 +79,7 @@ class Probe {
     assert_same_file_position(
         &constructor_def,
         &uri,
-        source.position("constructor_decl"),
+        source.position("initializer_decl"),
         "CellNum.new inside CellNum.of must resolve to the constructor",
     );
 

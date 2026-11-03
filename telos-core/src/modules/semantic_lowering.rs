@@ -14,7 +14,8 @@ use telos_semantic::checker::associated::{
 };
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::{
-    BindingId, CallableId, DataComponentId, DataConstructorId, ExpressionId, ImplId, InvocationTargetId, SemanticTargetId, VariantFieldId, VariantId,
+    BindingId, CallableId, DataComponentId, DataConstructorId, DeclarationId, ExpressionId, ImplId, InvocationTargetId, SemanticTargetId,
+    VariantFieldId, VariantId,
 };
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_semantic::types::denotation::{AssociatedValueDenotation, SemanticDenotation};
@@ -467,6 +468,23 @@ pub struct ExecutableVariantCandidate {
     pub fields: Box<[ExecutableFieldProjection]>,
 }
 
+/// One tuple coordinate retained for runtime pattern access. Labels stay
+/// explicit even when semantic analysis also knows a canonical component slot.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ExecutableTupleCoordinate {
+    Positional { index: usize },
+    Labeled { label: Box<str> },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecutableTuplePatternEntry {
+    pub coordinate: ExecutableTupleCoordinate,
+    /// Canonical flat slot when semantic tuple shape is known. Runtime label
+    /// reads still use `coordinate` to preserve exact-label lookup semantics.
+    pub component_index: Option<usize>,
+    pub child: ExecutablePattern,
+}
+
 /// Backend executable pattern structure.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExecutablePattern {
@@ -483,7 +501,7 @@ pub enum ExecutablePattern {
         alternatives: Box<[ExecutablePattern]>,
     },
     Tuple {
-        elements: Box<[ExecutablePattern]>,
+        entries: Box<[ExecutableTuplePatternEntry]>,
     },
     List {
         elements: Box<[ExecutablePattern]>,
@@ -665,6 +683,8 @@ pub struct ModuleLoweringSemantics {
     pub callable_signatures: Arc<telos_semantic::signature::CallableSignatureTable>,
     /// Canonical constructor/initializer identities shared by semantic checking and code generation.
     pub constructor_initializations: Arc<telos_semantic::signature::ConstructorInitializationTable>,
+    /// Canonical stored-property relationships grouped by their declaring class.
+    pub stored_properties: BTreeMap<DeclarationId, Vec<telos_semantic::signature::StoredPropertyProduct>>,
     /// Semantic direct-parent initializer selections keyed by their exact
     /// explicit `super` call sites.
     pub constructor_super_initializers: BTreeMap<SourceRange, CallableId>,
@@ -799,6 +819,7 @@ impl ModuleLoweringSemantics {
             static_constants: BTreeMap::new(),
             callable_signatures: Arc::new(telos_semantic::signature::CallableSignatureTable::default()),
             constructor_initializations: Arc::new(telos_semantic::signature::ConstructorInitializationTable::default()),
+            stored_properties: BTreeMap::new(),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
@@ -1861,12 +1882,36 @@ pub(crate) fn project_module_lowering_with_source(
         &telos_semantic::static_value::EmptyStaticValueContractLookup,
         false,
     )?;
+    let stored_properties = snapshot
+        .surfaces
+        .values()
+        .filter_map(|surface| {
+            let owner = surface.id.as_ref()?;
+            (owner.module == *module).then_some((owner.clone(), surface))
+        })
+        .flat_map(|(owner, surface)| {
+            [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class]
+                .into_iter()
+                .flat_map(move |side| {
+                    surface
+                        .surface(side)
+                        .stored_properties
+                        .values()
+                        .cloned()
+                        .map(move |product| (owner.clone(), product))
+                })
+        })
+        .fold(BTreeMap::<DeclarationId, Vec<telos_semantic::signature::StoredPropertyProduct>>::new(), |mut by_owner, (owner, product)| {
+            by_owner.entry(owner).or_default().push(product);
+            by_owner
+        });
 
     Ok(ModuleLoweringSemantics {
         module: module.clone(),
         static_constants,
         callable_signatures: snapshot.callable_signatures.clone(),
         constructor_initializations: snapshot.constructor_initializations.clone(),
+        stored_properties,
         constructor_super_initializers,
         bindings,
         binding_read_safeties,
@@ -2704,6 +2749,7 @@ fn collect_anonymous_product_expr(expr: &telos_ast::ast::Expr, out: &mut Vec<Ano
         | Expr::Var { .. }
         | Expr::Field { .. }
         | Expr::SelfVar { .. }
+        | Expr::SelfClass { .. }
         | Expr::CurrentModule { .. }
         | Expr::SuperVar { .. }
         | Expr::Ellipsis { .. }
@@ -2754,27 +2800,27 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
                 for member in &class.members {
                     match member {
                         ClassMember::Method(method) => {
-                            if let MemberBody::Block(body) = &method.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&method.body, out);
+                        }
+                        ClassMember::Initializer(initializer) => {
+                            collect_anonymous_product_body(&initializer.body, out);
                         }
                         ClassMember::Getter(getter) => {
-                            if let MemberBody::Block(body) = &getter.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&getter.body, out);
                         }
                         ClassMember::Setter(setter) => {
-                            if let MemberBody::Block(body) = &setter.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&setter.body, out);
                         }
                         ClassMember::Index(index) => {
-                            if let MemberBody::Block(body) = &index.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&index.body, out);
                         }
                         ClassMember::Field(field) => {
                             if let Some(default) = &field.default {
+                                collect_anonymous_product_expr(default, out);
+                            }
+                        }
+                        ClassMember::StoredProperty(property) => {
+                            if let Some(default) = &property.default {
                                 collect_anonymous_product_expr(default, out);
                             }
                         }
@@ -2790,24 +2836,16 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
                     };
                     match member {
                         telos_ast::ast::BehaviorMember::Method(method) => {
-                            if let MemberBody::Block(body) = &method.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&method.body, out);
                         }
                         telos_ast::ast::BehaviorMember::Getter(getter) => {
-                            if let MemberBody::Block(body) = &getter.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&getter.body, out);
                         }
                         telos_ast::ast::BehaviorMember::Setter(setter) => {
-                            if let MemberBody::Block(body) = &setter.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&setter.body, out);
                         }
                         telos_ast::ast::BehaviorMember::Index(index) => {
-                            if let MemberBody::Block(body) = &index.body {
-                                collect_anonymous_product_statements(body, out);
-                            }
+                            collect_anonymous_product_body(&index.body, out);
                         }
                     }
                 }
@@ -2821,6 +2859,14 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
             | Statement::Continue { .. }
             | Statement::Export(_) => {}
         }
+    }
+}
+
+fn collect_anonymous_product_body(body: &MemberBody, out: &mut Vec<AnonymousProductSource>) {
+    match body {
+        MemberBody::Block(statements) => collect_anonymous_product_statements(statements, out),
+        MemberBody::Expression(expression) => collect_anonymous_product_expr(expression, out),
+        MemberBody::Declaration => {}
     }
 }
 
@@ -3477,13 +3523,21 @@ fn project_pattern_resolution<R, S, K>(
                 alternatives: alts.into_boxed_slice(),
             })
         }
-        telos_semantic::match_semantics::PatternResolution::Tuple(elements) => {
-            let mut elems = Vec::with_capacity(elements.len());
-            for elem in elements.iter() {
-                elems.push(project_pattern_resolution(elem, bindings, snapshot)?);
+        telos_semantic::match_semantics::PatternResolution::Tuple(entries) => {
+            let mut projected = Vec::with_capacity(entries.len());
+            for entry in entries.iter() {
+                let coordinate = match &entry.coordinate {
+                    telos_semantic::match_semantics::TuplePatternCoordinate::Positional { index } => ExecutableTupleCoordinate::Positional { index: *index },
+                    telos_semantic::match_semantics::TuplePatternCoordinate::Labeled { label } => ExecutableTupleCoordinate::Labeled { label: label.clone() },
+                };
+                projected.push(ExecutableTuplePatternEntry {
+                    coordinate,
+                    component_index: entry.component_index,
+                    child: project_pattern_resolution(&entry.child, bindings, snapshot)?,
+                });
             }
             Ok(ExecutablePattern::Tuple {
-                elements: elems.into_boxed_slice(),
+                entries: projected.into_boxed_slice(),
             })
         }
         telos_semantic::match_semantics::PatternResolution::List(list_pat) => {

@@ -412,10 +412,9 @@ fn exported_constructor_and_method_feed_importing_client_summary() {
     let api_source: Arc<str> = Arc::from(
         r#"
 class Service {
-  @constructor new() {}
+  init Self() {}
 
-  @class
-  serve() -> Int { 7 }
+  Self.serve() -> Int { 7 }
 }
 export Service
 "#,
@@ -425,8 +424,7 @@ export Service
 import app.api.Service
 
 class Client {
-  @class
-  run() { Service.serve() }
+  Self.run() -> Int { Service.serve() }
 }
 export Client
 "#,
@@ -1130,37 +1128,37 @@ fn workspace_constructor_and_cross_module_dispatch_inference() {
 
     fs::write(
         proj_dir.join("src/domain/point.telos"),
-        "class Point {\n  _x: Int\n  _y: Int\n  @constructor\n  new(_ x: Int, y: Int) {\n    _x = x\n    _y = y\n  }\n}\nexport Point\n",
+        "class Point {\n  _x: Int\n  _y: Int\n  init Self(_ x: Int, y: Int) {\n    _x = x\n    _y = y\n  }\n}\nexport Point\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/domain/weight.telos"),
-        "class Weight {\n  _units: Int\n  @constructor\n  new(_ units: Int) {\n    _units = units\n  }\n}\nexport Weight\n",
+        "class Weight {\n  _units: Int\n  init Self(_ units: Int) {\n    _units = units\n  }\n}\nexport Weight\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/domain/shipment.telos"),
-        "class Shipment {\n  @constructor\n  new() {}\n}\nexport Shipment\n",
+        "class Shipment {\n  init Self() {}\n}\nexport Shipment\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/domain/parcel.telos"),
-        "from .point import Point\nfrom .weight import Weight\nclass Parcel {\n  _id: String\n  _destination: Point\n  _weight: Weight\n  @constructor\n  new(_ id: String, destination: Point, weight: Weight) -> () {\n    _id = id\n    _destination = destination\n    _weight = weight\n  }\n}\nexport Parcel\n",
+        "from .point import Point\nfrom .weight import Weight\nclass Parcel {\n  _id: String\n  _destination: Point\n  _weight: Weight\n  init Self(_ id: String, destination: Point, weight: Weight) -> () {\n    _id = id\n    _destination = destination\n    _weight = weight\n  }\n}\nexport Parcel\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/service/planner.telos"),
-        "from ..domain.parcel import Parcel\nfrom ..domain.shipment import Shipment\nfrom ..domain.point import Point\nclass Planner {\n  @class\n  plan(_ parcel: Parcel, origin: Point) -> Shipment {\n    Shipment.new()\n  }\n}\nexport Planner\n",
+        "from ..domain.parcel import Parcel\nfrom ..domain.shipment import Shipment\nfrom ..domain.point import Point\nclass Planner {\n  Self.plan(_ parcel: Parcel, origin: Point) -> Shipment {\n    Shipment.new()\n  }\n}\nexport Planner\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/main.telos"),
-        "from .domain.point import Point\nfrom .domain.weight import Weight\nfrom .domain.parcel import Parcel\nfrom .service.planner import Planner\nclass Main {\n  @class\n  main {\n    let origin = Point.new(0, y: 0)\n    let destination = Point.new(3, y: 4)\n    let parcel = Parcel.new(\"PKG-001\", destination: destination, weight: Weight.new(12))\n    let shipment = Planner.plan(parcel, origin: origin)\n  }\n}\n",
+        "from .domain.point import Point\nfrom .domain.weight import Weight\nfrom .domain.parcel import Parcel\nfrom .service.planner import Planner\nclass Main {\n  Self.main {\n    let origin = Point.new(0, y: 0)\n    let destination = Point.new(3, y: 4)\n    let parcel = Parcel.new(\"PKG-001\", destination: destination, weight: Weight.new(12))\n    let shipment = Planner.plan(parcel, origin: origin)\n  }\n}\n",
     )
     .unwrap();
 

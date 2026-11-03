@@ -9,8 +9,8 @@ fn as_bool(value: Value) -> bool {
 fn probe_t0_p1_generic_comparison() {
     let source = r#"
 class GenericComparisonProbe<K> {
-    @constructor
-    new() {}
+
+    init Self() {}
 
     compare(_ a: K, _ b: K) -> Ordering {
         a <=> b
@@ -36,8 +36,8 @@ fn probe_t0_p3_reflected_compare() {
 class CustomDomain {
     _val: Int
 
-    @constructor
-    new(_ v: Int) {
+
+    init Self(_ v: Int) {
         _val = v
     }
 
@@ -69,8 +69,8 @@ fn probe_t0_p4_unordered_and_throw() {
 class PartiallyOrdered {
     _tag: Int
 
-    @constructor
-    new(_ t: Int) {
+
+    init Self(_ t: Int) {
         _tag = t
     }
 
@@ -144,8 +144,8 @@ class NodeProbe<T> {
     _right: Option<NodeProbe<T>>
     _height: Int
 
-    @constructor
-    new(_ value: T, left: Option<NodeProbe<T>>, right: Option<NodeProbe<T>>, height: Int) {
+
+    init Self(_ value: T, left: Option<NodeProbe<T>>, right: Option<NodeProbe<T>>, height: Int) {
         _value = value
         _left = left
         _right = right
@@ -183,13 +183,13 @@ fn probe_t0_p7_source_collection_wrapper() {
 class RangeMapProbe<K, V> is Collection {
     _size: Int
 
-    @constructor
-    new(_ size: Int) {
+
+    init Self(_ size: Int) {
         _size = size
     }
 
-    size { self._size }
-    isEmpty { self._size == 0 }
+    size -> Int = self._size
+    isEmpty -> Bool = self._size == 0
 }
 
 let m0 = RangeMapProbe<Int, String>.new(0)

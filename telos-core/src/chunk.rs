@@ -751,7 +751,7 @@ mod tests {
     fn ic_add_method_invalidates_impl() {
         let mut vm = crate::vm::VM::new_native();
         let module = vm.create_module("main", "ic_add_method_invalidates");
-        let class_closure = vm.compile_closure(module, "class A {\n  val { 1 }\n}\n").expect("class compiles");
+        let class_closure = vm.compile_closure(module, "class A {\n  val -> Int = 1\n}\n").expect("class compiles");
         vm.run_in_module(module, class_closure).expect("class runs");
 
         let val_sym = vm.get_or_intern("val");
@@ -805,7 +805,7 @@ mod tests {
     fn ic_override_after_caching_impl() {
         let mut vm = crate::vm::VM::new_native();
         let module = vm.create_module("main", "ic_override_after_caching");
-        let class_closure = vm.compile_closure(module, "class A {\n  get { 1 }\n}\n").expect("class compiles");
+        let class_closure = vm.compile_closure(module, "class A {\n  get -> Int = 1\n}\n").expect("class compiles");
         vm.run_in_module(module, class_closure).expect("class runs");
 
         let get_sym = vm.get_or_intern("get");

@@ -7826,9 +7826,9 @@ fn validate_and_import_semantic_world_inner_scoped(
         let factory = import_stable_callable_with_allocation_budget(&rec.factory, allocations)?;
         let initializer = import_stable_callable_with_allocation_budget(&rec.initializer, allocations)?;
         let origin = match rec.origin {
-            0 => crate::signature::ConstructorOrigin::Source,
-            1 => crate::signature::ConstructorOrigin::Construct,
-            2 => crate::signature::ConstructorOrigin::Data,
+            0 => crate::signature::ConstructorOrigin::SourceInitializer,
+            1 => crate::signature::ConstructorOrigin::DerivedFields,
+            2 => crate::signature::ConstructorOrigin::DataPrimary,
             _ => crate::signature::ConstructorOrigin::DefaultOnly,
         };
         let field_input_fingerprint = crate::db::ProductFingerprint::new(rec.field_input_fingerprint);

@@ -106,7 +106,7 @@ fn class_side_trait_default_runs_at_runtime() {
         .spawn(|| {
             let (vm, module) = run(r#"
 trait Describable {
-  @class describe() -> String { "undescribed" }
+  Self.describe() -> String { "undescribed" }
 }
 data Widget(_ value: Int)
 impl Describable for Widget {}
@@ -127,12 +127,12 @@ fn contextual_realization_preserves_side_effect_order() {
         let (vm, module) = run(r#"
 from universe.numbers import Complex, Quaternion, i, j
 class Probe {
-  @class mut _counter = 0
-  @class coefficient() -> Int {
+mut Self._counter = 0
+  Self.coefficient() -> Int {
     _counter = _counter + 1
     return _counter
   }
-  @class counter { _counter }
+  Self.counter = _counter
 }
 let x = Probe.coefficient() * i
 let once = Probe.counter == 1
@@ -190,8 +190,8 @@ fn generic_assumed_receiver_projects_realization_prerequisite_slots() {
         let source = r#"
 from universe.numbers import Complex, i, Zero, One
 class ImaginaryFactory {
-  @class
-  makeImaginary<T>(_ seed: T) -> Complex<T> where T |= Zero, T |= One { i }
+
+  Self.makeImaginary<T>(_ seed: T) -> Complex<T> where T |= Zero, T |= One { i }
 }
 "#;
         use telos_core::modules::semantic_lowering::ForIterationRequirementSpec;
@@ -358,8 +358,8 @@ fn generic_assumed_receiver_realizes_exact_complex_types_from_source_bootstrap()
 const GENERIC_ASSUMED_RECEIVER_SOURCE: &str = r#"
 from universe.numbers import Complex, i, Zero, One
 class ImaginaryFactory {
-  @class
-  makeImaginary<T>(_ seed: T) -> Complex<T> where T |= Zero, T |= One { i }
+
+  Self.makeImaginary<T>(_ seed: T) -> Complex<T> where T |= Zero, T |= One { i }
 }
 let intImag = ImaginaryFactory.makeImaginary(1)
 let floatImag = ImaginaryFactory.makeImaginary(1.0)
@@ -375,7 +375,7 @@ from universe.numbers import RealEmbeddable, Zero
 data Plane<T>(_ x: T, _ y: T)
 impl<T> RealEmbeddable for Plane<T> where T |= Zero {
   type Scalar = T
-  @class fromReal(_ value: T) -> Plane<T> { Plane(value, T.zero) }
+  Self.fromReal(_ value: T) -> Plane<T> { Plane(value, T.zero) }
 }
 let point: Plane<Int> = 5
 let expected = Plane<Int>(5, 0)
@@ -392,13 +392,13 @@ fn contextual_realization_survives_collection_pressure() {
         let source = r#"
 from universe.numbers import Complex, i
 class Probe {
-  @class mut _counter = 0
-  @class coefficient() -> Int {
+mut Self._counter = 0
+  Self.coefficient() -> Int {
     System.gc
     _counter = _counter + 1
     return _counter
   }
-  @class counter { _counter }
+  Self.counter = _counter
 }
 let result = Probe.coefficient() * i
 let counterValue = Probe.counter
@@ -421,8 +421,8 @@ fn basis_values_preserve_nominal_axis_identity_through_aliases() {
 from universe.numbers import Basis, I, J, K, i as imaginary, j, k
 import universe.numbers as numbers
 class Identity {
-  @class
-  of<T>(_ value: T) -> T { value }
+
+  Self.of<T>(_ value: T) -> T { value }
 }
 let unit = imaginary
 let explicitI = Basis<I>()
@@ -529,8 +529,8 @@ impl<T> Box<T> {
   pair -> (T, Int) { (self.value, 1) }
 }
 class Maker {
-  @class
-  pair<T>(_ value: T) -> (T, Int) { (value, 1) }
+
+  Self.pair<T>(_ value: T) -> (T, Int) = (value, 1)
 }
 let pair = Box(7).pair
 let expected = Maker.pair(7)
@@ -556,16 +556,16 @@ let exact = pair === expected
 fn covering_impl_nested_generic_call_preserves_exact_applied_identity() {
     let source = r#"
 class Identity {
-  @class
-  of<T>(_ value: T) -> (T, Int) { (value, 1) }
+
+  Self.of<T>(_ value: T) -> (T, Int) = (value, 1)
 }
 data Box<T>(_ value: T)
 impl<T> Box<T> {
   project -> (T, Int) { Identity.of(self.value) }
 }
 class Maker {
-  @class
-  pair<T>(_ value: T) -> (T, Int) { (value, 1) }
+
+  Self.pair<T>(_ value: T) -> (T, Int) = (value, 1)
 }
 let projected = Box(7).project
 let expected = Maker.pair(7)
@@ -610,8 +610,8 @@ impl<T> Box<T> {
   project -> Box<T> { Box<T>(self.value) }
 }
 class Forward {
-  @class
-  project<T>(_ box: Box<T>) -> Box<T> { box.project }
+
+  Self.project<T>(_ box: Box<T>) -> Box<T> = box.project
 }
 let intProjected = Forward.project(Box(7))
 let intExpected = Box(7)
@@ -972,7 +972,7 @@ fn ordinary_float_horner_package_executes_all_coefficients() {
             expression = format!("{coefficient}.0 + x * ({expression})");
         }
         let (vm, module) = run(&format!(
-            "class Probe {{ @class calculate(_ x: Float) -> Float {{ return ({expression}) }} }}\nlet answer = Probe.calculate(1.0)\n"
+            "class Probe {{ Self.calculate(_ x: Float) -> Float {{ return ({expression}) }} }}\nlet answer = Probe.calculate(1.0)\n"
         ));
         assert_eq!(global(&vm, module, "answer"), Value::float(2080.0));
     });

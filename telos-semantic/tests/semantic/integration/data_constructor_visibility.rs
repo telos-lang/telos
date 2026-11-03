@@ -97,7 +97,7 @@ fn analyze_imported_constructor(
     let import_path = data_path.join(".");
     let reexport_source = if reexport { "export Secret\n" } else { "" };
     let consumer_source: Arc<str> = Arc::from(format!(
-        "import {import_path}.Secret\n{reexport_source}class Caller {{ @class make() -> Secret {{ Secret(42) }} }}\n"
+        "import {import_path}.Secret\n{reexport_source}class Caller {{ Self.make() -> Secret {{ Secret(42) }} }}\n"
     ));
     let consumer_program = Arc::new(telos_ast::parse(&consumer_source, 0).program);
     sources.insert(
@@ -180,7 +180,7 @@ fn package_constructor_access_uses_canonical_topology() {
 #[test]
 fn module_constructor_access_requires_the_exact_defining_module() {
     let same_module = telos_modules::identity::ModuleId::universe_root();
-    let source: Arc<str> = Arc::from("data Secret module(_ value: Int)\nclass Caller { @class make() -> Secret { Secret(42) } }\n");
+    let source: Arc<str> = Arc::from("data Secret module(_ value: Int)\nclass Caller { Self.make() -> Secret { Secret(42) } }\n");
     let parsed = telos_ast::parse(&source, 0);
     let same_analysis = telos_semantic::analyze_single_module(same_module, source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     assert!(
@@ -206,7 +206,7 @@ fn module_constructor_access_requires_the_exact_defining_module() {
 #[test]
 fn private_constructor_access_requires_the_exact_declaring_owner() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from("data Secret private(_ value: Int)\nclass Caller { @class make() -> Secret { Secret(42) } }\n");
+    let source: Arc<str> = Arc::from("data Secret private(_ value: Int)\nclass Caller { Self.make() -> Secret { Secret(42) } }\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
 

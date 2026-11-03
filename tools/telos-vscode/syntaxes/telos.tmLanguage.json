@@ -18,6 +18,18 @@
 			"include": "#telos.attribute"
 		},
 		{
+			"include": "#telos.member-head"
+		},
+		{
+			"include": "#telos.deriving-header"
+		},
+		{
+			"include": "#telos.label-pun"
+		},
+		{
+			"include": "#telos.stored-property"
+		},
+		{
 			"include": "#telos.option-operator"
 		},
 		{
@@ -103,6 +115,65 @@
 		}
 	],
 	"repository": {
+		"telos.member-head": {
+			"patterns": [
+				{
+					"comment": "Initializer heads are syntax, not ordinary method names; `new` remains an unprivileged selector.",
+					"match": "\\b(init)(\\s+)(Self)(?:(\\.)([a-zA-Z_][a-zA-Z0-9_]*))?(?=\\s*\\()",
+					"captures": {
+						"1": { "name": "keyword.declaration.telos" },
+						"3": { "name": "entity.name.type.class.telos" },
+						"4": { "name": "punctuation.accessor.telos" },
+						"5": { "name": "entity.name.function.telos" }
+					}
+				},
+				{
+					"comment": "A line-leading `self(...)` declaration head denotes the instance call selector.",
+					"match": "^[ \\t]*(self)(?=\\s*\\([^\\r\\n]*\\)\\s*(?:->[^\\r\\n{=]+)?\\s*(?:\\{|=))",
+					"captures": { "1": { "name": "variable.language.receiver.telos" } }
+				},
+				{
+					"comment": "A line-leading `Self(...)` declaration head denotes the class call selector.",
+					"match": "^[ \\t]*(Self)(?=\\s*\\([^\\r\\n]*\\)\\s*(?:->[^\\r\\n{=]+)?\\s*(?:\\{|=))",
+					"captures": { "1": { "name": "entity.name.type.class.telos" } }
+				},
+				{
+					"comment": "A line-leading `Self.name` declaration head is class-side syntax; require a declaration delimiter to avoid ordinary member access.",
+					"match": "^[ \\t]*(Self)(\\.)([a-zA-Z_][a-zA-Z0-9_]*)(?=\\s*(?::|->|=|\\{))",
+					"captures": {
+						"1": { "name": "entity.name.type.class.telos" },
+						"2": { "name": "punctuation.accessor.telos" },
+						"3": { "name": "entity.name.function.telos" }
+					}
+				}
+			]
+		},
+		"telos.deriving-header": {
+			"comment": "Header-position `deriving` is contextual and only highlighted on class/data declaration lines.",
+			"match": "^[ \\t]*(?:(?:native|foreign|intrinsic|private|protected|internal|module|package)\\s+)*(class|data)\\s+([A-Z][a-zA-Z0-9_]*)(?:\\s*<[^>\\r\\n]*>)?[^\\r\\n]*?\\b(deriving)\\b",
+			"captures": {
+				"1": { "name": "keyword.declaration.telos" },
+				"2": { "name": "entity.name.type.telos" },
+				"3": { "name": "keyword.control.deriving.telos" }
+			}
+		},
+		"telos.label-pun": {
+			"comment": "Restricted label punning only accepts a bare identifier after `_:`, in calls, tuple values, and tuple patterns.",
+			"match": "(_)(\\s*)(:)(\\s*)([a-zA-Z_][a-zA-Z0-9_]*)",
+			"captures": {
+				"1": { "name": "keyword.operator.label-inference.telos" },
+				"3": { "name": "punctuation.separator.key-value.telos" },
+				"5": { "name": "variable.other.readwrite.telos" }
+			}
+		},
+		"telos.stored-property": {
+			"comment": "Property declarations are recognized by their annotation or `via` marker, not by ordinary identifier use.",
+			"match": "(?:\\b(mut)\\s+)?([a-z][a-zA-Z0-9_]*)(?=\\s*(?::|via\\b))",
+			"captures": {
+				"1": { "name": "storage.modifier.mutable.telos" },
+				"2": { "name": "variable.other.property.telos" }
+			}
+		},
 		"telos.comment": {
 			"patterns": [
 				{
@@ -571,13 +642,13 @@
 		"telos.generic-callable-declaration": {
 			"comment": "Generic function/method declaration signature. Reserved words are tokenized before this identifier heuristic, and an argument list is required so impl headers and generic type names do not become callable names.",
 			"name": "meta.function.declaration.telos",
-			"begin": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*<[^\\r\\n{]*>[^\\r\\n{]*\\([^\\r\\n{]*\\)\\s*(?:->[^\\r\\n{]+)?\\s*\\{)",
+			"begin": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*<[^\\r\\n{=]*>[^\\r\\n{=]*\\([^\\r\\n{=]*\\)\\s*(?:->[^\\r\\n{=]+)?\\s*(?:\\{|=))",
 			"beginCaptures": {
 				"1": {
 					"name": "entity.name.function.telos"
 				}
 			},
-			"end": "(?=\\s*\\{)",
+			"end": "(?=\\s*(?:\\{|=))",
 			"patterns": [
 				{
 					"include": "#telos.generic-parameter-list"
@@ -664,11 +735,11 @@
 				{
 					"comment": "Named function/method declaration with an ordinary parameter list and optional return type.",
 					"name": "meta.function.declaration.telos",
-					"begin": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*\\([^\\r\\n]*\\)\\s*(?:->[^\\r\\n{]+)?\\s*\\{)",
+					"begin": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*\\([^\\r\\n{=]*\\)\\s*(?:->[^\\r\\n{=]+)?\\s*(?:\\{|=))",
 					"beginCaptures": {
 						"1": { "name": "entity.name.function.telos" }
 					},
-					"end": "(?=\\s*\\{)",
+					"end": "(?=\\s*(?:\\{|=))",
 					"patterns": [
 						{ "include": "#telos.callable-parameter-list" },
 						{ "include": "#telos.type-application" },
@@ -681,11 +752,11 @@
 				{
 					"comment": "Operator method declaration.",
 					"name": "meta.function.declaration.telos",
-					"begin": "(?<![a-zA-Z0-9_])((?:\\+\\+|--|==|!=|<=|>=|<<|>>|\\*\\*\\*|\\*\\*|~/|\\?\\?|\\?\\.|\\+|-|\\*|/|%|<|>|&|\\||\\^|~))(?=\\s*\\([^\\r\\n]*\\)\\s*(?:->[^\\r\\n{]+)?\\s*\\{)",
+					"begin": "(?<![a-zA-Z0-9_])((?:\\+\\+|--|==|!=|<=|>=|<<|>>|\\*\\*\\*|\\*\\*|~/|\\?\\?|\\?\\.|\\+|-|\\*|/|%|<|>|&|\\||\\^|~))(?=\\s*\\([^\\r\\n{=]*\\)\\s*(?:->[^\\r\\n{=]+)?\\s*(?:\\{|=))",
 					"beginCaptures": {
 						"1": { "name": "entity.name.function.telos" }
 					},
-					"end": "(?=\\s*\\{)",
+					"end": "(?=\\s*(?:\\{|=))",
 					"patterns": [
 						{ "include": "#telos.callable-parameter-list" },
 						{ "include": "#telos.type-application" },
@@ -991,6 +1062,11 @@
 					"match": "\\bmut(?=\\s+_[a-zA-Z][a-zA-Z0-9_]*)|\\bmut(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*(?:\\s*:|\\s+via\\b))"
 				},
 				{
+					"comment": "`via` is contextual in stored-property/backing declarations and only receives this scope before a field identifier.",
+					"name": "keyword.control.property.telos",
+					"match": "\\bvia(?=\\s+(?:mut\\s+)?_[a-zA-Z][a-zA-Z0-9_]*)"
+				},
+				{
 					"comment": "Contextual try-handler clause words are highlighted only with their clause-shaped syntax.",
 					"name": "keyword.control.telos",
 					"match": "\\b(on)(?=\\s+[A-Z][a-zA-Z0-9_]*\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*\\{)"
@@ -1232,7 +1308,7 @@
 			"beginCaptures": {
 				"1": { "name": "entity.name.function.telos" }
 			},
-			"end": "(?<=\\})",
+			"end": "(?<=\\})|(?=$)",
 			"patterns": [
 				{ "include": "#telos.generic-parameter-list" },
 				{ "include": "#telos.callable-parameter-list" },
@@ -1248,11 +1324,11 @@
 		"telos.impl-bare-method-declaration": {
 			"comment": "Property-style methods in impl bodies use a bare selector before their result arrow or body, for example size -> Int { ... }.",
 			"name": "meta.function.declaration.telos",
-			"begin": "^[ \\t]*([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*(?:->|\\{))",
+			"begin": "^[ \\t]*([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*(?:->|=|\\{))",
 			"beginCaptures": {
 				"1": { "name": "entity.name.function.telos" }
 			},
-			"end": "(?<=\\})",
+			"end": "(?<=\\})|(?=$)",
 			"patterns": [
 				{ "include": "#telos.type-application" },
 				{ "include": "#telos.type-builtin" },

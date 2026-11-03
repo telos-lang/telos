@@ -23,7 +23,7 @@ class Probe {
     1
   }
 
-  run() {
+  run() -> Int {
     self.accept("wrong")
   }
 }
@@ -43,7 +43,7 @@ fn explicit_method_call_publishes_exact_callable_identity() {
         r#"
 class Probe {
   value() -> Int { 1 }
-  run() { self.value() }
+  run() -> Int { self.value() }
 }
 "#,
     );
@@ -58,7 +58,7 @@ fn getter_call_publishes_exact_callable_identity() {
         r#"
 class Box {
   value -> Int { 1 }
-  run() { self.value }
+  run() -> Int { self.value }
 }
 "#,
     );
@@ -72,7 +72,7 @@ fn assumed_receiver_caps_fixed_method_result() {
     let fixture = Fixture::new(
         r#"
 class Worker { value() -> Int { 1 } }
-class Probe { run(worker: Worker) { worker.value() } }
+class Probe { run(worker: Worker) -> Int { worker.value() } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -85,7 +85,7 @@ class Probe { run(worker: Worker) { worker.value() } }
 fn dispatch_miss_still_analyzes_argument_expressions() {
     let fixture = Fixture::new(
         r#"
-class Probe { run() { self.noSuchMethod(missing) } }
+class Probe { run() -> Dynamic { self.noSuchMethod(missing) } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -99,7 +99,7 @@ fn spread_call_shape_is_dynamic_not_one_positional_slot() {
     let fixture = Fixture::new(
         r#"
 class Receiver { target(_ value: Int) -> Int { value } }
-class Probe { run(receiver: Receiver, values) { receiver.target(*values) } }
+class Probe { run(receiver: Receiver, values: Dynamic) -> Dynamic { receiver.target(*values) } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -112,7 +112,7 @@ class Probe { run(receiver: Receiver, values) { receiver.target(*values) } }
 fn invoking_known_non_callable_is_invalid_not_a_value_read() {
     let fixture = Fixture::new(
         r#"
-class Probe { run() { let value = 1; value() } }
+class Probe { run() -> Dynamic { let value = 1; value() } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -128,7 +128,7 @@ fn lexical_unknown_callee_does_not_fall_back_to_self_method() {
         r#"
 class Probe {
   helper() -> Int { 1 }
-  run(value) { let helper = value; helper() }
+  run(value: Dynamic) -> Unit { let helper = value; helper() }
 }
 "#,
     );
@@ -140,7 +140,7 @@ class Probe {
 fn binary_operator_checks_rhs_parameter_relation() {
     let fixture = Fixture::new(
         r#"
-class Probe { run() { 1 + "wrong" } }
+class Probe { run() -> Int { 1 + "wrong" } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -159,13 +159,13 @@ class DirectResult {}
 class ReflectedResult {}
 
 class Operand {
-  @constructor new() {}
+  init Self() {}
   +(_ other: Operand) -> DirectResult { DirectResult.new() }
   +(from other: Operand) -> ReflectedResult { ReflectedResult.new() }
 }
 
 class Probe {
-  run(left: Operand, right: Operand) {
+  run(left: Operand, right: Operand) -> DirectResult {
     left + right
   }
 }
@@ -191,12 +191,12 @@ fn bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible()
 class ReflectedResult {}
 
 class Operand {
-  @constructor new() {}
+  init Self() {}
   +(from other: Int) -> ReflectedResult { ReflectedResult.new() }
 }
 
 class Probe {
-  run() {
+  run() -> ReflectedResult {
     let right = Operand.new()
     1 + right
   }
@@ -233,17 +233,17 @@ class DirectResult {}
 class ReflectedResult {}
 
 class BaseOperand {
-  @constructor new() {}
+  init Self() {}
   +(_ other: BaseOperand) -> DirectResult { DirectResult.new() }
 }
 
 class SubOperand is BaseOperand {
-  @constructor new() { super.new() }
+  init Self() { super.new() }
   +(from other: BaseOperand) -> ReflectedResult { ReflectedResult.new() }
 }
 
 class Probe {
-  run(left: BaseOperand, right: SubOperand) {
+  run(left: BaseOperand, right: SubOperand) -> ReflectedResult {
     left + right
   }
 }
@@ -267,12 +267,12 @@ fn reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter() {
     let fixture = Fixture::new(
         r#"
 class Operand {
-  @constructor new() {}
+  init Self() {}
   +<T>(from other: T) -> T { other }
 }
 
 class Probe {
-  run() {
+  run() -> Int {
     let right = Operand.new()
     1 + right
   }
@@ -291,7 +291,7 @@ class Probe {
 fn unary_operator_respects_receiver_authority() {
     let fixture = Fixture::new(
         r#"
-class Probe { run(value: Int) { -value } }
+class Probe { run(value: Int) -> Int { -value } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -305,7 +305,7 @@ fn direct_field_assignment_expression_is_unit() {
 class Box {
   _value: Int = 0
 
-  run() {
+  run() -> Unit {
     let result = (self._value = 1)
   }
 }
@@ -324,7 +324,7 @@ fn direct_field_assignment_keeps_field_mismatch_status() {
         r#"
 class Box {
   mut _value: Int = 0
-  run() { self._value = "wrong" }
+  run() -> Unit { self._value = "wrong" }
 }
 "#,
     );
@@ -346,7 +346,7 @@ class Box {
   _value: Int = 0
   value { _value }
   value=(_ next: Int) { _value = next }
-  run() { let result = (self.value = 1) }
+  run() -> Unit { let result = (self.value = 1) }
 }
 "#,
     );
@@ -364,7 +364,7 @@ fn setter_assignment_checks_value_and_keeps_unit() {
 class Box {
   _value: Int = 0
   value=(_ next: Int) { _value = next }
-  run() { self.value = "wrong" }
+  run() -> Unit { self.value = "wrong" }
 }
 "#,
     );
@@ -379,7 +379,7 @@ class Box {
 fn list_subscript_checks_index_contract() {
     let fixture = Fixture::new(
         r#"
-class Probe { run() { let values: List<Int> = [1]; values["wrong"] } }
+class Probe { run() -> Int { let values: List<Int> = [1]; values["wrong"] } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -393,7 +393,7 @@ class Probe { run() { let values: List<Int> = [1]; values["wrong"] } }
 fn map_subscript_checks_key_contract() {
     let fixture = Fixture::new(
         r#"
-class Probe { run(values: Map<String, Int>) { values[1] } }
+class Probe { run(values: Map<String, Int>) -> Int { values[1] } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -407,7 +407,7 @@ class Probe { run(values: Map<String, Int>) { values[1] } }
 fn assumed_list_receiver_caps_structural_index_result() {
     let fixture = Fixture::new(
         r#"
-class Probe { run(values: List<Int>) { values[0] } }
+class Probe { run(values: List<Int>) -> Int { values[0] } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -418,7 +418,7 @@ class Probe { run(values: List<Int>) { values[0] } }
 fn list_subscript_set_checks_index_and_value_and_returns_unit() {
     let fixture = Fixture::new(
         r#"
-class Probe { run() { let values: List<Int> = [1]; values["wrong"] = "wrong" } }
+class Probe { run() -> Unit { let values: List<Int> = [1]; values["wrong"] = "wrong" } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -437,7 +437,7 @@ class Table {
     value
   }
 
-  run() { self[1] = "value" }
+  run() -> Unit { self[1] = "value" }
 }
 "#,
     );
@@ -454,7 +454,7 @@ fn callable_local_uses_canonical_application_and_assumed_authority() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  run(worker: (Int) -> String) { worker(1) }
+  run(worker: (Int) -> String) -> String { worker(1) }
 }
 "#,
     );
@@ -471,7 +471,7 @@ fn known_invalid_receiver_remains_analyzable_and_causal() {
         r#"
 class Probe {
   accept(_ value: Int) -> Int { 1 }
-  run() {
+  run() -> Int {
     let bad = self.accept("wrong")
     bad + 1
   }
@@ -492,7 +492,7 @@ class Box {
   echo<T>(_ value: T) -> T { value }
 }
 class Probe {
-  run(box: Box) { box.echo(1) }
+  run(box: Box) -> Int { box.echo(1) }
 }
 "#,
     );
@@ -527,7 +527,7 @@ impl Iterable for Stream {
   type Iterator = StreamIterator
 }
 class Probe {
-  run(stream: Stream) {
+  run(stream: Stream) -> Unit {
     let item = stream.iterator.next
     const copy: Option<String> = item
   }
@@ -547,7 +547,7 @@ class Stream {
   iterator -> String { "item" }
 }
 class Probe {
-  run(stream: Stream) {
+  run(stream: Stream) -> Unit {
     for item in stream {
       const copy: String = item
     }
@@ -568,8 +568,8 @@ class Probe {
 fn constructor_keeps_instance_result_when_argument_relation_is_invalid() {
     let fixture = Fixture::new(
         r#"
-class CellNum { @constructor new(_ value: Int) {} }
-class Probe { run() { CellNum.new("wrong") } }
+class CellNum { init Self(_ value: Int) {} }
+class Probe { run() -> CellNum { CellNum.new("wrong") } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -584,10 +584,9 @@ fn constructor_result_keeps_constructor_semantics_origin() {
     let fixture = Fixture::new(
         r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 }
-class Probe { run() { CellNum.new() } }
+class Probe { run() -> CellNum { CellNum.new() } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
@@ -601,7 +600,7 @@ fn positional_rest_parameter_binds_multiple_positional_arguments() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  run(sum: (...Int) -> Int) {
+  run(sum: (...Int) -> Int) -> Int {
     sum()
     sum(1)
     sum(1, 2, 3)
@@ -620,7 +619,7 @@ fn labeled_rest_parameter_binds_arbitrary_labeled_arguments() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  run(accept: (...options: Int) -> Int) {
+  run(accept: (...options: Int) -> Int) -> Int {
     accept()
     accept(options: 1)
   }
@@ -637,7 +636,7 @@ fn exact_fixed_parameter_takes_priority_over_rest() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  run(format: (String, ...Int) -> String) {
+  run(format: (String, ...Int) -> String) -> String {
     format("hello")
     format("hello", 1, 2)
   }
@@ -654,7 +653,7 @@ fn missing_fixed_parameter_fails_even_with_rest_parameter() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  run(format: (String, ...Int) -> String) {
+  run(format: (String, ...Int) -> String) -> String {
     format()
   }
 }

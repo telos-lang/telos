@@ -33,7 +33,7 @@ fn source_method_reflection_reports_source_metadata() {
     let (result, vm) = eval_source(
         r#"
         class Greeter {
-            sayHello() { "hello" }
+            sayHello() -> String = "hello"
         }
         let g = Greeter.new()
         let m = g.methodFor(#"sayHello()")

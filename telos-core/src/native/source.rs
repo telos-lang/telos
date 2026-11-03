@@ -683,7 +683,7 @@ impl NativeSourceIndex {
         let (is_native, side, selector, is_declaration, typed, visibility, range) = match member {
             ClassMember::Method(m) => {
                 let is_native = m.implementation == ImplementationKind::Native;
-                let side = if m.is_static || m.attributes.iter().any(|a| a.name == "class") {
+                let side = if m.side == telos_ast::ast::MemberSideSyntax::Class {
                     NativeDispatch::Class
                 } else {
                     NativeDispatch::Instance
@@ -695,7 +695,7 @@ impl NativeSourceIndex {
             }
             ClassMember::Getter(g) => {
                 let is_native = g.implementation == ImplementationKind::Native;
-                let side = if g.is_static || g.attributes.iter().any(|a| a.name == "class") {
+                let side = if g.side == telos_ast::ast::MemberSideSyntax::Class {
                     NativeDispatch::Class
                 } else {
                     NativeDispatch::Instance
@@ -706,7 +706,7 @@ impl NativeSourceIndex {
             }
             ClassMember::Setter(s) => {
                 let is_native = s.implementation == ImplementationKind::Native;
-                let side = if s.is_static || s.attributes.iter().any(|a| a.name == "class") {
+                let side = if s.side == telos_ast::ast::MemberSideSyntax::Class {
                     NativeDispatch::Class
                 } else {
                     NativeDispatch::Instance
@@ -725,7 +725,7 @@ impl NativeSourceIndex {
             }
             ClassMember::Field(f) => {
                 let is_native = false;
-                let side = if f.is_static || f.attributes.iter().any(|a| a.name == "class") {
+                let side = if f.side == telos_ast::ast::MemberSideSyntax::Class {
                     NativeDispatch::Class
                 } else {
                     NativeDispatch::Instance
@@ -741,6 +741,7 @@ impl NativeSourceIndex {
                 (is_native, side, selector, false, typed, ix.visibility, ix.range)
             }
             ClassMember::Delegation(_) => return Ok(()),
+            ClassMember::Initializer(_) | ClassMember::StoredProperty(_) => return Ok(()),
             ClassMember::TypeMember(_) => return Ok(()),
         };
 
@@ -867,7 +868,7 @@ mod tests {
 
     #[test]
     fn duplicate_source_anchor_is_rejected() {
-        let program = parse_program("class String {\n  internal native rawByteCount\n  internal native rawByteCount\n}\n");
+        let program = parse_program("class String {\n  internal native rawByteCount -> Int\n  internal native rawByteCount -> Int\n}\n");
         let module = ModuleId::universe(ModulePath::from_components(
             ["scalar", "string"]
                 .into_iter()
@@ -985,7 +986,7 @@ mod tests {
 
     #[test]
     fn canonical_native_anchor_defaults_to_public_visibility() {
-        let program = parse_program("class String {\n  native rawByteCount\n}\n");
+        let program = parse_program("class String {\n  native rawByteCount -> Int\n}\n");
         let module = ModuleId::universe(ModulePath::from_components(
             ["scalar", "string"]
                 .into_iter()

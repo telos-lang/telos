@@ -11,12 +11,12 @@ fn ordered_set_distinct_hash_collisions_remain_distinct() {
 class CollisionPoint {
   mut _x
   mut _y
-  x { _x }
-  y { _y }
-  @constructor
-  new(_ x, _ y) { _x = x; _y = y }
-  hash { _x * 31 + _y }
-  ==(_ other) { _x == other.x and _y == other.y }
+  x -> Int = _x
+  y -> Int = _y
+
+  init Self(_ x, _ y) { _x = x; _y = y }
+  hash -> Int = _x * 31 + _y
+  ==(_ other: CollisionPoint) -> Bool = _x == other.x and _y == other.y
 }
 let first = CollisionPoint.new(1, 32)
 let second = CollisionPoint.new(2, 1)
@@ -57,11 +57,11 @@ fn ordered_set_collision_reindex_after_mutations() {
     let source = r#"
 class CollisionKey {
   mut _id
-  id { _id }
-  @constructor
-  new(_ id) { _id = id }
-  hash { 42 }
-  ==(_ other) { _id == other.id }
+  id -> String = _id
+
+  init Self(_ id) { _id = id }
+  hash -> Int = 42
+  ==(_ other: CollisionKey) -> Bool = _id == other.id
 }
 let A = CollisionKey.new("A")
 let B = CollisionKey.new("B")
@@ -101,11 +101,11 @@ fn ordered_set_duplicate_replace_is_atomic() {
     let source = r#"
 class CollisionKey {
   mut _id
-  id { _id }
-  @constructor
-  new(_ id) { _id = id }
-  hash { 42 }
-  ==(_ other) { _id == other.id }
+  id -> String = _id
+
+  init Self(_ id) { _id = id }
+  hash -> Int = 42
+  ==(_ other: CollisionKey) -> Bool = _id == other.id
 }
 let A = CollisionKey.new("A")
 let B = CollisionKey.new("B")
@@ -154,10 +154,10 @@ fn ordered_set_snapshot_equality_survives_mutation() {
 class SnapshotKey {
   mut _left
   mut _right
-  @constructor
-  new(_ left, _ right) { _left = left; _right = right }
-  hash { 0 }
-  ==(_ other) { _left.clear; _right.clear; true }
+
+  init Self(_ left, _ right) { _left = left; _right = right }
+  hash -> Int = 0
+  ==(_ other: SnapshotKey) -> Bool { _left.clear; _right.clear; true }
 }
 let mut left = OrderedSet<SnapshotKey>.new()
 let mut right = OrderedSet<SnapshotKey>.new()

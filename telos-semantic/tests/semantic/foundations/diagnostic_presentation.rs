@@ -6,10 +6,9 @@ use telos_semantic::{DerivationRule, DiagnosticCode, DiagnosticDetail, Diagnosti
 fn binding_mismatch_presentation_is_specialized_and_trace_is_deterministic() {
     let fixture = Fixture::new(
         r#"
-class CellNum { @constructor new() {} }
+class CellNum { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int = CellNum.new()
   }
 }
@@ -26,7 +25,7 @@ class Probe {
     assert_eq!(explained.headline, "initializer conflicts with declared type");
     assert!(explained.labels.iter().any(|label| label.role == PresentedLabelRole::Required));
     assert!(explained.labels.iter().any(|label| label.role == PresentedLabelRole::Established));
-    assert!(explained.explanation.iter().any(|line| line.text.contains("@constructor")));
+    assert!(explained.explanation.iter().any(|line| line.text.contains("constructor")));
     assert!(
         explained
             .explanation
@@ -47,11 +46,9 @@ fn expected_context_selection_is_not_presented_as_underconstrained() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T { 42 }
+  Self.make<T>() -> T { 42 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int = Probe.make()
   }
 }
@@ -69,15 +66,13 @@ fn record_row_lacks_violation_presentation_is_stable_and_hides_solver_ids() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  tagged<**R>(
+  Self.tagged<**R>(
       _ value: { name: String, **R }
   ) -> { name: String, tag: String, **R } {
       { **value, tag: "entity" }
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
       let result = Probe.tagged({ name: "Telos", tag: "existing" })
   }
 }
@@ -102,9 +97,8 @@ fn record_row_lacks_unproven_presentation_is_stable_and_names_the_row_field() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  extend<**R>(_ value: { known: Int, **R }) {
-    let result = { **value, extra: true }
+  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit {
+    let result = { **value, tag: true }
   }
 }
 "#,
@@ -128,13 +122,11 @@ fn compact_and_explain_are_projections_of_the_same_semantic_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class CellNum {
-  @class
-  fromInt(_ value: Int) -> CellNum { CellNum.new() }
-  @constructor new() {}
+  Self.fromInt(_ value: Int) -> CellNum { CellNum.new() }
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = CellNum.fromInt("bad")
   }
 }
@@ -162,8 +154,7 @@ fn advisory_isolation_strictly_excludes_advisory_context_on_formal_contradiction
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Int = "not an int"
   }
 }
@@ -190,8 +181,7 @@ fn call_shape_presentation_has_clear_guidance() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(f: (Int, String) -> Int) {
+  Self.run(f: (Int, String) -> Int) -> Unit {
     let x = f(1)
   }
 }

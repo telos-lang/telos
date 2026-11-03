@@ -49,8 +49,7 @@ class Probe {
     _value: String
     mut _mutable: String
 
-    @class
-    _shared = 0
+    Self._shared = 0
 }
 "#,
     );

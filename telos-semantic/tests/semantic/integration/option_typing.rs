@@ -24,8 +24,7 @@ fn option_map_specializes_result_from_callable_return() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option::Some(1)
     let y: Option<String> = x.map(|value| { value.toString })
   }
@@ -41,8 +40,7 @@ fn option_flat_map_specializes_nested_option_result() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option::Some(1)
     let y: Option<String> = x.flatMap(|value| { Option::Some(value.toString) })
   }
@@ -58,8 +56,7 @@ fn option_map_none_reifies_result_generic() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option<Int>::None
     let y: Option<String> = x.map(|value| { value.toString })
   }
@@ -75,8 +72,7 @@ fn option_flatmap_none_reifies_result_generic() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option<Int>::None
     let y: Option<String> = x.flatMap(|value| { Option<String>::None })
   }
@@ -92,8 +88,7 @@ fn option_payload_types_are_not_assignable_without_type_evidence() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option<Int>::Some(1)
     let y: Option<String> = x
   }
@@ -161,8 +156,7 @@ fn option_unwrap_or_rejects_default_of_unrelated_type() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option::Some(1)
     let y: String = x.unwrapOr("missing")
   }
@@ -184,8 +178,7 @@ fn option_ok_or_rejects_error_argument_incompatible_with_contextual_result() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Option<Int> = Option::Some(1)
     let y: Result<Int, String> = x.okOr(42)
   }

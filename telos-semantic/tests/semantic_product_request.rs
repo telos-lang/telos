@@ -154,7 +154,7 @@ fn constructor_body_bindings_attach_to_the_canonical_source_callable() {
     let selector = Selector::method("new", [SelectorSlot::Positional]).expect("constructor selector");
     let body_callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
     let declared_callable = CallableId::new(owner, selector, DispatchSide::Class);
-    let source = "class LineMap { @constructor new(_ source: String) { let sub = source } }\n";
+    let source = "class LineMap { init Self(_ source: String) { let sub = source } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session
         .update(request_input_with_source(module.clone(), source, 1))

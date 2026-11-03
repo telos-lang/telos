@@ -415,7 +415,7 @@ impl<'a> DiagnosticPresenter<'a> {
                 }
             },
             ExplanationStep::CallableKind { kind, .. } => match kind {
-                crate::dispatch::CallableSemanticKind::Constructor => "the selected callable is an @constructor".into(),
+                crate::dispatch::CallableSemanticKind::Constructor => "the selected callable is a constructor".into(),
                 crate::dispatch::CallableSemanticKind::Ordinary => "the selected callable is an ordinary method".into(),
                 crate::dispatch::CallableSemanticKind::Native => "the selected callable uses a native signature".into(),
             },

@@ -38,7 +38,7 @@ trait CounterTrait {
 
 class Counter {
   mut _count: Int
-  @constructor new(_ initial: Int) { _count = initial }
+  init Self(_ initial: Int) { _count = initial }
 }
 impl Counter { mut count via _count }
 impl CounterTrait for Counter {}
@@ -63,7 +63,7 @@ fn delegated_getter_coexists_with_custom_inherent_setter() {
     let source = r#"
 class Counter {
   mut _count: Int
-  @constructor new(_ initial: Int) { _count = initial }
+  init Self(_ initial: Int) { _count = initial }
   count via _count
 }
 impl Counter {
@@ -85,7 +85,7 @@ let result = counter.count
 fn generic_source_conformance_executes_for_multiple_exact_targets() {
     let source = r#"
 trait Tagged { tag -> String }
-class Value<T> { @constructor new() {} }
+class Value<T> { init Self() {} }
 impl<T> Tagged for Value<T> { tag -> String { "generic" } }
 class Caller {
   stringTag(_ value: Value<String>) -> String { value.tag }
@@ -112,7 +112,7 @@ trait Cell {
   type Item
   echo(_ value: Self::Item) -> Self::Item { value }
 }
-class CellBox<T> { @constructor new() {} }
+class CellBox<T> { init Self() {} }
 impl<T> Cell for CellBox<T> { type Item = T }
 class Caller {
   stringEcho(_ value: CellBox<String>) -> String { value.echo("text") }
@@ -148,7 +148,7 @@ trait Transformer {
   type Item
   transform(_ value: Self::Item) -> Self::Item
 }
-class TransformBox<T> { @constructor new() {} }
+class TransformBox<T> { init Self() {} }
 impl<T> Transformer for TransformBox<T> {
   type Item = T
   transform(_ value: Self::Item) -> Self::Item { value }
@@ -241,12 +241,12 @@ trait EntrySource {
 class PairSource<K, V> {
   _key: K
   _value: V
-  @constructor new(_ key: K, _ value: V) {
+  init Self(_ key: K, _ value: V) {
     _key = key
     _value = value
   }
-  key { _key }
-  value { _value }
+  key -> K = _key
+  value -> V = _value
 }
 impl<K, V> EntrySource for PairSource<K, V> {
   type Item = (key: K, value: V)
@@ -275,7 +275,7 @@ fn concrete_associated_iterator_preserves_state_freshness_identity_and_exhaustio
 trait C5Iterator {
   type Item
   next -> Option<Self::Item>
-  iterator { self }
+  iterator -> Self = self
 }
 trait C5Iterable {
   type Item
@@ -284,13 +284,13 @@ trait C5Iterable {
 }
 class C5List<T> {
   _values: List<T>
-  @constructor new(_ values: List<T>) { _values = values }
-  values { _values }
+  init Self(_ values: List<T>) { _values = values }
+  values -> List<T> = _values
 }
 class C5ListIterator<T> {
   _values: List<T>
   _index: Int
-  @constructor new(_ values: List<T>) {
+  init Self(_ values: List<T>) {
     _values = values
     _index = 0
   }
@@ -303,7 +303,7 @@ class C5ListIterator<T> {
       None
     }
   }
-  iterator { self }
+  iterator -> Self = self
 }
 impl<T> C5Iterator for C5ListIterator<T> { type Item = T }
 impl<T> C5Iterable for C5ListIterator<T> {
@@ -356,7 +356,7 @@ trait C5Iterator {
 }
 class C5FailingIterator {
   _calls: Int
-  @constructor new() { _calls = 0 }
+  init Self() { _calls = 0 }
   next -> Option<Int> {
     if (_calls == 0) {
       _calls = 1
@@ -406,7 +406,7 @@ export Cell
         source_directory.join("boxes.telos"),
         r#"
 from .cell import Cell
-class Box<T> { @constructor new() {} }
+class Box<T> { init Self() {} }
 impl<T> Cell for Box<T> {
   type Item = T
   echo(_ value: Self::Item) -> Self::Item { value }
@@ -519,7 +519,7 @@ trait EntrySource {
   type Item
   first -> Self::Item
 }
-class DenseBox<T> { @constructor new() {} }
+class DenseBox<T> { init Self() {} }
 impl<T> DenseCell for DenseBox<T> {
   type Item = T
   transform(_ value: Self::Item) -> Self::Item { value }
@@ -535,12 +535,12 @@ impl DenseCell for Payload<Int>::Ok(_) {
 class PairSource<K, V> {
   _key: K
   _value: V
-  @constructor new(_ key: K, _ value: V) {
+  init Self(_ key: K, _ value: V) {
     _key = key
     _value = value
   }
-  key { _key }
-  value { _value }
+  key -> K = _key
+  value -> V = _value
 }
 impl<K, V> EntrySource for PairSource<K, V> {
   type Item = (key: K, value: V)
@@ -615,7 +615,7 @@ impl Tagged for Person { tag -> String { "person" } }
 
 data Payload<T>(_ value: T)
 impl<T> Echo<T> for Payload<T> {}
-class Value<T> { @constructor new() {} }
+class Value<T> { init Self() {} }
 class Doubler {}
 impl DoubleEcho<Int> for Doubler { echo(_ value: Int) -> Int { value * 2 } }
 impl Tagged for Value<String> { tag -> String { "text" } }
@@ -623,7 +623,7 @@ impl Tagged for Value<Int> { tag -> String { "number" } }
 
 class NumericBase {}
 class Numeric is NumericBase {}
-class Box<T> { @constructor new() {} }
+class Box<T> { init Self() {} }
 impl<T> Box<T> where T <: NumericBase { tag -> String { "numeric" } }
 impl<T> BoxLabel for Box<T> {}
 
@@ -632,7 +632,7 @@ impl Tagged for Result<Int>::Ok(_) { tag -> String { "ok" } }
 
 class Counter {
   _state
-  @constructor new(_ initial) {
+  init Self(_ initial) {
     _state = initial
   }
   step() -> Int {

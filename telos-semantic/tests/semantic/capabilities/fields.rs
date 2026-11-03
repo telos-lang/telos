@@ -12,7 +12,7 @@ fn field_facts_survive_constructor_and_general_writes() {
 class Counter {
   mut _value: Int = 0
 
-  @constructor new(_ initial: Int) { _value = initial }
+  init Self(_ initial: Int) { _value = initial }
 
   increment() -> Int {
     _value = _value + 1
@@ -23,8 +23,7 @@ class Counter {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Int {
     let counter = Counter.new(4)
     let after = counter.increment()
     counter.read()
@@ -58,12 +57,12 @@ fn subclass_constructor_resolves_explicit_parent_initializer_product() {
         r#"
 class ParentThing {
   _base: Int
-  @constructor new(_ value: Int) { _base = value }
+  init Self(_ value: Int) { _base = value }
 }
 
 class Child is ParentThing {
   _child: Int
-  @constructor new(_ value: Int) {
+  init Self(_ value: Int) {
     super.new(value)
     _child = value
   }
@@ -100,7 +99,7 @@ class ParentDefaults {
 }
 
 class Child is ParentDefaults {
-  @constructor new() { super.new() }
+  init Self() { super.new() }
 }
 "#,
     );
@@ -123,11 +122,11 @@ fn subclass_constructor_must_explicitly_chain_parent_lifecycle() {
     let f = Fixture::new(
         r#"
 class ParentThing {
-  @constructor new() {}
+  init Self() {}
 }
 
 class Child is ParentThing {
-  @constructor new() {}
+  init Self() {}
 }
 "#,
     );
@@ -156,7 +155,7 @@ fn constructor_only_field_requires_all_normal_paths_to_initialize() {
         r#"
 class Cell {
   _value: Int
-  @constructor new(_ value: Int) { _value = value }
+  init Self(_ value: Int) { _value = value }
   read() -> Int { _value }
 }
 "#,
@@ -170,10 +169,10 @@ class Cell {
         r#"
 class Cell {
   _value: Int
-  @constructor new(_ flag: Bool, _ value: Int) {
+  init Self(_ flag: Bool, _ value: Int) {
     if flag { _value = value }
   }
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -188,7 +187,7 @@ fn branch_field_writes_join_current_fact_without_rewriting_contract() {
 class Counter {
   mut _value: Number = 0
 
-  choose(_ flag: Bool) {
+  choose(_ flag: Bool) -> Number {
     if flag { _value = 1 } else { _value = 2.5 }
     _value
   }
@@ -209,12 +208,11 @@ fn wrong_constructor_write_is_initialized_but_never_certifies_field_contract() {
 class Cell {
   _value: Int
 
-  @constructor
-  new() {
+  init Self() {
     _value = "wrong"
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -247,8 +245,7 @@ fn assumed_constructor_write_remains_assumed_in_field_state() {
 class Cell {
   _value: Number
 
-  @constructor
-  new(_ value: Int) {
+  init Self(_ value: Int) {
     _value = value
   }
 }
@@ -277,7 +274,7 @@ fn wrong_default_initializer_never_establishes_declared_field_contract() {
         r#"
 class Cell {
   _value: Int = "wrong"
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -296,16 +293,14 @@ fn constructor_lifecycle_is_independent_of_constructor_source_order() {
 class Cell {
   _value: Int
 
-  @constructor
-  initA(_ value: Int) {
+  init Self.initA(_ value: Int) {
     _value = value
   }
 
-  @constructor
-  initB() {
+  init Self.initB() {
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -315,16 +310,14 @@ class Cell {
 class Cell {
   _value: Int
 
-  @constructor
-  initB() {
+  init Self.initB() {
   }
 
-  @constructor
-  initA(_ value: Int) {
+  init Self.initA(_ value: Int) {
     _value = value
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -348,7 +341,7 @@ fn field_read_propagates_causal_invalidity_from_mismatching_write() {
 class Cell {
   mut _value: Int
 
-  test() {
+  test() -> Int {
     _value = "wrong"
     _value
   }
@@ -367,7 +360,7 @@ fn immutable_constructor_write_is_exactly_once() {
         r#"
 class Cell {
   _value: Int
-  @constructor new() { _value = 1 }
+  init Self() { _value = 1 }
 }
 "#,
     );
@@ -379,7 +372,7 @@ class Cell {
         r#"
 class Cell {
   _value: Int
-  @constructor new() { _value = 1; _value = 2 }
+  init Self() { _value = 1; _value = 2 }
 }
 "#,
     );
@@ -393,8 +386,7 @@ fn generic_immutable_field_accepts_a_call_valued_constructor_write() {
 class ListSource<T> {
   _items: Slice<T>
 
-  @constructor
-  new(_ items: List<T>) {
+  init Self(_ items: List<T>) {
     let backing: Array<T> = <T>[*items]
     _items = backing.slice(..)
   }
@@ -412,7 +404,7 @@ fn immutable_field_write_outside_constructor_is_rejected_and_mutable_reassignmen
         r#"
 class Cell {
   _value: Int = 0
-  update() { _value = 1 }
+  update() -> Unit { _value = 1 }
 }
 "#,
     );
@@ -422,7 +414,7 @@ class Cell {
         r#"
 class Cell {
   mut _value: Int = 0
-  update() { _value = _value + 1 }
+  update() -> Unit { _value = _value + 1 }
 }
 "#,
     );
@@ -435,7 +427,7 @@ fn immutable_constructor_exit_requires_every_normal_path_to_initialize() {
         r#"
 class Cell {
   _value: Int
-  @constructor new(_ flag: Bool) { if flag { _value = 1 } }
+  init Self(_ flag: Bool) { if flag { _value = 1 } }
 }
 "#,
     );
@@ -445,7 +437,7 @@ class Cell {
         r#"
 class Cell {
   _value: Int
-  @constructor new(_ flag: Bool) { if flag { _value = 1 } else { _value = 2 } }
+  init Self(_ flag: Bool) { if flag { _value = 1 } else { _value = 2 } }
 }
 "#,
     );
@@ -457,7 +449,7 @@ fn immutable_class_side_field_requires_initializer() {
     let f = Fixture::new(
         r#"
 class Cell {
-  @class _count: Int
+  Self._count: Int
 }
 "#,
     );
@@ -469,7 +461,7 @@ fn assignment_does_not_declare_a_field() {
     let f = Fixture::new(
         r#"
 class Cell {
-  @constructor new() { _missing = 1 }
+  init Self() { _missing = 1 }
 }
 "#,
     );
@@ -483,17 +475,15 @@ fn uninitialized_field_read_through_receiver_is_not_established() {
 class Box {
   _value: Int
 
-  @constructor
-  new() {
+  init Self() {
     let dummy = 0
   }
 
-  get() { _value }
+  get() -> Int { _value }
 }
 
 class Reader {
-  @class
-  read(_ b: Box) {
+  Self.read(_ b: Box) -> Int {
     b.get()
   }
 }
@@ -512,12 +502,11 @@ fn valid_constructor_literal_establishes_field_contract() {
 class Box {
   _value: Int
 
-  @constructor
-  new() {
+  init Self() {
     _value = 1
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -542,8 +531,7 @@ fn both_branches_valid_initializes_and_validates_field() {
 class Cell {
   _value: Int
 
-  @constructor
-  new(_ flag: Bool) {
+  init Self(_ flag: Bool) {
     if flag {
       _value = 1
     } else {
@@ -551,7 +539,7 @@ class Cell {
     }
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -576,8 +564,7 @@ fn mixed_valid_and_refuted_branches_leaves_field_refuted() {
 class Cell {
   _value: Int
 
-  @constructor
-  new(_ flag: Bool) {
+  init Self(_ flag: Bool) {
     if flag {
       _value = 1
     } else {
@@ -585,7 +572,7 @@ class Cell {
     }
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -610,17 +597,15 @@ fn multiple_constructors_all_valid_establishes_field_contract() {
 class Cell {
   _value: Int
 
-  @constructor
-  initA() {
+  init Self.initA() {
     _value = 1
   }
 
-  @constructor
-  initB() {
+  init Self.initB() {
     _value = 2
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -636,17 +621,15 @@ fn multiple_constructors_one_missing_does_not_establish_field_contract() {
 class Cell {
   _value: Int
 
-  @constructor
-  initA() {
+  init Self.initA() {
     _value = 1
   }
 
-  @constructor
-  initB() {
+  init Self.initB() {
     let dummy = 0
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -662,17 +645,15 @@ fn multiple_constructors_one_refuted_does_not_establish_field_contract() {
 class Cell {
   _value: Int
 
-  @constructor
-  initA() {
+  init Self.initA() {
     _value = 1
   }
 
-  @constructor
-  initB() {
+  init Self.initB() {
     _value = "bad"
   }
 
-  read() { _value }
+  read() -> Int { _value }
 }
 "#,
     );
@@ -688,17 +669,15 @@ fn return_field_call_composition_propagates_established_field_tail() {
 class Cell {
   _value: Int
 
-  @constructor
-  new() {
+  init Self() {
     _value = 1
   }
 
-  get() { _value }
+  get() -> Int { _value }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Int {
     Cell.new().get()
   }
 }
@@ -717,17 +696,15 @@ fn refuted_field_tail_cannot_establish_downstream_caller() {
 class Cell {
   _value: Int
 
-  @constructor
-  new() {
+  init Self() {
     _value = "wrong"
   }
 
-  get() { _value }
+  get() -> Int { _value }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Int {
     Cell.new().get()
   }
 }
@@ -743,8 +720,7 @@ class Probe {
 fn constructor_initialization_products_cover_source_and_generated_paths() {
     let f = Fixture::new(
         r#"
-@construct
-class Constructed {
+class Constructed deriving Init {
   _required: Int
   _defaulted: String = "default"
 }
@@ -762,8 +738,8 @@ class Defaults {
 
 class Source {
   _defaulted: Int = 0
-  @class mut _shared: Int = 0
-  @constructor custom(_ value: Int) { _defaulted = value }
+  Self mut _shared: Int = 0
+  init Self.custom(_ value: Int) { _defaulted = value }
 }
 "#,
     );
@@ -773,11 +749,11 @@ class Source {
     let constructed_owner = f.decl("Constructed");
     let construct_factory = telos_semantic::CallableId::new(
         constructed_owner.clone(),
-        Selector::method("new", [SelectorSlot::Label("required".into())]).unwrap(),
+        Selector::method("call", [SelectorSlot::Label("required".into())]).unwrap(),
         DispatchSide::Class,
     );
-    let construct = table.get(&construct_factory).expect("@construct product");
-    assert_eq!(construct.origin, telos_semantic::ConstructorOrigin::Construct);
+    let construct = table.get(&construct_factory).expect("derived initialization product");
+    assert_eq!(construct.origin, telos_semantic::ConstructorOrigin::DerivedFields);
     assert_eq!(
         construct.default_fields.as_ref(),
         &[telos_semantic::FieldId::new(constructed_owner.clone(), "_defaulted", DispatchSide::Instance)]

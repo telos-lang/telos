@@ -15,9 +15,7 @@ fn bare_runtime_sequence_literal_defaults_to_array() {
     let f = Fixture::new(
         r#"
 class Container {
-    @class test() {
-        let values = [1, 2, 3]
-    }
+    Self.test() -> Unit {
 }
 "#,
     );
@@ -49,7 +47,7 @@ class User {}
 impl ListChoice for User {}
 impl VectorChoice for User {}
 class Caller {
-    read(_ user: User) { user.choose([1]) }
+    read(_ user: User) -> Int { user.choose([1]) }
 }
 "#,
     );

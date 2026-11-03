@@ -17,7 +17,7 @@ data Expr<T> {
   BoolLit(_ value: Bool) -> Expr<Bool>
 }
 class Probe {
-  @class run() { Expr<Int>::IntLit(42) }
+  Self.run() -> Expr<Int> { Expr<Int>::IntLit(42) }
 }
 "#,
     );

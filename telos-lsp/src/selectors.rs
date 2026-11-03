@@ -163,11 +163,12 @@ mod tests {
     }
 
     #[test]
-    fn construct_is_comma_form() {
-        let class_def = parse_class("class Point {\n  @constructor\n  new(_ x, y) { }\n}\n");
+    fn primary_initializer_uses_class_call_selector() {
+        let class_def = parse_class("class Point {\n  init Self(_ x, y) { }\n}\n");
         let member = &class_def.members[0];
         let selector = selector_from_member(member);
-        assert_eq!(selector.encode(), "new(_,y)");
+        assert_eq!(selector.kind, SelectorKind::Method);
+        assert_eq!(selector.encode(), "call(_,y)");
     }
 
     #[test]

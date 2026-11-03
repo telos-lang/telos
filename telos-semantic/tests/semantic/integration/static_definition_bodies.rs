@@ -594,7 +594,7 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
 #[test]
 fn symbolic_vector_identity_spread_stays_unreduced_before_reading_its_source() {
     let fixture = crate::semantic::support::Fixture::new(
-        "class Copier<N: Int> { @class copy(_ source: Vector<Int, N>) -> Vector<Int, N> { <Int, N>[*source] } }\n\
+        "class Copier<N: Int> { Self.copy(_ source: Vector<Int, N>) -> Vector<Int, N> { <Int, N>[*source] } }\n\
          const source: Vector<Int, 2> = <Int, 2>[1, 2]\n\
          const copied: Vector<Int, 2> = <Int, 2>[*source]\n",
     );

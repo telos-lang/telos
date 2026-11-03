@@ -109,13 +109,13 @@ fn text_pattern_matching() {
 from universe.text import Text, TextPattern, Substring
 
 class Measure {
-  @class
-  count<T>(_ t: T) -> Int where T |= Text {
+
+  Self.count<T>(_ t: T) -> Int where T |= Text {
     t.byteCount
   }
 
-  @class
-  asSub<T>(_ t: T) -> Substring where T |= Text {
+
+  Self.asSub<T>(_ t: T) -> Substring where T |= Text {
     t.asSubstring
   }
 }
@@ -344,8 +344,8 @@ let emptyAfter = sb.isEmpty
 let built = sb.toString
 
 class StreamLogger {
-  @class
-  log<W>(_ writer: W, _ msg: String) where W |= TextWriter {
+
+  Self.log<W>(_ writer: W, _ msg: String) where W |= TextWriter {
     writer.write(msg)
   }
 }

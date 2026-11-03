@@ -1,6 +1,6 @@
 use crate::ast::{
-    BehaviorMember, ClassMember, DelegatedAccessorKind, FieldDef, GetterDef, IndexAccessor, IndexMethodDef, MethodDef, ParameterDef, RestMode, SetterDef,
-    TypeMemberSelectorSyntax, VariantDecl,
+    BehaviorMember, ClassMember, DelegatedAccessorKind, FieldDef, GetterDef, IndexAccessor, IndexMethodDef, InitializerFactorySyntax, MethodDef,
+    ParameterDef, RestMode, SetterDef, TypeMemberSelectorSyntax, VariantDecl,
 };
 pub use telos_common::selector::{
     Selector, SelectorBase, SelectorError, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot, decode_label_component, encode_label_component,
@@ -15,9 +15,13 @@ fn selector_slot_from_parameter(param: &ParameterDef) -> SelectorSlot {
 
 /// Constructs a structural [`Selector`] for a method declaration.
 pub fn selector_from_method(m: &MethodDef) -> Selector {
-    let slots = m.params.iter().map(selector_slot_from_parameter).collect::<Vec<_>>();
-    Selector::method(&m.name, slots).unwrap_or_else(|_| Selector {
-        base: SelectorBase::Named(m.name.clone()),
+    selector_from_parameters(&m.name, &m.params)
+}
+
+fn selector_from_parameters(name: &str, parameters: &[ParameterDef]) -> Selector {
+    let slots = parameters.iter().map(selector_slot_from_parameter).collect::<Vec<_>>();
+    Selector::method(name, slots).unwrap_or_else(|_| Selector {
+        base: SelectorBase::Named(name.to_owned()),
         kind: SelectorKind::Method,
         slots: Box::new([]),
     })
@@ -78,6 +82,10 @@ pub fn selector_from_index(ix: &IndexMethodDef) -> Selector {
 pub fn selector_from_member(member: &ClassMember) -> Selector {
     match member {
         ClassMember::Method(m) => selector_from_method(m),
+        ClassMember::Initializer(initializer) => match &initializer.factory {
+            InitializerFactorySyntax::Primary { .. } => selector_from_parameters("call", &initializer.params),
+            InitializerFactorySyntax::Named { name, .. } => selector_from_parameters(name, &initializer.params),
+        },
         ClassMember::Getter(g) => selector_from_getter(g),
         ClassMember::Setter(s) => selector_from_setter(s),
         ClassMember::Delegation(d) => match d.kind {
@@ -93,6 +101,11 @@ pub fn selector_from_member(member: &ClassMember) -> Selector {
             }),
         },
         ClassMember::Field(f) => selector_from_field(f),
+        ClassMember::StoredProperty(property) => Selector::getter(&property.name).unwrap_or_else(|_| Selector {
+            base: SelectorBase::Named(property.name.clone()),
+            kind: SelectorKind::Getter,
+            slots: Box::new([]),
+        }),
         ClassMember::Index(ix) => selector_from_index(ix),
         ClassMember::TypeMember(t) => match &t.selector {
             TypeMemberSelectorSyntax::Named { name, .. } => Selector::getter(name).unwrap_or_else(|_| Selector {

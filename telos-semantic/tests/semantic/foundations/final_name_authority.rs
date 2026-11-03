@@ -27,8 +27,7 @@ fn reachable_unresolved_local_does_not_survive_as_ready_authority() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() { missing + 1 }
+  Self.run() -> Int { missing + 1 }
 }
 "#,
     );
@@ -53,8 +52,7 @@ fn unreachable_unresolved_local_does_not_create_a_final_name_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() { if false { missing } else { 1 } }
+  Self.run() -> Int { if false { missing } else { 1 } }
 }
 "#,
     );
@@ -67,8 +65,7 @@ fn unresolved_type_annotation_keeps_its_existing_diagnostic_owner() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() { let value: MissingType = 1 }
+  Self.run() -> Unit { let value: MissingType = 1 }
 }
 "#,
     );
@@ -85,8 +82,7 @@ fn unresolved_operand_and_derived_expression_report_only_the_name_owner() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() { missing + 1 }
+  Self.run() -> Int { missing + 1 }
 }
 "#,
     );
@@ -106,8 +102,7 @@ fn unresolved_match_branch_invalidates_its_derived_result() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Int {
     match Option::Some(1) {
       Some(value) => missing
       None => 1
@@ -131,8 +126,7 @@ fn unresolved_unqualified_call_reports_the_written_name_span() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() { missing() }
+  Self.run() -> Dynamic { missing() }
 }
 "#,
     );
@@ -151,8 +145,7 @@ fn final_authority_validator_rejects_injected_ready_unresolved_name_but_allows_p
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() { 1 }
+  Self.run() -> Int { 1 }
 }
 "#,
     );
@@ -186,8 +179,7 @@ fn imported_missing_name_finalizes_and_incremental_export_changes_match_cold_ana
     let client_source = r#"
 from .provider import value
 class Probe {
-  @class
-  run() { value }
+  Self.run() -> Int { value }
 }
 "#;
     let run_id = telos_semantic::identity::CallableId::method(

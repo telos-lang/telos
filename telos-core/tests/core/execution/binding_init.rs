@@ -61,7 +61,7 @@ fn assert_uninitialized_binding(err: PhError, expected_name: &str) {
 fn checked_local_traps() {
     let source = r#"
 class Checker {
-  @class run(flag: Bool) -> Int {
+  Self.run(flag: Bool) -> Int {
     let mut x: Int
     if flag {
       x = 10
@@ -84,7 +84,7 @@ let result = Checker.run(flag: false)
 fn checked_local_after_assignment_succeeds() {
     let source = r#"
 class Checker {
-  @class run(flag: Bool) -> Int {
+  Self.run(flag: Bool) -> Int {
     let mut x: Int
     if flag {
       x = 10
@@ -108,7 +108,7 @@ let result = Checker.run(flag: true)
 fn checked_upvalue_traps_then_succeeds() {
     let trap_source = r#"
 class Checker {
-  @class run(flag: Bool) -> Int {
+  Self.run(flag: Bool) -> Int {
     let mut x: Int
     let getter = || { x }
     if flag {
@@ -129,7 +129,7 @@ let result = Checker.run(flag: false)
 
     let ok_source = r#"
 class Checker {
-  @class run(flag: Bool) -> Int {
+  Self.run(flag: Bool) -> Int {
     let mut x: Int
     let getter = || { x }
     if flag {
@@ -154,7 +154,7 @@ fn checked_global_traps() {
 let mut g: Int
 
 class Reader {
-  @class read() -> Int {
+  Self.read() -> Int {
     g
   }
 }
@@ -173,7 +173,7 @@ let result = Reader.read()
 fn explicit_none_checked_read_succeeds() {
     let source = r#"
 class OptionTester {
-  @class run() -> Option[Int] {
+  Self.run() -> Option[Int] {
     let mut x: Option[Int] = None
     x
   }

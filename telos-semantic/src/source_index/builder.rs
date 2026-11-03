@@ -180,9 +180,18 @@ impl TypeReferenceTargetCollector<'_> {
     }
 
     fn generic_parameters(&mut self, bound: &BoundTypeParameters, parameters: &[telos_ast::ast::GenericParameterSyntax]) -> BoundTypeParameters {
+        self.generic_parameters_with_plain_binders(bound, parameters, false)
+    }
+
+    fn generic_parameters_with_plain_binders(
+        &mut self,
+        bound: &BoundTypeParameters,
+        parameters: &[telos_ast::ast::GenericParameterSyntax],
+        index_plain_binders: bool,
+    ) -> BoundTypeParameters {
         let mut next = bound.clone();
         for parameter in parameters {
-            let declaration = parameter.mode.map(|_| parameter.name_range);
+            let declaration = (index_plain_binders || parameter.mode.is_some()).then_some(parameter.name_range);
             if declaration.is_some() {
                 self.type_parameter_sources.declarations.insert(parameter.name_range, parameter.name.clone());
             }
@@ -217,6 +226,14 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &method_bound);
                             }
                             self.where_clause(method.where_clause.as_ref(), &method_bound);
+                        }
+                        ClassMember::Initializer(initializer) => {
+                            let initializer_bound =
+                                self.generic_parameters_with_plain_binders(&class_bound, &initializer.generic_parameters, true);
+                            for parameter in &initializer.params {
+                                self.parameter_annotation(parameter, &initializer_bound);
+                            }
+                            self.where_clause(initializer.where_clause.as_ref(), &initializer_bound);
                         }
                         ClassMember::Getter(getter) => {
                             if let Some(annotation) = &getter.return_annotation {
@@ -1515,11 +1532,7 @@ impl SourceScopeBuilder<'_> {
                 parameters: &method.params,
                 body: &method.body,
                 parameter_kind: SourceBindingKind::MethodParameter,
-                kind: if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor") {
-                    SourceCallableKind::Constructor
-                } else {
-                    SourceCallableKind::Method
-                },
+                kind: SourceCallableKind::Method,
                 has_explicit_return_annotation: method.return_annotation.is_some(),
             }),
             BehaviorMember::Getter(getter) => self.visit_callable(CallableVisit {
@@ -1579,8 +1592,7 @@ impl SourceScopeBuilder<'_> {
             .map_or(member_range, |attribute| SourceRange::new(attribute.range.start, member_range.end));
         match member {
             ClassMember::Method(method) => {
-                let is_constructor = method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor");
-                let Some(callable) = self.method_callable(declaration, method, is_constructor, member_side) else {
+                let Some(callable) = self.method_callable(declaration, method, member_side) else {
                     return;
                 };
                 self.visit_callable(CallableVisit {
@@ -1592,12 +1604,23 @@ impl SourceScopeBuilder<'_> {
                     parameters: &method.params,
                     body: &method.body,
                     parameter_kind: SourceBindingKind::MethodParameter,
-                    kind: if is_constructor {
-                        SourceCallableKind::Constructor
-                    } else {
-                        SourceCallableKind::Method
-                    },
+                    kind: SourceCallableKind::Method,
                     has_explicit_return_annotation: method.return_annotation.is_some(),
+                });
+            }
+            ClassMember::Initializer(initializer) => {
+                let Some(callable) = crate::checker::declaration_signature::initializer_body_id(declaration, initializer) else { return };
+                self.visit_callable(CallableVisit {
+                    parent,
+                    callable,
+                    name_range: initializer.factory.name_range(),
+                    declaration_range,
+                    body_range: initializer.range,
+                    parameters: &initializer.params,
+                    body: &initializer.body,
+                    parameter_kind: SourceBindingKind::MethodParameter,
+                    kind: SourceCallableKind::Constructor,
+                    has_explicit_return_annotation: false,
                 });
             }
             ClassMember::Getter(getter) => {
@@ -1690,6 +1713,41 @@ impl SourceScopeBuilder<'_> {
                     self.visit_expr(parent, default);
                 }
             }
+            ClassMember::StoredProperty(property) => {
+                let declaration_body = telos_ast::ast::MemberBody::Declaration;
+                let side = crate::checker::declaration::syntax_side(property.side);
+                if let Ok(selector) = Selector::getter(&property.name) {
+                    self.visit_callable(CallableVisit {
+                        parent,
+                        callable: CallableId::new(declaration.clone(), selector, side),
+                        name_range: property.name_range,
+                        declaration_range,
+                        body_range: property.range,
+                        parameters: &[],
+                        body: &declaration_body,
+                        parameter_kind: SourceBindingKind::MethodParameter,
+                        kind: SourceCallableKind::Getter,
+                        has_explicit_return_annotation: property.annotation.is_some(),
+                    });
+                }
+                if property.writable && let Ok(selector) = Selector::setter(&property.name) {
+                    self.visit_callable(CallableVisit {
+                        parent,
+                        callable: CallableId::new(declaration.clone(), selector, side),
+                        name_range: property.name_range,
+                        declaration_range,
+                        body_range: property.range,
+                        parameters: &[],
+                        body: &declaration_body,
+                        parameter_kind: SourceBindingKind::SetterParameter,
+                        kind: SourceCallableKind::Setter,
+                        has_explicit_return_annotation: false,
+                    });
+                }
+                if let Some(default) = &property.default {
+                    self.visit_expr(parent, default);
+                }
+            }
             ClassMember::TypeMember(definition) => {
                 let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
                 let id = crate::types::type_member::TypeMemberDeclarationId::new(declaration.clone(), selector);
@@ -1718,7 +1776,6 @@ impl SourceScopeBuilder<'_> {
         &self,
         declaration: &DeclarationId,
         method: &telos_ast::ast::MethodDef,
-        is_constructor: bool,
         member_side: DispatchSide,
     ) -> Option<CallableId> {
         let slots = method
@@ -1729,7 +1786,7 @@ impl SourceScopeBuilder<'_> {
             .collect::<Vec<_>>();
         Selector::method(&method.name, slots)
             .ok()
-            .map(|selector| CallableId::new(declaration.clone(), selector, if is_constructor { DispatchSide::Class } else { member_side }))
+            .map(|selector| CallableId::new(declaration.clone(), selector, member_side))
     }
 
     fn visit_callable(&mut self, visit: CallableVisit<'_>) {
@@ -1778,7 +1835,7 @@ impl SourceScopeBuilder<'_> {
                 scope,
                 parameter.name.clone(),
                 parameter_kind,
-                parameter.name_range,
+                parameter.name_range.unwrap_or(parameter.range),
                 false,
                 parameter.annotation.is_some(),
             );
@@ -1789,6 +1846,8 @@ impl SourceScopeBuilder<'_> {
         }
         if let Some(statements) = body.statements() {
             self.visit_statements(scope, statements, false);
+        } else if let telos_ast::ast::MemberBody::Expression(expression) = body {
+            self.visit_expr(scope, expression);
         }
         self.current_owner = previous_owner;
     }
@@ -1824,9 +1883,13 @@ impl SourceScopeBuilder<'_> {
             Pattern::Name { name, range } => {
                 self.declare_with_annotation(scope, name.clone(), kind, *range, mutable, has_explicit_annotation);
             }
-            Pattern::Tuple { elements, .. } => {
-                for element in elements {
-                    self.declare_pattern_with_annotation(scope, element, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
+            Pattern::Tuple { entries, .. } => {
+                for entry in entries {
+                    let child = match entry {
+                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                        | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                    };
+                    self.declare_pattern_with_annotation(scope, child, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
             }
             Pattern::List { elements, rest, .. } => {
@@ -2080,6 +2143,7 @@ impl SourceScopeBuilder<'_> {
             | Expr::Var { .. }
             | Expr::Field { .. }
             | Expr::SelfVar { .. }
+            | Expr::SelfClass { .. }
             | Expr::SuperVar { .. }
             | Expr::Symbol { .. }
             | Expr::Ellipsis { .. }
@@ -2117,6 +2181,8 @@ impl SourceScopeBuilder<'_> {
         }
         if let Some(statements) = method.body.statements() {
             self.visit_statements(scope, statements, false);
+        } else if let telos_ast::ast::MemberBody::Expression(expression) = &method.body {
+            self.visit_expr(scope, expression);
         }
     }
 

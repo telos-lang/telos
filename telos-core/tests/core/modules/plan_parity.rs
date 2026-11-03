@@ -85,7 +85,7 @@ impl Fixture {
                 (".telos", "expose .key\nexpose .main\n"),
                 (
                     "key.telos",
-                    "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
+                    "class Key {\n  mut _n: Int\n\n  \n  init Self.call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
                 ),
                 ("main.telos", "System.print(\"keys loaded\")\n"),
             ],

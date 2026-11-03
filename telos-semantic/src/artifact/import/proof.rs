@@ -394,7 +394,35 @@ impl ProofImport<'_> {
             P::Or { alternatives } => native::PatternResolution::Or(native::ResolvedOrPattern {
                 alternatives: self.map_boxed(alternatives, |import, pattern| import.pattern(pattern))?,
             }),
-            P::Tuple { elements } => native::PatternResolution::Tuple(self.map_boxed(elements, |import, pattern| import.pattern(pattern))?),
+            P::Tuple { elements } => {
+                let mut entries = self.allocations.vector(elements.len()).map_err(allocation_error)?;
+                for (index, pattern) in elements.iter().enumerate() {
+                    entries.push(native::ResolvedTuplePatternEntry {
+                        coordinate: native::TuplePatternCoordinate::Positional { index },
+                        component_index: Some(index),
+                        child: self.pattern(pattern)?,
+                    });
+                }
+                native::PatternResolution::Tuple(self.allocations.boxed_slice(entries).map_err(allocation_error)?)
+            }
+            P::TupleCoordinates { entries: source_entries } => {
+                native::PatternResolution::Tuple(self.map_boxed(source_entries, |import, entry| {
+                    let coordinate = match &entry.coordinate {
+                        wire::CallableTuplePatternCoordinateV1::Positional { index } => native::TuplePatternCoordinate::Positional {
+                            index: usize::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows host index"))?,
+                        },
+                        wire::CallableTuplePatternCoordinateV1::Labeled { label } => native::TuplePatternCoordinate::Labeled {
+                            label: import.allocations.boxed_str(label).map_err(allocation_error)?,
+                        },
+                    };
+                    let child = import.pattern(&entry.child)?;
+                    Ok(native::ResolvedTuplePatternEntry {
+                        coordinate,
+                        component_index: entry.component_index.map(usize::try_from).transpose().map_err(|_| referential("tuple pattern component index overflows host index"))?,
+                        child: import.allocations.boxed(child).map_err(allocation_error)?,
+                    })
+                })?)
+            }
             P::List { prefix, rest } => native::PatternResolution::List(native::ResolvedListPattern {
                 prefix: self.map_boxed(prefix, |import, pattern| import.pattern(pattern))?,
                 rest: rest

@@ -7,20 +7,18 @@ use telos_semantic::{CallableId, DeclarationId, DispatchSide, EditorMemberTarget
 use std::sync::Arc;
 
 #[test]
-fn constructor_factory_publishes_target_and_inferred_signature() {
+fn constructor_factory_publishes_target_and_explicit_signature() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
 class CellNum {
   _raw: Int
 
-  @constructor
-  new(_ raw: Int) {
+  init Self(_ raw: Int) {
     _raw = raw
   }
 
-  @class
-  of(_ raw: Int) {
+  Self.of(_ raw: Int) -> CellNum {
     CellNum.new(raw)
   }
 
@@ -96,7 +94,7 @@ class Person {}
 const person = Person.new()
 
 class Probe {
-  make() {
+  make() -> Person {
     Person.new()
   }
 }
@@ -174,7 +172,7 @@ class Person {}
 const person = Person.new()
 
 class Probe {
-  make() {
+  make() -> Person {
     Person.new()
   }
 }
@@ -234,13 +232,11 @@ fn receiver_query_falls_back_to_authoritative_binding_fact() {
 class CellNum {
   _raw: Int
 
-  @constructor
-  new(_ raw: Int) {
+  init Self(_ raw: Int) {
     _raw = raw
   }
 
-  @class
-  of(_ raw: Int) {
+  Self.of(_ raw: Int) -> CellNum {
     CellNum.new(raw)
   }
 
@@ -252,7 +248,7 @@ class CellNum {
 const x: Int = CellNum.of(42)
 
 class Probe {
-  run() {
+  run() -> Int {
     x.value()
   }
 }
@@ -303,7 +299,7 @@ fn advisory_inherited_call_publishes_defining_callable_target() {
     let source: Arc<str> = Arc::from(
         r#"
 class Animal {
-  speak() {}
+  speak() -> Unit {}
 }
 
 class Dog is Animal {}
@@ -335,7 +331,7 @@ fn partial_call_candidates_are_selected_by_canonical_receiver_surface() {
         r#"
 class Service {
   compute(_ x: Int, label y: Int) -> Int { x }
-  run() { self.compute(1) }
+  run() -> Int { self.compute(1) }
 }
 "#,
     );

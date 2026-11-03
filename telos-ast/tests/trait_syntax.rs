@@ -48,8 +48,8 @@ fn trait_members_share_behavior_syntax_and_body_representation() {
 }
 
 #[test]
-fn class_side_trait_requirements_preserve_the_class_attribute() {
-    let source = "trait Zero {\n  @class zero -> Self\n}\ntrait ClassValue {\n  @class value: Self\n}\n";
+fn class_side_trait_requirements_use_self_heads() {
+    let source = "trait Zero {\n  Self.zero -> Self\n}\ntrait ClassValue {\n  Self.value: Self\n}\n";
     let program = parse_source(source, 0).expect("class-side trait requirement parses");
     let Statement::Trait(trait_def) = &program.statements[0] else {
         panic!("expected trait")
@@ -57,7 +57,7 @@ fn class_side_trait_requirements_preserve_the_class_attribute() {
     assert!(matches!(
         &trait_def.members[0],
         TraitMember::Behavior(BehaviorMember::Getter(getter))
-            if getter.attributes.iter().any(|attribute| attribute.name == "class")
+            if getter.side == telos_ast::ast::MemberSideSyntax::Class
     ));
     let Statement::Trait(class_value) = &program.statements[1] else {
         panic!("expected class-side property trait")
@@ -65,7 +65,7 @@ fn class_side_trait_requirements_preserve_the_class_attribute() {
     assert!(matches!(
         &class_value.members[0],
         TraitMember::Property(property)
-            if property.attributes.iter().any(|attribute| attribute.name == "class")
+            if property.side == telos_ast::ast::MemberSideSyntax::Class
     ));
 }
 
@@ -75,7 +75,7 @@ fn trait_rejects_storage_and_constructor_members() {
         "trait Invalid {\n  _state: Int\n}\n",
         "trait Invalid {\n  _state = 1\n}\n",
         "trait Invalid {\n  construct() {}\n}\n",
-        "trait Invalid {\n  @constructor create() {}\n}\n",
+        "trait Invalid {\n  init Self.create() {}\n}\n",
     ] {
         assert!(parse_source(source, 0).is_err(), "expected trait rejection: {source}");
     }

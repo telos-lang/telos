@@ -11,8 +11,7 @@ fn higher_order_block_call_propagates_captured_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  apply(_ value: Int) {
+  Self.apply(_ value: Int) -> Int {
     const increment = || { value + 1 }
     increment.call()
   }
@@ -36,8 +35,7 @@ fn direct_and_explicit_call_on_same_block_publish_same_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     const direct = || { value + 1 }
     const explicit = || { value + 1 }
     let a = direct()
@@ -61,8 +59,7 @@ class Fun {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> String {
     let fun = Fun()
     fun.call()
   }
@@ -79,13 +76,11 @@ fn generic_call_contextualizes_closure_input_and_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  apply<T, U>(_ value: T, _ transform: (T) -> U) -> U {
+  Self.apply<T, U>(_ value: T, _ transform: (T) -> U) -> U {
     transform.call(value)
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.apply(1, |value| { value + 1 })
   }
 }
@@ -106,16 +101,13 @@ fn nested_generic_call_uses_isolated_inner_application() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  apply<T, U>(_ value: T, _ transform: (T) -> U) -> U {
+  Self.apply<T, U>(_ value: T, _ transform: (T) -> U) -> U {
     transform.call(value)
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.apply(1, |value| { Probe.identity(value) })
   }
 }

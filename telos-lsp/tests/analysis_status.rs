@@ -12,7 +12,7 @@ fn analysis_status_transitions_and_session_increment() {
     let root = std::env::temp_dir().join(format!("telos_lsp_status_test_{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).expect("create temp dir");
-    fs::write(root.join("main.telos"), "class Main { main() {} }\n").expect("write main file");
+    fs::write(root.join("main.telos"), "class Main { main() -> Unit {} }\n").expect("write main file");
 
     let (service, mut rx) = AnalysisService::new();
 
@@ -86,7 +86,7 @@ fn edit_only_batch_returns_to_ready_after_publication() {
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).expect("create temp dir");
     let file_path = root.join("main.telos");
-    fs::write(&file_path, "class Main { main() {} }\n").expect("write main file");
+    fs::write(&file_path, "class Main { main() -> Unit {} }\n").expect("write main file");
 
     let (service, mut rx) = AnalysisService::new();
 
@@ -109,7 +109,7 @@ fn edit_only_batch_returns_to_ready_after_publication() {
 
     // Now enqueue an edit-only file update
     let uri = tower_lsp::lsp_types::Url::from_file_path(&file_path).unwrap();
-    let source = "class Main { main() { let x = 42; } }\n";
+    let source = "class Main { main() -> Unit { let x = 42; } }\n";
     let program = telos_ast::parse(source, 0).program;
     service.mark_open(uri.clone());
     let text: Arc<str> = Arc::from(source);

@@ -80,6 +80,8 @@ pub struct ExpandCtx<'a> {
     pub constructor_owner: Option<DeclarationId>,
     /// Resolved parent initializer links from the same semantic snapshot.
     pub constructor_super_initializers: Option<&'a BTreeMap<SourceRange, CallableId>>,
+    /// Canonical property/backing/accessor products for the active owner.
+    pub stored_properties: Option<&'a [telos_semantic::signature::StoredPropertyProduct]>,
     /// Product ownership paired with exact source ranges while compiler-only
     /// constructor members are projected for the existing emitter.
     pub(crate) constructor_products_by_range: BTreeMap<SourceRange, ConstructorInitializationProduct>,
@@ -142,6 +144,7 @@ fn is_pure_expr(expr: &Expr) -> bool {
         | Expr::Var { .. }
         | Expr::Field { .. }
         | Expr::SelfVar { .. }
+        | Expr::SelfClass { .. }
         | Expr::SuperVar { .. } => true,
         Expr::Assignment(_) | Expr::SetProperty(_) | Expr::SetIndex(_) => false,
         Expr::Unary(u) => is_pure_expr(&u.expr),
@@ -303,15 +306,15 @@ impl AttributeExpander for RequiresExpander {
             ClassMember::Method(m) => m.name.clone(),
             ClassMember::Getter(g) => g.name.clone(),
             ClassMember::Setter(s) => s.name.clone(),
-            _ => unreachable!(),
+            _ => return Ok(()),
         };
 
         // requires checks go directly into the prologue
         let Some(body) = (match member {
-            ClassMember::Method(m) => m.body.statements_mut(),
-            ClassMember::Getter(g) => g.body.statements_mut(),
-            ClassMember::Setter(s) => s.body.statements_mut(),
-            _ => unreachable!(),
+            ClassMember::Method(m) => statements_mut_for_weaving(&mut m.body),
+            ClassMember::Getter(g) => statements_mut_for_weaving(&mut g.body),
+            ClassMember::Setter(s) => statements_mut_for_weaving(&mut s.body),
+            _ => None,
         }) else {
             return Ok(());
         };
@@ -358,14 +361,14 @@ impl AttributeExpander for EnsuresExpander {
             ClassMember::Method(m) => m.name.clone(),
             ClassMember::Getter(g) => g.name.clone(),
             ClassMember::Setter(s) => s.name.clone(),
-            _ => unreachable!(),
+            _ => return Ok(()),
         };
 
         let Some(body) = (match member {
-            ClassMember::Method(m) => m.body.statements_mut(),
-            ClassMember::Getter(g) => g.body.statements_mut(),
-            ClassMember::Setter(s) => s.body.statements_mut(),
-            _ => unreachable!(),
+            ClassMember::Method(m) => statements_mut_for_weaving(&mut m.body),
+            ClassMember::Getter(g) => statements_mut_for_weaving(&mut g.body),
+            ClassMember::Setter(s) => statements_mut_for_weaving(&mut s.body),
+            _ => None,
         }) else {
             return Ok(());
         };
@@ -438,7 +441,7 @@ fn rewrite_old_calls(expr: &mut Expr, old_lets: &mut Vec<Statement>) -> Result<(
         Expr::UnqualifiedCall(m) if m.name == "old" && m.args.len() == 1 => {
             let mut inner = pack_item_value(&m.args[0]).clone();
             rewrite_old_calls(&mut inner, old_lets)?;
-            if matches!(&inner, Expr::SelfVar { .. } | Expr::SuperVar { .. }) {
+            if matches!(&inner, Expr::SelfVar { .. } | Expr::SelfClass { .. } | Expr::SuperVar { .. }) {
                 return Err(CompilerError::Message(
                     "contract.old_on_mutable: old() operand must not be the whole receiver (aliases the live, mutable object)".to_string(),
                 ));
@@ -475,7 +478,7 @@ fn rewrite_old_calls(expr: &mut Expr, old_lets: &mut Vec<Statement>) -> Result<(
             // reference can't be checked here — only the unambiguous
             // whole-receiver case is.
             match &inner {
-                Expr::SelfVar { .. } | Expr::SuperVar { .. } => {
+                Expr::SelfVar { .. } | Expr::SelfClass { .. } | Expr::SuperVar { .. } => {
                     return Err(CompilerError::Message(
                         "contract.old_on_mutable: old() operand must not be the whole receiver (aliases the live, mutable object)".to_string(),
                     ));
@@ -657,32 +660,8 @@ impl AttributeExpander for InvariantExpander {
     }
 }
 
-/// Registry entry for `@construct` as a class-target attribute (U-ANNOT-LAYOUT
-/// §3.3, `annotations-construct.md`).
-///
-/// Like [`InvariantExpander`], this impl's own [`AttributeExpander::expand`]
-/// is a deliberate no-op: `@construct` needs the *whole class* (every
-/// declared [`telos_ast::ast::ClassMember::Field`], read in declaration
-/// order, not just the one member this attribute happened to be attached to
-/// — and `@construct` attaches to the class header, not any one member) so
-/// its derive runs once from [`expand_class_attributes`] itself via
-/// `derive_construct`, not per-attribute through this trait method. The
-/// registry row still exists so the ordinary `attr.unknown`/
-/// `attr.illegal_target` legality checks fire correctly for `@construct`
-/// like any other registered name.
-pub struct ConstructExpander;
-impl AttributeExpander for ConstructExpander {
-    fn legal_targets(&self) -> &'static [Target] {
-        &[Target::Class]
-    }
-
-    fn expand(&self, _ctx: &mut ExpandCtx, _member: &mut ClassMember, _args: &[Expr]) -> Result<(), CompilerError> {
-        Ok(())
-    }
-}
-
 /// Registry entry for `@get` (U-ANNOT-LAYOUT §3.2, `annotations-construct.md`
-/// §"@get/@set"). Same deliberate-no-op shape as [`ConstructExpander`]: the
+/// §"@get/@set"). This deliberate-no-op shape means
 /// derive appends a sibling [`ClassMember::Getter`] next to the `Field` this
 /// attribute is attached to, which `AttributeExpander::expand`'s
 /// mutate-in-place signature cannot do — the real derive runs once from
@@ -713,7 +692,7 @@ impl AttributeExpander for SetExpander {
 
 /// Registry entry for `@data` as a class-target attribute (U-ANNOT-LAYOUT
 /// §3.4, `annotations-data.md` §"`@data`"). Same deliberate-no-op shape as
-/// [`ConstructExpander`]: `@data`'s real derive (constructor reuse/generation
+/// `@data`'s real derive (constructor reuse/generation
 /// plus `==`/`hash`/`toString`/`with(...)`) needs the whole class's declared
 /// fields and existing members, so it runs once from
 /// [`expand_class_attributes`] via `derive_data`, not per-attribute through
@@ -753,7 +732,7 @@ impl AttributeExpander for SealedExpander {
 /// Registry entry for `@On` — the builtin attribute carrying legality + tier
 /// for a user `Attribute` subclass's own header (M-ATTR-ROOT,
 /// `attribute-classes.md` §"`@On`"). Like [`InvariantExpander`]/
-/// [`ConstructExpander`], this impl's own [`AttributeExpander::expand`] is a
+/// `InvariantExpander`, this impl's own [`AttributeExpander::expand`] is a
 /// deliberate no-op — `@On`'s actual work (tier-vs-hook validation, forced to
 /// positional args by the parser's arg-list grammar, see
 /// `docs/forge/DEFERRED.md`) needs the *whole class* (its declared members,
@@ -792,32 +771,19 @@ impl AttributeExpander for IgnoreExpander {
     }
 }
 
-pub struct ConstructorExpander;
-impl AttributeExpander for ConstructorExpander {
-    fn legal_targets(&self) -> &'static [Target] {
-        &[Target::Method]
-    }
-
-    fn expand(&self, _ctx: &mut ExpandCtx, _member: &mut ClassMember, _args: &[Expr]) -> Result<(), CompilerError> {
-        Ok(())
-    }
-}
-
-pub struct ClassExpander;
-impl AttributeExpander for ClassExpander {
-    fn legal_targets(&self) -> &'static [Target] {
-        &[Target::Method, Target::Getter, Target::Setter, Target::Field]
-    }
-
-    fn expand(&self, _ctx: &mut ExpandCtx, member: &mut ClassMember, _args: &[Expr]) -> Result<(), CompilerError> {
-        match member {
-            ClassMember::Method(m) => m.is_static = true,
-            ClassMember::Getter(g) => g.is_static = true,
-            ClassMember::Setter(s) => s.is_static = true,
-            ClassMember::Field(f) => f.is_static = true,
-            _ => {}
+fn statements_mut_for_weaving(body: &mut MemberBody) -> Option<&mut Vec<Statement>> {
+    let prior = std::mem::replace(body, MemberBody::Declaration);
+    *body = match prior {
+        MemberBody::Expression(expression) => {
+            let range = expression.range();
+            MemberBody::Block(vec![Statement::Return(ReturnStatement { value: Some(expression), range })])
         }
-        Ok(())
+        other => other,
+    };
+    if matches!(body, MemberBody::Declaration) {
+        None
+    } else {
+        body.statements_mut()
     }
 }
 
@@ -847,9 +813,6 @@ impl Default for AttributeRegistry {
         expanders[BuiltinAttr::Requires as usize] = Some(Box::new(RequiresExpander));
         expanders[BuiltinAttr::Ensures as usize] = Some(Box::new(EnsuresExpander));
         expanders[BuiltinAttr::Invariant as usize] = Some(Box::new(InvariantExpander));
-        expanders[BuiltinAttr::Construct as usize] = Some(Box::new(ConstructExpander));
-        expanders[BuiltinAttr::Constructor as usize] = Some(Box::new(ConstructorExpander));
-        expanders[BuiltinAttr::Class as usize] = Some(Box::new(ClassExpander));
         expanders[BuiltinAttr::Get as usize] = Some(Box::new(GetExpander));
         expanders[BuiltinAttr::Set as usize] = Some(Box::new(SetExpander));
         expanders[BuiltinAttr::Data as usize] = Some(Box::new(DataExpander));
@@ -876,15 +839,15 @@ impl AttributeRegistry {
 }
 
 /// Strips a single leading underscore from a declared field's name
-/// (`"_x"` → `"x"`), the naming convention `@construct`'s generated
-/// parameter/label uses (`annotations-construct.md`'s worked example). A
+/// (`"_x"` → `"x"`), the naming convention used for field-derived
+/// initializer parameters and labels. A
 /// field name with no leading underscore is returned unchanged.
 fn strip_leading_underscore(name: &str) -> String {
     name.strip_prefix('_').unwrap_or(name).to_string()
 }
 
 /// Builds `_field = value` — an ordinary field assignment statement, the
-/// shape every `@construct`-derived constructor body statement takes.
+/// shape every field-derived initializer body statement takes.
 fn field_assign_stmt(field_name: &str, value: Expr, range: SourceRange) -> Statement {
     Statement::Expr {
         expr: Expr::Assignment(Box::new(AssignmentExpr {
@@ -1002,7 +965,7 @@ fn constructor_parameters(ctx: &ExpandCtx<'_>, product: &ConstructorInitializati
             product.factory.selector.encode()
         ))
     })?;
-    let has_generated_mapping = matches!(product.origin, ConstructorOrigin::Construct | ConstructorOrigin::Data);
+    let has_generated_mapping = matches!(product.origin, ConstructorOrigin::DerivedFields | ConstructorOrigin::DataPrimary);
     if (has_generated_mapping
         && (product.parameter_fields.len() != signature.parameters.len()
             || product
@@ -1166,22 +1129,20 @@ fn register_source_constructor_products(class: &ClassDef, ctx: &mut ExpandCtx<'_
     let source_products = products
         .iter()
         .map(|(_, product)| product)
-        .filter(|product| product.origin == ConstructorOrigin::Source && product.factory.try_declaration_owner() == Some(owner))
+        .filter(|product| product.origin == ConstructorOrigin::SourceInitializer && product.factory.try_declaration_owner() == Some(owner))
         .cloned()
         .collect::<Vec<_>>();
     for product in source_products {
         validate_constructor_signature_pair(ctx, &product, class.range)?;
         let range = source_constructor_product_range(ctx, &product)?;
-        let matching_methods = class.members.iter().filter_map(|member| match member {
-            ClassMember::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor") => {
-                (method.range == range).then_some(method)
-            }
+        let matching_initializers = class.members.iter().filter_map(|member| match member {
+            ClassMember::Initializer(initializer) => (initializer.range == range).then_some(initializer),
             _ => None,
         });
-        let count = matching_methods.count();
+        let count = matching_initializers.count();
         if count != 1 {
             return Err(CompilerError::Message(format!(
-                "constructor.semantic_source_mismatch: source factory `{}` matched {count} constructor declarations at {range:?}",
+                "constructor.semantic_source_mismatch: source factory `{}` matched {count} initializer declarations at {range:?}",
                 product.factory.selector.encode()
             )));
         }
@@ -1199,7 +1160,6 @@ fn constructor_super_statement_index(statements: &[Statement], ctx: &ExpandCtx<'
             return false;
         };
         matches!(&call.object, Expr::SuperVar { .. })
-            && call.method == "new"
             && ctx
                 .constructor_super_initializers
                 .is_some_and(|initializers| initializers.contains_key(&call.range))
@@ -1207,13 +1167,13 @@ fn constructor_super_statement_index(statements: &[Statement], ctx: &ExpandCtx<'
 }
 
 /// Projects a canonical constructor product into the emitter's existing
-/// factory-plus-initializer member shape and appends it to `class.members`
-/// (U-ANNOT-LAYOUT §3.3, `annotations-construct.md` "The derive").
+/// factory-plus-initializer member shape and appends it to `class.members`.
+/// This serves `deriving Init` and `@data`'s primary constructor.
 ///
 /// **Own-fields-only case**: this does not chain a superclass constructor
 /// (the inheritance-aware F-fix, `annotations-construct-inheritance.md`, is a
-/// separate follow-on build-order step, not implemented here) — a `@construct`
-/// class that `is` a superclass with its own constructor gets only its
+/// separate follow-on build-order step, not implemented here) — a class using
+/// `deriving Init` that `is` a superclass with its own constructor gets only its
 /// own fields' assignments, never a `super.new(...)` call.
 ///
 /// A field carrying a `default` expression is omitted from the generated
@@ -1223,17 +1183,16 @@ fn constructor_super_statement_index(statements: &[Statement], ctx: &ExpandCtx<'
 /// labeled-parameter assignments — so a later field's default (if any) still
 /// observes prior defaults already applied.
 ///
-/// Emits a [`MethodDef`] marked `is_constructor`, so it follows the same
-/// desugaring and compilation path as a hand-written `@constructor` member.
+/// Emits the canonical factory and initializer syntax consumed by the existing
+/// lowering and compilation path.
 ///
 /// # Errors
 ///
-/// Returns `attr.accessor_collision` if `class` already carries a
-/// hand-written constructor of the exact same derived selector (ADR-0012:
+/// Returns `constructor.selector_collision` if `class` already carries a
+/// hand-written initializer of the exact same derived selector (ADR-0012:
 /// selector is the sole dispatch key, no last-wins) — a differently-
-/// selectored hand-written constructor (e.g. `@constructor anonymous()`)
-/// coexists unaffected, since the collision check is selector-keyed, not
-/// "any hand-written construct present".
+/// selected hand-written initializer coexists unaffected, since the collision
+/// check is selector-keyed.
 fn derive_construct(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRange, origin: ConstructorOrigin) -> Result<(), CompilerError> {
     let product = match constructor_product_for_origin(ctx, origin, attr_range) {
         Ok(product) => product,
@@ -1241,12 +1200,12 @@ fn derive_construct(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: Sourc
             let owner = ctx.constructor_owner.as_ref();
             let source_collision = ctx.constructor_initializations.is_some_and(|products| {
                 products.iter().any(|(_, product)| {
-                    product.origin == ConstructorOrigin::Source && owner.is_some_and(|owner| product.factory.try_declaration_owner() == Some(owner))
+                    product.origin == ConstructorOrigin::SourceInitializer && owner.is_some_and(|owner| product.factory.try_declaration_owner() == Some(owner))
                 })
             });
-            if source_collision && origin == ConstructorOrigin::Construct {
+            if source_collision && origin == ConstructorOrigin::DerivedFields {
                 return Err(CompilerError::Message(format!(
-                    "attr.accessor_collision: `@construct` on class `{}` collides with a hand-written constructor of the same canonical selector",
+                    "constructor.selector_collision: `deriving Init` on class `{}` collides with a hand-written initializer of the same canonical selector",
                     class.name
                 )));
             }
@@ -1257,37 +1216,28 @@ fn derive_construct(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: Sourc
     let generated_selector = product.factory.selector.clone();
     if let Some(existing) = ctx.constructor_initializations.and_then(|products| {
         products.iter().find(|(_, existing)| {
-            existing.origin == ConstructorOrigin::Source
+            existing.origin == ConstructorOrigin::SourceInitializer
                 && existing.factory.try_declaration_owner() == ctx.constructor_owner.as_ref()
                 && existing.factory.selector == generated_selector
         })
     }) {
         return Err(CompilerError::Message(format!(
-            "attr.accessor_collision: `@construct` on class `{}` collides with a hand-written constructor of the same canonical selector",
+            "constructor.selector_collision: `deriving Init` on class `{}` collides with a hand-written initializer of the same canonical selector",
             class.name
         )));
     }
     register_constructor_product(ctx, attr_range, product)?;
 
-    class.members.push(ClassMember::Method(MethodDef {
-        name: "new".to_string(),
-        generic_parameters: Vec::new(),
+    class.members.push(ClassMember::Initializer(telos_ast::ast::InitializerDef {
+        factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: attr_range },
         params,
-        return_annotation: None,
-        where_clause: None,
-        body: MemberBody::Block(Vec::new()),
-        is_static: false,
-        is_constructor: true,
         attributes: Vec::new(),
         visibility: Visibility::Public,
         visibility_range: None,
         implementation: ImplementationKind::Telos,
         implementation_range: None,
-        is_const: false,
-        const_range: None,
-        is_primitive: false,
+        body: MemberBody::Block(Vec::new()),
         range: attr_range,
-        name_range: attr_range,
     }));
     Ok(())
 }
@@ -1303,11 +1253,23 @@ fn member_selector(m: &ClassMember) -> Result<Option<String>, CompilerError> {
     Ok(match m {
         ClassMember::Method(md) => {
             let labels: Vec<Option<String>> = md.params.iter().map(|p| p.label.clone()).collect();
-            let subject = if md.is_constructor { "constructor declaration" } else { "method declaration" };
+            let subject = "method declaration";
             Some(encode_selector(
                 &md.name,
                 &labels,
                 SignatureKind::Method(checked_send_arity(subject, md.params.len(), md.range)?),
+            ))
+        }
+        ClassMember::Initializer(initializer) => {
+            let name = match &initializer.factory {
+                telos_ast::ast::InitializerFactorySyntax::Primary { .. } => "call",
+                telos_ast::ast::InitializerFactorySyntax::Named { name, .. } => name.as_str(),
+            };
+            let labels: Vec<Option<String>> = initializer.params.iter().map(|parameter| parameter.label.clone()).collect();
+            Some(encode_selector(
+                name,
+                &labels,
+                SignatureKind::Method(checked_send_arity("initializer declaration", initializer.params.len(), initializer.range)?),
             ))
         }
         ClassMember::Getter(g) => Some(encode_selector(&g.name, &[], SignatureKind::Getter)),
@@ -1326,8 +1288,161 @@ fn member_selector(m: &ClassMember) -> Result<Option<String>, CompilerError> {
             };
             Some(encode_selector("", &labels, kind))
         }
-        ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::TypeMember(_) => None,
+        ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::TypeMember(_) => None,
     })
+}
+
+/// Returns source fields plus compiler storage declarations projected from
+/// canonical property/backing products. Backing names come only from FieldId.
+pub(crate) fn storage_fields_for_class(
+    class: &ClassDef,
+    products: &[telos_semantic::signature::StoredPropertyProduct],
+) -> Result<Vec<FieldDef>, CompilerError> {
+    storage_fields_for_members(&class.members, products)
+}
+
+fn storage_fields_for_members(
+    members: &[ClassMember],
+    products: &[telos_semantic::signature::StoredPropertyProduct],
+) -> Result<Vec<FieldDef>, CompilerError> {
+    let mut fields = Vec::new();
+    for member in members {
+        match member {
+            ClassMember::Field(field) => fields.push(field.clone()),
+            ClassMember::StoredProperty(property) => {
+                let product = products
+                    .iter()
+                    .find(|product| {
+                        product.property_name.as_ref() == property.name
+                            && (property.side == telos_ast::ast::MemberSideSyntax::Class)
+                                == (product.side == telos_semantic::identity::DispatchSide::Class)
+                    })
+                    .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_product_missing: `{}`", property.name)))?;
+                if product.backing_origin == telos_semantic::signature::StoredPropertyBackingOrigin::Existing {
+                    continue;
+                }
+                let mutable = property.writable
+                    || matches!(property.backing, telos_ast::ast::PropertyBackingSyntax::Fused { mutable: true, .. });
+                fields.push(FieldDef {
+                    name: product.backing_field.name.to_string(),
+                    name_range: property.name_range,
+                    mutable,
+                    side: property.side,
+                    visibility: property.visibility,
+                    visibility_range: property.visibility_range,
+                    implementation: property.implementation,
+                    implementation_range: property.implementation_range,
+                    annotation: property.annotation.clone(),
+                    default: property.default.clone(),
+                    attributes: Vec::new(),
+                    range: property.range,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(fields)
+}
+
+/// Projects canonical property accessor identities into the existing method
+/// compiler. The generated bodies read/write only the product's backing FieldId.
+pub(crate) fn stored_property_accessors(
+    class: &ClassDef,
+    products: &[telos_semantic::signature::StoredPropertyProduct],
+    signatures: &telos_semantic::signature::CallableSignatureTable,
+) -> Result<Vec<ClassMember>, CompilerError> {
+    let mut members = Vec::new();
+    for product in products {
+        let property = class.members.iter().find_map(|member| match member {
+            ClassMember::StoredProperty(property) if property.name == product.property_name.as_ref() => Some(property),
+            _ => None,
+        }).ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_source_missing: `{}`", product.property_name)))?;
+        let side = match product.side {
+            telos_semantic::identity::DispatchSide::Instance => telos_ast::ast::MemberSideSyntax::Instance,
+            telos_semantic::identity::DispatchSide::Class => telos_ast::ast::MemberSideSyntax::Class,
+        };
+        let getter_name = match &product.getter.selector.base {
+            telos_common::selector::SelectorBase::Named(name) => name.clone(),
+            telos_common::selector::SelectorBase::Subscript => {
+                return Err(CompilerError::Message("stored_property.semantic_selector_mismatch: getter is a subscript".to_string()));
+            }
+        };
+        members.push(ClassMember::Getter(GetterDef {
+            name: getter_name,
+            generic_parameters: Vec::new(),
+            visibility: property.visibility,
+            visibility_range: property.visibility_range,
+            implementation: property.implementation,
+            implementation_range: property.implementation_range,
+            is_const: false,
+            const_range: None,
+            is_primitive: false,
+            return_annotation: None,
+            where_clause: None,
+            body: MemberBody::Expression(Expr::Field {
+                value: product.backing_field.name.to_string(),
+                kind: FieldKind::Source,
+                range: property.range,
+            }),
+            side,
+            attributes: Vec::new(),
+            range: property.range,
+            name_range: property.name_range,
+        }));
+        if let Some(setter) = &product.setter {
+            let signature = signatures.get(setter).ok_or_else(|| {
+                CompilerError::Message(format!("stored_property.semantic_signature_missing: setter `{}`", setter.selector.encode()))
+            })?;
+            let parameter = signature.parameters.first().ok_or_else(|| {
+                CompilerError::Message(format!("stored_property.semantic_signature_mismatch: setter `{}` has no parameter", setter.selector.encode()))
+            })?;
+            let parameter_range = parameter.source.as_ref().map(|source| source.range);
+            let param_name = parameter.local_name.to_string();
+            let param = ParameterDef {
+                name: param_name.clone(),
+                name_range: parameter_range,
+                label: parameter.external_label.as_ref().map(ToString::to_string),
+                label_range: None,
+                rest_mode: parameter.rest,
+                annotation: None,
+                range: parameter_range.unwrap_or(property.range),
+            };
+            let target = Expr::Field {
+                value: product.backing_field.name.to_string(),
+                kind: FieldKind::Source,
+                range: property.range,
+            };
+            members.push(ClassMember::Setter(SetterDef {
+                name: match &setter.selector.base {
+                    telos_common::selector::SelectorBase::Named(name) => name.clone(),
+                    telos_common::selector::SelectorBase::Subscript => {
+                        return Err(CompilerError::Message("stored_property.semantic_selector_mismatch: setter is a subscript".to_string()));
+                    }
+                },
+                generic_parameters: Vec::new(),
+                param,
+                visibility: property.visibility,
+                visibility_range: property.visibility_range,
+                implementation: property.implementation,
+                implementation_range: property.implementation_range,
+                is_const: false,
+                const_range: None,
+                is_primitive: false,
+                return_annotation: None,
+                where_clause: None,
+                body: MemberBody::Expression(Expr::Assignment(Box::new(AssignmentExpr {
+                    name: Box::new(target),
+                    value: Expr::Var { value: param_name, range: parameter_range.unwrap_or(property.range) },
+                    range: property.range,
+                }))),
+                side,
+                attributes: Vec::new(),
+                range: property.range,
+                name_range: property.name_range,
+            }));
+        }
+    }
+    Ok(members)
 }
 
 /// Returns `attr.accessor_collision` if `class` already carries a
@@ -1338,8 +1453,7 @@ fn member_selector(m: &ClassMember) -> Result<Option<String>, CompilerError> {
 /// layout-derive attribute that can collide with a hand-written member
 /// (`@get`/`@set`, `@data`'s `==`/`hash`/`toString`/`with(...)`) — plan §3.2
 /// asks for one helper here, not N inline copies (`derive_construct`'s own
-/// inline construct-vs-construct check is a different member kind and stays
-/// as-is).
+/// initializer-vs-initializer check is a different member kind and stays as-is).
 fn check_selector_collision(class: &ClassDef, ctx: &mut ExpandCtx, derived_selector: &str, attr_name: &str) -> Result<(), CompilerError> {
     if class_has_selector(class, ctx, derived_selector)? {
         return Err(CompilerError::Message(format!(
@@ -1421,7 +1535,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                         },
                         range: attr.range,
                     }]),
-                    is_static: false,
+                    side: telos_ast::ast::MemberSideSyntax::Instance,
                     attributes: Vec::new(),
                     visibility: field.visibility,
                     visibility_range: field.visibility_range,
@@ -1457,7 +1571,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                         },
                         attr.range,
                     )]),
-                    is_static: false,
+                    side: telos_ast::ast::MemberSideSyntax::Instance,
                     attributes: Vec::new(),
                     visibility: field.visibility,
                     visibility_range: field.visibility_range,
@@ -1656,8 +1770,8 @@ fn build_data_to_string(class_name: &str, fields: &[FieldDef], range: SourceRang
 /// required at the call site, since keyword-argument omission is an ordinary
 /// different-selector dispatch miss under this language's selector-identity
 /// model, ADR-0012 — there is no partial-application sugar here. Allocates
-/// one new instance via the same derived `new` selector `@construct`/`@data`'s
-/// own constructor-derive produces. Shallow by construction: every field
+/// one new instance via the same derived `new` selector produced by
+/// `deriving Init` or `@data`. Shallow by construction: every field
 /// value (`self.<field>`/`<param>`) is copied by reference, never cloned
 /// (`annotations-data.md`'s explicit "standard functional-update semantics,
 /// not a deep clone").
@@ -1750,20 +1864,19 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
 }
 
 /// Derives `@data`'s generate-phase additions to `class` (U-ANNOT-LAYOUT
-/// §3.4, `annotations-data.md` §"`@data`"): the field-to-constructor derive
-/// (reused unchanged from [`derive_construct`], own-fields-only shape — the
+/// §3.4, `annotations-data.md` §"`@data`"): the primary field-to-initializer
+/// projection (reused from [`derive_construct`], own-fields-only shape — the
 /// inheritance-aware F-fix, §3.3's separate build-order step, is
 /// deliberately not layered on here), then `==(other)`, `hash`, `toString`,
 /// and `with(...)`, in that order, appended to `class.members`.
 ///
 /// # Constructor reuse
 ///
-/// If `class.members` already carries an `is_constructor` method named `"new"` —
-/// whether hand-written or already derived earlier in this same expansion
-/// pass by a preceding `@construct` (attribute processing order in source is
-/// not fixed either way) — this step is skipped entirely rather than
-/// re-derived, avoiding a spurious self-collision (§3.4: "detect via 'a
-/// constructor method named `new` was already emitted earlier in this same
+/// If `class.members` already carries an initializer with the primary `new`
+/// selector — whether hand-written or already projected earlier in this same
+/// expansion pass — this step is skipped entirely rather than
+/// re-derived, avoiding a spurious self-collision (§3.4: "detect via 'an
+/// initializer with selector `new` was already emitted earlier in this same
 /// expansion pass'").
 ///
 /// # `==`/`hash` togetherness
@@ -1774,8 +1887,8 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
 /// paired with a derived `hash` — or vice versa — could silently violate). A
 /// class hand-writing exactly one of the two is `attr.accessor_collision`; a
 /// class hand-writing **both** is a silent no-op (hand-written wins, same
-/// "opt-in derive, hand-written wins on collision" precedent `@construct`
-/// already follows); a class hand-writing **neither** gets both derived.
+/// "opt-in derive, hand-written wins on collision" precedent); a class
+/// hand-writing **neither** gets both derived.
 /// Deriving `==` also backfills a plain getter accessor for any field that
 /// doesn't already have one — `other.<name>` (`build_data_eq`) can only ever
 /// read a sibling instance's field through a real getter send, since
@@ -1796,9 +1909,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
 ///
 /// # Errors
 ///
-/// Propagates [`derive_construct`]'s own `attr.accessor_collision` (a
-/// hand-written `construct` of a different selector than the derived `new`
-/// does **not** error — see that function's own doc), or returns
+/// Propagates [`derive_construct`]'s own `constructor.selector_collision`, or returns
 /// `attr.accessor_collision` directly if `class` hand-writes exactly one of
 /// `==`/`hash`.
 fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRange) -> Result<(), CompilerError> {
@@ -1811,12 +1922,12 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
         })
         .collect();
 
-    let has_new_construct = class
+    let has_primary_initializer = class
         .members
         .iter()
-        .any(|m| matches!(m, ClassMember::Method(c) if c.name == "new" && (c.is_constructor || c.attributes.iter().any(|attribute| attribute.name == "constructor"))));
-    if !has_new_construct {
-        derive_construct(class, ctx, attr_range, ConstructorOrigin::Data)?;
+        .any(|member| matches!(member, ClassMember::Initializer(_)));
+    if !has_primary_initializer {
+        derive_construct(class, ctx, attr_range, ConstructorOrigin::DataPrimary)?;
     }
 
     let eq_selector = encode_selector("==", &[None], SignatureKind::Method(1));
@@ -1848,7 +1959,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                         },
                         range: attr_range,
                     }]),
-                    is_static: false,
+                    side: telos_ast::ast::MemberSideSyntax::Instance,
                     attributes: Vec::new(),
                     visibility: f.visibility,
                     visibility_range: f.visibility_range,
@@ -1882,8 +1993,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 value: Some(eq_body),
                 range: attr_range,
             })]),
-            is_static: false,
-            is_constructor: false,
+            side: telos_ast::ast::MemberSideSyntax::Instance,
             attributes: Vec::new(),
             visibility: Visibility::Public,
             visibility_range: None,
@@ -1906,7 +2016,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 value: Some(hash_body),
                 range: attr_range,
             })]),
-            is_static: false,
+            side: telos_ast::ast::MemberSideSyntax::Instance,
             attributes: Vec::new(),
             visibility: Visibility::Public,
             visibility_range: None,
@@ -1932,7 +2042,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 value: Some(ts_body),
                 range: attr_range,
             })]),
-            is_static: false,
+            side: telos_ast::ast::MemberSideSyntax::Instance,
             attributes: Vec::new(),
             visibility: Visibility::Public,
             visibility_range: None,
@@ -1978,9 +2088,8 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                     value: Some(with_body),
                     range: attr_range,
                 })]),
-                is_static: false,
-                is_constructor: false,
-                attributes: Vec::new(),
+                side: telos_ast::ast::MemberSideSyntax::Instance,
+                    attributes: Vec::new(),
                 visibility: Visibility::Public,
                 visibility_range: None,
                 implementation: ImplementationKind::Telos,
@@ -2011,7 +2120,7 @@ fn make_signature_getter(base: &str) -> String {
 ///
 /// Used by [`expand_class_attributes`] to decide whether an attribute name
 /// unrecognized by the [`AttributeRegistry`] (`@requires`/`@ensures`/
-/// `@invariant`/`@construct`/`@On` are the only registered names) is a real
+/// `@invariant`/`@data`/`@On` are the only registered names) is a real
 /// user `Attribute` subclass — retained silently — or genuinely unknown —
 /// `attr.unknown` (M-ATTR-ROOT, `attribute-classes.md` §"Decision"). The walk
 /// terminates at the implicit `Object` root (no entry in `class_parents`) or
@@ -2156,13 +2265,14 @@ fn validate_attribute_class(class: &ClassDef, class_attrs: &[telos_ast::ast::Att
 fn member_target(member: &ClassMember) -> Target {
     match member {
         ClassMember::Method(_) => Target::Method,
+        ClassMember::Initializer(_) => Target::Construct,
         ClassMember::Getter(_) => Target::Getter,
         ClassMember::Setter(_) => Target::Setter,
         ClassMember::Delegation(delegation) => match delegation.kind {
             telos_ast::ast::DelegatedAccessorKind::Setter => Target::Setter,
             telos_ast::ast::DelegatedAccessorKind::Getter | telos_ast::ast::DelegatedAccessorKind::ReadWrite => Target::Getter,
         },
-        ClassMember::Field(_) => Target::Field,
+        ClassMember::Field(_) | ClassMember::StoredProperty(_) => Target::Field,
         ClassMember::Index(_) => Target::Index,
         ClassMember::TypeMember(_) => Target::TypeMember,
     }
@@ -2179,9 +2289,11 @@ fn member_target(member: &ClassMember) -> Target {
 fn member_has_attr(member: &ClassMember, name: &str) -> bool {
     let attrs: &[Attribute] = match member {
         ClassMember::Method(m) => &m.attributes,
+        ClassMember::Initializer(initializer) => &initializer.attributes,
         ClassMember::Getter(g) => &g.attributes,
         ClassMember::Setter(s) => &s.attributes,
         ClassMember::Field(f) => &f.attributes,
+        ClassMember::StoredProperty(property) => &property.attributes,
         ClassMember::Index(ix) => &ix.attributes,
         ClassMember::Delegation(delegation) => &delegation.attributes,
         ClassMember::TypeMember(tm) => &tm.attributes,
@@ -2196,7 +2308,7 @@ fn member_has_attr(member: &ClassMember, name: &str) -> bool {
 ///
 /// Returns `attr.unknown`/`attr.illegal_target` for a misplaced or
 /// unrecognized attribute, `attr.accessor_collision` for a hand-written
-/// member colliding with a derived one (`@get`/`@set`/`@construct`/`@data`),
+/// member colliding with a derived one (`@get`/`@set`/`@data`),
 /// `contract.impure_predicate` for an impure `@invariant` predicate, or any
 /// error a specific expander/derive raises (`derive_construct`,
 /// `derive_data`, `validate_attribute_class`).
@@ -2232,15 +2344,10 @@ pub fn expand_class_attributes(
                             class_invariants.push((arg.clone(), attr.range));
                         }
                     }
-                    BuiltinAttr::Construct => {
-                        derive_construct(&mut class, ctx, attr.range, ConstructorOrigin::Construct)?;
-                    }
                     BuiltinAttr::Data => {
                         derive_data(&mut class, ctx, attr.range)?;
                     }
                     BuiltinAttr::Sealed
-                    | BuiltinAttr::Constructor
-                    | BuiltinAttr::Class
                     | BuiltinAttr::Get
                     | BuiltinAttr::Set
                     | BuiltinAttr::Requires
@@ -2262,10 +2369,12 @@ pub fn expand_class_attributes(
         }
     }
 
-    let class_has_constructor = class.members.iter().any(|member| {
-        matches!(member, ClassMember::Method(method) if method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor"))
-    });
-    let has_generated_constructor_attribute = class_attrs.iter().any(|attribute| matches!(attribute.name.as_str(), "construct" | "data"));
+    if let Some(derivation) = class.derivations.iter().find(|derivation| derivation.target.leaf_name() == "Init") {
+        derive_construct(&mut class, ctx, derivation.range, ConstructorOrigin::DerivedFields)?;
+    }
+
+    let class_has_constructor = class.members.iter().any(|member| matches!(member, ClassMember::Initializer(_)));
+    let has_generated_constructor_attribute = class_attrs.iter().any(|attribute| attribute.name == "data");
     if !class_has_constructor && !has_generated_constructor_attribute {
         let default_only = ctx.constructor_initializations.and_then(|products| {
             let owner = ctx.constructor_owner.as_ref()?;
@@ -2280,25 +2389,16 @@ pub fn expand_class_attributes(
             validate_constructor_signature_pair(ctx, &product, class.range)?;
             let params = constructor_parameters(ctx, &product, class.range)?;
             register_constructor_product(ctx, class.range, product)?;
-            class.members.push(ClassMember::Method(MethodDef {
-                name: "new".to_string(),
-                generic_parameters: Vec::new(),
+            class.members.push(ClassMember::Initializer(telos_ast::ast::InitializerDef {
+                factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: class.range },
                 params,
-                return_annotation: None,
-                where_clause: None,
                 body: MemberBody::Block(Vec::new()),
-                is_static: false,
-                is_constructor: true,
                 attributes: Vec::new(),
                 visibility: Visibility::Public,
                 visibility_range: None,
                 implementation: ImplementationKind::Telos,
                 implementation_range: None,
-                is_const: false,
-                const_range: None,
-                is_primitive: false,
                 range: class.range,
-                name_range: class.range,
             }));
         }
     }
@@ -2362,9 +2462,11 @@ pub fn expand_class_attributes(
 
         let attrs = match member {
             ClassMember::Method(m) => std::mem::take(&mut m.attributes),
+            ClassMember::Initializer(initializer) => std::mem::take(&mut initializer.attributes),
             ClassMember::Getter(g) => std::mem::take(&mut g.attributes),
             ClassMember::Setter(s) => std::mem::take(&mut s.attributes),
             ClassMember::Field(f) => std::mem::take(&mut f.attributes),
+            ClassMember::StoredProperty(property) => std::mem::take(&mut property.attributes),
             ClassMember::Index(ix) => std::mem::take(&mut ix.attributes),
             ClassMember::Delegation(delegation) => std::mem::take(&mut delegation.attributes),
             ClassMember::TypeMember(tm) => std::mem::take(&mut tm.attributes),
@@ -2388,26 +2490,14 @@ pub fn expand_class_attributes(
 
         match member {
             ClassMember::Method(m) => m.attributes = attrs,
+            ClassMember::Initializer(initializer) => initializer.attributes = attrs,
             ClassMember::Getter(g) => g.attributes = attrs,
             ClassMember::Setter(s) => s.attributes = attrs,
             ClassMember::Field(f) => f.attributes = attrs,
+            ClassMember::StoredProperty(property) => property.attributes = attrs,
             ClassMember::Index(ix) => ix.attributes = attrs,
             ClassMember::Delegation(delegation) => delegation.attributes = attrs,
             ClassMember::TypeMember(tm) => tm.attributes = attrs,
-        }
-    }
-
-    for member in &mut class.members {
-        if let ClassMember::Method(method) = member
-            && method.attributes.iter().any(|a| a.name == "constructor")
-        {
-            if method.attributes.iter().any(|a| a.name == "class") {
-                return Err(CompilerError::Message(
-                    "attr.illegal_target: `@constructor` cannot combine with `@class`".to_string(),
-                ));
-            }
-            method.is_constructor = true;
-            method.attributes.retain(|a| a.name != "constructor");
         }
     }
 
@@ -2420,18 +2510,23 @@ pub fn expand_class_attributes(
         let class_name = class.name.clone();
         for member in &mut class.members {
             match member {
-                ClassMember::Method(m) if !m.is_static => {
-                    if let Some(body) = m.body.statements_mut() {
-                        weave_invariant_checks(body, &class_invariants, &class_name, m.is_constructor);
-                    }
-                }
-                ClassMember::Getter(g) if !g.is_static => {
-                    if let Some(body) = g.body.statements_mut() {
+                ClassMember::Method(m) if m.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                    if let Some(body) = statements_mut_for_weaving(&mut m.body) {
                         weave_invariant_checks(body, &class_invariants, &class_name, false);
                     }
                 }
-                ClassMember::Setter(s) if !s.is_static => {
-                    if let Some(body) = s.body.statements_mut() {
+                ClassMember::Initializer(initializer) => {
+                    if let Some(body) = initializer.body.statements_mut() {
+                        weave_invariant_checks(body, &class_invariants, &class_name, true);
+                    }
+                }
+                ClassMember::Getter(g) if g.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                    if let Some(body) = statements_mut_for_weaving(&mut g.body) {
+                        weave_invariant_checks(body, &class_invariants, &class_name, false);
+                    }
+                }
+                ClassMember::Setter(s) if s.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                    if let Some(body) = statements_mut_for_weaving(&mut s.body) {
                         weave_invariant_checks(body, &class_invariants, &class_name, false);
                     }
                 }
@@ -2444,10 +2539,8 @@ pub fn expand_class_attributes(
     // factory and an initializer. Otherwise the generated factory would
     // report itself as an ordinary method declaration.
     for member in &class.members {
-        if let ClassMember::Method(method) = member
-            && method.is_constructor
-        {
-            checked_send_arity("constructor declaration", method.params.len(), method.range)?;
+        if let ClassMember::Initializer(initializer) = member {
+            checked_send_arity("initializer declaration", initializer.params.len(), initializer.range)?;
         }
     }
 
@@ -2462,45 +2555,39 @@ pub fn expand_class_attributes(
 /// executable expressions; identity, field mapping, and default ordering
 /// come from the semantic product.
 fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -> Result<Vec<ConstructorMemberProjection>, CompilerError> {
-    let source_fields = members
-        .iter()
-        .filter_map(|member| match member {
-            ClassMember::Field(field) if !field.is_static => Some(field.clone()),
-            _ => None,
-        })
+    let source_fields = storage_fields_for_members(members, ctx.stored_properties.unwrap_or_default())?
+        .into_iter()
+        .filter(|field| field.side == telos_ast::ast::MemberSideSyntax::Instance)
         .collect::<Vec<_>>();
     let original = std::mem::take(members);
     let mut projections = Vec::new();
     for member in original {
-        let ClassMember::Method(mut method) = member else {
+        let ClassMember::Initializer(mut initializer) = member else {
             members.push(member);
             continue;
         };
-        if !method.is_constructor {
-            members.push(ClassMember::Method(method));
-            continue;
-        }
 
-        let range = method.range;
+        let range = initializer.range;
         let product = ctx.constructor_products_by_range.remove(&range).ok_or_else(|| {
             CompilerError::Message(format!(
-                "constructor.semantic_product_missing: no canonical construction path for `{}` at {range:?}",
-                method.name
+                "constructor.semantic_product_missing: no canonical construction path at {range:?}"
             ))
         })?;
         validate_constructor_signature_pair(ctx, &product, range)?;
         let parameters = constructor_parameters(ctx, &product, range)?;
-        let mut initializer_body = match std::mem::replace(&mut method.body, MemberBody::Block(Vec::new())) {
+        let mut initializer_body = match std::mem::replace(&mut initializer.body, MemberBody::Block(Vec::new())) {
             MemberBody::Block(statements) => statements,
             MemberBody::Declaration => {
                 return Err(CompilerError::Message(format!(
-                    "constructor.body_missing: `{}` has no initializer body",
-                    method.name
+                    "constructor.body_missing: initializer has no body at {range:?}"
                 )));
+            }
+            MemberBody::Expression(_) => {
+                return Err(CompilerError::Message(format!("constructor.expression_body_forbidden: initializer at {range:?}")));
             }
         };
         match product.origin {
-            ConstructorOrigin::Construct | ConstructorOrigin::Data => {
+            ConstructorOrigin::DerivedFields | ConstructorOrigin::DataPrimary => {
                 initializer_body = default_field_assignments(&source_fields, ctx, &product, range)?;
                 initializer_body.extend(constructor_parameter_assignments(&source_fields, ctx, &product, &parameters)?);
             }
@@ -2513,7 +2600,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                 }
                 initializer_body = default_field_assignments(&source_fields, ctx, &product, range)?;
             }
-            ConstructorOrigin::Source => {
+            ConstructorOrigin::SourceInitializer => {
                 let defaults = default_field_assignments(&source_fields, ctx, &product, range)?;
                 if let Some(super_index) = constructor_super_statement_index(&initializer_body, ctx) {
                     initializer_body.splice(super_index + 1..super_index + 1, defaults);
@@ -2612,25 +2699,17 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
             return_annotation: None,
             where_clause: None,
             body: MemberBody::Block(factory_body),
-            is_static: true,
-            is_constructor: false,
-            // This marker is consumed only by `class_decl` while compiling
-            // the generated `allocate` send. It never becomes runtime metadata.
-            attributes: vec![Attribute {
-                kind: AttrKind::Builtin(BuiltinAttr::Constructor),
-                name: "constructor".to_string(),
-                args: Vec::new(),
-                range,
-            }],
-            visibility: method.visibility,
-            visibility_range: method.visibility_range,
+            side: telos_ast::ast::MemberSideSyntax::Class,
+            attributes: Vec::new(),
+            visibility: initializer.visibility,
+            visibility_range: initializer.visibility_range,
             implementation: ImplementationKind::Telos,
             implementation_range: None,
             is_const: false,
             const_range: None,
             is_primitive: false,
             range,
-            name_range: method.name_range,
+            name_range: initializer.factory.name_range(),
         }));
         let initializer_member = members.len();
         members.push(ClassMember::Method(MethodDef {
@@ -2640,18 +2719,17 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
             return_annotation: None,
             where_clause: None,
             body: MemberBody::Block(initializer_body),
-            is_static: false,
-            is_constructor: true,
-            attributes: method.attributes,
-            visibility: method.visibility,
-            visibility_range: method.visibility_range,
+            side: telos_ast::ast::MemberSideSyntax::Instance,
+            attributes: initializer.attributes,
+            visibility: initializer.visibility,
+            visibility_range: initializer.visibility_range,
             implementation: ImplementationKind::Telos,
             implementation_range: None,
             is_const: false,
             const_range: None,
             is_primitive: false,
             range,
-            name_range: method.name_range,
+            name_range: initializer.factory.name_range(),
         }));
         projections.push(ConstructorMemberProjection {
             range,

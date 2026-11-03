@@ -13,7 +13,7 @@ data Either<L, R> {
 }
 
 class Test {
-    process(_ e: Either<Int, String>) {
+    process(_ e: Either<Int, String>) -> Int {
         match e {
             Either::Left(x) => x
             Either::Right(x) => 0
@@ -39,7 +39,7 @@ data Tree<T> {
 }
 
 class Test {
-    depth(_ t: Tree<Int>) {
+    depth(_ t: Tree<Int>) -> Int {
         match t {
             Tree::Leaf(v) => v
             Tree::Node(Tree::Leaf(l), right: Tree::Leaf(r)) => l
@@ -65,7 +65,7 @@ data Either {
 }
 
 class Test {
-    inspect(_ value: Either) {
+    inspect(_ value: Either) -> Int | String {
         match value {
             Either::Left(x) | Either::Right(x) => x
         }
@@ -92,7 +92,7 @@ data Either {
 }
 
 class Test {
-    inspect(_ value: Either) {
+    inspect(_ value: Either) -> Int {
         match value {
             Either::Left(x) | Either::Right(y) => 1
         }
@@ -110,7 +110,7 @@ class Test {
 #[test]
 fn match_bind_01_simple_payload_binding_has_canonical_type_and_identity() {
     let case = analyze_adt(
-        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { inspect(_ value: Option<Int>) { match value { Option::Some(x) => x Option::None => 0 } } }\n",
+        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { inspect(_ value: Option<Int>) -> Int { match value { Option::Some(x) => x Option::None => 0 } } }\n",
     );
     let handle = case.match_in_callable("Test", Selector::method("inspect", [SelectorSlot::Positional]).expect("inspect"), 0);
     handle.arm(0).assert_binding_names(&["x"]);
@@ -189,7 +189,7 @@ class Table {
 #[test]
 fn match_bind_02_labeled_payload_binding_uses_field_mapping() {
     let case = analyze_adt(
-        "data Pair { Pair(_ left: Int, right: String) }\nclass Test { inspect(_ value: Pair) { match value { Pair::Pair(left: x, right: y) => x _ => 0 } } }\n",
+        "data Pair { Pair(_ left: Int, right: String) }\nclass Test { inspect(_ value: Pair) -> Int { match value { Pair::Pair(left: x, right: y) => x _ => 0 } } }\n",
     );
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x", "y"]);
@@ -202,7 +202,7 @@ fn match_bind_02_labeled_payload_binding_uses_field_mapping() {
 #[test]
 fn match_bind_07_family_candidate_join_publishes_one_binding_name() {
     let case = analyze_adt(
-        "data Animal { Dog(_ name: Int) -> Animal Dog(_ name: String) -> Animal Cat -> Animal }\nclass Test { inspect(_ value: Animal) { match value { Animal::Dog(x) => x _ => 0 } } }\n",
+        "data Animal { Dog(_ name: Int) -> Animal Dog(_ name: String) -> Animal Cat -> Animal }\nclass Test { inspect(_ value: Animal) -> Int | String { match value { Animal::Dog(x) => x _ => 0 } } }\n",
     );
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x"]);
@@ -212,7 +212,7 @@ fn match_bind_07_family_candidate_join_publishes_one_binding_name() {
 #[test]
 fn match_bind_08_gadt_or_binding_keeps_join_without_common_case_proof() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { inspect(_ value: Expr<Int>) { match value { Expr::Int(x) | Expr::Bool(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { inspect(_ value: Expr<Int>) -> Int { match value { Expr::Int(x) | Expr::Bool(x) => x } } }\n",
     );
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x"]);
@@ -222,7 +222,7 @@ fn match_bind_08_gadt_or_binding_keeps_join_without_common_case_proof() {
 #[test]
 fn review_c1_01_or_binding_sets_are_reported_from_resolved_alternatives() {
     let case = analyze_adt(
-        "data Either { Left(_ value: Int) -> Either Right(_ value: String) -> Either }\nclass Test { inspect(_ value: Either) { match value { Either::Left(x) | Either::Right(x) => x _ => 0 } } }\n",
+        "data Either { Left(_ value: Int) -> Either Right(_ value: String) -> Either }\nclass Test { inspect(_ value: Either) -> Int | String { match value { Either::Left(x) | Either::Right(x) => x _ => 0 } } }\n",
     );
     let arm = case.only_match().arm(0);
     arm.assert_binding_names(&["x"]);
@@ -232,7 +232,7 @@ fn review_c1_01_or_binding_sets_are_reported_from_resolved_alternatives() {
 #[test]
 fn review_c1_02_or_binding_join_uses_all_alternative_types() {
     let case = analyze_adt(
-        "data Either { Left(_ value: Int) -> Either Right(_ value: String) -> Either }\nclass Test { inspect(_ value: Either) { match value { Either::Left(x) | Either::Right(x) => x _ => 0 } } }\n",
+        "data Either { Left(_ value: Int) -> Either Right(_ value: String) -> Either }\nclass Test { inspect(_ value: Either) -> Int | String { match value { Either::Left(x) | Either::Right(x) => x _ => 0 } } }\n",
     );
     case.only_match()
         .arm(0)
@@ -242,7 +242,7 @@ fn review_c1_02_or_binding_join_uses_all_alternative_types() {
 #[test]
 fn review_c1_03_or_binding_common_scope_is_not_a_hidden_staging_slot() {
     let case = analyze_adt(
-        "data Either { Left(_ value: Int) Right(_ value: Int) }\nclass Test { inspect(_ value: Either) { match value { Either::Left(x) | Either::Right(x) => x } } }\n",
+        "data Either { Left(_ value: Int) Right(_ value: Int) }\nclass Test { inspect(_ value: Either) -> Int { match value { Either::Left(x) | Either::Right(x) => x } } }\n",
     );
     let arm = case.only_match().arm(0);
     arm.assert_binding_names(&["x"]);
@@ -252,7 +252,7 @@ fn review_c1_03_or_binding_common_scope_is_not_a_hidden_staging_slot() {
 #[test]
 fn review_c1_04_or_binding_mismatch_preserves_both_alternative_sets() {
     let case = analyze_adt(
-        "data Either { Left(_ value: Int) Right(_ value: String) }\nclass Test { inspect(_ value: Either) { match value { Either::Left(x) | Either::Right(y) => 1 _ => 0 } } }\n",
+        "data Either { Left(_ value: Int) Right(_ value: String) }\nclass Test { inspect(_ value: Either) -> Int { match value { Either::Left(x) | Either::Right(y) => 1 _ => 0 } } }\n",
     );
     assert_eq!(case.diagnostics_for(DiagnosticCode::MatchPatternOrBindingMismatch).len(), 1);
 }
@@ -260,7 +260,7 @@ fn review_c1_04_or_binding_mismatch_preserves_both_alternative_sets() {
 #[test]
 fn review_c1_05_nested_or_binding_join_is_recursive() {
     let case = analyze_adt(
-        "data Inner { A(_ value: Int) B(_ value: Int) }\ndata Outer { Boxed(_ value: Inner) }\nclass Test { inspect(_ value: Outer) { match value { Outer::Boxed(Inner::A(x) | Inner::B(x)) => x } } }\n",
+        "data Inner { A(_ value: Int) B(_ value: Int) }\ndata Outer { Boxed(_ value: Inner) }\nclass Test { inspect(_ value: Outer) -> Int { match value { Outer::Boxed(Inner::A(x) | Inner::B(x)) => x } } }\n",
     );
     case.only_match().arm(0).assert_binding_names(&["x"]);
 }
@@ -268,7 +268,7 @@ fn review_c1_05_nested_or_binding_join_is_recursive() {
 #[test]
 fn review_c1_06_joined_binding_source_ranges_cover_each_alternative() {
     let case = analyze_adt(
-        "data Either { Left(_ value: Int) Right(_ value: Int) }\nclass Test { inspect(_ value: Either) { match value { Either::Left(x) | Either::Right(x) => x } } }\n",
+        "data Either { Left(_ value: Int) Right(_ value: Int) }\nclass Test { inspect(_ value: Either) -> Int { match value { Either::Left(x) | Either::Right(x) => x } } }\n",
     );
     let handle = case.only_match();
     let arm = handle.arm(0);
@@ -278,7 +278,7 @@ fn review_c1_06_joined_binding_source_ranges_cover_each_alternative() {
 
 #[test]
 fn review_m6_01_pattern_binding_is_not_available_after_match() {
-    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
+    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x"]);
     handle.arm(1).assert_no_binding("x");
@@ -286,13 +286,13 @@ fn review_m6_01_pattern_binding_is_not_available_after_match() {
 
 #[test]
 fn review_m6_02_pattern_binding_is_absent_from_joined_flow_state() {
-    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
+    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
     case.only_match().arm(1).assert_no_binding("x");
 }
 
 #[test]
 fn review_m6_03_branch_local_facts_are_removed_with_binding() {
-    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
+    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
     assert!(case.only_match().arm(0).find_binding("x").is_some());
     assert!(case.only_match().arm(1).find_binding("x").is_none());
 }
@@ -304,7 +304,7 @@ fn review_m6_04_outer_same_name_binding_is_restored_after_match() {
         r#"
 data Choice { A(_ value: Int) B }
 class Test {
-    run(_ value: Choice) {
+    run(_ value: Choice) -> Int {
         let x = 7
         match value {
             Choice::A(x) => x
@@ -355,7 +355,7 @@ class Test {
 
 #[test]
 fn review_m6_05_pattern_binding_does_not_leak_between_arms() {
-    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
+    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x"]);
     handle.arm(1).assert_no_binding("x");
@@ -364,14 +364,14 @@ fn review_m6_05_pattern_binding_does_not_leak_between_arms() {
 #[test]
 fn review_m6_06_or_joined_binding_exists_only_for_arm_body() {
     let case = analyze_adt(
-        "data Either { Left(_ value: Int) Right(_ value: String) }\nclass Test { run(_ value: Either) { match value { Either::Left(x) | Either::Right(x) => x } } }\n",
+        "data Either { Left(_ value: Int) Right(_ value: String) }\nclass Test { run(_ value: Either) -> Int | String { match value { Either::Left(x) | Either::Right(x) => x } } }\n",
     );
     case.only_match().arm(0).assert_binding_names(&["x"]);
 }
 
 #[test]
 fn review_m6_07_scope_cleanup_is_owned_by_one_authority() {
-    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
+    let case = analyze_adt("data Choice { A(_ value: Int) B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A(x) => x Choice::B => 0 } } }\n");
     assert_eq!(
         case.only_match()
             .resolution()

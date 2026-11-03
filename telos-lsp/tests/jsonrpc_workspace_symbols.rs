@@ -173,7 +173,7 @@ async fn goto_definition_and_workspace_symbol_resolve_across_files() {
     workspace.write(".telos", "");
     // `Mover` defines `move(_,to,duration)`; `main.telos` calls it. Both are
     // on disk before `initialize` runs, so the startup scan indexes both.
-    let def_path = workspace.write("mover.telos", "class Mover {\n  move(_ x, to, duration) { }\n}\n");
+    let def_path = workspace.write("mover.telos", "class Mover {\n  move(_ x: Int, to: Int, duration: Int) -> Unit { }\n}\n");
     workspace.write(
         "main.telos",
         "import .mover as MoverModule\nlet m = MoverModule.Mover.new();\nm.move(1, to: 2, duration: 3);\n",

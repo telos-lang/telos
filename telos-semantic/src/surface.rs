@@ -2,6 +2,7 @@
 
 use crate::dispatch::CallableSignature;
 use crate::identity::{CallableId, DeclarationId, DispatchSide, FieldId};
+use crate::signature::StoredPropertyProduct;
 use crate::types::evidence::TypeKnowledge;
 use telos_common::selector::Selector;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
@@ -175,6 +176,8 @@ pub struct MemberSurface {
     pub callable_signatures: SurfaceMap<Selector, CallableSignature>,
     pub callables_by_selector: SurfaceMap<Selector, CallableId>,
     pub callable_visibility: SurfaceMap<Selector, MemberVisibility>,
+    /// Canonical stored-property relationships published on this dispatch side.
+    pub stored_properties: SurfaceMap<String, StoredPropertyProduct>,
 }
 
 impl MemberSurface {
@@ -249,6 +252,12 @@ impl MemberSurface {
                 &self.callable_visibility,
                 clone_selector_with_allocation_budget,
                 |visibility, _| Ok(*visibility),
+                allocations,
+            )?,
+            stored_properties: clone_map(
+                &self.stored_properties,
+                |value, allocations| clone_string(value.as_str(), allocations),
+                |product, allocations| product.clone_with_allocation_budget(allocations),
                 allocations,
             )?,
         })
@@ -524,5 +533,17 @@ impl DeclarationSurface {
 
     pub fn get_callable_id(&self, side: DispatchSide, selector: &Selector) -> Option<&CallableId> {
         self.surface(side).get_callable_id(selector)
+    }
+
+    /// Publishes the canonical stored-property product under its source name.
+    pub fn add_stored_property(&mut self, product: StoredPropertyProduct) {
+        self.surface_mut(product.side)
+            .stored_properties
+            .insert(product.property_name.to_string(), product);
+    }
+
+    /// Looks up the canonical stored-property product by side and source name.
+    pub fn get_stored_property(&self, side: DispatchSide, name: &str) -> Option<&StoredPropertyProduct> {
+        self.surface(side).stored_properties.get(name)
     }
 }

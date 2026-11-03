@@ -47,8 +47,8 @@ trait Stream {
 
 class CounterIter {
   _val: Int
-  @constructor
-  new(_ v: Int) {
+
+  init Self(_ v: Int) {
     _val = v
   }
 }
@@ -69,8 +69,8 @@ impl<I> Stream for I
 }
 
 class Probe {
-  @class
-  same<I>(_ iter: I) -> Bool
+
+  Self.same<I>(_ iter: I) -> Bool
     where I |= Stream
   {
     iter.iterator === iter
@@ -99,8 +99,8 @@ trait Stream {
 }
 
 class CounterIter {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Stepper for CounterIter {
@@ -119,15 +119,15 @@ impl<I> Stream for I
 }
 
 class Consumer {
-  @class
-  drain<S>(_ stream: S) -> String
+
+  Self.drain<S>(_ stream: S) -> String
     where S |= Stream
   {
     "drained"
   }
 
-  @class
-  forward<T>(_ iter: T) -> String
+
+  Self.forward<T>(_ iter: T) -> String
     where T |= Stepper
   {
     Consumer.drain(iter)
@@ -157,8 +157,8 @@ trait Stream {
 
 class TokenIter {
   _val: String
-  @constructor
-  new(_ v: String) {
+
+  init Self(_ v: String) {
     _val = v
   }
   val -> String { _val }
@@ -180,8 +180,8 @@ impl<I> Stream for I
 }
 
 class Invoker {
-  @class
-  run<S>(_ stream: S) -> String
+
+  Self.run<S>(_ stream: S) -> String
     where S |= Stream
   {
     let it = stream.iterator
@@ -211,8 +211,8 @@ trait Stream {
 }
 
 class MyIter {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Stepper for MyIter {
@@ -221,8 +221,8 @@ impl Stepper for MyIter {
 }
 
 class Helper {
-  @class
-  read<T>(_ s: T) -> String
+
+  Self.read<T>(_ s: T) -> String
     where T |= Stepper
   {
     s.step
@@ -241,8 +241,8 @@ impl<I> Stream for I
 }
 
 class Discharger {
-  @class
-  run<S>(_ stream: S) -> Bool
+
+  Self.run<S>(_ stream: S) -> Bool
     where S |= Stream
   {
     let it = stream.iterator
@@ -272,8 +272,8 @@ trait Stream {
 }
 
 class CounterIter {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Stepper for CounterIter {
@@ -292,8 +292,8 @@ impl<I> Stream for I
 }
 
 class Discharger {
-  @class
-  run<S>(_ stream: S) -> Bool
+
+  Self.run<S>(_ stream: S) -> Bool
     where S |= Stream
   {
     let it = stream.iterator
@@ -329,8 +329,8 @@ trait Stream {
 
 class CounterIter {
   _v: String
-  @constructor
-  new(_ v: String) {
+
+  init Self(_ v: String) {
     _v = v
   }
   v -> String { _v }
@@ -352,8 +352,8 @@ impl<I> Stream for I
 }
 
 class Discharger {
-  @class
-  run<S>(_ stream: S) -> Bool
+
+  Self.run<S>(_ stream: S) -> Bool
     where S |= Stream
   {
     let it = stream.iterator
@@ -384,8 +384,8 @@ trait Stream {
 }
 
 class Iter {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Stepper for Iter {
@@ -404,8 +404,8 @@ impl<I> Stream for I
 }
 
 class Probe {
-  @class
-  check<S>(_ stream: S) -> Bool
+
+  Self.check<S>(_ stream: S) -> Bool
     where S |= Stream
   {
     let it = stream.iterator
@@ -426,8 +426,8 @@ fn universe_iterator_derives_iterable() {
 from universe.collections.iteration import Iterator, Iterable
 
 class OneIter {
-  @constructor
-  new() {}
+
+  init Self() {}
   next -> Option<Int> { None }
 }
 
@@ -436,8 +436,8 @@ impl Iterator for OneIter {
 }
 
 class Probe {
-  @class
-  sameTraversal<I>(_ iterator: I) -> Bool
+
+  Self.sameTraversal<I>(_ iterator: I) -> Bool
     where I |= Iterable
   {
     iterator.iterator === iterator
@@ -457,8 +457,8 @@ fn universe_iterator_trait_loads() {
 from universe.collections.iteration import Iterator
 
 class OneIter {
-  @constructor
-  new() {}
+
+  init Self() {}
   next -> Option<Int> { Some(1) }
 }
 
@@ -476,15 +476,15 @@ fn universe_iterable_trait_contract_loads() {
 from universe.collections.iteration import Iterator, Iterable
 
 class OneIter {
-  @constructor
-  new() {}
+
+  init Self() {}
   next -> Option<Int> { None }
 }
 impl Iterator for OneIter { type Item = Int }
 
 class Source {
-  @constructor
-  new() {}
+
+  init Self() {}
   iterator -> OneIter { OneIter.new() }
 }
 impl Iterable for Source {
@@ -505,8 +505,8 @@ fn universe_iterator_derived_item_projection_is_int() {
 from universe.collections.iteration import Iterator, Iterable
 
 class OneIter {
-  @constructor
-  new() {}
+
+  init Self() {}
   next -> Option<Int> { Some(7) }
 }
 impl Iterator for OneIter { type Item = Int }

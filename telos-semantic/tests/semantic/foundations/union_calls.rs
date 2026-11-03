@@ -17,8 +17,7 @@ class Right {
   value() -> Int { 2 }
 }
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result = value.value()
   }
 }
@@ -42,8 +41,7 @@ class Right {
   value() -> String { "right" }
 }
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result = value.value()
   }
 }
@@ -65,8 +63,7 @@ class Left {
 }
 class Right {}
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result = value.value()
   }
 }
@@ -100,8 +97,7 @@ class Right {
   wrap<T>(_ value: T) -> RightResult<T>
 }
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result = value.wrap(1)
   }
 }
@@ -128,8 +124,7 @@ class Right {
   apply(_ f: (Int) -> Bool) -> Bool { false }
 }
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result = value.apply(|x| { x == 1 })
   }
 }
@@ -161,8 +156,7 @@ class Right {
   wrap<F: Type -> Type, T>(_ value: T) -> F<T>
 }
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result: List<Int> = value.wrap(1)
   }
 }
@@ -190,11 +184,9 @@ class Right {
   apply<F: Type -> Type, T>(_ value: T, _ transform: (T) -> F<T>) -> F<T>
 }
 class Probe {
-  @class
-  make<T>() -> T { 0 }
+  Self.make<T>() -> T { 0 }
 
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result: List<Int> = value.apply(1, |item| { Probe.make() })
   }
 }
@@ -228,8 +220,7 @@ class Right {
   apply(_ f: (String) -> Bool) -> Bool { false }
 }
 class Probe {
-  @class
-  run(_ value: Left | Right) {
+  Self.run(_ value: Left | Right) -> Unit {
     let result = value.apply(|x| { x == 1 })
   }
 }

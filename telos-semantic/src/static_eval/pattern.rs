@@ -70,8 +70,14 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
                     return StaticPatternMatchOutcome::NoMatch;
                 }
                 let mut all_bindings = BTreeMap::new();
-                for (pat, elem_val) in elements.iter().zip(tuple_elements.iter()) {
-                    match match_pattern_against_value(pat, *elem_val, store, budget, cancellation) {
+                for entry in elements.iter() {
+                    let Some(index) = entry.component_index else {
+                        return StaticPatternMatchOutcome::Symbolic;
+                    };
+                    let Some(elem_val) = tuple_elements.get(index) else {
+                        return StaticPatternMatchOutcome::NoMatch;
+                    };
+                    match match_pattern_against_value(&entry.child, *elem_val, store, budget, cancellation) {
                         StaticPatternMatchOutcome::Matched(b) => all_bindings.extend(b),
                         StaticPatternMatchOutcome::NoMatch => return StaticPatternMatchOutcome::NoMatch,
                         terminal => return terminal,

@@ -147,7 +147,7 @@ impl ModuleSemanticStructureShard {
                 callable.clone(),
                 hash_range_without_bodies(&source, function.method.range, vec![function.method.range]),
             );
-            if function.method.body.statements().is_some() {
+            if function.method.body.is_executable() {
                 module_function_body_fingerprints.insert(callable, hash_range(&source, function.method.range));
             }
         }
@@ -201,7 +201,7 @@ impl ModuleSemanticStructureShard {
                         }
                     }
                 }
-                Statement::Function(function) if function.method.body.statements().is_some() => {
+                Statement::Function(function) if function.method.body.is_executable() => {
                     body_ranges.push(function.method.range);
                 }
                 _ => {}
@@ -341,7 +341,7 @@ fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, modul
     let mut fingerprints = BTreeMap::new();
     for statement in &source.program.statements {
         let Statement::Function(function) = statement else { continue };
-        if function.method.body.statements().is_none() {
+        if function.method.body.is_declaration() {
             continue;
         }
         let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
@@ -561,19 +561,19 @@ fn hash_range_without_bodies(
 
 pub(crate) fn behavior_side(member: &BehaviorMember) -> DispatchSide {
     match member {
-        BehaviorMember::Method(method) if method.is_static || method.attributes.iter().any(|attribute| attribute.name == "class") => DispatchSide::Class,
-        BehaviorMember::Getter(getter) if getter.is_static || getter.attributes.iter().any(|attribute| attribute.name == "class") => DispatchSide::Class,
-        BehaviorMember::Setter(setter) if setter.is_static || setter.attributes.iter().any(|attribute| attribute.name == "class") => DispatchSide::Class,
-        BehaviorMember::Index(index) if index.attributes.iter().any(|attribute| attribute.name == "class") => DispatchSide::Class,
-        _ => DispatchSide::Instance,
+        BehaviorMember::Method(method) => crate::checker::declaration::syntax_side(method.side),
+        BehaviorMember::Getter(getter) => crate::checker::declaration::syntax_side(getter.side),
+        BehaviorMember::Setter(setter) => crate::checker::declaration::syntax_side(setter.side),
+        BehaviorMember::Index(index) => crate::checker::declaration::syntax_side(index.side),
     }
 }
 
 fn class_member_body_range(member: &ClassMember) -> Option<telos_common::range::SourceRange> {
     match member {
-        ClassMember::Method(method) if matches!(method.body, MemberBody::Block(_)) => Some(method.range),
-        ClassMember::Getter(getter) if matches!(getter.body, MemberBody::Block(_)) => Some(getter.range),
-        ClassMember::Setter(setter) if matches!(setter.body, MemberBody::Block(_)) => Some(setter.range),
+        ClassMember::Method(method) if matches!(method.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(method.range),
+        ClassMember::Initializer(initializer) if matches!(initializer.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(initializer.range),
+        ClassMember::Getter(getter) if matches!(getter.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(getter.range),
+        ClassMember::Setter(setter) if matches!(setter.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(setter.range),
         ClassMember::Index(index) => Some(index.range),
         _ => None,
     }
@@ -581,9 +581,9 @@ fn class_member_body_range(member: &ClassMember) -> Option<telos_common::range::
 
 fn behavior_body_range(member: &BehaviorMember) -> Option<telos_common::range::SourceRange> {
     match member {
-        BehaviorMember::Method(method) if matches!(method.body, MemberBody::Block(_)) => Some(method.range),
-        BehaviorMember::Getter(getter) if matches!(getter.body, MemberBody::Block(_)) => Some(getter.range),
-        BehaviorMember::Setter(setter) if matches!(setter.body, MemberBody::Block(_)) => Some(setter.range),
+        BehaviorMember::Method(method) if matches!(method.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(method.range),
+        BehaviorMember::Getter(getter) if matches!(getter.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(getter.range),
+        BehaviorMember::Setter(setter) if matches!(setter.body, MemberBody::Block(_) | MemberBody::Expression(_)) => Some(setter.range),
         BehaviorMember::Index(index) => Some(index.range),
         _ => None,
     }
@@ -668,7 +668,7 @@ mod tests {
 
     #[test]
     fn conformance_member_fingerprints_use_impl_owner_in_cold_and_refresh_paths() {
-        let first = source("trait Tagged { tag -> String }\nclass User {}\nimpl Tagged for User { tag -> String { \"a\" } }\n");
+        let first = source("trait Tagged { tag -> String }\nclass User {}\nimpl Tagged for User { tag -> String = \"a\" }\n");
         let shard = ModuleSemanticStructureShard::from_source(first.clone());
         let impl_id = ImplId::new(first.id.clone(), ImplLocalId(2));
         let callable = shard
@@ -680,7 +680,7 @@ mod tests {
         assert!(matches!(callable.owner, CallableOwnerId::Conformance(_)));
         assert!(shard.callable_body_fingerprints.contains_key(&callable));
 
-        let second = source("trait Tagged { tag -> String }\nclass User {}\nimpl Tagged for User { tag -> String { \"b\" } }\n");
+        let second = source("trait Tagged { tag -> String }\nclass User {}\nimpl Tagged for User { tag -> String = \"b\" }\n");
         let refreshed = ModuleSemanticStructureShard::with_source(&shard, second);
         assert!(refreshed.callable_signature_fingerprints.contains_key(&callable));
         assert!(refreshed.callable_body_fingerprints.contains_key(&callable));
@@ -690,10 +690,10 @@ mod tests {
     fn behavior_side_and_source_index_agree_for_class_side_requirements() {
         let text = r#"
 trait Surface {
-  @class make() -> Int
-  @class value -> Int
-  @class value=(_ next: Int) -> Unit
-  @class [_ index: Int] -> Int
+  Self.make() -> Int
+  Self.value -> Int
+  Self.value=(_ next: Int) -> Unit
+  Self [_ index: Int] -> Int
 }
 "#;
         let parsed = telos_ast::parse(text, 0);
@@ -738,14 +738,14 @@ trait Surface {
 
     #[test]
     fn module_function_signatures_survive_body_edits_and_refresh_source_metadata() {
-        let first = source("fn ping(_ value: Int) -> Int { value }\nfn pi -> Int { 1 }\n");
+        let first = source("fn ping(_ value: Int) -> Int = value\nfn pi -> Int = 1\n");
         let shard = ModuleSemanticStructureShard::from_source(first.clone());
         let ping_selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let ping = shard.module_functions.by_selector(&ping_selector).expect("module function").callable.clone();
         let signature_before = shard.module_function_signature_fingerprints[&ping];
         let body_before = shard.module_function_body_fingerprints[&ping];
 
-        let second = source("fn ping(_ value: Int) -> Int { value + 1 }\nfn pi -> Int { 1 }\n");
+        let second = source("fn ping(_ value: Int) -> Int = value + 1\nfn pi -> Int = 1\n");
         assert_eq!(
             ModuleSemanticStructureShard::structural_fingerprint(&first),
             ModuleSemanticStructureShard::structural_fingerprint(&second),
@@ -768,28 +768,28 @@ trait Surface {
 
     #[test]
     fn module_function_parameter_annotation_edits_change_the_signature_fingerprint() {
-        let first = source("fn ping(_ value: Int) -> Int { value }\n");
+        let first = source("fn ping(_ value: Int) -> Int = value\n");
         let shard = ModuleSemanticStructureShard::from_source(first);
         let selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let callable = shard.module_functions.by_selector(&selector).unwrap().callable.clone();
         let before = shard.module_function_signature_fingerprints[&callable];
 
-        let body_only = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Int) -> Int { value + 2 }\n"));
+        let body_only = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Int) -> Int = value + 2\n"));
         assert_eq!(body_only.module_function_signature_fingerprints[&callable], before, "body edits keep the signature fingerprint");
 
-        let annotated = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Bool) -> Int { 1 }\n"));
+        let annotated = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Bool) -> Int = 1\n"));
         assert_eq!(annotated.module_functions.by_selector(&selector).unwrap().callable, callable);
         assert_ne!(annotated.module_function_signature_fingerprints[&callable], before, "parameter annotations change the signature fingerprint");
     }
 
     #[test]
     fn module_function_selector_edits_invalidate_the_old_callable_identity() {
-        let first = source("fn parse(_ value: Int) -> Int { value }\n");
+        let first = source("fn parse(_ value: Int) -> Int = value\n");
         let shard = ModuleSemanticStructureShard::from_source(first);
         let old_selector = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let old_callable = shard.module_functions.by_selector(&old_selector).unwrap().callable.clone();
 
-        let revised = source("fn parse(_ value: Int, mode: Bool) -> Int { value }\n");
+        let revised = source("fn parse(_ value: Int, mode: Bool) -> Int = value\n");
         let revised_shard = ModuleSemanticStructureShard::from_source(revised);
         let new_selector = telos_common::selector::Selector::method(
             "parse",

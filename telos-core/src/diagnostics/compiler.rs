@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn field_context_failure_keeps_source_range_and_json_location() {
-        let source = "impl Sample {\n  value -> Int { self._value }\n}\n";
+        let source = "impl Sample {\n  value -> Int = self._value\n}\n";
         let start = source.find("self._value").expect("field expression");
         let field_start = start + "self.".len();
         let span = SourceRange::new(field_start, field_start + "_value".len());

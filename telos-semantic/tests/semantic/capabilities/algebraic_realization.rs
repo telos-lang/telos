@@ -106,13 +106,13 @@ data Tag()
             r#"
 impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
   type Scalar = S
-  @class along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
+  Self.along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
 }
 
 "#,
         );
     }
-    source.push_str(&format!("class Probe {{ @class value() {{ {value_body} }} }}\n"));
+    source.push_str(&format!("class Probe {{ Self.value() -> Complex<Int> {{ {value_body} }} }}\n"));
     source
 }
 
@@ -125,11 +125,11 @@ data Strange<Marker, S>(_ real: S, _ imag: S)
 data Tag()
 impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
   type Scalar = S
-  @class along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
+  Self.along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
 }
 class Probe {
-  @class intValue() -> Strange<Tag, Int> { i }
-  @class floatValue() -> Strange<Tag, Float> { 2.0i }
+  Self.intValue() -> Strange<Tag, Int> { i }
+  Self.floatValue() -> Strange<Tag, Float> { 2.0i }
 }
 "#;
     let (analysis, module, source) = analyze_algebra_source(source);
@@ -151,10 +151,10 @@ data Strange<Marker, S>(_ real: S, _ imag: S)
 data Tag()
 impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
   type Scalar = S
-  @class along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
+  Self.along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
 }
 class Probe {
-  @class floatValue() -> Strange<Tag, Float> { 2i }
+  Self.floatValue() -> Strange<Tag, Float> { 2i }
 }
 "#;
     let (analysis, module, source) = analyze_algebra_source(source);
@@ -233,16 +233,16 @@ fn assumed_generic_class_side_zero_and_one_preserve_type_form_and_self() {
     let fixture = Fixture::new(
         r#"
 trait Zero {
-  @class zero -> Self
+  Self.zero -> Self
 }
 
 trait One {
-  @class one -> Self
+  Self.one -> Self
 }
 
 class Probe {
-  @class makeZero<T>() -> T where T |= Zero { T.zero }
-  @class makeOne<T>() -> T where T |= One { T.one }
+  Self.makeZero<T>() -> T where T |= Zero { T.zero }
+  Self.makeOne<T>() -> T where T |= One { T.one }
 }
 "#,
     );
@@ -279,11 +279,11 @@ fn instance_dispatch_cannot_consume_class_side_zero() {
     let fixture = Fixture::new_allowing_internal_incidents(
         r#"
 trait Zero {
-  @class zero -> Self
+  Self.zero -> Self
 }
 
 class Probe {
-  @class invalid<T>(_ value: T) -> T where T |= Zero { value.zero }
+  Self.invalid<T>(_ value: T) -> T where T |= Zero { value.zero }
 }
 "#,
     );
@@ -304,7 +304,7 @@ trait Zero {
 }
 
 class Probe {
-  @class invalid<T>() -> T where T |= Zero { T.zero }
+  Self.invalid<T>() -> T where T |= Zero { T.zero }
 }
 "#,
     );
@@ -339,13 +339,13 @@ fn typed_expression_remains_a_lightweight_recursive_carrier() {
 #[test]
 fn ordinary_float_horner_expression_is_stack_safe_without_realization() {
     let _ = telos_semantic::CanonicalUniverseSemanticBaseline::build();
-    let type_fixture = Fixture::new("class Probe { @class calculate(_ x: Float) -> Float { return x } }\n");
+    let type_fixture = Fixture::new("class Probe { Self.calculate(_ x: Float) -> Float { return x } }\n");
     let float_type = type_fixture.ty("Float");
     let mut expression = "64.0".to_owned();
     for coefficient in (1..64).rev() {
         expression = format!("{coefficient}.0 + x * ({expression})");
     }
-    let source = format!("class Probe {{ @class calculate(_ x: Float) -> Float {{ return ({expression}) }} }}\n");
+    let source = format!("class Probe {{ Self.calculate(_ x: Float) -> Float {{ return ({expression}) }} }}\n");
     let source_for_parse = source.clone();
     let parsed = std::thread::Builder::new()
         .name("ordinary-expression-parse-regression".into())

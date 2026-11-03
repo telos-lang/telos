@@ -44,11 +44,11 @@ fn mutable_bag_collision_and_reentry() {
     let source = r#"
 class BagCollisionKey {
   mut _id
-  id { _id }
-  @constructor
-  new(_ id) { _id = id }
-  hash { 55 }
-  ==(_ other) { _id == other.id }
+  id -> String = _id
+
+  init Self(_ id) { _id = id }
+  hash -> Int = 55
+  ==(_ other: BagCollisionKey) -> Bool = _id == other.id
 }
 let A = BagCollisionKey.new("A")
 let B = BagCollisionKey.new("B")
@@ -65,13 +65,13 @@ let totalEight = bag.totalCount == 8
 class ReentrantBagKey {
   mut _bag
   mut _mode
-  @constructor
-  new(_ bag, _ mode) { _bag = bag; _mode = mode }
-  hash {
+
+  init Self(_ bag, _ mode) { _bag = bag; _mode = mode }
+  hash -> Int {
     if _mode == 1 { _bag.clear }
     0
   }
-  ==(_ other) { true }
+  ==(_ other: ReentrantBagKey) -> Bool = true
 }
 let mut guarded = MutableBag<ReentrantBagKey>.new()
 guarded.add(ReentrantBagKey.new(guarded, 0))

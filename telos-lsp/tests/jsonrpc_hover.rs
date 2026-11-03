@@ -301,7 +301,7 @@ async fn phaldoc_adjacency_attaches_and_blank_line_breaks_it() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Point {\n  /// Moves the point.\n  move(_ x) { }\n\n  /// Detached, not adjacent.\n\n  reset() { }\n}\n";
+    let text = "class Point {\n  /// Moves the point.\n  move(_ x: Int) -> Unit { }\n\n  /// Detached, not adjacent.\n\n  reset() -> Unit { }\n}\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     // Adjacent doc attaches.
@@ -328,7 +328,7 @@ async fn phaldoc_adjacency_survives_member_attributes() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Point {\n  /// Private class-side movement.\n  @class\n  @private\n  move() { }\n}\n";
+    let text = "class Point {\n  /// Private class-side movement.\n  @private\n  Self.move() -> Unit { }\n}\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     let response = hover_at(&mut client_end, 2, uri, text, "move()").await;
@@ -345,7 +345,7 @@ async fn selector_keying_gives_each_arity_its_own_doc() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Greeter {\n  /// Zero-arg greeting.\n  greet() { }\n  /// Greeting with a name.\n  greet(_ name) { }\n}\n";
+    let text = "class Greeter {\n  /// Zero-arg greeting.\n  greet() -> Unit { }\n  /// Greeting with a name.\n  greet(_ name: Dynamic) -> Unit { }\n}\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     let zero = hover_at(&mut client_end, 2, uri, text, "greet()").await;
@@ -382,7 +382,7 @@ async fn selector_keying_gives_each_arity_its_own_doc() {
 async fn cross_file_hover_resolves_the_doc_from_the_declaring_file() {
     let workspace = ScratchWorkspace::new("cross-file");
     workspace.write(".telos", "");
-    workspace.write("mover.telos", "class Mover {\n  /// Moves the mover by `x`.\n  move(_ x) { }\n}\n");
+    workspace.write("mover.telos", "class Mover {\n  /// Moves the mover by `x`.\n  move(_ x: Int) -> Unit { }\n}\n");
     let main_text = "import .mover as MoverModule\nlet m = MoverModule.Mover.new();\nm.move(1);\n";
     workspace.write("main.telos", main_text);
 
@@ -434,10 +434,10 @@ async fn receiver_qualified_hover_selects_one_of_repeated_new_members() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Counter { @constructor new() { } }\nclass Other { @constructor new() { } }\nlet c = Counter.new()\n";
+    let text = "class Counter { init Self() { } }\nclass Other { init Self() { } }\nlet c = Counter.new()\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
-    let declaration = hover_at(&mut client_end, 2, uri, text, "new()").await;
+    let declaration = hover_at(&mut client_end, 2, uri, text, "Self()").await;
     let declaration_value = declaration["result"]["contents"]["value"].as_str().unwrap();
     assert!(declaration_value.contains("on Counter"), "{declaration_value:?}");
     assert!(!declaration_value.contains("Other"), "{declaration_value:?}");
@@ -473,7 +473,7 @@ async fn selector_hover_sets_range_to_the_resolved_selector_span() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Point {\n  move(_ x) { }\n}\n";
+    let text = "class Point {\n  move(_ x: Int) -> Unit { }\n}\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     let response = hover_at(&mut client_end, 2, uri, text, "move(_ x)").await;
@@ -495,7 +495,7 @@ async fn binding_hover_ranges_are_exact_and_scope_aware() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Sample {\n  method(parameter) {\n    let local = parameter\n    let mut changing = 1\n    local\n  }\n}\n";
+    let text = "class Sample {\n  method(_ parameter: Dynamic) -> Dynamic {\n    let local = parameter\n    let mut changing = 1\n    local\n  }\n}\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     let parameter_decl = text.find("parameter").unwrap();

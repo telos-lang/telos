@@ -205,7 +205,7 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
             (".telos", "expose .key\nexpose .main\n"),
             (
                 "key.telos",
-                "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
+                "class Key {\n  mut _n: Int\n\n  init Self(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int = _n\n}\n\nexport Key\n",
             ),
             ("main.telos", "System.print(\"keys loaded\")\n"),
         ],
@@ -420,7 +420,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     assert_eq!(telos(&["run", path(&artifact), "--universe", path(universe), "--", "arg"]), 2);
 }
 
-const DOCUMENTED_COUNTER: &str = "//! Counting helpers.\n\n/// A counter that starts at a fixed value.\nclass Counter {\n  mut _n: Int\n\n  /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int { _n }\n}\n\nexport Counter\n";
+const DOCUMENTED_COUNTER: &str = "//! Counting helpers.\n\n/// A counter that starts at a fixed value.\nclass Counter {\n  mut _n: Int\n\n  /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  init Self(_ n: Int) {\n    _n = n\n  }\n\n  /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int = _n\n}\n\nexport Counter\n";
 
 #[test]
 fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
@@ -525,7 +525,7 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
 fn doc_check_reports_dangling_unknown_parameter_and_unclosed_fence() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");
-    let broken = "/// Detached from everything below.\n\nclass Plain {\n  /// Adds one.\n  ///\n  /// @param missing Not a parameter.\n  bump(_ n: Int) -> Int { n + 1 }\n\n  /// Shows a fence.\n  ///\n  /// ```telos\n  /// let x = 1\n  shown -> Int { 1 }\n}\n\nexport Plain\n";
+    let broken = "/// Detached from everything below.\n\nclass Plain {\n  /// Adds one.\n  ///\n  /// @param missing Not a parameter.\n  bump(_ n: Int) -> Int = n + 1\n\n  /// Shows a fence.\n  ///\n  /// ```telos\n  /// let x = 1\n  shown -> Int = 1\n}\n\nexport Plain\n";
     let source = write_package(
         scratch.path(),
         "broken",

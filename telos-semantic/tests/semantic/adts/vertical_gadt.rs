@@ -14,7 +14,7 @@ data Expr<T> {
 }
 
 class Evaluator {
-    eval_int(_ expr: Expr<Int>) {
+    eval_int(_ expr: Expr<Int>) -> Int {
         match expr {
             Expr::Int(value) => value
         }

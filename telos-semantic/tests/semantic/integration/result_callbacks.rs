@@ -24,8 +24,7 @@ fn result_callback_apis_accept_positional_closures() {
     let snapshot = analyze(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let ok: Result<Int, String> = Result<Int, String>::Ok(5)
     let error: Result<Int, String> = Result<Int, String>::Error("bad")
 

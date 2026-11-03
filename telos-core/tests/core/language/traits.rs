@@ -46,7 +46,7 @@ let result = zero.size + one.size
 fn random_rejects_secure_conformance_hidden_children_and_wrong_output_types() {
     for (source, expected) in [
         (
-            "from universe.random import SecureRandom, Generator\nclass Consumer { @class use<G>(_ generator: G) -> Int where G |= Generator { generator.nextU64 } }\nConsumer.use(SecureRandom.system)",
+            "from universe.random import SecureRandom, Generator\nclass Consumer { Self.use<G>(_ generator: G) -> Int where G |= Generator = generator.nextU64 }\nConsumer.use(SecureRandom.system)",
             "genericconstraintunsatisfied",
         ),
         ("import universe.random.xoshiro256pp\n", "moduleexposurerejected"),
@@ -73,7 +73,7 @@ fn random_sampling_preserves_numeric_policy_without_candidate_overshoot() {
 from universe.random import Generator
 class Script {
   mut _index: Int
-  @constructor new() { _index = 0 }
+  init Self() { _index = 0 }
   nextU64 -> Int {
     _index = _index + 1
     if _index % 2 == 1 { return 0xffffffffffffffff }
@@ -144,12 +144,12 @@ fn generic_trait_witness_transports_method_binders_exact_and_forwarded_evidence(
     let source = r#"
 trait Supplies {
   value -> Int
-  label -> Int { self.value }
+  label -> Int = self.value
 }
 class Left {}
 class Right {}
-impl Supplies for Left { value -> Int { 3 } }
-impl Supplies for Right { value -> Int { 7 } }
+impl Supplies for Left { value -> Int = 3 }
+impl Supplies for Right { value -> Int = 7 }
 trait Combine {
   combine<A, B>(_ left: A, _ right: B) -> Int
     where A |= Supplies, B |= Supplies
@@ -166,10 +166,10 @@ impl Combine for Mixer {
   }
 }
 class Caller {
-  @class exact(_ mixer: Mixer) -> Int { mixer.combine(Left.new(), Right.new()) }
-  @class forwarded<P, Q>(_ mixer: Mixer, _ left: P, _ right: Q) -> Int
+  Self.exact(_ mixer: Mixer) -> Int = mixer.combine(Left.new(), Right.new())
+  Self.forwarded<P, Q>(_ mixer: Mixer, _ left: P, _ right: Q) -> Int
     where P |= Supplies, Q |= Supplies
-  { mixer.combine(left, right) }
+  = mixer.combine(left, right)
 }
 let top = Mixer.new().combine(Left.new(), Right.new())
 let member = Caller.exact(Mixer.new())
@@ -215,7 +215,7 @@ let forwarded = Caller.forwarded(Mixer.new(), Right.new(), Left.new())
 fn trait_declaration_is_compile_time_only_and_surrounding_code_executes() {
     let source = r#"
 trait Display {
-  render() -> String { "trait" }
+  render() -> String = "trait"
 }
 
 let result = "surrounding"
@@ -236,11 +236,11 @@ let result = "surrounding"
 fn trait_default_is_not_injected_into_an_unrelated_runtime_class() {
     let source = r#"
 trait Display {
-  render() -> String { "trait" }
+  render() -> String = "trait"
 }
 
 class Other {
-  render() -> String { "other" }
+  render() -> String = "other"
 }
 
 let result = Other.new().render()
@@ -254,12 +254,12 @@ fn trait_evidenced_default_and_witness_execute_without_target_installation() {
     let source = r#"
 trait Identified {
   name -> String
-  label -> String { self.name }
+  label -> String = self.name
 }
 
 class User {}
-impl Identified for User { name -> String { "user" } }
-class Caller { run(_ user: User) -> String { user.label } }
+impl Identified for User { name -> String = "user" }
+class Caller { run(_ user: User) -> String = user.label }
 let result = Caller.new().run(User.new())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("trait evidence compiles");
@@ -278,7 +278,7 @@ let result = Caller.new().run(User.new())
 #[test]
 fn ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence() {
     let source = r#"
-trait ExactTag { value -> Int { 1 } }
+trait ExactTag { value -> Int = 1 }
 class ExactReceiver {}
 impl ExactTag for ExactReceiver {}
 
@@ -349,11 +349,11 @@ fn trait_evidenced_bound_reference_executes_detached_default() {
     let source = r#"
 trait Identified {
   name -> String
-  label -> String { self.name }
+  label -> String = self.name
 }
 
 class User {}
-impl Identified for User { name -> String { "user" } }
+impl Identified for User { name -> String = "user" }
 class Caller { run(_ user: User) -> String { let f = &user.label; f() } }
 let result = Caller.new().run(User.new())
 "#;
@@ -369,7 +369,7 @@ fn trait_evidenced_bound_reference_executes_conformance_witness() {
     let source = r#"
 trait Marked { marker -> String }
 class User {}
-impl Marked for User { marker -> String { "witness-user" } }
+impl Marked for User { marker -> String = "witness-user" }
 class Caller { run(_ user: User) -> String { let f = &user.marker; f() } }
 let result = Caller.new().run(User.new())
 "#;
@@ -391,13 +391,13 @@ fn nested_trait_defaults_preserve_conformance_environment() {
     let source = r#"
 trait Identified {
   name -> String
-  label -> String { self.name }
-  decorated -> String { "[\(self.label)]" }
+  label -> String = self.name
+  decorated -> String = "[\(self.label)]"
 }
 
 class User {}
-impl Identified for User { name -> String { "user" } }
-class Caller { run(_ user: User) -> String { user.decorated } }
+impl Identified for User { name -> String = "user" }
+class Caller { run(_ user: User) -> String = user.decorated }
 let result = Caller.new().run(User.new())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("nested trait defaults compile");
@@ -412,14 +412,14 @@ fn trait_default_executes_abstract_getter_satisfied_by_inherent_member() {
     let source = r#"
 trait Named {
   name -> String
-  label -> String { "<\(self.name)>" }
+  label -> String = "<\(self.name)>"
 }
 
 class User {
-  name -> String { "inherent-user" }
+  name -> String = "inherent-user"
 }
 impl Named for User {}
-class Caller { run(_ user: User) -> String { user.label } }
+class Caller { run(_ user: User) -> String = user.label }
 let result = Caller.new().run(User.new())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("inherent trait witness compiles");
@@ -434,15 +434,15 @@ fn trait_default_executes_abstract_getter_satisfied_by_inherited_member() {
     let source = r#"
 trait Named {
   name -> String
-  label -> String { "<\(self.name)>" }
+  label -> String = "<\(self.name)>"
 }
 
 class Entity {
-  name -> String { "inherited-user" }
+  name -> String = "inherited-user"
 }
 class User is Entity {}
 impl Named for User {}
-class Caller { run(_ user: User) -> String { user.label } }
+class Caller { run(_ user: User) -> String = user.label }
 let result = Caller.new().run(User.new())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("inherited trait witness compiles");
@@ -457,12 +457,12 @@ fn generic_trait_default_dispatches_nested_abstract_method_calls() {
     let source = r#"
 trait Scalable<T> {
   scale(_ value: T) -> T
-  twice(_ value: T) -> T { self.scale(self.scale(value)) }
+  twice(_ value: T) -> T = self.scale(self.scale(value))
 }
 
 class Doubler {}
 impl Scalable<Int> for Doubler {
-  scale(_ value: Int) -> Int { value * 2 }
+  scale(_ value: Int) -> Int = value * 2
 }
 class Caller { run(_ value: Doubler) -> Int { value.twice(3) } }
 let result = Caller.new().run(Doubler.new())
@@ -478,12 +478,12 @@ let result = Caller.new().run(Doubler.new())
 fn specialized_generic_targets_keep_distinct_trait_execution() {
     let source = r#"
 trait Tagged { tag -> String }
-class Value<T> { @constructor new() {} }
-impl Tagged for Value<String> { tag -> String { "string" } }
-impl Tagged for Value<Int> { tag -> String { "int" } }
+class Value<T> { init Self() {} }
+impl Tagged for Value<String> { tag -> String = "string" }
+impl Tagged for Value<Int> { tag -> String = "int" }
 class Caller {
-  stringTag(_ value: Value<String>) -> String { value.tag }
-  intTag(_ value: Value<Int>) -> String { value.tag }
+  stringTag(_ value: Value<String>) -> String = value.tag
+  intTag(_ value: Value<Int>) -> String = value.tag
 }
 let caller = Caller.new()
 let stringValue: Value<String> = Value.new()
@@ -503,15 +503,15 @@ let intResult = caller.intTag(intValue)
 fn trait_default_uses_proven_conditional_inherent_witness() {
     let source = r#"
 trait Tagged {
-  tag -> String { "default" }
-  label -> String { self.tag }
+  tag -> String = "default"
+  label -> String = self.tag
 }
 class NumericBase {}
 class Numeric is NumericBase {}
-class Value<T> { @constructor new() {} }
-impl<T> Value<T> where T <: NumericBase { tag -> String { "number" } }
+class Value<T> { init Self() {} }
+impl<T> Value<T> where T <: NumericBase { tag -> String = "number" }
 impl<T> Tagged for Value<T> {}
-class Caller { run(_ value: Value<Numeric>) -> String { value.label } }
+class Caller { run(_ value: Value<Numeric>) -> String = value.label }
 let value: Value<Numeric> = Value.new()
 let result = Caller.new().run(value)
 "#;
@@ -535,7 +535,7 @@ trait Recursive {
 }
 class User {}
 impl Recursive for User {}
-class Caller { run(_ user: User) -> Int { user.countdown(3) } }
+class Caller { run(_ user: User) -> Int = user.countdown(3) }
 let result = Caller.new().run(User.new())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("recursive trait default compiles");
@@ -556,8 +556,8 @@ trait Identified {
   }
 }
 class User {}
-impl Identified for User { name -> String { "gc-user" } }
-class Caller { run(_ user: User) -> String { user.label } }
+impl Identified for User { name -> String = "gc-user" }
+class Caller { run(_ user: User) -> String = user.label }
 let result = Caller.new().run(User.new())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("GC trait default compiles");
@@ -572,12 +572,12 @@ fn trait_default_executes_abstract_getter_satisfied_by_data_component() {
     let source = r#"
 trait Named {
   name -> String
-  label -> String { self.name }
+  label -> String = self.name
 }
 
 data Person(name: String)
 impl Named for Person {}
-class Caller { run(_ person: Person) -> String { person.label } }
+class Caller { run(_ person: Person) -> String = person.label }
 let result = Caller.new().run(Person(name: "data-user"))
 "#;
     let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("data-component trait source analyzes");

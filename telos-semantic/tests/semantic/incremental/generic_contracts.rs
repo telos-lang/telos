@@ -85,10 +85,10 @@ fn constructor_generic_bound_edit_invalidates_dependent_call_and_matches_cold() 
     let source_without_bound = r#"
 class Number {}
 class Box<T> {
-  @constructor new<U>(_ value: T, _ metadata: U) {}
+  init Self<U>(_ value: T, _ metadata: U) {}
 }
 class Consumer {
-  @class use() {
+  Self.use() -> Box<Int> {
     Box.new(1, "metadata")
   }
 }
@@ -96,10 +96,10 @@ class Consumer {
     let source_with_bound = r#"
 class Number {}
 class Box<T> {
-  @constructor new<U>(_ value: T, _ metadata: U) where U <: Number {}
+  init Self<U>(_ value: T, _ metadata: U) where U <: Number {}
 }
 class Consumer {
-  @class use() {
+  Self.use() -> Box<Int> {
     Box.new(1, "metadata")
   }
 }
@@ -167,14 +167,14 @@ fn setter_and_index_generic_contract_edits_invalidate_dependent_calls() {
 class Number {}
 class Box {
   value<T>=(_ next: T) { }
-  run() { self.value = "text" }
+  run() -> Unit { self.value = "text" }
 }
 "#;
     let setter_b = r#"
 class Number {}
 class Box {
   value<T>=(_ next: T) where T <: Number { }
-  run() { self.value = "text" }
+  run() -> Unit { self.value = "text" }
 }
 "#;
     let mut setter_session = SemanticWorkspaceSession::new();
@@ -212,14 +212,14 @@ class Box {
 class Number {}
 class Store {
   [_ key: U]<U>=(_ value: U) { }
-  run(_ store: Store) { store["text"] = "text" }
+  run(_ store: Store) -> Unit { store["text"] = "text" }
 }
 "#;
     let index_b = r#"
 class Number {}
 class Store {
   [_ key: U]<U>=(_ value: U) where U <: Number { }
-  run(_ store: Store) { store["text"] = "text" }
+  run(_ store: Store) -> Unit { store["text"] = "text" }
 }
 "#;
     let mut index_session = SemanticWorkspaceSession::new();
@@ -261,10 +261,10 @@ data Expr<T> {
   Wrap<U>(_ value: U) -> Expr<Int>
 }
 class Producer {
-  @class build() { Expr::Wrap(1) }
+  Self.build() -> Expr<Int> { Expr::Wrap(1) }
 }
 class Evaluator {
-  eval(_ value: Expr<Int>) {
+  eval(_ value: Expr<Int>) -> Int {
     match value { Expr::Wrap(x) => 1 }
   }
 }
@@ -274,10 +274,10 @@ data Expr<T> {
   Wrap<U>(_ value: List<U>) -> Expr<List<U>> where U <: Object
 }
 class Producer {
-  @class build() { Expr::Wrap(1) }
+  Self.build() -> Expr<List<Int>> { Expr::Wrap(1) }
 }
 class Evaluator {
-  eval(_ value: Expr<Int>) {
+  eval(_ value: Expr<Int>) -> Int {
     match value { Expr::Wrap(x) => 1 }
   }
 }
@@ -344,7 +344,7 @@ data Expr<T> {
   Wrap<U>(_ value: U) -> Expr<List<U>> where U <: Object
 }
 class Evaluator {
-  eval<T>(_ value: Expr<T>) {
+  eval<T>(_ value: Expr<T>) -> Object {
     match value { Expr::Wrap(x) => x }
   }
 }
@@ -354,8 +354,8 @@ data Expr<T> {
   Wrap<U>(_ value: U) -> Expr<List<U>> where U <: Object
 }
 class Evaluator {
-  keep() { 1 }
-  eval<T>(_ value: Expr<T>) {
+  keep() -> Int { 1 }
+  eval<T>(_ value: Expr<T>) -> Object {
     match value { Expr::Wrap(x) => x }
   }
 }

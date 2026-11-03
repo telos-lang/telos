@@ -7,8 +7,7 @@ fn mutable_assignment_updates_current_without_rewriting_contract() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Number = 1
     value = 2
     let observed = value
@@ -33,8 +32,7 @@ fn broad_contract_survives_narrow_initializer_and_later_refuted_write() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value: Number = 1
     value = "bad"
     let observed = value
@@ -58,8 +56,7 @@ fn invalid_assignment_preserves_actual_evidence_for_downstream_reads() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut value: Number = 1
     value = "bad"
     let observed = value
@@ -83,8 +80,7 @@ fn nested_shadowing_keeps_outer_and_inner_binding_identities_distinct() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let value = 1
     if flag {
       let value = "shadow"
@@ -113,8 +109,7 @@ fn unknown_binding_does_not_suppress_independent_sibling_analysis() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let missing = mystery()
     let independent = 42
     let copied = independent
@@ -135,8 +130,7 @@ fn literal_evidence_is_not_weakened_by_unrelated_unknown_flow() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let missing = mystery()
     let literal = 7
   }
@@ -158,8 +152,7 @@ fn branch_join_weakens_to_assumed_when_one_arm_is_assumed() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool, _ value: Int) {
+  Self.run(_ flag: Bool, _ value: Int) -> Unit {
     let result = if flag { value } else { 1 }
   }
 }
@@ -180,8 +173,7 @@ fn destructuring_branch_products_preserves_leaf_union_precision() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let pair = if flag { (1, "a") } else { (2, "b") }
     let (number, text) = pair
   }
@@ -200,8 +192,7 @@ fn let_binding_is_immutable() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = 10
     x = 20
   }
@@ -219,8 +210,7 @@ fn let_mut_binding_is_mutable() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut x = 10
     x = 20
     let y = x
@@ -241,8 +231,7 @@ fn definitely_uninitialized_binding_read_is_diagnostic() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut x: Int
     let observed = x
   }
@@ -261,7 +250,7 @@ let mut top_mut = 2
 const top_const = 3
 
 class Foo {
-  method(param: Int) {
+  method(param: Int) -> Unit {
     let loc_imm = 4
     let mut loc_mut = 5
     const loc_const = 6

@@ -9,13 +9,11 @@ fn generic_identity_solves_parameter_from_argument_and_specializes_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T {
+  Self.identity<T>(_ value: T) -> T {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     const x = Probe.identity(42)
     const y = Probe.identity("hello")
   }
@@ -38,33 +36,31 @@ class Probe {
     f.assert_binding_established(run, "y", string_ty);
 }
 
-/// An untyped formal contributes no constraint but does not block a result
-/// already specialized from an independent typed argument.
+/// An explicitly dynamic formal contributes no constraint but does not block a
+/// result already specialized from an independent typed argument.
 #[test]
-fn generic_result_stays_ready_when_an_untyped_formal_adds_no_constraint() {
+fn generic_result_stays_ready_when_a_dynamic_formal_adds_no_constraint() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>(_ value: T, _ runtimeChecked) -> T { value }
+  Self.make<T>(_ value: T, _ runtimeChecked: Dynamic) -> T { value }
 
-  @class
-  run(_ untyped) {
-    const result = Probe.make(42, untyped)
+  Self.run(_ dynamic: Dynamic) -> Unit {
+    const result = Probe.make(42, dynamic)
   }
 }
 "#,
     );
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let untyped = f.expression(run, "untyped");
-    assert!(untyped.knowledge.ty().is_none());
-    assert!(matches!(untyped.status, AnalysisStatus::Ready));
+    let dynamic = f.expression(run, "dynamic");
+    assert!(dynamic.knowledge.ty().is_none());
+    assert!(matches!(dynamic.status, AnalysisStatus::Ready));
 
-    let call = f.expression(run, "Probe.make(42, untyped)");
+    let call = f.expression(run, "Probe.make(42, dynamic)");
     assert_eq!(call.knowledge.ty(), Some(f.ty("Int")), "typed argument specializes T: {call:#?}");
     assert!(
         matches!(call.status, AnalysisStatus::Ready),
-        "untyped formal alone must not block application: {call:#?}"
+        "dynamic formal alone must not block application: {call:#?}"
     );
     f.assert_no_error_diagnostics();
 }
@@ -82,13 +78,11 @@ class Source {
 }
 
 class Rule<S, T> {
-  @constructor
-  new(_ run: (S) -> T) {}
+  init Self(_ run: (S) -> T) {}
 }
 
 class Probe {
-  @class
-  make() -> Rule<Source, Bool> {
+  Self.make() -> Rule<Source, Bool> {
     Rule.new |cursor| { cursor.atEnd }
   }
 }
@@ -112,14 +106,11 @@ fn generic_call_preserves_a_genuine_blocker_in_an_untyped_formal_argument() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>(_ value: T, _ runtimeChecked) -> T { value }
+  Self.make<T>(_ value: T, _ runtimeChecked: Dynamic) -> T { value }
 
-  @class
-  underconstrained<F: Type -> Type, A>() -> F<A> { 0 }
+  Self.underconstrained<F: Type -> Type, A>() -> F<A> { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     const result = Probe.make(42, Probe.underconstrained())
   }
 }
@@ -149,13 +140,11 @@ fn generic_pair_solves_two_independent_variables() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  pair<A, B>(_ a: A, _ b: B) -> (A, B) {
+  Self.pair<A, B>(_ a: A, _ b: B) -> (A, B) {
     (a, b)
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = Probe.pair(1, "hello")
   }
 }
@@ -179,15 +168,13 @@ fn expected_result_context_constrains_generic_without_merely_overwriting_call_fa
     let f = Fixture::new(
         r#"
 class Factory {
-  @class
-  choose<T>(_ value: T) -> T {
+  Self.choose<T>(_ value: T) -> T {
     value
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Number = Factory.choose(42)
   }
 }
@@ -210,13 +197,11 @@ fn conflicting_generic_constraints_are_refuted_instead_of_using_expected_annotat
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T {
+  Self.identity<T>(_ value: T) -> T {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Int = Probe.identity("wrong")
   }
 }
@@ -242,13 +227,11 @@ fn assumed_generic_argument_yields_assumed_generic_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T {
+  Self.identity<T>(_ value: T) -> T {
     value
   }
 
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let result = Probe.identity(value)
   }
 }
@@ -271,13 +254,11 @@ fn mixed_generic_return_uses_weakest_value_support() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  pair<A, B>(_ first: A, _ second: B) -> (A, B) {
+  Self.pair<A, B>(_ first: A, _ second: B) -> (A, B) {
     (first, second)
   }
 
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let result = Probe.pair(value, 42)
   }
 }
@@ -297,16 +278,14 @@ fn independent_fixed_generic_return_stays_established() {
     let f = Fixture::new(
         r#"
 class Result {
-  @constructor new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  fixed<T>(_ value: T) -> Result {
+  Self.fixed<T>(_ value: T) -> Result {
     Result.new()
   }
 
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let result: Int = Probe.fixed(value)
   }
 }
@@ -333,13 +312,11 @@ fn expected_context_selects_but_does_not_establish_result_only_generic() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T {
+  Self.make<T>() -> T {
     42
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Int = Probe.make()
   }
 }
@@ -358,11 +335,9 @@ fn generic_calls_in_one_body_do_not_share_type_variables() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     const number = Probe.identity(1)
     const text = Probe.identity("text")
     const copied = Probe.identity(number)
@@ -384,13 +359,11 @@ fn generic_expected_contract_keeps_narrow_current_after_multiple_uses() {
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Animal = Probe.identity(Cat.new())
     let observed = value
   }
@@ -412,11 +385,9 @@ fn generic_conflict_is_local_to_call_and_sibling_remains_established() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     const bad: Int = Probe.identity("wrong")
     const good = Probe.identity(7)
   }
@@ -435,11 +406,9 @@ fn generic_result_retains_assumed_parameter_support() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  run(_ value: String) {
+  Self.run(_ value: String) -> Unit {
     let result = Probe.identity(value)
   }
 }
@@ -455,11 +424,9 @@ fn higher_kinded_parameter_infers_list_constructor_and_element() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: List<Int> = Probe.keep([1])
   }
 }
@@ -479,11 +446,9 @@ fn wrong_kind_higher_kinded_argument_is_rejected_structurally() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
 
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let bad = Probe.keep(value)
   }
 }
@@ -505,11 +470,9 @@ fn closed_tuple_shape_exposes_nested_generic_argument() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  keep<T>(_ value: (T, String)) -> (T, String) { value }
+  Self.keep<T>(_ value: (T, String)) -> (T, String) { value }
 
-  @class
-  run(_ value: (Int, String)) {
+  Self.run(_ value: (Int, String)) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -529,8 +492,7 @@ fn universe_future_preserves_payload_types_through_async_map_then_and_await() {
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
         r#"
 class GenericFutureProbe {
-  @class
-  run() {
+  Self.run() -> Unit {
     const created = Future.async(|| { 42 })
     const fromValue = Future.value(42)
     const pending: Future<Int> = Future.new()
@@ -594,8 +556,7 @@ fn universe_future_rejects_incompatible_settlement_chaining_and_recovery() {
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
         r#"
 class InvalidFutureProbe {
-  @class
-  run(_ input: Future<Int>, _ cs: CompletionSource<Int>) {
+  Self.run(_ input: Future<Int>, _ cs: CompletionSource<Int>) -> Unit {
     input.settleValue("wrong")
     input.then(|value| { 42 })
     input.catch(|error| { "wrong" })
@@ -634,8 +595,7 @@ fn unsaturated_generic_constructors_are_cleanly_rejected_in_proper_type_position
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
         r#"
 class ProperTypeProbe {
-  @class
-  run(_ bareFuture: Future, _ unionWithBare: Future | Int) {
+  Self.run(_ bareFuture: Future, _ unionWithBare: Future | Int) -> Unit {
   }
 }
 "#,
@@ -668,18 +628,15 @@ fn generic_callable_return_inference_requires_exact_parameter_domain() {
     let f = Fixture::new(
         r#"
 class CallableProbe {
-  @class
-  spawnZero<R>(_ body: () -> R) -> R {
+  Self.spawnZero<R>(_ body: () -> R) -> R {
     body()
   }
 
-  @class
-  spawnUnary<A, R>(_ body: (A) -> R, _ arg: A) -> R {
+  Self.spawnUnary<A, R>(_ body: (A) -> R, _ arg: A) -> R {
     body(arg)
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     const a = CallableProbe.spawnZero(|| { 42 })
     const b = CallableProbe.spawnUnary(|x| { "res:" + x.toString }, 10)
   }
@@ -698,7 +655,7 @@ fn generic_pack_query_constructor_preserves_abstract_field_lane() {
         r#"
 data PackQuery<*Goals> { goals: Pack<*Goals> }
 impl<*Goals> PackQuery<*Goals> {
-  @class of(*goals: Pack<*Goals>) -> Self { PackQuery { goals: goals } }
+  Self.of(*goals: Pack<*Goals>) -> Self { PackQuery { goals: goals } }
 }
 "#,
     );
@@ -731,7 +688,7 @@ fn generic_pack_contributions_expand_concrete_types_in_applied_arguments() {
         r#"
 data PackCarrier<*Ts>()
 class PackConsumer {
-  @class accept(_ value: PackCarrier<*(Int, String)>) -> Unit { () }
+  Self.accept(_ value: PackCarrier<*(Int, String)>) -> Unit { () }
 }
 "#,
     );
@@ -773,13 +730,10 @@ fn generic_pack_query_infers_empty_and_heterogeneous_goal_lanes() {
         r#"
 data GoalQuery<*Goals> { goals: Pack<*Goals> }
 impl<*Goals> GoalQuery<*Goals> {
-  @class of(*goals: *Goals) -> Self { GoalQuery { goals: goals } }
+  Self.of(*goals: *Goals) -> Self { GoalQuery { goals: goals } }
 }
 class QueryProbe {
-  @class run() {
-    const empty = GoalQuery.of()
-    const mixed = GoalQuery.of(1, "two")
-  }
+  Self.run() -> Unit {
 }
 "#,
     );

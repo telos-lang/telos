@@ -219,7 +219,7 @@ impl<'vm> Compiler<'vm> {
                 };
                 let selector_sym = self.vm.interner.intern(&selector);
 
-                let is_class_side = method_def.is_static || method_def.attributes.iter().any(|a| a.name == "class");
+                let is_class_side = method_def.side == telos_ast::ast::MemberSideSyntax::Class;
                 let side = if is_class_side { DispatchSide::Class } else { DispatchSide::Instance };
 
                 // Validate that generated selector and side match the target-owned CallableId
@@ -229,9 +229,9 @@ impl<'vm> Compiler<'vm> {
 
                 let param_names: Vec<String> = method_def.params.iter().map(|p| p.name.clone()).collect();
                 self.is_static_context = is_class_side;
-                let body_stmts = match &method_def.body {
-                    MemberBody::Block(stmts) => stmts.clone(),
-                    MemberBody::Declaration => {
+                let body_stmts = match super::member_body_statements(method_def.body.clone()) {
+                    Some(stmts) => stmts,
+                    None => {
                         if method_def.implementation == ImplementationKind::Foreign {
                             return Err(CompilerError::ForeignBindingUnimplemented(method_def.name.clone(), method_def.range));
                         }
@@ -282,7 +282,7 @@ impl<'vm> Compiler<'vm> {
                 let selector = make_signature(&getter_def.name, SignatureKind::Getter);
                 let selector_sym = self.vm.interner.intern(&selector);
 
-                let is_class_side = getter_def.is_static || getter_def.attributes.iter().any(|a| a.name == "class");
+                let is_class_side = getter_def.side == telos_ast::ast::MemberSideSyntax::Class;
                 let side = if is_class_side { DispatchSide::Class } else { DispatchSide::Instance };
 
                 if expected_callable.selector.encode() != selector || expected_callable.side != side {
@@ -290,9 +290,9 @@ impl<'vm> Compiler<'vm> {
                 }
 
                 self.is_static_context = is_class_side;
-                let body_stmts = match &getter_def.body {
-                    MemberBody::Block(stmts) => stmts.clone(),
-                    MemberBody::Declaration => {
+                let body_stmts = match super::member_body_statements(getter_def.body.clone()) {
+                    Some(stmts) => stmts,
+                    None => {
                         if getter_def.implementation == ImplementationKind::Foreign {
                             return Err(CompilerError::ForeignBindingUnimplemented(getter_def.name.clone(), getter_def.range));
                         }
@@ -332,7 +332,7 @@ impl<'vm> Compiler<'vm> {
                 let selector = make_signature(&setter_def.name, SignatureKind::Setter);
                 let selector_sym = self.vm.interner.intern(&selector);
 
-                let is_class_side = setter_def.is_static || setter_def.attributes.iter().any(|a| a.name == "class");
+                let is_class_side = setter_def.side == telos_ast::ast::MemberSideSyntax::Class;
                 let side = if is_class_side { DispatchSide::Class } else { DispatchSide::Instance };
 
                 if expected_callable.selector.encode() != selector || expected_callable.side != side {
@@ -340,9 +340,9 @@ impl<'vm> Compiler<'vm> {
                 }
 
                 self.is_static_context = is_class_side;
-                let body_stmts = match &setter_def.body {
-                    MemberBody::Block(stmts) => stmts.clone(),
-                    MemberBody::Declaration => {
+                let body_stmts = match super::member_body_statements(setter_def.body.clone()) {
+                    Some(stmts) => stmts,
+                    None => {
                         if setter_def.implementation == ImplementationKind::Foreign {
                             return Err(CompilerError::ForeignBindingUnimplemented(setter_def.name.clone(), setter_def.range));
                         }
@@ -407,9 +407,9 @@ impl<'vm> Compiler<'vm> {
                 }
 
                 self.is_static_context = false;
-                let body = match &index_def.body {
-                    MemberBody::Block(stmts) => stmts.clone(),
-                    MemberBody::Declaration => {
+                let body = match super::member_body_statements(index_def.body.clone()) {
+                    Some(stmts) => stmts,
+                    None => {
                         if index_def.implementation == ImplementationKind::Foreign {
                             return Err(CompilerError::ForeignBindingUnimplemented("subscript".into(), index_def.range));
                         }

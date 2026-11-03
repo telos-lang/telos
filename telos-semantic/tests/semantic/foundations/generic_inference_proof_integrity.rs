@@ -9,13 +9,11 @@ fn unresolved_required_generic_premise_prevents_known_dependent_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  first<T>(_ first: T, _ second: T) -> T {
+  Self.first<T>(_ first: T, _ second: T) -> T {
     first
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.first(1, missing)
   }
 }
@@ -38,13 +36,11 @@ fn unresolved_generic_premise_blocks_call_without_erasing_fixed_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  fixed<T>(_ first: T, _ second: T) -> Int {
+  Self.fixed<T>(_ first: T, _ second: T) -> Int {
     1
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.fixed(1, missing)
   }
 }
@@ -65,13 +61,11 @@ fn expected_result_cannot_upgrade_unresolved_generic_premise() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T {
+  Self.identity<T>(_ value: T) -> T {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Int = Probe.identity(missing)
   }
 }
@@ -89,13 +83,11 @@ fn dynamic_generic_premise_produces_dynamic_dependent_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T {
+  Self.identity<T>(_ value: T) -> T {
     value
   }
 
-  @class
-  run(value: Dynamic) {
+  Self.run(value: Dynamic) -> Unit {
     let result = Probe.identity(value)
   }
 }
@@ -114,13 +106,11 @@ fn dynamic_non_return_generic_premise_keeps_fixed_return_known() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  fixed<T>(_ value: T) -> Int {
+  Self.fixed<T>(_ value: T) -> Int {
     1
   }
 
-  @class
-  run(value: Dynamic) {
+  Self.run(value: Dynamic) -> Unit {
     let result = Probe.fixed(value)
   }
 }
@@ -139,11 +129,9 @@ fn generic_known_argument_still_publishes_established_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  identity<T>(_ value: T) -> T { value }
+  Self.identity<T>(_ value: T) -> T { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.identity(1)
   }
 }
@@ -160,21 +148,18 @@ fn dependent_generic_conflict_does_not_publish_partial_specialization() {
     let f = Fixture::new(
         r#"
 class Allowed {}
-class Bad { @constructor new() {} }
+class Bad { init Self() {} }
 
 class Probe {
-  @class
-  constrained<T>(_ value: T) -> T where T <: Allowed {
+  Self.constrained<T>(_ value: T) -> T where T <: Allowed {
     value
   }
 
-  @class
-  constrainedFixed<T>(_ value: T) -> Int where T <: Allowed {
+  Self.constrainedFixed<T>(_ value: T) -> Int where T <: Allowed {
     1
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let dependent = Probe.constrained(Bad.new())
     let fixed = Probe.constrainedFixed(Bad.new())
   }
@@ -198,13 +183,11 @@ fn generic_argument_conflict_targets_failing_argument_range() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  constrained<T>(_ value: T) -> T where T == Int {
+  Self.constrained<T>(_ value: T) -> T where T == Int {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.constrained("bad")
   }
 }
@@ -233,13 +216,11 @@ fn labeled_generic_conflicts_keep_the_failing_argument_range_at_each_position() 
         let source = format!(
             r#"
 class Probe {{
-  @class
-  constrained<T>(first value: T, middle value: T, last value: T) -> T where T == Int {{
+  Self.constrained<T>(first value: T, middle value: T, last value: T) -> T where T == Int {{
     value
   }}
 
-  @class
-  run() {{
+  Self.run() -> Unit {{
     let result = {call_source}
   }}
 }}

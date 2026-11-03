@@ -100,7 +100,7 @@ fn adt_run_12_braced_arm_tail_is_branch_result() {
 #[test]
 #[ignore = "GATED: enclosing-return source fixture is required"]
 fn adt_run_13_return_inside_braced_arm_exits_enclosing_callable() {
-    let source = "data State { Ready }\nclass Test { run() { match State::Ready { State::Ready => { return 42 } } 0 } }\nlet result = Test::run()\n";
+    let source = "data State { Ready }\nclass Test { run() -> Int { match State::Ready { State::Ready => { return 42 } } 0 } }\nlet result = Test::run()\n";
     let (vm, module) = run_inline(source).expect("return-in-arm fixture should execute");
     assert_eq!(slot(&vm, module, "result"), Some(Value::int(42)));
 }
@@ -108,7 +108,7 @@ fn adt_run_13_return_inside_braced_arm_exits_enclosing_callable() {
 #[test]
 #[ignore = "GATED: side-effect counter fixture is required"]
 fn adt_run_14_scrutinee_is_evaluated_once_for_many_candidates() {
-    let source = "data State { Ready Done }\nlet counter = 0\nclass Test { next() { counter = counter + 1 State::Done } }\nlet result = match Test::next() { State::Ready => 1 State::Done => 2 }\n";
+    let source = "data State { Ready Done }\nlet counter = 0\nclass Test { next() -> State { counter = counter + 1 State::Done } }\nlet result = match Test::next() { State::Ready => 1 State::Done => 2 }\n";
     let (vm, module) = run_inline(source).expect("single-scrutinee fixture should execute");
     assert_eq!(slot(&vm, module, "result"), Some(Value::int(2)));
     assert_eq!(slot(&vm, module, "counter"), Some(Value::int(1)));
@@ -117,7 +117,7 @@ fn adt_run_14_scrutinee_is_evaluated_once_for_many_candidates() {
 #[test]
 #[ignore = "GATED: selected-branch counter fixture is required"]
 fn adt_run_15_only_selected_branch_executes() {
-    let source = "data State { Ready Done }\nlet counter = 0\nclass Test { ready() { counter = counter + 1 1 } done() { counter = counter + 10 2 } }\nlet result = match State::Ready { State::Ready => Test::ready() State::Done => Test::done() }\n";
+    let source = "data State { Ready Done }\nlet counter = 0\nclass Test { ready() -> Int { counter = counter + 1 1 } done() -> Int { counter = counter + 10 2 } }\nlet result = match State::Ready { State::Ready => Test::ready() State::Done => Test::done() }\n";
     let (vm, module) = run_inline(source).expect("selected-branch fixture should execute");
     assert_eq!(slot(&vm, module, "result"), Some(Value::int(1)));
     assert_eq!(slot(&vm, module, "counter"), Some(Value::int(1)));

@@ -51,7 +51,7 @@ fn write_documented_package(root: &Path) -> std::path::PathBuf {
              ///\n\
              /// Use it to count things.\n\
              class Counter {\n  mut _n: Int\n\n  \
-               /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  \
+               /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  \n  init Self.call(_ n: Int) {\n    _n = n\n  }\n\n  \
                /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int { _n }\n}\n\nexport Counter\n",
         ),
         (

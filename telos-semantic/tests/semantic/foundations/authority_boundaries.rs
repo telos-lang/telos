@@ -123,8 +123,7 @@ fn comparison_chain_single_evaluation_and_operation_conjunction() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let a = 1
     let b = 2
     let c = 3
@@ -144,11 +143,10 @@ fn comparison_chain_missing_operator_fails_closed() {
     let f = Fixture::new(
         r#"
 class NoOps {
-  @constructor new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = NoOps.new()
     let y = NoOps.new()
     let z = NoOps.new()
@@ -167,11 +165,10 @@ fn membership_uses_canonical_contains_and_fails_closed_when_dispatch_is_missing(
     let f = Fixture::new(
         r#"
 class Container {
-  @constructor new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let c = Container.new()
     let res = 1 in c
   }
@@ -188,8 +185,7 @@ fn contextual_empty_list_inherits_expected_contract_authority() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let xs: List<Int> = []
     let ys = []
     let wrong: Map<String, Int> = []

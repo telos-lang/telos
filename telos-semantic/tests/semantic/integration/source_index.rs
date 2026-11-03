@@ -315,7 +315,7 @@ fn canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface() 
         ModuleComponent::from_identifier("tuple").unwrap(),
     ]));
     let source: Arc<str> = Arc::from(
-        "intrinsic type data TypePack\nintrinsic type data LabeledTypePack\nintrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack\n intrinsic type At<I: Int>: Type\n [_ index] -> Dynamic { Dynamic } }\n",
+        "intrinsic type data TypePack\nintrinsic type data LabeledTypePack\nintrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack\n intrinsic type At<I: Int>: Type\n [_ index: Int] -> Dynamic { Dynamic } }\n",
     );
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
@@ -349,16 +349,17 @@ fn canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface() 
 fn constructor_body_bindings_attach_through_the_canonical_declaration_owner() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
-        "class Widget {\n  @constructor\n  new(_ input: Int) {\n    let mut i = 0\n    i = input\n    i\n  }\n  read() { 1 }\n  @class read() { 2 }\n}\n",
+        "class Widget {\n  init Self(_ input: Int) {\n    let mut i = 0\n    i = input\n    i\n  }\n  read() -> Int { 1 }\n  Self.read() -> Int { 2 }\n}\n",
     );
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let result = telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("constructor fixture should analyze");
 
     let declaration = DeclarationId::new(module, "Widget".into());
-    let selector = Selector::method("new", vec![telos_common::selector::SelectorSlot::Positional]).unwrap();
-    let declaration_callable = CallableId::new(declaration.clone(), selector.clone(), DispatchSide::Class);
-    let body_callable = CallableId::new(declaration.clone(), selector, DispatchSide::Instance);
+    let factory_selector = Selector::method("call", vec![telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let declaration_callable = CallableId::new(declaration.clone(), factory_selector, DispatchSide::Class);
+    let body_selector = Selector::method("init call", vec![telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let body_callable = CallableId::new(declaration.clone(), body_selector, DispatchSide::Instance);
     assert_eq!(
         result.snapshot.callable_signatures.id_for_body(&body_callable),
         Some(declaration_callable.clone()),
@@ -613,6 +614,43 @@ fn compiler_scope_index_covers_closure_and_destructure_bindings() {
     assert!(imm.clone().all(|binding| !binding.mutable));
     let mut_binds = destructured.iter().filter(|b| b.name.as_ref() == "a" || b.name.as_ref() == "b");
     assert!(mut_binds.clone().all(|binding| binding.mutable));
+}
+
+#[test]
+fn plain_initializer_generic_parameters_have_source_targets() {
+    let source = "class Box { init Self<U>(_ metadata: U) { } }";
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+    let module = ModuleId::universe_root();
+    let resolver = SimpleTypeResolver::new();
+
+    let targets = resolve_type_parameter_source_targets(&module, &parsed.program, &resolver);
+    let binder_start = source.find("<U>").expect("initializer generic binder") + 1;
+    let binder_range: SourceRange = (binder_start..binder_start + 1).into();
+    let reference_start = source.find("metadata: U").expect("initializer parameter annotation") + "metadata: ".len();
+    let reference_range: SourceRange = (reference_start..reference_start + 1).into();
+
+    assert_eq!(targets.declarations.get(&binder_range).map(String::as_str), Some("U"));
+    assert_eq!(targets.references.get(&reference_range), Some(&binder_range));
+
+    let mut context = SourceIndexContext::default();
+    for (range, name) in &targets.declarations {
+        context.type_parameter_declarations.insert((module.clone(), *range), name.clone());
+    }
+    for (range, declaration_range) in &targets.references {
+        context.type_parameter_reference_targets.insert((module.clone(), *range), *declaration_range);
+    }
+    let mut scopes = build_source_scope_index(module, &parsed.program, &context);
+    let binder = scopes.binding_for_declaration(binder_range).expect("indexed initializer type binder");
+    assert_eq!(binder.kind, SourceBindingKind::TypeParameter);
+    let binder_site = binder.declaration_site.clone();
+    let occurrences = OccurrenceIndex::from_program_with_context(&mut scopes, &parsed.program, Some(&context));
+    let reference = occurrences
+        .all()
+        .iter()
+        .find(|occurrence| occurrence.range == reference_range)
+        .expect("indexed initializer type-parameter reference");
+    assert_eq!(occurrences.target_for(&reference.site), Some(&SemanticTargetId::Binding(binder_site)));
 }
 
 #[test]
@@ -1489,7 +1527,7 @@ fn source_index_keeps_same_named_impl_callables_distinct_by_target() {
 fn callable_binding_origins_preserve_shared_module_values_and_local_shadowing() {
     let module = ModuleId::universe_root();
     let source: Arc<str> =
-        Arc::from("let shared = 1\nclass Reader { @class first() { shared } @class second() { shared } @class shadow() { let shared = 2; shared } }\n");
+        Arc::from("let shared = 1\nclass Reader { Self.first() -> Int { shared } Self.second() -> Int { shared } Self.shadow() -> Int { let shared = 2; shared } }\n");
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let result = telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("module fixture should analyze");

@@ -12,7 +12,7 @@ fn positional_arguments(count: usize) -> String {
 }
 
 fn parameters(count: usize) -> String {
-    (0..count).map(|i| format!("_ arg{i}")).collect::<Vec<_>>().join(", ")
+    (0..count).map(|i| format!("_ arg{i}: Dynamic")).collect::<Vec<_>>().join(", ")
 }
 
 fn placeholders(count: usize) -> String {
@@ -54,7 +54,7 @@ fn assert_arity_limit(source: &str, subject: &'static str, found: usize) {
 fn ordinary_send_with_255_arguments_compiles_and_executes() {
     let params = parameters(255);
     let args = positional_arguments(255);
-    let source = format!("class Sink {{\n@constructor\nnew() {{}}\n  accept({params}) {{ return 7 }}\n}}\nlet result = Sink.new().accept({args})\n");
+    let source = format!("class Sink {{\n\ninit Self() {{}}\n  accept({params}) -> Int {{ return 7 }}\n}}\nlet result = Sink.new().accept({args})\n");
     let mut vm = VM::new();
     let module = vm.create_module("main", "ordinary_send_255");
     let closure = vm.compile_closure(module, &source).expect("255 arguments must compile");
@@ -109,11 +109,11 @@ fn pinned_selector_references_with_256_arguments_are_compile_errors() {
 fn declarations_with_256_parameters_are_compile_errors() {
     let params = parameters(256);
     assert_arity_limit(&format!("class C {{\n  method({params}) {{}}\n}}\n"), "method declaration", 256);
-    assert_arity_limit(&format!("class C {{\n@constructor\nnew({params}) {{}}\n}}\n"), "constructor declaration", 256);
+    assert_arity_limit(&format!("class C {{\n\ninit Self({params}) {{}}\n}}\n"), "constructor declaration", 256);
     assert_arity_limit(&format!("class C {{\n  [{params}] {{}}\n}}\n"), "subscript declaration", 256);
 }
 
 #[test]
 fn generated_constructor_with_256_fields_is_a_compile_error() {
-    assert_arity_limit(&format!("@construct\nclass C {{\n{}}}\n", fields(256)), "constructor declaration", 256);
+    assert_arity_limit(&format!("class C deriving Init {{\n{}}}\n", fields(256)), "constructor declaration", 256);
 }

@@ -390,10 +390,10 @@ fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId,
             }
             class.members.iter().find_map(|member| {
                 use telos_ast::ast::ClassMember;
-                let (name, is_static, kind, implementation, is_primitive, params) = match member {
+                let (name, side, kind, implementation, is_primitive, params) = match member {
                     ClassMember::Method(method) => (
                         method.name.as_str(),
-                        method.is_static,
+                        crate::checker::declaration::syntax_side(method.side),
                         telos_common::selector::SelectorKind::Method,
                         method.implementation,
                         method.is_primitive,
@@ -401,7 +401,7 @@ fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId,
                     ),
                     ClassMember::Getter(getter) => (
                         getter.name.as_str(),
-                        getter.is_static,
+                        crate::checker::declaration::syntax_side(getter.side),
                         telos_common::selector::SelectorKind::Getter,
                         getter.implementation,
                         getter.is_primitive,
@@ -409,7 +409,7 @@ fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId,
                     ),
                     ClassMember::Setter(setter) => (
                         setter.name.as_str(),
-                        setter.is_static,
+                        crate::checker::declaration::syntax_side(setter.side),
                         telos_common::selector::SelectorKind::Setter,
                         setter.implementation,
                         setter.is_primitive,
@@ -421,7 +421,7 @@ fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId,
                     return None;
                 };
                 if name != selector_name
-                    || is_static != (callable.side == DispatchSide::Class)
+                    || side != callable.side
                     || kind != callable.selector.kind
                     || params.len() != callable.selector.slots.len()
                 {

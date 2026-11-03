@@ -36,12 +36,10 @@ fn ordinary_user_class_widening_is_a_control() {
         r#"
 class Base {}
 class Derived is Base {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Base = Derived.new()
   }
 }
@@ -61,12 +59,10 @@ fn generic_result_variant_uses_expected_context_with_user_subclass() {
         r#"
 class Base {}
 class Derived is Base {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Result<Unit, Base> = Result::Error(Derived.new())
   }
 }
@@ -92,8 +88,7 @@ fn canonical_universe_error_subclasses_widen_without_erasing_expression_types() 
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let duplicate = DuplicateKeyError.new(1)
     let base: Error = Error.new("base")
   }
@@ -119,8 +114,7 @@ fn real_universe_error_subclasses_construct_broad_result_without_widening_payloa
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  duplicate() -> Result<Unit, Error> {
+  Self.duplicate() -> Result<Unit, Error> {
     Result::Error(DuplicateKeyError.new(1))
   }
 }
@@ -148,12 +142,10 @@ fn unrelated_nominal_is_not_an_error_or_a_valid_result_error_payload() {
     let fixture = Fixture::new_allowing_internal_incidents(
         r#"
 class NotAnError {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let invalid: Error = NotAnError.new()
     let invalidResult: Result<Unit, Error> = Result::Error(NotAnError.new())
   }

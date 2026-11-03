@@ -10,7 +10,7 @@ async fn signature_help_recovers_incomplete_receiver_call() {
     assert!(init["result"]["capabilities"]["signatureHelpProvider"].is_object(), "{init:#?}");
 
     let uri = "file:///signature-help.telos";
-    let source = "class Service { compute(_ x: Int, label y: Int) -> Int { x } run() { self.compute(1) } }\n";
+    let source = "class Service { compute(_ x: Int, label y: Int) -> Int { x } run() -> Int { self.compute(1) } }\n";
     client.open_and_wait(uri, source).await;
     let position = Position::new(0, source.find("self.compute(").unwrap() as u32 + "self.compute(".len() as u32);
     let response = client.signature_help(uri, position).await;

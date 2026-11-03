@@ -596,7 +596,7 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
             }
             PatternResolution::Tuple(items) => {
                 for item in items.iter() {
-                    self.pattern_resolution(item)?;
+                    self.pattern_resolution(&item.child)?;
                 }
                 Ok(())
             }

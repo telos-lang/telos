@@ -19,7 +19,7 @@ pub(crate) enum CoveragePattern {
 
     Or(Box<[CoveragePatternId]>),
 
-    Tuple(Box<[CoveragePatternId]>),
+    Tuple(Box<[(usize, CoveragePatternId)]>),
 
     List {
         prefix: Box<[CoveragePatternId]>,

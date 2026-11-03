@@ -112,8 +112,7 @@ data Result<T, E> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = Result::Ok(1)
   }
 }
@@ -135,8 +134,7 @@ data Result<T, E> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Result<Int, String> = Result::Ok(1)
   }
 }
@@ -162,8 +160,7 @@ data Option<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Option<Int> = Option::None()
   }
 }
@@ -188,8 +185,7 @@ data Option<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = Option::None()
   }
 }
@@ -211,8 +207,7 @@ data Broken<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let family = &Broken::Value...
   }
 }
@@ -236,8 +231,7 @@ fn adt_constr_12_value_specialized_data_constructor_preserves_static_argument() 
 data Packet<N: Int>(bytes: Int)
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Packet<3> {
     Packet<3>(3)
   }
 }
@@ -309,13 +303,11 @@ fn ordinary_constructor_infers_from_formal_parameter_types_not_argument_position
     let fixture = Fixture::new(
         r#"
 class Pair<A, B> {
-  @constructor
-  new(_ second: B, _ first: A) {}
+  init Self(_ second: B, _ first: A) {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = Pair.new("text", 1)
   }
 }

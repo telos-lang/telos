@@ -18,16 +18,14 @@
 //!
 //! ## AST-assisted refinement
 //!
-//! On top of the flat lexer pass, [`tokens_for_request`] runs a best-effort
-//! pass: it parses the same text (via [`telos_ast::parser::parse`], which
-//! recovers from syntax errors rather than aborting) and walks the resulting
-//! [`telos_ast::ast::Program`]. It refines class/method/getter/setter/
-//! constructor declaration names from parser-owned spans, explicit Map
-//! literal heads and bare keys, bare Record labels, and the combined `#{`
-//! Set opener. Constructor declarations are [`MethodDef`](telos_ast::ast::MethodDef)
-//! nodes marked during attribute expansion. Expression traversal follows
-//! nested children, so collection syntax receives the same roles at a
-//! statement root or inside a call, operator, or control-flow expression.
+//! On top of the flat lexer pass, [`tokens_for_request`] walks the parsed
+//! [`telos_ast::ast::Program`] stored in the same document snapshot. It
+//! refines declaration names and source categories from AST-owned spans,
+//! including initializer names, explicit Map heads and bare keys, Record
+//! labels, and the combined `#{` Set opener. Stored properties retain their
+//! declaration and backing-field spans. Expression traversal follows nested
+//! children, so collection syntax receives the same roles at a statement root
+//! or inside a call, operator, or control-flow expression.
 //!
 //! This targeted refinement keys off AST-owned source ranges instead of
 //! searching token text. A name may occur incidentally elsewhere in a
@@ -99,7 +97,7 @@ enum SemanticTokenKind {
     Operator,
     /// A `class` declaration's own name or an explicit Map literal head.
     Class,
-    /// A method/getter/setter/constructor declaration's own name (the
+    /// A method/getter/setter/initializer declaration's own name (the
     /// AST-assisted refinement pass's upgrade of the flat pass's
     /// [`Variable`](Self::Variable) at the declaration's own `name_range` —
     /// see the module doc's "AST-assisted refinement" section).
@@ -574,14 +572,14 @@ fn apply_compiler_occurrence_overrides(source: &telos_semantic::source_index::Mo
 }
 
 /// Upgrades every flat-pass token in `raw` whose byte range exactly matches a
-/// `class`/method/getter/setter/constructor declaration's own name span to
+/// `class`/method/getter/setter/initializer declaration's own name span to
 /// [`SemanticTokenKind::Class`]/[`SemanticTokenKind::Method`] — the
 /// AST-assisted refinement pass described in the module doc.
 ///
-/// Parses `text` via [`telos_ast::parser::parse`] (which recovers from
-/// syntax errors rather than aborting) to collect declaration-name and
-/// collection-syntax spans; the flat lexer pass in `raw` is left as-is for
-/// every span this walk does not find. `raw` must already be in the ascending
+/// Uses the parsed program from the matching document snapshot to collect
+/// declaration-name and collection-syntax spans; the flat lexer pass in
+/// `raw` is left as-is for every span this walk does not find. `raw` must
+/// already be in the ascending
 /// source order [`collect_tokens`] produces; synthetic index-bracket tokens
 /// are appended and the final sequence is resorted by source range.
 fn apply_decl_name_overrides_program(program: &telos_ast::ast::Program, raw: &mut Vec<RawToken>) {
@@ -643,6 +641,20 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
                     kind: SemanticTokenKind::Class,
                     is_index: false,
                 });
+                if let Some(range) = class_def.deriving_range {
+                    out.push(DeclNameOverride {
+                        range,
+                        kind: SemanticTokenKind::Keyword,
+                        is_index: false,
+                    });
+                }
+                for derivation in &class_def.derivations {
+                    out.push(DeclNameOverride {
+                        range: derivation.target.root_range,
+                        kind: SemanticTokenKind::Class,
+                        is_index: false,
+                    });
+                }
                 for member in &class_def.members {
                     collect_member_decl_name(member, out);
                 }
@@ -653,7 +665,7 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
                     kind: SemanticTokenKind::Method,
                     is_index: false,
                 });
-                collect_decl_names(function.method.body.statements().unwrap_or_default(), out);
+                collect_member_body_names(&function.method.body, out);
             }
             Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                 out.push(DeclNameOverride {
@@ -668,6 +680,20 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
                     kind: SemanticTokenKind::Class,
                     is_index: false,
                 });
+                if let Some(range) = data_def.deriving_range {
+                    out.push(DeclNameOverride {
+                        range,
+                        kind: SemanticTokenKind::Keyword,
+                        is_index: false,
+                    });
+                }
+                for derivation in &data_def.derivations {
+                    out.push(DeclNameOverride {
+                        range: derivation.target.root_range,
+                        kind: SemanticTokenKind::Class,
+                        is_index: false,
+                    });
+                }
             }
             Statement::Trait(trait_def) => {
                 out.push(DeclNameOverride {
@@ -709,28 +735,49 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
 fn collect_behavior_decl_name(member: &BehaviorMember, out: &mut Vec<DeclNameOverride>) {
     match member {
         BehaviorMember::Method(method_def) => {
+            if let Some(range) = method_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: method_def.name_range,
                 kind: SemanticTokenKind::Method,
                 is_index: false,
             });
-            collect_decl_names(method_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&method_def.body, out);
         }
         BehaviorMember::Getter(getter_def) => {
+            if let Some(range) = getter_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: getter_def.name_range,
                 kind: SemanticTokenKind::Method,
                 is_index: false,
             });
-            collect_decl_names(getter_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&getter_def.body, out);
         }
         BehaviorMember::Setter(setter_def) => {
+            if let Some(range) = setter_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: setter_def.name_range,
                 kind: SemanticTokenKind::Method,
                 is_index: false,
             });
-            collect_decl_names(setter_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&setter_def.body, out);
         }
         BehaviorMember::Index(index_def) => {
             out.push(DeclNameOverride {
@@ -738,7 +785,7 @@ fn collect_behavior_decl_name(member: &BehaviorMember, out: &mut Vec<DeclNameOve
                 kind: SemanticTokenKind::Method,
                 is_index: true,
             });
-            collect_decl_names(index_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&index_def.body, out);
         }
     }
 }
@@ -749,35 +796,114 @@ fn collect_behavior_decl_name(member: &BehaviorMember, out: &mut Vec<DeclNameOve
 fn collect_member_decl_name(member: &ClassMember, out: &mut Vec<DeclNameOverride>) {
     match member {
         ClassMember::Method(method_def) => {
+            if let Some(range) = method_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: method_def.name_range,
                 kind: SemanticTokenKind::Method,
                 is_index: false,
             });
-            collect_decl_names(method_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&method_def.body, out);
+        }
+        ClassMember::Initializer(initializer) => {
+            out.push(DeclNameOverride {
+                range: initializer.init_range,
+                kind: SemanticTokenKind::Keyword,
+                is_index: false,
+            });
+            out.push(DeclNameOverride {
+                range: initializer.factory.class_side_range(),
+                kind: SemanticTokenKind::Class,
+                is_index: false,
+            });
+            let (range, kind) = match &initializer.factory {
+                telos_ast::ast::InitializerFactorySyntax::Primary { self_range } => (*self_range, SemanticTokenKind::Class),
+                telos_ast::ast::InitializerFactorySyntax::Named { name_range, .. } => (*name_range, SemanticTokenKind::Method),
+            };
+            out.push(DeclNameOverride {
+                range,
+                kind,
+                is_index: false,
+            });
+            collect_member_body_names(&initializer.body, out);
         }
         ClassMember::Getter(getter_def) => {
+            if let Some(range) = getter_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: getter_def.name_range,
                 kind: SemanticTokenKind::Method,
                 is_index: false,
             });
-            collect_decl_names(getter_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&getter_def.body, out);
         }
         ClassMember::Setter(setter_def) => {
+            if let Some(range) = setter_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: setter_def.name_range,
                 kind: SemanticTokenKind::Method,
                 is_index: false,
             });
-            collect_decl_names(setter_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&setter_def.body, out);
         }
         ClassMember::Field(field_def) => {
+            if let Some(range) = field_def.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             out.push(DeclNameOverride {
                 range: field_def.name_range,
                 kind: SemanticTokenKind::Property,
                 is_index: false,
             });
+            if let Some(default) = &field_def.default {
+                collect_decl_names_in_expr(default, out);
+            }
+        }
+        ClassMember::StoredProperty(property) => {
+            if let Some(range) = property.class_side_range {
+                out.push(DeclNameOverride {
+                    range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
+            out.push(DeclNameOverride {
+                range: property.name_range,
+                kind: SemanticTokenKind::Property,
+                is_index: false,
+            });
+            match &property.backing {
+                telos_ast::ast::PropertyBackingSyntax::Existing { field_range, .. }
+                | telos_ast::ast::PropertyBackingSyntax::Fused { field_range, .. } => out.push(DeclNameOverride {
+                    range: *field_range,
+                    kind: SemanticTokenKind::Property,
+                    is_index: false,
+                }),
+                telos_ast::ast::PropertyBackingSyntax::Implicit => {}
+            }
+            if let Some(default) = &property.default {
+                collect_decl_names_in_expr(default, out);
+            }
         }
         ClassMember::Delegation(delegation) => {
             out.push(DeclNameOverride {
@@ -792,7 +918,7 @@ fn collect_member_decl_name(member: &ClassMember, out: &mut Vec<DeclNameOverride
                 kind: SemanticTokenKind::Method,
                 is_index: true,
             });
-            collect_decl_names(index_def.body.statements().unwrap_or_default(), out);
+            collect_member_body_names(&index_def.body, out);
         }
         ClassMember::TypeMember(type_member_def) => {
             let (name_range, is_index) = match &type_member_def.selector {
@@ -805,6 +931,14 @@ fn collect_member_decl_name(member: &ClassMember, out: &mut Vec<DeclNameOverride
                 is_index,
             });
         }
+    }
+}
+
+fn collect_member_body_names(body: &telos_ast::ast::MemberBody, out: &mut Vec<DeclNameOverride>) {
+    match body {
+        telos_ast::ast::MemberBody::Declaration => {}
+        telos_ast::ast::MemberBody::Expression(expr) => collect_decl_names_in_expr(expr, out),
+        telos_ast::ast::MemberBody::Block(statements) => collect_decl_names(statements, out),
     }
 }
 
@@ -1009,6 +1143,7 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
         | Expr::Var { .. }
         | Expr::Field { .. }
         | Expr::SelfVar { .. }
+        | Expr::SelfClass { .. }
         | Expr::CurrentModule { .. }
         | Expr::SuperVar { .. }
         | Expr::Ellipsis { .. }

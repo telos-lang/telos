@@ -12,11 +12,11 @@ const PRODUCER: [u8; 32] = [0x7e; 32];
 
 const SOURCE: &str = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int {
+  Self.read() -> Int {
     Api.value()
   }
 }
@@ -105,8 +105,8 @@ fn ig_03_graph_bytes_are_allocation_order_independent() {
     // the final program uses.
     let prelude = r#"
 class Noise {
-  @class a() -> String { "a" }
-  @class b() -> Float { 1.5 }
+  Self.a() -> String { "a" }
+  Self.b() -> Float { 1.5 }
 }
 "#;
     let (_temp, projects, project) = project();

@@ -8,7 +8,7 @@ fn early_method_read_of_immutable_field_traps_during_construction() {
 class Cell {
   _value: Int
 
-  @constructor new() {
+  init Self() {
     observe()
     _value = 1
   }

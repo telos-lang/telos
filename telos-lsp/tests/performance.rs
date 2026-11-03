@@ -20,13 +20,13 @@ fn perf_root(label: &str) -> PathBuf {
 
 fn populate_workspace(root: &Path, files: usize) -> String {
     fs::create_dir_all(root).expect("create perf workspace");
-    fs::write(root.join("leaf.telos"), "class Leaf { value() { 1 } }\n").expect("write leaf");
-    fs::write(root.join("dependent.telos"), "class Dependent { value() { 2 } }\n").expect("write dependent");
-    fs::write(root.join("surface.telos"), "class Surface { old() { 3 } }\n").expect("write surface");
+    fs::write(root.join("leaf.telos"), "class Leaf { value() -> Int { 1 } }\n").expect("write leaf");
+    fs::write(root.join("dependent.telos"), "class Dependent { value() -> Int { 2 } }\n").expect("write dependent");
+    fs::write(root.join("surface.telos"), "class Surface { old() -> Int { 3 } }\n").expect("write surface");
     for index in 0..files {
         fs::write(
             root.join(format!("scan-{index}.telos")),
-            format!("class Scan{index} {{ marker() {{ {index} }} }}\n"),
+            format!("class Scan{index} {{ marker() -> Int {{ {index} }} }}\n"),
         )
         .expect("write scan file");
     }
@@ -66,7 +66,7 @@ async fn perf_local_and_workspace_convergence() {
 
     let open_start = Instant::now();
     let before_open = local.counter_snapshot();
-    local.open(&leaf_uri, "class Leaf { value() { 1 } }\n").await;
+    local.open(&leaf_uri, "class Leaf { value() -> Int { 1 } }\n").await;
     let shallow_open_ms = elapsed_ms(open_start);
     let local_inlay_start = Instant::now();
     let _ = local.inlay_hints(&leaf_uri, 20).await;
@@ -74,17 +74,17 @@ async fn perf_local_and_workspace_convergence() {
     let local_convergence_ms = elapsed_ms(local_inlay_start);
 
     let leaf_edit_start = Instant::now();
-    local.change(&leaf_uri, "class Leaf { value() { 2 } }\n").await;
+    local.change(&leaf_uri, "class Leaf { value() -> Int { 2 } }\n").await;
     let leaf_edit_ms = elapsed_ms(leaf_edit_start);
     let dependent_edit_start = Instant::now();
-    local.change(&leaf_uri, "class Leaf { value() { \"changed\" } }\n").await;
+    local.change(&leaf_uri, "class Leaf { value() -> String { \"changed\" } }\n").await;
     let dependent_edit_ms = elapsed_ms(dependent_edit_start);
     let class_edit_start = Instant::now();
-    local.change(&surface_uri, "class Surface { newer() { 4 } }\n").await;
+    local.change(&surface_uri, "class Surface { newer() -> Int { 4 } }\n").await;
     let class_edit_ms = elapsed_ms(class_edit_start);
     let before_rapid_edits = local.counter_snapshot();
     for edit in 0..20 {
-        local.change(&leaf_uri, &format!("class Leaf {{ value() {{ {edit} }} }}\n")).await;
+        local.change(&leaf_uri, &format!("class Leaf {{ value() -> Int {{ {edit} }} }}\n")).await;
     }
     local.wait_for_publication_after(before_rapid_edits).await;
     let hover = local.hover(&leaf_uri, Position::new(0, 7)).await;
@@ -101,7 +101,7 @@ async fn perf_local_and_workspace_convergence() {
         .initialize_with_options(Some(&root_uri), json!({ "telos": { "analysis": { "mode": "workspace" } } }))
         .await;
     let before_workspace_open = workspace.counter_snapshot();
-    workspace.open(&leaf_uri, "class Leaf { value() { 1 } }\n").await;
+    workspace.open(&leaf_uri, "class Leaf { value() -> Int { 1 } }\n").await;
     let _ = workspace.inlay_hints(&leaf_uri, 20).await;
     workspace.wait_for_publication_after(before_workspace_open).await;
     println!(
@@ -124,7 +124,7 @@ async fn perf_hover_during_progressive_scan() {
     let mut lsp = TestLsp::start().await;
     let initialize_start = Instant::now();
     lsp.initialize(Some(&root_uri)).await;
-    lsp.open(&leaf_uri, "class Leaf { value() { 1 } }\n").await;
+    lsp.open(&leaf_uri, "class Leaf { value() -> Int { 1 } }\n").await;
     wait_for_discovered(&lsp, 1).await;
     let hover_start = Instant::now();
     let response = lsp.hover(&leaf_uri, Position::new(0, 7)).await;

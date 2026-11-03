@@ -100,6 +100,8 @@ pub enum SourceBindingKind {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SourceReceiverKind {
     SelfValue,
+    /// Uppercase `Self`: the class object of the lexically current class.
+    SelfClassObject,
     SuperValue,
 }
 

@@ -18,17 +18,13 @@ type Constructor = <T> =>> Box<T>;
 class Box<T> {}
 
 class Probe {
-  @class
-  identity<A>(_ value: A) -> A { value }
+  Self.identity<A>(_ value: A) -> A { value }
 
-  @class
-  use(_ value: BoxOf<Int>) -> BoxOf<Int> { value }
+  Self.use(_ value: BoxOf<Int>) -> BoxOf<Int> { value }
 
-  @class
-  build(_ value: Constructor<Int>) -> Box<Int> { value }
+  Self.build(_ value: Constructor<Int>) -> Box<Int> { value }
 
-  @class
-  run(_ value: UserId) {
+  Self.run(_ value: UserId) -> Unit {
     let result = Probe.identity(value)
   }
 }

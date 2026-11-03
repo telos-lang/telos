@@ -358,7 +358,7 @@ fn singleton_associated_getter_publishes_exact_value_resolution() {
     let source: Arc<str> = Arc::from(
         r#"
 class Probe {
-  @class run() { State::Ready }
+  Self.run() -> State { State::Ready }
 }
 
 data State {
@@ -401,7 +401,7 @@ fn variant_constructor_invocation_uses_canonical_call_binding() {
     let source: Arc<str> = Arc::from(
         r#"
 class Probe {
-  @class run() { State::Value(value: 1) }
+  Self.run() -> State { State::Value(value: 1) }
 }
 
 data State {
@@ -589,7 +589,7 @@ fn record_payload_case_produces_labeled_constructor_and_fields() {
 #[test]
 fn nominal_data_case_path_is_ordinary_runtime_use() {
     let module = test_module();
-    let source: Arc<str> = Arc::from("data Shape { Scalar }\nclass Probe {\n  @class status() { Shape::Scalar }\n}\n");
+    let source: Arc<str> = Arc::from("data Shape { Scalar }\nclass Probe {\n  Self.status() -> Shape { Shape::Scalar }\n}\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
@@ -606,7 +606,7 @@ fn nominal_data_case_path_is_ordinary_runtime_use() {
 #[test]
 fn missing_data_case_reports_missing_family_without_source_target() {
     let module = test_module();
-    let source: Arc<str> = Arc::from("data Shape { Scalar }\nclass Probe {\n  @class status() { Shape::Missing }\n}\n");
+    let source: Arc<str> = Arc::from("data Shape { Scalar }\nclass Probe {\n  Self.status() -> Shape { Shape::Missing }\n}\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");

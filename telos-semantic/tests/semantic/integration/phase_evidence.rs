@@ -357,12 +357,12 @@ fn associated_and_family_selections_emit_external_callable_owner_requirements() 
 #[test]
 fn analyzed_attribute_call_uses_canonical_external_callable_evidence() {
     let first_fixture = phase_fixture(
-        "class Factory {\n  @class build() -> Int { 23 }\n}\nexport Factory\n",
+        "class Factory {\n  Self.build() -> Int { 23 }\n}\nexport Factory\n",
         "from .provider import Factory\n@Factory(1)\nclass Consumer {}\n",
         "class Unchanged {}\n",
     );
     let changed_fixture = phase_fixture(
-        "class Factory {\n  @class build() -> Int { 23 }\n}\nexport Factory\n",
+        "class Factory {\n  Self.build() -> Int { 23 }\n}\nexport Factory\n",
         "from .provider import Factory\n@Factory(Factory.build())\nclass Consumer {}\n",
         "class Unchanged {}\n",
     );
@@ -934,7 +934,7 @@ fn tuple_binding_pattern_emits_tuple_and_error_runtime_reads() {
 fn tuple_binding_pattern_in_static_field_default_emits_tuple_and_error_runtime_reads() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "class Consumer {\n  @class mut _value = if true {\n    let (left, right) = (1, 2)\n    left\n  }\n}\n",
+        "class Consumer {\n  Self mut _value = if true {\n    let (left, right) = (1, 2)\n    left\n  }\n}\n",
         "class Unchanged {}\n",
     );
     let (_, requirements) = aggregate(&fixture, &HashMap::new());
@@ -983,7 +983,7 @@ fn woven_precondition_emits_canonical_contract_error_runtime_read() {
 #[test]
 fn attribute_argument_selected_callable_emits_external_owner_requirement() {
     let fixture = phase_fixture(
-        "class Factory { @class produce() {} }\nexport Factory\n",
+        "class Factory { Self.produce() -> Unit {} }\nexport Factory\n",
         "from .provider import Factory\nclass custom {}\n@custom(Factory.produce())\nclass Consumer {}\n",
         "class Unchanged {}\n",
     );
@@ -1024,7 +1024,7 @@ fn attribute_argument_selected_callable_emits_external_owner_requirement() {
 
 #[test]
 fn attribute_argument_dynamic_trait_send_falls_back_to_runtime_imports() {
-    let consumer_source = "from .provider import Marked\nclass custom {}\nclass Local { @class make() -> Local { Local.new() } }\nimpl Marked for Local {}\n@custom(Local.make().marker())\nclass Consumer {}\n";
+    let consumer_source = "from .provider import Marked\nclass custom {}\nclass Local { Self.make() -> Local { Local.new() } }\nimpl Marked for Local {}\n@custom(Local.make().marker())\nclass Consumer {}\n";
     let fixture = phase_fixture("trait Marked { marker -> Int { 7 } }\nexport Marked\n", consumer_source, "class Unchanged {}\n");
     let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(919));
     let snapshot = session

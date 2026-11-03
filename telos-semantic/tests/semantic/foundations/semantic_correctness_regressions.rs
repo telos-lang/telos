@@ -40,15 +40,13 @@ fn causal_invalidity_does_not_suppress_analyzable_downstream_dispatch() {
     let f = Fixture::new(
         r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 
   cellOnly() -> Int { 1 }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Int = CellNum.new()
     let y = x.cellOnly()
   }
@@ -119,20 +117,17 @@ class Allowed {
 }
 
 class Bad {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 class Generic {
-  @class
-  id<T>(_ value: T) -> T where T <: Allowed {
+  Self.id<T>(_ value: T) -> T where T <: Allowed {
     value
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Generic.id(Bad.new()).allowedOnly()
   }
 }
@@ -297,8 +292,7 @@ fn callable_parameter_body_entry_uses_signature_assumption_provenance() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let copy = value
   }
 }
@@ -349,13 +343,11 @@ fn constructor_result_uses_constructor_semantics_origin() {
     let f = Fixture::new(
         r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = CellNum.new()
   }
 }
@@ -391,8 +383,7 @@ fn inferred_initializer_contract_is_not_published_as_explicit_declaration() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = 1
   }
 }
@@ -496,8 +487,7 @@ fn expected_contract_blockage_reaches_expression_status() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Int = missing
   }
 }

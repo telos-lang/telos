@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn output_without_spans_is_the_source() {
-        for source in ["let x = 1", "fn f() { return \"<script>\" }", "// only a comment\n", ""] {
+        for source in ["let x = 1", "fn f() -> Int { return \"<script>\" }", "// only a comment\n", ""] {
             if let Some(html) = highlight(source) {
                 assert_eq!(strip(&html), source);
             }

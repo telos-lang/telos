@@ -8,10 +8,9 @@ use telos_semantic::types::evidence::EvidenceStatus;
 fn nested_tuple_composes_exact_constituent_facts() {
     let f = Fixture::new(
         r#"
-class CellNum { @constructor new() {} }
+class CellNum { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = (1, ("hello", CellNum.new()))
   }
 }
@@ -44,10 +43,9 @@ fn tuple_supertype_annotation_preserves_specific_product_fact() {
     let f = Fixture::new(
         r#"
 class Choice {}
-class Present is Choice { @constructor new() {} }
+class Present is Choice { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: (Number, Choice) = (1, Present.new())
   }
 }
@@ -73,10 +71,9 @@ fn tuple_component_refutation_preserves_actual_product_fact() {
     let f = Fixture::new(
         r#"
 class Choice {}
-class Present is Choice { @constructor new() {} }
+class Present is Choice { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: (Number, Choice) = ("bad", Present.new())
   }
 }
@@ -103,8 +100,7 @@ fn branch_product_results_preserve_component_precision() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       (1, "a")
     } else {
@@ -128,8 +124,7 @@ fn heterogeneous_collection_infers_union_element_type() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let xs = [1, "hello"]
   }
 }
@@ -155,8 +150,7 @@ fn contextual_product_components_propagate_to_nested_literals() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let pair: (List<Int>, Map<Symbol, List<Int>>) = ([], Map {key: []})
   }
 }
@@ -185,8 +179,7 @@ class Container {
   contains(_ value: Int) -> Bool { true }
 }
 class Probe {
-  @class
-  run(_ container: Container) {
+  Self.run(_ container: Container) -> Unit {
     let present = 1 in container
     let absent = 1 not in container
   }
@@ -205,8 +198,7 @@ fn lifted_type_membership_publishes_bool() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Object) {
+  Self.run(_ value: Object) -> Unit {
     let result = value is in [Object]
   }
 }
@@ -223,8 +215,7 @@ fn record_literal_preserves_structural_field_types() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let user = {name: "A", age: 42}
   }
 }
@@ -250,8 +241,7 @@ fn tuple_destructuring_establishes_independent_component_bindings() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let (x, y) = (1, "hello")
   }
 }
@@ -278,10 +268,9 @@ fn tuple_destructuring_with_broad_contract_keeps_specific_components() {
     let f = Fixture::new(
         r#"
 class Choice {}
-class Present is Choice { @constructor new() {} }
+class Present is Choice { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let pair: (Number, Choice) = (1, Present.new())
     let (x, y) = pair
   }
@@ -394,8 +383,7 @@ import universe.reflection.structural.UnorderedProduct
 import universe.reflection.structural.Sum
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let u = ()
     let t = (1, "a")
     let r = Record {a: 1}
@@ -534,8 +522,7 @@ data Color {
 }
 
 class Probe<T, S> {
-  @class
-  run(_ t_param: T, _ s_param: S) {
+  Self.run(_ t_param: T, _ s_param: S) -> Unit {
     let u = ()
     let t = (1, "a")
     let r = Record {a: 1}

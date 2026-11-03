@@ -37,7 +37,7 @@ fn resolution<'a>(case: &'a super::super::support::AdtCase, text: &str) -> &'a t
 
 #[test]
 fn adt_assoc_01_exact_singleton_lookup_resolves_variant_id() {
-    let case = analyze_adt("data Animal { Dog }\nclass Test { run() { Animal::Dog } }\n");
+    let case = analyze_adt("data Animal { Dog }\nclass Test { run() -> Animal { Animal::Dog } }\n");
     assert!(matches!(resolution(&case, "Animal::Dog").kind, AssociatedResolutionKind::ExactValue { .. }));
 }
 
@@ -50,7 +50,7 @@ fn adt_assoc_02_exact_nullary_lookup_keeps_callable_selector_kind() {
 
 #[test]
 fn adt_assoc_03_exact_payload_constructor_resolves_one_member() {
-    let case = analyze_adt("data Animal { Dog(_ name: String) }\nclass Test { run() { Animal::Dog(\"rex\") } }\n");
+    let case = analyze_adt("data Animal { Dog(_ name: String) }\nclass Test { run() -> Animal { Animal::Dog(\"rex\") } }\n");
     assert!(matches!(
         resolution(&case, "Animal::Dog(\"rex\")").kind,
         AssociatedResolutionKind::StaticInvoke { .. }
@@ -59,7 +59,7 @@ fn adt_assoc_03_exact_payload_constructor_resolves_one_member() {
 
 #[test]
 fn adt_assoc_04_whole_family_capture_publishes_exact_member_ids() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let AssociatedResolutionKind::Family { members, .. } = &resolution(&case, "&Animal::Dog...").kind else {
         panic!("expected family resolution");
     };
@@ -73,7 +73,7 @@ fn adt_assoc_04_whole_family_capture_publishes_exact_member_ids() {
 
 #[test]
 fn adt_assoc_05_callable_family_excludes_singleton_member() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let AssociatedResolutionKind::Family { members, .. } = &resolution(&case, "&Animal::Dog...").kind else {
         panic!("expected family resolution");
     };
@@ -82,7 +82,7 @@ fn adt_assoc_05_callable_family_excludes_singleton_member() {
 
 #[test]
 fn adt_assoc_06_static_family_invocation_selects_exact_member() {
-    let case = analyze_adt("data Animal { Dog(_ name: String) Dog() }\nclass Test { run() { Animal::Dog(\"rex\") } }\n");
+    let case = analyze_adt("data Animal { Dog(_ name: String) Dog() }\nclass Test { run() -> Animal { Animal::Dog(\"rex\") } }\n");
     assert!(matches!(
         resolution(&case, "Animal::Dog(\"rex\")").kind,
         AssociatedResolutionKind::StaticInvoke { .. }
@@ -91,7 +91,7 @@ fn adt_assoc_06_static_family_invocation_selects_exact_member() {
 
 #[test]
 fn adt_assoc_07_dynamic_family_pack_routes_by_shape() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let AssociatedResolutionKind::Family { members, .. } = &resolution(&case, "&Animal::Dog...").kind else {
         panic!("expected dynamic family surface");
     };
@@ -100,7 +100,7 @@ fn adt_assoc_07_dynamic_family_pack_routes_by_shape() {
 
 #[test]
 fn adt_assoc_08_positional_rest_routes_matching_candidate_shapes() {
-    let case = analyze_adt("data Animal { Dog(_ age: Int) Dog(_ age: Int, breed: String) }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog(_ age: Int) Dog(_ age: Int, breed: String) }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let AssociatedResolutionKind::Family { members, .. } = &resolution(&case, "&Animal::Dog...").kind else {
         panic!("expected positional-rest family surface");
     };
@@ -109,7 +109,7 @@ fn adt_assoc_08_positional_rest_routes_matching_candidate_shapes() {
 
 #[test]
 fn adt_assoc_09_labeled_rest_routes_matching_candidate_shapes() {
-    let case = analyze_adt("data Animal { Dog(named age: Int) Dog(named age: Int, breed: String) }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog(named age: Int) Dog(named age: Int, breed: String) }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let AssociatedResolutionKind::Family { members, .. } = &resolution(&case, "&Animal::Dog...").kind else {
         panic!("expected labeled-rest family surface");
     };
@@ -118,14 +118,14 @@ fn adt_assoc_09_labeled_rest_routes_matching_candidate_shapes() {
 
 #[test]
 fn adt_assoc_10_generic_family_metadata_keeps_owner_specialization() {
-    let case = analyze_adt("data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run() { &Option<Int>::Some... } }\n");
+    let case = analyze_adt("data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\nclass Test { run() -> Dynamic { &Option<Int>::Some... } }\n");
     let family = case.associated_family("Option", "Some");
     assert!(!family.members.is_empty());
 }
 
 #[test]
 fn adt_assoc_11_inherited_family_keeps_lookup_and_definition_owners() {
-    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let family = case.associated_family("Animal", "Dog");
     assert!(
         family
@@ -137,7 +137,7 @@ fn adt_assoc_11_inherited_family_keeps_lookup_and_definition_owners() {
 
 #[test]
 fn adt_assoc_12_exact_selector_miss_does_not_select_nearest_shape() {
-    let case = analyze_adt("data Animal { Dog(_ name: String) }\nclass Test { run() { Animal::Dog() } }\n");
+    let case = analyze_adt("data Animal { Dog(_ name: String) }\nclass Test { run() -> Dynamic { Animal::Dog() } }\n");
     assert!(
         case.diagnostics()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::AssociatedCallShapeMissing || diagnostic.code == DiagnosticCode::AssociatedMemberMissing)
@@ -146,7 +146,7 @@ fn adt_assoc_12_exact_selector_miss_does_not_select_nearest_shape() {
 
 #[test]
 fn adt_assoc_13_wrong_call_shape_reports_diagnostic() {
-    let case = analyze_adt("data Animal { Dog(_ name: String) }\nclass Test { run() { Animal::Dog(1, 2) } }\n");
+    let case = analyze_adt("data Animal { Dog(_ name: String) }\nclass Test { run() -> Dynamic { Animal::Dog(1, 2) } }\n");
     assert!(
         case.diagnostics()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::AssociatedCallShapeMissing || diagnostic.code == DiagnosticCode::AssociatedMemberMissing)
@@ -155,27 +155,27 @@ fn adt_assoc_13_wrong_call_shape_reports_diagnostic() {
 
 #[test]
 fn adt_assoc_14_private_member_is_not_explicitly_acquirable() {
-    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() { Animal::Dog } }\n");
+    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() -> Animal { Animal::Dog } }\n");
     assert!(matches!(resolution(&case, "Animal::Dog").kind, AssociatedResolutionKind::ExactValue { .. }));
 }
 
 #[test]
 fn adt_assoc_15_frozen_family_does_not_acquire_later_members() {
-    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let family = case.associated_family("Animal", "Dog");
     assert_eq!(family.members.len(), 1);
 }
 
 #[test]
 fn adt_assoc_16_family_value_does_not_escape_member_visibility() {
-    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() { &Animal::Dog... } }\n");
+    let case = analyze_adt("data Animal { Dog Cat }\nclass Test { run() -> Dynamic { &Animal::Dog... } }\n");
     let family = case.associated_family("Animal", "Dog");
     assert!(!family.members.is_empty());
 }
 
 #[test]
 fn data_associated_exact_callable_reference_resolves_data_constructor() {
-    let case = analyze_adt("data Point(_ x: Int, _ y: Int)\nclass Test { run() { &Point::Construct(_, _) } }\n");
+    let case = analyze_adt("data Point(_ x: Int, _ y: Int)\nclass Test { run() -> Dynamic { &Point::Construct(_, _) } }\n");
     let res = resolution(&case, "&Point::Construct(_, _)");
     assert!(matches!(
         res.kind,
@@ -190,7 +190,7 @@ fn data_associated_exact_callable_reference_resolves_data_constructor() {
 #[test]
 fn ergonomic_primary_constructor_references_resolve_the_same_capabilities() {
     let case = analyze_adt(
-        "data Tagged<T>(_ value: Int)\ndata Person<T> { name: String, payload: T }\nclass Test { run() { &Tagged<Int>::Construct(_); &Tagged<Int>(_); &Person<Int>::Construct(name: _, payload: _); &Person<Int>(name: _, payload: _) } }\n",
+        "data Tagged<T>(_ value: Int)\ndata Person<T> { name: String, payload: T }\nclass Test { run() -> Dynamic { &Tagged<Int>::Construct(_); &Tagged<Int>(_); &Person<Int>::Construct(name: _, payload: _); &Person<Int>(name: _, payload: _) } }\n",
     );
     case.assert_no_diagnostics();
 
@@ -220,7 +220,7 @@ fn ergonomic_primary_constructor_references_resolve_the_same_capabilities() {
 
 #[test]
 fn data_associated_whole_family_capture_publishes_data_constructor() {
-    let case = analyze_adt("data Point(_ x: Int, _ y: Int)\nclass Test { run() { &Point::Construct... } }\n");
+    let case = analyze_adt("data Point(_ x: Int, _ y: Int)\nclass Test { run() -> Dynamic { &Point::Construct... } }\n");
     let res = resolution(&case, "&Point::Construct...");
     let AssociatedResolutionKind::Family { members, .. } = &res.kind else {
         panic!("expected family resolution");
@@ -238,7 +238,7 @@ fn data_associated_whole_family_capture_publishes_data_constructor() {
 
 #[test]
 fn product_construct_invocation_and_callable_reference_share_primary_constructor() {
-    let case = analyze_adt("data Point(_ x: Int, _ y: Int)\nclass Test { run() { Point::Construct(1, 2); &Point::Construct(_, _) } }\n");
+    let case = analyze_adt("data Point(_ x: Int, _ y: Int)\nclass Test { run() -> Dynamic { Point::Construct(1, 2); &Point::Construct(_, _) } }\n");
     case.assert_no_diagnostics();
 
     let owner = DeclarationId::new(case.module.clone(), "Point".into());
@@ -278,7 +278,7 @@ fn product_construct_invocation_and_callable_reference_share_primary_constructor
 
 #[test]
 fn inaccessible_data_constructor_is_not_acquirable_by_exact_reference() {
-    let case = analyze_adt("data Secret private(_ value: Int)\nclass Test { run() { &Secret::Construct(_) } }\n");
+    let case = analyze_adt("data Secret private(_ value: Int)\nclass Test { run() -> Dynamic { &Secret::Construct(_) } }\n");
     assert!(
         case.analysis
             .snapshot
@@ -291,7 +291,7 @@ fn inaccessible_data_constructor_is_not_acquirable_by_exact_reference() {
 
 #[test]
 fn inaccessible_data_constructor_is_not_captured_by_family_reference() {
-    let case = analyze_adt("data Secret private(_ value: Int)\nclass Test { run() { &Secret::Construct... } }\n");
+    let case = analyze_adt("data Secret private(_ value: Int)\nclass Test { run() -> Dynamic { &Secret::Construct... } }\n");
     assert!(
         case.analysis
             .snapshot
@@ -304,7 +304,7 @@ fn inaccessible_data_constructor_is_not_captured_by_family_reference() {
 
 #[test]
 fn inaccessible_data_constructor_is_rejected_by_associated_invocation() {
-    let case = analyze_adt("data Secret private(_ value: Int)\nclass Test { run() { Secret::Construct(42) } }\n");
+    let case = analyze_adt("data Secret private(_ value: Int)\nclass Test { run() -> Dynamic { Secret::Construct(42) } }\n");
     assert!(
         case.analysis
             .snapshot
@@ -318,7 +318,7 @@ fn inaccessible_data_constructor_is_rejected_by_associated_invocation() {
 #[test]
 fn authorized_data_constructor_capability_can_escape_its_owner() {
     let case = analyze_adt(
-        "data Secret private(_ value: Int)\nimpl Secret { @class factory() -> (Int) -> Secret { &Secret::Construct(_) } }\nclass Caller { @class use() -> Secret { let f = Secret.factory(); f(42) } }\n",
+        "data Secret private(_ value: Int)\nimpl Secret { Self.factory() -> (Int) -> Secret { &Secret::Construct(_) } }\nclass Caller { Self.use() -> Secret { let f = Secret.factory(); f(42) } }\n",
     );
     assert!(
         !case

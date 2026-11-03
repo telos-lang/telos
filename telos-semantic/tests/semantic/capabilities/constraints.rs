@@ -15,11 +15,9 @@ class Number {}
 class Comparable<T> {}
 
 class Probe<T> where T <: Number {
-  @class
-  same<A, B>(_ left: A, _ right: B) -> A where A == B { left }
+  Self.same<A, B>(_ left: A, _ right: B) -> A where A == B { left }
 
-  @class
-  bounded<U>(_ value: U) -> U where U <: Comparable<U> { value }
+  Self.bounded<U>(_ value: U) -> U where U <: Comparable<U> { value }
 }
 
 class Container<T> {
@@ -110,26 +108,20 @@ fn source_equivalence_and_lower_bound_constraints_control_calls() {
         r#"
 class Base {}
 class Derived is Base {
-  @constructor
-  new() {}
+  init Self() {}
 }
 class Other {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 class Probe {
-  @class
-  same<A, B>(_ left: A, _ right: B) -> A where A == B { left }
+  Self.same<A, B>(_ left: A, _ right: B) -> A where A == B { left }
 
-  @class
-  widen<T>(_ value: T) -> T where Base <: T, T <: Object { value }
+  Self.widen<T>(_ value: T) -> T where Base <: T, T <: Object { value }
 
-  @class
-  narrow<T>(_ value: T) -> T where T <: Base { value }
+  Self.narrow<T>(_ value: T) -> T where T <: Base { value }
 
-  @class
-  run(_ value: Base) {
+  Self.run(_ value: Base) -> Unit {
     let equal = Probe.same(1, 1)
     let unequal = Probe.same(1, "wrong")
     let lower_ok = Probe.widen(value)
@@ -185,11 +177,9 @@ class Parent<T> {}
 class Child<T> is Parent<T> where T <: Number {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where F<A> <: Parent<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where F<A> <: Parent<A> { value }
 
-  @class
-  run(_ value: Child<Int>) {
+  Self.run(_ value: Child<Int>) -> Unit {
     let result = Probe.keep(value)
   }
 }

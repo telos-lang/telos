@@ -40,7 +40,7 @@ fn collect_direct_assignment_fields(statements: &[Statement], fields: &mut Vec<S
 fn legacy_assigned_fields(class: &ClassDef, class_side: bool) -> Vec<String> {
     let mut fields = Vec::new();
     for member in &class.members {
-        let member_is_class_side = member.is_static() || member.attributes().iter().any(|attribute| attribute.name == "class");
+        let member_is_class_side = member.is_static();
         if member_is_class_side != class_side {
             continue;
         }
@@ -208,7 +208,7 @@ fn explicit_field_layout_preserves_declaration_order_and_mutability() {
 
 #[test]
 fn undeclared_assignment_cannot_add_a_field_layout_slot() {
-    let source = "class Missing { @constructor new() { _inferred = 1 } }\n";
+    let source = "class Missing { init Self() { _inferred = 1 } }\n";
     let error = match compile_inline(source) {
         Ok(_) => panic!("assignment must not create a field layout entry"),
         Err(error) => error,
@@ -223,13 +223,13 @@ fn migrated_layout_matches_pre_cutover_oracle() {
     // that same order as explicit declarations.
     let legacy_source = r#"
 class Parent {
-  @constructor new() { _base_second = 2; _base_first = 1 }
-  @class touch() { _shared_second = 2; _shared_first = 1 }
+  init Self() { _base_second = 2; _base_first = 1 }
+  Self.touch() -> Unit { _shared_second = 2; _shared_first = 1 }
 }
 
 class Child is Parent {
-  @constructor new() { super.new(); _child_second = 4; _child_first = 3 }
-  @class touch() { _child_shared_second = 2; _child_shared_first = 1 }
+  init Self() { super.new(); _child_second = 4; _child_first = 3 }
+  Self.touch() -> Unit { _child_shared_second = 2; _child_shared_first = 1 }
 }
 "#;
     let mut legacy = legacy_class_layouts(legacy_source);
@@ -255,24 +255,24 @@ class Child is Parent {
 class Parent {
   mut _base_second: Int
   mut _base_first: Int
-  @class mut _shared_second: Int
-  @class mut _shared_first: Int
-  @constructor new() { _base_second = 2; _base_first = 1 }
-  @class touch() { _shared_second = 2; _shared_first = 1 }
+  mut Self._shared_second: Int
+  mut Self._shared_first: Int
+  init Self() { _base_second = 2; _base_first = 1 }
+  Self.touch() -> Unit { _shared_second = 2; _shared_first = 1 }
 }
 
 class Child is Parent {
   mut _child_second: Int
   mut _child_first: Int
-  @class mut _child_shared_second: Int
-  @class mut _child_shared_first: Int
-  @constructor new() { super.new(); _child_second = 4; _child_first = 3 }
-  @class touch() { _child_shared_second = 2; _child_shared_first = 1 }
+  mut Self._child_shared_second: Int
+  mut Self._child_shared_first: Int
+  init Self() { super.new(); _child_second = 4; _child_first = 3 }
+  Self.touch() -> Unit { _child_shared_second = 2; _child_shared_first = 1 }
 }
 
 class Fixed {
   _fixed: Int = 7
-  @class _fixed_shared: Int = 8
+  Self._fixed_shared: Int = 8
 }
 "#;
     let (vm, _program, _closure) = compile_inline(migrated_source).expect("migrated explicit fields should compile");
@@ -344,14 +344,14 @@ class Fixed {
 
 #[test]
 fn compiler_lowering_receives_canonical_constructor_products() {
-    let source = "@construct\nclass Constructed {\n  _required: Int\n  _defaulted: String = \"default\"\n}\n";
+    let source = "class Constructed deriving Init {\n  _required: Int\n  _defaulted: String = \"default\"\n}\n";
     let (_vm, program, _closure) = compile_inline(source).expect("constructor class should compile");
     let products = &program.modules[&program.entry].lowering.constructor_initializations;
     let product = products
         .iter()
         .map(|(_, product)| product)
         .find(|product| product.origin == ConstructorOrigin::Construct)
-        .expect("compiler lowering receives the semantic @construct product");
+        .expect("compiler lowering receives the derived Init product");
     assert_eq!(
         product.factory.selector.slots.as_ref(),
         &[telos_common::selector::SelectorSlot::Label("required".into())]
@@ -369,8 +369,7 @@ fn compiler_lowering_receives_canonical_constructor_products() {
 #[test]
 fn compiler_installs_and_executes_canonical_constructor_projections() {
     let source = r#"
-@construct
-class Constructed {
+class Constructed deriving Init {
   _required: Int
   _defaulted: Int = 4
 }
@@ -386,7 +385,7 @@ class ParentDefaults {
 
 class ChildDefaults is ParentDefaults {
   _own: Int = 2
-  @constructor new() { super.new() }
+  init Self() { super.new() }
 }
 
 let made = Constructed.new(required: 7)
@@ -491,7 +490,7 @@ let child = ChildDefaults.new()
 
 #[test]
 fn compiler_lowering_receives_resolved_parent_initializer_call_site() {
-    let source = "class Parent { _base: Int = 1 }\nclass Child is Parent { @constructor new() { super.new() } }\n";
+    let source = "class Parent { _base: Int = 1 }\nclass Child is Parent { init Self() { super.new() } }\n";
     let (_vm, program, _closure) = compile_inline(source).expect("explicit parent initializer should compile");
     let lowering = &program.modules[&program.entry].lowering;
     assert_eq!(lowering.constructor_super_initializers.len(), 1);

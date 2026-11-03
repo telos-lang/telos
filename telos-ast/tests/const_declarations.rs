@@ -39,7 +39,7 @@ fn class_members(source: &str) -> Vec<ClassMember> {
 #[test]
 fn class_side_const_members_carry_the_declaration_contract() {
     let members = class_members(
-        "class Grid {\n  @class const make() -> Int { 0 }\n  @class const size -> Int { 0 }\n  @class const cell=(_ value: Int) { }\n  @class const [_ index] { 0 }\n}\n",
+        "class Grid {\n  const Self.make() -> Int { 0 }\n  const Self.size -> Int { 0 }\n  const Self.cell=(_ value: Int) -> Unit { }\n  const Self[_ index: Int] -> Int { 0 }\n}\n",
     );
 
     assert_eq!(members.len(), 4);
@@ -52,7 +52,7 @@ fn class_side_const_members_carry_the_declaration_contract() {
 #[test]
 fn instance_const_members_of_a_class_are_rejected() {
     let errors = errors_of(
-        "class Grid {\n  const make() -> Int { 0 }\n  const size -> Int { 0 }\n  const cell=(_ value: Int) { }\n  const [_ index] { 0 }\n}\n",
+        "class Grid {\n  const make() -> Int { 0 }\n  const size -> Int { 0 }\n  const cell=(_ value: Int) -> Unit { }\n  const [_ index: Int] -> Int { 0 }\n}\n",
     );
     let placement = errors.iter().filter(|error| error.contains("const.no-static-receiver")).count();
 
@@ -114,9 +114,9 @@ fn declared_const_contract_changes_the_member_signature_hash() {
         hasher.0
     };
 
-    let plain = signature("class Grid {\n  @class make() -> Int { 0 }\n}\n");
-    let declared = signature("class Grid {\n  @class const make() -> Int { 0 }\n}\n");
-    let shifted = signature("class Grid {\n\n  @class const make() -> Int { 0 }\n}\n");
+    let plain = signature("class Grid {\n  Self.make() -> Int { 0 }\n}\n");
+    let declared = signature("class Grid {\n  const Self.make() -> Int { 0 }\n}\n");
+    let shifted = signature("class Grid {\n\n  const Self.make() -> Int { 0 }\n}\n");
 
     assert_ne!(plain, declared);
     assert_eq!(declared, shifted);

@@ -56,19 +56,19 @@ const CONTEXTUAL_WORDS: &[&str] = &["on", "catch", "ensure", "match"];
 const KEYWORD_DOCS: &[(&str, &str)] = &[
     (
         "class",
-        "Declares a class: a name, an optional superclass via `is` (e.g. `class Sub is Super`), fields, constructors, and methods.",
+        "Declares a class: a name, an optional superclass via `is` (e.g. `class Sub is Super`), fields, methods, and initializers such as `init Self(...)`. `deriving Init` requests the compiler-provided default initializer.",
     ),
     (
         "super",
-        "Refers to the receiver viewed through its superclass's method dictionary — used for `super.foo(...)` sends and `super(...)` constructor delegation.",
+        "Refers to the receiver viewed through its superclass's method dictionary — used for `super.foo(...)` sends and `super(...)` initializer delegation.",
     ),
     (
         "self",
-        "The current receiver inside a method or constructor body — the object the message was sent to.",
+        "The current receiver inside a method or initializer body — the object the message was sent to.",
     ),
     (
         "static",
-        "Retired class-side member syntax. Use the `@class` placement attribute on the following member.",
+        "Retired class-side member syntax. Write class-side members with a `Self.` declaration head, such as `Self.make(...)`.",
     ),
     (
         "try",
@@ -99,7 +99,7 @@ const KEYWORD_DOCS: &[(&str, &str)] = &[
         "match",
         "Names the Option/Result eliminator selector (`match(some,none)` / `match(ok,err)`) that leaves Option/Result-world with a value; reserved as a keyword for pattern-matching surface syntax.",
     ),
-    ("return", "Returns a value from the enclosing method/constructor/block explicitly."),
+    ("return", "Returns a value from the enclosing method/initializer/block explicitly."),
     (
         "while",
         "Loops while its condition evaluates truthy; direct-jump loop control with `break`/`continue`.",
@@ -161,7 +161,7 @@ const KEYWORD_DOCS: &[(&str, &str)] = &[
     ),
     (
         "construct",
-        "Introduces a named constructor definition inside a class body (`@constructor new(...) { ... }`) — Telos has no implicit `new`; multiple constructors are distinguished by selector, not arity (classes.md §1, ADR-0011).",
+        "Initializers are declared inside a class with `init Self(...)` or a named form such as `init Self.zero()`. A class can request a compiler-provided default initializer with `deriving Init`.",
     ),
     (
         "native",
@@ -433,7 +433,7 @@ pub struct SelectorSite {
     pub owner: DeclarationId,
     /// Runtime receiver candidate used for a receiver-qualified hover.
     pub receiver: Option<DeclarationId>,
-    /// The member's dispatch kind (method/getter/setter/construct/...).
+    /// The member's dispatch kind (method/getter/setter/initializer/...).
     pub kind: MemberKind,
     /// Canonical declaration visibility supplied by the semantic surface.
     pub visibility: telos_common::modifier::Visibility,
@@ -452,14 +452,14 @@ pub enum MemberKind {
     Method,
     /// Static method.
     StaticMethod,
-    /// Constructor.
-    Construct,
+    /// Initializer.
+    Initializer,
     /// Field accessor.
     Field,
 }
 
 /// Renders a member kind as the lowercase word `render_selector_hover` shows
-/// (`"method"`, `"getter"`, `"setter"`, `"class method"`, `"construct"`, `"field"`).
+/// (`"method"`, `"getter"`, `"setter"`, `"class method"`, `"initializer"`, `"field"`).
 fn kind_word(kind: MemberKind) -> &'static str {
     use MemberKind;
     match kind {
@@ -467,7 +467,7 @@ fn kind_word(kind: MemberKind) -> &'static str {
         MemberKind::Setter => "setter",
         MemberKind::Method => "method",
         MemberKind::StaticMethod => "class method",
-        MemberKind::Construct => "construct",
+        MemberKind::Initializer => "initializer",
         MemberKind::Field => "field",
     }
 }

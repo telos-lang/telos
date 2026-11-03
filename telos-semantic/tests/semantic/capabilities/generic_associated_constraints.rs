@@ -14,8 +14,7 @@ trait Iterator {
 }
 
 class Tools {
-  @class
-  first<I, T>(_ iterator: I) -> Option<T>
+  Self.first<I, T>(_ iterator: I) -> Option<T>
     where I |= Iterator<Item = T>
   {
     nil
@@ -99,8 +98,7 @@ fn canonical_equality_orientation_is_symmetric() {
     let fixture_1 = Fixture::new(
         r#"
 class Probe {
-  @class
-  run<A, B>(_ a: A, _ b: B) -> A
+  Self.run<A, B>(_ a: A, _ b: B) -> A
     where A == B
   {
     a
@@ -112,8 +110,7 @@ class Probe {
     let fixture_2 = Fixture::new(
         r#"
 class Probe {
-  @class
-  run<A, B>(_ a: A, _ b: B) -> A
+  Self.run<A, B>(_ a: A, _ b: B) -> A
     where B == A
   {
     a
@@ -157,8 +154,7 @@ trait Iterator {
 }
 
 class Tools {
-  @class
-  first<I, T>(_ iterator: I) -> Option<T>
+  Self.first<I, T>(_ iterator: I) -> Option<T>
     where I |= Iterator<Item = T>
   {
     nil
@@ -221,8 +217,7 @@ trait Iterator {
 }
 
 class Tools {
-  @class
-  copy<I>(_ iterator: I, _ value: I::Item) -> I::Item
+  Self.copy<I>(_ iterator: I, _ value: I::Item) -> I::Item
     where I |= Iterator
   {
     value
@@ -301,15 +296,13 @@ impl Iterator for UserIterator {
 }
 
 class Tools {
-  @class
-  first<I, T>(_ iter: I) -> Option<T>
+  Self.first<I, T>(_ iter: I) -> Option<T>
     where I |= Iterator<Item = T>
   {
     nil
   }
 
-  @class
-  testCall() {
+  Self.testCall() -> Unit {
     let it = UserIterator.new()
     let res = Tools.first(it)
   }
@@ -338,15 +331,13 @@ impl Iterator for UserIterator {
 }
 
 class Tools {
-  @class
-  consume<I>(_ iter: I, _ item: I::Item) -> I::Item
+  Self.consume<I>(_ iter: I, _ item: I::Item) -> I::Item
     where I |= Iterator
   {
     item
   }
 
-  @class
-  testCall() {
+  Self.testCall() -> Unit {
     let it = UserIterator.new()
     let u = User.new()
     let res = Tools.consume(it, u)
@@ -376,15 +367,13 @@ impl Iterator for UserIterator {
 }
 
 class Tools {
-  @class
-  produce<I>(_ dummy: Int) -> I::Item
+  Self.produce<I>(_ dummy: Int) -> I::Item
     where I |= Iterator
   {
     User.new()
   }
 
-  @class
-  testCall() {
+  Self.testCall() -> Unit {
     let res = Tools.produce(42)
   }
 }
@@ -409,8 +398,7 @@ trait Iterator {
 }
 
 class Tools {
-  @class
-  first<I, T>(_ iterator: I) -> Option<T>
+  Self.first<I, T>(_ iterator: I) -> Option<T>
     where I |= Iterator<Item = T>
   {
     nil
@@ -583,8 +571,7 @@ impl<T> Iterator for ListIterator<T> {
 }
 
 class TestBox<T> {
-  @class
-  testProj<I>(_ it: I, _ x: I::Item) -> I::Item
+  Self.testProj<I>(_ it: I, _ x: I::Item) -> I::Item
     where I |= Iterator
   {
     x
@@ -712,8 +699,7 @@ trait Iterator {
 }
 
 class ChainIterator<I, J> {
-  @constructor
-  new(_ first: I, _ second: J)
+  init Self(_ first: I, _ second: J)
     where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
   {}
 }
@@ -763,22 +749,20 @@ fn matching_associated_equality_proves_generic_constructor_call() {
 trait Iterator { type Item }
 
 class NumberValue {}
-class LeftIterator { @constructor new() {} }
-class RightIterator { @constructor new() {} }
+class LeftIterator { init Self() {} }
+class RightIterator { init Self() {} }
 
 impl Iterator for LeftIterator { type Item = NumberValue }
 impl Iterator for RightIterator { type Item = NumberValue }
 
 class ChainIterator<I, J> {
-  @constructor
-  new(_ first: I, _ second: J)
+  init Self(_ first: I, _ second: J)
     where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
   {}
 }
 
 class Probe {
-  @class
-  build() {
+  Self.build() -> ChainIterator<LeftIterator, RightIterator> {
     ChainIterator<LeftIterator, RightIterator>.new(LeftIterator.new(), RightIterator.new())
   }
 }
@@ -812,8 +796,7 @@ trait Iterator {
 }
 
 class ChainIterator<I, J> {
-  @constructor
-  new(_ first: I, _ second: J)
+  init Self(_ first: I, _ second: J)
     where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
   {}
 }
@@ -907,15 +890,13 @@ fn chain_constructor_equality_without_caller_evidence_is_rejected() {
 trait Iterator { type Item }
 
 class ChainIterator<I, J> {
-  @constructor
-  new(_ first: I, _ second: J)
+  init Self(_ first: I, _ second: J)
     where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
   {}
 }
 
 class Probe {
-  @class
-  build<I, J>(_ first: I, _ second: J) -> ChainIterator<I, J>
+  Self.build<I, J>(_ first: I, _ second: J) -> ChainIterator<I, J>
     where I |= Iterator, J |= Iterator
   { ChainIterator<I, J>.new(first, second) }
 }

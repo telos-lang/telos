@@ -16,8 +16,8 @@ data Option<T> {
   None
 }
 class Probe {
-  @class direct() { Option<Int>::Some(42) }
-  @class family() { &Option<Int>::Some... }
+  Self.direct() -> Option<Int> { Option<Int>::Some(42) }
+  Self.family() -> Unit { let family = &Option<Int>::Some... }
 }
 "#,
     );

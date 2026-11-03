@@ -16,11 +16,9 @@ data Either<L, R> {
 }
 
 class Probe {
-  @class
-  make<F: Type -> Type, A>() -> F<A> { Either::Left(0) }
+  Self.make<F: Type -> Type, A>() -> F<A> { Either::Left(0) }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Either<String, Int> = Probe.make()
   }
 }
@@ -50,14 +48,11 @@ fn nested_generic_result_uses_outer_expected_context() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T { 0 }
+  Self.make<T>() -> T { 0 }
 
-  @class
-  apply<T, U>(_ value: T, _ transform: (T) -> U) -> U { transform(value) }
+  Self.apply<T, U>(_ value: T, _ transform: (T) -> U) -> U { transform(value) }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Int = Probe.apply(1, |value| { Probe.make() })
   }
 }
@@ -78,11 +73,9 @@ class List<T> {}
 class Option<T> {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
 
-  @class
-  run(_ value: List<Int>) {
+  Self.run(_ value: List<Int>) -> Unit {
     let result: Option<Int> = Probe.keep(value)
   }
 }
@@ -113,11 +106,9 @@ class Good is Number {}
 class Box<T> {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where A <: Number { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where A <: Number { value }
 
-  @class
-  run(_ value: Box<Good>) {
+  Self.run(_ value: Box<Good>) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -138,11 +129,9 @@ class Other {}
 class Box<T> {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where A <: Comparable<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where A <: Comparable<A> { value }
 
-  @class
-  run(_ value: Box<Other>) {
+  Self.run(_ value: Box<Other>) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -164,11 +153,9 @@ class Good is Comparable<Good> {}
 class Box<T> {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where A <: Comparable<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where A <: Comparable<A> { value }
 
-  @class
-  run(_ value: Box<Good>) {
+  Self.run(_ value: Box<Good>) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -187,11 +174,9 @@ fn hkt_bound_only_remains_underconstrained() {
 class Number {}
 
 class Probe {
-  @class
-  make<F: Type -> Type, A>() -> F<A> where A <: Number { 0 }
+  Self.make<F: Type -> Type, A>() -> F<A> where A <: Number { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.make()
   }
 }
@@ -213,11 +198,9 @@ class Parent<T> {}
 class Child<T> is Parent<List<T>> {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where F<A> <: Parent<List<A>> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> where F<A> <: Parent<List<A>> { value }
 
-  @class
-  run(_ value: Child<Int>) {
+  Self.run(_ value: Child<Int>) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -243,8 +226,7 @@ class Parent<F: Type -> Type> {
 class Child is Parent<List> {}
 
 class Probe {
-  @class
-  run(_ child: Child) {
+  Self.run(_ child: Child) -> Unit {
     let result = child.wrap()
   }
 }
@@ -267,8 +249,7 @@ class Middle<F: Type -> Type> is Base<F> {}
 class Leaf is Middle<List> {}
 
 class Probe {
-  @class
-  run(_ leaf: Leaf) {
+  Self.run(_ leaf: Leaf) -> Unit {
     let result = leaf.wrap()
   }
 }

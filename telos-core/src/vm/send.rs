@@ -2172,7 +2172,7 @@ mod tests {
     fn invoke_method_object_rejects_inaccessible_method_without_stack_mutation() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "invoke_method_object_access_check");
-        vm.interpret_source(module, "class Vault {\n  private secret { 42 }\n}\nlet vault = Vault.new()\n")
+        vm.interpret_source(module, "class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault.new()\n")
             .expect("class and instance should compile and run");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -2213,7 +2213,7 @@ mod tests {
     fn module_export_distinguishes_getter_from_zero_argument_method() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "module_export_selector_kind");
-        vm.interpret_source(module, "class Callable {\n  call() { 42 }\n}\nlet exported = Callable.new()\n")
+        vm.interpret_source(module, "class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable.new()\n")
             .expect("callable export fixture should compile and run");
 
         let exported_sym = vm.interner.intern("exported");

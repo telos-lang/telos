@@ -70,12 +70,12 @@ fn imported_static_variant_uses_owner_link_and_local_shadowing() {
     fs::write(temp.path().join(".telos"), "expose .main\nexpose .provider\n").unwrap();
     fs::write(
         temp.path().join("provider.telos"),
-        "data Token { Item(value: Int) }\nconst token = Token::Item(value: 1)\nclass Provider {\n  @class read() { token }\n  @class shadow(token: Int) -> Int { token }\n  @class captureShadow() -> Int { let token = 8; let reader = || { token }; reader() }\n}\nexport Token, token, Provider\n",
+        "data Token { Item(value: Int) }\nconst token = Token::Item(value: 1)\nclass Provider {\n  Self.read() = token\n  Self.shadow(token: Int) -> Int = token\n  Self.captureShadow() -> Int { let token = 8; let reader = || { token }; reader() }\n}\nexport Token, token, Provider\n",
     )
     .unwrap();
     fs::write(
         temp.path().join("main.telos"),
-        "from .provider import token, Provider\nlet imported = token\nlet from_owner_closure = Provider.read()\nclass Probe {\n  @class shadow(token: Int) -> Int { token }\n  @class captureShadow() -> Int { let token = 6; let reader = || { token }; reader() }\n}\nlet shadowed = Probe.shadow(token: 7)\nlet captured = Probe.captureShadow()\nlet owner_shadowed = Provider.shadow(token: 9)\nlet owner_captured = Provider.captureShadow()\n",
+        "from .provider import token, Provider\nlet imported = token\nlet from_owner_closure = Provider.read()\nclass Probe {\n  Self.shadow(token: Int) -> Int = token\n  Self.captureShadow() -> Int { let token = 6; let reader = || { token }; reader() }\n}\nlet shadowed = Probe.shadow(token: 7)\nlet captured = Probe.captureShadow()\nlet owner_shadowed = Provider.shadow(token: 9)\nlet owner_captured = Provider.captureShadow()\n",
     )
     .unwrap();
 

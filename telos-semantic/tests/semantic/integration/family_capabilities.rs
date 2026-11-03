@@ -15,7 +15,7 @@ data State {
   Ready
 }
 class Probe {
-  @class run() {
+  Self.run() -> State {
     let first = &State::Ready;
     let second = first;
     second

@@ -97,7 +97,7 @@ fn module_expression_has_a_distinct_ast_node() {
         }
     ));
 
-    let function = parse_function("fn owner() { module }\n");
+    let function = parse_function("fn owner() -> Module { module }\n");
     let MemberBody::Block(body) = function.method.body else {
         panic!("expected function body");
     };
@@ -130,16 +130,16 @@ fn module_expression_hash_ignores_its_source_range() {
 #[test]
 fn module_functions_reject_unsupported_modifiers_and_body_forms() {
     for source in [
-        "private fn hidden() {}\n",
-        "protected fn hidden() {}\n",
-        "module fn hidden() {}\n",
-        "package fn hidden() {}\n",
-        "internal fn hidden() {}\n",
-        "foreign fn external()\n",
-        "primitive fn raw()\n",
-        "fn missing_body()\n",
-        "native fn has_body() {}\n",
-        "intrinsic fn has_body() {}\n",
+        "private fn hidden() -> Int {}\n",
+        "protected fn hidden() -> Int {}\n",
+        "module fn hidden() -> Int {}\n",
+        "package fn hidden() -> Int {}\n",
+        "internal fn hidden() -> Int {}\n",
+        "foreign fn external() -> Int\n",
+        "primitive fn raw() -> Int\n",
+        "fn missing_body() -> Int\n",
+        "native fn has_body() -> Int {}\n",
+        "intrinsic fn has_body() -> Int {}\n",
     ] {
         assert!(parse_source(source, 0).is_err(), "expected function rejection: {source:?}");
     }
@@ -160,3 +160,17 @@ fn functions_are_rejected_outside_module_scope() {
     assert!(error.to_string().contains("declaration.fn-not-top-level"), "unexpected nested-function diagnostic: {error}");
 }
 
+#[test]
+fn module_functions_require_typed_parameters_and_an_explicit_result() {
+    for (source, expected) in [
+        ("fn untyped(value) -> Int { value }\n", "module function parameters require explicit type annotations"),
+        ("fn no_result(value: Int) { value }\n", "module functions require an explicit `-> Type` result annotation"),
+        ("fn no_result() { 1 }\n", "module functions require an explicit `-> Type` result annotation"),
+        ("fn no_result_getter { 1 }\n", "module function getters require an explicit `-> Type` result annotation"),
+        ("native fn no_result()\n", "module functions require an explicit `-> Type` result annotation"),
+        ("intrinsic fn no_result_getter\n", "module function getters require an explicit `-> Type` result annotation"),
+    ] {
+        let error = parse_source(source, 0).expect_err("signature rule must reject");
+        assert!(error.to_string().contains(expected), "unexpected diagnostic for {source:?}: {error}");
+    }
+}

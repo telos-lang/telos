@@ -177,11 +177,11 @@ fn body_only_edit_stops_at_stable_semantic_products() {
 
     let source_v1 = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int { Api.value() }
+  Self.read() -> Int { Api.value() }
 }
 "#;
     let update1 = session
@@ -210,11 +210,11 @@ class Consumer {
 
     let source_v2 = r#"
 class Api {
-  @class value() -> Int { 2 }
+  Self.value() -> Int { 2 }
 }
 
 class Consumer {
-  @class read() -> Int { Api.value() }
+  Self.read() -> Int { Api.value() }
 }
 "#;
     let update2 = session
@@ -264,11 +264,11 @@ fn range_only_body_edit_reuses_semantic_callers() {
     let mut session = SemanticWorkspaceSession::new();
     let source1 = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int { Api.value() }
+  Self.read() -> Int { Api.value() }
 }
 "#;
     let update1 = session.update(input(module.clone(), source1, 1)).expect("semantic test update should succeed");
@@ -284,12 +284,12 @@ class Consumer {
 
     let source2 = r#"
 class Api {
-  @class value() -> Int {
+  Self.value() -> Int {
  1}
 }
 
 class Consumer {
-  @class read() -> Int { Api.value() }
+  Self.read() -> Int { Api.value() }
 }
 "#;
     let update2 = session.update(input(module, source2, 2)).expect("semantic test update should succeed");
@@ -324,7 +324,7 @@ fn previously_absent_name_addition_recomputes_exact_consumer() {
     let mut session = SemanticWorkspaceSession::new();
     let source_v1 = r#"
 class Consumer {
-  @class read() { Missing.value() }
+  Self.read() -> Int { Missing.value() }
 }
 "#;
     let update1 = session
@@ -350,11 +350,11 @@ class Consumer {
 
     let source_v2 = r#"
 class Missing {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() { Missing.value() }
+  Self.read() -> Int { Missing.value() }
 }
 "#;
     let update2 = session
@@ -383,11 +383,11 @@ fn unrelated_edit_retains_unaffected_module_diagnostics() {
     );
     let source_a = r#"
 class Broken {
-  @class number() -> Int { "not an integer" }
+  Self.number() -> Int { "not an integer" }
 }
 "#;
-    let source_b_v1 = "class Stable { @class value() -> Int { 1 } }";
-    let source_b_v2 = "class Stable { @class value() -> Int { 2 } }";
+    let source_b_v1 = "class Stable { Self.value() -> Int { 1 } }";
+    let source_b_v2 = "class Stable { Self.value() -> Int { 2 } }";
 
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
@@ -430,8 +430,8 @@ fn edited_module_repair_removes_its_diagnostic() {
         ModulePath::from_components(vec![ModuleComponent::from_identifier("diagnostic_repair").unwrap()]),
     );
     let mut session = SemanticWorkspaceSession::new();
-    let broken = "class Broken { @class number() -> Int { \"not an integer\" } }";
-    let fixed = "class Broken { @class number() -> Int { 1 } }";
+    let broken = "class Broken { Self.number() -> Int { \"not an integer\" } }";
+    let fixed = "class Broken { Self.number() -> Int { 1 } }";
 
     let initial = session.update(input(module.clone(), broken, 1)).expect("semantic test update should succeed");
     assert!(
@@ -463,20 +463,20 @@ fn provider_semantic_change_makes_consumer_diagnostic_appear() {
     let mut session = SemanticWorkspaceSession::new();
     let source_v1 = r#"
 class Provider {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int { Provider.value() }
+  Self.read() -> Int { Provider.value() }
 }
 "#;
     let source_v2 = r#"
 class Provider {
-  @class value() -> String { "one" }
+  Self.value() -> String { "one" }
 }
 
 class Consumer {
-  @class read() -> Int { Provider.value() }
+  Self.read() -> Int { Provider.value() }
 }
 "#;
 
@@ -506,20 +506,20 @@ fn provider_repair_removes_consumer_diagnostic() {
     let mut session = SemanticWorkspaceSession::new();
     let broken = r#"
 class Provider {
-  @class value() -> String { "one" }
+  Self.value() -> String { "one" }
 }
 
 class Consumer {
-  @class read() -> Int { Provider.value() }
+  Self.read() -> Int { Provider.value() }
 }
 "#;
     let fixed = r#"
 class Provider {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int { Provider.value() }
+  Self.read() -> Int { Provider.value() }
 }
 "#;
 
@@ -556,8 +556,8 @@ fn removed_module_removes_all_diagnostics() {
     let initial = session
         .update(multi_module_input(
             vec![
-                (module_a.clone(), "class Broken { @class number() -> Int { \"bad\" } }".into()),
-                (module_b.clone(), "class Stable { @class value() -> Int { 1 } }".into()),
+                (module_a.clone(), "class Broken { Self.number() -> Int { \"bad\" } }".into()),
+                (module_b.clone(), "class Stable { Self.value() -> Int { 1 } }".into()),
             ],
             1,
         ))
@@ -571,7 +571,7 @@ fn removed_module_removes_all_diagnostics() {
 
     let updated = session
         .update(multi_module_input(
-            vec![(module_b.clone(), "class Stable { @class value() -> Int { 2 } }".into())],
+            vec![(module_b.clone(), "class Stable { Self.value() -> Int { 2 } }".into())],
             2,
         ))
         .expect("semantic test update should succeed");
@@ -589,9 +589,9 @@ fn diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit() {
         ResolvedProjectId::from_raw(206),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("cold_diagnostics_b").unwrap()]),
     );
-    let source_a = "class Broken { @class number() -> Int { \"bad\" } }";
-    let source_b_v1 = "class Stable { @class value() -> Int { 1 } }";
-    let source_b_v2 = "class Stable { @class value() -> Int { 2 } }";
+    let source_a = "class Broken { Self.number() -> Int { \"bad\" } }";
+    let source_b_v1 = "class Stable { Self.value() -> Int { 1 } }";
+    let source_b_v2 = "class Stable { Self.value() -> Int { 2 } }";
 
     let mut session = SemanticWorkspaceSession::new();
     let _ = session
@@ -615,141 +615,25 @@ fn diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit() {
 }
 
 #[test]
-fn inferred_cross_module_result_updates_dependents_and_matches_cold_analysis() {
-    let (provider_module, middle_module, consumer_module) = layered_modules();
-    let provider_source = |body: &str, explicit: bool| {
-        let result = if explicit { " -> Int" } else { "" };
-        format!("class Api {{ @class value(){result} {{ {body} }} }}\nexport Api\n")
-    };
-    let middle_source = "import stable_a.Api\nclass Middle { @class value() { Api.value() } }\nexport Middle\n";
-    let consumer_source = "import stable_b.Middle\nclass Top { @class read() { Middle.value() } }\n";
-    let input_for = |provider: &str, generation| layered_input(provider, middle_source, consumer_source, generation);
-    let api_callable = CallableId::new(
-        DeclarationId::new(provider_module.clone(), "Api".into()),
-        Selector::method("value", []).unwrap(),
-        DispatchSide::Class,
-    );
-    let middle_callable = CallableId::new(
-        DeclarationId::new(middle_module.clone(), "Middle".into()),
-        Selector::method("value", []).unwrap(),
-        DispatchSide::Class,
-    );
-    let consumer_callable = CallableId::new(
-        DeclarationId::new(consumer_module.clone(), "Top".into()),
-        Selector::method("read", []).unwrap(),
-        DispatchSide::Class,
-    );
-    let call_knowledge = |snapshot: &telos_semantic::SemanticSnapshot, source: &str| {
-        let analysis = snapshot.callable_analyses.get(&consumer_callable).expect("Top.read analysis");
-        analysis
-            .expressions
-            .values()
-            .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Middle.value()"))
-            .expect("Middle.value() call")
-            .knowledge
-            .clone()
-    };
-    let signature_fingerprint = |snapshot: &telos_semantic::SemanticSnapshot| {
-        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            snapshot.callable_signatures.get(&api_callable).expect("Api.value signature"),
-            &snapshot.store,
-        )
-    };
-
-    let v1_provider = provider_source("\"one\"", false);
+fn cross_module_method_without_result_annotation_is_rejected() {
+    let (provider_module, _middle_module, _consumer_module) = layered_modules();
+    let provider = "class Api { Self.value() { \"one\" } }\nexport Api\n";
+    let middle = "import stable_a.Api\nclass Middle { Self.value() -> String { Api.value() } }\nexport Middle\n";
+    let consumer = "import stable_b.Middle\nclass Top { Self.read() -> String { Middle.value() } }\n";
     let mut session = SemanticWorkspaceSession::new();
-    let first = session.update(input_for(&v1_provider, 1)).expect("semantic test update should succeed");
-    assert!(!first.snapshot.has_errors(), "v1 diagnostics: {:?}", first.snapshot.diagnostics);
-    let first_api_fingerprint = signature_fingerprint(&first.snapshot);
-    let first_consumer = first.snapshot.callable_analyses.get(&consumer_callable).expect("v1 Top.read").clone();
-    assert_eq!(
-        first
-            .snapshot
-            .store
-            .format_type(call_knowledge(&first.snapshot, consumer_source).ty().expect("v1 call type")),
-        "String"
-    );
-    assert!(first.snapshot.callable_analyses[&middle_callable].semantic_dependencies.contains(
-        &telos_semantic::checker::analysis::SemanticDependency::CallableSignature(api_callable.clone())
-    ));
-
-    // Same-result provider edit: the source body changes, but the canonical
-    // result interface and downstream consumer stay stable and match cold.
-    let v2_provider = provider_source("\"two\"", false);
-    let second = session.update(input_for(&v2_provider, 2)).expect("semantic test update should succeed");
-    assert!(!second.snapshot.has_errors(), "v2 diagnostics: {:?}", second.snapshot.diagnostics);
-    assert_eq!(signature_fingerprint(&second.snapshot), first_api_fingerprint);
-    assert!(Arc::ptr_eq(
-        &first_consumer,
-        second.snapshot.callable_analyses.get(&consumer_callable).expect("v2 Top.read")
-    ));
-    let mut cold_v2_session = SemanticWorkspaceSession::new();
-    let cold_v2 = cold_v2_session.update(input_for(&v2_provider, 1)).expect("semantic test update should succeed");
-    assert_eq!(second.snapshot.diagnostics, cold_v2.snapshot.diagnostics);
-    assert_eq!(
-        call_knowledge(&second.snapshot, consumer_source)
-            .ty()
-            .map(|ty| second.snapshot.store.format_type(ty)),
-        call_knowledge(&cold_v2.snapshot, consumer_source)
-            .ty()
-            .map(|ty| cold_v2.snapshot.store.format_type(ty))
-    );
-    assert_eq!(
-        call_knowledge(&second.snapshot, consumer_source).status(),
-        call_knowledge(&cold_v2.snapshot, consumer_source).status()
-    );
-
-    // Changed-result provider edit invalidates the cross-module chain and
-    // agrees with a cold build of the same final source.
-    let v3_provider = provider_source("7", false);
-    let third = session.update(input_for(&v3_provider, 3)).expect("semantic test update should succeed");
-    assert!(!third.snapshot.has_errors(), "v3 diagnostics: {:?}", third.snapshot.diagnostics);
-    assert_ne!(signature_fingerprint(&third.snapshot), first_api_fingerprint);
-    let third_consumer = third.snapshot.callable_analyses.get(&consumer_callable).expect("v3 Top.read");
+    let update = session
+        .update(layered_input(provider, middle, consumer, 1))
+        .expect("semantic test update should succeed");
     assert!(
-        !Arc::ptr_eq(&first_consumer, third_consumer),
-        "changed inferred result must invalidate the dependent consumer"
+        update.snapshot.has_errors(),
+        "a cross-module callable result must be declared at its source"
     );
-    assert_eq!(
-        third
-            .snapshot
-            .store
-            .format_type(call_knowledge(&third.snapshot, consumer_source).ty().expect("v3 call type")),
-        "Int"
-    );
-    let mut cold_v3_session = SemanticWorkspaceSession::new();
-    let cold_v3 = cold_v3_session.update(input_for(&v3_provider, 1)).expect("semantic test update should succeed");
-    assert_eq!(third.snapshot.diagnostics, cold_v3.snapshot.diagnostics);
-    assert_eq!(
-        call_knowledge(&third.snapshot, consumer_source)
-            .ty()
-            .map(|ty| third.snapshot.store.format_type(ty)),
-        call_knowledge(&cold_v3.snapshot, consumer_source)
-            .ty()
-            .map(|ty| cold_v3.snapshot.store.format_type(ty))
-    );
-    assert_eq!(
-        call_knowledge(&third.snapshot, consumer_source).status(),
-        call_knowledge(&cold_v3.snapshot, consumer_source).status()
-    );
-
-    // An explicit result contract remains the interface authority: changing
-    // only its body keeps the published signature fingerprint stable.
-    let v4_provider = provider_source("7", true);
-    let fourth = session.update(input_for(&v4_provider, 4)).expect("semantic test update should succeed");
-    let v4_fingerprint = signature_fingerprint(&fourth.snapshot);
-    let v5_provider = provider_source("8", true);
-    let fifth = session.update(input_for(&v5_provider, 5)).expect("semantic test update should succeed");
-    assert_eq!(signature_fingerprint(&fifth.snapshot), v4_fingerprint);
-    assert_eq!(
-        fifth
-            .snapshot
-            .store
-            .format_type(call_knowledge(&fifth.snapshot, consumer_source).ty().expect("v5 call type")),
-        "Int"
-    );
+    assert!(update.snapshot.callable_analyses.contains_key(&CallableId::new(
+        DeclarationId::new(provider_module, "Api".into()),
+        Selector::method("value", []).unwrap(),
+        DispatchSide::Class,
+    )));
 }
-
 #[test]
 fn callable_body_product_owns_tail_return_diagnostics() {
     use telos_semantic::diagnostic::DiagnosticCode;
@@ -761,7 +645,7 @@ fn callable_body_product_owns_tail_return_diagnostics() {
     let mut session = SemanticWorkspaceSession::new();
     let source = r#"
 class Port {
-  @class number() -> Int { "8080" }
+  Self.number() -> Int { "8080" }
 }
 "#;
 
@@ -830,7 +714,7 @@ fn declaration_surface_query_owns_member_annotation_diagnostics() {
     let mut session = SemanticWorkspaceSession::new();
     let source = r#"
 class Handler {
-  @class run(_ value: MissingType) -> Int { 1 }
+  Self.run(_ value: MissingType) -> Int { 1 }
 }
 "#;
 
@@ -877,15 +761,15 @@ fn signature_edit_recomputes_exact_callers_and_reuses_unrelated_bodies() {
 
     let source_v1 = r#"
 class Api {
-  @class value() -> Object { "one" }
+  Self.value() -> Object { "one" }
 }
 
 class Consumer {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 
 class Unrelated {
-  @class stable() -> Int { 7 }
+  Self.stable() -> Int { 7 }
 }
 "#;
     let update1 = session
@@ -909,15 +793,15 @@ class Unrelated {
 
     let source_v2 = r#"
 class Api {
-  @class value() -> String { "two" }
+  Self.value() -> String { "two" }
 }
 
 class Consumer {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 
 class Unrelated {
-  @class stable() -> Int { 7 }
+  Self.stable() -> Int { 7 }
 }
 "#;
     let update2 = session
@@ -960,14 +844,14 @@ fn binding_flow_edit_rechecks_only_the_affected_callable() {
     let mut session = SemanticWorkspaceSession::new();
     let source_v1 = r#"
 class Consumer {
-  @class run(flag: Bool) -> Int {
+  Self.run(flag: Bool) -> Int {
     let mut value: Int
     if flag { value = 1 } else { value = 2 }
     value
   }
 }
 class Unrelated {
-  @class stable() -> Int { 7 }
+  Self.stable() -> Int { 7 }
 }
 "#;
     let update1 = session
@@ -1009,14 +893,14 @@ class Unrelated {
 
     let source_v2 = r#"
 class Consumer {
-  @class run(flag: Bool) -> Int {
+  Self.run(flag: Bool) -> Int {
     let mut value: Int
     if flag { value = 1 }
     value
   }
 }
 class Unrelated {
-  @class stable() -> Int { 7 }
+  Self.stable() -> Int { 7 }
 }
 "#;
     let update2 = session.update(input(module, source_v2, 2)).expect("semantic test update should succeed");
@@ -1057,7 +941,7 @@ fn field_mutability_edit_invalidates_field_and_write_products() {
     let mut session = SemanticWorkspaceSession::new();
     let source = |mutable: bool| {
         format!(
-            "class Store {{\n  {}_value: Int = 0\n  write() {{ _value = 1 }}\n}}\nclass Unrelated {{\n  @class stable() -> Int {{ 7 }}\n}}\n",
+            "class Store {{\n  {}_value: Int = 0\n  write() {{ _value = 1 }}\n}}\nclass Unrelated {{\n  Self.stable() -> Int {{ 7 }}\n}}\n",
             if mutable { "mut " } else { "" }
         )
     };
@@ -1113,26 +997,26 @@ fn stable_intermediate_callable_product_stops_later_propagation() {
     let mut session = SemanticWorkspaceSession::new();
     let source_a = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 class Consumer {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let source_b = r#"
 class Api {
-  @class value() -> String { "changed" }
+  Self.value() -> String { "changed" }
 }
 class Consumer {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let source_c = r#"
 class Api {
-  @class value() -> String { "changed again" }
+  Self.value() -> String { "changed again" }
 }
 class Consumer {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
 
@@ -1182,10 +1066,10 @@ class Consumer {
 #[test]
 fn pa8_recomputed_stable_intermediate_allows_downstream_reuse() {
     let (_a, b, c) = layered_modules();
-    let source_a_v1 = "class Api { @class value(_ first: Int) -> Int { 1 } }\nexport Api\n";
-    let source_a_v2 = "class Api { @class value(_ second: Object) -> Int { 2 } }\nexport Api\n";
-    let source_b = "import stable_a.Api\nclass Middle { @class value() -> Int { Api.value(0) } }\nexport Middle\n";
-    let source_c = "import stable_b.Middle\nclass Top { @class value() -> Int { Middle.value() } }\n";
+    let source_a_v1 = "class Api { Self.value(_ first: Int) -> Int { 1 } }\nexport Api\n";
+    let source_a_v2 = "class Api { Self.value(_ second: Object) -> Int { 2 } }\nexport Api\n";
+    let source_b = "import stable_a.Api\nclass Middle { Self.value() -> Int { Api.value(0) } }\nexport Middle\n";
+    let source_c = "import stable_b.Middle\nclass Top { Self.value() -> Int { Middle.value() } }\n";
     let mut session = SemanticWorkspaceSession::new();
 
     let first = session
@@ -1255,10 +1139,10 @@ class BaseB {
 }
 class Child is BaseA {}
 class Consumer {
-  @class read(_ child: Child) { child.value() }
+  Self.read(_ child: Child) -> Object { child.value() }
 }
 class Unrelated {
-  @class stable() -> Int { 9 }
+  Self.stable() -> Int { 9 }
 }
 "#;
     let update1 = session
@@ -1294,10 +1178,10 @@ class BaseB {
 }
 class Child is BaseB {}
 class Consumer {
-  @class read(_ child: Child) { child.value() }
+  Self.read(_ child: Child) -> Object { child.value() }
 }
 class Unrelated {
-  @class stable() -> Int { 9 }
+  Self.stable() -> Int { 9 }
 }
 "#;
     let update2 = session.update(input(module, source_v2, 2)).expect("semantic test update should succeed");
@@ -1337,7 +1221,7 @@ fn s6_body_only_edit_runs_no_hierarchy_or_signature_providers() {
     );
     let mut session = SemanticWorkspaceSession::new();
     let source =
-        |body: u8| format!("class Store {{\n  _value: Int = 0\n  read() -> Int {{ {body} }}\n}}\nclass Unrelated {{\n  @class stable() -> Int {{ 7 }}\n}}\n");
+        |body: u8| format!("class Store {{\n  _value: Int = 0\n  read() -> Int {{ {body} }}\n}}\nclass Unrelated {{\n  Self.stable() -> Int {{ 7 }}\n}}\n");
     let update1 = session
         .update(input(module.clone(), &source(1), 1))
         .expect("semantic test update should succeed");

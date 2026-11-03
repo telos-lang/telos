@@ -78,11 +78,10 @@ fn fail_fast_policy_panics_only_after_recording_incident_child() {
 fn union_expectation_rejects_wrong_structural_members() {
     let f = Fixture::new(
         r#"
-class Cat { @constructor new() {} }
-class Dog { @constructor new() {} }
+class Cat { init Self() {} }
+class Dog { init Self() {} }
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let value = if flag { Cat.new() } else { Dog.new() }
   }
 }

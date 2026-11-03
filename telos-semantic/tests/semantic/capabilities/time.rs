@@ -9,8 +9,7 @@ fn monotonic_time_surface_publishes_expected_types() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let elapsed: Duration = Duration.seconds(1)
     let timestamp: Timestamp = Timestamp.epoch
   }

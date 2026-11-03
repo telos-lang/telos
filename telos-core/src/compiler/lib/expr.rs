@@ -2380,6 +2380,10 @@ impl<'vm> Compiler<'vm> {
             Expr::SelfVar { range } => {
                 self.emit_self(range);
             }
+            Expr::SelfClass { range } => {
+                let class = self.current_class.ok_or(CompilerError::SuperOutsideMethod)?;
+                self.emit_global_reference(class.name, range)?;
+            }
             Expr::CurrentModule { range } => {
                 return Err(CompilerError::CurrentModuleUnsupported(range));
             }
@@ -3093,7 +3097,7 @@ fn is_option_literal(expr: &Expr) -> bool {
     match expr {
         Expr::Var { value, .. } => value == "None",
         Expr::UnqualifiedCall(call) => call.name == "Some",
-        Expr::MethodCall(call) => (call.method == "call" || call.method == "new") && matches!(&call.object, Expr::Var { value, .. } if value == "Some"),
+        Expr::MethodCall(call) => call.method == "call" && matches!(&call.object, Expr::Var { value, .. } if value == "Some"),
         _ => false,
     }
 }

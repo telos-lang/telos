@@ -117,11 +117,11 @@ fn persistent_hash_cv05_06_07_full_hash_collisions() {
         r#"
         class CollidingKey {
           _id
-          @constructor
-          new(_ id) { _id = id }
-          id { _id }
-          hash { 99999 }
-          ==(_ other) {
+
+          init Self(_ id) { _id = id }
+          id -> Int = _id
+          hash -> Int = 99999
+          ==(_ other: Dynamic) -> Bool {
             if (other is CollidingKey) {
               return _id == other.id
             }
@@ -258,16 +258,16 @@ fn persistent_hash_cv14_15_callback_error_recovery() {
     let (mut vm, module) = super::vm_support::run_inline(
         r#"
         class HashThrowKey {
-          hash { throw Error.new("hash boom") }
+          hash -> Int { throw Error.new("hash boom") }
         }
 
         class EqThrowKey {
           _id
-          @constructor
-          new(_ id) { _id = id }
-          id { _id }
-          hash { 42 }
-          ==(_ other) {
+
+          init Self(_ id) { _id = id }
+          id -> Int = _id
+          hash -> Int = 42
+          ==(_ other: Dynamic) -> Bool {
             if (other is EqThrowKey) {
               if (_id == other.id) {
                 return true
@@ -319,15 +319,15 @@ fn persistent_hash_cv16_17_reentrant_read_and_forced_gc() {
         r#"
         class ReentrantKey {
           _id
-          @constructor
-          new(_ id) { _id = id }
-          id { _id }
-          hash {
+
+          init Self(_ id) { _id = id }
+          id -> Int = _id
+          hash -> Int {
             // Trigger forced GC inside the hash callback
             System.gc
             42
           }
-          ==(_ other) {
+          ==(_ other: Dynamic) -> Bool {
             // Trigger forced GC inside equality callback
             System.gc
             if (other is ReentrantKey) {

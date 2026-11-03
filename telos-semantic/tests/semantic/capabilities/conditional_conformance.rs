@@ -229,7 +229,7 @@ trait Printable {
 class Box<T> {
     _value: T
 
-    @constructor new(v: T) {
+    init Self(v: T) {
         _value = v
     }
 
@@ -278,7 +278,7 @@ trait Serializable {
 class Box<T> {
     _value: T
 
-    @constructor new(v: T) {
+    init Self(v: T) {
         _value = v
     }
 
@@ -527,7 +527,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(v: T) {
+    init Self(v: T) {
         _value = v
     }
 }
@@ -539,8 +539,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -548,8 +547,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(User.new())
         Consumer.run(b)
     }
@@ -572,7 +570,7 @@ class Unprintable {}
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -584,8 +582,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -593,8 +590,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Unprintable.new())
         Consumer.run(b)
     }
@@ -620,7 +616,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -632,8 +628,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -641,8 +636,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Box.new(User.new()))
         Consumer.run(b)
     }
@@ -668,7 +662,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -680,8 +674,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -689,8 +682,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Box.new(Box.new(User.new())))
         Consumer.run(b)
     }
@@ -711,7 +703,7 @@ trait Printable {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -723,8 +715,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -732,8 +723,7 @@ class Consumer {
 }
 
 class Forwarder {
-    @class
-    forward<T>(_ item: Box<T>) -> String
+    Self.forward<T>(_ item: Box<T>) -> String
         where T |= Printable
     {
         Consumer.run(item)
@@ -766,7 +756,7 @@ impl Printable for User2 {
 class Pair<A, B> {
     _a: A
     _b: B
-    @constructor new(_ a: A, _ b: B) {
+    init Self(_ a: A, _ b: B) {
         _a = a
         _b = b
     }
@@ -779,8 +769,7 @@ impl<A, B> Printable for Pair<A, B>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -788,8 +777,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let p = Pair.new(User1.new(), User2.new())
         Consumer.run(p)
     }
@@ -1021,7 +1009,7 @@ trait Printable {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1033,8 +1021,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1042,8 +1029,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new("hello")
         Consumer.run(b)
     }
@@ -1064,7 +1050,7 @@ trait Printable {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1076,8 +1062,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1085,8 +1070,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(42)
         Consumer.run(b)
     }
@@ -1116,7 +1100,7 @@ impl Sequence for IntSeq {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1130,8 +1114,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1139,8 +1122,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(IntSeq.new())
         Consumer.run(b)
     }
@@ -1164,7 +1146,7 @@ class Dog is Animal {}
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1176,8 +1158,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1185,8 +1166,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Dog.new())
         Consumer.run(b)
     }
@@ -1210,7 +1190,7 @@ class Rock {}
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1222,8 +1202,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1231,8 +1210,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Rock.new())
         Consumer.run(b)
     }
@@ -1264,7 +1242,7 @@ impl Named for Dog {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1278,8 +1256,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1287,8 +1264,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Dog.new())
         Consumer.run(b)
     }
@@ -1376,7 +1352,7 @@ impl Sequence for StrSeq {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1388,8 +1364,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1397,8 +1372,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(StrSeq.new())
         Consumer.run(b)
     }
@@ -1419,7 +1393,7 @@ trait Printable {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1489,8 +1463,7 @@ export Printable, User, Container, Box
 import .provider as P
 
 class Consumer {
-    @class
-    element_type() {
+    Self.element_type() -> Unit {
         let mut b: P.Box<P.User>
     }
 }
@@ -1539,7 +1512,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1563,8 +1536,7 @@ export Printable, User, Box
 import .provider as P
 
 class Discharger {
-    @class
-    display<T>(_ item: T) -> String
+    Self.display<T>(_ item: T) -> String
         where T |= P.Printable
     {
         item.render()
@@ -1572,8 +1544,7 @@ class Discharger {
 }
 
 class Main {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = P.Box.new(P.User.new())
         Discharger.display(b)
     }
@@ -1655,7 +1626,7 @@ trait Printable {
 }
 
 class User {
-    @constructor new() {}
+    init Self() {}
 }
 impl Printable for User {
     render() -> String { "user" }
@@ -1663,7 +1634,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1675,8 +1646,7 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-    @class
-    display<T>(_ item: T) -> String
+    Self.display<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1684,8 +1654,7 @@ class Discharger {
 }
 
 class Main {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(User.new())
         Discharger.display(b)
     }
@@ -1698,12 +1667,12 @@ trait Printable {
 }
 
 class User {
-    @constructor new() {}
+    init Self() {}
 }
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1715,8 +1684,7 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-    @class
-    display<T>(_ item: T) -> String
+    Self.display<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1724,8 +1692,7 @@ class Discharger {
 }
 
 class Main {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(User.new())
         Discharger.display(b)
     }
@@ -1762,7 +1729,7 @@ trait Printable {
 trait Extra {}
 
 class User {
-    @constructor new() {}
+    init Self() {}
 }
 impl Printable for User {
     render() -> String { "user" }
@@ -1770,7 +1737,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1782,8 +1749,7 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-    @class
-    display<T>(_ item: T) -> String
+    Self.display<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1791,8 +1757,7 @@ class Discharger {
 }
 
 class Main {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(User.new())
         Discharger.display(b)
     }
@@ -1807,7 +1772,7 @@ trait Printable {
 trait Extra {}
 
 class User {
-    @constructor new() {}
+    init Self() {}
 }
 impl Printable for User {
     render() -> String { "user" }
@@ -1815,7 +1780,7 @@ impl Printable for User {
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1829,8 +1794,7 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-    @class
-    display<T>(_ item: T) -> String
+    Self.display<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -1838,8 +1802,7 @@ class Discharger {
 }
 
 class Main {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(User.new())
         Discharger.display(b)
     }
@@ -1928,7 +1891,7 @@ impl<T> Printable for Box<T>
 
 #[test]
 fn cv63_cold_and_incremental_parity() {
-    let source_a = "trait Printable {\n  render() -> String\n}\nclass User {}\nimpl Printable for User {\n  render() -> String { \"user\" }\n}\nclass Box<T> {\n  _value: T\n  @constructor new(_ v: T) {\n    _value = v\n  }\n}\nimpl<T> Printable for Box<T>\n  where T |= Printable\n{\n  render() -> String { \"box\" }\n}\nclass Discharger {\n  @class\n  display<T>(_ item: T) -> String\n    where T |= Printable\n  {\n    item.render()\n  }\n}\nclass Main {\n  @class\n  run() -> String {\n    let b = Box.new(User.new())\n    Discharger.display(b)\n  }\n}\n";
+    let source_a = "trait Printable {\n  render() -> String\n}\nclass User {}\nimpl Printable for User {\n  render() -> String { \"user\" }\n}\nclass Box<T> {\n  _value: T\n  init Self(_ v: T) {\n    _value = v\n  }\n}\nimpl<T> Printable for Box<T>\n  where T |= Printable\n{\n  render() -> String { \"box\" }\n}\nclass Discharger {\n  Self.display<T>(_ item: T) -> String\n    where T |= Printable\n  {\n    item.render()\n  }\n}\nclass Main {\n  Self.run() -> String {\n    let b = Box.new(User.new())\n    Discharger.display(b)\n  }\n}\n";
 
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join(".telos"), "").unwrap();
@@ -1987,7 +1950,7 @@ class Unprintable {}
 
 class Box<T> {
     _value: T
-    @constructor new(_ v: T) {
+    init Self(_ v: T) {
         _value = v
     }
 }
@@ -1999,8 +1962,7 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-    @class
-    run<T>(_ item: T) -> String
+    Self.run<T>(_ item: T) -> String
         where T |= Printable
     {
         item.render()
@@ -2008,8 +1970,7 @@ class Consumer {
 }
 
 class Probe {
-    @class
-    run() -> String {
+    Self.run() -> String {
         let b = Box.new(Unprintable.new())
         Consumer.run(b)
     }

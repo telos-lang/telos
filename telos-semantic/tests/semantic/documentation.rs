@@ -100,7 +100,7 @@ fn unknown_parameter_produces_diagnostic() {
     /// Bad param reference.
     ///
     /// @param non_existent This parameter does not exist!
-    test(real_param: Int) {}
+    test(real_param: Int) -> Unit {}
 }
 "#;
 
@@ -361,13 +361,13 @@ fn api_surface_preserves_method_implementation_and_primitive_modifiers() {
 #[test]
 fn api_surface_headers_show_inheritance_links_and_where_clauses() {
     let source = r#"trait Functor<F: Type -> Type> {
-    @class map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B>
+    Self.map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B>
 }
 
 trait Applicative<F: Type -> Type>
     where Self |= Functor<F>
 {
-    @class pure<A>(_ value: A) -> F<A>
+    Self.pure<A>(_ value: A) -> F<A>
 }
 
 class Base {
@@ -622,7 +622,7 @@ fn overloaded_callable_members_have_distinct_anchors_and_signatures() {
 #[test]
 fn signature_projection_retains_rest_lane_contract_and_labels() {
     use telos_compiler_artifact::presentation::{SignatureParameterContractV1, SignatureRestModeV1, SignatureRootRoleV1};
-    let source = "class Service {\n  @class f<*P>(*args: *P) {}\n}\n";
+    let source = "class Service {\n  Self.f<*P>(*args: *P) -> Unit {}\n}\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();

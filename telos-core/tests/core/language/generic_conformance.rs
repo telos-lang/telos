@@ -19,8 +19,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -28,15 +28,15 @@ impl Printable for User {
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
   }
 
-  @class
-  display_labeled<T>(_ item: T) -> String
+
+  Self.display_labeled<T>(_ item: T) -> String
     where T |= Printable
   {
     item.label
@@ -60,7 +60,7 @@ trait Gate<T> {
 }
 
 class Box<T> {
-  @constructor new() {}
+  init Self() {}
 }
 
 impl Gate<Int> for Box<Int> {
@@ -80,7 +80,7 @@ trait Owner where Self::Item |= Gate<Int> {
 }
 
 class Carrier {
-  @constructor new() {}
+  init Self() {}
 }
 
 impl Owner for Carrier {
@@ -103,8 +103,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -112,15 +112,15 @@ impl Printable for User {
 }
 
 class Forwarder {
-  @class
-  inner<T>(_ value: T) -> String
+
+  Self.inner<T>(_ value: T) -> String
     where T |= Printable
   {
     value.print
   }
 
-  @class
-  outer<T>(_ value: T) -> String
+
+  Self.outer<T>(_ value: T) -> String
     where T |= Printable
   {
     Forwarder.inner(value)
@@ -146,24 +146,24 @@ trait Second {
 }
 
 class ItemA {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl First for ItemA {
   first -> String { "A" }
 }
 
 class ItemB {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Second for ItemB {
   second -> String { "B" }
 }
 
 class Combiner {
-  @class
-  combine<T, U>(_ a: T, _ b: U) -> String
+
+  Self.combine<T, U>(_ a: T, _ b: U) -> String
     where T |= First, U |= Second
   {
     a.first + ":" + b.second
@@ -198,8 +198,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -207,8 +207,8 @@ impl Printable for User {
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -248,24 +248,24 @@ trait Formatter {
 }
 
 class LeftItem {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Formatter for LeftItem {
   format -> String { "LEFT" }
 }
 
 class RightItem {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Formatter for RightItem {
   format -> String { "RIGHT" }
 }
 
 class PairFormatter {
-  @class
-  format_both<T, U>(_ left: T, _ right: U) -> String
+
+  Self.format_both<T, U>(_ left: T, _ right: U) -> String
     where T |= Formatter, U |= Formatter
   {
     left.format + "<>" + right.format
@@ -288,8 +288,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Printable for User {
   print -> String { "owner_user" }
@@ -298,8 +298,8 @@ impl Printable for User {
 class Container<T> where T |= Printable {
   _val: T
 
-  @constructor
-  new(_ val: T) {
+
+  init Self(_ val: T) {
     _val = val
   }
 
@@ -338,16 +338,16 @@ trait Second {
 }
 
 class ItemA {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl First for ItemA {
   first -> String { "ItemA" }
 }
 
 class ItemB {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Second for ItemB {
   second -> String { "ItemB" }
@@ -356,8 +356,8 @@ impl Second for ItemB {
 class Wrapper<T> where T |= First {
   _val: T
 
-  @constructor
-  new(_ val: T) {
+
+  init Self(_ val: T) {
     _val = val
   }
 
@@ -394,8 +394,8 @@ impl StatusReport for Status::Active {
 }
 
 class Checker {
-  @class
-  check<T>(_ status: T) -> String
+
+  Self.check<T>(_ status: T) -> String
     where T |= StatusReport
   {
     status.report
@@ -417,16 +417,16 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Printable for User {
   print -> String { "user" }
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -458,15 +458,15 @@ let res3 = Discharger.display(u)
 fn owner_generic_evidence_is_forwarded_from_an_enclosing_generic_call() {
     let source = r#"
 trait Printable { print -> String }
-class User { @constructor new() {} }
+class User { init Self() {} }
 impl Printable for User { print -> String { "forwarded_owner" } }
 class Container<T> where T |= Printable {
   _val: T
-  @constructor new(_ val: T) { _val = val }
+  init Self(_ val: T) { _val = val }
   show() -> String { _val.print }
 }
 class Runner {
-  @class run<U>(_ container: Container<U>) -> String where U |= Printable {
+  Self.run<U>(_ container: Container<U>) -> String where U |= Printable {
     container.show()
   }
 }
@@ -485,8 +485,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -494,8 +494,8 @@ impl Printable for User {
 }
 
 class Forwarder {
-  @class
-  show<T>(_ item: T, *rest) -> String
+
+  Self.show<T>(_ item: T, *rest) -> String
     where T |= Printable
   {
     item.print

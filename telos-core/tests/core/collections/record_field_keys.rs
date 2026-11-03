@@ -141,10 +141,10 @@ fn evaluation_order_rejects_invalid_key_before_field_value() {
     let source = r#"
 let trace: List<Int> = []
 class Probe {
-  @class
-  badKey(_ value: Dynamic) -> Dynamic { value }
-  @class
-  sideEffect() -> Int { trace.append(1); 2 }
+
+  Self.badKey(_ value: Dynamic) -> Dynamic { value }
+
+  Self.sideEffect() -> Int { trace.append(1); 2 }
 }
 let record = { [Probe.badKey(1.5)]: Probe.sideEffect() }
 "#;
@@ -169,10 +169,10 @@ fn evaluation_order_rejects_duplicate_dynamic_key_before_field_value() {
     let source = r#"
 let trace: List<Int> = []
 class Probe {
-  @class
-  dynamicKey(_ value: Dynamic) -> Dynamic { value }
-  @class
-  sideEffect() -> Int { trace.append(1); 2 }
+
+  Self.dynamicKey(_ value: Dynamic) -> Dynamic { value }
+
+  Self.sideEffect() -> Int { trace.append(1); 2 }
 }
 let record = { [Probe.dynamicKey(7)]: 1, [7]: Probe.sideEffect() }
 "#;
@@ -396,7 +396,7 @@ let from_pack = { **Pack(third: 3, fourth: 4) }
 fn spread_all_symbol_record_into_call_preserves_ordered_labels() {
     let source = r#"
 class Receiver {
-  collect(**labels) { return labels }
+  collect(**labels: LabeledPack<Dynamic>) -> LabeledPack<Dynamic> { return labels }
 }
 let record = { right: 2, left: 1 }
 let labels = Receiver.new().collect(**record)
@@ -415,7 +415,7 @@ let labels = Receiver.new().collect(**record)
 fn spread_known_non_symbol_record_into_ordered_lanes_is_rejected_semantically() {
     let source = r#"
 class Receiver {
-  collect(**labels) { return labels }
+  collect(**labels: LabeledPack<Dynamic>) -> LabeledPack<Dynamic> { return labels }
 }
 let record = { ["same"]: 1 }
 let labels = Receiver.new().collect(**record)
@@ -448,11 +448,11 @@ let labels = Receiver.new().collect(**record)
 fn spread_dynamic_non_symbol_record_into_call_fails_at_runtime_without_coercion() {
     let source = r#"
 class Receiver {
-  collect(**labels) { return labels }
+  collect(**labels: LabeledPack<Dynamic>) -> LabeledPack<Dynamic> { return labels }
 }
 class Builder {
-  @class
-  fromKey(_ key: Dynamic) -> Dynamic { {[key]: 1} }
+
+  Self.fromKey(_ key: Dynamic) -> Dynamic { {[key]: 1} }
 }
 let record = Builder.fromKey("same")
 let labels = Receiver.new().collect(**record)
@@ -472,12 +472,12 @@ fn spread_duplicate_prevents_later_record_field_value() {
     let source = r#"
 let trace: List<Int> = []
 class Builder {
-  @class
-  make(_ key: Dynamic) -> Dynamic { {[key]: 1} }
+
+  Self.make(_ key: Dynamic) -> Dynamic { {[key]: 1} }
 }
 class Probe {
-  @class
-  sideEffect() -> Int { trace.append(1); 2 }
+
+  Self.sideEffect() -> Int { trace.append(1); 2 }
 }
 let spread = Builder.make(#same)
 let result = { **spread, same: Probe.sideEffect() }

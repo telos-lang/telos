@@ -234,12 +234,12 @@ from universe.collections.slice import Slice as SliceFromPackage
 from universe.collections.buffer import Buffer as BufferFromPackage
 
 class CollectionTypeUse {
-    @class inspect(
+    Self.inspect(
         _ slice_int: SliceFromPackage<Int>,
         _ slice_string: SliceFromPackage<String>,
         _ buffer_int: BufferFromPackage<Int>,
         _ buffer_string: BufferFromPackage<String>
-    ) {}
+    ) -> Unit {}
 }
 "#,
     )

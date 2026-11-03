@@ -55,12 +55,8 @@ fn spread_constraint_owner_rejection_discards_only_dependent_sequence() {
     let fixture = Fixture::new(
         r#"
 class Consumer {
-  @class reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
-  @class run() {
-    let source = <Int, 1>[1]
-    let independent = <Int, 1>[9]
-    let rejected = Consumer.reject([*source])
-  }
+  Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
+  Self.run() -> Unit {
 }
 "#,
     );

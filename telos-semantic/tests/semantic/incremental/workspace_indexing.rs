@@ -312,7 +312,7 @@ fn local_references() {
 fn imported_binding() {
     let mut session = SemanticWorkspaceSession::new();
     let input = two_module_input(
-        "class Foo { @class make() -> Int { 1 } }\nexport Foo\n",
+        "class Foo { Self.make() -> Int { 1 } }\nexport Foo\n",
         "from provider import Foo\nclass Consumer { run() -> Int { Foo.make() } }\n",
         false,
         1,
@@ -380,7 +380,7 @@ fn production_module_session_import_products_preserve_dual_identity() {
         .apply_module_mutations([
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: provider_source,
-                text: Arc::from("class Foo { @class make() -> Int { 1 } }\nexport Foo\n"),
+                text: Arc::from("class Foo { Self.make() -> Int { 1 } }\nexport Foo\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },
@@ -535,7 +535,7 @@ fn ia1_import_product_root_is_retained_and_replaced_by_exact_delta() {
 fn alias_dual_relation() {
     let mut session = SemanticWorkspaceSession::new();
     let input = two_module_input(
-        "class Foo { @class make() -> Int { 1 }\n@class new() -> Foo { Foo.new() } }\nexport Foo\n",
+        "class Foo { Self.make() -> Int { 1 }\nSelf.new() -> Foo { Foo.new() } }\nexport Foo\n",
         "from provider import Foo as Bar\nclass Consumer { run() -> Int { Bar.make(); Bar.new(); 0 } }\n",
         true,
         1,
@@ -611,7 +611,7 @@ fn missing_target_appears() {
 
     // Provider adds Foo
     let updated_input = two_module_input(
-        "class Foo { @class make() -> Int { 1 } }\nexport Foo\n",
+        "class Foo { Self.make() -> Int { 1 } }\nexport Foo\n",
         "import provider.Foo\nclass Consumer { run() -> Int { Foo.make() } }\n",
         false,
         2,
@@ -631,7 +631,7 @@ fn target_disappears() {
     let provider = module("provider");
 
     let initial_input = two_module_input(
-        "class Foo { @class make() -> Int { 1 } }\nexport Foo\n",
+        "class Foo { Self.make() -> Int { 1 } }\nexport Foo\n",
         "import provider.Foo\nclass Consumer { run() -> Int { Foo.make() } }\n",
         false,
         1,
@@ -823,7 +823,7 @@ fn make_fanout_input(provider_source: &str, consumer_sources: Vec<(usize, String
 fn high_fanout_provider_body_only_edit() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(make_fanout_input("class Foo { @class value() -> Int { 1 } }\nexport Foo\n", Vec::new(), 1))
+        .update(make_fanout_input("class Foo { Self.value() -> Int { 1 } }\nexport Foo\n", Vec::new(), 1))
         .expect("semantic test update should succeed");
     assert!(initial.snapshot.source_index().modules().count() >= 51);
     let foo_target = SemanticTargetId::Declaration(DeclarationId::new(module("provider"), "Foo".into()));
@@ -845,7 +845,7 @@ fn high_fanout_provider_body_only_edit() {
 
     // Body-only edit on Provider
     let updated = session
-        .update(make_fanout_input("class Foo { @class value() -> Int { 2 } }\nexport Foo\n", Vec::new(), 2))
+        .update(make_fanout_input("class Foo { Self.value() -> Int { 2 } }\nexport Foo\n", Vec::new(), 2))
         .expect("semantic test update should succeed");
 
     // Prohibited scan invariants: zero whole-workspace scans
@@ -877,7 +877,7 @@ fn high_fanout_provider_body_only_edit() {
 fn high_fanout_one_consumer_reference_edit() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(make_fanout_input("class Foo { @class value() -> Int { 1 } }\nexport Foo\n", Vec::new(), 1))
+        .update(make_fanout_input("class Foo { Self.value() -> Int { 1 } }\nexport Foo\n", Vec::new(), 1))
         .expect("semantic test update should succeed");
 
     let c05_shard = initial.snapshot.source_index().module_arc(&module("c05")).unwrap();
@@ -886,7 +886,7 @@ fn high_fanout_one_consumer_reference_edit() {
     // Edit only c05
     let updated = session
         .update(make_fanout_input(
-            "class Foo { @class value() -> Int { 1 } }\nexport Foo\n",
+            "class Foo { Self.value() -> Int { 1 } }\nexport Foo\n",
             vec![(5, "import provider.Foo\nclass C05 { run() -> Int { Foo.value() + 10 } }\n".into())],
             2,
         ))
@@ -953,7 +953,7 @@ fn cold_incremental_parity() {
     let provider = module("provider");
 
     let input_v1 = two_module_input(
-        "class Foo { @class make() -> Int { 1 } }\nexport Foo\n",
+        "class Foo { Self.make() -> Int { 1 } }\nexport Foo\n",
         "import provider.Foo\nclass Consumer { run() -> Int { Foo.make() } }\n",
         false,
         1,
@@ -961,7 +961,7 @@ fn cold_incremental_parity() {
     let _inc_v1 = session.update(input_v1.clone()).expect("semantic test update should succeed");
 
     let input_v2 = two_module_input(
-        "class Foo { @class make() -> Int { 2 }\n@class another() -> Int { 3 } }\nexport Foo\n",
+        "class Foo { Self.make() -> Int { 2 }\nSelf.another() -> Int { 3 } }\nexport Foo\n",
         "import provider.Foo\nclass Consumer { run() -> Int { Foo.make(); Foo.another(); 0 } }\n",
         false,
         2,
@@ -1088,13 +1088,13 @@ fn old_snapshot_survives_import_retarget() {
 fn zero_prohibited_workspace_scans() {
     let mut session = SemanticWorkspaceSession::new();
     let _initial = session
-        .update(make_fanout_input("class Foo { @class value() -> Int { 1 } }\nexport Foo\n", Vec::new(), 1))
+        .update(make_fanout_input("class Foo { Self.value() -> Int { 1 } }\nexport Foo\n", Vec::new(), 1))
         .expect("semantic test update should succeed");
 
     // Perform an ordinary edit to one consumer
     let update = session
         .update(make_fanout_input(
-            "class Foo { @class value() -> Int { 1 } }\nexport Foo\n",
+            "class Foo { Self.value() -> Int { 1 } }\nexport Foo\n",
             vec![(0, "import provider.Foo\nclass C00 { run() -> Int { Foo.value() + 42 } }\n".into())],
             2,
         ))

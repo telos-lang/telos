@@ -63,8 +63,7 @@ fn stable_type_store_id_and_snapshots_across_revisions() {
 class Counter {
   _count: Int = 0
 
-  @constructor
-  new(_ count: Int) {
+  init Self(_ count: Int) {
     _count = count
   }
 
@@ -87,8 +86,7 @@ class Counter {
 class Counter {
   _count: Int = 0
 
-  @constructor
-  new(_ count: Int) {
+  init Self(_ count: Int) {
     _count = count
   }
 
@@ -445,7 +443,7 @@ fn generic_kind_shell_change_recomputes_dependent_surface() {
 class Holder<F: Type -> Type> {}
 
 class Consumer {
-  @class use(_ value: Holder) -> Int { 1 }
+  Self.use(_ value: Holder) -> Int { 1 }
 }
 "#;
     let _update1 = session
@@ -461,7 +459,7 @@ class Consumer {
 class Holder<F> {}
 
 class Consumer {
-  @class use(_ value: Holder) -> Int { 1 }
+  Self.use(_ value: Holder) -> Int { 1 }
 }
 "#;
     let update2 = session
@@ -485,8 +483,8 @@ fn alias_incremental_result_matches_cold_final_analysis() {
         ResolvedProjectId::from_raw(95),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("alias_parity").unwrap()]),
     );
-    let initial = "type Alias = Int\nclass Consumer {\n  @class use(_ value: Alias) -> Int { 1 }\n}\n";
-    let final_source = "type Alias = String\nclass Consumer {\n  @class use(_ value: Alias) -> Int { 1 }\n}\n";
+    let initial = "type Alias = Int\nclass Consumer {\n  Self.use(_ value: Alias) -> Int { 1 }\n}\n";
+    let final_source = "type Alias = String\nclass Consumer {\n  Self.use(_ value: Alias) -> Int { 1 }\n}\n";
 
     let mut incremental = SemanticWorkspaceSession::new();
     let _ = incremental
@@ -656,8 +654,8 @@ fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelat
         ResolvedProjectId::from_raw(109),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("nominal_case_target_edit").unwrap()]),
     );
-    let initial = "class Geometry { type Keep<T: Type>: Type }\ndata Shape { Scalar }\nclass Probe { @class status() { Shape::Scalar } }\n";
-    let final_source = "class Geometry { type Keep<T: Type>: Type }\ndata Shape { Atom }\nclass Probe { @class status() { Shape::Atom } }\n";
+    let initial = "class Geometry { type Keep<T: Type>: Type }\ndata Shape { Scalar }\nclass Probe { Self.status() -> Shape { Shape::Scalar } }\n";
+    let final_source = "class Geometry { type Keep<T: Type>: Type }\ndata Shape { Atom }\nclass Probe { Self.status() -> Shape { Shape::Atom } }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), initial, 1))
@@ -783,8 +781,8 @@ fn generic_constraint_edit_recomputes_dependent_consumer_signature() {
         ResolvedProjectId::from_raw(96),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("generic_constraint").unwrap()]),
     );
-    let source1 = "class Holder<T> where T <: Object {}\nclass Consumer {\n  @class use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
-    let source2 = "class Holder<T> where T <: String {}\nclass Consumer {\n  @class use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
+    let source1 = "class Holder<T> where T <: Object {}\nclass Consumer {\n  Self.use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
+    let source2 = "class Holder<T> where T <: String {}\nclass Consumer {\n  Self.use(_ value: Holder<Int>) -> Int { 1 }\n}\n";
 
     let mut session = SemanticWorkspaceSession::new();
     let first = session
@@ -825,11 +823,9 @@ fn generic_getter_return_and_constraint_edit_matches_cold_analysis() {
 class Number {}
 class Allowed is Number {}
 class Probe {
-  @class
-  value<T> -> T where T <: Number { 0 }
+  Self.value<T> -> T where T <: Number { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Allowed = Probe.value
   }
 }
@@ -838,11 +834,9 @@ class Probe {
 class Number {}
 class Allowed is Number {}
 class Probe {
-  @class
-  value<T> -> T where T <: Object { 0 }
+  Self.value<T> -> T where T <: Object { 0 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Object = Probe.value
   }
 }
@@ -935,13 +929,13 @@ fn p3_mode_only_pack_binder_edit_invalidates_dependents_to_cold_parity() {
     let initial = r#"
 class C<P: TypePack> {}
 class Consumer {
-  @class use(_ v: C<Int>) {}
+  Self.use(_ v: C<Int>) -> Unit {}
 }
 "#;
     let final_source = r#"
 class C<*P> {}
 class Consumer {
-  @class use(_ v: C<*(Int,)>) {}
+  Self.use(_ v: C<*(Int,)>) {}
 }
 "#;
 

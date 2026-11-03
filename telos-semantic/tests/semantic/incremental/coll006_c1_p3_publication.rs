@@ -50,8 +50,8 @@ fn source(failing: bool) -> String {
     format!(
         r#"
 class Consumer {{
-  @class reject<T>(_ values: Vector<T, 1>) -> Int where T == {constraint} {{ 0 }}
-  @class run() {{
+  Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == {constraint} {{ 0 }}
+  Self.run() -> Unit {{
     let independent = <Int, 1>[9]
     let rejected = Consumer.reject(<Int, 1>[1])
   }}
@@ -86,7 +86,7 @@ fn static_ints(values: &[i64]) -> Vec<StaticValueData> {
 fn publication_invalid_valid_invalid_matches_cold_and_reuses_unrelated_callable() {
     let main = module("publication");
     let other = module("other");
-    let other_source = "class Other { @class stable() -> Int { 1 } }";
+    let other_source = "class Other { Self.stable() -> Int { 1 } }";
     let mut incremental = SemanticWorkspaceSession::new();
 
     let first = incremental

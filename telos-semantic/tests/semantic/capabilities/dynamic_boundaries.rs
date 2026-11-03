@@ -15,8 +15,7 @@ class Receiver {
 }
 
 class Probe {
-  @class
-  run(_ receiver: Receiver, values) {
+  Self.run(_ receiver: Receiver, values: Dynamic) -> Int {
     let known = 42
     let spread = receiver.target(*values)
     known
@@ -46,8 +45,7 @@ fn reflective_dynamic_pack_stays_conservative_but_keeps_known_fact() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ target: Object, args) {
+  Self.run(_ target: Object, args: Dynamic) -> Int {
     let known = 42
     let reflected = target.perform(Symbol.new("add(_,_)"), ***args)
     known

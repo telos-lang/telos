@@ -190,7 +190,7 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    read<T>(_ value: Envelope<**{ name: T }>) {
+    read<T>(_ value: Envelope<**{ name: T }>) -> T {
         value.name
     }
 }
@@ -225,8 +225,7 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class
-    make() -> Envelope<**{ id: Int }> {
+    Self.make() -> Envelope<**{ id: Int }> {
         Envelope { id: 1 }
     }
 }
@@ -290,7 +289,7 @@ fn inaccessible_private_data_constructor_is_rejected_at_direct_construction() {
 data Secret private(_ value: Int)
 
 class Caller {
-    @class make() -> Secret {
+    Self.make() -> Secret {
         Secret(42)
     }
 }
@@ -329,10 +328,9 @@ data Person<T> {
 }
 
 class Probe {
-    @class
-    make() {
+    Self.make() -> Unit {
         let person = Person<Int> { name: "Ada", payload: 42 }
-        Tagged<Int>(42)
+        Tagged<Int>(42);
     }
 }
 "#,
@@ -413,7 +411,7 @@ fn generic_private_data_constructor_stays_restricted_after_specialization() {
 data Box<T> private(_ value: T)
 
 class Caller {
-    @class make() -> Box<Int> {
+    Self.make() -> Box<Int> {
         Box<Int>(42)
     }
 }
@@ -440,7 +438,7 @@ fn nullary_private_data_constructor_is_rejected_before_singleton_lowering() {
 data Marker private()
 
 class Caller {
-    @class make() -> Marker {
+    Self.make() -> Marker {
         Marker()
     }
 }
@@ -469,7 +467,7 @@ data Secret private {
 }
 
 class Caller {
-    @class make() -> Secret {
+    Self.make() -> Secret {
         Secret { value: 42 }
     }
 }
@@ -496,7 +494,7 @@ fn data_constructor_and_component_projection_in_body() {
 data Point(x: Int, y: Int)
 
 class Geometry {
-    @class test() -> Int {
+    Self.test() -> Int {
         let p = Point(x: 10, y: 20);
         p.x
     }
@@ -523,7 +521,7 @@ fn data_component_assignment_is_rejected() {
 data Point(x: Int, y: Int)
 
 class Geometry {
-    @class test() {
+    Self.test() -> Unit {
         let p = Point(x: 10, y: 20);
         p.x = 30;
     }
@@ -568,7 +566,7 @@ fn data_generic_box_specialization() {
 data Box<T>(_ value: T)
 
 class Container {
-    @class unbox() -> Int {
+    Self.unbox() -> Int {
         let b = Box(42);
         b.value
     }
@@ -590,8 +588,8 @@ fn projection_free_complete_pack_data_constructor_infers_pack() {
 data PackBox<***Ps: CompleteTypePack>(***Ps)
 
 class Runner {
-    @class make() -> PackBox<***(Int, String)> {
-        PackBox(1, "value")
+    Self.make() -> Unit {
+        let result = PackBox(1, "value")
     }
 }
 "#,
@@ -615,11 +613,11 @@ fn complete_pack_data_constructor_infers_nonzero_pack_without_expected_result() 
 data PackBox<***Ps: CompleteTypePack>(***Ps)
 
 class Probe {
-    @class exercise() {
+    Self.exercise() -> Unit {
         let single = PackBox(1)
         let many = PackBox(1, "value")
         let labeled = PackBox(1, labeled: true)
-        many
+        many;
     }
 }
 "#,
@@ -683,8 +681,8 @@ fn complete_pack_data_constructor_infers_exact_empty_pack_without_expected_resul
 data PackBox<***Ps: CompleteTypePack>(***Ps)
 
 class Probe {
-    @class exercise() {
-        PackBox()
+    Self.exercise() -> Unit {
+        let value = PackBox()
     }
 }
 "#,
@@ -723,8 +721,8 @@ fn complete_pack_data_constructor_empty_result_matches_cold_analysis() {
 data PackBox<***Ps: CompleteTypePack>(***Ps)
 
 class Probe {
-    @class exercise() {
-        PackBox()
+    Self.exercise() -> Unit {
+        let value = PackBox()
     }
 }
 "#;
@@ -786,8 +784,8 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class exercise() {
-        Envelope { id: 1, name: "Ada", age: 42 }
+    Self.exercise() -> Unit {
+        let value = Envelope { id: 1, name: "Ada", age: 42 }
     }
 }
 "#;
@@ -853,9 +851,9 @@ fn complete_pack_data_constructor_preserves_fixed_prefix_order_without_expected_
 data Prefixed<***Ps: CompleteTypePack>(_ prefix: Int, ***Ps)
 
 class Probe {
-    @class exercise() {
+    Self.exercise() -> Unit {
         let value = Prefixed(7, "tail", true)
-        value
+        value;
     }
 }
 "#,
@@ -914,9 +912,9 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class exercise() {
+    Self.exercise() -> Unit {
         let value = Envelope { id: 1, name: "Ada", age: 42 }
-        value
+        value;
     }
 }
 "#,
@@ -986,8 +984,7 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class
-    make<T>(value: T) where T <: Number {
+    Self.make<T>(value: T) where T <: Number {
         let wrapped = Envelope { id: 1, name: value }
         wrapped
     }
@@ -1034,8 +1031,7 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class
-    make<T>(value: T) {
+  Self.make<T>(value: T) -> Envelope<**{ name: T, age: Int }> {
         Envelope { id: 1, name: value, age: 42 }
     }
 }
@@ -1064,9 +1060,8 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class
-    make() {
-        Envelope { id: 1 }
+    Self.make() -> Unit {
+        let result = Envelope { id: 1 }
     }
 }
 "#,
@@ -1097,9 +1092,8 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class
-    make(_ dynamic: Dynamic) {
-        Envelope { id: 1, value: dynamic }
+    Self.make(_ dynamic: Dynamic) -> Unit {
+        let result = Envelope { id: 1, value: dynamic }
     }
 }
 "#,
@@ -1126,10 +1120,9 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    @class
-    make<T>(value: T) where T <: Number {
+    Self.make<T>(value: T) -> Unit where T <: Number {
         let missing
-        Envelope { id: 1, name: value, value: missing }
+        let result = Envelope { id: 1, name: value, value: missing }
     }
 }
 "#,
@@ -1219,7 +1212,7 @@ data Person {
 }
 
 class Directory {
-    @class check() -> String {
+    Self.check() -> String {
         let p = Person { name: "Alice", age: 30 };
         p.name
     }
@@ -1274,16 +1267,13 @@ data OrderTag()
 data Identifier<Tag> private(_ raw: Int)
 
 impl<Tag> Identifier<Tag> {
-    @class
-    fromInt(_ raw: Int) -> Identifier<Tag> { Identifier<Tag>(raw) }
+    Self.fromInt(_ raw: Int) -> Identifier<Tag> { Identifier<Tag>(raw) }
 }
 
 class Consumer {
-    @class
-    accept(_ id: Identifier<OrderTag>) -> Int { id.raw }
+    Self.accept(_ id: Identifier<OrderTag>) -> Int { id.raw }
 
-    @class
-    run() -> Int {
+    Self.run() -> Int {
         let order: Identifier<OrderTag> = Identifier<OrderTag>.fromInt(1)
         let user: Identifier<UserTag> = Identifier<UserTag>.fromInt(2)
         Consumer.accept(order)
@@ -1315,7 +1305,7 @@ class Consumer {
 #[test]
 fn data_declaration_cold_incremental_equivalence() {
     let module = test_module();
-    let source = "data Point(x: Int, y: Int)\nclass Geometry { @class test() -> Int { let p = Point(x: 10, y: 20); p.x } }\n";
+    let source = "data Point(x: Int, y: Int)\nclass Geometry { Self.test() -> Int { let p = Point(x: 10, y: 20); p.x } }\n";
     let parsed1 = telos_ast::parse(source, 0);
     assert!(parsed1.errors.is_empty(), "parse errors: {:#?}", parsed1.errors);
     let cold_analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed1.program)).expect("semantic test analysis should succeed");
@@ -1390,7 +1380,7 @@ fn data_cross_module_record_construction_order() {
     );
 
     let source_a = "data User { name: String, age: Int }\nexport User\n";
-    let source_b = "import schema.User\nclass App { @class make() -> User { User(age: 30, name: \"Alice\") } }\n";
+    let source_b = "import schema.User\nclass App { Self.make() -> User { User(age: 30, name: \"Alice\") } }\n";
 
     let mut session = telos_semantic::session::SemanticWorkspaceSession::new();
     let update = session
@@ -1459,8 +1449,7 @@ fn phantom_data_constructor_uses_compatible_expected_result_as_assumed_evidence(
 data Phantom<T>()
 
 class Probe {
-    @class
-    run() {
+    Self.run() -> Unit {
         let value: Phantom<Int> = Phantom()
     }
 }
@@ -1485,8 +1474,7 @@ fn phantom_data_constructor_without_context_remains_underconstrained() {
 data Phantom<T>()
 
 class Probe {
-    @class
-    run() {
+    Self.run() -> Unit {
         let value = Phantom()
     }
 }
@@ -1509,8 +1497,7 @@ fn phantom_data_constructor_does_not_default_row_without_context() {
 data PhantomRow<**Fs: RecordFields>()
 
 class Probe {
-    @class
-    run() {
+    Self.run() -> Unit {
         let value = PhantomRow()
     }
 }
@@ -1537,8 +1524,7 @@ fn phantom_data_constructor_expected_row_is_context_selected() {
 data PhantomRow<**Fs: RecordFields>()
 
 class Factory {
-    @class
-    make<T>(value: T) -> PhantomRow<**{ payload: T }> {
+    Self.make<T>(value: T) -> PhantomRow<**{ payload: T }> {
         PhantomRow()
     }
 }
@@ -1573,8 +1559,7 @@ fn data_constructor_source_and_expected_result_conflict_is_not_overridden() {
 data Phantom<T>(_ value: T)
 
 class Probe {
-    @class
-    run(_ value: Int) {
+    Self.run(_ value: Int) -> Unit {
         let result: Phantom<String> = Phantom(value)
     }
 }

@@ -242,9 +242,6 @@ impl ClassPresentation {
         let class_kw = if self.is_primitive { "native primitive class " } else { "class " };
         out.push_str(&format!("{}{}{} {{\n", class_kw, self.name, sup));
         for m in &self.members {
-            if m.side == DispatchSide::Class {
-                out.push_str("  @class\n");
-            }
             if let Some(ref eff) = m.effects {
                 out.push_str(&format!("  @{}\n", eff));
             }
@@ -255,7 +252,16 @@ impl ClassPresentation {
                 ImplementationKind::Intrinsic => "intrinsic ",
             };
             let primitive_kw = if m.is_primitive { "primitive " } else { "" };
-            out.push_str(&format!("  {}{}{}\n\n", impl_kw, primitive_kw, m.selector));
+            let side_head = if m.side == DispatchSide::Class {
+                if m.selector.starts_with('[') {
+                    "Self "
+                } else {
+                    "Self."
+                }
+            } else {
+                ""
+            };
+            out.push_str(&format!("  {}{}{}{}\n\n", impl_kw, primitive_kw, side_head, m.selector));
         }
         out.push_str("}\n");
         out

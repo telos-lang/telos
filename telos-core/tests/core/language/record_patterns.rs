@@ -4,8 +4,8 @@ use super::vm_support;
 fn record_pattern_remainder_binds_exact_unmatched_record_fields() {
     let source = r#"
 class Probe {
-  @class
-  run() {
+
+  Self.run() -> Bool {
     const source = { name: "Ada", age: 42, city: "Istanbul" }
     let { name, **rest } = source
     let { city, **_ } = source

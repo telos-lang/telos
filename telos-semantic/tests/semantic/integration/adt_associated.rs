@@ -17,9 +17,9 @@ data Weird {
   Marker(_ value: Int)
 }
 class Probe {
-  @class singleton() { Weird::Marker }
-  @class nullary() { Weird::Marker() }
-  @class payload() { Weird::Marker(1) }
+  Self.singleton() -> Dynamic { Weird::Marker }
+  Self.nullary() -> Weird { Weird::Marker() }
+  Self.payload() -> Weird { Weird::Marker(1) }
 }
 "#,
     );

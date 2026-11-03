@@ -147,7 +147,7 @@ let result = sum.eval()
 fn associated_behavior_invocations_dispatch_normally() {
     let src = r#"
 class MathUtils {
-  @class add(a: Int, b: Int) -> Int {
+  Self.add(a: Int, b: Int) -> Int {
     a + b
   }
 }

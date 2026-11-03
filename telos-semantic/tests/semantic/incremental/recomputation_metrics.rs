@@ -453,7 +453,7 @@ fn cross_module_alias_input(provider_source: &str, generation: u64) -> SemanticW
     let provider = module("alias_provider");
     let consumer = module("alias_consumer");
     let consumer_source: Arc<str> =
-        Arc::from("import alias_provider.Number\ntype Local = Number\nclass Consumer { @class use(_ value: Local) -> Int { 1 } }\n");
+        Arc::from("import alias_provider.Number\ntype Local = Number\nclass Consumer { Self.use(_ value: Local) -> Int { 1 } }\n");
     let provider_source: Arc<str> = Arc::from(provider_source.to_owned());
     let mut sources = BTreeMap::new();
     for (module_id, source) in [(provider.clone(), provider_source), (consumer.clone(), consumer_source)] {
@@ -529,11 +529,11 @@ fn unused_public_export_input(extra_export: bool, generation: u64) -> SemanticWo
     let provider = module("unused_provider");
     let consumer = module("unused_consumer");
     let provider_source: Arc<str> = if extra_export {
-        Arc::from("class Used { @class value() -> Int { 1 } }\nclass Unused {}\nexport Used\nexport Unused\n")
+        Arc::from("class Used { Self.value() -> Int { 1 } }\nclass Unused {}\nexport Used\nexport Unused\n")
     } else {
-        Arc::from("class Used { @class value() -> Int { 1 } }\nclass Unused {}\nexport Used\n")
+        Arc::from("class Used { Self.value() -> Int { 1 } }\nclass Unused {}\nexport Used\n")
     };
-    let consumer_source: Arc<str> = Arc::from("import unused_provider.Used\nclass Consumer { @class read() -> Int { Used.value() } }\n");
+    let consumer_source: Arc<str> = Arc::from("import unused_provider.Used\nclass Consumer { Self.read() -> Int { Used.value() } }\n");
     let mut sources = BTreeMap::new();
     for (module_id, source) in [(provider.clone(), provider_source), (consumer.clone(), consumer_source)] {
         let program = Arc::new(telos_ast::parse(&source, 0).program);
@@ -621,13 +621,13 @@ fn child_module(node: &SemanticNodeId) -> telos_modules::identity::ModuleId {
 fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(high_fanout_input("class Provider { @class value() -> Int { 1 } }\nexport Provider\n", 1))
+        .update(high_fanout_input("class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
         .expect("semantic test update should succeed");
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
     let updated = session
         .update(high_fanout_input(
-            "class Provider { @class value() -> String { \"changed\" } }\nexport Provider\n",
+            "class Provider { Self.value() -> String { \"changed\" } }\nexport Provider\n",
             2,
         ))
         .expect("semantic test update should succeed");
@@ -663,12 +663,12 @@ fn a6_high_fanout_recomputes_exact_consumers_not_reverse_importers() {
 fn a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(high_fanout_input("class Provider { @class value() -> Int { 1 } }\nexport Provider\n", 1))
+        .update(high_fanout_input("class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
         .expect("semantic test update should succeed");
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
     let updated = session
-        .update(high_fanout_input("class Provider { @class value() -> Int { 2 } }\nexport Provider\n", 2))
+        .update(high_fanout_input("class Provider { Self.value() -> Int { 2 } }\nexport Provider\n", 2))
         .expect("semantic test update should succeed");
     assert!(
         !updated.snapshot.has_errors(),
@@ -687,7 +687,7 @@ fn a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute()
 fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products() {
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .update(high_fanout_input("class Provider { @class value() -> Int { 1 } }\nexport Provider\n", 1))
+        .update(high_fanout_input("class Provider { Self.value() -> Int { 1 } }\nexport Provider\n", 1))
         .expect("semantic test update should succeed");
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
 
@@ -712,7 +712,7 @@ fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products()
 
     let updated = session
         .update(high_fanout_input(
-            "class Provider { @class value() -> Int { 1 } }\nclass Extra is Provider {}\nexport Provider\n",
+            "class Provider { Self.value() -> Int { 1 } }\nclass Extra is Provider {}\nexport Provider\n",
             2,
         ))
         .expect("semantic test update should succeed");
@@ -743,9 +743,9 @@ fn a6_high_fanout_unrelated_declaration_and_hierarchy_retain_existing_products()
 #[test]
 fn pa9_large_hierarchy_edit_isolates_unrelated_formal_products() {
     let provider_v1 =
-        "class BaseA { @class value() -> Int { 1 } }\nclass BaseB { @class value() -> String { \"b\" } }\nclass Provider is BaseA {}\nexport Provider\n";
+        "class BaseA { Self.value() -> Int { 1 } }\nclass BaseB { Self.value() -> String { \"b\" } }\nclass Provider is BaseA {}\nexport Provider\n";
     let provider_v2 =
-        "class BaseA { @class value() -> Int { 1 } }\nclass BaseB { @class value() -> String { \"b\" } }\nclass Provider is BaseB {}\nexport Provider\n";
+        "class BaseA { Self.value() -> Int { 1 } }\nclass BaseB { Self.value() -> String { \"b\" } }\nclass Provider is BaseB {}\nexport Provider\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let initial = incremental
         .update(high_fanout_input(provider_v1, 1))
@@ -913,11 +913,11 @@ fn high_fanout_input(provider_source: &str, generation: u64) -> SemanticWorkspac
         let reads_provider = index < EXACT_CONSUMER_COUNT;
         let source: Arc<str> = if reads_provider {
             Arc::from(format!(
-                "import fanout_provider.Provider\nclass Consumer{index:04} {{ @class read() -> Int {{ Provider.value() }} }}\n"
+                "import fanout_provider.Provider\nclass Consumer{index:04} {{ Self.read() -> Int {{ Provider.value() }} }}\n"
             ))
         } else if index == IMPORTER_COUNT - 1 && include_stable_body {
             Arc::from(format!(
-                "import fanout_provider.Provider\nclass Consumer{index:04} {{ @class stable() -> Int {{ 9 }} }}\n"
+                "import fanout_provider.Provider\nclass Consumer{index:04} {{ Self.stable() -> Int {{ 9 }} }}\n"
             ))
         } else {
             Arc::from(format!("import fanout_provider.Provider\nclass Consumer{index:04} {{}}\n"))
@@ -1454,7 +1454,7 @@ fn parity_input(step: usize, generation: u64) -> SemanticWorkspaceInput {
     };
     let value_return = if step == 4 { "String" } else { "Int" };
     let provider_source: Arc<str> = Arc::from(format!(
-        "class Base {{ @class value() -> {value_return} {{ {provider_body} }} }}\nclass Alt {{ @class value() -> Int {{ 1 }} }}{provider_field}{provider_extra}{provider_cycle}\ntype Alias = Base\nexport Base\nexport Alt\nexport Alias\n"
+        "class Base {{ Self.value() -> {value_return} {{ {provider_body} }} }}\nclass Alt {{ Self.value() -> Int {{ 1 }} }}{provider_field}{provider_extra}{provider_cycle}\ntype Alias = Base\nexport Base\nexport Alt\nexport Alias\n"
     ));
 
     let (imports, child_target, local_target) = if step == 7 {
@@ -1468,16 +1468,16 @@ fn parity_input(step: usize, generation: u64) -> SemanticWorkspaceInput {
     };
     let missing_body = if step == 11 { "Missing.value()" } else { "Base.value()" };
     let broken = if step == 14 {
-        "\nclass Broken { @class value() -> Int { \"x\" } }"
+        "\nclass Broken { Self.value() -> Int { \"x\" } }"
     } else if step == 15 {
-        "\nclass Broken { @class value() -> Int { 1 } }"
+        "\nclass Broken { Self.value() -> Int { 1 } }"
     } else {
         ""
     };
     let child_source: Arc<str> = Arc::from(format!(
-        "{imports}class Child is {child_target} {{}}\ntype Local = {local_target}\nclass Consumer {{ @class read(_ value: Local) -> Int {{ {missing_body} }} }}{broken}\n"
+        "{imports}class Child is {child_target} {{}}\ntype Local = {local_target}\nclass Consumer {{ Self.read(_ value: Local) -> Int {{ {missing_body} }} }}{broken}\n"
     ));
-    let c_source: Arc<str> = Arc::from("class Other { @class value() -> Int { 1 } }\nexport Other\n");
+    let c_source: Arc<str> = Arc::from("class Other { Self.value() -> Int { 1 } }\nexport Other\n");
 
     let mut sources = BTreeMap::new();
     let mut source_units = vec![(a.clone(), provider_source), (b.clone(), child_source)];

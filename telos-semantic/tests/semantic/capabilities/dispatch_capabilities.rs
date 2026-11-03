@@ -9,12 +9,11 @@ fn chained_dispatch_preserves_constructor_specialization_without_binding_storage
         r#"
 class Base {}
 class Derived is Base {
-  @constructor new() {}
+  init Self() {}
   derivedOnly() -> Int { 1 }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let y = Derived.new().derivedOnly()
   }
 }
@@ -47,20 +46,19 @@ fn multiple_hop_call_chain_preserves_each_intermediate_result() {
     let f = Fixture::new(
         r#"
 class C {
-  @constructor new() {}
+  init Self() {}
   value() -> Int { 1 }
 }
 class B {
-  @constructor new() {}
+  init Self() {}
   makeC() -> C { C.new() }
 }
 class A {
-  @constructor new() {}
+  init Self() {}
   makeB() -> B { B.new() }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = A.new().makeB().makeC().value()
   }
 }
@@ -84,14 +82,12 @@ fn wrong_class_instance_dispatch_side_is_not_laundered_into_dynamic_unknown() {
     let f = Fixture::new(
         r#"
 class CellNum {
-  @constructor new() {}
+  init Self() {}
   instanceOnly() -> Int { 1 }
-  @class
-  classOnly() -> Int { 1 }
+  Self.classOnly() -> Int { 1 }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let okClass = CellNum.classOnly()
     let okInstance = CellNum.new().instanceOnly()
     let badClass = CellNum.instanceOnly()
@@ -117,11 +113,9 @@ fn selector_label_mismatch_is_distinguished_from_argument_type_mismatch() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  consume(value: Int) -> Int { value }
+  Self.consume(value: Int) -> Int { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let good = Probe.consume(value: 1)
     let wrongShape = Probe.consume(1)
   }
@@ -145,17 +139,15 @@ fn argument_refutation_preserves_independently_known_call_return_type() {
     let f = Fixture::new(
         r#"
 class CellNum {
-  @constructor new() {}
+  init Self() {}
 
-  @class
-  fromInt(_ value: Int) -> CellNum {
+  Self.fromInt(_ value: Int) -> CellNum {
     CellNum.new()
   }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x = CellNum.fromInt("bad")
   }
 }
@@ -177,11 +169,10 @@ class Base {
   value() -> Int { 1 }
 }
 class Derived is Base {
-  @constructor new() {}
+  init Self() {}
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Derived.new().value()
   }
 }
@@ -200,16 +191,15 @@ fn receiver_specialization_survives_two_instance_dispatch_hops() {
     let f = Fixture::new(
         r#"
 class Leaf {
-  @constructor new() {}
+  init Self() {}
   value() -> String { "leaf" }
 }
 class Wrapper {
-  @constructor new() {}
+  init Self() {}
   leaf() -> Leaf { Leaf.new() }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Wrapper.new().leaf().value()
   }
 }
@@ -230,11 +220,9 @@ fn invalid_dispatch_argument_does_not_suppress_sibling_dispatch() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  consume(_ value: Int) -> String { "ok" }
+  Self.consume(_ value: Int) -> String { "ok" }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let bad = Probe.consume("wrong")
     let good = Probe.consume(1)
   }
@@ -253,24 +241,21 @@ fn constructor_super_chain_preserves_instance_and_class_side_results() {
     let f = Fixture::new(
         r#"
 class Base {
-  @constructor new() {}
+  init Self() {}
 
   value(_ n: Int) -> Int { n }
 
-  @class
-  label() -> String { "base" }
+  Self.label() -> String { "base" }
 }
 
 class Derived is Base {
   value(_ n: Int) -> Int { super.value(n) + 1 }
 
-  @class
-  label() -> String { super.label() }
+  Self.label() -> String { super.label() }
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let object = Derived.new()
     let number = object.value(4)
     let text = Derived.label()

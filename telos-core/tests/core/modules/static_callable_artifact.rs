@@ -264,7 +264,7 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
             (".telos", "expose .api\nexpose .main\n"),
             (
                 "api.telos",
-                "class Kernel {\n  @class\n  const entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }\n\n  @class\n  private hidden(_ value: Int) -> Int { value * 2 }\n\n  @class\n  ordinary(_ value: Int) -> Int { value + 1 }\n}\n\nlet runtimeValue = 7\n\nexport Kernel, runtimeValue\n",
+                "class Kernel {\n  \n  Self.const entry(_ value: Int) -> Int { Kernel.ordinary(Kernel.hidden(value)) }\n\n  \n  Self.private hidden(_ value: Int) -> Int { value * 2 }\n\n  \n  Self.ordinary(_ value: Int) -> Int { value + 1 }\n}\n\nlet runtimeValue = 7\n\nexport Kernel, runtimeValue\n",
             ),
             ("main.telos", ""),
         ],

@@ -305,7 +305,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
             (".telos", "expose .key\nexpose .main\n"),
             (
                 "key.telos",
-                "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
+                "class Key {\n  mut _n: Int\n\n  \n  init Self.call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
             ),
             ("main.telos", "System.print(\"keys loaded\")\n"),
         ],
@@ -313,7 +313,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     // Inside a method a bare `Key(..)` is a send to `self`, so the side
     // packages construct through `Key.call`.
     let side = |name: &str, class: &str, value: u32| {
-        let source = format!("from keys.key import Key\n\nclass {class} {{\n  @class\n  make -> Key {{ Key.call({value}) }}\n}}\n\nexport {class}\n");
+        let source = format!("from keys.key import Key\n\nclass {class} {{\n  \n  Self.make -> Key {{ Key.call({value}) }}\n}}\n\nexport {class}\n");
         package(
             &root,
             name,

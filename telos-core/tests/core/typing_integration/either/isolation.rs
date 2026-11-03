@@ -7,31 +7,31 @@ fn isolated_fixture() -> Fixture {
         semantic_source(),
         r#"
 class EitherIsolationProbe {
-    @class
-    mapOnParameter(_ source: Either<String, Int>) {
+
+    Self.mapOnParameter(_ source: Either<String, Int>) -> Unit {
         let mapped = source.map(|value| { value > 0 })
     }
 
-    @class
-    swapOnParameter(_ source: Either<String, Int>) {
+
+    Self.swapOnParameter(_ source: Either<String, Int>) -> Unit {
         let swapped = source.swap
     }
 
-    @class
-    liftOnParameter(_ source: Either<String, Int>) {
+
+    Self.liftOnParameter(_ source: Either<String, Int>) -> Unit {
         let lifted = EitherGenericProbe.lift(
             source,
             |value| { value > 0 }
         )
     }
 
-    @class
-    mergeOnParameter(_ source: Either<Int, Int>) {
+
+    Self.mergeOnParameter(_ source: Either<Int, Int>) -> Unit {
         let merged = EitherGenericProbe.merge(source)
     }
 
-    @class
-    flattenOnParameter(_ source: Either<String, Either<String, Int>>) {
+
+    Self.flattenOnParameter(_ source: Either<String, Either<String, Int>>) -> Unit {
         let flattened = EitherGenericProbe.flatten(source)
     }
 }

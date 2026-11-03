@@ -10,11 +10,8 @@ fn late_generic_failure_discards_dependent_sequence_and_preserves_independent_si
     let f = Fixture::new(
         r#"
 class Consumer {
-  @class reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
-  @class run() {
-    let independent = <Int, 1>[9]
-    let rejected = Consumer.reject(<Int, 1>[1])
-  }
+  Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
+  Self.run() -> Unit {
 }
 "#,
     );
@@ -37,13 +34,8 @@ fn successful_generic_and_partial_annotations_commit_sequences() {
     let f = Fixture::new(
         r#"
 class Consumer {
-  @class accept<T>(_ values: Vector<T, 1>) -> Int where T == Int { 0 }
-  @class run() {
-    let accepted = Consumer.accept(<Int, 1>[1])
-    let canonical: Vector<Int, 1> = [2]
-    let partial: Vector<_, _> = [3]
-    let explicit = <_, 1>[4]
-  }
+  Self.accept<T>(_ values: Vector<T, 1>) -> Int where T == Int { 0 }
+  Self.run() -> Unit {
 }
 
 "#,
@@ -62,8 +54,8 @@ fn late_failure_applies_to_list_and_array_families() {
         let source = format!(
             r#"
 class Consumer {{
-  @class reject<T>(_ values: {family}<T>) -> Int where T == String {{ 0 }}
-  @class run() {{ let rejected = Consumer.reject({literal}) }}
+  Self.reject<T>(_ values: {family}<T>) -> Int where T == String {{ 0 }}
+  Self.run() -> Unit {{ let rejected = Consumer.reject({literal}) }}
 }}
 "#
         );
@@ -83,9 +75,7 @@ fn canonical_generic_parameter_expectation_preserves_application_gate() {
         r#"
 class Consumer<T> {
   reject<U>(_ values: Vector<T, 1>, _ marker: U) -> Int where U == String { 0 }
-  @class run(_ consumer: Consumer<Int>) {
-    let rejected = consumer.reject(<Int, 1>[1], 42)
-  }
+  Self.run(_ consumer: Consumer<Int>) -> Unit {
 }
 "#,
     );
@@ -104,9 +94,9 @@ fn locally_solved_child_waits_for_parent_acceptance() {
         let source = format!(
             r#"
 class Consumer {{
-  @class identity<T>(_ values: Vector<T, 1>) -> Vector<T, 1> {{ values }}
-  @class both<T>(_ first: Vector<T, 1>, _ second: Vector<T, 1>) -> Int {{ 0 }}
-  @class run() {{
+  Self.identity<T>(_ values: Vector<T, 1>) -> Vector<T, 1> {{ values }}
+  Self.both<T>(_ first: Vector<T, 1>, _ second: Vector<T, 1>) -> Int {{ 0 }}
+  Self.run() -> Unit {{
     let result = Consumer.both(Consumer.identity(<Int, 1>[1]), {second})
   }}
 }}
@@ -129,13 +119,8 @@ fn rejected_context_preserves_independent_declaration_inside_argument_body() {
     let f = Fixture::new(
         r#"
 class Consumer {
-  @class apply<T>(_ f: (Int) -> Vector<T, 1>, _ second: Vector<T, 1>) -> Int { 0 }
-  @class run() {
-    let result = Consumer.apply(|value| {
-      let independent = <Int, 1>[9]
-      <Int, 1>[1]
-    }, <String, 1>["bad"])
-  }
+  Self.apply<T>(_ f: (Int) -> Vector<T, 1>, _ second: Vector<T, 1>) -> Int { 0 }
+  Self.run() -> Unit {
 }
 "#,
     );
@@ -149,11 +134,9 @@ fn deferred_child_commits_only_after_parent_supplies_result_evidence() {
     let f = Fixture::new(
         r#"
 class Consumer {
-  @class choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
-  @class use<U>(_ value: U, _ witness: U) -> U { value }
-  @class run() {
-    let result = Consumer.use(Consumer.choose(<Int, 1>[1]), 42)
-  }
+  Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
+  Self.use<U>(_ value: U, _ witness: U) -> U { value }
+  Self.run() -> Unit {
 }
 "#,
     );
@@ -168,12 +151,9 @@ fn failed_parent_discards_deferred_child_products() {
     let f = Fixture::new(
         r#"
 class Consumer {
-  @class choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
-  @class use<U>(_ value: U, _ witness: U) -> U { value }
-  @class run() {
-    let independent = <Int, 1>[9]
-    let result = Consumer.use(Consumer.choose(<Int, 1>[1]), missing)
-  }
+  Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
+  Self.use<U>(_ value: U, _ witness: U) -> U { value }
+  Self.run() -> Unit {
 }
 "#,
     );
@@ -193,8 +173,8 @@ fn row_generic_application_commits_only_after_row_and_type_checks() {
         let source = format!(
             r#"
 class Consumer {{
-  @class use<T, **R>(_ values: Vector<T, 1>, _ record: {{ value: T, **R }}) -> {{ value: T, **R }} {{ record }}
-  @class run() {{
+  Self.use<T, **R>(_ values: Vector<T, 1>, _ record: {{ value: T, **R }}) -> {{ value: T, **R }} {{ record }}
+  Self.run() -> Unit {{
     let result = Consumer.use(<Int, 1>[1], {{ value: {witness}, label: "kept" }})
   }}
 }}
@@ -309,9 +289,9 @@ trait Tagged {{}}
 data Status {{ Ready Waiting }}
 impl Tagged for Status::Ready {{}}
 class Consumer {{
-  @class choose<T, U>(_ values: Vector<Int, 1>, _ marker: T) -> U where T |= Tagged {{ 0 }}
-  @class use<U>(_ value: U, _ witness: U) -> U {{ value }}
-  @class run() {{
+  Self.choose<T, U>(_ values: Vector<Int, 1>, _ marker: T) -> U where T |= Tagged {{ 0 }}
+  Self.use<U>(_ value: U, _ witness: U) -> U {{ value }}
+  Self.run() -> Unit {{
     let independent = <Int, 1>[9]
     let result = Consumer.use(Consumer.choose(<Int, 1>[1], Status::{case}), 42)
   }}
@@ -344,12 +324,9 @@ fn unresolved_deferred_child_cannot_publish_through_a_fixed_parent_return() {
     let f = Fixture::new(
         r#"
 class Consumer {
-  @class choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
-  @class ignore<U>(_ value: U) -> Int { 42 }
-  @class run() {
-    let independent = <Int, 1>[9]
-    let result = Consumer.ignore(Consumer.choose(<Int, 1>[1]))
-  }
+  Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
+  Self.ignore<U>(_ value: U) -> Int { 42 }
+  Self.run() -> Unit {
 }
 "#,
     );
@@ -369,7 +346,7 @@ fn union_arms_jointly_authorize_one_real_sequence_argument() {
 class Left {{ use<T>(_ values: Vector<T, 1>) -> Int where T == Int {{ 0 }} }}
 class Right {{ use<T>(_ values: Vector<T, 1>) -> Int where T == {constraint} {{ 0 }} }}
 class Consumer {{
-  @class run(_ receiver: Left | Right) {{
+  Self.run(_ receiver: Left | Right) -> Unit {{
     let independent = <Int, 1>[9]
     let result = receiver.use(<Int, 1>[1])
   }}

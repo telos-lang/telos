@@ -8,9 +8,7 @@ fn static_generic_argument_is_a_canonical_static_integer_term() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    @class test() {
-        let value: Sized<Int, 3> = 0
-    }
+    Self.test() -> Unit {
 }
 "#,
     );
@@ -39,10 +37,7 @@ fn static_generic_application_preserves_distinct_integer_identity() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    @class test() {
-        let first: Sized<Int, 3> = 0
-        let second: Sized<Int, 4> = 0
-    }
+    Self.test() -> Unit {
 }
 "#,
     );
@@ -89,11 +84,7 @@ fn partial_static_generic_annotations_solve_both_parameter_domains() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    @class test(_ source: Sized<Int, 3>) {
-        let first: Sized<_, 3> = source
-        let second: Sized<Int, _> = source
-        let third: Sized<_, _> = source
-    }
+    Self.test(_ source: Sized<Int, 3>) -> Unit {
 }
 "#,
     );
@@ -131,10 +122,7 @@ fn signed_large_static_generic_arguments_are_exact() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    @class test(_ positive: Sized<Int, 100000000000000000000>, _ negative: Sized<Int, -100000000000000000000>) {
-        let first = positive
-        let second = negative
-    }
+    Self.test(_ positive: Sized<Int, 100000000000000000000>, _ negative: Sized<Int, -100000000000000000000>) -> Unit {
 }
 "#,
     );
@@ -154,16 +142,7 @@ fn vector_literal_explicit_and_contextual_holes_have_the_same_identity() {
     let fixture = Fixture::new(
         r#"
 class Container {
-    @class test() {
-        let a = <Int, 3>[1, 2, 3]
-        let b = <Int, _>[1, 2, 3]
-        let c = <_, 3>[1, 2, 3]
-        let d = <_, _>[1, 2, 3]
-        let e: Vector<Int, 3> = [1, 2, 3]
-        let f: Vector<Int, _> = [1, 2, 3]
-        let g: Vector<_, 3> = [1, 2, 3]
-        let h: Vector<_, _> = [1, 2, 3]
-    }
+    Self.test() -> Unit {
 }
 "#,
     );
@@ -199,7 +178,7 @@ fn vector_invalid_literals_never_publish_construction_products() {
         "let value: Array<Int> = <Int, 1>[1]",
         "let value: List<Int> = <Int, 1>[1]",
     ] {
-        let fixture = Fixture::new_allowing_internal_incidents(&format!("class Container {{ @class test() {{ {source} }} }}\n"));
+        let fixture = Fixture::new_allowing_internal_incidents(&format!("class Container {{ Self.test() -> Unit {{ {source} }} }}\n"));
         assert!(
             fixture
                 .analysis
@@ -223,7 +202,7 @@ fn vector_invalid_literals_never_publish_construction_products() {
 fn vector_runtime_sized_spreads_never_publish_construction_products() {
     for source_type in ["Array<Int>", "List<Int>"] {
         let fixture = Fixture::new_allowing_internal_incidents(&format!(
-            "class Container {{ @class test(_ source: {source_type}) {{ let value = <Int, _>[*source] }} }}\n"
+            "class Container {{ Self.test(_ source: {source_type}) -> Unit {{ let value = <Int, _>[*source] }} }}\n"
         ));
         assert!(
             fixture
@@ -244,7 +223,7 @@ fn vector_runtime_sized_spreads_never_publish_construction_products() {
 fn sequence_explanations_consume_the_checked_family() {
     use telos_semantic::checker::SequenceLiteralFamily;
     use telos_semantic::explain::{CollectionKind, ExplanationStep};
-    let fixture = Fixture::new("class Container { @class test() { let a = <Int>[1]; let v = <Int, 1>[1]; let l: List<Int> = [1] } }\n");
+    let fixture = Fixture::new("class Container { Self.test() -> Unit { let a = <Int>[1]; let v = <Int, 1>[1]; let l: List<Int> = [1] } }\n");
     fixture.assert_no_error_diagnostics();
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     assert_eq!(callable.sequence_literals.len(), 3);
@@ -263,7 +242,7 @@ fn sequence_explanations_consume_the_checked_family() {
 
 #[test]
 fn vector_symbolic_identity_spread_publishes_canonical_proof() {
-    let fixture = Fixture::new("class Copier<N: Int> { @class copy(_ source: Vector<Int, N>) -> Vector<Int, N> { <Int, N>[*source] } }\n");
+    let fixture = Fixture::new("class Copier<N: Int> { Self.copy(_ source: Vector<Int, N>) -> Vector<Int, N> { <Int, N>[*source] } }\n");
     fixture.assert_no_error_diagnostics();
     let callable = fixture.callable("Copier", "copy", telos_semantic::DispatchSide::Class);
     let resolution = callable.sequence_literals.values().next().expect("checked copy");
@@ -277,7 +256,7 @@ fn vector_symbolic_identity_spread_publishes_canonical_proof() {
 fn vector_symbolic_identity_spread_rejects_different_binders_and_arithmetic() {
     for literal in ["<Int, M>[*source]", "<Int, N>[0, *source]", "<Int, N>[*(), *source]"] {
         let fixture = Fixture::new_allowing_internal_incidents(&format!(
-            "class Copier<N: Int, M: Int> {{ @class copy(_ source: Vector<Int, N>) {{ let value = {literal} }} }}\n"
+            "class Copier<N: Int, M: Int> {{ Self.copy(_ source: Vector<Int, N>) -> Unit {{ let value = {literal} }} }}\n"
         ));
         assert!(
             fixture
@@ -296,7 +275,7 @@ fn vector_symbolic_identity_spread_rejects_different_binders_and_arithmetic() {
 #[test]
 fn vector_rejects_negative_concrete_extent_at_type_formation() {
     for annotation in ["Vector<Int, -1>", "Vector<_, -1>"] {
-        let fixture = Fixture::new_allowing_internal_incidents(&format!("class Container {{ @class test() {{ let value: {annotation} = [1] }} }}\n"));
+        let fixture = Fixture::new_allowing_internal_incidents(&format!("class Container {{ Self.test() -> Unit {{ let value: {annotation} = [1] }} }}\n"));
         assert!(
             fixture.analysis.snapshot.has_errors(),
             "negative concrete extent must be rejected: {annotation}"

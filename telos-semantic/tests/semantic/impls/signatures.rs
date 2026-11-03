@@ -122,7 +122,7 @@ fn test_class_side_inherent_member_contribution() {
 
     let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
 
-    let parsed = telos_ast::parse("impl Math {\n  @class\n  pi() -> Float { 3.14 }\n}\n", 0);
+    let parsed = telos_ast::parse("impl Math {\n  Self.pi() -> Float { 3.14 }\n}\n", 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let impl_stmt = match &parsed.program.statements[0] {
         telos_ast::ast::Statement::Impl(def) => def,
@@ -151,7 +151,7 @@ fn test_constructor_in_impl_rejected() {
 
     let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
 
-    let parsed = telos_ast::parse("impl User {\n  @constructor\n  make() { }\n}\n", 0);
+    let parsed = telos_ast::parse("impl User {\n  init Self.make() { }\n}\n", 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let impl_stmt = match &parsed.program.statements[0] {
         telos_ast::ast::Statement::Impl(def) => def,

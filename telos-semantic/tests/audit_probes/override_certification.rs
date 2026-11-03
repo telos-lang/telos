@@ -8,13 +8,11 @@ fn incompatible_override_must_not_certify_int() {
         r#"
 class Base { value() -> Int { return 1 } }
 class Child is Base {
-  @constructor
-  new() {}
+  init Self() {}
   value() -> String { return "wrong" }
 }
 class Probe {
-  @class
-  consume(_ x: Base) -> Int { return x.value() }
+  Self.consume(_ x: Base) -> Int { return x.value() }
 }
 "#,
     );
@@ -47,14 +45,14 @@ class Child is Base { accept(_ value: Object) -> Int { return 1 } }
 }
 
 #[test]
-fn unannotated_override_does_not_reject_body_derived_return() {
+fn explicitly_typed_override_is_accepted() {
     let f = Fixture::new(
         r#"
 class Base { toString() -> String { return "base" } }
 class Child is Base {
-  _value
-  @constructor new(_ value) { _value = value }
-  toString { "Child(" + _value + ")" }
+  _value: String
+  init Self(_ value: String) { _value = value }
+  toString() -> String { "Child(" + _value + ")" }
 }
 "#,
     );
@@ -109,8 +107,7 @@ fn captured_write_must_invalidate_previous_int_fact() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() -> Int {
+  Self.run() -> Int {
     let x: Int | String = 1
     let action = || { x = "changed" }
     action()
@@ -129,8 +126,8 @@ class Probe {
 fn applied_constructor_has_precise_static_type() {
     let f = Fixture::new(
         r#"
-class Box<T> { @constructor new() {} }
-class Probe { @class run() { let result = Box<Int>.new() } }
+class Box<T> { init Self() {} }
+class Probe { Self.run() -> Unit { let result = Box<Int>.new() } }
 "#,
     );
     f.assert_no_error_diagnostics();
@@ -147,10 +144,10 @@ fn generic_inheritance_source_accepts_base_parameter() {
     let f = Fixture::new(
         r#"
 class Base {}
-class Child<T> is Base { @constructor new() {} }
+class Child<T> is Base { init Self() {} }
 class Probe {
-  @class consume(_ value: Base) -> Int { return 1 }
-  @class run() { let result = Probe.consume(Child<Int>.new()) }
+  Self.consume(_ value: Base) -> Int { return 1 }
+  Self.run() -> Unit { let result = Probe.consume(Child<Int>.new()) }
 }
 "#,
     );
@@ -162,7 +159,7 @@ fn tuple_union_source_accepts_both_components() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class run() { let value: (Int | String, Int | String) = (1, 2) }
+  Self.run() -> Unit { let value: (Int | String, Int | String) = (1, 2) }
 }
 "#,
     );
@@ -174,7 +171,7 @@ fn tuple_union_source_accepts_heterogeneous_components() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class run() { let value: (Int | String, Int | String) = (1, "two") }
+  Self.run() -> Unit { let value: (Int | String, Int | String) = (1, "two") }
 }
 "#,
     );
@@ -187,7 +184,7 @@ class Probe {
 fn unit_spellings_have_one_source_identity() {
     let f = Fixture::new(
         r#"
-class Probe { @class run() { let a: Unit = (); let b: () = () } }
+class Probe { Self.run() -> Unit { let a: Unit = (); let b: () = () } }
 "#,
     );
     f.assert_no_error_diagnostics();
@@ -198,12 +195,9 @@ fn unit_literal_default_and_union_share_canonical_identity() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class explicit() -> Unit { () }
-  @class inferred() { () }
-  @class run() {
-    let default: Unit = ()
-    let alternative: Unit | Int = ()
-  }
+  Self.explicit() -> Unit { () }
+  Self.inferred() -> Unit { () }
+  Self.run() -> Unit {
 }
 "#,
     );

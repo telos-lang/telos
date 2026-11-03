@@ -29,7 +29,7 @@ trait SourceGenerator {
   nextBool -> Bool { self.nextU64 > 0 }
 }
 class SourceSequence {
-  @class seed(_ value: Int) -> SourceSequence { SourceSequence.new() }
+  Self.seed(_ value: Int) -> SourceSequence { SourceSequence.new() }
   nextU64 -> Int { WORD_MASK }
 }
 impl SourceGenerator for SourceSequence {}
@@ -81,7 +81,7 @@ trait Apply { apply<A>(_ input: A) -> Int where A |= Supplies }
 class Worker {}
 impl Apply for Worker { apply<B>(_ input: B) -> Int where B |= Supplies { input.value } }
 class Caller {
-  @class run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) }
+  Self.run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) }
 }
 
 let result = Worker.new().apply(Input.new())
@@ -588,7 +588,7 @@ fn enum_conformance_keeps_class_side_trait_requirement_error() {
         .module(
             "main",
             r#"trait ProbeIdentity {
-  @class empty -> Self
+  Self.empty -> Self
 }
 
 data ProbeEnum {
@@ -596,7 +596,7 @@ data ProbeEnum {
 }
 
 impl ProbeIdentity for ProbeEnum {
-  @class empty -> ProbeEnum { ProbeEnum::Empty }
+  Self.empty -> ProbeEnum { ProbeEnum::Empty }
 }
 "#,
         )
@@ -2113,242 +2113,38 @@ fn trait_defaults_preserve_abstract_self_and_use_canonical_argument_checking() {
 }
 
 #[test]
-fn trait_default_inferred_self_generic_and_associated_results_specialize_at_calls() {
-    let source = r#"trait Contract {
-  type Item
-  self_value() { self }
-  generic_value<T>(_ value: T) { value }
-  item_value(_ value: Self::Item) { value }
-}
-
-class Box {}
-impl Contract for Box { type Item = String }
-
-class Caller {
-  use_self(_ value: Box) { value.self_value() }
-  use_generic(_ value: Box) { value.generic_value(1) }
-  use_item(_ value: Box, _ item: String) { value.item_value(item) }
-}
-"#;
-    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+fn trait_default_without_declared_result_is_rejected() {
+    let fixture = WorkspaceFixture::new()
+        .module("main", "trait Contract { self_value() { self } }\n")
+        .analyze();
     assert!(
-        !fixture.analysis.snapshot.has_errors(),
-        "unexpected diagnostics: {:?}",
-        fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>()
+        fixture.analysis.snapshot.has_errors(),
+        "trait default methods must declare their result type"
     );
-
-    let trait_declaration = fixture.decl("main", "Contract");
-    let contract = fixture.analysis.snapshot.trait_surfaces.get(&trait_declaration).expect("Contract surface");
-    let member = |name: &str, slots: &[SelectorSlot]| {
-        contract
-            .get_by_selector(
-                &Selector::method(name, slots.to_vec().into_boxed_slice()).expect("member selector"),
-                DispatchSide::Instance,
-            )
-            .expect("trait member")
-    };
-    let self_member = member("self_value", &[]);
-    let generic_member = member("generic_value", &[SelectorSlot::Positional]);
-    let item_member = member("item_value", &[SelectorSlot::Positional]);
-
-    let self_signature = fixture
-        .analysis
-        .snapshot
-        .callable_signatures
-        .get(&self_member.callable)
-        .expect("Self signature");
-    let self_result = self_signature
-        .inferred_return
-        .as_ref()
-        .and_then(telos_semantic::types::evidence::TypeKnowledge::ty)
-        .expect("Self result");
-    assert!(matches!(fixture.analysis.snapshot.store.get(self_result), TypeData::SelfType(term) if term.owner == trait_declaration));
-
-    let generic_signature = fixture
-        .analysis
-        .snapshot
-        .callable_signatures
-        .get(&generic_member.callable)
-        .expect("generic signature");
-    let generic_result = generic_signature
-        .inferred_return
-        .as_ref()
-        .and_then(telos_semantic::types::evidence::TypeKnowledge::ty)
-        .expect("generic result");
-    let TypeData::Parameter(generic_result_parameter) = fixture.analysis.snapshot.store.get(generic_result) else {
-        panic!(
-            "expected declaration-owned method type parameter, got {:?}",
-            fixture.analysis.snapshot.store.get(generic_result)
-        );
-    };
-    assert!(
-        generic_signature
-            .generics
-            .as_ref()
-            .is_some_and(|generics| generics.parameters.contains(generic_result_parameter))
-    );
-
-    let item_signature = fixture
-        .analysis
-        .snapshot
-        .callable_signatures
-        .get(&item_member.callable)
-        .expect("associated signature");
-    let item_result = item_signature
-        .inferred_return
-        .as_ref()
-        .and_then(telos_semantic::types::evidence::TypeKnowledge::ty)
-        .expect("associated result");
-    assert!(matches!(fixture.analysis.snapshot.store.get(item_result), TypeData::AssociatedProjection(_)));
-
-    let box_type = fixture.analysis.snapshot.declarations.form(&fixture.decl("main", "Box")).expect("Box type");
-    let string_type = fixture
-        .analysis
-        .snapshot
-        .declarations
-        .form(&CoreDeclarationIds::default().string)
-        .expect("String type");
-    let int_type = fixture
-        .analysis
-        .snapshot
-        .declarations
-        .form(&CoreDeclarationIds::default().int)
-        .expect("Int type");
-    for (method, expected, needle) in [
-        ("use_self", box_type, "value.self_value()"),
-        ("use_generic", int_type, "value.generic_value(1)"),
-        ("use_item", string_type, "value.item_value(item)"),
-    ] {
-        let slots = if method == "use_item" {
-            vec![SelectorSlot::Positional, SelectorSlot::Positional]
-        } else {
-            vec![SelectorSlot::Positional]
-        };
-        let callable = CallableId::new(
-            CallableOwnerId::Declaration(fixture.decl("main", "Caller")),
-            Selector::method(method, slots.into_boxed_slice()).expect("caller selector"),
-            DispatchSide::Instance,
-        );
-        let analysis = fixture.analysis.snapshot.callable_analyses.get(&callable).unwrap_or_else(|| {
-            panic!(
-                "missing caller analysis {callable:?}; available={:?}",
-                fixture.analysis.snapshot.callable_analyses.keys().collect::<Vec<_>>()
-            )
-        });
-        let call = analysis
-            .expressions
-            .values()
-            .find(|expression| source.get(expression.range.start..expression.range.end) == Some(needle))
-            .unwrap_or_else(|| panic!("missing {needle} expression in {method}"));
-        assert_eq!(call.knowledge.ty(), Some(expected), "{method} result");
-        assert!(matches!(
-            call.trait_dispatch.as_ref(),
-            Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_))
-        ));
-    }
 }
-
 #[test]
-fn assumed_trait_default_dispatch_consumes_canonical_inferred_result() {
-    let source = r#"trait Label {
-  label() { "label" }
-}
-
-class Caller {
-  @class
-  render<T>(_ value: T) where T |= Label { value.label() }
-}
-"#;
-    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+fn assumed_trait_default_without_declared_result_is_rejected() {
+    let fixture = WorkspaceFixture::new()
+        .module("main", "trait Label { label() { \"label\" } }\n")
+        .analyze();
     assert!(
-        !fixture.analysis.snapshot.has_errors(),
-        "unexpected diagnostics: {:?}",
-        fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>()
-    );
-
-    let string_type = fixture
-        .analysis
-        .snapshot
-        .declarations
-        .form(&CoreDeclarationIds::default().string)
-        .expect("String type");
-    let callable = CallableId::new(
-        CallableOwnerId::Declaration(fixture.decl("main", "Caller")),
-        Selector::method("render", [SelectorSlot::Positional]).expect("render selector"),
-        DispatchSide::Class,
-    );
-    let analysis = fixture.analysis.snapshot.callable_analyses.get(&callable).expect("render analysis");
-    let call = analysis
-        .expressions
-        .values()
-        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("value.label()"))
-        .expect("label call expression");
-    assert_eq!(call.knowledge.ty(), Some(string_type));
-    let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection)) = &call.trait_dispatch else {
-        panic!("expected assumed dispatch, got {:?}", call.trait_dispatch);
-    };
-    assert!(
-        selection
-            .signature
-            .inferred_return
-            .as_ref()
-            .is_some_and(|result| result.ty() == Some(string_type))
+        fixture.analysis.snapshot.has_errors(),
+        "trait default methods must declare their result type"
     );
 }
-
 #[test]
-fn conformance_witness_uses_canonical_inferred_trait_default_contract() {
+fn conformance_witness_rejects_trait_default_without_declared_result() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Contract {
-  value() { "text" }
-}
-
-class Box {
-  value() -> Int { 1 }
-}
-
-impl Contract for Box {}
-"#,
+            "trait Contract { value() { \"text\" } }\nclass Box {}\nimpl Contract for Box {}\n",
         )
         .analyze();
-    let contract = fixture.decl("main", "Contract");
-    let requirement = fixture
-        .analysis
-        .snapshot
-        .trait_surfaces
-        .get(&contract)
-        .expect("Contract surface")
-        .get_by_selector(&Selector::method("value", []).expect("value selector"), DispatchSide::Instance)
-        .expect("value requirement")
-        .requirement
-        .clone();
-    let signature = fixture
-        .analysis
-        .snapshot
-        .callable_signatures
-        .get(&requirement.source_callable())
-        .expect("canonical default signature");
-    let string_type = fixture
-        .analysis
-        .snapshot
-        .declarations
-        .form(&CoreDeclarationIds::default().string)
-        .expect("String type");
-    assert!(signature.inferred_return.as_ref().is_some_and(|result| result.ty() == Some(string_type)));
-
-    let plan = fixture
-        .analysis
-        .snapshot
-        .conformance_witness_plans
-        .values()
-        .find(|plan| plan.source_module == fixture.decl("main", "Box").module)
-        .expect("Box conformance plan");
-    let requirement_view = plan.requirement_views.get(&requirement).expect("instantiated requirement");
-    assert_eq!(requirement_view.signature.published_return_knowledge().ty(), Some(string_type));
+    assert!(
+        fixture.analysis.snapshot.has_errors(),
+        "a conformance must not publish a trait default with an inferred result"
+    );
 }
-
 #[test]
 fn trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities() {
     let fixture = WorkspaceFixture::new()
@@ -2389,7 +2185,7 @@ fn trait_default_replays_external_nominal_callable_dependencies() {
         .module(
             "main",
             r#"class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 trait UsesApi {

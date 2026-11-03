@@ -19,7 +19,7 @@ data Weird {
   Marker(_ value: Int)
 }
 class Probe {
-  @class run() { &Weird::Marker... }
+  Self.run() -> Unit { let family = &Weird::Marker... }
 }
 "#,
     );
@@ -75,11 +75,11 @@ fn bound_subscript_reference_publishes_subscript_family_member() {
     let source: Arc<str> = Arc::from(
         r#"
 class Table {
-  [_ index] { index }
-  [_ index]=(_ value) { value }
+  [_ index: Int] -> Int { index }
+  [_ index]=(_ value: Int) { value }
 }
 class Probe {
-  @class run() {
+  Self.run() -> Int {
     let table = Table.new()
     let family = &table[_]
     family[1]

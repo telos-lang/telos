@@ -12,12 +12,12 @@ fn inherited_associated_lookup_keeps_descendant_lookup_and_ancestor_definition()
     let source: Arc<str> = Arc::from(
         r#"
 class Base {
-  @class make() { 1 }
+  Self.make() -> Int { 1 }
 }
 class Child is Base {
 }
 class Probe {
-  @class run() {
+  Self.run() -> Int {
     let make = &Child.make()
     make()
   }

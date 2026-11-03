@@ -49,7 +49,7 @@ fn generated_constructor_marks_only_allocator_as_compiler_internal() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "constructor_authority");
     let closure = vm
-        .compile_closure(module, "class Box { @constructor new() {} }\n")
+        .compile_closure(module, "class Box { init Self() {} }\n")
         .expect("constructor source should compile");
     let constants = vm.heap.closure(closure).callable.chunk.constants.clone();
 

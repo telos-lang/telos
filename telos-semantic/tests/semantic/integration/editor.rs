@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 #[test]
 fn editor_facade_returns_canonical_members_and_targets() {
-    let source = "class Box { @constructor new() {} value() -> Int { 1 } }\n";
+    let source = "class Box { init Self() {} value() -> Int { 1 } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();

@@ -16,8 +16,7 @@ fn source_self_signature_records_owner_and_dispatch_side() {
 class Base {
     instance() -> Self { ... }
 
-    @class
-    class_side() -> Self { ... }
+    Self.class_side() -> Self { ... }
 }
 
 class Derived is Base {}
@@ -69,13 +68,11 @@ fn declaration_generics_parameterize_class_side_templates() {
     let source: Arc<str> = Arc::from(
         r#"
 class Box<T> {
-    @constructor
-    new(value: T) {}
+    init Self(value: T) {}
 
     value() -> T { ... }
 
-    @class
-    class_value() -> T { ... }
+    Self.class_value() -> T { ... }
 }
 "#,
     );

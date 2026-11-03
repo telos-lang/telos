@@ -406,11 +406,11 @@ let oldVersionsIntact = ll2.size == 2 and ll2.get(10).isNone and ll2.get(20).unw
 class ComparisonCounter {
     mut _count: Int
 
-    @constructor
-    new() { _count = 0 }
 
-    reset() { _count = 0 }
-    increment() { _count = _count + 1 }
+    init Self() { _count = 0 }
+
+    reset() -> Int = _count = 0
+    increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
 
@@ -418,8 +418,8 @@ let comparisonCounter = ComparisonCounter.new()
 class CountedPoint {
     _value: Int
 
-    @constructor
-    new(_ value: Int) { _value = value }
+
+    init Self(_ value: Int) { _value = value }
 
     compare(_ other: CountedPoint) -> Ordering {
         comparisonCounter.increment()
@@ -657,7 +657,7 @@ discarded = empty
 let passed = versionsOk and objectOk and iteratorOk
 "#;
     let source = format!(
-        "class HeapPoint {{\n    _value: Int\n    @constructor\n    new(_ value: Int) {{ _value = value }}\n    compare(_ other: HeapPoint) -> Ordering {{ self._value <=> other.value }}\n    value -> Int {{ self._value }}\n}}\nclass HeapPayload {{\n    _value: Int\n    @constructor\n    new(_ value: Int) {{ _value = value }}\n    value -> Int {{ self._value }}\n}}\n{source}"
+        "class HeapPoint {{\n    _value: Int\n    \n    init Self(_ value: Int) {{ _value = value }}\n    compare(_ other: HeapPoint) -> Ordering {{ self._value <=> other.value }}\n    value -> Int {{ self._value }}\n}}\nclass HeapPayload {{\n    _value: Int\n    \n    init Self(_ value: Int) {{ _value = value }}\n    value -> Int {{ self._value }}\n}}\n{source}"
     );
     let (mut vm, module) = vm_support::run_inline(&source).expect("RangeMap GC retention fixture compiles and runs");
     assert!(
@@ -692,17 +692,17 @@ fn range_map_comparison_callbacks_reenter_allocate_and_fail_atomically() {
     let source = r#"
 class CallbackObserver {
     mut _count: Int
-    @constructor
-    new() { _count = 0 }
-    increment() { _count = _count + 1 }
+
+    init Self() { _count = 0 }
+    increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
 let callbackObserver = CallbackObserver.new()
 let mut sharedMap = RangeMap<CallbackPoint, Int>.new()
 class CallbackPoint {
     _value: Int
-    @constructor
-    new(_ value: Int) { _value = value }
+
+    init Self(_ value: Int) { _value = value }
     compare(_ other: CallbackPoint) -> Ordering {
         let observedSize = sharedMap.size
         callbackObserver.increment()
@@ -740,17 +740,17 @@ fn range_map_value_equality_callback_failure_is_atomic() {
     let source = r#"
 class EqualityObserver {
     mut _count: Int
-    @constructor
-    new() { _count = 0 }
-    increment() { _count = _count + 1 }
+
+    init Self() { _count = 0 }
+    increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
 let equalityObserver = EqualityObserver.new()
 class CallbackValue {
     _value: Int
-    @constructor
-    new(_ value: Int) { _value = value }
-    ==(_ other: Dynamic) {
+
+    init Self(_ value: Int) { _value = value }
+    ==(_ other: Dynamic) -> Bool {
         if other is not CallbackValue { return false }
         let observedSize = valueMap.size
         equalityObserver.increment()
@@ -886,17 +886,17 @@ fn range_map_complexity_scales_with_tree_height_and_affected_region() {
     let source = r#"
 class ComplexityCounter {
     mut _count: Int
-    @constructor
-    new() { _count = 0 }
-    reset() { _count = 0 }
-    increment() { _count = _count + 1 }
+
+    init Self() { _count = 0 }
+    reset() -> Int = _count = 0
+    increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
 let comparisonCounter = ComplexityCounter.new()
 class ComplexityPoint {
     _value: Int
-    @constructor
-    new(_ value: Int) { _value = value }
+
+    init Self(_ value: Int) { _value = value }
     compare(_ other: ComplexityPoint) -> Ordering {
         comparisonCounter.increment()
         self._value <=> other.value

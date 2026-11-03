@@ -135,7 +135,7 @@ trait Contract { foo() -> Int }
 data Subject(_ value: Int)
 impl Contract for Subject { foo() -> Int { self.value } }
 "#;
-    let source_class = source_instance.replace("trait Contract { foo()", "trait Contract { @class foo()");
+    let source_class = source_instance.replace("trait Contract { foo()", "trait Contract { Self.foo()");
     let declaration = DeclarationId::new(module.clone(), "Contract".into());
     let mut session = SemanticWorkspaceSession::new();
     let first = session
@@ -171,7 +171,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
         trait_def.members[0].behavior().is_some_and(|member| matches!(
             member,
             telos_ast::ast::BehaviorMember::Method(method)
-                if method.attributes.iter().any(|attribute| attribute.name == "class")
+                if method.side == telos_ast::ast::MemberSideSyntax::Class
         )),
         "parsed class-side requirement must carry Class side"
     );
@@ -258,7 +258,7 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
     let provider = location(&provider_path);
     let implementation = location(&impl_path);
     let provider_source = "trait Contract { foo() -> Int }\nexport Contract\n";
-    let provider_class = provider_source.replace("foo()", "@class foo()");
+    let provider_class = provider_source.replace("foo()", "Self.foo()");
     let impl_source = "from .provider import Contract\ndata Subject(_ value: Int)\nimpl Contract for Subject { foo() -> Int { self.value } }\nclass Caller { run(_ subject: Subject) -> Int { subject.foo() } }\nexport Subject\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
@@ -409,7 +409,7 @@ fn inferred_trait_result_replaces_conformance_plans_and_rechecks_clients() {
     use telos_semantic::impls::ConformanceCompleteness;
 
     let source_string = r#"trait Contract {
-  value() { "text" }
+  value() -> String { "text" }
   explicit() -> Bool { true }
   bodyless() -> String
 }

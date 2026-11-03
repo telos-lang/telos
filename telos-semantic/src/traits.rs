@@ -677,11 +677,7 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
 
     for (source_member_index, trait_member) in trait_def.members.iter().enumerate() {
         if let TraitMember::Property(property) = trait_member {
-            let side = if property.attributes.iter().any(|attribute| attribute.name == "class") {
-                DispatchSide::Class
-            } else {
-                DispatchSide::Instance
-            };
+            let side = crate::checker::declaration::syntax_side(property.side);
             let mut property_diagnostics = Vec::new();
             let formation_site = crate::types::annotation::TypeFormationSite::trait_member(
                 ctx.current_module.clone(),

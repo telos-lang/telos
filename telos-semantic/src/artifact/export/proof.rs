@@ -379,8 +379,33 @@ impl ProofExport<'_, '_> {
             P::Or(or) => wire::CallablePatternV1::Or {
                 alternatives: or.alternatives.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,
             },
-            P::Tuple(elements) => wire::CallablePatternV1::Tuple {
-                elements: elements.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,
+            P::Tuple(elements)
+                if elements.iter().enumerate().all(|(index, entry)| {
+                    matches!(&entry.coordinate, native::TuplePatternCoordinate::Positional { index: coordinate_index } if *coordinate_index == index)
+                        && entry.component_index == Some(index)
+                }) => wire::CallablePatternV1::Tuple {
+                elements: elements.iter().map(|entry| self.pattern(&entry.child)).collect::<Result<_, _>>()?,
+            },
+            P::Tuple(elements) => wire::CallablePatternV1::TupleCoordinates {
+                entries: elements
+                    .iter()
+                    .map(|entry| {
+                        Ok(wire::CallableTuplePatternEntryV1 {
+                            coordinate: match &entry.coordinate {
+                                native::TuplePatternCoordinate::Positional { index } => wire::CallableTuplePatternCoordinateV1::Positional {
+                                    index: u32::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows artifact index"))?,
+                                },
+                                native::TuplePatternCoordinate::Labeled { label } => wire::CallableTuplePatternCoordinateV1::Labeled { label: label.clone() },
+                            },
+                            component_index: entry
+                                .component_index
+                                .map(u32::try_from)
+                                .transpose()
+                                .map_err(|_| referential("tuple pattern component index overflows artifact index"))?,
+                            child: Box::new(self.pattern(&entry.child)?),
+                        })
+                    })
+                    .collect::<Result<_, ArtifactError>>()?,
             },
             P::List(list) => wire::CallablePatternV1::List {
                 prefix: list.prefix.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,

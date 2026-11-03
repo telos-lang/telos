@@ -13,7 +13,7 @@ fn structured_analysis_log_events_emitted_with_session_sequence() {
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).expect("create temp dir");
     let file_path = root.join("main.telos");
-    fs::write(&file_path, "class Main { main() {} }\n").expect("write main file");
+    fs::write(&file_path, "class Main { main() -> Unit {} }\n").expect("write main file");
 
     let (service, mut rx) = AnalysisService::new();
 
@@ -46,7 +46,7 @@ fn structured_analysis_log_events_emitted_with_session_sequence() {
 
     // Now edit file
     let uri = tower_lsp::lsp_types::Url::from_file_path(&file_path).unwrap();
-    let source = "class Main { main() { let y = 100; } }\n";
+    let source = "class Main { main() -> Unit { let y = 100; } }\n";
     let program = telos_ast::parse(source, 0).program;
     service.mark_open(uri.clone());
     let text: Arc<str> = Arc::from(source);

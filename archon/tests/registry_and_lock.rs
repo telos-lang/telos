@@ -28,7 +28,7 @@ fn create_synthetic_registry(reg_root: &Path) {
         )
         .unwrap();
         fs::write(rel_dir.join("src/.telos"), "// math package root\n").unwrap();
-        fs::write(rel_dir.join("src/lib.telos"), "public fn version() -> String { \"math\" }\n").unwrap();
+        fs::write(rel_dir.join("src/lib.telos"), "public fn version() -> String = \"math\"\n").unwrap();
         archon::registry::SourceDigest::compute_dir(&rel_dir).unwrap().to_string()
     };
 
@@ -54,7 +54,7 @@ fn append_registry_release(reg_root: &Path, version: &str, _cksum: &str) {
     )
     .unwrap();
     fs::write(rel_dir.join("src/.telos"), "// math package root\n").unwrap();
-    fs::write(rel_dir.join("src/lib.telos"), "public fn version() -> String { \"math\" }\n").unwrap();
+    fs::write(rel_dir.join("src/lib.telos"), "public fn version() -> String = \"math\"\n").unwrap();
     let actual_dig = archon::registry::SourceDigest::compute_dir(&rel_dir).unwrap().to_string();
 
     let index_file = reg_root.join("index/math.json");

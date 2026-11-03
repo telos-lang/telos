@@ -13,13 +13,11 @@ fn invalid_initializer_expression_contains_its_own_cause() {
     let fixture = Fixture::new(
         r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let x: Int = CellNum.new()
   }
 }
@@ -38,8 +36,7 @@ fn list_unknown_element_does_not_disappear() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let xs: List<Int> = [1, missing]
   }
 }
@@ -56,8 +53,7 @@ fn assumed_list_element_weakens_aggregate() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let xs: List<Int> = [1, value]
   }
 }
@@ -72,8 +68,7 @@ fn map_unknown_key_and_value_do_not_disappear() {
     let value_fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values = Map { key: missing }
   }
 }
@@ -88,8 +83,7 @@ class Probe {
     let key_fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values = Map { [missing]: 1 }
   }
 }
@@ -107,8 +101,7 @@ fn assumed_map_value_weakens_map_evidence() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let values = Map { key: value }
   }
 }
@@ -123,8 +116,7 @@ fn explicit_map_literal_requires_the_canonical_universe_head() {
     let canonical = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values = Map<String, Int> { key: 1 }
     let empty: Map<String, Int> = Map {}
   }
@@ -142,8 +134,7 @@ class Probe {
     let shadowed_value = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let Map = 1
     let values = Map { key: 1 }
   }
@@ -162,8 +153,7 @@ class Probe {
 class Map {}
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values = Map { key: 1 }
   }
 }
@@ -182,8 +172,7 @@ fn map_literal_specialization_uses_entry_and_context_evidence_without_defaulting
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let explicit = Map<String, Int> { ["key"]: 1 }
     let inferred = Map { [1]: "value" }
     let symbol_key = Map { key: 1 }
@@ -226,8 +215,7 @@ fn record_literal_computed_keys_project_literals_and_type_dynamic_tails() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ key: String, _ second: Symbol, _ value: Int, _ flag: Bool) {
+  Self.run(_ key: String, _ second: Symbol, _ value: Int, _ flag: Bool) -> Unit {
     let literal = { ["name"]: "A", [42]: 1, [true]: false, [#token]: 2 }
     let dynamic = { [key]: value }
     let joined = { [key]: value, [second]: flag }
@@ -293,8 +281,7 @@ fn record_literal_rejects_computed_keys_outside_field_key() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let invalid = { [1.0]: 2 }
   }
 }
@@ -308,8 +295,7 @@ fn record_initializer_for_canonical_map_annotation_suggests_explicit_map_head() 
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let associations: Map<String, Int> = { key: 1 }
   }
 }
@@ -326,8 +312,7 @@ fn tuple_and_record_members_preserve_unknown_and_assumed_state() {
     let unknown = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let pair = (1, missing)
     let record = {field: missing}
   }
@@ -342,8 +327,7 @@ class Probe {
     let assumed = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let pair = (1, value)
     let record = {field: value}
   }
@@ -360,8 +344,7 @@ fn tuple_pattern_preserves_unknown_source_reason() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let (left, right) = missing
   }
 }
@@ -378,8 +361,7 @@ fn tuple_pattern_preserves_causal_invalidity_without_suppressing_known_component
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let pair: Int = (1, 2)
     let (left, right) = pair
   }
@@ -402,8 +384,7 @@ fn exact_expansions_contribute_to_aggregate_shapes() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values: List<Int> = [1, 2]
     let list: List<Int> = [*values, 3]
     let tuple_values = (1, 2)
@@ -429,8 +410,7 @@ fn expected_record_field_guides_nested_empty_collection() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: { values: List<Int> } = {values: []}
   }
 }
@@ -456,8 +436,7 @@ fn open_record_expansion_preserves_tail_and_allows_disjoint_extension() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  spread<**R>(_ value: { known: Int, **R }) -> { known: Int, extra: Bool, **R } {
+  Self.spread<**R>(_ value: { known: Int, **R }) -> { known: Int, extra: Bool, **R } {
     let result = { **value, extra: true }
     result
   }
@@ -485,8 +464,7 @@ fn concrete_record_annotation_proves_open_extension_disjointness() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  extend<**R>(_ value: { known: Int, **R }) {
+  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit {
     let result: { known: Int, extra: Bool, **R } = { **value, extra: true }
   }
 }
@@ -504,8 +482,7 @@ fn open_record_extension_requires_proven_tail_absence() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  extend<**R>(_ value: { known: Int, **R }) {
+  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit {
     let result = { **value, extra: true }
   }
 }
@@ -534,8 +511,7 @@ fn duplicate_record_literal_field_has_explicit_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = { known: 1, known: 2 }
   }
 }
@@ -557,8 +533,7 @@ fn duplicate_record_literal_field_from_expansion_has_explicit_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let source = { known: 1 }
     let result = { **source, known: 2 }
   }
@@ -581,8 +556,7 @@ fn incompatible_open_record_expansions_have_explicit_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  merge<**R, **S>(
+  Self.merge<**R, **S>(
       _ left: { left: Int, **R },
       _ right: { right: Int, **S }
   ) {
@@ -607,8 +581,7 @@ fn map_expansion_does_not_fabricate_record_row() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let source = { base: 1 }
     let result = { **source, name: 2 }
   }
@@ -624,8 +597,7 @@ fn assumed_expansion_weakens_aggregate() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let values: List<Int> = [value]
     let list: List<Int> = [*values, 1]
   }
@@ -641,8 +613,7 @@ fn unknown_expansions_do_not_disappear() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let list: List<Int> = [*missing, 1]
     let tuple = (*missing, 1)
     let map = Map { **missing, key: 1 }
@@ -663,8 +634,7 @@ fn for_loop_preserves_iterable_unknown_reason() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     for value in missing {
       let copy = value
     }
@@ -683,14 +653,12 @@ fn invalid_known_dependency_remains_analyzable_with_causal_state() {
     let fixture = Fixture::new(
         r#"
 class CellNum {
-  @constructor
-  new() {}
+  init Self() {}
   value() -> Int { 1 }
 }
 
 class Probe {
-  @class
-  run(_ assumed: Int) {
+  Self.run(_ assumed: Int) -> Unit {
     let bad: Int = CellNum.new()
     let known = bad.value()
     let list: List<Int> = [1, assumed]

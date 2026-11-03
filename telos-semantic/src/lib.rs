@@ -178,7 +178,8 @@ pub use session::{
 };
 pub use signature::{
     CallableParameterSemantic, CallableSemanticSignature, CallableSignatureTable, ConstructorInitializationProduct, ConstructorInitializationTable,
-    ConstructorOrigin, ConstructorParameterField, FieldSemanticSignature, FieldSignatureTable, ReturnContractValidation,
+    ConstructorOrigin, ConstructorParameterField, FieldSemanticSignature, FieldSignatureTable, ReturnContractValidation, StoredPropertyBackingOrigin,
+    StoredPropertyProduct,
 };
 pub use snapshot::{ModuleQueryProducts, SemanticSnapshot};
 pub use source_index::{

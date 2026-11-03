@@ -65,8 +65,7 @@ fn class_object_dispatches_to_class_side_method() {
     register_nominal_declaration(&mut store, &mut decls, DeclarationId::new(module.clone(), "MathUtils".into()));
     let source = r#"
 class MathUtils {
-  @class
-  createDefault -> Int {
+  Self.createDefault -> Int {
     42
   }
 }
@@ -100,8 +99,7 @@ class Counter {
     _val
   }
 
-  @class
-  val -> String {
+  Self.val -> String {
     "CounterClass"
   }
 }
@@ -183,15 +181,13 @@ fn super_send_in_class_method_resolves_to_superclass_class_method() {
 
     let source = r#"
 class BaseFactory {
-  @class
-  createId -> Int {
+  Self.createId -> Int {
     100
   }
 }
 
 class SubFactory is BaseFactory {
-  @class
-  createId -> Int {
+  Self.createId -> Int {
     super.createId() + 5
   }
 }
@@ -210,9 +206,9 @@ fn class_side_methods_getters_and_setters_share_semantic_and_source_index_identi
     let fixture = Fixture::new(
         r#"
 class DispatchSurface {
-  @class make() -> Int { 1 }
-  @class value -> Int { 2 }
-  @class value=(_ next: Int) {}
+  Self.make() -> Int { 1 }
+  Self.value -> Int { 2 }
+  Self.value=(_ next: Int) {}
 }
 "#,
     );
@@ -246,7 +242,7 @@ fn class_side_trait_index_requirement_is_rejected_and_not_indexed_as_class_side(
     let fixture = Fixture::new_allowing_internal_incidents(
         r#"
 trait Indexed {
-  @class [_ index: Int] -> Int
+  Self [_ index: Int] -> Int
 }
 "#,
     );
@@ -278,16 +274,16 @@ fn dual_side_selector_does_not_collide() {
         r#"
 trait Ambiguous {
   foo() -> Int
-  @class foo() -> Int
+  Self.foo() -> Int
 }
 data Both(_ value: Int)
 impl Ambiguous for Both {
   foo() -> Int { self.value }
-  @class foo() -> Int { 2 }
+  Self.foo() -> Int { 2 }
 }
 class Caller {
-  @class classCall() -> Int { Both.foo() }
-  @class instanceCall(_ value: Both) -> Int { value.foo() }
+  Self.classCall() -> Int { Both.foo() }
+  Self.instanceCall(_ value: Both) -> Int { value.foo() }
 }
 "#,
     );
@@ -316,7 +312,7 @@ class Caller {
 fn instance_witness_rejected_for_class_requirement() {
     let fixture = Fixture::new_allowing_internal_incidents(
         r#"
-trait ClassOnly { @class bar() -> Int }
+trait ClassOnly { Self.bar() -> Int }
 class InstanceWitness {}
 impl ClassOnly for InstanceWitness {
   bar() -> Int { 1 }
@@ -350,7 +346,7 @@ fn class_witness_rejected_for_instance_requirement() {
 trait InstanceOnly { bar() -> Int }
 class ClassWitness {}
 impl InstanceOnly for ClassWitness {
-  @class bar() -> Int { 2 }
+  Self.bar() -> Int { 2 }
 }
 "#,
     );
@@ -378,10 +374,10 @@ impl InstanceOnly for ClassWitness {
 fn explicit_class_witness_satisfies_requirement() {
     let fixture = Fixture::new(
         r#"
-trait ClassOnly { @class bar() -> Int }
+trait ClassOnly { Self.bar() -> Int }
 class Subject {}
 impl ClassOnly for Subject {
-  @class bar() -> Int { 9 }
+  Self.bar() -> Int { 9 }
 }
 "#,
     );
@@ -402,9 +398,9 @@ impl ClassOnly for Subject {
 fn inherent_class_member_satisfies_trait_requirement() {
     let fixture = Fixture::new(
         r#"
-trait HasPi { @class pi -> Float }
+trait HasPi { Self.pi -> Float }
 class Math {
-  @class pi -> Float { 3.14159 }
+  Self.pi -> Float { 3.14159 }
 }
 impl HasPi for Math {}
 "#,
@@ -426,15 +422,15 @@ impl HasPi for Math {}
 fn class_side_getter_setter_requirements_round_trip() {
     let fixture = Fixture::new(
         r#"
-trait HasVersion { @class mut version: Int }
+trait HasVersion { Self mut version: Int }
 class Component {}
 impl HasVersion for Component {
-  @class version -> Int { 42 }
-  @class version=(_ next: Int) {}
+  Self.version -> Int { 42 }
+  Self.version=(_ next: Int) {}
 }
 class Caller {
-  @class read() -> Int { Component.version }
-  @class write() { Component.version = 7 }
+  Self.read() -> Int { Component.version }
+  Self.write() -> Unit { Component.version = 7 }
 }
 "#,
     );
@@ -462,7 +458,7 @@ class Caller {
 
 #[test]
 fn metadata_records_class_side() {
-    let fixture = Fixture::new("class Metadata { @class value() -> Int { 1 } }\n");
+    let fixture = Fixture::new("class Metadata { Self.value() -> Int { 1 } }\n");
     let callable = CallableId::new(fixture.decl("Metadata"), Selector::method("value", []).unwrap(), DispatchSide::Class);
     let signature = fixture
         .analysis
@@ -475,7 +471,7 @@ fn metadata_records_class_side() {
 
 #[test]
 fn source_index_records_class_side() {
-    let fixture = Fixture::new("class IndexedMetadata { @class value() -> Int { 1 } }\n");
+    let fixture = Fixture::new("class IndexedMetadata { Self.value() -> Int { 1 } }\n");
     let callable = CallableId::new(fixture.decl("IndexedMetadata"), Selector::method("value", []).unwrap(), DispatchSide::Class);
     let source = fixture
         .analysis

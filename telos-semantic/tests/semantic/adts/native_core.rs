@@ -25,7 +25,7 @@ fn bootstrapped_core_option_is_canonical_enum() {
     let case = analyze_adt(
         r#"
 class Test {
-    check_option(_ opt: Option<Int>) {
+    check_option(_ opt: Option<Int>) -> Int {
         match opt {
             Some(value) => value
             None => 0
@@ -72,7 +72,7 @@ native data Option<T> {
 }
 
 class Test {
-    check_option(_ opt: Option<Int>) {
+    check_option(_ opt: Option<Int>) -> Int {
         match opt {
             Some(value) => value
             None => 0
@@ -109,7 +109,7 @@ native data Result<T, E> {
 }
 
 class Test {
-    check_result(_ res: Result<Int, String>) {
+    check_result(_ res: Result<Int, String>) -> Int {
         match res {
             Ok(v) => v
             Error(_) => 0
@@ -148,7 +148,7 @@ native data Ordering {
 }
 
 class Test {
-    check_ordering(_ ord: Ordering) {
+    check_ordering(_ ord: Ordering) -> Int {
         match ord {
             Less => 0
             Equal => 1
@@ -177,7 +177,7 @@ class Test {
 fn test_bool_remains_primitive_not_enum() {
     let source = r#"
 class Test {
-    check_bool(_ b: Bool) {
+    check_bool(_ b: Bool) -> Int {
         if b { 1 } else { 0 }
     }
 }
@@ -195,11 +195,9 @@ fn source_and_generated_generic_return_forms_publish_same_canonical_type() {
     let fixture = crate::semantic::support::Fixture::new(
         r#"
 class Probe {
-  @class
-  keep<T>(_ value: T) -> List<T> { mystery() }
+  Self.keep<T>(_ value: T) -> List<T> { mystery() }
 
-  @class
-  run(_ value: Int) {
+  Self.run(_ value: Int) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -258,8 +256,7 @@ fn bootstrapped_and_native_option_constructor_application_have_same_shape() {
     let bootstrapped = analyze_adt(
         r#"
 class Test {
-  @class
-  make() -> Option<Int> { Option::Some(1) }
+  Self.make() -> Option<Int> { Option::Some(1) }
 }
 "#,
     );
@@ -271,8 +268,7 @@ native data Option<T> {
 }
 
 class Test {
-  @class
-  make() -> Option<Int> { Option::Some(1) }
+  Self.make() -> Option<Int> { Option::Some(1) }
 }
 "#,
     );

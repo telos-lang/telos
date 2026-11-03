@@ -762,7 +762,7 @@ fn test_callable_signature_projects_all_parameter_and_return_record_keys() {
     let source_a = r#"
 const Key: Symbol = #token
 class Box {
-  @class transform(_ value: { [Key]: Int }) -> { [Key]: Int } { value }
+  Self.transform(_ value: { [Key]: Int }) -> { [Key]: Int } { value }
 }
 
 

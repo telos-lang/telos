@@ -74,7 +74,7 @@ let payload = Weird::Marker(1, 2)
 fn class_side_call_uses_ordinary_dispatch_without_associated_lowering() {
     let source = r#"
 class Factory {
-  @class make(value: Int) -> Int {
+  Self.make(value: Int) -> Int {
     value
   }
 }
@@ -177,9 +177,9 @@ fn interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range(
     let source = r#"
 class Box<T> {
   _value: T
-  @constructor
-  new(_ value: T) { _value = value }
-  toString { "box" }
+
+  init Self(_ value: T) { _value = value }
+  toString -> String = "box"
 }
 
 let integer = Box<Int>.new(1)

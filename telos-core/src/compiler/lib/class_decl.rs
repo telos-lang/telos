@@ -1,5 +1,5 @@
 use crate::bytecode::Bytecode;
-use crate::compiler::attributes::{AttributeRegistry, CompileMode, ExpandCtx, expand_class_attributes};
+use crate::compiler::attributes::{AttributeRegistry, CompileMode, ExpandCtx, expand_class_attributes, storage_fields_for_class, stored_property_accessors};
 use crate::interner::Symbol;
 use crate::method::{
     MemberVisibility, MethodKind, MethodObject, RestLayout, RestMode as RuntimeRestMode, Signature, SignatureKind, encode_label_component, encode_selector,
@@ -55,8 +55,8 @@ mod bodyless_member_tests {
 }
 
 /// Attribute names handled entirely by the compiler itself — the guard weave
-/// (`@requires`/`@ensures`/`@invariant`), the field-derive (`@construct`,
-/// `@data`, U-ANNOT-LAYOUT), or the closed-hierarchy bookkeeping (`@sealed`)
+/// (`@requires`/`@ensures`/`@invariant`), the field-derive (`@data`,
+/// U-ANNOT-LAYOUT), or the closed-hierarchy bookkeeping (`@sealed`)
 /// — that carry no matching `Attribute`-subclass runtime instance and
 /// therefore emit no `Name.new(args)`/`__attach` codegen (M-ATTR-ROOT,
 /// `attribute-classes.md` §"What the compiler lowers"). `@On` is *not* in
@@ -90,20 +90,6 @@ pub(crate) fn member_visibility(visibility: Visibility) -> MemberVisibility {
 fn validate_rest_usage(member: &ClassMember) -> Result<(), CompilerError> {
     match member {
         ClassMember::Method(method) => {
-            let is_constructor = method.is_constructor
-                || method
-                    .attributes
-                    .iter()
-                    .any(|attribute| matches!(attribute.kind, AttrKind::Builtin(BuiltinAttr::Constructor)) || attribute.name == "constructor");
-            if is_constructor {
-                if let Some(rest) = method.params.iter().find(|param| param.is_rest()) {
-                    // F.3 leaves constructor/factory rest capture outside its
-                    // method-body ABI. Reject before selector creation and
-                    // method installation until that scope is specified.
-                    return Err(CompilerError::RestModeUnsupportedForMember(rest.range));
-                }
-                return Ok(());
-            }
             let positional: Vec<_> = method.params.iter().filter(|p| p.rest_mode == RestMode::Positional).collect();
             let labeled: Vec<_> = method.params.iter().filter(|p| p.rest_mode == RestMode::Labeled).collect();
             let complete: Vec<_> = method.params.iter().filter(|p| p.rest_mode == RestMode::Complete).collect();
@@ -140,12 +126,17 @@ fn validate_rest_usage(member: &ClassMember) -> Result<(), CompilerError> {
                 }
             }
         }
+        ClassMember::Initializer(initializer) => {
+            if let Some(rest) = initializer.params.iter().find(|param| param.is_rest()) {
+                return Err(CompilerError::RestModeUnsupportedForMember(rest.range));
+            }
+        }
         ClassMember::Index(index) => {
             if let Some(rest) = index.params.iter().find(|param| param.is_rest()) {
                 return Err(CompilerError::RestModeUnsupportedForMember(rest.range));
             }
         }
-        ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::TypeMember(_) => {}
+        ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::TypeMember(_) => {}
     }
     Ok(())
 }
@@ -190,7 +181,7 @@ pub(crate) fn rest_selector(name: &str, params: &[telos_ast::ast::ParameterDef])
 /// legally use the same spelling.
 fn abstract_member_key(member: &ClassMember, interner: &mut crate::interner::Interner) -> Result<Option<(bool, Symbol)>, CompilerError> {
     let (is_static, selector) = match member {
-        ClassMember::Method(method) if !method.is_constructor => {
+        ClassMember::Method(method) => {
             let arity = checked_send_arity("method declaration", method.params.len(), method.range)?;
             let sig_kind = SignatureKind::Method(arity);
             let rest = rest_layout(&method.params, interner);
@@ -200,10 +191,10 @@ fn abstract_member_key(member: &ClassMember, interner: &mut crate::interner::Int
                 let labels: Vec<Option<String>> = method.params.iter().map(|param| param.label.clone()).collect();
                 encode_selector(&method.name, &labels, sig_kind)
             };
-            (method.is_static, selector)
+            (method.side == telos_ast::ast::MemberSideSyntax::Class, selector)
         }
-        ClassMember::Getter(getter) => (getter.is_static, make_signature(&getter.name, SignatureKind::Getter)),
-        ClassMember::Setter(setter) => (setter.is_static, make_signature(&setter.name, SignatureKind::Setter)),
+        ClassMember::Getter(getter) => (getter.side == telos_ast::ast::MemberSideSyntax::Class, make_signature(&getter.name, SignatureKind::Getter)),
+        ClassMember::Setter(setter) => (setter.side == telos_ast::ast::MemberSideSyntax::Class, make_signature(&setter.name, SignatureKind::Setter)),
         ClassMember::Index(index) => {
             let arity = checked_send_arity("subscript declaration", index.params.len(), index.range)?;
             let labels: Vec<Option<String>> = index.params.iter().map(|param| param.label.clone()).collect();
@@ -219,6 +210,15 @@ fn abstract_member_key(member: &ClassMember, interner: &mut crate::interner::Int
         _ => return Ok(None),
     };
     Ok(Some((is_static, interner.intern(&selector))))
+}
+
+fn simple_method_selector(method: &telos_ast::ast::MethodDef) -> String {
+    let labels: Vec<Option<String>> = method.params.iter().map(|parameter| parameter.label.clone()).collect();
+    encode_selector(
+        &method.name,
+        &labels,
+        SignatureKind::Method(method.params.len().try_into().unwrap_or(u8::MAX)),
+    )
 }
 
 /// Source parsing catches this first; compiler passes can synthesize members,
@@ -250,8 +250,9 @@ impl<'vm> Compiler<'vm> {
     /// setter/constructor member at a time attached via [`Bytecode::Method`].
     ///
     /// Before any of that, runs the U-ANNOT-CONTRACTS/U-ANNOT-LAYOUT
-    /// attribute-expansion pass ([`expand_class_attributes`]): derives
-    /// `@construct`'s constructor, weaves `@requires`/`@ensures`/`@invariant`
+    /// attribute-expansion pass ([`expand_class_attributes`]): projects the
+    /// canonical `deriving Init` construction path and `@data` primary
+    /// constructor, weaves `@requires`/`@ensures`/`@invariant`
     /// guards (mode-gated per [`CompileMode`]), and resolves
     /// `attr.unknown`/`attr.illegal_target` legality — all *before* field
     /// collection and layout build see the class's final member list.
@@ -322,13 +323,14 @@ impl<'vm> Compiler<'vm> {
         // list — `class_parents` is read-only here, `interner` mutable).
         let is_attribute_class = class_def.superclass_ref().is_some_and(|sc| sc.leaf_name() == "Attribute");
         let universe_module = self.vm.universe_module();
-        let (constructor_initializations, callable_signatures, constructor_super_initializers, constructor_module) =
-            self.lowering().map_or((None, None, None, None), |lowering| {
+        let (constructor_initializations, callable_signatures, constructor_super_initializers, constructor_module, stored_property_products) =
+            self.lowering().map_or((None, None, None, None, None), |lowering| {
                 (
                     Some(lowering.constructor_initializations.clone()),
                     Some(lowering.callable_signatures.clone()),
                     Some(lowering.constructor_super_initializers.clone()),
                     Some(lowering.module.clone()),
+                    lowering.stored_properties.get(&telos_semantic::identity::DeclarationId::new(lowering.module.clone(), class_def.name.clone().into())).cloned(),
                 )
             });
         let constructor_owner = constructor_module.map(|module| telos_semantic::identity::DeclarationId::new(module, class_def.name.clone().into()));
@@ -344,10 +346,15 @@ impl<'vm> Compiler<'vm> {
             callable_signatures: callable_signatures.as_deref(),
             constructor_owner,
             constructor_super_initializers: constructor_super_initializers.as_ref(),
+            stored_properties: stored_property_products.as_deref(),
             constructor_products_by_range: Default::default(),
         };
         let registry = AttributeRegistry::new();
         let (mut class_def, mut constructor_projections) = expand_class_attributes(class_def, &mut ctx, &registry, is_attribute_class)?;
+        if let (Some(products), Some(signatures)) = (stored_property_products.as_deref(), callable_signatures.as_deref()) {
+            let accessors = stored_property_accessors(&class_def, products, signatures)?;
+            class_def.members.extend(accessors);
+        }
         drop(ctx);
         // Native source members are declaration anchors for the descriptor
         // installer, not bytecode bodies. Their implementation kind is the
@@ -355,24 +362,23 @@ impl<'vm> Compiler<'vm> {
         // before removing them from this source compilation unit.
         class_def.members.retain(|member| match member {
             ClassMember::Method(method) => method.implementation != ImplementationKind::Native,
+            ClassMember::Initializer(initializer) => initializer.implementation != ImplementationKind::Native,
             ClassMember::Getter(getter) => getter.implementation != ImplementationKind::Native,
             ClassMember::Setter(setter) => setter.implementation != ImplementationKind::Native,
             ClassMember::Index(index) => index.implementation != ImplementationKind::Native,
             ClassMember::TypeMember(_) => false,
-            ClassMember::Field(_) | ClassMember::Delegation(_) => true,
+            ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) => true,
         });
         for projection in &mut constructor_projections {
             projection.factory_member = class_def
                 .members
                 .iter()
-                .position(|member| matches!(member, ClassMember::Method(method) if method.range == projection.range && method.is_static && method.attributes.iter().any(|attribute| attribute.name == "constructor")))
+                .position(|member| matches!(member, ClassMember::Method(method) if method.range == projection.range && method.side == telos_ast::ast::MemberSideSyntax::Class && simple_method_selector(method) == projection.factory.selector.encode()))
                 .ok_or_else(|| CompilerError::Message(format!("constructor.semantic_projection_missing: factory `{}`", projection.factory.selector.encode())))?;
             projection.initializer_member = class_def
                 .members
                 .iter()
-                .position(
-                    |member| matches!(member, ClassMember::Method(method) if method.range == projection.range && method.is_constructor && !method.is_static),
-                )
+                .position(|member| matches!(member, ClassMember::Method(method) if method.range == projection.range && method.side == telos_ast::ast::MemberSideSyntax::Instance && simple_method_selector(method) == projection.initializer.selector.encode()))
                 .ok_or_else(|| {
                     CompilerError::Message(format!(
                         "constructor.semantic_projection_missing: initializer `{}`",
@@ -395,8 +401,9 @@ impl<'vm> Compiler<'vm> {
             validate_rest_usage(member)?;
             match member {
                 ClassMember::Method(method) => validate_declaration_labels(&method.params)?,
+                ClassMember::Initializer(initializer) => validate_declaration_labels(&initializer.params)?,
                 ClassMember::Index(index) => validate_declaration_labels(&index.params)?,
-                ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::TypeMember(_) => {}
+                ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::TypeMember(_) => {}
             }
         }
         // Retained class-level attributes (M-ATTR-ROOT): needed after
@@ -408,6 +415,7 @@ impl<'vm> Compiler<'vm> {
         let name_sym = self.vm.interner.intern(&class_def.name);
         let target_decl = telos_modules::DeclarationId::new(self.vm.heap.module(self.module).id.clone(), class_def.name.clone().into_boxed_str());
         let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
+        let storage_fields = storage_fields_for_class(&class_def, stored_property_products.as_deref().unwrap_or_default())?;
 
         // Pass -1: duplicate-member scan (U-CTOR §3.2).
         // - Duplicate field declarations -> `class.duplicate_field`
@@ -427,47 +435,31 @@ impl<'vm> Compiler<'vm> {
             for (member_index, member) in class_def.members.iter().enumerate() {
                 let (key, display, member_name_range) = match member {
                     ClassMember::Field(f) => (MemberKey::Field(f.name.clone()), f.name.clone(), f.range),
+                    ClassMember::StoredProperty(property) => (MemberKey::Field(property.name.clone()), property.name.clone(), property.range),
                     ClassMember::Method(m) => {
-                        let is_constructor = m.is_constructor || m.attributes.iter().any(|a| a.name == "constructor");
-                        let is_class_side = if m.is_constructor { false } else { m.is_static || is_constructor };
-                        let projection = if m.is_constructor {
-                            Some(
-                                initializer_by_member
-                                    .get(&member_index)
-                                    .ok_or_else(|| CompilerError::Message(format!("constructor.semantic_projection_missing: initializer `{}`", m.name)))?,
-                            )
-                        } else if m.attributes.iter().any(|attribute| attribute.name == "constructor") {
-                            Some(
-                                factory_by_member
-                                    .get(&member_index)
-                                    .ok_or_else(|| CompilerError::Message(format!("constructor.semantic_projection_missing: factory `{}`", m.name)))?,
-                            )
-                        } else {
-                            None
-                        };
+                        let projection = factory_by_member.get(&member_index).or_else(|| initializer_by_member.get(&member_index));
                         let sel = if let Some(projection) = projection {
-                            if m.is_constructor {
-                                projection.initializer.selector.encode()
-                            } else {
+                            if factory_by_member.contains_key(&member_index) {
                                 projection.factory.selector.encode()
+                            } else {
+                                projection.initializer.selector.encode()
                             }
                         } else if m.params.iter().any(telos_ast::ast::ParameterDef::is_rest) {
                             rest_selector(&m.name, &m.params)
                         } else {
-                            let subject = if is_constructor { "constructor declaration" } else { "method declaration" };
-                            let kind = SignatureKind::Method(checked_send_arity(subject, m.params.len(), m.range)?);
+                            let kind = SignatureKind::Method(checked_send_arity("method declaration", m.params.len(), m.range)?);
                             let labels: Vec<Option<String>> = m.params.iter().map(|p| p.label.clone()).collect();
                             encode_selector(&m.name, &labels, kind)
                         };
-                        (MemberKey::Selector(is_class_side, sel.clone()), sel, m.name_range)
+                        (MemberKey::Selector(m.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()), sel, m.name_range)
                     }
                     ClassMember::Getter(g) => {
                         let sel = encode_selector(&g.name, &[], SignatureKind::Getter);
-                        (MemberKey::Selector(g.is_static, sel.clone()), sel, g.name_range)
+                        (MemberKey::Selector(g.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()), sel, g.name_range)
                     }
                     ClassMember::Setter(s) => {
                         let sel = encode_selector(&s.name, &[], SignatureKind::Setter);
-                        (MemberKey::Selector(s.is_static, sel.clone()), sel, s.name_range)
+                        (MemberKey::Selector(s.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()), sel, s.name_range)
                     }
                     ClassMember::Index(idx) => {
                         let labels: Vec<Option<String>> = idx.params.iter().map(|p| p.label.clone()).collect();
@@ -478,6 +470,15 @@ impl<'vm> Compiler<'vm> {
                         };
                         let sel = encode_selector("", &labels, kind);
                         (MemberKey::Selector(false, sel.clone()), sel, idx.name_range)
+                    }
+                    ClassMember::Initializer(initializer) => {
+                        let name = match &initializer.factory {
+                            telos_ast::ast::InitializerFactorySyntax::Primary { .. } => "call",
+                            telos_ast::ast::InitializerFactorySyntax::Named { name, .. } => name,
+                        };
+                        let labels: Vec<Option<String>> = initializer.params.iter().map(|parameter| parameter.label.clone()).collect();
+                        let selector = encode_selector(name, &labels, SignatureKind::Method(checked_send_arity("initializer declaration", initializer.params.len(), initializer.range)?));
+                        (MemberKey::Selector(true, selector.clone()), selector, initializer.factory.name_range())
                     }
                     ClassMember::Delegation(_) => continue,
                     ClassMember::TypeMember(_) => continue,
@@ -502,7 +503,7 @@ impl<'vm> Compiler<'vm> {
                 }
                 if let ClassMember::Method(method) = member
                     && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
-                    && let Some(first_span) = rest_families.insert((method.is_static, method.name.clone()), member_name_range)
+                    && let Some(first_span) = rest_families.insert((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()), member_name_range)
                 {
                     let source = self.source_text();
                     let (first_line, first_col) = crate::diagnostics::line_col(&source, first_span.start);
@@ -521,45 +522,25 @@ impl<'vm> Compiler<'vm> {
 
         // Stored fields come only from declarations, in declaration order.
         // Assignments consume these slots and never create layout authority.
-        let own_instance_fields: Vec<Symbol> = class_def
-            .members
+        let own_instance_fields: Vec<Symbol> = storage_fields
             .iter()
-            .filter_map(|m| match m {
-                ClassMember::Field(f) if !(m.is_static() || m.attributes().iter().any(|attribute| attribute.name == "class")) => {
-                    Some(self.vm.interner.intern(&f.name))
-                }
-                _ => None,
-            })
+            .filter(|field| field.side == telos_ast::ast::MemberSideSyntax::Instance)
+            .map(|field| self.vm.interner.intern(&field.name))
             .collect();
-        let own_static_fields: Vec<Symbol> = class_def
-            .members
+        let own_static_fields: Vec<Symbol> = storage_fields
             .iter()
-            .filter_map(|m| match m {
-                ClassMember::Field(f) if m.is_static() || m.attributes().iter().any(|attribute| attribute.name == "class") => {
-                    Some(self.vm.interner.intern(&f.name))
-                }
-                _ => None,
-            })
+            .filter(|field| field.side == telos_ast::ast::MemberSideSyntax::Class)
+            .map(|field| self.vm.interner.intern(&field.name))
             .collect();
-        let immutable_instance_field_names: std::collections::HashSet<Symbol> = class_def
-            .members
+        let immutable_instance_field_names: std::collections::HashSet<Symbol> = storage_fields
             .iter()
-            .filter_map(|m| match m {
-                ClassMember::Field(f) if !f.mutable && !(m.is_static() || m.attributes().iter().any(|attribute| attribute.name == "class")) => {
-                    Some(self.vm.interner.intern(&f.name))
-                }
-                _ => None,
-            })
+            .filter(|field| !field.mutable && field.side == telos_ast::ast::MemberSideSyntax::Instance)
+            .map(|field| self.vm.interner.intern(&field.name))
             .collect();
-        let immutable_static_field_names: std::collections::HashSet<Symbol> = class_def
-            .members
+        let immutable_static_field_names: std::collections::HashSet<Symbol> = storage_fields
             .iter()
-            .filter_map(|m| match m {
-                ClassMember::Field(f) if !f.mutable && (m.is_static() || m.attributes().iter().any(|attribute| attribute.name == "class")) => {
-                    Some(self.vm.interner.intern(&f.name))
-                }
-                _ => None,
-            })
+            .filter(|field| !field.mutable && field.side == telos_ast::ast::MemberSideSyntax::Class)
+            .map(|field| self.vm.interner.intern(&field.name))
             .collect();
 
         // 1b. Classes are closed (PDR-0001, U-CLASSCLOSE §2.1/§4). A
@@ -944,20 +925,15 @@ impl<'vm> Compiler<'vm> {
         // The class object is now on top of the stack. Iterate through members.
         for (member_index, member) in class_def.members.into_iter().enumerate() {
             match member {
-                ClassMember::Method(method_def) if !method_def.is_constructor => {
+                ClassMember::Method(method_def) if !initializer_by_member.contains_key(&member_index) => {
                     let range = method_def.range;
 
                     let rest = rest_layout(&method_def.params, &mut self.vm.interner);
                     let structural_arity = method_def.params.iter().filter(|param| !param.is_rest()).count();
                     let encoded_arity = checked_send_arity("method declaration", structural_arity, method_def.range)?;
                     let sig_kind = SignatureKind::Method(encoded_arity);
-                    let selector = if method_def.attributes.iter().any(|attribute| attribute.name == "constructor") {
-                        factory_by_member
-                            .get(&member_index)
-                            .ok_or_else(|| CompilerError::Message(format!("constructor.semantic_projection_missing: factory `{}`", method_def.name)))?
-                            .factory
-                            .selector
-                            .encode()
+                    let selector = if let Some(projection) = factory_by_member.get(&member_index) {
+                        projection.factory.selector.encode()
                     } else if rest.is_some() {
                         rest_selector(&method_def.name, &method_def.params)
                     } else {
@@ -967,10 +943,10 @@ impl<'vm> Compiler<'vm> {
                     let selector_sym = self.vm.interner.intern(&selector);
 
                     let param_names: Vec<String> = method_def.params.iter().map(|p| p.name.clone()).collect();
-                    self.is_static_context = method_def.is_static;
-                    let body_stmts = match method_def.body {
-                        telos_ast::ast::MemberBody::Block(stmts) => stmts,
-                        telos_ast::ast::MemberBody::Declaration => {
+                    self.is_static_context = method_def.side == telos_ast::ast::MemberSideSyntax::Class;
+                    let body_stmts = match super::member_body_statements(method_def.body) {
+                        Some(stmts) => stmts,
+                        None => {
                             if skips_bodyless_member(method_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
@@ -983,7 +959,7 @@ impl<'vm> Compiler<'vm> {
                     let closure_result = self.compile_block(body_stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None);
                     let closure = closure_result?;
 
-                    tracing::debug!("[Compiler] Compiling method: {} (static: {})", selector, method_def.is_static);
+                    tracing::debug!("[Compiler] Compiling method: {} (static: {})", selector, method_def.side == telos_ast::ast::MemberSideSyntax::Class);
 
                     let signature = match rest {
                         Some(rest) => Signature::new_with_arity(selector_sym, sig_kind, rest.fixed_positionals(), Some(rest)),
@@ -1013,7 +989,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::Constant(method_obj_idx), range);
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                    self.emit(Bytecode::Method(selector_idx, method_def.is_static), range);
+                    self.emit(Bytecode::Method(selector_idx, method_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
 
                     self.emit_member_attribute_attaches(&method_def.attributes, method_obj_idx, range)?;
                 }
@@ -1023,10 +999,10 @@ impl<'vm> Compiler<'vm> {
                     let selector = make_signature(&getter_def.name, SignatureKind::Getter);
                     let selector_sym = self.vm.interner.intern(&selector);
 
-                    self.is_static_context = getter_def.is_static;
-                    let body_stmts = match getter_def.body {
-                        telos_ast::ast::MemberBody::Block(stmts) => stmts,
-                        telos_ast::ast::MemberBody::Declaration => {
+                    self.is_static_context = getter_def.side == telos_ast::ast::MemberSideSyntax::Class;
+                    let body_stmts = match super::member_body_statements(getter_def.body) {
+                        Some(stmts) => stmts,
+                        None => {
                             if skips_bodyless_member(getter_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
@@ -1038,7 +1014,7 @@ impl<'vm> Compiler<'vm> {
                     };
                     let closure = self.compile_block(body_stmts, selector_sym, ClosureParameters::default(), true, false, None)?;
 
-                    tracing::debug!("[Compiler] Compiling getter: {} (static: {})", selector, getter_def.is_static);
+                    tracing::debug!("[Compiler] Compiling getter: {} (static: {})", selector, getter_def.side == telos_ast::ast::MemberSideSyntax::Class);
 
                     let method_obj = self.alloc_source_method(MethodObject::new_single_positional(
                         selector_sym,
@@ -1058,7 +1034,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::Constant(method_obj_idx), range);
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                    self.emit(Bytecode::Method(selector_idx, getter_def.is_static), range);
+                    self.emit(Bytecode::Method(selector_idx, getter_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
 
                     self.emit_member_attribute_attaches(&getter_def.attributes, method_obj_idx, range)?;
                 }
@@ -1068,10 +1044,10 @@ impl<'vm> Compiler<'vm> {
                     let selector = make_signature(&setter_def.name, SignatureKind::Setter);
                     let selector_sym = self.vm.interner.intern(&selector);
 
-                    self.is_static_context = setter_def.is_static;
-                    let body_stmts = match setter_def.body {
-                        telos_ast::ast::MemberBody::Block(stmts) => stmts,
-                        telos_ast::ast::MemberBody::Declaration => {
+                    self.is_static_context = setter_def.side == telos_ast::ast::MemberSideSyntax::Class;
+                    let body_stmts = match super::member_body_statements(setter_def.body) {
+                        Some(stmts) => stmts,
+                        None => {
                             if skips_bodyless_member(setter_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }
@@ -1090,7 +1066,7 @@ impl<'vm> Compiler<'vm> {
                         None,
                     )?;
 
-                    tracing::debug!("[Compiler] Compiling setter: {} (static: {})", selector, setter_def.is_static);
+                    tracing::debug!("[Compiler] Compiling setter: {} (static: {})", selector, setter_def.side == telos_ast::ast::MemberSideSyntax::Class);
 
                     let method_obj = self.alloc_source_method(MethodObject::new_single_positional(
                         selector_sym,
@@ -1110,11 +1086,11 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::Constant(method_obj_idx), range);
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                    self.emit(Bytecode::Method(selector_idx, setter_def.is_static), range);
+                    self.emit(Bytecode::Method(selector_idx, setter_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
 
                     self.emit_member_attribute_attaches(&setter_def.attributes, method_obj_idx, range)?;
                 }
-                ClassMember::Method(construct_def) => {
+                ClassMember::Method(construct_def) if initializer_by_member.contains_key(&member_index) => {
                     let range = construct_def.range;
                     let projection = initializer_by_member
                         .get(&member_index)
@@ -1128,9 +1104,9 @@ impl<'vm> Compiler<'vm> {
 
                     self.is_static_context = false;
                     self.in_constructor = true;
-                    let body_stmts = match construct_def.body {
-                        telos_ast::ast::MemberBody::Block(stmts) => stmts,
-                        telos_ast::ast::MemberBody::Declaration => {
+                    let body_stmts = match super::member_body_statements(construct_def.body) {
+                        Some(stmts) => stmts,
+                        None => {
                             if construct_def.implementation == ImplementationKind::Foreign {
                                 return Err(CompilerError::ForeignBindingUnimplemented(construct_def.name, construct_def.range));
                             }
@@ -1143,7 +1119,7 @@ impl<'vm> Compiler<'vm> {
                         ClosureParameters::fixed(param_names),
                         true,
                         true,
-                        Some(construct_def.name.strip_prefix("init ").unwrap_or(&construct_def.name).to_string()),
+                        None,
                     )?;
                     self.in_constructor = false;
 
@@ -1164,12 +1140,13 @@ impl<'vm> Compiler<'vm> {
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, false), range);
                 }
+                ClassMember::Method(_) => unreachable!("method was classified as a normal method or initializer projection"),
                 // A declared field is layout-only (U-ANNOT-LAYOUT §3.1): it
                 // already fed `own_instance_fields`/`field_slots` above and
                 // emits no bytecode of its own. Its `default` expression, if
-                // any, is data for a layout-derive attribute
-                // (`@construct`/`@data`) to read — not compiled here.
-                ClassMember::Field(field) if field.is_static => {
+                // any, is data for `deriving Init` or `@data` to read — not
+                // compiled here.
+                ClassMember::Field(field) if field.side == telos_ast::ast::MemberSideSyntax::Class => {
                     if let Some(default) = field.default {
                         let layout = self.vm.field_layouts.get(&name_key).unwrap().clone();
                         let field_sym = self.vm.interner.intern(&field.name);
@@ -1181,6 +1158,28 @@ impl<'vm> Compiler<'vm> {
                     }
                 }
                 ClassMember::Field(_) => {}
+                ClassMember::StoredProperty(property) if property.side == telos_ast::ast::MemberSideSyntax::Class => {
+                    if let Some(default) = property.default {
+                        let product = stored_property_products
+                            .as_ref()
+                            .and_then(|products| products.iter().find(|product| product.property_name.as_ref() == property.name))
+                            .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_product_missing: `{}`", property.name)))?;
+                        let layout = self.vm.field_layouts.get(&name_key).unwrap().clone();
+                        let field_sym = self.vm.interner.intern(&product.backing_field.name);
+                        let slot = *layout.static_field_slots.get(&field_sym).ok_or_else(|| {
+                            CompilerError::Message(format!("stored_property.semantic_field_missing: `{}`", product.backing_field.name))
+                        })?;
+                        self.emit(Bytecode::Dup, property.range);
+                        let previous_context = self.is_static_context;
+                        self.is_static_context = true;
+                        let compile_default = self.compile_expr(default);
+                        self.is_static_context = previous_context;
+                        compile_default?;
+                        self.emit(Bytecode::SetField(slot), property.range);
+                        self.emit(Bytecode::Pop, property.range);
+                    }
+                }
+                ClassMember::StoredProperty(_) => {}
                 ClassMember::Delegation(delegation) => {
                     let setters = match delegation.kind {
                         DelegatedAccessorKind::Getter => [false, false],
@@ -1223,9 +1222,9 @@ impl<'vm> Compiler<'vm> {
                     let selector_sym = self.vm.interner.intern(&selector);
 
                     self.is_static_context = false;
-                    let body = match index_def.body {
-                        telos_ast::ast::MemberBody::Block(stmts) => stmts,
-                        telos_ast::ast::MemberBody::Declaration => {
+                    let body = match super::member_body_statements(index_def.body) {
+                        Some(stmts) => stmts,
+                        None => {
                             if skips_bodyless_member(index_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
                             }

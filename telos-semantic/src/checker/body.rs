@@ -88,9 +88,23 @@ pub struct CallableBodyRequest<'a> {
     pub conformance_semantics: Option<&'a crate::trait_dispatch::ConformanceSemanticView<'a>>,
 }
 
+/// Source-preserving body content for semantic callable indexing.
+#[derive(Clone, Copy, Debug)]
+pub enum CallableBodyContent<'a> {
+    /// A block body containing source statements.
+    Block(&'a [Statement]),
+    /// An expression body retained as its source AST node.
+    Expression(&'a telos_ast::ast::Expr),
+}
+
 /// Analyzes a single callable body and returns a complete [`CallableAnalysis`].
 pub fn analyze_callable_body(context: BodyAnalysisContext<'_>, request: CallableBodyRequest<'_>) -> CallableAnalysis {
-    analyze_callable_body_with_attribute_context(context, request, None)
+    analyze_callable_body_with_attribute_context(context, request, None, None)
+}
+
+/// Analyzes a callable whose syntax body is a source expression.
+pub fn analyze_callable_expression_body(context: BodyAnalysisContext<'_>, request: CallableBodyRequest<'_>, expression: &telos_ast::ast::Expr) -> CallableAnalysis {
+    analyze_callable_body_with_attribute_context(context, request, None, Some(expression))
 }
 
 /// Analyzes one attribute argument with its executable lexical context.
@@ -101,13 +115,14 @@ pub fn analyze_attribute_argument(
     request: CallableBodyRequest<'_>,
     attribute_context: crate::attribute_analysis::AttributeAnalysisContext,
 ) -> CallableAnalysis {
-    analyze_callable_body_with_attribute_context(context, request, Some(attribute_context))
+    analyze_callable_body_with_attribute_context(context, request, Some(attribute_context), None)
 }
 
 fn analyze_callable_body_with_attribute_context(
     context: BodyAnalysisContext<'_>,
     request: CallableBodyRequest<'_>,
     attribute_context: Option<crate::attribute_analysis::AttributeAnalysisContext>,
+    expression_body: Option<&telos_ast::ast::Expr>,
 ) -> CallableAnalysis {
     let BodyAnalysisContext {
         store,
@@ -143,6 +158,7 @@ fn analyze_callable_body_with_attribute_context(
         associated_families,
         conformance_semantics: request_conformance_semantics,
     } = request;
+    let statements = if expression_body.is_some() { &[][..] } else { body };
     let control = CheckerControl::new(budget, cancel);
     // Body annotations are resolved in the callable's lexical type scope. The
     // canonical signature already owns the parameter identities; expose those
@@ -321,7 +337,7 @@ fn analyze_callable_body_with_attribute_context(
     }
 
     // 1. Build flow graph for the body statements
-    let flow_graph = Arc::new(FlowGraph::from_statements(body));
+    let flow_graph = Arc::new(FlowGraph::from_statements(statements));
     ctx.flow_graph = Some(flow_graph);
 
     // Bind parameters and the constraining return requirement from the exact
@@ -329,10 +345,13 @@ fn analyze_callable_body_with_attribute_context(
     // consulted here; a body-derived result can never become its own premise.
     let constructor_owner = declared_signature.and_then(|(signature_id, signature)| {
         let owner = callable.try_declaration_owner()?;
+        let product = constructor_initializations?.get(signature_id)?;
         (signature.is_constructor()
             && signature.callable == *signature_id
             && signature.owner == *owner
-            && signature.selector == callable.selector
+            && &product.factory == signature_id
+            && &product.initializer == callable
+            && signature.selector == signature_id.selector
             && signature_id.selector == signature.selector
             && signature_id.try_declaration_owner() == Some(&signature.owner)
             && signature_id.side == crate::identity::DispatchSide::Class
@@ -341,11 +360,16 @@ fn analyze_callable_body_with_attribute_context(
     });
     let constructor_body = constructor_owner.is_some();
     ctx.current_constructor_owner = constructor_owner.clone();
+    if let Some(owner) = constructor_owner.as_ref() {
+        ctx.record_semantic_dependency(
+            crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner.clone()),
+        );
+    }
     if let (Some(owner), Some(products)) = (constructor_owner.as_ref(), constructor_initializations) {
         if let Some(parent) = hierarchy.superclass(owner).cloned() {
             ctx.constructor_parent_owner = Some(parent.clone());
             ctx.constructor_super_required = products.iter().any(|(factory, _)| factory.owner == parent);
-            ctx.constructor_super_prologue_allowed = match body.first() {
+            ctx.constructor_super_prologue_allowed = match statements.first() {
                 Some(Statement::Expr {
                     expr: telos_ast::ast::Expr::MethodCall(call),
                     ..
@@ -433,7 +457,7 @@ fn analyze_callable_body_with_attribute_context(
     // 2. Check each statement while charging budget and checking cancellation
     let mut status = CallableAnalysisStatus::Complete;
 
-    for (statement_index, stmt) in body.iter().enumerate() {
+    for (statement_index, stmt) in statements.iter().enumerate() {
         if ctx.is_cancelled() {
             status = CallableAnalysisStatus::Cancelled;
             break;
@@ -564,7 +588,70 @@ fn analyze_callable_body_with_attribute_context(
         }
     }
 
-    if body.is_empty() && ctx.flow.is_reachable() {
+    if let Some(expression) = expression_body {
+        if ctx.is_cancelled() {
+            status = CallableAnalysisStatus::Cancelled;
+        } else if let Err(report) = ctx.charge_step() {
+            ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::warning_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::AnalysisBudgetExceeded,
+                format!("callable body analysis exceeded step budget ({}/{})", report.used, report.limit),
+                expression.range(),
+            ));
+            status = CallableAnalysisStatus::BudgetExceeded;
+        } else {
+            let expected = if attribute_context.is_some() {
+                crate::checker::expected::ExpectedType::None
+            } else {
+                ctx.expected_return
+                    .as_ref()
+                    .map(|contract| crate::checker::expected::ExpectedType::proper_from(
+                        contract.ty,
+                        crate::checker::expected::ExpectationOrigin::ReturnContract,
+                    ))
+                    .unwrap_or_default()
+            };
+            let mut typed = crate::checker::expression::analyze_expression(&mut ctx, expression, &expected);
+            if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable()
+                && let Some(expected_return) = ctx.expected_return.clone()
+            {
+                let relation = ctx.apply_knowledge_against_type(
+                    &typed.knowledge,
+                    expected_return.ty,
+                    crate::diagnostic::DiagnosticCode::ReturnMismatch,
+                    "expression body result is not assignable to its declared return type",
+                    expression.range(),
+                );
+                if let Some(cause) = relation.cause {
+                    typed.status = AnalysisStatus::Invalid(cause);
+                    typed.causal_invalidity = typed.causal_invalidity.join(CausalInvalidity::One(cause));
+                } else {
+                    typed.status = match &relation.outcome {
+                        RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason.clone()),
+                        RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
+                        RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
+                        RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+                        RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
+                        _ => typed.status.clone(),
+                    };
+                }
+                ctx.sync_expression_outcome(&typed);
+            }
+            if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status.clone() {
+                status = CallableAnalysisStatus::InternalFailure(incident);
+            } else if ctx.flow.is_reachable() && typed.knowledge.ty() != Some(ctx.store.never()) {
+                ctx.record_return_exit(NormalReturnFact {
+                    direct_result_dependency: crate::checker::analysis::direct_result_dependency(expression, typed.callable.as_ref()),
+                    knowledge: typed.knowledge,
+                    flow: ctx.current_flow_summary(),
+                    status: typed.status,
+                    causal_invalidity: typed.causal_invalidity,
+                });
+            }
+        }
+    }
+
+    if expression_body.is_none() && statements.is_empty() && ctx.flow.is_reachable() {
         let unit = crate::types::evidence::TypeKnowledge::established(ctx.store.unit(), crate::types::evidence::EvidenceOrigin::Flow);
         let mut exit_status = AnalysisStatus::Ready;
         let mut exit_causal = CausalInvalidity::Clean;

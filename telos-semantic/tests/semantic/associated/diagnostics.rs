@@ -12,7 +12,7 @@ data State {
   Ready()
 }
 class Probe {
-  @class run() { State::Ready }
+  Self.run() -> Unit { let state = State::Ready }
 }
 "#,
     );

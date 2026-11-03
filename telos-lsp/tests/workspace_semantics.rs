@@ -64,8 +64,8 @@ async fn editing_an_imported_provider_invalidates_consumer_completion() {
 async fn open_change_close_reopen_preserves_latest_compiler_world() {
     let workspace = TestWorkspace::from_fixture_dir("workspace");
     let uri = workspace.file_uri("lifecycle.telos");
-    let before = MarkedSource::parse("class Item {\n  @constructor new() { }\n  oldOnly() { }\n}\nlet item = Item.new()\nitem./*@completion*/\n");
-    let after = MarkedSource::parse("class Item {\n  @constructor new() { }\n  newOnly() { }\n}\nlet item = Item.new()\nitem./*@completion*/\n");
+    let before = MarkedSource::parse("class Item {\n  init Self() { }\n  oldOnly() -> Unit { }\n}\nlet item = Item.new()\nitem./*@completion*/\n");
+    let after = MarkedSource::parse("class Item {\n  init Self() { }\n  newOnly() -> Unit { }\n}\nlet item = Item.new()\nitem./*@completion*/\n");
     workspace.write("lifecycle.telos", &before.text);
 
     let mut lsp = TestLsp::start().await;
@@ -109,7 +109,7 @@ async fn watched_file_rename_and_delete_follow_compiler_module_identity() {
     let provider_uri = workspace.file_uri("provider.telos");
     let renamed_uri = workspace.file_uri("renamed-provider.telos");
     let consumer_uri = workspace.file_uri("consumer.telos");
-    let provider = "class Product { oldMethod() {} }\n";
+    let provider = "class Product { oldMethod() -> Unit {} }\n";
     let consumer_before = MarkedSource::parse("import .provider as Provider\n\nProvider.Product.new()./*@product*/oldMethod()\n");
     workspace.write("provider.telos", provider);
 

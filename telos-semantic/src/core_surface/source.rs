@@ -103,7 +103,7 @@ pub fn extract_source_declarations(module_id: &ModuleId, program: &Program) -> V
                                 members.push(SourceMemberRecord {
                                     selector: sel,
                                     selector_raw: encoded,
-                                    side: if m.is_static { DispatchSide::Class } else { DispatchSide::Instance },
+                                    side: crate::checker::declaration::syntax_side(m.side),
                                     is_getter: false,
                                     is_setter: false,
                                     implementation: m.implementation,
@@ -119,7 +119,7 @@ pub fn extract_source_declarations(module_id: &ModuleId, program: &Program) -> V
                                 members.push(SourceMemberRecord {
                                     selector: sel,
                                     selector_raw: g.name.clone(),
-                                    side: if g.is_static { DispatchSide::Class } else { DispatchSide::Instance },
+                                    side: crate::checker::declaration::syntax_side(g.side),
                                     is_getter: true,
                                     is_setter: false,
                                     implementation: g.implementation,
@@ -135,7 +135,7 @@ pub fn extract_source_declarations(module_id: &ModuleId, program: &Program) -> V
                                 members.push(SourceMemberRecord {
                                     selector: sel,
                                     selector_raw: format!("{}=(_)", s.name),
-                                    side: if s.is_static { DispatchSide::Class } else { DispatchSide::Instance },
+                                    side: crate::checker::declaration::syntax_side(s.side),
                                     is_getter: false,
                                     is_setter: true,
                                     implementation: s.implementation,
@@ -166,7 +166,7 @@ pub fn extract_source_declarations(module_id: &ModuleId, program: &Program) -> V
                                 members.push(SourceMemberRecord {
                                     selector_raw: selector.encode(),
                                     selector,
-                                    side: DispatchSide::Instance,
+                                    side: crate::checker::declaration::syntax_side(index.side),
                                     is_getter: matches!(&index.accessor, IndexAccessor::Get),
                                     is_setter: matches!(&index.accessor, IndexAccessor::Set { .. }),
                                     implementation: index.implementation,

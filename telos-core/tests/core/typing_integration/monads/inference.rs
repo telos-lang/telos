@@ -130,8 +130,8 @@ fn direct_f_a_constraint_synthesizes_exact_partial_either_constructor() {
     let source = with_monads(
         r#"
 class ConstructorInferenceProbe {
-    @class
-    run(_ source: Either<String, Int>) {
+
+    Self.run(_ source: Either<String, Int>) -> Unit {
         let result = MonadAlgorithms.constructorIdentity(source)
     }
 }
@@ -204,8 +204,8 @@ fn direct_f_a_constraint_recovers_nominal_box_constructor() {
     let source = with_monads(
         r#"
 class NominalConstructorInferenceProbe {
-    @class
-    run(_ source: Box<Int>) {
+
+    Self.run(_ source: Box<Int>) -> Unit {
         let result = MonadAlgorithms.constructorIdentity(source)
     }
 }
@@ -234,7 +234,7 @@ fn direct_constructor_abstraction_preserves_outer_generic_capture() {
     let source = with_monads(
         r#"
 class CapturedConstructorInferenceProbe<E> {
-    run(_ source: Either<E, Int>) {
+    run(_ source: Either<E, Int>) -> Unit {
         let result = MonadAlgorithms.constructorIdentity(source)
     }
 }

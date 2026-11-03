@@ -439,7 +439,19 @@ impl ProofFreezer<'_> {
             PatternResolution::Or(or) => PatternResolution::Or(ResolvedOrPattern {
                 alternatives: self.patterns(&or.alternatives, enclosing)?,
             }),
-            PatternResolution::Tuple(elements) => PatternResolution::Tuple(self.patterns(elements, enclosing)?),
+            PatternResolution::Tuple(elements) => PatternResolution::Tuple(
+                elements
+                    .iter()
+                    .map(|entry| {
+                        Ok(crate::match_semantics::ResolvedTuplePatternEntry {
+                            coordinate: entry.coordinate.clone(),
+                            component_index: entry.component_index,
+                            child: self.pattern(&entry.child, enclosing)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, ProofPublicationError>>()?
+                    .into_boxed_slice(),
+            ),
             PatternResolution::List(list) => PatternResolution::List(ResolvedListPattern {
                 prefix: self.patterns(&list.prefix, enclosing)?,
                 rest: list.rest.as_ref().map(|rest| self.pattern(rest, enclosing).map(Box::new)).transpose()?,

@@ -37,7 +37,7 @@ fn trusted_native_fixed_returns_are_table_driven() {
         Case {
             source: r#"
 class Demo {
-  run() {
+  run() -> Unit {
     System.print("hello")
   }
 }
@@ -48,7 +48,7 @@ class Demo {
         Case {
             source: r#"
 class Demo {
-  run() {
+  run() -> Unit {
     System.gc
   }
 }
@@ -90,7 +90,7 @@ fn advisory_shape_cannot_replace_trusted_native_fixed_return() {
     let source: Arc<str> = Arc::from(
         r#"
 class Demo {
-  run() {
+  run() -> Unit {
     System.print("hello")
   }
 }

@@ -632,31 +632,19 @@ impl<'a> ProductPlanner<'a> {
                 for member in &class_def.members {
                     match member {
                         telos_ast::ast::ClassMember::Method(m) => {
-                            if let Some(stmts) = m.body.statements() {
-                                self.nested_block_depth += 1;
-                                for s in stmts {
-                                    self.visit_statement(s);
-                                }
-                                self.nested_block_depth -= 1;
-                            }
+                            self.visit_member_body(&m.body);
+                        }
+                        telos_ast::ast::ClassMember::Initializer(initializer) => {
+                            self.visit_member_body(&initializer.body);
                         }
                         telos_ast::ast::ClassMember::Getter(g) => {
-                            if let Some(stmts) = g.body.statements() {
-                                self.nested_block_depth += 1;
-                                for s in stmts {
-                                    self.visit_statement(s);
-                                }
-                                self.nested_block_depth -= 1;
-                            }
+                            self.visit_member_body(&g.body);
                         }
                         telos_ast::ast::ClassMember::Setter(s) => {
-                            if let Some(stmts) = s.body.statements() {
-                                self.nested_block_depth += 1;
-                                for st in stmts {
-                                    self.visit_statement(st);
-                                }
-                                self.nested_block_depth -= 1;
-                            }
+                            self.visit_member_body(&s.body);
+                        }
+                        telos_ast::ast::ClassMember::Index(index) => {
+                            self.visit_member_body(&index.body);
                         }
                         _ => {}
                     }
@@ -667,42 +655,38 @@ impl<'a> ProductPlanner<'a> {
                     let Some(member) = impl_member.behavior() else {
                         continue;
                     };
-                    self.nested_block_depth += 1;
                     match member {
                         telos_ast::ast::BehaviorMember::Method(method) => {
-                            if let Some(body) = method.body.statements() {
-                                for statement in body {
-                                    self.visit_statement(statement);
-                                }
-                            }
+                            self.visit_member_body(&method.body);
                         }
                         telos_ast::ast::BehaviorMember::Getter(getter) => {
-                            if let Some(body) = getter.body.statements() {
-                                for statement in body {
-                                    self.visit_statement(statement);
-                                }
-                            }
+                            self.visit_member_body(&getter.body);
                         }
                         telos_ast::ast::BehaviorMember::Setter(setter) => {
-                            if let Some(body) = setter.body.statements() {
-                                for statement in body {
-                                    self.visit_statement(statement);
-                                }
-                            }
+                            self.visit_member_body(&setter.body);
                         }
                         telos_ast::ast::BehaviorMember::Index(index) => {
-                            if let telos_ast::ast::MemberBody::Block(body) = &index.body {
-                                for statement in body {
-                                    self.visit_statement(statement);
-                                }
-                            }
+                            self.visit_member_body(&index.body);
                         }
                     }
-                    self.nested_block_depth -= 1;
                 }
             }
             Statement::Data(_) | Statement::Trait(_) | Statement::Function(_) => {}
         }
+    }
+
+    fn visit_member_body(&mut self, body: &telos_ast::ast::MemberBody) {
+        self.nested_block_depth += 1;
+        match body {
+            telos_ast::ast::MemberBody::Block(statements) => {
+                for statement in statements {
+                    self.visit_statement(statement);
+                }
+            }
+            telos_ast::ast::MemberBody::Expression(expression) => self.visit_expression(expression, UseContext::Value),
+            telos_ast::ast::MemberBody::Declaration => {}
+        }
+        self.nested_block_depth -= 1;
     }
 
     pub fn visit_expression(&mut self, expr: &Expr, ctx: UseContext) {
@@ -952,6 +936,7 @@ impl<'a> ProductPlanner<'a> {
             Expr::TypeTest(test) => self.visit_expression(&test.subject, UseContext::Value),
             Expr::SuperVar { .. }
             | Expr::SelfVar { .. }
+            | Expr::SelfClass { .. }
             | Expr::CurrentModule { .. }
             | Expr::TypeForm(_)
             | Expr::Ellipsis { .. }

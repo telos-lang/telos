@@ -18,7 +18,7 @@ fn buffered_vm_captures_exact_print_bytes() {
 #[test]
 fn display_override_stays_on_fixture_sink() {
     assert_eq!(
-        run("class Label { @constructor new() {} toString { \"nested\" } }\nSystem.print(Label.new())"),
+        run("class Label { init Self() {} toString -> String = \"nested\" }\nSystem.print(Label.new())"),
         b"nested\n"
     );
 }

@@ -7,8 +7,7 @@ fn nested_return_is_recorded_once_as_callable_exit() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) -> Int {
+  Self.run(_ flag: Bool) -> Int {
     if flag {
       return 1
     }
@@ -29,8 +28,7 @@ fn nested_throw_is_not_misclassified_as_normal_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) -> Int {
+  Self.run(_ flag: Bool) -> Int {
     if flag {
       throw "bad"
     }
@@ -51,8 +49,7 @@ fn abrupt_region_has_no_normal_value() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = if flag {
       return 1
     } else {
@@ -74,8 +71,7 @@ fn executable_branch_mutation_survives_region_scope() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x = 1
     if flag {
       x = "changed"
@@ -102,8 +98,7 @@ fn one_armed_if_remains_unit_and_preserves_branch_effects() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let observed = 0
     let value = if flag {
       observed = 1
@@ -128,8 +123,7 @@ fn if_let_success_region_preserves_outer_mutation() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ input: Int) {
+  Self.run(_ input: Int) -> Unit {
     let mut observed = 0
     if let value = input {
       observed = "matched"
@@ -154,8 +148,7 @@ fn if_let_pattern_binding_is_lexically_scoped() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let input = 10
     if let value = input {
       let inside = value
@@ -175,8 +168,7 @@ fn if_let_branch_values_join_as_executed_regions() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ input: Int) {
+  Self.run(_ input: Int) -> Unit {
     let x = if let value = input {
       1
     } else {
@@ -232,8 +224,7 @@ fn nested_control_and_shadowing_composition() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ outer: Bool, _ inner: Bool) -> Int {
+  Self.run(_ outer: Bool, _ inner: Bool) -> Int {
     let mut x = 0
     if outer {
       let x = "shadow"
@@ -261,8 +252,7 @@ fn unreachable_trailing_statements_do_not_publish_or_leak() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) -> Int {
+  Self.run(_ flag: Bool) -> Int {
     if flag {
       return 1
       let impossible = 999

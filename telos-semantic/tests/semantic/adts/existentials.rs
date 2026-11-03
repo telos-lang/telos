@@ -16,8 +16,7 @@ data Expr<T> {{
 }}
 
 class Eval {{
-  @class
-  eval<T>(_ value: Expr<T>) -> {return_type} {{
+  Self.eval<T>(_ value: Expr<T>) -> {return_type} {{
     match value {{
       Expr::Pack(x) => {branch}
     }}
@@ -48,8 +47,7 @@ data Expr<T> {
 }
 
 class Eval {
-  @class
-  eval<T>(_ value: Expr<T>) {
+  Self.eval<T>(_ value: Expr<T>) -> Unit {
     let mut out: Int = 0
     match value {
       Expr::Pack(x) => out = x
@@ -70,13 +68,11 @@ data Expr<T> {
 }
 
 class Sink {
-  @class
-  consume(_ value: Int) -> Int { value }
+  Self.consume(_ value: Int) -> Int { value }
 }
 
 class Eval {
-  @class
-  eval<T>(_ value: Expr<T>) {
+  Self.eval<T>(_ value: Expr<T>) -> Int {
     match value {
       Expr::Pack(x) => Sink.consume(x)
     }
@@ -102,8 +98,7 @@ data Expr<T> {
 }
 
 class Eval {
-  @class
-  eval<T>(_ value: Expr<T>) {
+  Self.eval<T>(_ value: Expr<T>) -> () -> Int {
     match value {
       Expr::Pack(x) => || { x; 0 }
     }
@@ -123,8 +118,7 @@ data Expr<T> {
 }
 
 class Eval {
-  @class
-  eval() {
+  Self.eval() -> Int {
     let value = Expr::Pack(1)
     match value {
       Expr::Pack(_) => 0

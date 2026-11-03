@@ -2471,8 +2471,7 @@ class BuiltinBox {
     intrinsic mut _handle: Int
     intrinsic _id: Int
 
-    @class
-    intrinsic create(id: Int) -> BuiltinBox
+    intrinsic Self.create(id: Int) -> BuiltinBox
 
     intrinsic get() -> Int
 }
@@ -2494,7 +2493,7 @@ class BuiltinBox {
     let ClassMember::Method(m0) = &class.members[2] else { panic!() };
     assert_eq!(m0.name, "create");
     assert_eq!(m0.implementation, ImplementationKind::Intrinsic);
-    assert!(m0.attributes.iter().any(|a| a.name == "class"));
+    assert_eq!(m0.side, telos_ast::ast::MemberSideSyntax::Class);
 
     let ClassMember::Method(m1) = &class.members[3] else { panic!() };
     assert_eq!(m1.name, "get");
@@ -2690,10 +2689,10 @@ fn rest_lane_annotations_parse_contextually_on_parameters() {
     use telos_ast::ast::{ClassMember, ExpansionMode, ParameterAnnotationSyntax, RestMode, Statement};
 
     let src = r#"class C {
-    @class f1<*P, **K>(*a: *P, **b: **K) {}
-    @class f2<***C>(***c: ***C) {}
-    @class f3(*d: Int) {}
-    @class f4<P>(*e: P) {}
+    Self.f1<*P, **K>(*a: *P, **b: **K) -> Unit {}
+    Self.f2<***C>(***c: ***C) -> Unit {}
+    Self.f3(*d: Int) -> Unit {}
+    Self.f4<P>(*e: P) -> Unit {}
 }
 "#;
     let prog = parse_source(src, 0).expect("source should parse");
@@ -2769,10 +2768,10 @@ fn rest_lane_annotations_parse_contextually_on_parameters() {
 
 #[test]
 fn general_type_positions_do_not_parse_bare_lane_expansions() {
-    let src1 = "class C { @class run() { let x: *P = 1 } }\n";
+    let src1 = "class C { Self.run() -> Unit { let x: *P = 1 } }\n";
     assert!(parse_source(src1, 0).is_err());
 
-    let src2 = "class C { @class f() -> *P {} }\n";
+    let src2 = "class C { Self.f() -> *P {} }\n";
     assert!(parse_source(src2, 0).is_err());
 }
 

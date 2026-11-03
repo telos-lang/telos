@@ -905,14 +905,14 @@ let productIsOne = (value * reciprocal) === Rational.fromInt(1)
 fn generic_method_infers_shared_callback_result_for_option_and_plain_calls() {
     let source = r#"
 class Probe {
-  @class optionCheck(_ value: Option<Int>) -> Bool {
+  Self.optionCheck(_ value: Option<Int>) -> Bool {
     return value.match(
       some: |item| { item > 0 },
       none: || { false }
     )
   }
 
-  @class callbackCheck() -> Bool {
+  Self.callbackCheck() -> Bool {
     return Probe.sameResult(
       1,
       |item| { item > 0 },
@@ -920,7 +920,7 @@ class Probe {
     )
   }
 
-  @class sameResult<T, R>(_ value: T, _ some: (T) -> R, _ none: () -> R) -> R {
+  Self.sameResult<T, R>(_ value: T, _ some: (T) -> R, _ none: () -> R) -> R {
     some.call(value)
   }
 }
@@ -940,7 +940,7 @@ let callbackResult = Probe.callbackCheck()
 fn generic_plain_method_infers_shared_callback_result() {
     let source = r#"
 class Probe {
-  @class callbackCheck() -> Bool {
+  Self.callbackCheck() -> Bool {
     return Probe.sameResult(
       1,
       |item| { item > 0 },
@@ -948,7 +948,7 @@ class Probe {
     )
   }
 
-  @class sameResult<T, R>(_ value: T, _ some: (T) -> R, _ none: () -> R) -> R {
+  Self.sameResult<T, R>(_ value: T, _ some: (T) -> R, _ none: () -> R) -> R {
     some.call(value)
   }
 }
@@ -964,7 +964,7 @@ fn generic_iterable_specializes_typed_and_literal_inputs() {
 from universe.collections.iteration import Iterable
 
 class Probe {
-  @class accept<I>(_ input: I) -> Float
+  Self.accept<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float
   { 1.0 }
 }

@@ -2995,7 +2995,7 @@ fn rest_parameter_lane_projection_and_kind_enforcement() {
     let f1 = Fixture::new(
         r#"
 class C {
-    @class f<*P>(*args: *P) {}
+    Self.f<*P>(*args: *P) -> Unit {}
 }
 "#,
     );
@@ -3005,7 +3005,7 @@ class C {
     let f2 = Fixture::new(
         r#"
 class C {
-    @class f<*P>(*args: P) {}
+    Self.f<*P>(*args: P) -> Unit {}
 }
 "#,
     );
@@ -3018,7 +3018,7 @@ class C {
     let f3 = Fixture::new(
         r#"
 class C {
-    @class f(*args: *(Int, String)) {}
+    Self.f(*args: *(Int, String)) -> Unit {}
 }
 "#,
     );

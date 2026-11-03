@@ -13,8 +13,7 @@ fn standalone_closure_publishes_literal_tail_type() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let producer = || { 42 }
   }
 }
@@ -31,8 +30,7 @@ fn closure_capture_keeps_outer_binding_identity() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = 1
     let read = || { value }
     let copied = value
@@ -55,8 +53,7 @@ fn nested_closure_capture_keeps_outer_binding_identity() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = 1
     let outer = || {
       let inner = || { value }
@@ -82,19 +79,16 @@ fn published_method_tail_flows_through_two_callers() {
     let f = Fixture::new(
         r#"
 class Source {
-  @class
-  make() {
+  Self.make() -> Int {
     1
   }
 }
 class Probe {
-  @class
-  forward() {
+  Self.forward() -> Int {
     Source.make()
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.forward()
   }
 }
@@ -111,8 +105,7 @@ fn recursive_publication_does_not_fabricate_a_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  loop() {
+  Self.loop() {
     Probe.loop()
   }
 }
@@ -127,8 +120,7 @@ fn explicit_recursive_publication_uses_declared_result() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  loop() -> Int {
+  Self.loop() -> Int {
     Probe.loop()
   }
 }
@@ -160,11 +152,11 @@ fn closure_capture_and_non_local_return_keep_outer_summary_separate() {
     let f = Fixture::new(
         r#"
 class Maker {
-  make(_ seed: Int) {
+  make(_ seed: Int) -> () -> Int {
     return || { seed + 1 }
   }
 
-  makeReturningBlock() {
+  makeReturningBlock() -> () -> Int {
     return || { return 1 }
   }
 }
@@ -195,16 +187,13 @@ fn interprocedural_authority_chain_propagates_established_return() {
     let f = Fixture::new(
         r#"
 class Source {
-  @class
-  make() -> Int { 1 }
+  Self.make() -> Int { 1 }
 }
 class Middle {
-  @class
-  forward() { Source.make() }
+  Self.forward() -> Int { Source.make() }
 }
 class Probe {
-  @class
-  run() { let result = Middle.forward() }
+  Self.run() -> Unit { let result = Middle.forward() }
 }
 "#,
     );

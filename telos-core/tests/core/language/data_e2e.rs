@@ -240,7 +240,7 @@ fn data_canonical_identity_matches_direct_and_generic_construction_in_either_ord
         r#"
 data Box<T>(_ value: T)
 class Factory {
-  @class make<T>(value: T) -> Box<T> { Box(value) }
+  Self.make<T>(value: T) -> Box<T> = Box(value)
 }
 let generic_first = Factory.make(value: 7)
 let direct_second = Box(7)
@@ -287,8 +287,8 @@ fn data_canonical_identity_retains_phantom_and_row_arguments() {
 data Tag<T>()
 data PhantomRow<**Fs: RecordFields>()
 class Factory {
-  @class tag<T>(witness: T) -> Tag<T> { Tag() }
-  @class row<T>(witness: T) -> PhantomRow<**{ payload: T }> { PhantomRow() }
+  Self.tag<T>(witness: T) -> Tag<T> = Tag()
+  Self.row<T>(witness: T) -> PhantomRow<**{ payload: T }> { PhantomRow() }
 }
 let int_tag = Factory.tag(witness: 1)
 let string_tag = Factory.tag(witness: "x")
@@ -329,8 +329,8 @@ data Box<T>(_ value: T)
 data Tag<T>()
 data Token()
 class Factory {
-  @class make<T>(value: T) -> Box<T> { Box(value) }
-  @class tag<T>(witness: T) -> Tag<T> { Tag() }
+  Self.make<T>(value: T) -> Box<T> = Box(value)
+  Self.tag<T>(witness: T) -> Tag<T> = Tag()
 }
 export Box, Tag, Token, Factory
 "#;
@@ -371,8 +371,8 @@ fn data_constructor_call_collision_preserves_explicit_and_runtime_call_paths() {
 data Tagged<T>(_ id: Int)
 
 impl<T> Tagged<T> {
-    @class
-    call(_ value: Int) -> Int {
+
+    Self.call(_ value: Int) -> Int {
         value + 100
     }
 }
@@ -636,8 +636,8 @@ fn data_component_custom_equality_protocol() {
 class CustomKey {
   _id: Int
 
-  @constructor
-  new(_ id: Int) {
+
+  init Self(_ id: Int) {
     _id = id
   }
 
@@ -892,7 +892,7 @@ data MyRecord<**Fs: RecordFields> {
 }
 
 class Factory {
-  @class make_record<T>(value: T) -> MyRecord<**{ payload: T }> {
+  Self.make_record<T>(value: T) -> MyRecord<**{ payload: T }> {
     MyRecord { payload: value }
   }
 }
@@ -925,7 +925,7 @@ fn p4_empty_layout_row_specializations_keep_exact_identity_through_generic_calla
 data PhantomRow<**Fs: RecordFields>()
 
 class Factory {
-  @class make<T>(value: T) -> PhantomRow<**{ payload: T }> {
+  Self.make<T>(value: T) -> PhantomRow<**{ payload: T }> {
     PhantomRow()
   }
 }

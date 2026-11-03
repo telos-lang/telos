@@ -300,7 +300,7 @@ fn test_enum_class_side_variant_collision_rejected() {
     let variant_id = VariantId::new(status_decl.clone(), ok_sel.clone());
     let (assoc_surface, _) = build_associated_surface(&status_decl, Some(&[variant_id]), &HashSet::new(), &HashSet::new(), &module, None);
 
-    let impl_src = telos_ast::parse("impl Status {\n  @class\n  Ok() -> Int { 0 }\n}\n", 0);
+    let impl_src = telos_ast::parse("impl Status {\n  Self.Ok() -> Int { 0 }\n}\n", 0);
     let impl_def = match &impl_src.program.statements[0] {
         telos_ast::ast::Statement::Impl(d) => d,
         _ => panic!("expected impl"),

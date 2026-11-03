@@ -82,9 +82,9 @@ pub(crate) fn reconstruct_constructor_initializations(
         }
 
         let origin = match record.origin {
-            0 => ConstructorOrigin::Source,
-            1 => ConstructorOrigin::Construct,
-            2 => ConstructorOrigin::Data,
+            0 => ConstructorOrigin::SourceInitializer,
+            1 => ConstructorOrigin::DerivedFields,
+            2 => ConstructorOrigin::DataPrimary,
             3 => ConstructorOrigin::DefaultOnly,
             _ => return Err(invalid("constructor initialization origin tag is invalid")),
         };

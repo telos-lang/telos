@@ -9,11 +9,9 @@ use std::sync::Arc;
 fn test_constructor_self_type_specialization_and_counterexample() {
     let source_text = r#"
 class Base {
-  @constructor
-  new() {}
+  init Self() {}
 
-  @class
-  ordinary() -> Base {
+  Self.ordinary() -> Base {
     Base.new()
   }
 }
@@ -21,8 +19,7 @@ class Base {
 class Derived is Base {}
 
 class Client {
-  @class
-  test() {
+  Self.test() -> Unit {
     let b = Base.new()
     let d = Derived.new()
     let o = Derived.ordinary()

@@ -1425,10 +1425,10 @@ fn assert_negative_diagnostic_parity_for_source(source: &str, expected_code: Dia
 fn negative_parity_constructor_resolution_failure() {
     let source = r#"
 class Parent {
-  @constructor new() {}
+  init Self() {}
 }
 class Child is Parent {
-  @constructor new() {
+  init Self() {
     super.new(42)
   }
 }
@@ -1449,7 +1449,7 @@ let s = Secret(42);
 fn negative_parity_invalid_pattern_matching() {
     let source = r#"
 class Probe {
-  test(_ opt: Option<Int>) {
+  test(_ opt: Option<Int>) -> Int {
     match opt {
       Option::Some(a, b) => 1
       _ => 2
@@ -1465,7 +1465,7 @@ trait Printable {
   printMe() -> Unit
 }
 class Host {
-  @class display<T>(_ item: T) where T |= Printable {
+  Self.display<T>(_ item: T) -> Unit where T |= Printable {
     item.printMe()
   }
 }

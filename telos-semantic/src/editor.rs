@@ -588,10 +588,15 @@ impl<'a> EditorSemanticQuery<'a> {
         };
         let declaration = match kind {
             crate::source_index::SourceReceiverKind::SelfValue => callable.try_declaration_owner().cloned()?,
+            crate::source_index::SourceReceiverKind::SelfClassObject => callable.try_declaration_owner().cloned()?,
             crate::source_index::SourceReceiverKind::SuperValue => self.snapshot.hierarchy.superclass(callable.try_declaration_owner()?).cloned()?,
         };
         let receiver_type = self.formal_type_for_site(site);
-        let mode_hint = self.formal_shape_for_site(site).and_then(|shape| receiver_mode_for_shape(&shape));
+        let mode_hint = if kind == crate::source_index::SourceReceiverKind::SelfClassObject {
+            Some(ReceiverMode::Class)
+        } else {
+            self.formal_shape_for_site(site).and_then(|shape| receiver_mode_for_shape(&shape))
+        };
         let mut alternatives = Vec::new();
         if let Some(receiver_type) = receiver_type {
             collect_receiver_alternatives_from_type(&self.snapshot.store, receiver_type, mode_hint, &mut alternatives);

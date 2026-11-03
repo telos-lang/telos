@@ -157,7 +157,7 @@ fn trace_detail_adds_derivation_metadata_without_changing_the_root_code() {
     let (_scratch, source) = invalid_package();
     std::fs::write(
         source.join("main.telos"),
-        "class Diagnostic {\n  @class\n  run() -> String {\n    let count: String = 1\n    return \"ok\"\n  }\n}\n",
+        "class Diagnostic {\n  Self.run() -> String {\n    let count: String = 1\n    return \"ok\"\n  }\n}\n",
     )
     .expect("write callable mismatch fixture");
     let output = check(&source, "json", Some("trace"));

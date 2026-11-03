@@ -24,7 +24,10 @@
 //! Output is deterministic (sorted class/selector order) so a re-run on an
 //! unchanged tree produces a byte-identical file.
 
-use telos_ast::ast::{AttrKind, BuiltinAttr, ClassMember, IndexAccessor, Statement, Visibility};
+use telos_ast::ast::{
+    ClassMember, DelegatedAccessorKind, IndexAccessor, InitializerFactorySyntax, MemberSideSyntax, Statement,
+    Visibility,
+};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -132,11 +135,20 @@ fn harvest_universe_sources(classes: &mut BTreeMap<String, Vec<SelectorEntry>>) 
                     ClassMember::Method(m) => {
                         entries.push(SelectorEntry {
                             selector: comma_form(&m.name, &m.params.iter().map(|p| p.label.clone()).collect::<Vec<_>>()),
-                            kind: if m.is_constructor || m.attributes.iter().any(|attr| matches!(attr.kind, AttrKind::Builtin(BuiltinAttr::Constructor))) {
-                                "construct"
-                            } else {
-                                "method"
-                            },
+                            kind: "method",
+                            class_side,
+                            visibility,
+                            source: "universe",
+                        });
+                    }
+                    ClassMember::Initializer(initializer) => {
+                        let name = match &initializer.factory {
+                            InitializerFactorySyntax::Primary { .. } => "call",
+                            InitializerFactorySyntax::Named { name, .. } => name,
+                        };
+                        entries.push(SelectorEntry {
+                            selector: comma_form(name, &initializer.params.iter().map(|p| p.label.clone()).collect::<Vec<_>>()),
+                            kind: "construct",
                             class_side,
                             visibility,
                             source: "universe",
@@ -160,9 +172,28 @@ fn harvest_universe_sources(classes: &mut BTreeMap<String, Vec<SelectorEntry>>) 
                             source: "universe",
                         });
                     }
-                    // A declared field (U-ANNOT-LAYOUT §3.1) has no selector of
-                    // its own to harvest — it is not a dispatchable member.
+                    // Raw fields have no selector. Stored properties and
+                    // `via` declarations expose their canonical accessor
+                    // selectors and therefore belong in the surface table.
                     ClassMember::Field(_) => {}
+                    ClassMember::StoredProperty(property) => {
+                        entries.push(SelectorEntry {
+                            selector: property.name.clone(),
+                            kind: "getter",
+                            class_side,
+                            visibility,
+                            source: "universe",
+                        });
+                        if property.writable {
+                            entries.push(SelectorEntry {
+                                selector: format!("{}=(_)", property.name),
+                                kind: "setter",
+                                class_side,
+                                visibility,
+                                source: "universe",
+                            });
+                        }
+                    }
                     // A bracket subscript method (U-INDEX, ADR-0060: `[idx] {
                     // ... }` / `[idx, put:] { ... }`) — harvested in the same
                     // bracket-delimited, no-name comma-form spelling
@@ -180,7 +211,26 @@ fn harvest_universe_sources(classes: &mut BTreeMap<String, Vec<SelectorEntry>>) 
                             source: "universe",
                         });
                     }
-                    ClassMember::Delegation(_) => {}
+                    ClassMember::Delegation(delegation) => {
+                        if matches!(delegation.kind, DelegatedAccessorKind::Getter | DelegatedAccessorKind::ReadWrite) {
+                            entries.push(SelectorEntry {
+                                selector: delegation.name.clone(),
+                                kind: "getter",
+                                class_side,
+                                visibility,
+                                source: "universe",
+                            });
+                        }
+                        if matches!(delegation.kind, DelegatedAccessorKind::Setter | DelegatedAccessorKind::ReadWrite) {
+                            entries.push(SelectorEntry {
+                                selector: format!("{}=(_)", delegation.name),
+                                kind: "setter",
+                                class_side,
+                                visibility,
+                                source: "universe",
+                            });
+                        }
+                    }
                     ClassMember::TypeMember(_) => {}
                 }
             }
@@ -189,28 +239,27 @@ fn harvest_universe_sources(classes: &mut BTreeMap<String, Vec<SelectorEntry>>) 
 }
 
 fn member_is_class_side(member: &ClassMember) -> bool {
-    let (intrinsic, attrs) = match member {
-        ClassMember::Method(m) => (m.is_static || m.is_constructor, m.attributes.as_slice()),
-        ClassMember::Getter(g) => (g.is_static, g.attributes.as_slice()),
-        ClassMember::Setter(s) => (s.is_static, s.attributes.as_slice()),
-        ClassMember::Index(ix) => (false, ix.attributes.as_slice()),
-        ClassMember::Field(f) => (f.is_static, f.attributes.as_slice()),
-        ClassMember::Delegation(d) => (false, d.attributes.as_slice()),
-        ClassMember::TypeMember(tm) => (false, tm.attributes.as_slice()),
-    };
-    intrinsic
-        || attrs
-            .iter()
-            .any(|attr| matches!(attr.kind, AttrKind::Builtin(BuiltinAttr::Class | BuiltinAttr::Constructor)))
+    match member {
+        ClassMember::Method(method) => method.side == MemberSideSyntax::Class,
+        ClassMember::Initializer(_) => true,
+        ClassMember::Getter(getter) => getter.side == MemberSideSyntax::Class,
+        ClassMember::Setter(setter) => setter.side == MemberSideSyntax::Class,
+        ClassMember::Index(index) => index.side == MemberSideSyntax::Class,
+        ClassMember::Field(field) => field.side == MemberSideSyntax::Class,
+        ClassMember::StoredProperty(property) => property.side == MemberSideSyntax::Class,
+        ClassMember::Delegation(_) | ClassMember::TypeMember(_) => false,
+    }
 }
 
 fn member_visibility(member: &ClassMember) -> &'static str {
     let visibility = match member {
         ClassMember::Method(m) => m.visibility,
+        ClassMember::Initializer(initializer) => initializer.visibility,
         ClassMember::Getter(g) => g.visibility,
         ClassMember::Setter(s) => s.visibility,
         ClassMember::Index(ix) => ix.visibility,
         ClassMember::Field(f) => f.visibility,
+        ClassMember::StoredProperty(property) => property.visibility,
         ClassMember::Delegation(_) | ClassMember::TypeMember(_) => Visibility::Public,
     };
     match visibility {

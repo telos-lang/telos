@@ -155,7 +155,7 @@ async fn semantic_tokens_classify_impl_keyword_and_member_declaration() {
     assert!(initialize.get("result").is_some(), "server initializes before semantic token request");
 
     let uri = "file:///impl-semantic-tokens.telos";
-    let source = "class User {}\nimpl User { greet() { 1 } }\n";
+    let source = "class User {}\nimpl User { greet() -> Int { 1 } }\n";
     lsp.open_and_wait(uri, source).await;
     let response = lsp.semantic_tokens_full(uri).await;
     let data = response["result"]["data"].as_array().expect("semantic token data array");

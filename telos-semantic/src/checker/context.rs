@@ -3115,7 +3115,7 @@ impl<'a> CheckingContext<'a> {
         if self
             .constructor_initializations
             .and_then(|products| products.get(callable))
-            .is_some_and(|product| product.origin != crate::signature::ConstructorOrigin::Source)
+            .is_some_and(|product| product.origin != crate::signature::ConstructorOrigin::SourceInitializer)
         {
             return;
         }
@@ -4424,6 +4424,34 @@ impl<'a> CheckingContext<'a> {
             .map(|&parameter| (self.store.type_parameter(parameter).kind == crate::types::id::KindId::TYPE).then(|| self.store.parameter_form(parameter)))
             .collect::<Option<Vec<_>>>()?;
         self.store.apply_type_form(form, &arguments).ok()
+    }
+
+    /// Applies a declaration's canonical generic binders to its form.
+    ///
+    /// Unlike [`Self::instance_type_of`], this preserves every parameter kind,
+    /// including record-row binders, for lexical type-form denotations.
+    pub(crate) fn declaration_form_with_parameters(&mut self, decl: &DeclarationId) -> Option<TypeId> {
+        record_declaration_shell_dependency(&self.semantic_dependencies, decl);
+        let info = self.declarations.get(decl)?;
+        let Some(signature) = info.generic_signature.as_ref() else {
+            return Some(info.form);
+        };
+        let arguments = signature
+            .parameters
+            .iter()
+            .map(|&parameter| {
+                if self.store.type_parameter(parameter).kind == crate::types::id::KindId::RECORD_ROW {
+                    let row = self
+                        .store
+                        .record_row_checked(Vec::new(), crate::types::row::RecordRowTail::Parameter(parameter))
+                        .ok()?;
+                    Some(crate::types::store::StaticArgument::RecordRow(row))
+                } else {
+                    Some(crate::types::store::StaticArgument::Term(self.store.parameter_form(parameter)))
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        self.store.apply_static_form(info.form, &arguments).ok()
     }
 
     pub(crate) fn core_type(&mut self, decl: &DeclarationId) -> Option<TypeId> {

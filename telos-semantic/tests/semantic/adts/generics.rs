@@ -202,8 +202,7 @@ data Expr<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let first = Expr::Pair(1, "text")
     let second = Expr::Pair("text", 1)
   }
@@ -252,8 +251,7 @@ data Expr<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Expr<String> = Expr::Pair(1, "text")
   }
 }
@@ -275,8 +273,7 @@ data Expr<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let family = &Expr<Int>::Pair...;
     let value = family(1, "text");
   }

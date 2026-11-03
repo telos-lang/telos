@@ -25,7 +25,7 @@ from .helpers import Iterable
 from .helpers import Floats, Helpers
 import .helpers as helpers
 class Client {
-  @class run<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
+  Self.run<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
     let local = snapshot
     let a = local(input)
     let b = helpers.snapshot(input)
@@ -45,15 +45,15 @@ let importedResult = snapshot(concrete)
             r#"
 trait Iterable { type Item }
 class Helpers {
-  @class snapshot<J>(_ value: J) -> Float where J |= Iterable<Item = Float> { 0.0 }
-  @class local<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
+  Self.snapshot<J>(_ value: J) -> Float where J |= Iterable<Item = Float> { 0.0 }
+  Self.local<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
     let family = &Helpers.snapshot(_)
     let values = family(input)
     values
   }
 }
 let snapshot = &Helpers.snapshot(_)
-class Floats { @constructor new() {} }
+class Floats { init Self() {} }
 impl Iterable for Floats { type Item = Float }
 export snapshot, Iterable, Floats, Helpers
 "#,
@@ -97,7 +97,7 @@ fn exported_generic_identity_family_keeps_its_binder() {
         .module(
             "helpers",
             r#"
-class Helpers { @class identity<T>(_ value: T) -> T { value } }
+class Helpers { Self.identity<T>(_ value: T) -> T { value } }
 let identity = &Helpers.identity(_)
 export identity
 "#,
@@ -109,7 +109,7 @@ export identity
 from .facade import identity
 import .helpers as helpers
 class Client {
-  @class run<U>(_ input: U) -> U {
+  Self.run<U>(_ input: U) -> U {
     let local = identity
     let a = local(input)
     let b = helpers.identity(input)
@@ -184,7 +184,7 @@ fn module_value_exports_preserve_family_type_for_selective_and_qualified_calls()
             "math",
             r#"
 class Kernel {
-  @class sqrt(_ value: Int) -> Int { value }
+  Self.sqrt(_ value: Int) -> Int { value }
 }
 let sqrt = &Kernel.sqrt(_)
 export sqrt
@@ -208,8 +208,8 @@ let selective_wrong = root("wrong")
 let qualified_wrong = math.square_root("wrong")
 
 class Nested {
-  @class selective_wrong() { root("wrong") }
-  @class qualified_wrong() { math.square_root("wrong") }
+  Self.selective_wrong() -> Dynamic { root("wrong") }
+  Self.qualified_wrong() -> Dynamic { math.square_root("wrong") }
 }
 "#,
         )
@@ -262,10 +262,10 @@ fn qualified_module_value_dependencies_follow_reads_not_import_seeding_or_shadow
 import .math as math
 from .math import value as imported_value
 class Client {
-  @class used() { math.value }
-  @class unused() { 1 }
-  @class shadowed() { let math = 2; math }
-  @class selective() { imported_value }
+  Self.used() -> Int { math.value }
+  Self.unused() -> Int { 1 }
+  Self.shadowed() -> Unit { let math = 2; math }
+  Self.selective() -> Int { imported_value }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -337,7 +337,7 @@ class Client {
 fn missing_qualified_module_value_export_invalidates_when_export_is_added() {
     let math = incremental_module_id("math");
     let client = incremental_module_id("client");
-    let client_source = "import .math as math\nclass Client { @class read() { math.value } }\n";
+    let client_source = "import .math as math\nclass Client { Self.read() -> Int { math.value } }\n";
     let read = CallableId::new(
         DeclarationId::new(client.clone(), "Client".into()),
         telos_common::selector::Selector::method("read", []).expect("read selector"),
@@ -475,14 +475,14 @@ export transform, value
 fn imported_family_member_body_revalidates_when_exported_contract_changes() {
     let math_source_v1 = r#"
 class Kernel {
-  @class sqrt(_ value: Int) -> Int { value }
+  Self.sqrt(_ value: Int) -> Int { value }
 }
 let sqrt = &Kernel.sqrt(_)
 export sqrt
 "#;
     let math_source_v2 = r#"
 class Kernel {
-  @class sqrt(_ value: String) -> String { value }
+  Self.sqrt(_ value: String) -> String { value }
 }
 let sqrt = &Kernel.sqrt(_)
 export sqrt
@@ -490,7 +490,7 @@ export sqrt
     let client_source = r#"
 from .math import sqrt as root
 class Client {
-  @class run() { root("wrong") }
+  Self.run() -> Dynamic { root("wrong") }
 }
 "#;
     let math = incremental_module_id("math");
@@ -596,7 +596,7 @@ data Weird {
 }
 
 class Probe {
-  @class run() { (&Weird::Marker...)(1) }
+  Self.run() -> Weird { (&Weird::Marker...)(1) }
 }
 "#,
     );
@@ -624,7 +624,7 @@ data Weird {
 }
 
 class Probe {
-  @class run() {
+  Self.run() -> Weird {
     let make = &Weird::Marker...;
     make(1)
   }
@@ -655,7 +655,7 @@ data Weird {
 }
 
 class Probe {
-  @class run() {
+  Self.run() -> Weird {
     let make = &Weird::Marker...;
     let args = [1];
     make(*args)
@@ -696,8 +696,7 @@ class Box<T> {
 }
 
 class Probe {
-  @class
-  run(_ box: Box<Int>) {
+  Self.run(_ box: Box<Int>) -> Unit {
     let family = &box.convert...;
     let value = family()
   }
@@ -751,8 +750,7 @@ class Box<T> {
 }
 
 class Probe {
-  @class
-  run(_ box: Box<Int>) {
+  Self.run(_ box: Box<Int>) -> Unit {
     let family = &box.convert...;
     let value: Int = family();
   }
@@ -786,8 +784,7 @@ data Option<T> {
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let family = &Option<Int>::Some...;
     let value = family(1);
   }
@@ -830,8 +827,7 @@ data Weird {
 }
 
 class Probe {
-  @class
-  run() { Weird::Marker(1, 2) }
+  Self.run() -> Dynamic { Weird::Marker(1, 2) }
 }
 "#,
     );
@@ -850,15 +846,13 @@ fn behavioral_family_source_preserves_pattern_storage_and_dispatch_side() {
     let source: Arc<str> = Arc::from(
         r#"
 class Service {
-  @class
-  make(_ value: Int) -> Int { value }
+  Self.make(_ value: Int) -> Int { value }
 
   take(_ value: Int) -> Int { value }
 }
 
 class Probe {
-  @class
-  run(_ service: Service) {
+  Self.run(_ service: Service) -> Unit {
     let instance = &service.take...;
     let class_side = &Service.make...;
     let instance_result = instance(1)
@@ -914,16 +908,13 @@ fn structurally_equal_behavioral_families_retain_distinct_denotations_and_target
     let source: Arc<str> = Arc::from(
         r#"
 class Left {
-  @class
-  make(_ value: Int) -> Int { value }
+  Self.make(_ value: Int) -> Int { value }
 }
 class Right {
-  @class
-  make(_ value: Int) -> Int { value }
+  Self.make(_ value: Int) -> Int { value }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let left = &Left.make...;
     let right = &Right.make...;
   }

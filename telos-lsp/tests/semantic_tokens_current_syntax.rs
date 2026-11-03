@@ -18,9 +18,10 @@ async fn current_syntax_uses_readable_semantic_token_expectations() {
 
     assert_pair(&decoded, "class", "keyword");
     assert_pair(&decoded, "Widget", "class");
-    assert_pair(&decoded, "new", "method");
+    assert_pair(&decoded, "init", "keyword");
+    assert_pair(&decoded, "Self", "class");
+    assert_pair(&decoded, "make", "method");
     assert_pair(&decoded, "value", "method");
-    assert_pair(&decoded, "constructor", "keyword");
     assert_pair(&decoded, "[", "method");
     assert_pair(&decoded, "]", "method");
     assert_pair(&decoded, "#", "selector");
@@ -84,7 +85,7 @@ async fn membership_operators_semantic_tokens() {
 
 #[tokio::test]
 async fn modules_decorators_and_all_class_member_forms_are_highlighted() {
-    let src = "from .base import (Var, BinOp)\nfrom .base import Var\nexpose .base\nexport Var\nlet value = 1\nconst other = 2\nif value { other } else { value }\n\n@class\nclass Widget {\n  @constructor\n  new() {}\n\n  @get\n  value { other }\n\n  @set\n  value=(_ next) { next }\n\n  +(_ rhs) { rhs }\n  ==(_ rhs) { rhs }\n  [_ index] { index }\n  [_ index]=(_ stored) { stored }\n}\n";
+    let src = "from .base import (Var, BinOp)\nfrom .base import Var\nexpose .base\nexport Var\nlet value = 1\nconst other = 2\nif value { other } else { value }\n\nclass Widget {\n  init Self() {}\n\n  @get\n  value -> Int { other }\n\n  @set\n  value=(_ next: Int) -> Int { next }\n\n  Self.make() -> Unit {}\n\n  +(_ rhs: Dynamic) -> Dynamic { rhs }\n  ==(_ rhs: Dynamic) -> Dynamic { rhs }\n  [_ index: Int] -> Int { index }\n  [_ index: Int]=(_ stored: Dynamic) -> Dynamic { stored }\n}\n";
     let uri = "file:///test_modules_and_members.telos";
 
     let mut lsp = TestLsp::start().await;
@@ -97,11 +98,13 @@ async fn modules_decorators_and_all_class_member_forms_are_highlighted() {
     for keyword in ["from", "import", "expose", "export", "let", "const", "if", "else"] {
         assert_pair(&decoded, keyword, "keyword");
     }
-    for decorator in ["class", "constructor", "get", "set"] {
+    for decorator in ["get", "set"] {
         assert_pair(&decoded, decorator, "keyword");
     }
+    assert_pair(&decoded, "init", "keyword");
     assert_pair(&decoded, "Widget", "class");
-    for method in ["new", "value", "+", "==", "[", "]"] {
+    assert_pair(&decoded, "Self", "class");
+    for method in ["make", "value", "+", "==", "[", "]"] {
         assert_pair(&decoded, method, "method");
     }
 
@@ -150,7 +153,7 @@ async fn contextual_mut_tokens_preserve_identifier_named_mut() {
 
 #[tokio::test]
 async fn operator_symbols_and_named_family_references_follow_parser_syntax() {
-    let src = "class Value { move(_ item) { item } }\nlet value = Value.new()\nconst bare = #+\nconst exact = #+(_)\nconst family = &value.move\nconst pattern = &value.move(_, ...)\n";
+    let src = "class Value { move(_ item: Dynamic) -> Dynamic { item } }\nlet value = Value.new()\nconst bare = #+\nconst exact = #+(_)\nconst family = &value.move\nconst pattern = &value.move(_, ...)\n";
     let uri = "file:///test_operator_symbols_and_families.telos";
 
     let mut lsp = TestLsp::start().await;

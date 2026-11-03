@@ -78,11 +78,11 @@ fn indexed_dict_collision_mutation_preserves_indexes() {
     let source = r#"
 class CollisionKey {
   mut _id
-  id { _id }
-  @constructor
-  new(_ id) { _id = id }
-  hash { 77 }
-  ==(_ other) { _id == other.id }
+  id -> String = _id
+
+  init Self(_ id) { _id = id }
+  hash -> Int = 77
+  ==(_ other: CollisionKey) -> Bool = _id == other.id
 }
 let A = CollisionKey.new("A")
 let B = CollisionKey.new("B")
@@ -145,10 +145,10 @@ fn indexed_dict_reentrant_overwrite_obeys_commit_order() {
 class ReentrantOverwriteKey {
   mut _dict
   mut _phase
-  @constructor
-  new(_ dict) { _dict = dict; _phase = 0 }
-  hash { 0 }
-  ==(_ other) {
+
+  init Self(_ dict) { _dict = dict; _phase = 0 }
+  hash -> Int = 0
+  ==(_ other: ReentrantOverwriteKey) -> Bool {
     if _phase == 0 {
       _phase = 1
       _dict.insert("inner", for: other)

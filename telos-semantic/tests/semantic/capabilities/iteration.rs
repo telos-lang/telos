@@ -14,8 +14,7 @@ class Weird<A, B> {
   }
 }
 class Probe {
-  @class
-  run(_ weird: Weird<String, Int>) {
+  Self.run(_ weird: Weird<String, Int>) -> Unit {
     for value in weird {
       let observed = value
     }
@@ -34,11 +33,10 @@ fn constructor_branch_nested_inside_collection_preserves_composed_specific_type(
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { @constructor new() {} }
-class Dog is Animal { @constructor new() {} }
+class Cat is Animal { init Self() {} }
+class Dog is Animal { init Self() {} }
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let xs = if flag {
       [Cat.new()]
     } else {
@@ -70,8 +68,7 @@ fn formal_unknown_branch_with_declared_contract_remains_assumed_not_established(
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x: Number = if flag {
       42
     } else {
@@ -105,8 +102,7 @@ class Weird<A, B> {
   iteratorValue(_ cursor: Int) -> B { mystery() }
 }
 class Probe {
-  @class
-  run(_ weird: Weird<Int, String>) {
+  Self.run(_ weird: Weird<Int, String>) -> Unit {
     for value in weird {
       let observed = value
     }
@@ -129,8 +125,7 @@ class Entries {
   iteratorValue(_ cursor: Int) -> (String, Int) { mystery() }
 }
 class Probe {
-  @class
-  run(_ entries: Entries) {
+  Self.run(_ entries: Entries) -> Unit {
     for (key, value) in entries {
       let observedKey = key
       let observedValue = value
@@ -154,8 +149,7 @@ fn heterogeneous_collection_iteration_preserves_element_union() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values = [1, "text"]
     for value in values {
       let observed = value
@@ -190,68 +184,63 @@ trait Iterable {
 }
 class NumberValue {}
 class TextValue {}
-class IntIterator { @constructor new() {} }
+class IntIterator { init Self() {} }
 impl Iterator for IntIterator { type Item = NumberValue
   next -> Option<NumberValue> { None }
 }
-class OtherIntIterator { @constructor new() {} }
+class OtherIntIterator { init Self() {} }
 impl Iterator for OtherIntIterator { type Item = NumberValue
   next -> Option<NumberValue> { None }
 }
-class TextIterator { @constructor new() {} }
+class TextIterator { init Self() {} }
 impl Iterator for TextIterator { type Item = TextValue
   next -> Option<TextValue> { None }
 }
-class TextValues { @constructor new() {} }
+class TextValues { init Self() {} }
 impl Iterable for TextValues { type Item = TextValue
   type Iterator = TextIterator
   iterator -> TextIterator { TextIterator.new }
 }
 class FlatMapIterator<I, S> {
-  @constructor
-  new(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> S) where I |= Iterator, S |= Iterable {}
+  init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> S) where I |= Iterator, S |= Iterable {}
   next -> Option<<S as Iterable>::Item> { None }
 }
 impl<I, S> Iterator for FlatMapIterator<I, S> where I |= Iterator, S |= Iterable {
   type Item = <S as Iterable>::Item
 }
 class FlattenIterator<I> {
-  @constructor
-  new(_ upstream: I) where I |= Iterator, <I as Iterator>::Item |= Iterable {}
+  init Self(_ upstream: I) where I |= Iterator, <I as Iterator>::Item |= Iterable {}
   next -> Option<< <I as Iterator>::Item as Iterable>::Item> { None }
 }
 impl<I> Iterator for FlattenIterator<I> where I |= Iterator, <I as Iterator>::Item |= Iterable {
   type Item = < <I as Iterator>::Item as Iterable>::Item
 }
 class ChainIterator<I, J> {
-  @constructor
-  new(_ first: I, _ second: J) where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {}
+  init Self(_ first: I, _ second: J) where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {}
   next -> Option<<I as Iterator>::Item> { None }
 }
 impl<I, J> Iterator for ChainIterator<I, J> where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {
   type Item = <I as Iterator>::Item
 }
 class StrictZipIterator<I, J> {
-  @constructor
-  new(_ left: I, _ right: J) where I |= Iterator, J |= Iterator {}
+  init Self(_ left: I, _ right: J) where I |= Iterator, J |= Iterator {}
   next -> Option<(<I as Iterator>::Item, <J as Iterator>::Item)> { None }
 }
 impl<I, J> Iterator for StrictZipIterator<I, J> where I |= Iterator, J |= Iterator {
   type Item = (<I as Iterator>::Item, <J as Iterator>::Item)
 }
 class IndexedIterator<I> {
-  @constructor
-  new(_ upstream: I) where I |= Iterator {}
+  init Self(_ upstream: I) where I |= Iterator {}
   next -> Option<(Int, <I as Iterator>::Item)> { None }
 }
 impl<I> Iterator for IndexedIterator<I> where I |= Iterator {
   type Item = (Int, <I as Iterator>::Item)
 }
 class Probe {
-  flat(_ source: FlatMapIterator<IntIterator, TextValues>) { source.next }
-  flattened(_ source: FlattenIterator<IntIterator>) { source.next }
-  zipped(_ source: StrictZipIterator<IntIterator, TextIterator>) { source.next }
-  indexed(_ source: IndexedIterator<IntIterator>) { source.next }
+  flat(_ source: FlatMapIterator<IntIterator, TextValues>) -> Option<<TextValues as Iterable>::Item> { source.next }
+  flattened(_ source: FlattenIterator<IntIterator>) -> Option<< <IntIterator as Iterator>::Item as Iterable>::Item> { source.next }
+  zipped(_ source: StrictZipIterator<IntIterator, TextIterator>) -> Option<(<IntIterator as Iterator>::Item, <TextIterator as Iterator>::Item)> { source.next }
+  indexed(_ source: IndexedIterator<IntIterator>) -> Option<(Int, <IntIterator as Iterator>::Item)> { source.next }
   chained(_ left: IntIterator, _ right: OtherIntIterator) -> ChainIterator<IntIterator, OtherIntIterator> { left.chain(right) }
 }
 "##;
@@ -322,20 +311,19 @@ trait Iterator {
 }
 class NumberValue {}
 class TextValue {}
-class Left { @constructor new() {} }
+class Left { init Self() {} }
 impl Iterator for Left { type Item = NumberValue
   next -> Option<NumberValue> { None }
 }
-class Right { @constructor new() {} }
+class Right { init Self() {} }
 impl Iterator for Right { type Item = TextValue
   next -> Option<TextValue> { None }
 }
 class ChainIterator<I, J> {
-  @constructor
-  new(_ first: I, _ second: J) where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {}
+  init Self(_ first: I, _ second: J) where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {}
 }
 class Probe {
-  invalid(_ left: Left, _ right: Right) { left.chain(right) }
+  invalid(_ left: Left, _ right: Right) -> ChainIterator<Left, Right> { left.chain(right) }
 }
 "#,
     );

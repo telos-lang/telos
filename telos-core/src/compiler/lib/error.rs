@@ -416,8 +416,8 @@ pub enum CompilerError {
         span: SourceRange,
     },
 
-    /// Static member on variant case is illegal.
-    #[error("variant.static_member_illegal: static or @class member '{0}' is not permitted on enum variant case.")]
+    /// Class-side member on a variant case is illegal.
+    #[error("variant.static_member_illegal: class-side member '{0}' is not permitted on enum variant case.")]
     IllegalStaticOnVariantMember(String, SourceRange),
 
     /// No formal lowering semantics provided for inherent impl.

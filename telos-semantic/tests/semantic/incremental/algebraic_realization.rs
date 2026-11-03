@@ -28,7 +28,7 @@ from universe.numbers.algebra import BasisRealizable, Basis, I
 data MyType(_ real: Int, _ imag: Int)
 data OtherType(_ real: Int, _ imag: Int)
 class Probe {
-  @class build() -> MyType { 1i }
+  Self.build() -> MyType { 1i }
 }
 "#,
     );
@@ -37,7 +37,7 @@ class Probe {
             r#"
 impl BasisRealizable<Basis<I>> for MyType {
   type Scalar = Int
-  @class along(_ coefficient: Int, _ basis: Basis<I>) -> MyType { MyType(coefficient, 0) }
+  Self.along(_ coefficient: Int, _ basis: Basis<I>) -> MyType { MyType(coefficient, 0) }
 }
 "#,
         );
@@ -47,7 +47,7 @@ impl BasisRealizable<Basis<I>> for MyType {
             r#"
 impl BasisRealizable<Basis<I>> for OtherType {
   type Scalar = Int
-  @class along(_ coefficient: Int, _ basis: Basis<I>) -> OtherType { OtherType(coefficient, 0) }
+  Self.along(_ coefficient: Int, _ basis: Basis<I>) -> OtherType { OtherType(coefficient, 0) }
 }
 "#,
         );

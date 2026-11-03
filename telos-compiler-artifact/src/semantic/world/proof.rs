@@ -66,17 +66,125 @@ tagged!(CallableVariantSelectorV1 {
     1 => Pattern { pattern: SelectorPatternSpecV1 },
     2 => WholeFamily,
 });
-tagged!(CallablePatternV1 {
-    0 => Wildcard,
-    1 => Char { value: u32 },
-    2 => Binding { binding: u32, name: Box<str>, knowledge: TypeKnowledgeV1 },
-    3 => Variant { owner: Option<StableDeclarationRef>, family: Option<AssociatedFamilyIdentityV1>, owner_candidates: Vec<StableDeclarationRef>,
-        selector: CallableVariantSelectorV1, candidates: Vec<CallableVariantCandidateV1>, blocked: Option<CallableBlockReasonV1> },
-    4 => Or { alternatives: Vec<CallablePatternV1> },
-    5 => Tuple { elements: Vec<CallablePatternV1> },
-    6 => List { prefix: Vec<CallablePatternV1>, rest: Option<Box<CallablePatternV1>> },
-    7 => Record { fields: Vec<CallableRecordPatternV1> },
-    8 => Map { entries: Vec<CallableMapPatternV1> },
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallablePatternV1 {
+    Wildcard,
+    Char { value: u32 },
+    Binding { binding: u32, name: Box<str>, knowledge: TypeKnowledgeV1 },
+    Variant {
+        owner: Option<StableDeclarationRef>,
+        family: Option<AssociatedFamilyIdentityV1>,
+        owner_candidates: Vec<StableDeclarationRef>,
+        selector: CallableVariantSelectorV1,
+        candidates: Vec<CallableVariantCandidateV1>,
+        blocked: Option<CallableBlockReasonV1>,
+    },
+    Or { alternatives: Vec<CallablePatternV1> },
+    /// Legacy positional-only tuple node. Its wire layout remains unchanged.
+    Tuple { elements: Vec<CallablePatternV1> },
+    List { prefix: Vec<CallablePatternV1>, rest: Option<Box<CallablePatternV1>> },
+    Record { fields: Vec<CallableRecordPatternV1> },
+    Map { entries: Vec<CallableMapPatternV1> },
+    /// Coordinate-preserving tuple node, introduced in semantic-world V10.
+    TupleCoordinates { entries: Vec<CallableTuplePatternEntryV1> },
+}
+impl Wire for CallablePatternV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::Wildcard => out.write_u8(0),
+            Self::Char { value } => {
+                out.write_u8(1);
+                value.write(out)?;
+            }
+            Self::Binding { binding, name, knowledge } => {
+                out.write_u8(2);
+                binding.write(out)?;
+                name.write(out)?;
+                knowledge.write(out)?;
+            }
+            Self::Variant { owner, family, owner_candidates, selector, candidates, blocked } => {
+                out.write_u8(3);
+                owner.write(out)?;
+                family.write(out)?;
+                owner_candidates.write(out)?;
+                selector.write(out)?;
+                candidates.write(out)?;
+                blocked.write(out)?;
+            }
+            Self::Or { alternatives } => {
+                out.write_u8(4);
+                alternatives.write(out)?;
+            }
+            Self::Tuple { elements } => {
+                out.write_u8(5);
+                elements.write(out)?;
+            }
+            Self::List { prefix, rest } => {
+                out.write_u8(6);
+                prefix.write(out)?;
+                rest.write(out)?;
+            }
+            Self::Record { fields } => {
+                out.write_u8(7);
+                fields.write(out)?;
+            }
+            Self::Map { entries } => {
+                out.write_u8(8);
+                entries.write(out)?;
+            }
+            Self::TupleCoordinates { entries } => {
+                out.write_u8(9);
+                entries.write(out)?;
+            }
+        }
+        Ok(())
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(match input.reader.read_u8()? {
+                0 => Self::Wildcard,
+                1 => Self::Char { value: u32::read(input)? },
+                2 => Self::Binding {
+                    binding: u32::read(input)?,
+                    name: Box::<str>::read(input)?,
+                    knowledge: TypeKnowledgeV1::read(input)?,
+                },
+                3 => Self::Variant {
+                    owner: Option::<StableDeclarationRef>::read(input)?,
+                    family: Option::<AssociatedFamilyIdentityV1>::read(input)?,
+                    owner_candidates: Vec::<StableDeclarationRef>::read(input)?,
+                    selector: CallableVariantSelectorV1::read(input)?,
+                    candidates: Vec::<CallableVariantCandidateV1>::read(input)?,
+                    blocked: Option::<CallableBlockReasonV1>::read(input)?,
+                },
+                4 => Self::Or { alternatives: Vec::<CallablePatternV1>::read(input)? },
+                5 => Self::Tuple { elements: Vec::<CallablePatternV1>::read(input)? },
+                6 => Self::List {
+                    prefix: Vec::<CallablePatternV1>::read(input)?,
+                    rest: Option::<Box<CallablePatternV1>>::read(input)?,
+                },
+                7 => Self::Record { fields: Vec::<CallableRecordPatternV1>::read(input)? },
+                8 => Self::Map { entries: Vec::<CallableMapPatternV1>::read(input)? },
+                9 if input.semantic_world_schema == Some(super::SEMANTIC_WORLD_SCHEMA_V10) => Self::TupleCoordinates {
+                    entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
+                },
+                _ => return Err(crate::CodecError::CorruptedData("invalid CallablePatternV1 tag for semantic-world schema".into()).into()),
+            })
+        })
+    }
+}
+tagged!(CallableTuplePatternCoordinateV1 {
+    0 => Positional { index: u32 },
+    1 => Labeled { label: Box<str> },
+});
+record!(CallableTuplePatternEntryV1 {
+    coordinate: CallableTuplePatternCoordinateV1,
+    component_index: Option<u32>,
+    child: Box<CallablePatternV1>
 });
 record!(CallableVariantCandidateV1 { variant: StableVariantRef, exact_case: ArtifactTypeId, fields: Vec<CallableFieldPatternV1>, proof: CallableBranchProofV1, case_instantiation: Option<CallableCaseInstantiationV1> });
 record!(CallableFieldPatternV1 { variant: StableVariantRef, field: u32, field_type: TypeKnowledgeV1, local_type: Option<CallableLocalTypeV1>, child: Box<CallablePatternV1> });
@@ -648,6 +756,36 @@ impl ProofValidator<'_> {
             CallablePatternV1::Or { alternatives } | CallablePatternV1::Tuple { elements: alternatives } => {
                 for pattern in alternatives {
                     self.pattern(pattern, depth + 1)?;
+                }
+            }
+            CallablePatternV1::TupleCoordinates { entries } => {
+                for (index, entry) in entries.iter().enumerate() {
+                    self.row(depth)?;
+                    if entries[..index].iter().any(|prior| {
+                        prior.coordinate == entry.coordinate
+                            || entry.component_index.is_some() && prior.component_index == entry.component_index
+                    }) {
+                        return Err(invalid("callable tuple pattern coordinate or component index is duplicated"));
+                    }
+                    match &entry.coordinate {
+                        CallableTuplePatternCoordinateV1::Positional { index } => {
+                            if entry.component_index.is_some_and(|component| component != *index) {
+                                return Err(invalid("callable positional tuple component index disagrees with its coordinate"));
+                            }
+                        }
+                        CallableTuplePatternCoordinateV1::Labeled { label } => {
+                            self.text(label)?;
+                            if label.is_empty() {
+                                return Err(invalid("callable labeled tuple pattern has an empty label"));
+                            }
+                        }
+                    }
+                    if let Some(component) = entry.component_index
+                        && component as usize >= self.limits.max_semantic_entries_per_family
+                    {
+                        return Err(invalid("callable tuple component index exceeds the semantic entry limit"));
+                    }
+                    self.pattern(&entry.child, depth + 1)?;
                 }
             }
             CallablePatternV1::List { prefix, rest } => {

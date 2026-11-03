@@ -44,7 +44,7 @@ fn path(path: &Path) -> &str {
     path.to_str().expect("utf-8 path")
 }
 
-const DOCUMENTED_COUNTER: &str = "//! Counting helpers.\n\n/// A counter that starts at a fixed value.\n///\n/// Counts *up* from `start`; see [`Counter#value`].\nclass Counter {\n  mut _n: Int\n\n  /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int { _n }\n}\n\nexport Counter\n";
+const DOCUMENTED_COUNTER: &str = "//! Counting helpers.\n\n/// A counter that starts at a fixed value.\n///\n/// Counts *up* from `start`; see [`Counter#value`].\nclass Counter {\n  mut _n: Int\n\n  /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  init Self(_ n: Int) {\n    _n = n\n  }\n\n  /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int { _n }\n}\n\nexport Counter\n";
 
 const FORMATS: [(&str, &str); 4] = [("human", "txt"), ("markdown", "md"), ("json", "json"), ("html", "html")];
 

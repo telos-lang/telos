@@ -193,7 +193,7 @@ pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, clas
                 ctx.current_module.clone(),
                 DiagnosticCode::ConstNoStaticReceiver,
                 format!(
-                    "instance member `{}` of class `{}` cannot be declared 'const'; mark it '@class const'",
+                    "instance member `{}` of class `{}` cannot be declared 'const'; use a `Self.` declaration",
                     callable.selector.encode(),
                     class_def.name
                 ),
@@ -414,10 +414,24 @@ fn substitute_generic_constraint(
 }
 
 pub(crate) fn member_side(member: &ClassMember) -> crate::identity::DispatchSide {
-    if member.is_static() || member.attributes().iter().any(|attribute| attribute.name == "class") {
-        crate::identity::DispatchSide::Class
-    } else {
-        crate::identity::DispatchSide::Instance
+    match member {
+        ClassMember::Method(method) => syntax_side(method.side),
+        ClassMember::Initializer(_) => crate::identity::DispatchSide::Class,
+        ClassMember::Getter(getter) => syntax_side(getter.side),
+        ClassMember::Setter(setter) => syntax_side(setter.side),
+        ClassMember::Index(index) => syntax_side(index.side),
+        ClassMember::Field(field) => syntax_side(field.side),
+        ClassMember::StoredProperty(property) => syntax_side(property.side),
+        ClassMember::Delegation(_) | ClassMember::TypeMember(_) => crate::identity::DispatchSide::Instance,
+    }
+}
+
+/// Converts AST-owned declaration placement into the semantic dispatch domain.
+/// This is the sole syntax-to-semantic conversion used by declaration formation.
+pub(crate) fn syntax_side(side: telos_ast::ast::MemberSideSyntax) -> crate::identity::DispatchSide {
+    match side {
+        telos_ast::ast::MemberSideSyntax::Instance => crate::identity::DispatchSide::Instance,
+        telos_ast::ast::MemberSideSyntax::Class => crate::identity::DispatchSide::Class,
     }
 }
 
@@ -459,6 +473,59 @@ pub fn build_declared_class_surface(
                     super::declaration_signature::project_field_signature(&signature),
                     visibility,
                 );
+            }
+            ClassMember::StoredProperty(property) => {
+                let (product, generated) = match super::declaration_signature::stored_property_products(ctx, &decl_id, property) {
+                    Ok(products) => products,
+                    Err(error) => {
+                        let (code, message, range) = match error {
+                            super::declaration_signature::StoredPropertyError::BackingFieldNotFound(range) => (
+                                DiagnosticCode::DelegationFieldNotFound,
+                                format!("stored property `{}` backing field `{}` was not found", property.name, match &property.backing {
+                                    telos_ast::ast::PropertyBackingSyntax::Implicit => "<generated>",
+                                    telos_ast::ast::PropertyBackingSyntax::Existing { field, .. }
+                                    | telos_ast::ast::PropertyBackingSyntax::Fused { field, .. } => field,
+                                }),
+                                range,
+                            ),
+                            super::declaration_signature::StoredPropertyError::BackingFieldMustBeMutable(range) => (
+                                DiagnosticCode::DelegationSetterRequiresMutableField,
+                                format!("stored property `{}` requires mutable backing storage", property.name),
+                                range,
+                            ),
+                        };
+                        ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, range));
+                        continue;
+                    }
+                };
+                let has_collision = generated.iter().any(|signature| surface.get_callable(signature.side, &signature.selector).is_some());
+                if has_collision || surface.get_stored_property(product.side, &product.property_name).is_some() {
+                    ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::DeclarationDuplicateSelector,
+                        format!("stored property `{}` collides with an existing declaration", property.name),
+                        property.range,
+                    ));
+                    continue;
+                }
+                surface.add_field_with_visibility(product.side, product.backing_field.name.as_ref(),
+                    ctx.resolve_field_signature(&decl_id, product.side, &product.backing_field.name)
+                        .map(super::declaration_signature::project_field_signature)
+                        .unwrap_or_else(|| TypeKnowledge::unknown(UnknownReason::NoTypeEvidence)),
+                    visibility);
+                surface.add_stored_property(product,);
+                for signature in generated {
+                    let projection = super::declaration_signature::project_semantic_signature(&signature);
+                    surface.add_callable_with_visibility(signature.side, projection, visibility);
+                    signatures.insert(signature.callable.clone(), signature);
+                }
+            }
+            ClassMember::Initializer(initializer) => {
+                let Some(signature) = super::declaration_signature::semantic_signature_for_initializer(ctx, &decl_id, initializer) else {
+                    continue;
+                };
+                surface.add_callable_with_visibility(signature.side, super::declaration_signature::project_semantic_signature(&signature), visibility);
+                signatures.insert(signature.callable.clone(), signature);
             }
             ClassMember::Method(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => {
                 let Some(callable) = super::declaration_signature::callable_id_for_member(&decl_id, member) else {
@@ -583,6 +650,24 @@ fn check_field_initializer(ctx: &mut CheckingContext<'_>, resolver: &dyn crate::
     }
 }
 
+fn check_stored_property_initializer(
+    ctx: &mut CheckingContext<'_>,
+    resolver: &dyn crate::types::annotation::TypeResolver,
+    property: &telos_ast::ast::StoredPropertyDef,
+) {
+    let Some(default) = property.default.as_ref() else { return };
+    let Some(annotation) = property.annotation.as_ref() else { return };
+    let declared = ctx.resolve_type_annotation(resolver, annotation).0;
+    let initializer = synthesize_expr(ctx, default);
+    ctx.apply_assignability(
+        &initializer,
+        &declared,
+        DiagnosticCode::FieldMismatch,
+        format!("default value for stored property `{}` does not match its backing field type", property.name),
+        property.range,
+    );
+}
+
 /// Checks only field initializer expressions for an already-registered class.
 ///
 /// Workspace-session callable bodies are analyzed by `CallableBody` DB queries.
@@ -593,22 +678,25 @@ pub fn check_class_field_initializers(ctx: &mut CheckingContext<'_>, class_def: 
     let old_class = ctx.current_class.replace(decl_id.clone());
 
     for member in &class_def.members {
-        let ClassMember::Field(field) = member else {
-            continue;
-        };
         let side = member_side(member);
         let old_side = ctx.current_side;
         ctx.current_side = side;
-        if side == crate::identity::DispatchSide::Class && !field.mutable && field.default.is_none() {
-            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::ImmutableClassFieldRequiresInitializer,
-                format!("immutable class-side field `{}` requires a declaration initializer", field.name),
-                field.range,
-            ));
-        }
-        if let Some(declared) = ctx.get_field(&decl_id, side, &field.name) {
-            check_field_initializer_against_declared(ctx, field, &declared);
+        match member {
+            ClassMember::Field(field) => {
+                if side == crate::identity::DispatchSide::Class && !field.mutable && field.default.is_none() {
+                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::ImmutableClassFieldRequiresInitializer,
+                        format!("immutable class-side field `{}` requires a declaration initializer", field.name),
+                        field.range,
+                    ));
+                }
+                if let Some(declared) = ctx.get_field(&decl_id, side, &field.name) {
+                    check_field_initializer_against_declared(ctx, field, &declared);
+                }
+            }
+            ClassMember::StoredProperty(property) => check_stored_property_initializer(ctx, &scoped_resolver, property),
+            _ => {}
         }
         ctx.current_side = old_side;
     }

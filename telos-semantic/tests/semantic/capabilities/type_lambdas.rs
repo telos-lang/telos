@@ -11,11 +11,9 @@ fn generic_constructor_application_publishes_canonical_lambda_candidate() {
 class Either<L, R> {}
 
 class Probe {
-  @class
-  keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
+  Self.keep<F: Type -> Type, A>(_ value: F<A>) -> F<A> { value }
 
-  @class
-  run(_ value: Either<String, Int>) {
+  Self.run(_ value: Either<String, Int>) -> Unit {
     let result = Probe.keep(value)
   }
 }

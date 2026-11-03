@@ -288,9 +288,13 @@ fn add_binding(names: &mut BTreeMap<String, SourceRange>, name: &str, range: Sou
 fn collect_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<String, SourceRange>) {
     match pattern {
         Pattern::Name { name, range } => add_binding(names, name, *range),
-        Pattern::Tuple { elements, .. } => {
-            for element in elements {
-                collect_pattern_bindings(element, names);
+        Pattern::Tuple { entries, .. } => {
+            for entry in entries {
+                let child = match entry {
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                    | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                };
+                collect_pattern_bindings(child, names);
             }
         }
         Pattern::List { elements, rest, .. } => {
@@ -353,7 +357,7 @@ mod tests {
 
     #[test]
     fn getter_and_zero_argument_method_have_distinct_canonical_callables() {
-        let collection = collect("fn pi -> Int { 1 }\nfn pi() -> Int { 2 }\n");
+        let collection = collect("fn pi -> Int = 1\nfn pi() -> Int = 2\n");
         assert!(collection.diagnostics.is_empty());
         let getter = Selector::getter("pi").unwrap();
         let method = Selector::method("pi", []).unwrap();
@@ -364,7 +368,7 @@ mod tests {
 
     #[test]
     fn overloads_share_a_base_family_but_keep_exact_selector_identity() {
-        let collection = collect("fn parse(_ text: Int) -> Int { text }\nfn parse(_ text: Int, mode: Bool) -> Int { text }\n");
+        let collection = collect("fn parse(_ text: Int) -> Int = text\nfn parse(_ text: Int, mode: Bool) -> Int = text\n");
         assert!(collection.diagnostics.is_empty());
         let family = collection.table.by_base("parse").expect("function family");
         assert_eq!(family.callables().len(), 2);
@@ -374,7 +378,7 @@ mod tests {
 
     #[test]
     fn duplicate_exact_selector_is_diagnosed_and_neither_candidate_is_selected() {
-        let collection = collect("fn parse(_ value: Int) -> Int { value }\nfn parse(_ value: Text) -> Text { value }\nfn pi -> Int { 1 }\n");
+        let collection = collect("fn parse(_ value: Int) -> Int = value\nfn parse(_ value: Text) -> Text = value\nfn pi -> Int = 1\n");
         assert_eq!(collection.diagnostics.len(), 1);
         assert_eq!(collection.diagnostics[0].code, DiagnosticCode::DeclarationDuplicateSelector);
         assert!(collection.table.by_base("parse").is_none());
@@ -383,7 +387,7 @@ mod tests {
 
     #[test]
     fn function_family_binding_collision_is_diagnosed_without_dropping_other_families() {
-        let collection = collect("fn parse(_ value: Int) -> Int { value }\nfn parse(_ value: Text, mode: Bool) -> Text { value }\nlet parse = 1\nfn pi -> Int { 1 }\n");
+        let collection = collect("fn parse(_ value: Int) -> Int = value\nfn parse(_ value: Text, mode: Bool) -> Text = value\nlet parse = 1\nfn pi -> Int = 1\n");
         assert_eq!(collection.diagnostics.len(), 2);
         assert!(collection
             .diagnostics
@@ -395,7 +399,7 @@ mod tests {
 
     #[test]
     fn collision_label_uses_the_earliest_source_binding_even_when_it_is_imported() {
-        let parsed = telos_ast::parse("from .math import parse\nfn parse(_ value: Int) -> Int { value }\n", 0);
+        let parsed = telos_ast::parse("from .math import parse\nfn parse(_ value: Int) -> Int = value\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
         let collection = ModuleFunctionTable::collect(test_module(), &parsed.program);
         let diagnostic = collection
@@ -408,7 +412,7 @@ mod tests {
 
     #[test]
     fn implementation_const_and_generic_contract_do_not_change_callable_identity() {
-        let telos = collect("fn convert<T>(_ value: T) -> T { value }\n");
+        let telos = collect("fn convert<T>(_ value: T) -> T = value\n");
         let native = collect("const native fn convert(_ value: Text) -> Text\n");
         let selector = Selector::method("convert", [SelectorSlot::Positional]).unwrap();
         let telos_decl = telos.table.by_selector(&selector).unwrap();

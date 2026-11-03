@@ -61,6 +61,23 @@ use state::LoopContext;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+/// Projects an executable member body into the compiler's statement-based
+/// closure input. Expression bodies remain explicit in the AST and become a
+/// value-returning body only at this lowering boundary.
+pub(super) fn member_body_statements(body: telos_ast::ast::MemberBody) -> Option<Vec<Statement>> {
+    match body {
+        telos_ast::ast::MemberBody::Declaration => None,
+        telos_ast::ast::MemberBody::Block(statements) => Some(statements),
+        telos_ast::ast::MemberBody::Expression(expr) => {
+            let range = expr.range();
+            Some(vec![Statement::Return(telos_ast::ast::ReturnStatement {
+                value: Some(expr),
+                range,
+            })])
+        }
+    }
+}
+
 pub(crate) struct Compiler<'vm> {
     pub(crate) vm: &'vm mut VM,
     module: ObjRef,
@@ -743,9 +760,12 @@ impl<'vm> Compiler<'vm> {
         fn collect_pattern(pattern: &telos_ast::ast::Pattern, out: &mut Vec<String>) {
             match pattern {
                 telos_ast::ast::Pattern::Name { name, .. } => out.push(name.clone()),
-                telos_ast::ast::Pattern::Tuple { elements, .. } => {
-                    for element in elements {
-                        collect_pattern(element, out);
+                telos_ast::ast::Pattern::Tuple { entries, .. } => {
+                    for entry in entries {
+                        match entry {
+                            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                            | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => collect_pattern(pattern, out),
+                        }
                     }
                 }
                 telos_ast::ast::Pattern::List { elements, rest, .. } => {

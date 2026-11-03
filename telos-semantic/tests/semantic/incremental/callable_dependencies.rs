@@ -9,7 +9,6 @@ use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
 use telos_semantic::advisory::ValueShape;
 use telos_semantic::db::QueryKey;
-use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
@@ -27,11 +26,11 @@ fn case_a_unchanged_caller_changed_callee_signature_recomputes() {
 
     let src1 = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int {
+  Self.read() -> Int {
     Api.value()
   }
 }
@@ -52,11 +51,11 @@ class Consumer {
     // Revision 2: Callee return type changes from Int to String
     let src2 = r#"
 class Api {
-  @class value() -> String { "hello" }
+  Self.value() -> String { "hello" }
 }
 
 class Consumer {
-  @class read() -> Int {
+  Self.read() -> Int {
     Api.value()
   }
 }
@@ -90,11 +89,11 @@ fn case_b_callee_body_change_signature_unchanged_reuses_caller() {
 
     let src1 = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Consumer {
-  @class read() -> Int {
+  Self.read() -> Int {
     Api.value()
   }
 }
@@ -115,11 +114,11 @@ class Consumer {
     // Revision 2: Change Api.value body 1 -> 2 while signature -> Int stays
     let src2 = r#"
 class Api {
-  @class value() -> Int { 2 }
+  Self.value() -> Int { 2 }
 }
 
 class Consumer {
-  @class read() -> Int {
+  Self.read() -> Int {
     Api.value()
   }
 }
@@ -263,8 +262,7 @@ class Middle<T> is Parent<Box<T>> {}
 class Child<T> is Middle<T> {}
 
 class Consumer {
-  @class
-  read(_ child: Child<Int>) { child.value() }
+  Self.read(_ child: Child<Int>) -> Int { child.value() }
 }
 "#;
     let source_v2 = r#"
@@ -279,8 +277,7 @@ class Middle<T> is Parent<Other<T>> {}
 class Child<T> is Middle<T> {}
 
 class Consumer {
-  @class
-  read(_ child: Child<Int>) { child.value() }
+  Self.read(_ child: Child<Int>) -> Int { child.value() }
 }
 "#;
 
@@ -358,7 +355,7 @@ fn case_e_imported_linked_surface_change_recomputes_importer() {
 
     let api_src1 = r#"
 class Service {
-  @class serve() -> Int { 1 }
+  Self.serve() -> Int { 1 }
 }
 export Service
 "#;
@@ -474,7 +471,7 @@ class Client {
     // Revision 2: Api module changes Service.serve return type from Int to String
     let api_src2 = r#"
 class Service {
-  @class serve() -> String { "hello" }
+  Self.serve() -> String { "hello" }
 }
 export Service
 "#;
@@ -574,8 +571,7 @@ fn case_g_constructor_body_depends_on_class_side_constructor_signature() {
 
     let source = r#"
 class Base {
-  @constructor
-  new() {}
+  init Self() {}
 }
 "#;
 
@@ -585,12 +581,14 @@ class Base {
     assert!(!update.snapshot.has_errors());
 
     let owner = DeclarationId::new(module, "Base".into());
-    let selector = Selector::method("new", []).unwrap();
-    let body_callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
-    let signature_callable = CallableId::new(owner, selector, DispatchSide::Class);
+    let factory_selector = Selector::method("call", []).unwrap();
+    let body_selector = Selector::method("init call", []).unwrap();
+    let body_callable = CallableId::new(owner.clone(), body_selector, DispatchSide::Instance);
+    let signature_callable = CallableId::new(owner, factory_selector, DispatchSide::Class);
     let body_key = QueryKey::CallableBody(body_callable.clone());
     let expected_signature_key = QueryKey::CallableSignature(signature_callable);
     let wrong_instance_signature_key = QueryKey::CallableSignature(body_callable);
+    let constructor_product_key = QueryKey::ConstructorInitialization(body_callable.declaration_owner().clone());
 
     let dependencies = session
         .db()
@@ -606,6 +604,10 @@ class Base {
         dependencies.iter().all(|edge| edge.dependency != wrong_instance_signature_key),
         "constructor body must not record the synthetic instance-side body identity as its signature dependency"
     );
+    assert!(
+        dependencies.iter().any(|edge| edge.dependency == constructor_product_key),
+        "constructor body must depend on its paired construction product"
+    );
 }
 
 #[test]
@@ -617,7 +619,7 @@ fn case_h_builtin_seed_dispatch_does_not_require_unpublished_db_products() {
     let mut session = SemanticWorkspaceSession::new();
     let source = r#"
 class Main {
-  @class value() -> Int { 1 + 2 }
+  Self.value() -> Int { 1 + 2 }
 }
 "#;
 
@@ -633,43 +635,18 @@ class Main {
 }
 
 #[test]
-fn case_i_unannotated_callable_uses_canonical_signature_dependency() {
+fn method_without_result_annotation_is_rejected_instead_of_publishing_a_signature() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
     );
     let mut session = SemanticWorkspaceSession::new();
-    let source = r#"
-class Untyped {
-  value() { 1 }
-}
-"#;
-
+    let source = "class Untyped { value() { 1 } }\n";
     let update = session
-        .update(single_module_input(module.clone(), source, 1))
+        .update(single_module_input(module, source, 1))
         .expect("semantic test update should succeed");
-    let owner = DeclarationId::new(module, "Untyped".into());
-    let callable = CallableId::new(owner.clone(), Selector::method("value", []).unwrap(), DispatchSide::Instance);
-    let signature_key = QueryKey::CallableSignature(callable.clone());
-    let body_key = QueryKey::CallableBody(callable.clone());
-
-    assert!(update.snapshot.callable_analyses.contains_key(&callable));
-    let signature = update
-        .snapshot
-        .callable_signatures
-        .get(&callable)
-        .expect("unannotated callable declaration must still publish a canonical signature");
-    assert!(signature.declared_return.is_unknown());
-    let dependencies = session
-        .db()
-        .index()
-        .dependencies_of(&body_key)
-        .expect("unannotated callable body must retain its canonical signature dependency");
-    assert!(dependencies.iter().any(|edge| edge.dependency == signature_key));
-    assert!(dependencies.iter().all(|edge| edge.dependency != QueryKey::DeclarationSurface(owner.clone())));
+    assert!(update.snapshot.has_errors(), "an unannotated result must be rejected");
 }
-
-/// COMPOSED: body edits reuse callers, signature edits invalidate callers, and removal/re-addition clears stale products.
 #[test]
 fn dependency_edit_remove_readd_recomputes_affected_summary_deterministically() {
     let module = ModuleId::resolved(
@@ -686,14 +663,14 @@ fn dependency_edit_remove_readd_recomputes_affected_summary_deterministically() 
 
     let source_v1 = r#"
 class Api {
-  @class value() -> Int { 1 }
+  Self.value() -> Int { 1 }
 }
 
 class Stable {
-  @class keep() -> Bool { true }
+  Self.keep() -> Bool { true }
 }
 class Client {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let update_v1 = session
@@ -705,13 +682,13 @@ class Client {
 
     let source_v2 = r#"
 class Api {
-  @class value() -> Int { 2 }
+  Self.value() -> Int { 2 }
 }
 class Stable {
-  @class keep() -> Bool { true }
+  Self.keep() -> Bool { true }
 }
 class Client {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let update_v2 = session
@@ -730,13 +707,13 @@ class Client {
 
     let source_v3 = r#"
 class Api {
-  @class value() -> String { "changed" }
+  Self.value() -> String { "changed" }
 }
 class Stable {
-  @class keep() -> Bool { true }
+  Self.keep() -> Bool { true }
 }
 class Client {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let update_v3 = session
@@ -759,10 +736,10 @@ class Client {
 
     let source_v4 = r#"
 class Stable {
-  @class keep() -> Bool { true }
+  Self.keep() -> Bool { true }
 }
 class Client {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let update_v4 = session
@@ -779,13 +756,13 @@ class Client {
 
     let source_v5 = r#"
 class Api {
-  @class value() -> String { "restored" }
+  Self.value() -> String { "restored" }
 }
 class Stable {
-  @class keep() -> Bool { true }
+  Self.keep() -> Bool { true }
 }
 class Client {
-  @class read() { Api.value() }
+  Self.read() -> Object { Api.value() }
 }
 "#;
     let update_v5 = session
@@ -803,342 +780,15 @@ class Client {
 }
 
 #[test]
-fn inferred_return_refresh_preserves_stable_products_and_counts_final_disposition_once() {
+fn inferred_return_refresh_without_declared_result_is_rejected() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
     );
-    let callable = |owner: &str| {
-        CallableId::new(
-            DeclarationId::new(module.clone(), owner.into()),
-            Selector::method("value", []).unwrap(),
-            DispatchSide::Class,
-        )
-    };
-    let leaf = callable("Leaf");
-    let middle = callable("Middle");
-    let top = callable("Top");
     let mut session = SemanticWorkspaceSession::new();
-    let source_v1 = r#"
-class Leaf { @class value() { 1 } }
-class Middle { @class value() { Leaf.value() } }
-class Top { @class value() { Middle.value() } }
-"#;
-    let first = session
-        .update(single_module_input(module.clone(), source_v1, 1))
+    let source = "class Leaf { Self.value() { 1 } }\n";
+    let update = session
+        .update(single_module_input(module, source, 1))
         .expect("semantic test update should succeed");
-    let middle_v1 = first.snapshot.callable_analyses.get(&middle).cloned().expect("Middle v1");
-    let top_v1 = first.snapshot.callable_analyses.get(&top).cloned().expect("Top v1");
-    let int_type = first
-        .snapshot
-        .declarations
-        .form(&telos_semantic::core_surface::CoreDeclarationIds::default().int)
-        .expect("canonical Int type");
-    let initial_signature_fingerprints = [&leaf, &middle, &top].map(|callable| {
-        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            first.snapshot.callable_signatures.get(callable).expect("initial callable signature"),
-            &first.snapshot.store,
-        )
-    });
-
-    let source_v2 = r#"
-class Leaf { @class value() { 2 } }
-class Middle { @class value() { Leaf.value() } }
-class Top { @class value() { Middle.value() } }
-"#;
-    let second = session
-        .update(single_module_input(module, source_v2, 2))
-        .expect("semantic test update should succeed");
-    let middle_v2 = second.snapshot.callable_analyses.get(&middle).expect("Middle v2");
-    let top_v2 = second.snapshot.callable_analyses.get(&top).expect("Top v2");
-    assert!(second.snapshot.callable_analyses.contains_key(&leaf));
-    assert!(Arc::ptr_eq(&middle_v1, middle_v2), "stable refreshed Middle product must retain Arc identity");
-    assert!(Arc::ptr_eq(&top_v1, top_v2), "stable refreshed Top product must retain Arc identity");
-    assert_eq!(second.stats.callable_bodies_recomputed, 1, "only the edited Leaf body is recomputed");
-    assert_eq!(
-        second.stats.callable_bodies_reused, 2,
-        "same-result Middle and Top bodies are revalidated and reused"
-    );
-    for (index, callable) in [&leaf, &middle, &top].into_iter().enumerate() {
-        let signature = second.snapshot.callable_signatures.get(callable).expect("updated callable signature");
-        assert_eq!(signature.inferred_return.as_ref().and_then(|result| result.ty()), Some(int_type));
-        assert_eq!(
-            telos_semantic::db::fingerprint::callable_signature_product_fingerprint(signature, &second.snapshot.store),
-            initial_signature_fingerprints[index],
-            "same-result body edits must preserve the canonical signature product fingerprint"
-        );
-    }
-}
-
-#[test]
-fn direct_result_cycle_diagnostics_track_incremental_edges_and_match_cold_analysis() {
-    let module = ModuleId::resolved(
-        ResolvedProjectId::from_raw(208),
-        ModulePath::from_components(vec![ModuleComponent::from_identifier("cycle").unwrap()]),
-    );
-    let callable = |name: &str| {
-        CallableId::new(
-            DeclarationId::new(module.clone(), "Probe".into()),
-            Selector::method(name, []).unwrap(),
-            DispatchSide::Class,
-        )
-    };
-    let left = callable("left");
-    let right = callable("right");
-    let observer = callable("observeLeft");
-    let unrelated = callable("h");
-    let source_without_edges = r#"
-class Probe {
-  @class left() { Probe.right(); 1 }
-  @class right() { Probe.left(); 2 }
-  @class observeLeft() { Probe.left() }
-  @class h() { 3 }
-}
-"#;
-    let source_with_cycle = r#"
-class Probe {
-  @class left() { Probe.right() }
-  @class right() { Probe.left() }
-  @class observeLeft() { Probe.left() }
-  @class h() { 3 }
-}
-"#;
-    let source_after_cycle = r#"
-class Probe {
-  @class left() { Probe.right() }
-  @class right() { 2 }
-  @class observeLeft() { Probe.left() }
-  @class h() { 3 }
-}
-"#;
-    let cycle_diagnostics = |snapshot: &telos_semantic::SemanticSnapshot| {
-        snapshot
-            .all_diagnostics()
-            .filter(|diagnostic| diagnostic.code == DiagnosticCode::CallableResultCycle)
-            .map(|diagnostic| (diagnostic.primary.module.clone(), diagnostic.primary_range, diagnostic.message.clone()))
-            .collect::<Vec<_>>()
-    };
-
-    let mut session = SemanticWorkspaceSession::new();
-    let first = session
-        .update(single_module_input(module.clone(), source_without_edges, 1))
-        .expect("semantic test update should succeed");
-    assert!(cycle_diagnostics(&first.snapshot).is_empty());
-    assert_eq!(
-        first.snapshot.store.format_type(
-            first
-                .snapshot
-                .callable_signatures
-                .get(&observer)
-                .unwrap()
-                .published_return_knowledge()
-                .ty()
-                .unwrap()
-        ),
-        "Int"
-    );
-    let unrelated_body_before = first.snapshot.callable_analyses[&unrelated].clone();
-    let unrelated_signature_before = telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-        first.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature"),
-        &first.snapshot.store,
-    );
-    assert_eq!(
-        first.snapshot.callable_analyses[&left].exits.normal_returns[0]
-            .direct_result_dependency
-            .as_ref(),
-        None,
-        "a side-effect call before an independent tail value is not a result edge"
-    );
-    let stage_a_scc_fingerprints = [&left, &right].map(|callable_id| {
-        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            first.snapshot.callable_signatures.get(callable_id).expect("stage-A SCC signature"),
-            &first.snapshot.store,
-        )
-    });
-
-    let second = session
-        .update(single_module_input(module.clone(), source_with_cycle, 2))
-        .expect("semantic test update should succeed");
-    assert!(
-        Arc::ptr_eq(&unrelated_body_before, &second.snapshot.callable_analyses[&unrelated]),
-        "unrelated provider body must remain reusable across SCC retraction"
-    );
-    assert_eq!(
-        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            second.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature"),
-            &second.snapshot.store,
-        ),
-        unrelated_signature_before,
-        "unrelated provider signature must remain stable across SCC retraction"
-    );
-    assert!(second.stats.callable_bodies_reused >= 1, "the unrelated provider should be counted as reusable");
-    let observer_stage_b = second.snapshot.callable_signatures.get(&observer).unwrap().published_return_knowledge();
-    assert!(
-        observer_stage_b.is_unknown(),
-        "the retained reverse-dependency consumer must be revalidated against retracted SCC results; got {observer_stage_b:?}"
-    );
-    assert_eq!(
-        second.snapshot.callable_analyses[&left].exits.normal_returns[0]
-            .direct_result_dependency
-            .as_ref(),
-        Some(&right),
-        "incremental left result edge was not retained: {:#?}",
-        second.snapshot.callable_analyses[&left].exits.normal_returns
-    );
-    assert_eq!(
-        second.snapshot.callable_analyses[&right].exits.normal_returns[0]
-            .direct_result_dependency
-            .as_ref(),
-        Some(&left),
-        "incremental right result edge was not retained: {:#?}",
-        second.snapshot.callable_analyses[&right].exits.normal_returns
-    );
-    assert!(
-        second
-            .snapshot
-            .callable_signatures
-            .get(&left)
-            .expect("left signature")
-            .declared_return
-            .is_unknown(),
-        "left result should be omitted: {:#?}",
-        second.snapshot.callable_signatures.get(&left)
-    );
-    assert!(
-        second
-            .snapshot
-            .callable_signatures
-            .get(&left)
-            .expect("left signature")
-            .published_return_knowledge()
-            .is_unknown(),
-        "left published result should be unresolved after the edit: {:#?}",
-        second.snapshot.callable_signatures.get(&left)
-    );
-    assert!(
-        second
-            .snapshot
-            .callable_signatures
-            .get(&right)
-            .expect("right signature")
-            .published_return_knowledge()
-            .is_unknown(),
-        "right published result should be unresolved after the edit: {:#?}",
-        second.snapshot.callable_signatures.get(&right)
-    );
-    let stage_b_scc_fingerprints = [&left, &right].map(|callable_id| {
-        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            second.snapshot.callable_signatures.get(callable_id).expect("stage-B SCC signature"),
-            &second.snapshot.store,
-        )
-    });
-    for index in 0..stage_a_scc_fingerprints.len() {
-        assert_ne!(
-            stage_b_scc_fingerprints[index], stage_a_scc_fingerprints[index],
-            "the canonical signature product must change when an SCC result becomes Unknown"
-        );
-    }
-    let second_diags = cycle_diagnostics(&second.snapshot);
-    assert_eq!(second_diags.len(), 1, "adding the two root-call edges should publish one SCC diagnostic");
-    assert!(
-        second
-            .snapshot
-            .callable_signatures
-            .get(&left)
-            .unwrap()
-            .published_return_knowledge()
-            .is_unknown()
-    );
-    assert!(
-        second
-            .snapshot
-            .callable_signatures
-            .get(&right)
-            .unwrap()
-            .published_return_knowledge()
-            .is_unknown()
-    );
-    let with_edge = second.snapshot.callable_analyses[&left].as_ref();
-    let edge_fingerprint = telos_semantic::db::fingerprint::callable_body_product_fingerprint(with_edge, &telos_semantic::types::store::TypeStore::new());
-    let mut without_edge = with_edge.clone();
-    without_edge.exits.normal_returns[0].direct_result_dependency = None;
-    assert_ne!(
-        edge_fingerprint,
-        telos_semantic::db::fingerprint::callable_body_product_fingerprint(&without_edge, &telos_semantic::types::store::TypeStore::new()),
-        "the direct result identity must participate in the body product fingerprint"
-    );
-
-    let mut cold_cycle = SemanticWorkspaceSession::new();
-    let cold_second = cold_cycle
-        .update(single_module_input(module.clone(), source_with_cycle, 1))
-        .expect("semantic test update should succeed");
-    assert_eq!(second_diags, cycle_diagnostics(&cold_second.snapshot));
-    for callable_id in [&left, &right, &observer] {
-        assert!(
-            cold_second
-                .snapshot
-                .callable_signatures
-                .get(callable_id)
-                .unwrap()
-                .published_return_knowledge()
-                .is_unknown()
-        );
-        assert_eq!(
-            second
-                .snapshot
-                .callable_signatures
-                .get(callable_id)
-                .unwrap()
-                .published_return_knowledge()
-                .is_unknown(),
-            cold_second
-                .snapshot
-                .callable_signatures
-                .get(callable_id)
-                .unwrap()
-                .published_return_knowledge()
-                .is_unknown(),
-            "incremental and cold stage-B result knowledge must agree"
-        );
-    }
-
-    let third = session
-        .update(single_module_input(module.clone(), source_after_cycle, 3))
-        .expect("semantic test update should succeed");
-    assert!(
-        cycle_diagnostics(&third.snapshot).is_empty(),
-        "removing one root-call edge should retract the SCC diagnostic"
-    );
-    let left_result = third.snapshot.callable_signatures.get(&left).unwrap().published_return_knowledge();
-    let right_result = third.snapshot.callable_signatures.get(&right).unwrap().published_return_knowledge();
-    let observer_result = third.snapshot.callable_signatures.get(&observer).unwrap().published_return_knowledge();
-    assert_eq!(third.snapshot.store.format_type(left_result.ty().expect("left inferred result")), "Int");
-    assert_eq!(third.snapshot.store.format_type(right_result.ty().expect("right inferred result")), "Int");
-    assert_eq!(third.snapshot.store.format_type(observer_result.ty().expect("observer inferred result")), "Int");
-    let stage_c_scc_fingerprints = [&left, &right].map(|callable_id| {
-        telos_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            third.snapshot.callable_signatures.get(callable_id).expect("stage-C SCC signature"),
-            &third.snapshot.store,
-        )
-    });
-    for index in 0..stage_b_scc_fingerprints.len() {
-        assert_ne!(
-            stage_c_scc_fingerprints[index], stage_b_scc_fingerprints[index],
-            "the canonical signature product must change when an SCC result is restored"
-        );
-    }
-
-    let mut cold_after_cycle = SemanticWorkspaceSession::new();
-    let cold_third = cold_after_cycle
-        .update(single_module_input(module, source_after_cycle, 1))
-        .expect("semantic test update should succeed");
-    assert_eq!(cycle_diagnostics(&third.snapshot), cycle_diagnostics(&cold_third.snapshot));
-    for callable_id in [&left, &right, &observer] {
-        let incremental = third.snapshot.callable_signatures.get(callable_id).unwrap().published_return_knowledge();
-        let cold = cold_third.snapshot.callable_signatures.get(callable_id).unwrap().published_return_knowledge();
-        assert_eq!(
-            third.snapshot.store.format_type(incremental.ty().expect("incremental result")),
-            cold_third.snapshot.store.format_type(cold.ty().expect("cold result"))
-        );
-    }
+    assert!(update.snapshot.has_errors(), "a result cannot be inferred for a method without an explicit result annotation");
 }

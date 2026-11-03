@@ -468,17 +468,13 @@ pub(crate) fn summarize_pattern(
             let Some(case) = cases.iter().find(|case| matches!(&case.head, ConstructorHead::Tuple { .. })) else {
                 return PatternSpaceSummary::Empty;
             };
-            let summaries = case
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(index, child_subject)| {
-                    fields
-                        .get(index)
-                        .map(|child| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, *child, child_subject, control))
-                        .unwrap_or(PatternSpaceSummary::Opaque(child_subject.canonical))
-                })
-                .collect();
+            let summaries = case.fields.iter().enumerate().map(|(index, child_subject)| {
+                fields
+                    .iter()
+                    .find(|(component_index, _)| *component_index == index)
+                    .map(|(_, child)| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, *child, child_subject, control))
+                    .unwrap_or(PatternSpaceSummary::Opaque(child_subject.canonical))
+            }).collect();
             PatternSpaceSummary::Tuple(summaries)
         }
         CoveragePattern::List { .. } => PatternSpaceSummary::List,
@@ -1087,7 +1083,15 @@ fn extract_constructor_fields(arena: &mut CoveragePatternArena, pat: &CoveragePa
             }
             f
         }
-        CoveragePattern::Tuple(fields) => fields.to_vec(),
+        CoveragePattern::Tuple(fields) => {
+            let mut positional = vec![arena.wildcard(); case.fields.len()];
+            for (index, pattern) in fields {
+                if let Some(slot) = positional.get_mut(*index) {
+                    *slot = *pattern;
+                }
+            }
+            positional
+        }
         CoveragePattern::List { prefix, rest } => {
             match &case.head {
                 ConstructorHead::ListNil => Vec::new(),

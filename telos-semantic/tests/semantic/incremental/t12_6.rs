@@ -252,7 +252,7 @@ fn t12_6_record_literal_field_and_spread_edit_matches_cold_analysis() {
     let module = module("t12_6_record_body");
     let source_a = r#"
 class Probe {
-  @class build() {
+  Self.build() -> { name: String, age: Int } {
     let value = { name: "Ada", age: 42 }
     value
   }
@@ -260,7 +260,7 @@ class Probe {
 "#;
     let source_b = r#"
 class Probe {
-  @class build() {
+  Self.build() -> { name: String, age: String, active: Bool } {
     let extra = { age: "42", active: true }
     let value = { name: "Ada", **extra }
     value
@@ -326,7 +326,7 @@ export Zero
     let consumer_source = r#"
 from .provider import Zero
 class Consumer {
-  @class identity(_ value: Zero) -> Zero { value }
+  Self.identity(_ value: Zero) -> Zero { value }
 }
 export Consumer
 "#;

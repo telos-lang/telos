@@ -153,21 +153,17 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     AttributeOwnerId::Field(FieldId::new(
                         declaration.clone(),
                         field.name.clone(),
-                        if field.is_static {
-                            crate::identity::DispatchSide::Class
-                        } else {
-                            crate::identity::DispatchSide::Instance
-                        },
+                        crate::checker::declaration::syntax_side(field.side),
                     )),
                     None,
                 ),
-                ClassMember::Method(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => {
+                ClassMember::Method(_) | ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => {
                     let Some(callable) = crate::checker::declaration_signature::callable_id_for_member(&declaration, member) else {
                         continue;
                     };
                     (AttributeOwnerId::Callable(callable.clone()), Some(callable))
                 }
-                ClassMember::Delegation(_) | ClassMember::TypeMember(_) => continue,
+                ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => continue,
             };
             for attribute in member.attributes() {
                 let contract_context = match (callable.as_ref(), attribute.name.as_str()) {
@@ -190,13 +186,13 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
         for (occurrence, (expression, _range)) in class.invariants.iter().enumerate() {
             for member in &class.members {
                 let callable = match member {
-                    ClassMember::Method(method) if !method.is_static && method.body.statements().is_some() => {
+                    ClassMember::Method(method) if method.side == telos_ast::ast::MemberSideSyntax::Instance && method.body.is_executable() => {
                         crate::checker::declaration_signature::callable_id_for_member(&declaration, member)
                     }
-                    ClassMember::Getter(getter) if !getter.is_static && getter.body.statements().is_some() => {
+                    ClassMember::Getter(getter) if getter.side == telos_ast::ast::MemberSideSyntax::Instance && getter.body.is_executable() => {
                         crate::checker::declaration_signature::callable_id_for_member(&declaration, member)
                     }
-                    ClassMember::Setter(setter) if !setter.is_static && setter.body.statements().is_some() => {
+                    ClassMember::Setter(setter) if setter.side == telos_ast::ast::MemberSideSyntax::Instance && setter.body.is_executable() => {
                         crate::checker::declaration_signature::callable_id_for_member(&declaration, member)
                     }
                     _ => None,
@@ -242,7 +238,7 @@ mod tests {
 
     #[test]
     fn class_field_and_contract_arguments_get_distinct_semantic_contexts() {
-        let sites = sites("@custom(1)\nclass Box {\n  @requires(self.value) read() {}\n  @ensures(self.value) read2() {}\n  @custom(2) _value: Int\n}\n");
+        let sites = sites("@custom(1)\nclass Box {\n  @requires(self.value) read() -> Unit {}\n  @ensures(self.value) read2() -> Unit {}\n  @custom(2) _value: Int\n}\n");
 
         assert_eq!(sites.len(), 4);
         assert_eq!(sites[0].id.context, AttributeAnalysisContext::ModuleInitialization);
@@ -285,7 +281,7 @@ mod tests {
 
     #[test]
     fn class_invariants_get_distinct_receiver_callable_sites() {
-        let sites = sites("class Box {\n  @invariant(self.ready)\n  read() {}\n  other() {}\n}\n");
+        let sites = sites("class Box {\n  @invariant(self.ready)\n  read() -> Unit {}\n  other() -> Unit {}\n}\n");
 
         let invariants = sites
             .iter()

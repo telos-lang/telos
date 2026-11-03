@@ -27,7 +27,7 @@ const MATH_PACKAGE: &str = "math/.telos";
 const SUM_MESSAGE: &str = "Float sum is outside the finite binary64 range";
 const SUM_MESSAGE_EDITED: &str = "Float sum is outside the finite binary64 range.";
 const LOG_ADD_EXP_ANCHOR: &str = "  /// Computes stable log-add-exp";
-const IDENTITY_METHOD: &str = "  /// Returns the additive identity of stable reductions.\n  @class\n  identity -> Float { return 0.0 }\n\n";
+const IDENTITY_METHOD: &str = "  /// Returns the additive identity of stable reductions.\n  Self.identity -> Float { return 0.0 }\n\n";
 const EXPOSE_ANCHOR: &str = "expose .complex\n";
 const FIXTURE_MODULE: &str =
     "//! Fixture module for the S4 edit matrix.\n\n/// Reports a fixture failure.\nclass NumericalFixtureError is Error {}\n\nexport NumericalFixtureError\n";

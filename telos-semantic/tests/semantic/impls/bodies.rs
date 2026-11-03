@@ -338,14 +338,12 @@ fn test_class_side_impl_body_and_self() {
     let module = test_module();
     let src = r#"
 class Counter {
-  @class
-  getCountDirect() -> Int {
+  Self.getCountDirect() -> Int {
     10
   }
 }
 impl Counter {
-  @class
-  getCount() -> Int {
+  Self.getCount() -> Int {
     Self.getCountDirect()
   }
 }
@@ -370,14 +368,11 @@ fn test_class_side_type_self_and_lowercase_receiver_remain_distinct() {
     let module = test_module();
     let source = r#"
 class Counter {
-  @class
-  direct() -> Int { 10 }
+  Self.direct() -> Int { 10 }
 }
 impl Counter {
-  @class
-  throughReceiver() -> Int { self.direct() }
-  @class
-  throughType() -> Int { Self.direct() }
+  Self.throughReceiver() -> Int { self.direct() }
+  Self.throughType() -> Int { Self.direct() }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -467,8 +462,7 @@ data Id<Tag>(
 )
 
 impl<Tag> Id<Tag> {
-  @class
-  fresh() -> Id<Tag> {
+  Self.fresh() -> Id<Tag> {
     Id<Tag>(Token())
   }
 }
@@ -495,14 +489,11 @@ fn test_generic_covering_class_side_receiver_remains_class_object() {
 data Id<Tag>()
 
 impl<Tag> Id<Tag> {
-  @class
-  direct() -> Int { 10 }
+  Self.direct() -> Int { 10 }
 
-  @class
-  throughReceiver() -> Int { self.direct() }
+  Self.throughReceiver() -> Int { self.direct() }
 
-  @class
-  make() -> Self { Id<Tag>() }
+  Self.make() -> Self { Id<Tag>() }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -545,13 +536,11 @@ fn test_conditional_class_side_receiver_remains_class_object() {
     let module = test_module();
     let source = r#"
 class Box<T> {
-  @class
-  direct() -> Int { 10 }
+  Self.direct() -> Int { 10 }
 }
 
 impl<T> Box<T> where T <: Int {
-  @class
-  throughReceiver() -> Int { self.direct() }
+  Self.throughReceiver() -> Int { self.direct() }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -591,8 +580,7 @@ data Id<Tag>(
 )
 
 impl<Tag> Id<Tag> {
-  @class
-  fresh() -> Self {
+  Self.fresh() -> Self {
     Id<Tag>(Token())
   }
 }
@@ -622,8 +610,7 @@ data Pair<X, Y>(
 )
 
 impl<A, B> Pair<B, A> {
-  @class
-  duplicate(_ b: B, _ a: A) -> Pair<B, A> {
+  Self.duplicate(_ b: B, _ a: A) -> Pair<B, A> {
     Pair<B, A>(b, a)
   }
 }
@@ -661,8 +648,7 @@ fn test_covering_body_coordinates_all_three_parameter_permutations() {
             r#"
 data Triple<X, Y, Z>()
 impl<A, B, C> Triple<{target}> {{
-  @class
-  choose(_ a: A, _ b: B, _ c: C) -> A {{ a }}
+  Self.choose(_ a: A, _ b: B, _ c: C) -> A {{ a }}
 }}
 "#
         );
@@ -770,8 +756,7 @@ data Envelope<**Rows: RecordFields> { **Rows }
 data Triple<X, Y, Z, **Rows: RecordFields> { **Rows }
 
 impl<A, B, C, **Fields: RecordFields> Triple<B, C, A, **Fields> {
-  @class
-  inspect<U>(
+  Self.inspect<U>(
     _ applied: Box<A>,
     _ tuple: (A, B),
     _ pack: Pack<*: A>,
@@ -927,8 +912,7 @@ data Pair<X, Y>(
 )
 
 impl<A, B> Pair<B, A> {
-  @class
-  retain<T>(_ value: T) -> T where T <: Self { value }
+  Self.retain<T>(_ value: T) -> T where T <: Self { value }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -1164,15 +1148,13 @@ fn test_covering_body_incremental_permutation_recomputes_and_matches_cold_analys
     let source_v1 = r#"
 data Pair<X, Y>(_ first: X, _ second: Y)
 impl<A, B> Pair<A, B> {
-  @class
-  value(_ a: A, _ b: B) -> A { a }
+  Self.value(_ a: A, _ b: B) -> A { a }
 }
 "#;
     let source_v2 = r#"
 data Pair<X, Y>(_ first: X, _ second: Y)
 impl<A, B> Pair<B, A> {
-  @class
-  value(_ a: A, _ b: B) -> A { a }
+  Self.value(_ a: A, _ b: B) -> A { a }
 }
 "#;
     let module = test_module();

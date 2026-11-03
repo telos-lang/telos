@@ -43,8 +43,8 @@ impl Animal {
 }
 
 class Counter {
-    @class const make() -> Int { 3 }
-    @class build() -> Int { 4 }
+    const Self.make() -> Int { 3 }
+    Self.build() -> Int { 4 }
 }
 "#,
     );
@@ -77,7 +77,7 @@ class Counter {}
 
 impl Counter {
     const bump() -> Int { 1 }
-    @class const make() -> Int { 2 }
+    const Self.make() -> Int { 2 }
 }
 "#,
     );
@@ -99,17 +99,17 @@ fn const_base_contract_rejects_ordinary_override_and_accepts_strengthening() {
     let fixture = Fixture::new(
         r#"
 class Base {
-    @class const make() -> Int { 1 }
-    @class build() -> Int { 2 }
+    const Self.make() -> Int { 1 }
+    Self.build() -> Int { 2 }
 }
 class Sub is Base {
-    @class make() -> Int { 3 }
+    Self.make() -> Int { 3 }
 }
 class Strict is Base {
-    @class const make() -> Int { 4 }
+    const Self.make() -> Int { 4 }
 }
 class Lift is Base {
-    @class const build() -> Int { 5 }
+    const Self.build() -> Int { 5 }
 }
 "#,
     );
@@ -128,10 +128,10 @@ fn ordinary_base_may_be_strengthened_to_const_by_override() {
     let fixture = Fixture::new(
         r#"
 class Base {
-    @class build() -> Int { 2 }
+    Self.build() -> Int { 2 }
 }
 class Lift is Base {
-    @class const build() -> Int { 5 }
+    const Self.build() -> Int { 5 }
 }
 "#,
     );
@@ -147,9 +147,9 @@ fn contract_changes_product_fingerprint_while_source_position_does_not() {
         let signature = fixture.analysis.snapshot.callable_signatures.get(&id).expect("build signature");
         telos_semantic::db::fingerprint::callable_signature_product_fingerprint(signature, &fixture.analysis.snapshot.store)
     };
-    let ordinary = Fixture::new("class Probe {\n    @class build() -> Int { 1 }\n}\n");
-    let declared = Fixture::new("class Probe {\n    @class const build() -> Int { 1 }\n}\n");
-    let moved = Fixture::new("\n\nclass Probe {\n    @class const build() -> Int { 1 }\n}\n");
+    let ordinary = Fixture::new("class Probe {\n    Self.build() -> Int { 1 }\n}\n");
+    let declared = Fixture::new("class Probe {\n    const Self.build() -> Int { 1 }\n}\n");
+    let moved = Fixture::new("\n\nclass Probe {\n    const Self.build() -> Int { 1 }\n}\n");
 
     assert_eq!(
         contract_of(&ordinary, "Probe", "build", DispatchSide::Class),

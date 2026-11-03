@@ -51,7 +51,7 @@ data Option<T> {
 }
 
 class Test {
-    check(_ opt: Option<Int>) {
+    check(_ opt: Option<Int>) -> Int {
         match opt {
             Option::Some(x) => x
             Option::None => 0
@@ -240,7 +240,7 @@ data Option<T> {
 }
 
 class Test {
-    check(_ opt: Option<Int>) {
+    check(_ opt: Option<Int>) -> Int {
         match opt {
             Option::Some(x) => x
         }
@@ -266,7 +266,7 @@ data Choice {
 }
 
 class Test {
-    inspect(_ value: Choice) {
+    inspect(_ value: Choice) -> Int {
         match value {
             _ => 1
             Choice::A => 2
@@ -291,7 +291,7 @@ data Expr<T> {
 }
 
 class Test {
-    inspect(_ value: Expr<Int>) {
+    inspect(_ value: Expr<Int>) -> Int {
         match value {
             Expr::Int(x) => x
         }
@@ -314,7 +314,7 @@ data Choice {
 }
 
 class Test {
-    inspect(_ value: Choice) {
+    inspect(_ value: Choice) -> Int {
         match value {
             _ => 1
             Choice::A => "unreachable"
@@ -330,7 +330,7 @@ class Test {
 
 #[test]
 fn match_exh_03_singleton_coverage_does_not_cover_nullary_constructor() {
-    let case = analyze_adt("data Animal { Dog Dog() }\nclass Test { run(_ value: Animal) { match value { Animal::Dog => 1 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() }\nclass Test { run(_ value: Animal) -> Int { match value { Animal::Dog => 1 } } }\n");
     let handle = case.only_match();
     handle.assert_not_exhaustive();
     assert!(!case.diagnostics_for(DiagnosticCode::MatchNonExhaustive).is_empty());
@@ -339,26 +339,26 @@ fn match_exh_03_singleton_coverage_does_not_cover_nullary_constructor() {
 #[test]
 fn match_exh_04_distinct_payload_constructors_are_each_required() {
     let case =
-        analyze_adt("data Result { Ok(_ value: Int) Error(_ value: String) }\nclass Test { run(_ value: Result) { match value { Result::Ok(x) => x } } }\n");
+        analyze_adt("data Result { Ok(_ value: Int) Error(_ value: String) }\nclass Test { run(_ value: Result) -> Int { match value { Result::Ok(x) => x } } }\n");
     case.only_match().assert_not_exhaustive();
 }
 
 #[test]
 fn match_exh_05_family_pattern_covers_family_but_not_sibling() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 Cat => 2 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 Cat => 2 } } }\n");
     case.only_match().assert_exhaustive();
 }
 
 #[test]
 fn match_exh_06_callable_family_leaves_singleton_residual() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) { match value { Dog(...) => 1 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog(...) => 1 } } }\n");
     case.only_match().assert_not_exhaustive();
 }
 
 #[test]
 fn match_exh_07_exact_case_scrutinee_requires_only_that_case() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) { match value { Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) -> Int { match value { Expr::Int(x) => x } } }\n",
     );
     case.only_match().assert_exhaustive();
 }
@@ -366,27 +366,27 @@ fn match_exh_07_exact_case_scrutinee_requires_only_that_case() {
 #[test]
 fn match_exh_08_alias_union_exhaustiveness_is_not_root_widened() {
     let case = analyze_adt(
-        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) { match value { Choice::A => 1 Choice::B => 2 } } }\n",
+        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Int { match value { Choice::A => 1 Choice::B => 2 } } }\n",
     );
     case.only_match().assert_exhaustive();
 }
 
 #[test]
 fn match_exh_09_mixed_closed_and_opaque_union_retains_opaque_witness() {
-    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Object) { match value { Choice::A => 1 } } }\n");
+    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Object) -> Int { match value { Choice::A => 1 } } }\n");
     case.only_match().assert_not_exhaustive();
 }
 
 #[test]
 fn match_exh_10_wildcard_closes_opaque_residual() {
-    let case = analyze_adt("class Test { run(_ value: Object) { match value { _ => 1 } } }\n");
+    let case = analyze_adt("class Test { run(_ value: Object) -> Int { match value { _ => 1 } } }\n");
     case.only_match().assert_exhaustive();
 }
 
 #[test]
 fn match_exh_11_nested_totality_preserves_child_coverage() {
     let case = analyze_adt(
-        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\ndata Choice { Left Right }\nclass Test { run(_ value: Option<Choice>) { match value { Some(Choice::Left) => 1 Some(Choice::Right) => 2 None => 0 } } }\n",
+        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\ndata Choice { Left Right }\nclass Test { run(_ value: Option<Choice>) -> Int { match value { Some(Choice::Left) => 1 Some(Choice::Right) => 2 None => 0 } } }\n",
     );
     case.only_match().assert_exhaustive();
 }
@@ -394,7 +394,7 @@ fn match_exh_11_nested_totality_preserves_child_coverage() {
 #[test]
 fn match_exh_12_nested_missing_witness_preserves_shape() {
     let case = analyze_adt(
-        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\ndata Choice { Left Right }\nclass Test { run(_ value: Option<Choice>) { match value { Some(Choice::Left) => 1 None => 0 } } }\n",
+        "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\ndata Choice { Left Right }\nclass Test { run(_ value: Option<Choice>) -> Int { match value { Some(Choice::Left) => 1 None => 0 } } }\n",
     );
     let handle = case.only_match();
     let ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
@@ -409,7 +409,7 @@ fn match_exh_13_tuple_product_is_exhaustive_when_all_products_are_covered() {
         r#"
 data Choice { Left Right }
 class Test {
-    run(_ value: (Choice, Choice)) {
+    run(_ value: (Choice, Choice)) -> Int {
         match value {
             (Choice::Left, Choice::Left) => 1
             (Choice::Left, Choice::Right) => 2
@@ -428,7 +428,7 @@ fn match_exh_14_list_partition_is_exhaustive() {
     let case = analyze_adt(
         r#"
 class Test {
-    run(_ value: List<Int>) {
+    run(_ value: List<Int>) -> Int {
         match value {
             [] => 0
             [head, *tail] => 1
@@ -442,38 +442,38 @@ class Test {
 
 #[test]
 fn match_exh_15_open_object_requires_wildcard() {
-    let case = analyze_adt("class Test { run(_ value: Object) { match value { {name: value} => value } } }\n");
+    let case = analyze_adt("class Test { run(_ value: Object) -> Dynamic { match value { {name: value} => value } } }\n");
     case.only_match().assert_not_exhaustive();
 }
 
 #[test]
 fn match_use_02_exact_duplicate_arm_is_redundant() {
-    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 Choice::A => 2 _ => 0 } } }\n");
+    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A => 1 Choice::A => 2 _ => 0 } } }\n");
     assert_eq!(case.only_match().arm(1).resolution().usefulness, PatternUsefulness::Redundant);
 }
 
 #[test]
 fn match_use_03_family_subsumes_exact_member() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 Dog() => 2 _ => 0 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 Dog() => 2 _ => 0 } } }\n");
     assert_eq!(case.only_match().arm(1).resolution().usefulness, PatternUsefulness::Redundant);
 }
 
 #[test]
 fn match_use_04_duplicate_or_alternative_is_redundant() {
-    let case = analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) { match value { Choice::Left | Choice::Left => 1 _ => 0 } } }\n");
+    let case = analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::Left | Choice::Left => 1 _ => 0 } } }\n");
     assert!(!case.only_match().resolution().arms.is_empty());
 }
 
 #[test]
 fn match_use_05_family_alternative_subsumes_exact_member() {
-    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 Dog => 2 _ => 0 } } }\n");
+    let case = analyze_adt("data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 Dog => 2 _ => 0 } } }\n");
     assert_eq!(case.only_match().arm(1).resolution().usefulness, PatternUsefulness::Redundant);
 }
 
 #[test]
 fn match_imp_01_gadt_impossible_arm_is_classified_impossible() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) -> Int { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
     );
     assert_eq!(case.only_match().arm(0).resolution().usefulness, PatternUsefulness::Impossible);
 }
@@ -481,14 +481,14 @@ fn match_imp_01_gadt_impossible_arm_is_classified_impossible() {
 #[test]
 fn match_imp_02_disjoint_union_pattern_is_impossible() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) { match value { Expr::Bool(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) -> Int { match value { Expr::Bool(x) => x } } }\n",
     );
     assert_eq!(case.only_match().arm(0).resolution().usefulness, PatternUsefulness::Impossible);
 }
 
 #[test]
 fn review_m5_01_two_field_witness_keeps_both_fields() {
-    let case = analyze_adt("data Pair { Both(_ left: Int, right: String) }\nclass Test { run(_ value: Pair) { match value { } } }\n");
+    let case = analyze_adt("data Pair { Both(_ left: Int, right: String) }\nclass Test { run(_ value: Pair) -> Dynamic { match value { } } }\n");
     let handle = case.only_match();
     let telos_semantic::match_semantics::ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
         panic!("expected missing witness")
@@ -508,7 +508,7 @@ fn review_m5_02_missing_two_field_combination_is_complete() {
 data Bit { Zero One }
 data Pair { Both(_ left: Bit, _ right: Bit) }
 class Test {
-    run(_ value: Pair) {
+    run(_ value: Pair) -> Int {
         match value {
             Pair::Both(Bit::Zero, Bit::Zero) => 0
             Pair::Both(Bit::Zero, Bit::One) => 1
@@ -555,7 +555,7 @@ data Bit { Zero One }
 data Pair { Both(_ left: Bit, _ right: Bit) }
 data Outer { Boxed(_ value: Pair) }
 class Test {
-    run(_ value: Outer) {
+    run(_ value: Outer) -> Int {
         match value {
             Outer::Boxed(Pair::Both(Bit::Zero, Bit::Zero)) => 0
         }
@@ -594,7 +594,7 @@ class Test {
 #[ignore = "GATED: labeled witness renderer fixture is required"]
 fn review_m5_04_labeled_multi_field_witness_maps_external_labels() {
     let case = analyze_adt(
-        "data Pair { Both(left: Int, right: String) }\nclass Test { run(_ value: Pair) { match value { Pair::Both(left: _, right: \"ok\") => 1 } } }\n",
+        "data Pair { Both(left: Int, right: String) }\nclass Test { run(_ value: Pair) -> Int { match value { Pair::Both(left: _, right: \"ok\") => 1 } } }\n",
     );
     let handle = case.only_match();
     let ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
@@ -605,7 +605,7 @@ fn review_m5_04_labeled_multi_field_witness_maps_external_labels() {
 
 #[test]
 fn review_m5_05_witness_generation_is_deterministic() {
-    let source = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 } } }\n";
+    let source = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A => 1 } } }\n";
     let first = analyze_adt(source);
     let second = analyze_adt(source);
     assert_eq!(first.only_match().resolution().exhaustiveness, second.only_match().resolution().exhaustiveness);
@@ -613,7 +613,7 @@ fn review_m5_05_witness_generation_is_deterministic() {
 
 #[test]
 fn review_m5_06_witness_is_representative_while_residual_product_stays_structured() {
-    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 } } }\n");
+    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::A => 1 } } }\n");
     let handle = case.only_match();
     let telos_semantic::match_semantics::ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
         panic!("expected witness")
@@ -645,7 +645,7 @@ fn r2_t02_exhaustive_match_has_empty_final_residual() {
 #[test]
 fn r2_t06_empty_match_witnesses_are_bounded() {
     let variants = (0..12).map(|index| format!("C{index}")).collect::<Vec<_>>().join(" ");
-    let source = format!("data Wide {{ {variants} }}\nclass Test {{ run(_ value: Wide) {{ match value {{ }} }} }}\n");
+    let source = format!("data Wide {{ {variants} }}\nclass Test {{ run(_ value: Wide) -> Dynamic {{ match value {{ }} }} }}\n");
     let case = analyze_adt(&source);
     let handle = case.only_match();
     let ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
@@ -693,7 +693,7 @@ fn char_match_exact_and_wildcard_is_exhaustive() {
     let case = analyze_adt(
         r#"
 class Test {
-    run(_ c: Char) {
+    run(_ c: Char) -> Int {
         match c {
             'a' => 1
             _ => 2
@@ -713,7 +713,7 @@ fn char_match_duplicate_arm_is_redundant() {
     let case = analyze_adt(
         r#"
 class Test {
-    run(_ c: Char) {
+    run(_ c: Char) -> Int {
         match c {
             'a' => 1
             'a' => 2
@@ -735,7 +735,7 @@ fn char_match_against_int_scrutinee_is_impossible() {
     let case = analyze_adt(
         r#"
 class Test {
-    run(_ n: Int) {
+    run(_ n: Int) -> Int {
         match n {
             'a' => 1
             _ => 2

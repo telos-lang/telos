@@ -34,8 +34,8 @@ fn add_rejects_bool_operand_without_dynamic_escape() {
     assert_rejected(
         r#"
 class WrongAddProbe {
-    @class
-    run() {
+
+    Self.run() -> Unit {
         let bad: Expression<<X> =>> Either<String, X>, Int> = Expression::Add(
             Expression::BoolLiteral(true),
             Expression::IntLiteral(1)
@@ -59,8 +59,8 @@ fn if_rejects_int_condition_without_dynamic_escape() {
     assert_rejected(
         r#"
 class WrongIfConditionProbe {
-    @class
-    run() {
+
+    Self.run() -> Unit {
         let bad: Expression<<X> =>> Either<String, X>, Int> = Expression::If(
             Expression::IntLiteral(1),
             Expression::IntLiteral(10),
@@ -85,8 +85,8 @@ fn if_rejects_incompatible_branch_indices_without_dynamic_escape() {
     assert_rejected(
         r#"
 class WrongIfBranchProbe {
-    @class
-    run() {
+
+    Self.run() -> Unit {
         let bad: Expression<<X> =>> Either<String, X>, Int> = Expression::If(
             Expression::BoolLiteral(true),
             Expression::IntLiteral(10),
@@ -111,8 +111,8 @@ fn apply_rejects_callable_argument_mismatch_without_dynamic_escape() {
     assert_rejected(
         r#"
 class WrongApplyProbe {
-    @class
-    run() {
+
+    Self.run() -> Unit {
         let bad: Expression<<X> =>> Either<String, X>, Int> = Expression::Apply(
             Expression::Pure(|value: String| { value.size }),
             Expression::IntLiteral(42)
@@ -137,8 +137,8 @@ fn flat_map_rejects_continuation_input_mismatch_without_dynamic_escape() {
     assert_rejected(
         r#"
 class WrongFlatMapProbe {
-    @class
-    run() {
+
+    Self.run() -> Unit {
         let bad: Expression<<X> =>> Either<String, X>, Bool> = Expression::FlatMap(
             Expression::IntLiteral(42),
             |value: String| { Expression::Pure(value) }
@@ -164,8 +164,8 @@ fn evaluator_rejects_effect_constructor_mismatch_without_dynamic_escape() {
     assert_rejected(
         r#"
 class WrongEffectProbe {
-    @class
-    run(_ expression: Expression<<X> =>> Either<String, X>, Int>, _ box: BoxMonad) {
+
+    Self.run(_ expression: Expression<<X> =>> Either<String, X>, Int>, _ box: BoxMonad) {
         let bad = ExpressionEvaluation.eval(box, expression)
     }
 }

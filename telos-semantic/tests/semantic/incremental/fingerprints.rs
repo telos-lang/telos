@@ -488,7 +488,7 @@ fn declaration_surface_source_input_ignores_bodies_and_field_defaults() {
         r#"
 class Api {
   _value: Int = 1
-  @class read() -> Int { 1 }
+  Self.read() -> Int { 1 }
 }
 "#,
     );
@@ -496,7 +496,7 @@ class Api {
         r#"
 class Api {
   _value: Int = 2
-  @class read() -> Int { 2 }
+  Self.read() -> Int { 2 }
 }
 "#,
     );
@@ -509,14 +509,14 @@ fn declaration_surface_source_input_tracks_contract_annotations() {
     let int_surface = source_surface_fingerprint(
         r#"
 class Api {
-  @class read(_ value: Int) -> Int { value }
+  Self.read(_ value: Int) -> Int { value }
 }
 "#,
     );
     let string_surface = source_surface_fingerprint(
         r#"
 class Api {
-  @class read(_ value: String) -> Int { value }
+  Self.read(_ value: String) -> Int { value }
 }
 "#,
     );
@@ -1476,13 +1476,13 @@ fn semantic_component_product_changes_when_resolved_target_changes() {
 }
 
 #[test]
-fn constructor_products_refresh_when_attributes_and_field_defaults_change() {
+fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
     use telos_common::selector::{Selector, SelectorSlot};
     use telos_semantic::identity::DispatchSide;
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_products");
-    let initial = "@construct\nclass Parent {\n  _required: Int\n  _defaulted: Int = 1\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let initial = "class Parent deriving Init {\n  _required: Int\n  _defaulted: Int = 1\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
@@ -1490,15 +1490,15 @@ fn constructor_products_refresh_when_attributes_and_field_defaults_change() {
     let owner = DeclarationId::new(module.clone(), "Parent".into());
     let generated = CallableId::new(
         owner.clone(),
-        Selector::method("new", [SelectorSlot::Label("required".into())]).unwrap(),
+        Selector::method("call", [SelectorSlot::Label("required".into())]).unwrap(),
         DispatchSide::Class,
     );
     assert_eq!(
         first.snapshot.constructor_initializations.get(&generated).map(|product| product.origin),
-        Some(telos_semantic::ConstructorOrigin::Construct)
+        Some(telos_semantic::ConstructorOrigin::DerivedFields)
     );
 
-    let changed_default = "@construct\nclass Parent {\n  _required: Int\n  _defaulted: Int = 9\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let changed_default = "class Parent deriving Init {\n  _required: Int\n  _defaulted: Int = 9\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let second = session
         .update(super::support::single_module_input(module.clone(), changed_default, 2))
         .expect("semantic test update should succeed");
@@ -1516,13 +1516,13 @@ fn constructor_products_refresh_when_attributes_and_field_defaults_change() {
         "editing a field declaration/default changes the canonical construction product"
     );
 
-    let without_attribute = "class Parent {\n  _required: Int\n  _defaulted: Int = 2\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let without_deriving = "class Parent {\n  _required: Int\n  _defaulted: Int = 2\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let third = session
-        .update(super::support::single_module_input(module.clone(), without_attribute, 3))
+        .update(super::support::single_module_input(module.clone(), without_deriving, 3))
         .expect("semantic test update should succeed");
     assert!(
         third.snapshot.constructor_initializations.get(&generated).is_none(),
-        "removed @construct path must not survive as a stale product"
+        "removed deriving Init path must not survive as a stale product"
     );
     let default_only = CallableId::new(owner.clone(), Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
     assert_eq!(
@@ -1568,7 +1568,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_super_dependency");
-    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  @constructor new() { super.new() }\n}\n";
+    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super.new() }\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
@@ -1580,7 +1580,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
     let initial_owner_fingerprint = session.db().ready_product_fingerprint(&parent_key);
     let child = CallableId::new(
         DeclarationId::new(module.clone(), "Child".into()),
-        Selector::method("new", Vec::new()).unwrap(),
+        Selector::method("init call", Vec::new()).unwrap(),
         DispatchSide::Instance,
     );
     assert!(first.snapshot.callable_analyses[&child].constructor_super_initializer.is_some());
@@ -1593,7 +1593,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
         "the child body query must publish its constructor-owner dependency edge"
     );
 
-    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  @constructor new() { super.new() }\n}\n";
+    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super.new() }\n}\n";
     let second = session
         .update(super::support::single_module_input(module, changed, 2))
         .expect("semantic test update should succeed");

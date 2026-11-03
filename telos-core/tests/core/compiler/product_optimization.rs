@@ -42,7 +42,7 @@ fn static_anonymous_product_lowering_is_projected_for_module_roots() {
 
 #[test]
 fn static_anonymous_products_compile_and_execute_through_program_path() {
-    let source = "let trace: List<Int> = []\nclass Probe {\n  @class\n  mark(_ value: Int) -> Int { trace.append(value); value }\n}\nconst tuple: (Int, Int) = (Probe.mark(1), Probe.mark(2))\nconst record: {a: Int, b: Int} = {b: Probe.mark(3), a: Probe.mark(4)}\n";
+    let source = "let trace: List<Int> = []\nclass Probe {\n  \n  Self.mark(_ value: Int) -> Int { trace.append(value); value }\n}\nconst tuple: (Int, Int) = (Probe.mark(1), Probe.mark(2))\nconst record: {a: Int, b: Int} = {b: Probe.mark(3), a: Probe.mark(4)}\n";
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("inline program compiles");
     let lowering = &program.modules.get(&program.entry).expect("entry module").lowering;
     assert_eq!(lowering.anonymous_products.len(), 2);
@@ -100,7 +100,7 @@ fn static_anonymous_products_compile_and_execute_through_program_path() {
 
 #[test]
 fn specialized_generic_call_carries_environment_into_exact_product_construction() {
-    let source = "class Probe {\n  @class\n  make<T>(_ value: T) -> (T, Int) { (value, 1) }\n}\nconst result: (Int, Int) = Probe.make(7)\n";
+    let source = "class Probe {\n  \n  Self.make<T>(_ value: T) -> (T, Int) = (value, 1)\n}\nconst result: (Int, Int) = Probe.make(7)\n";
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("generic product program compiles");
     let mut vm = VM::new();
     vm.materialize_program(&program).expect("generic product program materializes");
@@ -133,7 +133,7 @@ fn specialized_generic_call_carries_environment_into_exact_product_construction(
 
 #[test]
 fn generic_anonymous_products_materialize_distinct_exact_runtime_types() {
-    let source = "class Probe {\n  @class\n  make<T>(_ value: T) -> (T, Int) { (value, 1) }\n}\nconst int_result: (Int, Int) = Probe.make(7)\nconst text_result: (String, Int) = Probe.make(\"seven\")\n";
+    let source = "class Probe {\n  \n  Self.make<T>(_ value: T) -> (T, Int) = (value, 1)\n}\nconst int_result: (Int, Int) = Probe.make(7)\nconst text_result: (String, Int) = Probe.make(\"seven\")\n";
     let (vm, module) = run_inline_with_mode(source, ProductOptimizationMode::Enabled).expect("generic products execute");
     let get = |name: &str| {
         vm.heap
@@ -164,7 +164,7 @@ fn generic_anonymous_products_materialize_distinct_exact_runtime_types() {
 
 #[test]
 fn nested_generic_product_recipe_instantiates_recursively() {
-    let source = "class Probe {\n  @class\n  make<T>(_ value: T) -> ((T, Int), Int) { ((value, 1), 2) }\n}\nconst result: ((Int, Int), Int) = Probe.make(7)\n";
+    let source = "class Probe {\n  \n  Self.make<T>(_ value: T) -> ((T, Int), Int) = ((value, 1), 2)\n}\nconst result: ((Int, Int), Int) = Probe.make(7)\n";
     let (vm, module) = run_inline_with_mode(source, ProductOptimizationMode::Enabled).expect("nested generic product executes");
     let result = vm
         .heap
@@ -182,7 +182,7 @@ fn nested_generic_product_recipe_instantiates_recursively() {
 
 #[test]
 fn escaped_block_preserves_runtime_type_environment_for_product_materialization() {
-    let source = "class Probe {\n  @class\n  make<T>(_ value: T) -> () -> (T, Int) { || { (value, 1) } }\n}\nconst escaped = Probe.make(7)\nconst result: (Int, Int) = escaped()\n";
+    let source = "class Probe {\n  \n  Self.make<T>(_ value: T) -> () -> (T, Int) = || { (value, 1) }\n}\nconst escaped = Probe.make(7)\nconst result: (Int, Int) = escaped()\n";
     let (vm, module) = run_inline_with_mode(source, ProductOptimizationMode::Enabled).expect("escaped generic product executes");
     let result = vm
         .heap
@@ -196,7 +196,7 @@ fn escaped_block_preserves_runtime_type_environment_for_product_materialization(
 
 #[test]
 fn product_optimizer_rematerialization_preserves_exact_runtime_type() {
-    let source = "class Probe {\n  @class\n  make<T>(_ value: T) -> (T, Int) { (value, 1) }\n  @class\n  project(_ value: (Int, Int)) -> Int { value.at(0) }\n}\nconst result = Probe.project(Probe.make(7))\n";
+    let source = "class Probe {\n  \n  Self.make<T>(_ value: T) -> (T, Int) = (value, 1)\n  \n  Self.project(_ value: (Int, Int)) -> Int = value.at(0)\n}\nconst result = Probe.project(Probe.make(7))\n";
     let (optimized, optimized_module) = run_inline_with_mode(source, ProductOptimizationMode::Enabled).expect("optimized generic product executes");
     let (canonical, canonical_module) = run_inline_with_mode(source, ProductOptimizationMode::Disabled).expect("canonical generic product executes");
     let optimized_result = optimized
@@ -216,8 +216,8 @@ fn private_data_factory_has_representation_independent_optimization() {
 data Pair private(_ left: Int, _ right: Int)
 
 impl Pair {
-    @class
-    sum(_ left: Int, _ right: Int) -> Int {
+
+    Self.sum(_ left: Int, _ right: Int) -> Int {
         let pair = Pair(left, right)
         pair.left + pair.right
     }
@@ -364,8 +364,8 @@ fn test_data_scalar_replacement_in_function() {
 data Point(_ x: Int, _ y: Int)
 
 class Compute {
-  @class
-  run() {
+
+  Self.run() -> Int {
     let p = Point(10, 20)
     return p.x + p.y
   }
@@ -385,8 +385,8 @@ data Point(_ x: Int, _ y: Int)
 data Pair(_ first: Point, _ second: Point)
 
 class Compute {
-  @class
-  run() {
+
+  Self.run() -> Int {
     let p1 = Point(10, 20)
     let p2 = Point(30, 40)
     let pair = Pair(p1, p2)
@@ -407,8 +407,8 @@ fn test_ephemeral_constructor_projection() {
 data Point(_ x: Int, _ y: Int)
 
 class Compute {
-  @class
-  run() {
+
+  Self.run() -> Int {
     return Point(100, 200).y
   }
 }
@@ -426,13 +426,13 @@ fn test_data_allocation_sinking_to_single_whole_use() {
 data Point(_ x: Int, _ y: Int)
 
 class Compute {
-  @class
-  identity(_ p) {
+
+  Self.identity(_ p: Point) -> Point {
     return p
   }
 
-  @class
-  run() {
+
+  Self.run() -> Int {
     let p = Point(10, 20)
     let sum = p.x + p.y
     let p_sink = Compute.identity(p)
@@ -451,11 +451,11 @@ let res = Compute.run()
 fn test_tuple_and_record_scalar_replacement_and_sinking() {
     let src = r#"
 class Compute {
-  @class
-  identity(_ x) { return x }
 
-  @class
-  run() {
+  Self.identity<T: Type>(_ x: T) -> T { return x }
+
+
+  Self.run() -> Int {
     let t = (10, 20)
     let r = { a: 30, b: 40 }
     let t_sink = Compute.identity(t)
@@ -483,8 +483,8 @@ fn test_nested_mixed_product_scalar_replacement() {
 data Point(_ x: Int, _ y: Int)
 
 class Compute {
-  @class
-  run() {
+
+  Self.run() -> Int {
     let pt = Point(1, 2)
     let t = (pt, 3)
     let r = { nested: t, flag: true }

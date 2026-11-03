@@ -86,8 +86,7 @@ fn formal_products_are_query_owned_and_record_prerequisites() {
 class Base {}
 
 class Child is Base {
-  @class
-  identity(_ value: Int) -> Int { value }
+  Self.identity(_ value: Int) -> Int { value }
 }
 
 "#;
@@ -203,7 +202,7 @@ fn generic_annotation_records_referenced_declaration_shell_dependency() {
     let update = session
         .update(single_module_input(
             module.clone(),
-            "class Holder<T> {}\nclass Consumer {\n  @class use(_ value: Holder<Int>) -> Int { 1 }\n}\n",
+            "class Holder<T> {}\nclass Consumer {\n  Self.use(_ value: Holder<Int>) -> Int { 1 }\n}\n",
             1,
         ))
         .expect("semantic test update should succeed");
@@ -224,7 +223,7 @@ fn generic_annotation_records_referenced_declaration_shell_dependency() {
 fn alias_body_semantic_edit_invalidates_consumer_signature() {
     let module = module_id();
     let mut session = SemanticWorkspaceSession::new();
-    let source1 = "type Alias = Int\nclass Consumer {\n  @class use(_ value: Alias) -> Int { 1 }\n}\n";
+    let source1 = "type Alias = Int\nclass Consumer {\n  Self.use(_ value: Alias) -> Int { 1 }\n}\n";
     let first = session
         .update(single_module_input(module.clone(), source1, 1))
         .expect("semantic test update should succeed");
@@ -238,7 +237,7 @@ fn alias_body_semantic_edit_invalidates_consumer_signature() {
     let alias_fp1 = session.db().ready_product_fingerprint(&alias_key).expect("alias shell product");
     let signature_revision1 = session.db().query_state(&signature_key).expect("consumer signature").revision();
 
-    let source2 = "type Alias = String\nclass Consumer {\n  @class use(_ value: Alias) -> Int { 1 }\n}\n";
+    let source2 = "type Alias = String\nclass Consumer {\n  Self.use(_ value: Alias) -> Int { 1 }\n}\n";
     let second = session
         .update(single_module_input(module, source2, 2))
         .expect("semantic test update should succeed");
@@ -255,7 +254,7 @@ fn body_query_ensures_canonical_signature_without_signature_prewarm() {
     let module = module_id();
     let source = r#"
 class Owner {
-  @class read() -> Int { 1 }
+  Self.read() -> Int { 1 }
 }
 "#;
     let input = single_module_input(module.clone(), source, 1);
@@ -439,8 +438,7 @@ fn partial_source_signature_is_canonical_and_body_depends_on_it() {
     let module = module_id();
     let source = r#"
 class Api {
-  @class
-  value(_ input) -> Int { 1 }
+  Self.value(_ input) -> Int { 1 }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();

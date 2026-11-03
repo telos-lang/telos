@@ -5425,9 +5425,9 @@ pub fn export_semantic_world_scoped(
         let factory = to_stable_callable_with_context(&product.factory, projection.identity_context());
         let initializer = to_stable_callable_with_context(&product.initializer, projection.identity_context());
         let origin = match product.origin {
-            crate::signature::ConstructorOrigin::Source => 0,
-            crate::signature::ConstructorOrigin::Construct => 1,
-            crate::signature::ConstructorOrigin::Data => 2,
+            crate::signature::ConstructorOrigin::SourceInitializer => 0,
+            crate::signature::ConstructorOrigin::DerivedFields => 1,
+            crate::signature::ConstructorOrigin::DataPrimary => 2,
             crate::signature::ConstructorOrigin::DefaultOnly => 3,
         };
         let field_input_fingerprint = product.field_input_fingerprint.raw();
@@ -7935,7 +7935,7 @@ mod package_owned_identity_tests {
             project,
             ModulePath::from_components(vec![ModuleComponent::from_identifier("artifact_probe").unwrap()]),
         );
-        let source: Arc<str> = Arc::from("class Probe { @class run() { 1 } }\n");
+        let source: Arc<str> = Arc::from("class Probe { Self.run() -> Int = 1 }\n");
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
         let callable = snapshot
@@ -8026,7 +8026,7 @@ mod package_owned_identity_tests {
         );
         // Single-module interface extraction rejects module functions, so the
         // fixture is built through the workspace session, which publishes them.
-        let source = "fn pi -> Int { 1 }\nclass Probe { @class run() { 1 } }\n";
+        let source = "fn pi -> Int = 1\nclass Probe { Self.run() -> Int = 1 }\n";
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
         let linked_module = telos_modules::linker::LinkedModule {
@@ -8220,7 +8220,7 @@ mod durable_numbering_tests {
 
     fn export_semantic_world_with(projects: &ProjectUniverse) -> Result<telos_compiler_artifact::semantic::world::SemanticWorldV3, ArtifactError> {
         let module = probe_module();
-        let source: Arc<str> = Arc::from("class Probe { @class run() { 1 } }\n");
+        let source: Arc<str> = Arc::from("class Probe { Self.run() -> Int = 1 }\n");
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let snapshot = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap().snapshot;
         let identity = StableIdentityContext::new(projects);
@@ -8234,7 +8234,7 @@ mod durable_numbering_tests {
         module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
     ) -> Result<telos_compiler_artifact::semantic::world::SemanticWorldV4, ArtifactError> {
         let module = probe_module();
-        let source: Arc<str> = Arc::from("class Probe { @class run() { 1 } }\n");
+        let source: Arc<str> = Arc::from("class Probe { Self.run() -> Int = 1 }\n");
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let snapshot = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap().snapshot;
         let identity = StableIdentityContext::new(projects);

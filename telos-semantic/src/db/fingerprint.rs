@@ -123,11 +123,6 @@ fn hash_parameter_source(source: &str, parameter: &ParameterDef, hasher: &mut im
     hash_optional_source_region(source, parameter.annotation.as_ref().map(|annotation| annotation.range()), hasher);
 }
 
-fn hash_member_attribute_presence(member: &ClassMember, hasher: &mut impl Hasher) {
-    member.attributes().iter().any(|attribute| attribute.name == "class").hash(hasher);
-    member.attributes().iter().any(|attribute| attribute.name == "constructor").hash(hasher);
-}
-
 fn hash_generic_contract_source(
     source: &str,
     parameters: &[telos_ast::ast::GenericParameterSyntax],
@@ -158,6 +153,11 @@ pub fn declaration_surface_source_input_fingerprint(
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     declaration.hash(&mut hasher);
+    class_def.derivations.len().hash(&mut hasher);
+    for derivation in &class_def.derivations {
+        derivation.target.root.hash(&mut hasher);
+        hash_source_region(&unit.text, derivation.range, &mut hasher);
+    }
     class_def.members.len().hash(&mut hasher);
 
     for member in &class_def.members {
@@ -173,14 +173,48 @@ pub fn declaration_surface_source_input_fingerprint(
                 1u8.hash(&mut hasher);
                 hash_dispatch_side(side, &mut hasher);
                 method.name.hash(&mut hasher);
-                (method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor")).hash(&mut hasher);
-                hash_member_attribute_presence(member, &mut hasher);
                 method.params.len().hash(&mut hasher);
                 for parameter in &method.params {
                     hash_parameter_source(&unit.text, parameter, &mut hasher);
                 }
                 hash_optional_source_region(&unit.text, method.return_annotation.as_ref().map(|annotation| annotation.range), &mut hasher);
                 hash_generic_contract_source(&unit.text, &method.generic_parameters, method.where_clause.as_ref(), &mut hasher);
+            }
+            ClassMember::Initializer(initializer) => {
+                5u8.hash(&mut hasher);
+                hash_dispatch_side(DispatchSide::Class, &mut hasher);
+                match &initializer.factory {
+                    telos_ast::ast::InitializerFactorySyntax::Primary { .. } => 0u8.hash(&mut hasher),
+                    telos_ast::ast::InitializerFactorySyntax::Named { name, .. } => {
+                        1u8.hash(&mut hasher);
+                        name.hash(&mut hasher);
+                    }
+                }
+                initializer.params.len().hash(&mut hasher);
+                for parameter in &initializer.params {
+                    hash_parameter_source(&unit.text, parameter, &mut hasher);
+                }
+                hash_generic_contract_source(&unit.text, &initializer.generic_parameters, initializer.where_clause.as_ref(), &mut hasher);
+            }
+            ClassMember::StoredProperty(property) => {
+                6u8.hash(&mut hasher);
+                hash_dispatch_side(side, &mut hasher);
+                property.name.hash(&mut hasher);
+                property.writable.hash(&mut hasher);
+                hash_optional_source_region(&unit.text, property.annotation.as_ref().map(|annotation| annotation.range), &mut hasher);
+                match &property.backing {
+                    telos_ast::ast::PropertyBackingSyntax::Implicit => 0u8.hash(&mut hasher),
+                    telos_ast::ast::PropertyBackingSyntax::Existing { field, require_mutable, .. } => {
+                        1u8.hash(&mut hasher);
+                        field.hash(&mut hasher);
+                        require_mutable.hash(&mut hasher);
+                    }
+                    telos_ast::ast::PropertyBackingSyntax::Fused { field, mutable, .. } => {
+                        2u8.hash(&mut hasher);
+                        field.hash(&mut hasher);
+                        mutable.hash(&mut hasher);
+                    }
+                }
             }
             ClassMember::Getter(getter) => {
                 2u8.hash(&mut hasher);
@@ -3087,7 +3121,18 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(
             4u8.hash(hasher);
             elems.len().hash(hasher);
             for e in elems.iter() {
-                hash_pattern_resolution(e, identity, hasher);
+                match &e.coordinate {
+                    crate::match_semantics::TuplePatternCoordinate::Positional { index } => {
+                        0u8.hash(hasher);
+                        index.hash(hasher);
+                    }
+                    crate::match_semantics::TuplePatternCoordinate::Labeled { label } => {
+                        1u8.hash(hasher);
+                        label.hash(hasher);
+                    }
+                }
+                e.component_index.hash(hasher);
+                hash_pattern_resolution(&e.child, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::List(list) => {

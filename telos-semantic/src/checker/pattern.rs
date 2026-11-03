@@ -1,4 +1,4 @@
-use telos_ast::ast::{Pattern, VariantPattern, VariantPatternMode};
+use telos_ast::ast::{Pattern, TuplePatternEntry, VariantPattern, VariantPatternMode};
 use telos_ast::selector::{selector_from_exact_variant_pattern, selector_pattern_from_variant_pattern};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind};
@@ -177,23 +177,31 @@ fn resolve_pattern_with_mode(
                 alternatives: resolved_alternatives.into_boxed_slice(),
             })
         }
-        Pattern::Tuple { elements, .. } => {
-            let mut tuple_res = Vec::with_capacity(elements.len());
-
-            for (i, elem) in elements.iter().enumerate() {
-                let elem_ty = match ctx.store.get(subject.canonical) {
-                    TypeData::Tuple(elems) => elems.elements.get(i).map(|e| e.ty).unwrap_or(subject.canonical),
-                    _ => ctx.core_type(&ctx.core_ids.object.clone()).unwrap_or(subject.canonical),
+        Pattern::Tuple { entries, .. } => {
+            let mut tuple_res = Vec::with_capacity(entries.len());
+            let mut positional_index = 0usize;
+            for entry in entries {
+                let (coordinate, label, child) = match entry {
+                    TuplePatternEntry::Positional { pattern, .. } => {
+                        let index = positional_index;
+                        positional_index += 1;
+                        (crate::match_semantics::TuplePatternCoordinate::Positional { index }, None, pattern)
+                    }
+                    TuplePatternEntry::Labeled { label, pattern, .. } => (
+                        crate::match_semantics::TuplePatternCoordinate::Labeled { label: label.clone().into_boxed_str() },
+                        Some(label.as_str()),
+                        pattern,
+                    ),
                 };
-                let elem_local_ty = match &subject.local {
-                    LocalType::Tuple(elems) => elems.get(i).map(|e| e.ty.clone()),
-                    _ => None,
-                };
-                let elem_subject = CoverageSubject::from_parts(elem_ty, elem_local_ty.unwrap_or(LocalType::Canonical(elem_ty)));
-                let elem_res = resolve_pattern_with_mode(ctx, elem, &elem_subject, bindings, binding_mode);
-                tuple_res.push(elem_res);
+                let (physical_index, elem_ty, elem_local_ty) = tuple_component(ctx.store, &subject.local, subject.canonical, &coordinate)
+                    .unwrap_or_else(|| {
+                        let fallback = ctx.core_type(&ctx.core_ids.object.clone()).unwrap_or(subject.canonical);
+                        (None, fallback, LocalType::Canonical(fallback))
+                    });
+                let elem_subject = CoverageSubject::from_parts(elem_ty, elem_local_ty);
+                let elem_res = resolve_pattern_with_mode(ctx, child, &elem_subject, bindings, binding_mode);
+                tuple_res.push(crate::match_semantics::ResolvedTuplePatternEntry { coordinate, component_index: physical_index, child: elem_res });
             }
-
             PatternResolution::Tuple(tuple_res.into_boxed_slice())
         }
         Pattern::List { elements, rest, .. } => {
@@ -252,6 +260,48 @@ fn resolve_pattern_with_mode(
             record_res
         }
         Pattern::Map { entries, range } => resolve_map_pattern(ctx, entries, *range, subject, bindings, binding_mode),
+    }
+}
+
+fn tuple_component(
+    store: &crate::types::store::TypeStore,
+    local: &LocalType,
+    canonical: TypeId,
+    coordinate: &crate::match_semantics::TuplePatternCoordinate,
+) -> Option<(Option<usize>, TypeId, LocalType)> {
+    let element_index = tuple_component_index(store, canonical, coordinate)?;
+    let TypeData::Tuple(tuple) = store.get(canonical) else {
+        return None;
+    };
+    let element = tuple.elements.get(element_index)?;
+    let local_type = match local {
+        LocalType::Tuple(elements) => elements.get(element_index).map(|element| element.ty.clone()),
+        _ => None,
+    }
+    .unwrap_or(LocalType::Canonical(element.ty));
+    Some((Some(element_index), element.ty, local_type))
+}
+
+pub(crate) fn tuple_component_index(
+    store: &crate::types::store::TypeStore,
+    canonical: TypeId,
+    coordinate: &crate::match_semantics::TuplePatternCoordinate,
+) -> Option<usize> {
+    let TypeData::Tuple(tuple) = store.get(canonical) else {
+        return None;
+    };
+    match coordinate {
+        crate::match_semantics::TuplePatternCoordinate::Positional { index } => tuple
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, element)| element.label.is_none())
+            .nth(*index)
+            .map(|(index, _)| index),
+        crate::match_semantics::TuplePatternCoordinate::Labeled { label } => tuple
+            .elements
+            .iter()
+            .position(|element| element.label.as_deref() == Some(label.as_ref())),
     }
 }
 
@@ -518,7 +568,7 @@ fn remap_pattern_bindings(resolution: &mut PatternResolution, replacements: &BTr
         }
         PatternResolution::Tuple(elements) => {
             for element in elements.iter_mut() {
-                remap_pattern_bindings(element, replacements);
+                remap_pattern_bindings(&mut element.child, replacements);
             }
         }
         PatternResolution::List(list) => {
@@ -1258,7 +1308,7 @@ pub(crate) fn blocked_reason_for_resolution(resolution: &PatternResolution) -> O
                 .find_map(|field| blocked_reason_for_resolution(&field.child))
         }),
         PatternResolution::Or(pattern) => pattern.alternatives.iter().find_map(blocked_reason_for_resolution),
-        PatternResolution::Tuple(elements) => elements.iter().find_map(blocked_reason_for_resolution),
+        PatternResolution::Tuple(elements) => elements.iter().find_map(|entry| blocked_reason_for_resolution(&entry.child)),
         PatternResolution::List(pattern) => pattern
             .prefix
             .iter()
@@ -1326,7 +1376,10 @@ pub(crate) fn coverage_pattern_for_resolution(
             }
         }
         PatternResolution::Tuple(elements) => {
-            let fields = elements.iter().map(|elem| coverage_pattern_for_resolution(arena, elem)).collect();
+            let fields = elements
+                .iter()
+                .filter_map(|entry| entry.component_index.map(|index| (index, coverage_pattern_for_resolution(arena, &entry.child))))
+                .collect();
             arena.alloc(crate::checker::coverage::CoveragePattern::Tuple(fields))
         }
         PatternResolution::List(list) => {

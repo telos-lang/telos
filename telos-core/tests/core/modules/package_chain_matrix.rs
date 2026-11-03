@@ -25,13 +25,13 @@ const ORIGIN_VALUES: &str = "const original = 17\nexport original\n";
 const EVIDENCE_MEASURE: &str = "trait Measurable {\n  type Output\n  scaled(_ factor: Int) -> Self::Output\n}\n\
 data Length(_ value: Int)\ndata Area(_ value: Int)\n\
 impl Measurable for Length {\n  type Output = Area\n  scaled(_ factor: Int) -> Area { Area(self.value * factor) }\n}\n\
-class Scaler {\n  @class\n  twice<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
+class Scaler {\n  \n  Self.twice<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
 export Measurable\nexport Length\nexport Area\nexport Scaler\n";
 
 /// Consumer with one concrete trait call and one bounded generic call, both
 /// discharged by the provider's impl.
 const EVIDENCE_CALLER: &str = "from evidenceprov.measure import Measurable, Length, Area\n\
-class Caller {\n  @constructor\n  new() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
+class Caller {\n  \n  init Self() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
 System.print(Length(3).scaled(4).value)\n\
 System.print(Caller.new().scale(Length(3), 4).value)\n";
 
@@ -40,7 +40,7 @@ const EVIDENCE_RELAY: &str = "export Measurable from evidenceprov.measure\nexpor
 
 /// Depth-3 consumer: reaches the provider's trait and impl only through the relay.
 const DEPTH_CALLER: &str = "from evidencerelay.surface import Measurable, Length, Area\n\
-class Caller {\n  @constructor\n  new() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
+class Caller {\n  \n  init Self() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
 System.print(Length(3).scaled(4).value)\n\
 System.print(Caller.new().scale(Length(3), 4).value)\n";
 

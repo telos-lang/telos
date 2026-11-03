@@ -29,7 +29,7 @@ fn compiler_session_keeps_module_identity_across_overlay_edits() {
     let second = session
         .apply_module_mutation(WorkspaceSourceMutation::SetOverlay {
             source: location,
-            text: Arc::from("class Main { run() {} }\n"),
+            text: Arc::from("class Main { run() -> Unit {} }\n"),
             revision: SourceRevision(2),
         })
         .unwrap();
@@ -40,7 +40,7 @@ fn compiler_session_keeps_module_identity_across_overlay_edits() {
         Some(&module)
     );
     assert!(second_snapshot.generation > first_snapshot.generation);
-    assert_eq!(&*second_snapshot.sources.get(&module).unwrap().text, "class Main { run() {} }\n");
+    assert_eq!(&*second_snapshot.sources.get(&module).unwrap().text, "class Main { run() -> Unit {} }\n");
     let _ = fs::remove_dir_all(root);
 }
 
@@ -50,7 +50,7 @@ fn worker_reuses_compiler_snapshot_store_across_edits() {
     let uri = Url::from_file_path(&path).unwrap();
     let (service, _events) = telos_lsp::analysis_service::AnalysisService::new();
 
-    let first_text: Arc<str> = Arc::from("class Main { run() {} }\n");
+    let first_text: Arc<str> = Arc::from("class Main { run() -> Unit {} }\n");
     service.enqueue_file_update(
         uri.clone(),
         SourceRevision(1),
@@ -62,7 +62,7 @@ fn worker_reuses_compiler_snapshot_store_across_edits() {
     let module = first.sources.keys().next().cloned().expect("module publication");
     let store = first.store.id();
 
-    let second_text: Arc<str> = Arc::from("class Main { run() { } edit() {} }\n");
+    let second_text: Arc<str> = Arc::from("class Main { run() -> Unit { } edit() -> Unit {} }\n");
     service.enqueue_file_update(
         uri,
         SourceRevision(2),

@@ -7,12 +7,8 @@ fn rest_capture_local_is_proper_pack_not_element_type() {
     let f = Fixture::new(
         r#"
 class C {
-    @class test_elem(*xs: Int) {
-        const local_xs = xs
-    }
-    @class test_lane<*P>(*ys: *P) {
-        const local_ys = ys
-    }
+    Self.test_elem(*xs: Int) -> Unit {
+    Self.test_lane<*P>(*ys: *P) -> Unit {
 }
 "#,
     );
@@ -37,11 +33,11 @@ fn rest_argument_analysis_preserves_source_order() {
     let f = Fixture::new(
         r#"
 class Trace {
-    @class log(_ n: Int) -> Int { n }
-    @class run() {
+    Self.log(_ n: Int) -> Int { n }
+    Self.run() -> Unit {
         Trace.target(Trace.log(1), Trace.log(2), label: Trace.log(3))
     }
-    @class target<*P>(*args: *P, label: Int) {}
+    Self.target<*P>(*args: *P, label: Int) -> Unit {}
 }
 "#,
     );
@@ -55,8 +51,8 @@ fn rest_concrete_lane_uses_pointwise_value_conformance() {
 class Animal {}
 class Dog is Animal {}
 class C {
-    @class accept(*args: *(Animal, String)) {}
-    @class run() {
+    Self.accept(*args: *(Animal, String)) -> Unit {}
+    Self.run() -> Unit {
         C.accept(Dog.new(), "ok")
     }
 }
@@ -73,10 +69,8 @@ class Animal {}
 class Dog is Animal {}
 data Box<T> { value: T }
 class C {
-    @class accept<T>(*args: *(T, Animal)) {}
-    @class run() {
-        const result = C.accept(Dog.new(), Dog.new())
-    }
+    Self.accept<T>(*args: *(T, Animal)) {}
+    Self.run() -> Unit {
 }
 "#,
     );
@@ -90,8 +84,8 @@ fn rest_concrete_lane_rejects_arity_mismatch() {
     let f = Fixture::new(
         r#"
 class C {
-    @class accept(*args: *(Int, String)) {}
-    @class run() {
+    Self.accept(*args: *(Int, String)) -> Unit {}
+    Self.run() -> Unit {
         C.accept(1)
     }
 }
@@ -114,10 +108,10 @@ fn rest_contract_change_invalidates_dependent_calls() {
     let mut session = SemanticWorkspaceSession::new();
     let source_a = r#"
 class Callee {
-    @class run(*xs: Int) -> Int { 1 }
+    Self.run(*xs: Int) -> Int { 1 }
 }
 class Caller {
-    @class call() { Callee.run(1) }
+    Self.call() -> Int { Callee.run(1) }
 }
 "#;
 
@@ -142,10 +136,10 @@ class Caller {
     // Edit Callee to *xs: *P
     let source_b = r#"
 class Callee {
-    @class run<*P>(*xs: *P) -> Int { 1 }
+    Self.run<*P>(*xs: *P) -> Int { 1 }
 }
 class Caller {
-    @class call() { Callee.run(1) }
+    Self.call() -> Int { Callee.run(1) }
 }
 "#;
 
@@ -176,10 +170,10 @@ fn override_checking_rejects_element_vs_lane_mismatch() {
     let f = Fixture::new(
         r#"
 class Base {
-    m(*args: Animal) {}
+    m(*args: Animal) -> Unit {}
 }
 class Sub is Base {
-    m<*P>(*args: *P) {}
+    m<*P>(*args: *P) -> Unit {}
 }
 class Animal {}
 "#,
@@ -192,10 +186,10 @@ fn rest_generic_lane_override_is_alpha_equivalent() {
     let f = Fixture::new(
         r#"
 class Base {
-    m<*P>(*args: *P) {}
+    m<*P>(*args: *P) -> Unit {}
 }
 class Sub is Base {
-    m<*Q>(*args: *Q) {}
+    m<*Q>(*args: *Q) -> Unit {}
 }
 "#,
     );
@@ -226,8 +220,8 @@ fn rest_plain_annotation_remains_element_contract() {
     let f = Fixture::new(
         r#"
 class C {
-    @class accept(*xs: Int) {}
-    @class run_bad() {
+    Self.accept(*xs: Int) -> Unit {}
+    Self.run_bad() -> Unit {
         C.accept(1, "bad")
     }
 }
@@ -243,7 +237,7 @@ fn rest_typepack_name_is_not_implicitly_expanded() {
     let f = Fixture::new(
         r#"
 class C {
-    @class f<*P>(*args: P) {}
+    Self.f<*P>(*args: P) -> Unit {}
 }
 "#,
     );
@@ -257,7 +251,7 @@ fn rest_typepack_element_contract_rejects_non_type_kind() {
     let f = Fixture::new(
         r#"
 class C {
-    @class f<**K: LabeledTypePack>(*args: K) {}
+    Self.f<**K: LabeledTypePack>(*args: K) -> Unit {}
 }
 "#,
     );
@@ -270,12 +264,10 @@ fn rest_explicit_positional_lane_infers_whole_typepack() {
         r#"
 data Holder<*P> { items: Pack<*P> }
 class C {
-    @class wrap<*P>(*args: *P) -> Holder<*P> {
+    Self.wrap<*P>(*args: *P) -> Holder<*P> {
         Holder { items: args }
     }
-    @class run() {
-        const x = C.wrap(1, "hello")
-    }
+    Self.run() -> Unit {
 }
 "#,
     );
@@ -298,12 +290,10 @@ fn rest_empty_lane_infers_empty_typepack() {
         r#"
 data Holder<*P> { items: Pack<*P> }
 class C {
-    @class wrap<*P>(*args: *P) -> Holder<*P> {
+    Self.wrap<*P>(*args: *P) -> Holder<*P> {
         Holder { items: args }
     }
-    @class run() {
-        const x = C.wrap()
-    }
+    Self.run() -> Unit {
 }
 "#,
     );
@@ -325,9 +315,7 @@ fn rest_lane_capture_local_is_pack_from_inferred_lane() {
     let f = Fixture::new(
         r#"
 class C {
-    @class run<*P>(*ys: *P) {
-        const local_ys = ys
-    }
+    Self.run<*P>(*ys: *P) -> Unit {
 }
 "#,
     );
@@ -344,11 +332,11 @@ fn rest_pack_of_expansion_remains_proper_pack_element_contract() {
     let f = Fixture::new(
         r#"
 class C {
-    @class consume<*P>(*packs: Pack<*P>) {}
-    @class run_ok() {
+    Self.consume<*P>(*packs: Pack<*P>) -> Unit {}
+    Self.run_ok() -> Unit {
         C.consume(Pack(1, "a"))
     }
-    @class run_bad() {
+    Self.run_bad() -> Unit {
         C.consume(1, "a")
     }
 }
@@ -365,12 +353,10 @@ class Animal {}
 class Dog is Animal {}
 data Box<*P> { items: Pack<*P> }
 class C {
-    @class wrap<*P>(*args: *P) -> Box<*P> {
+    Self.wrap<*P>(*args: *P) -> Box<*P> {
         Box { items: args }
     }
-    @class run() {
-        const x = C.wrap(Dog.new())
-    }
+    Self.run() -> Unit {
 }
 "#,
     );
@@ -392,7 +378,7 @@ fn rest_lane_inference_does_not_partition_pack_concat() {
     let f = Fixture::new(
         r#"
 class C {
-    @class test<*P>(*args: *P) {}
+    Self.test<*P>(*args: *P) -> Unit {}
 }
 "#,
     );
@@ -405,12 +391,10 @@ fn rest_complete_capture_preserves_both_lanes() {
         r#"
 data Query<***C> { all: Pack<***C> }
 class C {
-    @class of<***C>(***all: ***C) -> Query<***C> {
+    Self.of<***C>(***all: ***C) -> Query<***C> {
         Query { all: all }
     }
-    @class run() {
-        const q = C.of(1, name: "test")
-    }
+    Self.run() -> Unit {
 }
 "#,
     );
@@ -442,12 +426,10 @@ fn rest_labeled_lane_preserves_labels_and_order() {
         r#"
 data Keyed<**K: LabeledTypePack> { items: Pack<**K> }
 class C {
-    @class of<**K: LabeledTypePack>(**kwargs: **K) -> Keyed<**K> {
+    Self.of<**K: LabeledTypePack>(**kwargs: **K) -> Keyed<**K> {
         Keyed { items: kwargs }
     }
-    @class run() {
-        const k = C.of(b: 1, a: "two")
-    }
+    Self.run() -> Unit {
 }
 "#,
     );

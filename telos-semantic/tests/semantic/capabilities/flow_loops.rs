@@ -8,8 +8,7 @@ fn loop_same_type_assignment_preserves_current_type() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let x = 1
     while flag {
       x = 2
@@ -31,8 +30,7 @@ fn loop_join_includes_preheader_and_body_types() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x: Number = 1
     while flag {
       x = 2.5
@@ -60,8 +58,7 @@ fn break_and_continue_preserve_loop_exit_and_backedge_facts() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ skip: Bool) {
+  Self.run(_ skip: Bool) -> Unit {
     let mut x = 1
     for n in [1, 2, 3] {
       if skip {
@@ -91,8 +88,7 @@ fn for_loop_callable_body_publishes_with_bootstrap_iteration_protocol() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     for item in [1] {
       let observed = item
     }
@@ -110,8 +106,7 @@ fn captured_block_write_is_not_applied_until_execution_is_proven() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let mut x = 1
     let action = || {
       x = "changed"
@@ -132,8 +127,7 @@ fn loop_fixpoint_preserves_mutated_integer_and_abrupt_edges() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ limit: Int) -> Int {
+  Self.run(_ limit: Int) -> Int {
     let mut total = 0
     let mut i = 0
     while (i < limit) {
@@ -182,8 +176,7 @@ fn continue_state_feeds_header_not_direct_post_loop_exit() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ keepGoing: Bool, _ skip: Bool) {
+  Self.run(_ keepGoing: Bool, _ skip: Bool) -> Unit {
     let mut x = 1
     while keepGoing {
       if skip {
@@ -214,8 +207,7 @@ fn statement_after_continue_never_contributes_loop_fact() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x = 1
     while flag {
       x = "seen"
@@ -239,8 +231,7 @@ fn statement_after_break_never_contributes_loop_fact() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) {
+  Self.run(_ flag: Bool) -> Unit {
     let mut x = 1
     while flag {
       x = "seen"
@@ -264,8 +255,7 @@ fn while_let_is_cyclic_with_scoped_pattern_bindings() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ opt: Int) {
+  Self.run(_ opt: Int) -> Unit {
     let mut x = 1
     while let n = opt {
       x = "seen"
@@ -286,8 +276,7 @@ fn nested_loop_target_ownership() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ outer: Bool, _ inner: Bool, _ skip: Bool, _ keepInner: Bool) {
+  Self.run(_ outer: Bool, _ inner: Bool, _ skip: Bool, _ keepInner: Bool) -> Unit {
     let mut x: Object = 1
     while outer {
       while inner {
@@ -325,8 +314,7 @@ fn all_abrupt_loop_body_yields_false_condition_exit() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ flag: Bool) -> Object {
+  Self.run(_ flag: Bool) -> Object {
     let mut x: Object = 1
     while flag {
       x = "returning"
@@ -377,7 +365,7 @@ fn opaque_call_drops_narrow_field_refinement_to_validated_contract() {
 class Probe {
   mut _value: Object
 
-  run() {
+  run() -> Unit {
     self._value = 1
     self.missing()
     let observed = self._value

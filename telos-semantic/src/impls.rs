@@ -4018,6 +4018,8 @@ pub struct InherentImplContribution {
     pub is_conditionally_applicable: bool,
     pub domain: Option<Arc<InherentImplDomain>>,
     pub members: Box<[InherentMemberContribution]>,
+    /// Canonical property-to-backing products introduced by existing-field `via` declarations.
+    pub stored_properties: Box<[crate::signature::StoredPropertyProduct]>,
     pub source: SemanticSourceSpan,
     pub diagnostics: Box<[SemanticDiagnostic]>,
 }
@@ -4464,6 +4466,21 @@ pub fn build_effective_surface(
         for member in contribution.members.iter() {
             if let Some(native_id) = member.signature.native_id {
                 *native_anchor_counts.entry(native_id).or_default() += 1;
+            }
+        }
+        if contribution.domain.is_none() {
+            for product in contribution.stored_properties.iter() {
+                let getter_is_present = effective_surface
+                    .get_callable_id(product.side, &product.getter.selector)
+                    .is_some_and(|callable| callable == &product.getter);
+                let setter_is_present = product.setter.as_ref().is_none_or(|setter| {
+                    effective_surface
+                        .get_callable_id(product.side, &setter.selector)
+                        .is_some_and(|callable| callable == setter)
+                });
+                if getter_is_present && setter_is_present {
+                    effective_surface.add_stored_property(product.clone());
+                }
             }
         }
     }
@@ -6357,6 +6374,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 is_conditionally_applicable: false,
                 domain: None,
                 members: Box::new([]),
+                stored_properties: Box::new([]),
                 source,
                 diagnostics: diagnostics.into_boxed_slice(),
             };
@@ -6425,6 +6443,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
     };
 
     let mut members = Vec::new();
+    let mut stored_properties = Vec::new();
 
     for (source_member_idx, impl_member) in impl_def.members.iter().enumerate() {
         if let ImplMember::AssociatedTypeBinding(binding) = impl_member {
@@ -6501,35 +6520,90 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             }
             continue;
         }
+        if let ImplMember::StoredProperty(property) = impl_member {
+            if is_exact_case {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::DelegationFieldNotFound,
+                    "stored properties are not supported for exact enum-case targets",
+                    property.range,
+                ));
+                continue;
+            }
+            if !matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }) {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::DelegationFieldNotFound,
+                    "inherent implementations may expose existing storage but cannot introduce backing fields",
+                    property.range,
+                ));
+                continue;
+            }
+            let target_declaration = target_owner.declaration().clone();
+            let (product, generated) = match crate::checker::declaration_signature::stored_property_products(ctx, &target_declaration, property) {
+                Ok(products) => products,
+                Err(error) => {
+                    let (message, range) = match error {
+                        crate::checker::declaration_signature::StoredPropertyError::BackingFieldNotFound(range) => (
+                            format!("stored property `{}` backing field was not found", property.name),
+                            range,
+                        ),
+                        crate::checker::declaration_signature::StoredPropertyError::BackingFieldMustBeMutable(range) => (
+                            format!("stored property `{}` requires mutable backing storage", property.name),
+                            range,
+                        ),
+                    };
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::DelegationSetterRequiresMutableField,
+                        message,
+                        range,
+                    ));
+                    continue;
+                }
+            };
+            let mut property_admitted = true;
+            for signature in generated {
+                let final_sig = if let Some(ref instantiation) = covering_instantiation {
+                    match apply_covering_instantiation_to_signature(ctx.store, instantiation, signature) {
+                        Ok(signature) => signature,
+                        Err(error) => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::ImplSpecializedTargetUnsupported,
+                                format!("could not materialize covering stored-property signature: {error}"),
+                                property.range,
+                            ));
+                            property_admitted = false;
+                            continue;
+                        }
+                    }
+                } else {
+                    signature
+                };
+                members.push(InherentMemberContribution {
+                    callable: final_sig.callable.clone(),
+                    signature: final_sig,
+                    visibility: property.visibility,
+                    source_member: source_member_idx,
+                    is_requirement: false,
+                    body_provenance: CallableDefinitionBodyProvenance::GeneratedDelegation {
+                        target_field: product.backing_field.name.clone().into_boxed_str(),
+                    },
+                });
+            }
+            if property_admitted {
+                stored_properties.push(product);
+            }
+            continue;
+        }
         let Some(member) = impl_member.behavior() else {
             continue;
         };
         let syntax = CallableSyntaxRef::from(member);
         let visibility = behavior_member_visibility(member);
 
-        // Reject constructors in impl
-        let is_constructor = match member {
-            BehaviorMember::Method(m) => m.is_constructor || m.attributes.iter().any(|a| a.name == "constructor"),
-            _ => false,
-        };
-        if is_constructor {
-            diagnostics.push(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::ImplConstructorUnsupported,
-                "constructor lifecycle methods cannot be declared in inherent impl blocks",
-                syntax.range(),
-            ));
-            continue;
-        }
-
-        let is_class_side = syntax.attributes().iter().any(|attr| attr.name == "class")
-            || match member {
-                BehaviorMember::Method(m) => m.is_static,
-                BehaviorMember::Getter(g) => g.is_static,
-                BehaviorMember::Setter(s) => s.is_static,
-                BehaviorMember::Index(_) => false,
-            };
-        let side = if is_class_side { DispatchSide::Class } else { DispatchSide::Instance };
+        let side = crate::semantic_shard::behavior_side(member);
 
         let native_anchor_record = if !syntax.has_body() && syntax.implementation() == telos_common::modifier::ImplementationKind::Native {
             // ABI-erased source anchors are not limited to intrinsic runtime
@@ -6681,7 +6755,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 ctx.current_module.clone(),
                 DiagnosticCode::ConstNoStaticReceiver,
                 format!(
-                    "instance member `{}` of class `{}` cannot be declared 'const'; mark it '@class const'",
+                    "instance member `{}` of class `{}` cannot be declared 'const'; use a `Self.` declaration",
                     raw_sig.selector.encode(),
                     target_owner.declaration().name
                 ),
@@ -6777,6 +6851,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         is_conditionally_applicable,
         domain,
         members: members.into_boxed_slice(),
+        stored_properties: stored_properties.into_boxed_slice(),
         source,
         diagnostics: diagnostics.into_boxed_slice(),
     }

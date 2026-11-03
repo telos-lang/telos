@@ -6,17 +6,19 @@ use telos_ast::parser::parse;
 use telos_common::source_layout::{PROJECT_STATE_DIRECTORY, SourceFileName, classify_source_file_name};
 
 const LEGACY_CONST_FIELD_MESSAGE: &str = "`const` is not field syntax; use `_field` for an immutable field or `mut _field` for a mutable field";
+const RETIRED_ATTRIBUTE_DIAGNOSTIC_PREFIX: &str = "attr.retired:";
 
+/// C4 changes mutability only. Keep diagnosed LANG009 syntax inert so this
+/// older migration can process a file before the declaration migration runs.
 fn parse_for_migration(content: &str) -> Result<telos_ast::parser::Parse, String> {
     let parsed = parse(content, 0);
     let unexpected: Vec<_> = parsed
         .errors
         .iter()
         .filter(|error| {
-            !matches!(
-                &error.kind,
-                SyntaxErrorKind::Message(message) if message == LEGACY_CONST_FIELD_MESSAGE
-            )
+            !matches!(&error.kind, SyntaxErrorKind::Message(message)
+                if message == LEGACY_CONST_FIELD_MESSAGE
+                    || message.starts_with(RETIRED_ATTRIBUTE_DIAGNOSTIC_PREFIX))
         })
         .collect();
     if !unexpected.is_empty() {

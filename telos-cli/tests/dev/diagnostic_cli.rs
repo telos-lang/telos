@@ -3,12 +3,11 @@ use std::process::{Command, Output};
 
 const SOURCE: &str = r#"
 class CellNum {
-  @constructor new() {}
+  init Self() {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int = CellNum.new()
   }
 }
@@ -47,7 +46,7 @@ fn test_explain_mode() {
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert!(stderr.contains("initializer conflicts with declared type"));
-    assert!(stderr.contains("@constructor") || stderr.contains("constructor") || stderr.contains("CellNum") || stderr.contains("Int"));
+    assert!(stderr.contains("constructor") || stderr.contains("CellNum") || stderr.contains("Int"));
     assert!(!stderr.contains("\x1b["));
 }
 

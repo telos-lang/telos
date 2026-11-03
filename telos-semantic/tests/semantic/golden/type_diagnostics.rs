@@ -20,10 +20,9 @@ fn trace_has(fixture: &Fixture, code: DiagnosticCode, predicate: impl Fn(&Explan
 fn rich_diagnostic_a_constructor_binding_mismatch_keeps_constructor_self_chain() {
     let fixture = Fixture::new(
         r#"
-class CellNum { @constructor new() {} }
+class CellNum { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int = CellNum.new()
   }
 }
@@ -54,13 +53,11 @@ fn rich_diagnostic_b_argument_mismatch_keeps_argument_and_relation_edges() {
     let fixture = Fixture::new(
         r#"
 class CellNum {
-  @constructor new() {}
-  @class
-  fromInt(_ value: Int) -> CellNum { CellNum.new() }
+  init Self() {}
+  Self.fromInt(_ value: Int) -> CellNum { CellNum.new() }
 }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = CellNum.fromInt("bad")
   }
 }
@@ -85,11 +82,9 @@ fn rich_diagnostic_c_generic_conflict_keeps_constraint_set_and_argument_range() 
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  constrained<T>(_ value: T) -> T where T == Int { value }
+  Self.constrained<T>(_ value: T) -> T where T == Int { value }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.constrained("bad")
   }
 }
@@ -108,8 +103,7 @@ fn rich_diagnostic_d_refined_branch_return_mismatch_keeps_refinement_and_return_
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(_ value: Object) -> String {
+  Self.run(_ value: Object) -> String {
     if (value is Int) {
       return value
     } else {
@@ -132,11 +126,9 @@ fn rich_diagnostic_e_expected_context_selection_is_not_underconstrained() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T { 42 }
+  Self.make<T>() -> T { 42 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Int = Probe.make()
   }
 }
@@ -154,8 +146,7 @@ fn rich_diagnostic_f_type_constructor_error_has_stable_specialized_presentation(
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int<String> = 1
   }
 }
@@ -172,10 +163,9 @@ fn rich_diagnostic_g_structural_product_failure_retains_product_fact_and_refuted
     let fixture = Fixture::new(
         r#"
 class Choice {}
-class Present is Choice { @constructor new() {} }
+class Present is Choice { init Self() {} }
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: (Number, Choice) = ("bad", Present.new())
   }
 }
@@ -201,8 +191,7 @@ fn rich_diagnostic_h_return_mismatch_has_explicit_return_check() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() -> Int {
+  Self.run() -> Int {
     return "bad"
   }
 }

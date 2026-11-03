@@ -9,7 +9,7 @@ fn associated_owner_rejects_known_runtime_value_without_type_form_denotation() {
     let source: Arc<str> = Arc::from(
         r#"
 class Probe {
-  @class run() {
+  Self.run() -> Dynamic {
     let value = 42
     value::missing
   }
@@ -34,7 +34,7 @@ fn associated_owner_generic_parameter_is_declaration_independent() {
     let source: Arc<str> = Arc::from(
         r#"
 class Box<T> {
-  @class run() {
+  Self.run() -> Dynamic {
     T::missing
   }
 }

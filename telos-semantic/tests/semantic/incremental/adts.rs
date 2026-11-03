@@ -21,7 +21,7 @@ fn contextual_enum_rejected_candidate_edits_agree_with_cold_analysis() {
     let source = r#"
 data Number { make(_ value: Int) }
 data Text { make(_ value: String) }
-class Probe { @class run() -> Number | Text { make(1) } }
+class Probe { Self.run() -> Number | Text { make(1) } }
 "#;
     let revised = source.replace("value: String", "value: Int");
     let mut session = SemanticWorkspaceSession::new();
@@ -78,7 +78,7 @@ data Expr<T> {
 }
 
 class Eval {
-    eval<T>(_ expr: Expr<T>) {
+    eval<T>(_ expr: Expr<T>) -> Int {
         match expr {
             Expr::IntLit(x) => 0
             Expr::Apply(f, a) => 1
@@ -533,7 +533,7 @@ fn contextual_enum_completion_variant_selector_edit_restores_exact_target_withou
     let original = r#"
 data One { make(_ value: Int) }
 data Two { other }
-class Probe { @class run() -> One | Two { make(1) } }
+class Probe { Self.run() -> One | Two { make(1) } }
 "#;
     let competing = original.replace("data Two { other }", "data Two { make(_ value: Int) }");
     let callable = CallableId::new(

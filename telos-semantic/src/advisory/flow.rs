@@ -230,9 +230,19 @@ fn bind_pattern(pattern: &Pattern, fact: &AdvisoryFact, context: &AdvisoryFlowCo
                 product.bindings.insert(binding.declaration_site.clone(), value);
             }
         }
-        Pattern::Tuple { elements, .. } => {
-            for (index, element) in elements.iter().enumerate() {
-                bind_pattern(element, &fact.at_index(index), context, product);
+        Pattern::Tuple { entries, .. } => {
+            let mut positional_index = 0usize;
+            for entry in entries {
+                match entry {
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
+                        bind_pattern(pattern, &fact.at_index(positional_index), context, product);
+                        positional_index += 1;
+                    }
+                    telos_ast::ast::TuplePatternEntry::Labeled { pattern, label, .. } => {
+                        let _ = label;
+                        bind_pattern(pattern, &AdvisoryFact::unknown(), context, product);
+                    }
+                }
             }
         }
         Pattern::List { elements, rest, .. } => {

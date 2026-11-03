@@ -16,8 +16,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -26,8 +26,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
 }
@@ -39,8 +39,8 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -63,8 +63,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -73,8 +73,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
 }
@@ -86,8 +86,8 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-  @class
-  display_label<T>(_ item: T) -> String
+
+  Self.display_label<T>(_ item: T) -> String
     where T |= Printable
   {
     item.label
@@ -109,8 +109,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -119,8 +119,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
   value -> T {
@@ -129,8 +129,8 @@ class Box<T> {
 }
 
 class Forwarder {
-  @class
-  show<T>(_ item: T) -> String
+
+  Self.show<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -146,8 +146,8 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -170,8 +170,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -180,8 +180,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
   value -> T {
@@ -190,8 +190,8 @@ class Box<T> {
 }
 
 class Helper {
-  @class
-  call_print<T>(_ item: T) -> String
+
+  Self.call_print<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -207,8 +207,8 @@ impl<T> Printable for Box<T>
 }
 
 class Wrapper {
-  @class
-  wrap_and_display<T>(_ item: T) -> String
+
+  Self.wrap_and_display<T>(_ item: T) -> String
     where T |= Printable
   {
     let b = Box.new(item)
@@ -231,8 +231,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -241,8 +241,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
   value -> T {
@@ -257,8 +257,8 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-  @class
-  run<T>(_ item: T) -> String
+
+  Self.run<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -284,16 +284,16 @@ trait Second {
 }
 
 class Alpha {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl First for Alpha {
   first -> String { "alpha" }
 }
 
 class Beta {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 impl Second for Beta {
   second -> String { "beta" }
@@ -302,8 +302,8 @@ impl Second for Beta {
 class Pair<A, B> {
   _a: A
   _b: B
-  @constructor
-  new(_ a: A, _ b: B) {
+
+  init Self(_ a: A, _ b: B) {
     _a = a
     _b = b
   }
@@ -316,10 +316,10 @@ trait Combined {
 }
 
 class Forwarder {
-  @class
-  f<T>(_ item: T) -> String where T |= First { item.first }
-  @class
-  s<T>(_ item: T) -> String where T |= Second { item.second }
+
+  Self.f<T>(_ item: T) -> String where T |= First { item.first }
+
+  Self.s<T>(_ item: T) -> String where T |= Second { item.second }
 }
 
 impl<A, B> Combined for Pair<A, B>
@@ -331,8 +331,8 @@ impl<A, B> Combined for Pair<A, B>
 }
 
 class Runner {
-  @class
-  run<T>(_ item: T) -> String
+
+  Self.run<T>(_ item: T) -> String
     where T |= Combined
   {
     item.combine
@@ -354,8 +354,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -364,8 +364,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
 }
@@ -377,8 +377,8 @@ impl<T> Printable for Box<T>
 }
 
 class Caller {
-  @class
-  run<T>(_ item: T) -> String
+
+  Self.run<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -404,8 +404,8 @@ trait Printable {
 }
 
 class Item {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for Item {
@@ -413,8 +413,8 @@ impl Printable for Item {
 }
 
 class Discharger {
-  @class
-  run<T>(_ item: T) -> String
+
+  Self.run<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -435,8 +435,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -445,8 +445,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
   value -> T {
@@ -455,8 +455,8 @@ class Box<T> {
 }
 
 class Forwarder {
-  @class
-  show<T>(_ item: T) -> String
+
+  Self.show<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -472,8 +472,8 @@ impl<T> Printable for Box<T>
 }
 
 class Consumer {
-  @class
-  run<T>(_ item: T) -> String
+
+  Self.run<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -509,8 +509,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -519,8 +519,8 @@ impl Printable for User {
 
 class Box<T> {
   _value: T
-  @constructor
-  new(_ v: T) {
+
+  init Self(_ v: T) {
     _value = v
   }
 }
@@ -532,8 +532,8 @@ impl<T> Printable for Box<T>
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print

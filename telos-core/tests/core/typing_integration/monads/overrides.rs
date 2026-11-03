@@ -10,11 +10,11 @@ fn specialized_map_override_wins_and_keeps_generic_inference() {
     let source = with_monads(
         r#"
 class OverrideSelectionProbe {
-    @class
-    run(
+
+    Self.run(
         _ monad: StringEitherMonad,
         _ source: Either<String, Int>
-    ) {
+    ) -> Unit {
         let mapped = monad.map(source, |value| { value > 0 })
     }
 }
@@ -61,12 +61,12 @@ fn specialized_map2_override_wins_and_solves_three_generics() {
     let source = with_monads(
         r#"
 class OverrideMap2Probe {
-    @class
-    run(
+
+    Self.run(
         _ monad: StringEitherMonad,
         _ left: Either<String, Int>,
         _ right: Either<String, Int>
-    ) {
+    ) -> Unit {
         let combined = monad.map2(left, right, |a, b| { a < b })
     }
 }

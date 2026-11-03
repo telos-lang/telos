@@ -29,7 +29,7 @@ impl Supplies for Input { value -> Int { 9 } }
 trait Apply { apply<A>(_ input: A) -> Int where A |= Supplies }
 class Worker {}
 impl Apply for Worker { apply<B>(_ input: B) -> Int where B |= Supplies { input.value } }
-class Caller { @class run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) } }
+class Caller { Self.run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) } }
 let result = Worker.new().apply(Input.new())
 "#;
     let mutation = |revision, text: &str| WorkspaceSourceBatchMutation::SetOverlay {
@@ -113,8 +113,8 @@ export Carrier
     let consumer = r#"
 from .provider import Owner, Carrier
 class Caller {
-  @class require<T>(_ value: T) -> Int where T |= Owner { 1 }
-  @class run(_ value: Carrier) -> Int { Caller.require(value) }
+  Self.require<T>(_ value: T) -> Int where T |= Owner { 1 }
+  Self.run(_ value: Carrier) -> Int { Caller.require(value) }
 }
 "#;
     let provider_with_gate = format!("{provider_without_gate}\nimpl Gate for Box<Int> {{}}\n");
@@ -197,8 +197,8 @@ trait Value { value -> Int }
 class Box<T> {}
 impl<T> Value for Box<T> { value -> Int { 7 } }
 class Consumer {
-  @class integers(_ box: Box<Int>) -> Int { box.value }
-  @class strings(_ box: Box<String>) -> Int { box.value }
+  Self.integers(_ box: Box<Int>) -> Int { box.value }
+  Self.strings(_ box: Box<String>) -> Int { box.value }
 }
 "#;
     let mutation = |revision, text: &str| WorkspaceSourceBatchMutation::SetOverlay {
@@ -278,10 +278,10 @@ export Counter
     let consumer_src = r#"
 from .provider import Stream, Counter
 class Consumer {
-  @class consume<S>(_ s: S) -> Int where S |= Stream {
+  Self.consume<S>(_ s: S) -> Int where S |= Stream {
     s.next_item()
   }
-  @class run(_ c: Counter) -> Int {
+  Self.run(_ c: Counter) -> Int {
     Consumer.consume(c)
   }
 }
@@ -396,10 +396,10 @@ export Counter
     let consumer_src = r#"
 from .provider import Stream, Counter
 class Consumer {
-  @class consume<S>(_ s: S) -> Int where S |= Stream {
+  Self.consume<S>(_ s: S) -> Int where S |= Stream {
     s.next_item()
   }
-  @class run(_ c: Counter) -> Int {
+  Self.run(_ c: Counter) -> Int {
     Consumer.consume(c)
   }
 }
@@ -491,10 +491,10 @@ export Counter
     let consumer_src = r#"
 from .provider import Stream, Counter
 class Consumer {
-  @class consume<S>(_ s: S) -> Int where S |= Stream {
+  Self.consume<S>(_ s: S) -> Int where S |= Stream {
     s.next_item()
   }
-  @class run(_ c: Counter) -> Int {
+  Self.run(_ c: Counter) -> Int {
     Consumer.consume(c)
   }
 }
@@ -592,10 +592,10 @@ export Counter
     let consumer_src = r#"
 from .provider import Stream, Counter
 class Consumer {
-  @class consume<S>(_ s: S) -> Int where S |= Stream {
+  Self.consume<S>(_ s: S) -> Int where S |= Stream {
     s.next_item()
   }
-  @class run(_ c: Counter) -> Int {
+  Self.run(_ c: Counter) -> Int {
     Consumer.consume(c)
   }
 }
@@ -770,10 +770,10 @@ export Counter
     let consumer_src = r#"
 from .provider import Stream, Counter
 class Consumer {
-  @class consume<S>(_ s: S) -> Int where S |= Stream {
+  Self.consume<S>(_ s: S) -> Int where S |= Stream {
     s.next_item()
   }
-  @class run(_ c: Counter) -> Int {
+  Self.run(_ c: Counter) -> Int {
     Consumer.consume(c)
   }
 }
@@ -892,10 +892,10 @@ export Counter
     let consumer_src = r#"
 from .provider import Stream, Counter
 class Consumer {
-  @class consume<S>(_ s: S) -> Int where S |= Stream {
+  Self.consume<S>(_ s: S) -> Int where S |= Stream {
     s.next_item()
   }
-  @class run(_ c: Counter) -> Int {
+  Self.run(_ c: Counter) -> Int {
     Consumer.consume(c)
   }
 }

@@ -11,13 +11,11 @@ fn row_polymorphic_call_preserves_remainder_in_return() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } {
+  Self.preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.preserve({item: 1, name: "x"})
   }
 }
@@ -41,13 +39,11 @@ fn type_and_row_variables_infer_together() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  preserve<T, **R>(_ value: { item: T, **R }) -> { item: T, **R } {
+  Self.preserve<T, **R>(_ value: { item: T, **R }) -> { item: T, **R } {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.preserve({item: 1, name: "x"})
   }
 }
@@ -77,13 +73,11 @@ fn repeated_row_parameter_conflict_is_rejected() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } {
+  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } {
     left
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.same({left: 1, extra: "x"}, {right: 2, other: "y"})
   }
 }
@@ -101,13 +95,11 @@ fn expected_result_can_select_row() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<**R>() -> { item: Int, **R } {
+  Self.make<**R>() -> { item: Int, **R } {
     {item: 1}
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: { item: Int, name: String } = Probe.make()
   }
 }
@@ -137,13 +129,11 @@ fn source_established_row_stays_established_under_compatible_expected_result() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } {
+  Self.preserve<**R>(_ value: { item: Int, **R }) -> { item: Int, **R } {
     value
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: { item: Int, name: String } = Probe.preserve({item: 1, name: "x"})
   }
 }
@@ -161,13 +151,11 @@ fn return_irrelevant_dynamic_row_does_not_weaken_exact_int_result() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  ignore<**S>(_ ignored: { tag: Int, **S }) -> Int {
+  Self.ignore<**S>(_ ignored: { tag: Int, **S }) -> Int {
     42
   }
 
-  @class
-  run(_ ignored: Dynamic) {
+  Self.run(_ ignored: Dynamic) -> Int {
     Probe.ignore(ignored)
   }
 }
@@ -187,13 +175,11 @@ fn row_only_return_is_underconstrained_without_context() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<**R>() -> { item: Int, **R } {
+  Self.make<**R>() -> { item: Int, **R } {
     {item: 1}
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.make()
   }
 }
@@ -211,8 +197,7 @@ fn open_record_pattern_binds_known_prefix_without_fabricating_tail_fields() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  inspect<**R>(_ value: { known: Int, **R }) {
+  Self.inspect<**R>(_ value: { known: Int, **R }) -> Object {
     match value {
       { known: item } => item
       { missing: other } => other
@@ -234,8 +219,7 @@ fn record_annotation_reports_unresolved_row_tail() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: { known: Int, **MissingRow } = {known: 1}
   }
 }
@@ -249,8 +233,7 @@ fn record_annotation_reports_duplicate_known_field() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: { known: Int, known: String } = {known: 1}
   }
 }
@@ -264,13 +247,11 @@ fn row_conflict_message_does_not_expose_solver_variables() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } {
+  Self.same<**R>(_ left: { left: Int, **R }, _ right: { right: Int, **R }) -> { left: Int, **R } {
     left
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     Probe.same({left: 1, extra: "x"}, {right: 2, other: "y"})
   }
 }
@@ -291,15 +272,13 @@ fn return_record_prefix_contributes_lacks_constraint_to_row_inference() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  tagged<**R>(
+  Self.tagged<**R>(
       _ value: { name: String, **R }
   ) -> { name: String, tag: String, **R } {
       { **value, tag: "entity" }
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
       let result = Probe.tagged({ name: "Telos", tag: "existing" })
   }
 }
@@ -332,20 +311,17 @@ fn nested_row_polymorphic_call_in_generic_closure_preserves_specialized_record()
     let fixture = Fixture::new(
         r#"
 class Mapping {
-  @class
-  apply<T, U>(_ value: T, _ f: (T) -> U) -> U {
+  Self.apply<T, U>(_ value: T, _ f: (T) -> U) -> U {
     f.call(value)
   }
 }
 
 class Probe {
-  @class
-  annotate<A, B, **R>(_ record: { value: A, **R }, _ f: (A) -> B) -> { mapped: B, value: A, **R } {
+  Self.annotate<A, B, **R>(_ record: { value: A, **R }, _ f: (A) -> B) -> { mapped: B, value: A, **R } {
     { **record, mapped: f.call(record.value) }
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let source: { cached: Bool, name: String, value: Int } = { cached: false, name: "test", value: 42 }
     let result = Mapping.apply(source, |record| {
       Probe.annotate(record, |value| { value == 0 })
@@ -372,13 +348,11 @@ fn record_spread_preserves_symbolic_row_and_composes_closed_specialization() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  spread<**R>(_ source: { name: String, **R }) -> { id: Int, name: String, **R } {
+  Self.spread<**R>(_ source: { name: String, **R }) -> { id: Int, name: String, **R } {
     { id: 7, **source }
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result = Probe.spread({ name: "Ada", age: 42 })
   }
 }
@@ -430,8 +404,7 @@ fn mixed_labeled_tuple_spread_projects_only_its_labeled_lane_to_record() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let source = (1, "ignored", name: "Ada", age: 42)
     let result = { **source }
   }
@@ -465,8 +438,7 @@ fn record_spread_rejects_map_binding_and_literal_with_the_same_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let source = Map { name: "Ada" }
     let fromBinding = { **source }
     let fromLiteral = { **Map<Symbol, String> { name: "Ada" } }
@@ -494,8 +466,7 @@ fn record_spread_keeps_duplicate_and_open_row_lacks_checks() {
     let duplicate = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let source = { name: "spread" }
     let result = { name: "literal", **source }
   }
@@ -514,14 +485,12 @@ class Probe {
     let open_row = Fixture::new(
         r#"
 class Probe {
-  @class
-  extend<**R>(_ source: { name: String, **R }) {
-    { **source, tag: 1 }
+  Self.extend<**R>(_ source: { name: String, **R }) -> Unit {
+    let result = { **source, tag: 1 }
   }
 
-  @class
-  run() {
-    Probe.extend({ name: "spread" })
+  Self.run() -> Unit {
+    Probe.extend({ name: "spread" });
   }
 }
 "#,
@@ -541,16 +510,14 @@ fn record_pattern_remainder_subtracts_known_fields_and_preserves_open_tail() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  closed() {
+  Self.closed() -> Unit {
     let source = { name: "Ada", age: 42, city: "Istanbul" }
     let { name, **rest } = source
     let observed_name = name
     let observed = rest
   }
 
-  @class
-  open<**R>(_ source: { name: String, age: Int, **R }) {
+  Self.open<**R>(_ source: { name: String, age: Int, **R }) -> Unit {
     let { name, **rest } = source
     let observed = rest
   }

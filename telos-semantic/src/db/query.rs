@@ -89,6 +89,48 @@ pub struct SignatureQueryInputs<'a> {
     pub import_products: Option<&'a BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>>,
 }
 
+/// Canonical tables made available while inferring a stored property's type
+/// from its declaration initializer.
+pub struct FieldInitializerInferenceContext<'a> {
+    /// Canonical field products visible while checking the initializer.
+    pub field_signatures: &'a crate::signature::FieldSignatureTable,
+    /// Canonical callable products visible while checking the initializer.
+    pub callable_signatures: &'a crate::signature::CallableSignatureTable,
+    /// Canonical construction paths visible to callable initializer expressions.
+    pub constructor_initializations: &'a crate::signature::ConstructorInitializationTable,
+    /// Canonical data and enum products used by constructor expressions.
+    pub data_semantics: &'a crate::data_semantics::DataSemanticTable,
+    pub enum_semantics: &'a crate::enum_semantics::EnumSemanticTable,
+    /// Canonical associated families used to resolve constructor selectors.
+    pub associated_families: &'a crate::associated::AssociatedFamilyTable,
+    /// Current formal dispatch surface used by callable initializer expressions.
+    pub dispatch: &'a crate::dispatch::SurfaceDispatchResolver,
+    /// Members of the initializer dependency SCC being kept unknown. Edges
+    /// within this set are intentionally not recorded in the query graph, so
+    /// cyclic type inference does not create query dependency cycles.
+    pub cyclic_fields: Option<&'a BTreeSet<FieldId>>,
+}
+
+/// Full inputs for field-signature queries, with initializer inference enabled
+/// only when the current session can supply its canonical field and callable
+/// tables. Existing annotation-only callers can continue passing
+/// [`SignatureQueryInputs`] directly.
+pub struct FieldSignatureQueryInputs<'a> {
+    /// Ordinary source and type-resolution inputs for the query.
+    pub signature: SignatureQueryInputs<'a>,
+    /// Canonical tables enabling initializer-based inference, when available.
+    pub initializer_inference: Option<FieldInitializerInferenceContext<'a>>,
+}
+
+impl<'a> From<SignatureQueryInputs<'a>> for FieldSignatureQueryInputs<'a> {
+    fn from(signature: SignatureQueryInputs<'a>) -> Self {
+        Self {
+            signature,
+            initializer_inference: None,
+        }
+    }
+}
+
 fn signature_projection_resolver<'a>(
     resolver: &'a dyn TypeResolver,
     projections: Option<&'a crate::static_key::ProjectedRecordKeySet<'a>>,
@@ -1921,10 +1963,13 @@ fn unavailable_computed_signature_owner(
 ) -> Option<QueryKey> {
     for member in &class_def.members {
         let owner = match member {
-            telos_ast::ast::ClassMember::Field(field)
-                if field
-                    .annotation
-                    .as_ref()
+            telos_ast::ast::ClassMember::Field(_) | telos_ast::ast::ClassMember::StoredProperty(_)
+                if crate::checker::declaration_signature::field_id_for_member(declaration, member)
+                    .and_then(|_| match member {
+                        telos_ast::ast::ClassMember::Field(field) => field.annotation.as_ref(),
+                        telos_ast::ast::ClassMember::StoredProperty(property) => property.annotation.as_ref(),
+                        _ => None,
+                    })
                     .is_some_and(crate::checker::declaration_signature::annotation_has_computed_record_key) =>
             {
                 let field = crate::checker::declaration_signature::field_id_for_member(declaration, member)?;
@@ -1964,7 +2009,7 @@ fn declaration_signature_owner_diagnostics(
     let mut diagnostics = Vec::new();
     for member in &class_def.members {
         let owner = match member {
-            telos_ast::ast::ClassMember::Field(_) => field_signatures.and_then(|signatures| {
+            telos_ast::ast::ClassMember::Field(_) | telos_ast::ast::ClassMember::StoredProperty(_) => field_signatures.and_then(|signatures| {
                 crate::checker::declaration_signature::field_id_for_member(declaration, member)
                     .filter(|field| signatures.get(field).is_some())
                     .map(|field| QueryKey::FieldSignature(field.clone()))
@@ -3257,13 +3302,17 @@ pub fn query_constructor_initialization_owner(
     QueryOutcome::Ready(product)
 }
 
-pub fn query_field_signature_with_inputs(
+pub fn query_field_signature_with_inputs<'a>(
     db: &mut SemanticDb,
     field: FieldId,
     unit: Arc<ParsedModuleUnit>,
-    inputs: SignatureQueryInputs<'_>,
+    inputs: impl Into<FieldSignatureQueryInputs<'a>>,
 ) -> QueryOutcome<Arc<FieldSemanticSignature>> {
     let query_start = Instant::now();
+    let FieldSignatureQueryInputs {
+        signature: inputs,
+        initializer_inference,
+    } = inputs.into();
     let SignatureQueryInputs {
         store,
         hierarchy,
@@ -3338,18 +3387,20 @@ pub fn query_field_signature_with_inputs(
     };
     if !db.is_dependency_current(&key)
         && record_key_projections.is_none()
-        && let telos_ast::ast::ClassMember::Field(field_member) = member
-        && field_member
-            .annotation
-            .as_ref()
-            .is_some_and(crate::checker::declaration_signature::annotation_has_computed_record_key)
+        && let Some(annotation) = (match member {
+            telos_ast::ast::ClassMember::Field(field_member) => field_member.annotation.as_ref(),
+            telos_ast::ast::ClassMember::StoredProperty(property) => property.annotation.as_ref(),
+            _ => None,
+        })
+        && crate::checker::declaration_signature::annotation_has_computed_record_key(annotation)
     {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)));
     }
 
-    // ARTF003 S6: reuse is decided from syntax-derived direct input before
-    // the signature provider runs; resolution influences are edges.
-    let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
+    // ARTF003 S6: reuse is decided from syntax-derived direct input plus the
+    // current canonical field/callable table facts consumed by dependency
+    // discovery. The full signature provider runs only on a cache miss.
+    let mut input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
         crate::db::fingerprint::signature_direct_input_fingerprint(
             "FieldSignature",
             Some(member),
@@ -3360,6 +3411,56 @@ pub fn query_field_signature_with_inputs(
         record_key_projections,
         store,
     );
+    let initializer_table_input = if let Some(inference) = initializer_inference.as_ref() {
+        // Re-discover the initializer's canonical dependencies against the
+        // current batch tables before checking query reuse. Session-level SCC
+        // discovery may have run before dependency-first inference advanced
+        // some field facts, and a forced recomputation has no prior query
+        // edges left to describe the table view used by this provider.
+        let dependencies = {
+            let mut dependency_context = crate::checker::CheckingContext::new_with_dispatch_ref(
+                store,
+                hierarchy,
+                resolver,
+                declarations,
+                inference.dispatch,
+                field.owner.module.clone(),
+            );
+            dependency_context.attach_field_signatures(inference.field_signatures);
+            dependency_context.attach_callable_signatures(inference.callable_signatures);
+            dependency_context.attach_constructor_initializations(inference.constructor_initializations);
+            dependency_context.attach_data_semantics(inference.data_semantics);
+            dependency_context.attach_enum_semantics(inference.enum_semantics);
+            dependency_context.attach_associated_families(inference.associated_families);
+            dependency_context.current_class = Some(field.owner.clone());
+            dependency_context.current_side = field.side;
+            let _ = crate::checker::declaration_signature::semantic_field_signature_for_member_with_initializer_dependencies(
+                &mut dependency_context,
+                &field.owner,
+                member,
+            );
+            dependency_context.semantic_dependencies_snapshot()
+        };
+        Some(field_initializer_context_input_fingerprint(
+            &dependencies,
+            inference,
+            store,
+        ))
+    } else {
+        None
+    };
+
+    let mut inference_mode_hasher = StableHasher::new();
+    "FieldSignatureInitializerInferenceMode/v2".hash(&mut inference_mode_hasher);
+    input_fingerprint.hash(&mut inference_mode_hasher);
+    if let Some(table_input) = initializer_table_input {
+        table_input.hash(&mut inference_mode_hasher);
+        if let Some(inference) = initializer_inference.as_ref() {
+            inference.cyclic_fields.hash(&mut inference_mode_hasher);
+        }
+    }
+    initializer_inference.is_some().hash(&mut inference_mode_hasher);
+    input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(inference_mode_hasher.finish128()));
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_field_signature()) {
             db.metrics().record_hit();
@@ -3372,19 +3473,64 @@ pub fn query_field_signature_with_inputs(
     db.metrics().record_miss();
 
     db.metrics().record_provider_execution(crate::db::QueryKind::FieldSignature);
-    let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone());
-    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member(&mut context, &field.owner, member) else {
+    let mut context = if let Some(inference) = initializer_inference.as_ref() {
+        crate::checker::CheckingContext::new_with_dispatch_ref(
+            store,
+            hierarchy,
+            resolver,
+            declarations,
+            inference.dispatch,
+            field.owner.module.clone(),
+        )
+    } else {
+        crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone())
+    };
+    if let Some(inference) = initializer_inference.as_ref() {
+        context.attach_field_signatures(inference.field_signatures);
+        context.attach_callable_signatures(inference.callable_signatures);
+        context.attach_constructor_initializations(inference.constructor_initializations);
+        context.attach_data_semantics(inference.data_semantics);
+        context.attach_enum_semantics(inference.enum_semantics);
+        context.attach_associated_families(inference.associated_families);
+        context.current_class = Some(field.owner.clone());
+        context.current_side = field.side;
+    }
+    let initializer_mode = initializer_inference.as_ref().map_or(
+        crate::checker::declaration_signature::StoredPropertyInitializerMode::Ignore,
+        |inference| {
+            if inference.cyclic_fields.is_some_and(|fields| fields.contains(&field)) {
+                crate::checker::declaration_signature::StoredPropertyInitializerMode::DependenciesOnly
+            } else {
+                crate::checker::declaration_signature::StoredPropertyInitializerMode::Infer
+            }
+        },
+    );
+    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member_with_initializer_mode(
+        &mut context,
+        &field.owner,
+        member,
+        initializer_mode,
+    ) else {
         return query_failure(db, key, format!("source member cannot publish field signature {field:?}"));
     };
 
     let mut captured_dependencies = context.semantic_dependencies_snapshot();
+    if let Some(cyclic_fields) = initializer_inference.as_ref().and_then(|inference| inference.cyclic_fields) {
+        captured_dependencies.retain(|dependency| {
+            !matches!(dependency, crate::checker::analysis::SemanticDependency::FieldSignature(field) if cyclic_fields.contains(field))
+        });
+    }
     let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
 
     if let Some(projections) = record_key_projections {
         captured_dependencies.extend(projections.dependencies());
     }
     for dependency in &captured_dependencies {
-        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)) {
+        let outcome = initializer_inference
+            .as_ref()
+            .and_then(|inference| ensure_field_initializer_dependency_current(db, dependency, inference))
+            .unwrap_or_else(|| ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)));
+        match outcome {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3422,7 +3568,206 @@ pub fn query_field_signature_with_inputs(
     QueryOutcome::Ready(signature)
 }
 
-pub(crate) fn declaration_signature_id_for_body(db: &SemanticDb, callable: &CallableId, unit: &ParsedModuleUnit) -> Option<CallableId> {
+/// Revalidates owner products consumed from the session's current semantic
+/// tables before the field query records its dependency edges.
+fn ensure_field_initializer_dependency_current(
+    db: &mut SemanticDb,
+    dependency: &crate::checker::analysis::SemanticDependency,
+    inference: &FieldInitializerInferenceContext<'_>,
+) -> Option<QueryOutcome<()>> {
+    match dependency {
+        crate::checker::analysis::SemanticDependency::FieldSignature(field) => {
+            let key = QueryKey::FieldSignature(field.clone());
+            Some(if revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()) {
+                QueryOutcome::Ready(())
+            } else {
+                QueryOutcome::Blocked(BlockReason::SuppressedDependency)
+            })
+        }
+        crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
+            let key = QueryKey::CallableSignature(callable.clone());
+            Some(if revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()) {
+                QueryOutcome::Ready(())
+            } else {
+                QueryOutcome::Blocked(BlockReason::SuppressedDependency)
+            })
+        }
+        crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner) => {
+            let key = QueryKey::ConstructorInitialization(owner.clone());
+            if db.is_dependency_current(&key) {
+                return Some(QueryOutcome::Ready(()));
+            }
+            let paths = inference
+                .constructor_initializations
+                .iter()
+                .filter(|(factory, _)| factory.owner == *owner)
+                .map(|(_, product)| product.clone())
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            Some(unit_outcome(query_constructor_initialization_owner(
+                db,
+                Arc::new(crate::db::product::ConstructorInitializationOwnerProduct { owner: owner.clone(), paths }),
+            )))
+        }
+        crate::checker::analysis::SemanticDependency::DataDeclaration(owner) => {
+            let key = QueryKey::DataDeclaration(owner.clone());
+            if db.is_dependency_current(&key) {
+                return Some(QueryOutcome::Ready(()));
+            }
+            let Some(info) = inference.data_semantics.get(owner).cloned() else {
+                return Some(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            };
+            Some(unit_outcome(query_data_declaration(
+                db,
+                Arc::new(crate::db::product::DataDeclarationProduct {
+                    info,
+                    diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
+                }),
+            )))
+        }
+        crate::checker::analysis::SemanticDependency::EnumDeclaration(owner) => {
+            let key = QueryKey::EnumDeclaration(owner.clone());
+            if db.is_dependency_current(&key) {
+                return Some(QueryOutcome::Ready(()));
+            }
+            let Some(info) = inference.enum_semantics.enums.get(owner).cloned() else {
+                return Some(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            };
+            let variants = info
+                .variants
+                .iter()
+                .filter_map(|variant| inference.enum_semantics.variants.get(variant).cloned())
+                .collect::<Vec<_>>();
+            Some(unit_outcome(query_enum_declaration(
+                db,
+                Arc::new(crate::db::product::EnumDeclarationProduct {
+                    info,
+                    variants: Arc::from(variants.into_boxed_slice()),
+                    diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
+                }),
+            )))
+        }
+        crate::checker::analysis::SemanticDependency::AssociatedSurface(owner) => {
+            let key = QueryKey::AssociatedSurface(owner.clone());
+            if db.is_dependency_current(&key) {
+                return Some(QueryOutcome::Ready(()));
+            }
+            let surface = inference
+                .associated_families
+                .surfaces
+                .get(owner)
+                .cloned()
+                .or_else(|| db.product(&key).and_then(|product| product.as_associated_surface()).cloned());
+            let Some(surface) = surface else {
+                return Some(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+            };
+            Some(unit_outcome(query_associated_surface(db, surface)))
+        }
+        _ => None,
+    }
+}
+
+/// Revalidates an unchanged cached dependency and its exact dependency tree.
+/// This lets an initializer query record a current edge to a retained field or
+/// callable product without reconstructing that product from a parallel table.
+fn revalidate_existing_query_dependency(db: &mut SemanticDb, key: &QueryKey, visiting: &mut BTreeSet<QueryKey>) -> bool {
+    if db.is_dependency_current(key) {
+        return true;
+    }
+    if !visiting.insert(key.clone()) {
+        return false;
+    }
+    let dependencies = db
+        .index()
+        .dependencies_of(key)
+        .unwrap_or_default()
+        .iter()
+        .map(|edge| edge.dependency.clone())
+        .collect::<Vec<_>>();
+    for dependency in dependencies {
+        if !revalidate_existing_query_dependency(db, &dependency, visiting) {
+            visiting.remove(key);
+            return false;
+        }
+    }
+    let current = db.validate_ready(key);
+    visiting.remove(key);
+    current
+}
+
+/// Adds the exact field/callable table values observed by current dependency
+/// discovery to direct query identity. These tables are batch projections of
+/// canonical products and can advance before their query products are
+/// republished, so query-edge fingerprints alone do not describe the table
+/// view used by the checker.
+fn field_initializer_context_input_fingerprint(
+    dependencies: &BTreeSet<crate::checker::analysis::SemanticDependency>,
+    inference: &FieldInitializerInferenceContext<'_>,
+    store: &TypeStore,
+) -> InputFingerprint {
+    let mut facts = BTreeMap::<QueryKey, Option<ProductFingerprint>>::new();
+    for dependency in dependencies {
+        match dependency {
+            crate::checker::analysis::SemanticDependency::FieldSignature(field) => {
+                let fingerprint = inference
+                    .field_signatures
+                    .get(field)
+                    .map(|signature| crate::db::fingerprint::field_signature_product_fingerprint(signature, store));
+                facts.insert(QueryKey::FieldSignature(field.clone()), fingerprint);
+            }
+            crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
+                let fingerprint = inference
+                    .callable_signatures
+                    .get(callable)
+                    .map(|signature| crate::db::fingerprint::callable_signature_product_fingerprint(signature, store));
+                facts.insert(QueryKey::CallableSignature(callable.clone()), fingerprint);
+            }
+            _ => {}
+        }
+    }
+
+    let mut hasher = StableHasher::new();
+    "FieldInitializerSemanticTableInputs/v2".hash(&mut hasher);
+    for (dependency, fingerprint) in facts {
+        dependency.hash(&mut hasher);
+        fingerprint.hash(&mut hasher);
+    }
+    InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+}
+
+pub(crate) fn declaration_signature_id_for_body(
+    db: &SemanticDb,
+    callable: &CallableId,
+    unit: &ParsedModuleUnit,
+    constructor_initializations: Option<&crate::signature::ConstructorInitializationTable>,
+) -> Option<CallableId> {
+    // Initializer bodies have a distinct hidden instance identity. Their
+    // declaration contract (including callable-local generics) belongs to the
+    // paired public class-side factory recorded by the construction product.
+    if let Some(factory) = constructor_initializations.and_then(|products| {
+        products
+            .iter()
+            .find_map(|(_, product)| {
+                (product.initializer == *callable).then(|| product.factory.clone())
+            })
+    }) {
+        return Some(factory);
+    }
+    if let Some(class_def) = class_definition_for(unit, callable.declaration_owner()) {
+        if class_def.members.iter().any(|member| match member {
+            telos_ast::ast::ClassMember::Initializer(initializer)
+                if crate::checker::declaration_signature::initializer_body_id(callable.declaration_owner(), initializer).as_ref() == Some(callable) =>
+            {
+                true
+            }
+            _ => false,
+        }) {
+            // A source initializer without its canonical construction product
+            // is incomplete. Do not reconstruct factory identity from syntax.
+            return None;
+        }
+    }
+
     if db
         .product(&QueryKey::CallableDefinition(callable.clone()))
         .and_then(|product| product.as_callable_definition())
@@ -3845,19 +4190,28 @@ pub struct CallableBodyQuery<'a> {
 /// current. Tests that intentionally exercise a body without a declaration must use
 /// [`query_signatureless_callable_body`] explicitly.
 pub fn query_callable_body(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required)
+    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required, None)
+}
+
+/// Evaluates a callable whose retained source body is one expression.
+pub fn query_callable_expression_body(
+    db: &mut SemanticDb,
+    query: CallableBodyQuery<'_>,
+    expression: &telos_ast::ast::Expr,
+) -> QueryOutcome<Arc<CallableAnalysis>> {
+    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required, Some(expression))
 }
 
 /// Low-level query entry for synthetic DB fixtures that deliberately have no
 /// source declaration and therefore no canonical callable-signature product.
 pub fn query_signatureless_callable_body(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::SignaturelessSynthetic)
+    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::SignaturelessSynthetic, None)
 }
 
 /// Evaluates a declared callable body while allowing missing formal prerequisites
 /// to be evaluated from borrowed current workspace inputs.
 pub fn query_callable_body_with_formal_inputs(db: &mut SemanticDb, query: CallableBodyQuery<'_>) -> QueryOutcome<Arc<CallableAnalysis>> {
-    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required)
+    query_callable_body_with_requirement(db, query, CallableBodySignatureRequirement::Required, None)
 }
 
 /// Evaluates or retrieves one context-aware executable attribute argument.
@@ -4040,6 +4394,7 @@ fn query_callable_body_with_requirement(
     db: &mut SemanticDb,
     query: CallableBodyQuery<'_>,
     signature_requirement: CallableBodySignatureRequirement,
+    expression_body: Option<&telos_ast::ast::Expr>,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
     let query_start = Instant::now();
     let CallableBodyQuery {
@@ -4087,7 +4442,12 @@ fn query_callable_body_with_requirement(
                 let Some(unit) = inputs.sources.get(callable.module()).cloned() else {
                     return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
                 };
-                let Some(signature_id) = declaration_signature_id_for_body(db, &callable, &unit) else {
+                let Some(signature_id) = declaration_signature_id_for_body(
+                    db,
+                    &callable,
+                    &unit,
+                    inputs.constructor_initializations,
+                ) else {
                     return query_failure(db, key.clone(), format!("missing declaration signature identity for body {callable:?}"));
                 };
                 let sig_res = ensure_callable_signature_with_inputs(db, &signature_id, inputs, store);
@@ -4131,7 +4491,7 @@ fn query_callable_body_with_requirement(
     };
 
     let declared_signature_for_fingerprint = explicit_declared_signature.map(|(_, signature)| signature);
-    let input_fingerprint = match formal_inputs {
+    let mut input_fingerprint = match formal_inputs {
         Some(inputs) => crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
             &callable,
             body,
@@ -4183,6 +4543,14 @@ fn query_callable_body_with_requirement(
         Some(refined) if db.is_reusable(&key, refined) => refined,
         _ => input_fingerprint,
     };
+    let input_fingerprint = if let Some(expression) = expression_body {
+        let mut hasher = StableHasher::new();
+        input_fingerprint.hash(&mut hasher);
+        format!("{expression:?}").hash(&mut hasher);
+        crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+    } else {
+        input_fingerprint
+    };
 
     // 1. Check if already computed and ready for the same callable input and dependency products.
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
@@ -4203,8 +4571,7 @@ fn query_callable_body_with_requirement(
 
     // 2. Perform analysis
     let caller_package = formal_inputs.map(|inputs| inputs.topology.owning_package(&module));
-    let analysis = crate::checker::body::analyze_callable_body(
-        crate::checker::body::BodyAnalysisContext {
+    let body_context = crate::checker::body::BodyAnalysisContext {
             store,
             hierarchy,
             resolver,
@@ -4218,8 +4585,8 @@ fn query_callable_body_with_requirement(
             module,
             caller_package,
             access_topology: formal_inputs.map(|inputs| inputs.topology),
-        },
-        crate::checker::body::CallableBodyRequest {
+        };
+    let body_request = crate::checker::body::CallableBodyRequest {
             callable: callable.clone(),
             body,
             body_range,
@@ -4237,8 +4604,12 @@ fn query_callable_body_with_requirement(
             data_semantics: formal_inputs.and_then(|inputs| inputs.data_semantics),
             associated_families: formal_inputs.and_then(|inputs| inputs.associated_families),
             conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
-        },
-    );
+        };
+    let analysis = if let Some(expression) = expression_body {
+        crate::checker::body::analyze_callable_expression_body(body_context, body_request, expression)
+    } else {
+        crate::checker::body::analyze_callable_body(body_context, body_request)
+    };
 
     let mut analysis = analysis;
     if let Some(surface) = trait_surface {

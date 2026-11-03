@@ -462,16 +462,16 @@ fn budget_exhaustion_retains_all_module_changes_for_retry() {
     let mut session = SemanticWorkspaceSession::new();
     session
         .apply_module_mutations([
-            set_overlay(provider_path, 1, "class Provider { value() -> Int { 1 } }\n"),
-            set_overlay(consumer_path, 1, "class Consumer { value() -> Int { 2 } }\n"),
+            set_overlay(provider_path, 1, "class Provider { value() -> Int = 1 }\n"),
+            set_overlay(consumer_path, 1, "class Consumer { value() -> Int = 2 }\n"),
         ])
         .expect("initial modules should publish");
 
     let update = session
         .module_session_mut()
         .apply_batch([
-            set_overlay(provider_path, 2, "class Provider { value() -> Int { 10 } }\n"),
-            set_overlay(consumer_path, 2, "class Consumer { value() -> Int { 20 } }\n"),
+            set_overlay(provider_path, 2, "class Provider { value() -> Int = 10 }\n"),
+            set_overlay(consumer_path, 2, "class Consumer { value() -> Int = 20 }\n"),
         ])
         .expect("module sources commit before semantic publication");
     let failed = session.update_module_workspace_with_budget_and_cancel(
@@ -488,8 +488,8 @@ fn budget_exhaustion_retains_all_module_changes_for_retry() {
         .apply_module_mutations([])
         .expect("default-budget empty retry publishes both accepted edits");
     assert!(session.pending_semantic_delta.is_none());
-    assert!(retried.snapshot.sources.values().any(|source| source.text.contains("value() -> Int { 10 }")));
-    assert!(retried.snapshot.sources.values().any(|source| source.text.contains("value() -> Int { 20 }")));
+    assert!(retried.snapshot.sources.values().any(|source| source.text.contains("value() -> Int = 10")));
+    assert!(retried.snapshot.sources.values().any(|source| source.text.contains("value() -> Int = 20")));
 }
 
 #[test]
@@ -749,8 +749,8 @@ fn repeated_failed_module_updates_retry_to_cold_equivalent_publication() {
     let mut incremental = SemanticWorkspaceSession::new();
     let initial = incremental
         .apply_module_mutations([
-            set_overlay(provider_path, 1, "class Provider { @class value() -> Int { 1 } }\nconst providerValue = 1\n"),
-            set_overlay(consumer_path, 1, "class Consumer { run() -> Int { 2 } }\nconst consumerValue = 2\n"),
+            set_overlay(provider_path, 1, "class Provider { Self.value() -> Int = 1 }\nconst providerValue = 1\n"),
+            set_overlay(consumer_path, 1, "class Consumer { run() -> Int = 2 }\nconst consumerValue = 2\n"),
         ])
         .expect("initial provider and consumer sources should publish");
 
@@ -758,13 +758,13 @@ fn repeated_failed_module_updates_retry_to_cold_equivalent_publication() {
     let first = incremental.apply_module_mutations([set_overlay(
         provider_path,
         2,
-        "class Provider { @class value() -> Int { 10 } }\nconst providerValue = 10\n",
+        "class Provider { Self.value() -> Int = 10 }\nconst providerValue = 10\n",
     )]);
     *incremental.test_publication_failpoint.lock().unwrap() = Some(SemanticPublicationFailpoint::AfterSourceFingerprints);
     let second = incremental.apply_module_mutations([set_overlay(
         consumer_path,
         2,
-        "class Consumer { run() -> Int { 20 } }\nconst consumerValue = 20\n",
+        "class Consumer { run() -> Int = 20 }\nconst consumerValue = 20\n",
     )]);
 
     assert!(first.is_err() && second.is_err(), "both candidate publications must fail explicitly");
@@ -802,13 +802,13 @@ fn deep_analysis_frontier_survives_failure_and_is_cleared_after_retry() {
     let path = "/typeaud001/deep-frontier.telos";
     let mut session = SemanticWorkspaceSession::new();
     let initial = session
-        .apply_module_mutations([set_overlay(path, 1, "class Worker { run() -> Int { 1 } }\n")])
+        .apply_module_mutations([set_overlay(path, 1, "class Worker { run() -> Int = 1 }\n")])
         .expect("initial module should publish");
     let module = initial.snapshot.sources.keys().next().expect("source module exists").clone();
     *session.test_publication_failpoint.lock().unwrap() = Some(SemanticPublicationFailpoint::BeforeCommit);
 
     let failed = session.apply_module_mutations_with_deep_modules(
-        [set_overlay(path, 2, "class Worker { run() -> Int { 2 } }\n")],
+        [set_overlay(path, 2, "class Worker { run() -> Int = 2 }\n")],
         std::collections::BTreeSet::from([module.clone()]),
     );
 
@@ -818,6 +818,6 @@ fn deep_analysis_frontier_survives_failure_and_is_cleared_after_retry() {
     assert!(session.requested_deep_modules.is_none());
     assert_eq!(
         retried.snapshot.sources.values().next().unwrap().text.as_ref(),
-        "class Worker { run() -> Int { 2 } }\n"
+        "class Worker { run() -> Int = 2 }\n"
     );
 }

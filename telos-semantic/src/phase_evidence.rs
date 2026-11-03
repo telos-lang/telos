@@ -620,7 +620,7 @@ fn add_pattern_requirements<R, S, K>(
             add_pattern_class_requirement(importer, "Tuple", range, prelude, requirements, complete);
             add_pattern_class_requirement(importer, "Error", range, prelude, requirements, complete);
             for item in items.iter() {
-                add_pattern_requirements(importer, range, item, prelude, requirements, complete);
+                add_pattern_requirements(importer, range, &item.child, prelude, requirements, complete);
             }
         }
         PatternResolution::List(list) => {
@@ -886,6 +886,7 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
         | Expr::Boolean { .. }
         | Expr::Field { .. }
         | Expr::SelfVar { .. }
+        | Expr::SelfClass { .. }
         | Expr::SuperVar { .. }
         | Expr::Symbol(_)
         | Expr::Ellipsis { .. } => {}
@@ -976,6 +977,8 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                 Statement::Function(function) => {
                     if let Some(body) = function.method.body.statements() {
                         scan_statements(body, function_depth + 1, loop_depths, traps);
+                    } else if let MemberBody::Expression(expression) = &function.method.body {
+                        scan_expr(expression, function_depth + 1, loop_depths, traps);
                     }
                 }
                 Statement::Break { range } | Statement::Continue { range } => {
@@ -1172,6 +1175,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
             | Expr::Var { .. }
             | Expr::Field { .. }
             | Expr::SelfVar { .. }
+            | Expr::SelfClass { .. }
             | Expr::SuperVar { .. }
             | Expr::Symbol(_)
             | Expr::Ellipsis { .. }
@@ -1199,10 +1203,14 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
     use telos_ast::ast::Pattern;
 
     match pattern {
-        Pattern::Tuple { elements, .. } => {
+        Pattern::Tuple { entries, .. } => {
             roots.extend(["Tuple".to_owned(), "Error".to_owned()]);
-            for element in elements {
-                collect_pattern_syntax_roots(element, roots);
+            for entry in entries {
+                let child = match entry {
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                    | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                };
+                collect_pattern_syntax_roots(child, roots);
             }
         }
         Pattern::List { elements, rest, .. } => {
@@ -1263,19 +1271,30 @@ fn add_lowering_runtime_requirements(
     use telos_ast::ast::{ClassMember, ImplMember, MemberBody, Statement, TraitMember};
 
     fn collect_body(body: &MemberBody, roots: &mut Vec<(String, telos_common::range::SourceRange)>, complete: &mut bool) {
-        if let MemberBody::Block(statements) = body {
-            let mut found_roots = Vec::new();
-            collect_attribute_block_roots(statements, &mut found_roots, complete);
-            for root in found_roots {
-                if matches!(root.as_str(), "Error" | "ZipLengthMismatchError" | "Tuple" | "List" | "Record" | "Map") {
-                    roots.push((root, Default::default()));
-                }
+        let mut found_roots = Vec::new();
+        match body {
+            MemberBody::Block(statements) => {
+                collect_attribute_block_roots(statements, &mut found_roots, complete);
+                roots.extend(
+                    collect_materialized_loop_control_trap_ranges(statements)
+                        .into_iter()
+                        .map(|range| ("Error".to_owned(), range)),
+                );
             }
-            roots.extend(
-                collect_materialized_loop_control_trap_ranges(statements)
-                    .into_iter()
-                    .map(|range| ("Error".to_owned(), range)),
-            );
+            MemberBody::Expression(expression) => {
+                collect_attribute_expr_roots(expression, &mut found_roots, complete);
+                roots.extend(
+                    collect_materialized_loop_control_trap_ranges_in_expr(expression)
+                        .into_iter()
+                        .map(|range| ("Error".to_owned(), range)),
+                );
+            }
+            MemberBody::Declaration => return,
+        }
+        for root in found_roots {
+            if matches!(root.as_str(), "Error" | "ZipLengthMismatchError" | "Tuple" | "List" | "Record" | "Map") {
+                roots.push((root, Default::default()));
+            }
         }
     }
 

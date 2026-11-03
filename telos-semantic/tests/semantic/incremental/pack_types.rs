@@ -87,11 +87,11 @@ fn pack_element_type_edit_invalidates_exact_dependent_product_and_reuses_unrelat
 type Payload = Pack<*: Int>
 
 class Unrelated {
-  @class id(_ x: Int) -> Int { x }
+  Self.id(_ x: Int) -> Int { x }
 }
 
 class Consumer {
-  @class consume(_ p: Payload) -> Int { 42 }
+  Self.consume(_ p: Payload) -> Int { 42 }
 }
 "#;
 
@@ -113,11 +113,11 @@ class Consumer {
 type Payload = Pack<*: String>
 
 class Unrelated {
-  @class id(_ x: Int) -> Int { x }
+  Self.id(_ x: Int) -> Int { x }
 }
 
 class Consumer {
-  @class consume(_ p: Payload) -> Int { 42 }
+  Self.consume(_ p: Payload) -> Int { 42 }
 }
 "#;
 
@@ -164,7 +164,7 @@ fn labeled_remainder_type_edit_invalidates_exact_dependent_product() {
 type LabeledPayload = Pack<**: Int>
 
 class Consumer {
-  @class consume(_ p: LabeledPayload) -> Int { 42 }
+  Self.consume(_ p: LabeledPayload) -> Int { 42 }
 }
 "#;
 
@@ -181,7 +181,7 @@ class Consumer {
 type LabeledPayload = Pack<**: String>
 
 class Consumer {
-  @class consume(_ p: LabeledPayload) -> Int { 42 }
+  Self.consume(_ p: LabeledPayload) -> Int { 42 }
 }
 "#;
 
@@ -207,11 +207,11 @@ fn static_parameter_mode_edit_invalidates_definition_and_application() {
 type Worker<*Ts: TypePack> = Pack<*Ts>
 
 class Consumer {
-  @class use(_ p: Worker<*(Int, String)>) -> Int { 1 }
+  Self.use(_ p: Worker<*(Int, String)>) -> Int { 1 }
 }
 
 class Unrelated {
-  @class keep() -> Int { 99 }
+  Self.keep() -> Int { 99 }
 }
 "#;
 
@@ -243,11 +243,11 @@ class Unrelated {
 type Worker<**Ts: LabeledTypePack> = Pack<**Ts>
 
 class Consumer {
-  @class use(_ p: Worker<**(x: Int, y: String)>) -> Int { 1 }
+  Self.use(_ p: Worker<**(x: Int, y: String)>) -> Int { 1 }
 }
 
 class Unrelated {
-  @class keep() -> Int { 99 }
+  Self.keep() -> Int { 99 }
 }
 "#;
 
@@ -279,8 +279,8 @@ class Unrelated {
 #[test]
 fn cold_and_warm_pack_results_agree() {
     let module = module(404);
-    let initial = "type MyPack = Pack<*: Int>\nclass Consumer {\n  @class probe(_ p: MyPack) -> Int { 1 }\n}\n";
-    let updated = "type MyPack = Pack<*: String>\nclass Consumer {\n  @class probe(_ p: MyPack) -> Int { 1 }\n}\n";
+    let initial = "type MyPack = Pack<*: Int>\nclass Consumer {\n  Self.probe(_ p: MyPack) -> Int { 1 }\n}\n";
+    let updated = "type MyPack = Pack<*: String>\nclass Consumer {\n  Self.probe(_ p: MyPack) -> Int { 1 }\n}\n";
 
     let mut incremental = SemanticWorkspaceSession::new();
     let _ = incremental
@@ -328,8 +328,8 @@ fn mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract() {
     let initial = r#"
 type Wrap<T> = List<T>
 data MapCarrier<*Ts> { args: Pack<*(Ts::Map<Wrap>)> }
-class MapConsumer { @class accept<*Ts>(_ args: Pack<*(Ts::Map<Wrap>)>) -> Unit { () } }
-class Stable { @class value() -> Int { 1 } }
+class MapConsumer { Self.accept<*Ts>(_ args: Pack<*(Ts::Map<Wrap>)>) -> Unit { () } }
+class Stable { Self.value() -> Int { 1 } }
 "#;
     let updated = initial.replace("List<T>", "Option<T>");
     let mut incremental = SemanticWorkspaceSession::new();

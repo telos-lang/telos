@@ -583,7 +583,7 @@ impl Backend {
         let kind = source.map_or(hover::MemberKind::Method, |source| match source.kind {
             telos_semantic::SourceCallableKind::Getter => hover::MemberKind::Getter,
             telos_semantic::SourceCallableKind::Setter => hover::MemberKind::Setter,
-            telos_semantic::SourceCallableKind::Constructor => hover::MemberKind::Construct,
+            telos_semantic::SourceCallableKind::Constructor => hover::MemberKind::Initializer,
             telos_semantic::SourceCallableKind::IndexGet => hover::MemberKind::Method,
             telos_semantic::SourceCallableKind::IndexSet => hover::MemberKind::Method,
             telos_semantic::SourceCallableKind::Method => match callable.side {

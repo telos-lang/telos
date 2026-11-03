@@ -261,7 +261,7 @@ fn imported_static_domain_case_publishes_provider_identity_before_runtime_reject
     let shapes_module = module(project, &["app", "shapes"]);
     let consumer_module = module(project, &["app", "consumer"]);
     let shape_source: Arc<str> = Arc::from("data Shape { Scalar }\nexport Shape\n");
-    let consumer_source: Arc<str> = Arc::from("import app.shapes.Shape\nclass Probe { @class status() { Shape::Scalar } }\n");
+    let consumer_source: Arc<str> = Arc::from("import app.shapes.Shape\nclass Probe { Self.status() -> Shape { Shape::Scalar } }\n");
     let shape_parsed = telos_ast::parse(&shape_source, 0);
     let consumer_parsed = telos_ast::parse(&consumer_source, 0);
     assert!(shape_parsed.errors.is_empty(), "provider parse errors: {:#?}", shape_parsed.errors);
@@ -474,7 +474,7 @@ fn imported_static_domain_provider_edits_recompute_exact_consumer_and_match_cold
     let provider = |cases: &str| format!("data Shape {{ {cases} }}\nexport Shape\n");
     let consumer = "import app.shapes.Shape\n\
                    type Selected: Shape = Shape::Vector<Shape::Scalar>(_)\n\
-                   class Probe { @class status() { Shape::Scalar } }\n";
+                   class Probe { Self.status() -> Shape { Shape::Scalar } }\n";
     let source_a = provider("Scalar; Vector(_ size: Shape)");
     let mut session = SemanticWorkspaceSession::new();
     let revision_a = session

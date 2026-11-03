@@ -14,11 +14,9 @@ fn result_only_generic_uses_expected_context_as_assumed_selection() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T { 42 }
+  Self.make<T>() -> T { 42 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int = Probe.make()
   }
 }
@@ -38,11 +36,9 @@ fn solved_generic_call_publishes_canonical_call_specialization() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T { 42 }
+  Self.make<T>() -> T { 42 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let value: Int = Probe.make()
   }
 }
@@ -64,11 +60,9 @@ fn result_only_generic_without_context_remains_underconstrained() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  make<T>() -> T { 42 }
+  Self.make<T>() -> T { 42 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = Probe.make()
   }
 }
@@ -90,11 +84,9 @@ fn declaration_upper_bound_does_not_default_result_only_generic() {
         r#"
 class Number {}
 class Probe {
-  @class
-  make<T>() -> T where T <: Number { 42 }
+  Self.make<T>() -> T where T <: Number { 42 }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = Probe.make()
   }
 }
@@ -112,13 +104,11 @@ fn candidate_is_checked_against_declaration_upper_bound() {
     let fixture = Fixture::new(
         r#"
 class Number {}
-class Allowed is Number { @constructor new() {} }
+class Allowed is Number { init Self() {} }
 class Probe {
-  @class
-  keep<T>(_ value: T) -> T where T <: Number { value }
+  Self.keep<T>(_ value: T) -> T where T <: Number { value }
 
-  @class
-  run(_ value: Allowed) {
+  Self.run(_ value: Allowed) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -137,11 +127,9 @@ fn f_bound_is_checked_after_argument_selects_candidate() {
 class Comparable<T> {}
 class User is Comparable<User> {}
 class Probe {
-  @class
-  keep<T>(_ value: T) -> T where T <: Comparable<T> { value }
+  Self.keep<T>(_ value: T) -> T where T <: Comparable<T> { value }
 
-  @class
-  run(_ value: User) {
+  Self.run(_ value: User) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -161,11 +149,9 @@ fn f_bound_refutation_is_reported_as_constraint_failure() {
 class Comparable<T> {}
 class Other {}
 class Probe {
-  @class
-  keep<T>(_ value: T) -> T where T <: Comparable<T> { value }
+  Self.keep<T>(_ value: T) -> T where T <: Comparable<T> { value }
 
-  @class
-  run(_ value: Other) {
+  Self.run(_ value: Other) -> Unit {
     let result = Probe.keep(value)
   }
 }
@@ -183,15 +169,13 @@ fn expected_context_solves_nested_generic_result() {
     let fixture = Fixture::new(
         r#"
 class Box<T> {
-  @constructor new(_ value: T) {}
+  init Self(_ value: T) {}
 }
 
 class Probe {
-  @class
-  make<T>() -> Box<T> { Box<Int>.new(1) }
+  Self.make<T>() -> Box<T> { Box<Int>.new(1) }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Box<Int> = Probe.make()
   }
 }
@@ -209,12 +193,11 @@ fn generic_constructor_composes_declaration_and_callable_domains() {
     let fixture = Fixture::new(
         r#"
 class Box<T> {
-  @constructor new<U>(_ value: T, _ metadata: U) {}
+  init Self<U>(_ value: T, _ metadata: U) {}
 }
 
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let result: Box<Int> = Box.new(1, "metadata")
   }
 }

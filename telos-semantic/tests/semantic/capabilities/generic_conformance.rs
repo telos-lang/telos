@@ -19,8 +19,7 @@ trait Alpha {}
 trait Beta {}
 
 class Probe {
-  @class
-  run<T>(_ value: T) -> T
+  Self.run<T>(_ value: T) -> T
     where T |= Beta + Alpha
   {
     value
@@ -66,8 +65,7 @@ fn stable_metadata_preserves_direct_conformance_constraint() {
 trait Printable {}
 
 class Probe {
-  @class
-  run<T>(_ value: T) -> T
+  Self.run<T>(_ value: T) -> T
     where T |= Printable
   {
     value
@@ -118,8 +116,7 @@ class User {}
 impl Alpha for User {}
 
 class Probe {
-  @class
-  run<T>(_ value: T) -> T
+  Self.run<T>(_ value: T) -> T
     where T |= Beta
   {
     value
@@ -280,8 +277,7 @@ trait Beta {
 }
 
 class Probe {
-  @class
-  run<T, U>(_ t: T, _ u: U)
+  Self.run<T, U>(_ t: T, _ u: U)
     where T |= Beta + Alpha, U |= Alpha
   {}
 }
@@ -298,8 +294,7 @@ trait Beta {
 }
 
 class Probe {
-  @class
-  run<T, U>(_ t: T, _ u: U)
+  Self.run<T, U>(_ t: T, _ u: U)
     where U |= Alpha, T |= Alpha, T |= Beta
   {}
 }
@@ -341,7 +336,7 @@ class Probe {
 
 #[test]
 fn generic_conformance_bound_source_index_targets_trait_declaration() {
-    let source = "trait Printable {}\nclass Probe { @class run<T>(_ value: T) -> T where T |= Printable { value } }\n";
+    let source = "trait Printable {}\nclass Probe { Self.run<T>(_ value: T) -> T where T |= Printable { value } }\n";
     let fixture = Fixture::new(source);
     let start = source.match_indices("Printable").nth(1).expect("bound trait reference").0;
     let range = (start..start + "Printable".len()).into();
@@ -367,8 +362,7 @@ trait Printable {
 }
 
 class Renderer {
-  @class
-  render<T>(_ value: T) -> String
+  Self.render<T>(_ value: T) -> String
     where T |= Printable
   {
     value.print
@@ -391,8 +385,7 @@ class Renderer {
     let negative = Fixture::new_allowing_internal_incidents(
         r#"
 class BadRenderer {
-  @class
-  render<T>(_ value: T) -> String {
+  Self.render<T>(_ value: T) -> String {
     value.print
   }
 }
@@ -418,8 +411,7 @@ trait Right {
 }
 
 class AmbiguousProbe {
-  @class
-  run<T>(_ value: T) -> String
+  Self.run<T>(_ value: T) -> String
     where T |= Left + Right
   {
     value.name
@@ -447,8 +439,7 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 impl Printable for User {
@@ -456,15 +447,13 @@ impl Printable for User {
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
   }
 
-  @class
-  run -> String {
+  Self.run -> String {
     let u = User.new()
     Discharger.display(u)
   }
@@ -499,8 +488,7 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 impl Printable for User {
@@ -518,19 +506,16 @@ impl<T> Box<T>
 }
 
 class Probe {
-  @class
-  direct(_ box: Box<User>) -> String {
+  Self.direct(_ box: Box<User>) -> String {
     box.render("!")
   }
 
-  @class
-  capture(_ box: Box<User>) -> String {
+  Self.capture(_ box: Box<User>) -> String {
     let render = &box.render(_)
     render("?")
   }
 
-  @class
-  forwarded<T>(_ box: Box<T>) -> String
+  Self.forwarded<T>(_ box: Box<T>) -> String
     where T |= Printable
   {
     box.render("!")
@@ -659,8 +644,7 @@ impl<T> DerivedText for T
 }
 
 class User {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 impl BaseText for User {
@@ -676,8 +660,7 @@ impl<T> Box<T>
 }
 
 class Probe {
-  @class
-  render(_ box: Box<User>) -> String { box.render("!") }
+  Self.render(_ box: Box<User>) -> String { box.render("!") }
 }
 "#,
     );
@@ -713,13 +696,11 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 class Guest {
-  @constructor
-  new() {}
+  init Self() {}
 }
 
 impl Printable for User { print -> String { "user" } }
@@ -734,8 +715,7 @@ impl<A, B> Duo<A, B>
 }
 
 class Probe {
-  @class
-  render(_ duo: Duo<User, Guest>) -> String { duo.render("!") }
+  Self.render(_ duo: Duo<User, Guest>) -> String { duo.render("!") }
 }
 "#,
     );
@@ -776,8 +756,8 @@ fn generic_helper_binds_fresh_callee_parameter_to_rigid_caller_parameter() {
     let fixture = Fixture::new(
         r#"
 class Forwarder {
-  @class inner<T>(_ value: T) -> T { value }
-  @class outer<U>(_ value: U) -> U {
+  Self.inner<T>(_ value: T) -> T { value }
+  Self.outer<U>(_ value: U) -> U {
     let forwarded = Forwarder.inner(value)
     forwarded
   }
@@ -822,9 +802,9 @@ fn associated_equality_caller_forwards_evidence_to_generic_helper() {
             r#"
 trait Iterable {{ type Item }}
 class FloatReduction {{
-  @class snapshot<J>(_ input: J) -> Float
+  Self.snapshot<J>(_ input: J) -> Float
     where J |= Iterable, <J as Iterable>::Item == Float {{ 0.0 }}
-  @class reduce<I>(_ input: I) -> Float where {bounds} {{
+  Self.reduce<I>(_ input: I) -> Float where {bounds} {{
     let values = FloatReduction.snapshot(input)
     values
   }}
@@ -868,9 +848,9 @@ fn associated_equality_rejects_insufficient_or_contradictory_caller_evidence() {
             r#"
 trait Iterable {{ type Item }}
 class FloatReduction {{
-  @class snapshot<J>(_ input: J) -> Float
+  Self.snapshot<J>(_ input: J) -> Float
     where J |= Iterable<Item = Float> {{ 0.0 }}
-  @class reduce<I>(_ input: I) -> Float where {bounds} {{
+  Self.reduce<I>(_ input: I) -> Float where {bounds} {{
     let values = FloatReduction.snapshot(input)
     0.0
   }}
@@ -903,15 +883,13 @@ trait Printable {
 }
 
 class Forwarder {
-  @class
-  inner<T>(_ value: T) -> String
+  Self.inner<T>(_ value: T) -> String
     where T |= Printable
   {
     value.print
   }
 
-  @class
-  outer<T>(_ value: T) -> String
+  Self.outer<T>(_ value: T) -> String
     where T |= Printable
   {
     Forwarder.inner(value)
@@ -947,11 +925,10 @@ fn trait_default_method_forwards_evidence_to_bounded_constructor() {
         r#"
 trait Iterator {
   type Item
-  skip(_ n: Int) { SkipIterator.new(self, n) }
+  skip(_ n: Int) -> SkipIterator<Self> { SkipIterator.new(self, n) }
 }
 class SkipIterator<I> {
-  @constructor
-  new(_ upstream: I, _ n: Int) where I |= Iterator {}
+  init Self(_ upstream: I, _ n: Int) where I |= Iterator {}
 }
 "#,
     );
@@ -1011,12 +988,10 @@ class SkipIterator<I> {
         r#"
 trait Iterator { type Item }
 class SkipIterator<I> {
-  @constructor
-  new(_ upstream: I) where I |= Iterator {}
+  init Self(_ upstream: I) where I |= Iterator {}
 }
 class Probe {
-  @class
-  run<T>(_ upstream: T) { SkipIterator.new(upstream) }
+  Self.run<T>(_ upstream: T) -> SkipIterator<T> { SkipIterator.new(upstream) }
 }
 "#,
     );
@@ -1038,15 +1013,13 @@ trait Printable {
 }
 
 class DynamicCaller {
-  @class
-  consume<T>(_ value: T) -> String
+  Self.consume<T>(_ value: T) -> String
     where T |= Printable
   {
     value.print
   }
 
-  @class
-  run(_ dyn_val: Dynamic) -> String {
+  Self.run(_ dyn_val: Dynamic) -> String {
     DynamicCaller.consume(dyn_val)
   }
 }
@@ -1128,8 +1101,7 @@ trait Printable {
 class NonPrintable {}
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -1137,8 +1109,7 @@ class Discharger {
 }
 
 class Probe {
-  @class
-  run() -> String {
+  Self.run() -> String {
     let item = NonPrintable.new()
     Discharger.display(item)
   }
@@ -1165,8 +1136,7 @@ impl Printable for ValidPrintable {
 }
 
 class Discharger {
-  @class
-  display<T>(_ item: T) -> String
+  Self.display<T>(_ item: T) -> String
     where T |= Printable
   {
     item.print
@@ -1174,8 +1144,7 @@ class Discharger {
 }
 
 class Probe {
-  @class
-  run() -> String {
+  Self.run() -> String {
     let bad = NonPrintable.new()
     let _ = Discharger.display(bad)
     let good = ValidPrintable.new()
@@ -1194,21 +1163,21 @@ fn receiver_owner_evidence_is_published_without_owner_inference() {
     let fixture = Fixture::new(
         r#"
 trait Printable { print -> String }
-class User { @constructor new() {} }
+class User { init Self() {} }
 impl Printable for User { print -> String { "user" } }
 class Container<T> where T |= Printable {
   _val: T
-  @constructor new(_ val: T) { _val = val }
+  init Self(_ val: T) { _val = val }
   show() -> String { _val.print }
   combine<U>(_ other: U) -> String where U |= Printable { _val.print + other.print }
 }
 class Runner {
-  @class run() -> String {
+  Self.run() -> String {
     const c = Container.new(User.new())
     let first = c.show()
     c.combine(User.new())
   }
-  @class forward<U>(_ c: Container<U>) -> String where U |= Printable { c.show() }
+  Self.forward<U>(_ c: Container<U>) -> String where U |= Printable { c.show() }
 }
 "#,
     );

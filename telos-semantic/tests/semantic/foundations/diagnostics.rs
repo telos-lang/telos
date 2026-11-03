@@ -36,13 +36,11 @@ fn explanation_refs_disambiguate_callable_local_ids() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  @class
-  first() {
+  Self.first() -> Int {
     1
   }
 
-  @class
-  second() {
+  Self.second() -> String {
     "two"
   }
 }

@@ -343,12 +343,12 @@ fn shared_hash_engine_preserves_collisions_and_reentry() {
 class Pt {
   mut _x
   mut _y
-  x { _x }
-  y { _y }
-  @constructor
-  new(_ x, _ y) { _x = x; _y = y }
-  hash { _x * 31 + _y }
-  ==(_ other) { _x == other.x and _y == other.y }
+  x -> Int = _x
+  y -> Int = _y
+
+  init Self(_ x, _ y) { _x = x; _y = y }
+  hash -> Int = _x * 31 + _y
+  ==(_ other: Pt) -> Bool = _x == other.x and _y == other.y
 }
 
 let first = Pt.new(1, 32)
@@ -369,10 +369,10 @@ let setCollisions = set.size == 2 and set.at(0) == first and set.at(1) == second
 let mut guardedMap = Map<Dynamic, Dynamic>.new()
 class BadMapKey {
   mut _triggered
-  @constructor
-  new() { _triggered = false }
-  hash { 0 }
-  ==(_ other) {
+
+  init Self() { _triggered = false }
+  hash -> Int = 0
+  ==(_ other: BadMapKey) -> Bool {
     if not _triggered {
       _triggered = true
       guardedMap.remove(other)
@@ -388,7 +388,7 @@ let mapReentryRejected = mapReentry == "cannot mutate this Map inside 'hash'/'==
 
 let mut hashFailureMap = Map<Dynamic, Dynamic>.new()
 class ExplodingHashKey {
-  hash { throw Error.new("hash failed") }
+  hash -> Int { throw Error.new("hash failed") }
 }
 let hashFailure = || { hashFailureMap.at(ExplodingHashKey.new(), put: 1) }.on(Error) |e| { e.message }
 hashFailureMap.at(#safe, put: 2)
@@ -396,8 +396,8 @@ let hashFailureRecovered = hashFailure == "hash failed" and hashFailureMap.size 
 
 let mut equalityFailureMap = Map<Dynamic, Dynamic>.new()
 class ExplodingEqualityKey {
-  hash { 0 }
-  ==(_ other) { throw Error.new("equality failed") }
+  hash -> Int = 0
+  ==(_ other: ExplodingEqualityKey) -> Bool { throw Error.new("equality failed") }
 }
 equalityFailureMap.at(ExplodingEqualityKey.new(), put: 1)
 let equalityFailure = || { equalityFailureMap.at(ExplodingEqualityKey.new(), put: 2) }.on(Error) |e| { e.message }
@@ -407,10 +407,10 @@ let equalityFailureRecovered = equalityFailure == "equality failed" and equality
 let mut guardedSet = Set<Dynamic>.new()
 class BadSetKey {
   mut _triggered
-  @constructor
-  new() { _triggered = false }
-  hash { 0 }
-  ==(_ other) {
+
+  init Self() { _triggered = false }
+  hash -> Int = 0
+  ==(_ other: BadSetKey) -> Bool {
     if not _triggered {
       _triggered = true
       guardedSet.remove(other)
@@ -440,12 +440,12 @@ fn p6_mutable_hash_families_preserve_callback_snapshot_and_gc_contracts() {
 class CollisionPoint {
   mut _x
   mut _y
-  x { _x }
-  y { _y }
-  @constructor
-  new(_ x, _ y) { _x = x; _y = y }
-  hash { _x * 31 + _y }
-  ==(_ other) { _x == other.x and _y == other.y }
+  x -> Int = _x
+  y -> Int = _y
+
+  init Self(_ x, _ y) { _x = x; _y = y }
+  hash -> Int = _x * 31 + _y
+  ==(_ other: CollisionPoint) -> Bool = _x == other.x and _y == other.y
 }
 let first = CollisionPoint.new(1, 32)
 let second = CollisionPoint.new(2, 1)
@@ -497,9 +497,9 @@ let mutableKeyPolicy = mapRejectionPolicy and newFamiliesRejectionPolicy
 class ReentrantHashKey {
   mut _owner
   mut _mode
-  @constructor
-  new(_ owner, _ mode) { _owner = owner; _mode = mode }
-  hash {
+
+  init Self(_ owner, _ mode) { _owner = owner; _mode = mode }
+  hash -> Int {
     if _mode == 1 { _mode = 0; _owner.clear }
     if _mode == 2 { throw Error.new("hash failed") }
     0
@@ -533,10 +533,10 @@ let orderedUnlocked = guardedOrdered.size == 2
 class SnapshotMutationKey {
   mut _left
   mut _right
-  @constructor
-  new(_ left, _ right) { _left = left; _right = right }
-  hash { 0 }
-  ==(_ other) { _left.clear; _right.clear; true }
+
+  init Self(_ left, _ right) { _left = left; _right = right }
+  hash -> Int = 0
+  ==(_ other: SnapshotMutationKey) -> Bool { _left.clear; _right.clear; true }
 }
 let mut bagLeft = MutableBag<SnapshotMutationKey>.new()
 let mut bagRight = MutableBag<SnapshotMutationKey>.new()
@@ -556,11 +556,11 @@ let orderedSnapshot = orderedLeft == orderedRight and orderedLeft.size == 0 and 
 
 class GcCollectionKey {
   mut _label
-  @constructor
-  new(_ label) { _label = label }
-  label { _label }
-  hash { 0 }
-  ==(_ other) { _label == other.label }
+
+  init Self(_ label) { _label = label }
+  label -> String = _label
+  hash -> Int = 0
+  ==(_ other: GcCollectionKey) -> Bool = _label == other.label
 }
 let mut gcBag = MutableBag<GcCollectionKey>.new()
 gcBag.add(GcCollectionKey.new("bag"))

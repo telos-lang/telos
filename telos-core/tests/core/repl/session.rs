@@ -119,12 +119,12 @@ fn class_redefinition_shadows() {
     let module = vm.create_module("main", "<repl>");
 
     let c1 = vm
-        .compile_closure_as(module, "class Foo {\nv() { 1 }\n}\nlet f1 = Foo.new()\n", UnitKind::Repl)
+        .compile_closure_as(module, "class Foo {\nv -> Int = 1\n}\nlet f1 = Foo.new()\n", UnitKind::Repl)
         .unwrap();
     vm.run_cell(module, c1).unwrap();
 
     let c2 = vm
-        .compile_closure_as(module, "class Foo {\nv() { 2 }\n}\nlet f2 = Foo.new()\n", UnitKind::Repl)
+        .compile_closure_as(module, "class Foo {\nv -> Int = 2\n}\nlet f2 = Foo.new()\n", UnitKind::Repl)
         .unwrap();
     vm.run_cell(module, c2).unwrap();
 
@@ -150,7 +150,7 @@ fn old_super_behavior_survives_hostile_class_redefinition() {
     let first = vm
         .compile_closure_as(
             module,
-            "class A { value { 1 } }\nclass B is A { value { super.value + 10 } }\nlet old = B.new()\n",
+            "class A { value -> Int = 1 }\nclass B is A { value -> Int = super.value + 10 }\nlet old = B.new()\n",
             UnitKind::Repl,
         )
         .unwrap();
@@ -159,7 +159,7 @@ fn old_super_behavior_survives_hostile_class_redefinition() {
     let second = vm
         .compile_closure_as(
             module,
-            "class A { value { 100 } }\nclass B is A { value { super.value + 10 } }\nlet new = B.new()\n",
+            "class A { value -> Int = 100 }\nclass B is A { value -> Int = super.value + 10 }\nlet new = B.new()\n",
             UnitKind::Repl,
         )
         .unwrap();

@@ -458,6 +458,19 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause)
             }
         }
+        Expr::SelfClass { range } => {
+            let Some(class_decl) = ctx.current_class.clone() else {
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            };
+            let Some(class_object_type) = ctx.declaration_info(&class_decl).map(|info| info.class_object_type) else {
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            };
+            let Some(class_form) = ctx.declaration_form_with_parameters(&class_decl) else {
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            };
+            TypedExpression::established(class_object_type, EvidenceOrigin::Flow, *range)
+                .with_denotation(SemanticDenotation::TypeForm(class_form))
+        }
         Expr::SuperVar { range } => {
             if ctx.trait_surface.is_some() {
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);

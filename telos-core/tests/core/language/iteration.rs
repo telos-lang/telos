@@ -143,8 +143,8 @@ class Caller {
 fn list_get_publishes_option_element_type_for_match_coverage() {
     let source = r#"
 class Probe {
-  @class
-  inspect(_ values: List<Int>) -> Bool {
+
+  Self.inspect(_ values: List<Int>) -> Bool {
     match values.get(0) {
       Option::Some(_) => true
       Option::None => false
@@ -751,8 +751,8 @@ let result = values.size == 0 and mapping.size == 0
 fn applied_box_constructor_executes_as_its_nominal_class_object() {
     let source = r#"
 class Box<T> {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 let value = Box<Int>.new()
 let result = Box.hasInstance(value)

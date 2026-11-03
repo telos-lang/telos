@@ -30,14 +30,12 @@ fn method_body_opcodes(vm: &VM, top_closure: telos_core::heap::ObjRef) -> Vec<By
 fn super_send_emits_supersend_not_invoke() {
     let source = "\
 class Animal {
-  @constructor
-  new() { }
-  speak { \"generic\" }
+  init Self() { }
+  speak -> String = \"generic\"
 }
 class Dog is Animal {
-  @constructor
-  new() { }
-  speak { super.speak }
+  init Self() { }
+  speak -> String = super.speak
 }
 ";
     let mut vm = VM::new();

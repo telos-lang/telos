@@ -200,6 +200,10 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
                 syntax_fact(context, shape, range)
             })
             .unwrap_or_else(AdvisoryFact::unknown),
+        Expr::SelfClass { .. } => context
+            .current_owner
+            .map(|owner| syntax_fact(context, ValueShape::ClassObject(owner.clone()), range))
+            .unwrap_or_else(AdvisoryFact::unknown),
         Expr::Assignment(assignment) => {
             let fact = analyze_expr(&assignment.value, context);
             if let Expr::Field { value, .. } = &*assignment.name

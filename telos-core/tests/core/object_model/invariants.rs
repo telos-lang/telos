@@ -597,8 +597,7 @@ fn subclass_field_offset_stability() {
     // 1. Compile and define Base
     let base_code = "
         class Base {
-            @constructor
-            new() {
+            init Self() {
                 _name = \"Base\"
                 _other = 42
             }
@@ -615,8 +614,7 @@ fn subclass_field_offset_stability() {
     // either; `Bytecode::Class`'s own `create_class` call does it).
     let sub_code = "
         class Subclass is Base {
-            @constructor
-            new() {
+            init Self() {
                 _name = \"Subclass\"
             }
         }
@@ -651,7 +649,7 @@ fn subclass_static_field_offset_stability() {
     // 1. Compile and define Base
     let base_code = "
         class Base {
-            @class _count = 10
+            Self._count = 10
         }
     ";
     vm.interpret_source(module, base_code).expect("Base definition should succeed");
@@ -665,7 +663,7 @@ fn subclass_static_field_offset_stability() {
     // either; `Bytecode::Class`'s own `create_class` call does it).
     let sub_code = "
         class Subclass is Base {
-            @class _count = 20
+            Self._count = 20
         }
     ";
     let closure = vm.compile_closure(module, sub_code).expect("Subclass compilation should succeed");
@@ -1482,7 +1480,7 @@ fn callable_tower_and_reflection_protocol() {
     let module = vm.create_module("main", "callable_tower_and_reflection_protocol");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name) { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1519,7 +1517,7 @@ fn callable_tower_and_reflection_protocol() {
 fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "invoke_on_preserves_dead_frame_fencing_for_escaping_blocks");
-    vm.interpret_source(module, "class Maker {\n  make() { return || { return 1 } }\n}\nlet maker = Maker.new()\n")
+    vm.interpret_source(module, "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker.new()\n")
         .expect("class + instance should compile and run");
 
     let maker_sym = vm.interner.intern("maker");
@@ -1544,7 +1542,7 @@ fn cross_fiber_non_local_return_raises_dead_frame_error() {
     let module = vm.create_module("main", "cross_fiber_non_local_return_raises_dead_frame_error");
     vm.interpret_source(
         module,
-        "class Maker {\n  make() { return || { return 1 } }\n}\nlet escaped = Maker.new().make()\n",
+        "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker.new().make()\n",
     )
     .expect("class + escaping block should compile and run");
 
@@ -1565,7 +1563,7 @@ fn invoke_on_and_bind_call_are_equivalent() {
     let module = vm.create_module("main", "invoke_on_and_bind_call_are_equivalent");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name) { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1592,7 +1590,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
     let module = vm.create_module("main", "invoke_on_and_bind_call_reject_arity_mismatch");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name) { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1620,7 +1618,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
 fn bind_allows_foreign_receiver_for_representation_independent_method() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "bind_allows_foreign_receiver_for_representation_independent_method");
-    vm.interpret_source(module, "class Greeter { greet(_ name) { name } }\nlet g = Greeter.new()\n")
+    vm.interpret_source(module, "class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter.new()\n")
         .expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
@@ -1826,7 +1824,7 @@ fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
     let module = vm.create_module("main", "overriding_does_not_understand_still_intercepts_before_the_default_raise");
     vm.interpret_source(
         module,
-        "class Proxy {\n  doesNotUnderstand(_ msg) { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy.new()\n",
+        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy.new()\n",
     )
     .expect("class + instance should compile and run");
     let p_sym = vm.interner.intern("p");
@@ -1849,15 +1847,15 @@ fn on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy() {
         module,
         r#"
 class DeepErr is Error {
-  @constructor
-  new(msg) { super.new(msg) }
+
+  init Self(msg) { super.new(msg) }
 }
 class M {
-  deep(_ n) {
+  deep(_ n: Int) -> Unit {
     (n <= 0).ifTrue || { return self.boom() }
     return self.deep(n - 1)
   }
-  boom() {
+  boom() -> Unit {
     throw DeepErr.new("deep")
   }
 }
@@ -1898,12 +1896,12 @@ fn on_isa_match_walks_the_superclass_chain() {
         module,
         r#"
 class BaseErr is Error {
-  @constructor
-  new(msg) { super.new(msg) }
+
+  init Self(msg) { super.new(msg) }
 }
 class SubErr is BaseErr {
-  @constructor
-  new(msg) { super.new(msg) }
+
+  init Self(msg) { super.new(msg) }
 }
 let r = || { throw SubErr.new("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
 "#,

@@ -262,6 +262,9 @@ pub(crate) fn is_generic_kind_position(program: &Program, offset: usize) -> bool
             parameters_match(&class.generic_parameters, offset)
                 || class.members.iter().any(|member| match member {
                     telos_ast::ast::ClassMember::Method(method) => parameters_match(&method.generic_parameters, offset),
+                    telos_ast::ast::ClassMember::Initializer(initializer) => {
+                        parameters_match(&initializer.generic_parameters, offset)
+                    }
                     telos_ast::ast::ClassMember::Index(index) => parameters_match(&index.generic_parameters, offset),
                     _ => false,
                 })

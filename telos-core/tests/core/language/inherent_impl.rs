@@ -21,7 +21,7 @@ class User {}
 impl User {
   greet() -> String { "hello" }
 
-  @class origin() -> String { "impl-class" }
+  Self.origin() -> String { "impl-class" }
 }
 
 let instance_result = User.new().greet()
@@ -397,7 +397,7 @@ fn specialized_class_side_impl_requires_the_applied_receiver() {
 data Box<T>(_ value: T)
 
 impl Box<Int> {
-  @class kind() -> String { "int" }
+  Self.kind() -> String { "int" }
 }
 
 let result = Box<Int>.kind()
@@ -408,7 +408,7 @@ let result = Box<Int>.kind()
 
     let inapplicable = r#"
 data Box<T>(_ value: T)
-impl Box<Int> { @class kind() -> String { "int" } }
+impl Box<Int> { Self.kind() -> String { "int" } }
 let result = Box<String>.kind()
 "#;
     assert!(
@@ -425,8 +425,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -459,8 +459,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -494,8 +494,8 @@ trait Printable {
 }
 
 class User {
-  @constructor
-  new() {}
+
+  init Self() {}
 }
 
 impl Printable for User {
@@ -513,8 +513,8 @@ impl<T> Box<T>
 }
 
 class Maker {
-  @class
-  make_render<T>(_ box: Box<T>)
+
+  Self.make_render<T>(_ box: Box<T>)
     where T |= Printable
   {
     &box.render(_)
@@ -594,7 +594,7 @@ from universe.errors.unsupported import unsupported
 let mut attempts = 0
 data Declining<T>(_ value: T)
 impl<T> Declining<T> where T == Int {
-  +(_ other) { attempts = attempts + 1; unsupported }
+  +(_ other: Dynamic) -> Int { attempts = attempts + 1; unsupported }
 }
 class Right {
   +(from left) -> Int { left.value + 40 }

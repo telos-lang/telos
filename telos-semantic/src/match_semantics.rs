@@ -94,7 +94,7 @@ pub enum PatternResolution<R = RigidTypeVariableId, S = RigidScopeId, K = FieldK
     },
     Variant(ResolvedVariantPattern<R, S, K>),
     Or(ResolvedOrPattern<R, S, K>),
-    Tuple(Box<[PatternResolution<R, S, K>]>),
+    Tuple(Box<[ResolvedTuplePatternEntry<R, S, K>]>),
     List(ResolvedListPattern<R, S, K>),
     Record(Box<[ResolvedRecordFieldPattern<R, S, K>]>),
     Map(Box<[ResolvedMapEntryPattern<R, S, K>]>),
@@ -163,6 +163,26 @@ pub struct ResolvedListPattern<R = RigidTypeVariableId, S = RigidScopeId, K = Fi
 pub struct ResolvedRecordFieldPattern<R = RigidTypeVariableId, S = RigidScopeId, K = FieldKey> {
     pub label: Box<str>,
     pub child: Box<PatternResolution<R, S, K>>,
+}
+
+/// Coordinate used by one structural tuple-pattern contribution.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TuplePatternCoordinate {
+    /// Zero-based index in the positional lane (labeled entries do not advance it).
+    Positional { index: usize },
+    /// Exact canonical label in the labeled lane.
+    Labeled { label: Box<str> },
+}
+
+/// Resolved child pattern paired with its tuple coordinate.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedTuplePatternEntry<R = RigidTypeVariableId, S = RigidScopeId, K = FieldKey> {
+    /// Structural position selected by this source entry.
+    pub coordinate: TuplePatternCoordinate,
+    /// Physical index in canonical tuple representation, when its shape is known.
+    pub component_index: Option<usize>,
+    /// Semantic resolution of the nested pattern.
+    pub child: PatternResolution<R, S, K>,
 }
 
 /// Resolution of a map entry pattern.

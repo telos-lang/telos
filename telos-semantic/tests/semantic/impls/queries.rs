@@ -592,7 +592,7 @@ fn ordinary_body_dispatch_consumes_trait_evidence_after_inherent_miss() {
 }
 
 #[test]
-fn trait_default_inferred_return_is_canonical_and_independent_of_caller_expectation() {
+fn trait_default_requires_an_explicit_result_annotation() {
     let module = test_module();
     let source = r#"
 trait Tagged {
@@ -600,122 +600,12 @@ trait Tagged {
 }
 class User {}
 impl Tagged for User {}
-class Ordinary {
-    tag() { "default" }
-}
-class Caller {
-    loose(_ user: User) { user.tag() }
-    broad(_ user: User) -> Object { user.tag() }
-}
 "#;
     let mut session = SemanticWorkspaceSession::new();
     let output = session
         .update(single_module_input(module.clone(), source))
         .expect("semantic test update should succeed");
-    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
-
-    let string_type = output
-        .snapshot
-        .declarations
-        .form(&telos_semantic::core_surface::CoreDeclarationIds::default().string)
-        .expect("canonical String type");
-    let object_type = output
-        .snapshot
-        .declarations
-        .form(&telos_semantic::core_surface::CoreDeclarationIds::default().object)
-        .expect("canonical Object type");
-    let tagged = DeclarationId::new(module.clone(), "Tagged".into());
-    let default_callable = CallableId::new(
-        CallableOwnerId::Declaration(tagged),
-        Selector::method("tag", Vec::new()).expect("tag selector"),
-        DispatchSide::Instance,
-    );
-    let default_signature = output
-        .snapshot
-        .callable_signatures
-        .get(&default_callable)
-        .expect("trait default has canonical callable signature");
-    assert_eq!(default_signature.declared_return.to_knowledge().ty(), None);
-    assert_eq!(
-        default_signature
-            .inferred_return
-            .as_ref()
-            .and_then(telos_semantic::types::evidence::TypeKnowledge::ty),
-        Some(string_type),
-        "the default's inferred body result is published by its canonical callable signature"
-    );
-    let ordinary_callable = CallableId::new(
-        CallableOwnerId::Declaration(DeclarationId::new(module.clone(), "Ordinary".into())),
-        Selector::method("tag", Vec::new()).expect("ordinary tag selector"),
-        DispatchSide::Instance,
-    );
-    let ordinary_signature = output
-        .snapshot
-        .callable_signatures
-        .get(&ordinary_callable)
-        .expect("ordinary inferred callable has canonical signature");
-    assert_eq!(
-        ordinary_signature
-            .inferred_return
-            .as_ref()
-            .and_then(telos_semantic::types::evidence::TypeKnowledge::ty),
-        Some(string_type),
-        "ordinary body inference and trait-default body inference publish the same canonical result"
-    );
-
-    let caller = DeclarationId::new(module, "Caller".into());
-    let loose_callable = CallableId::new(
-        CallableOwnerId::Declaration(caller.clone()),
-        Selector::method("loose", vec![telos_common::selector::SelectorSlot::Positional]).expect("loose selector"),
-        DispatchSide::Instance,
-    );
-    let loose_analysis = output.snapshot.callable_analyses.get(&loose_callable).expect("Caller.loose analysis");
-    assert!(
-        loose_analysis.dependencies.contains(&default_callable),
-        "caller body must depend on the selected default callable: {:?}",
-        loose_analysis.dependencies
-    );
-    let call = loose_analysis
-        .expressions
-        .values()
-        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("user.tag()"))
-        .expect("user.tag() expression");
-    assert_eq!(
-        call.knowledge.ty(),
-        Some(string_type),
-        "dependent body recheck consumes the inferred default result; call={call:#?}; signature={default_signature:#?}; dependencies={:?}",
-        loose_analysis.semantic_dependencies
-    );
-    let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = call.trait_dispatch.as_ref() else {
-        panic!("expected selected trait-default dispatch, got {call:#?}");
-    };
-    assert!(matches!(
-        selection.selection,
-        telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }
-    ));
-    assert_eq!(selection.signature.published_return_knowledge().ty(), Some(string_type));
-    assert!(
-        loose_analysis
-            .semantic_dependencies
-            .iter()
-            .any(|dependency| { dependency == &telos_semantic::checker::analysis::SemanticDependency::CallableSignature(default_callable.clone()) })
-    );
-
-    let broad_callable = CallableId::new(
-        CallableOwnerId::Declaration(caller),
-        Selector::method("broad", vec![telos_common::selector::SelectorSlot::Positional]).expect("broad selector"),
-        DispatchSide::Instance,
-    );
-    let broad_signature = output.snapshot.callable_signatures.get(&broad_callable).expect("Caller.broad signature");
-    assert_eq!(broad_signature.declared_return.to_knowledge().ty(), Some(object_type));
-    assert_eq!(
-        default_signature
-            .inferred_return
-            .as_ref()
-            .and_then(telos_semantic::types::evidence::TypeKnowledge::ty),
-        Some(string_type),
-        "the caller's broad expected return must not seed or widen the provider default result"
-    );
+    assert!(output.snapshot.has_errors(), "a trait default without an explicit result annotation must be rejected");
 }
 
 #[test]
@@ -2349,7 +2239,7 @@ fn impl_return_annotation_and_member_addition_change_only_affected_surfaces() {
     let mut session = SemanticWorkspaceSession::new();
     let first = session.update(single_module_input(
         module.clone(),
-        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) { value.ping() } }\nimpl Alpha { ping() -> String { \"a\" } }\nimpl Beta { keep() -> Bool { true } }\n",
+        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) -> String { value.ping() } }\nimpl Alpha { ping() -> String { \"a\" } }\nimpl Beta { keep() -> Bool { true } }\n",
     )).expect("semantic test update should succeed");
     assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
     let caller = impl_callable(
@@ -2360,7 +2250,7 @@ fn impl_return_annotation_and_member_addition_change_only_affected_surfaces() {
 
     let second = session.update(single_module_input(
         module.clone(),
-        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) { value.ping() } }\nimpl Alpha { ping() -> Int { 1 } extra() -> Bool { true } }\nimpl Beta { keep() -> Bool { true } }\n",
+        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) -> Int { value.ping() } }\nimpl Alpha { ping() -> Int { 1 } extra() -> Bool { true } }\nimpl Beta { keep() -> Bool { true } }\n",
     )).expect("semantic test update should succeed");
     assert!(!second.snapshot.has_errors(), "diagnostics: {:?}", second.snapshot.diagnostics);
     assert_ne!(
@@ -2392,7 +2282,7 @@ fn adding_impl_member_does_not_invalidate_another_target_or_its_caller() {
     let mut session = SemanticWorkspaceSession::new();
     let first = session.update(single_module_input(
         module.clone(),
-        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) { value.ping() } }\nimpl Alpha { ping() -> Int { 1 } }\nimpl Beta { keep() -> Bool { true } }\n",
+        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) -> Int { value.ping() } }\nimpl Alpha { ping() -> Int { 1 } }\nimpl Beta { keep() -> Bool { true } }\n",
     )).expect("semantic test update should succeed");
     assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
     let alpha_surface = surface_fingerprint(&first, &owner("Alpha"));
@@ -2400,7 +2290,7 @@ fn adding_impl_member_does_not_invalidate_another_target_or_its_caller() {
 
     let second = session.update(single_module_input(
         module,
-        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) { value.ping() } }\nimpl Alpha { ping() -> Int { 1 } }\nimpl Beta { keep() -> Bool { true } extra() -> Int { 2 } }\n",
+        "class Alpha {}\nclass Beta {}\nclass Caller { run(value: Alpha) -> Int { value.ping() } }\nimpl Alpha { ping() -> Int { 1 } }\nimpl Beta { keep() -> Bool { true } extra() -> Int { 2 } }\n",
     )).expect("semantic test update should succeed");
     assert!(!second.snapshot.has_errors(), "diagnostics: {:?}", second.snapshot.diagnostics);
     assert_eq!(alpha_surface, surface_fingerprint(&second, &owner("Alpha")));

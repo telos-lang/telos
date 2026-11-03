@@ -7,8 +7,7 @@ fn nested_tuple_pattern_recursively_establishes_each_leaf() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let ((number, text), flag) = ((1, "hello"), true)
   }
 }
@@ -29,13 +28,11 @@ fn generic_pair_result_can_be_destructured_without_losing_components() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  pair<A, B>(_ first: A, _ second: B) -> (A, B) {
+  Self.pair<A, B>(_ first: A, _ second: B) -> (A, B) {
     (first, second)
   }
 
-  @class
-  run() {
+  Self.run() -> Unit {
     let (number, text) = Probe.pair(1, "hello")
   }
 }
@@ -54,8 +51,7 @@ fn nested_record_literal_retains_field_structure() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let value = {user: {name: "A"}, count: 2}
   }
 }
@@ -72,8 +68,7 @@ fn nested_heterogeneous_collection_does_not_widen_to_object() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> Unit {
     let values = [[1], ["hello"]]
   }
 }
@@ -92,8 +87,7 @@ fn collection_and_destructure_facts_preserve_element_shapes() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run() {
+  Self.run() -> { first: Int, remaining: List<Int> } {
     let source = [1, 2, 3]
     let [head, *tail] = source
     let pair = (head, tail)
@@ -118,8 +112,7 @@ fn declaration_pattern_rejects_refutable_char_literals() {
     let f = Fixture::new(
         r#"
 class Probe {
-  @class
-  run(c: Char, pair: (Char, Int), values: List<Char>, record: { key: Char }) {
+  Self.run(c: Char, pair: (Char, Int), values: List<Char>, record: { key: Char }) -> Unit {
     let 'a' = c
     let ('a', x) = pair
     let ['a', *rest] = values
