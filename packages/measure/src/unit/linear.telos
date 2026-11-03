@@ -20,8 +20,7 @@ where K |= QuantityKind
 impl<K> LinearUnit<K>
   where K |= QuantityKind
 {
-  @class
-  const define(_ kind: K, _ symbol: String, _ expression: UnitExpr) -> LinearUnit<K> {
+  const Self.define(_ kind: K, _ symbol: String, _ expression: UnitExpr) -> LinearUnit<K> {
     if not expression.dimension.equivalent(kind.dimension) {
       throw UnitDefinitionError.new("unit \(symbol) does not match quantity kind \(kind.name)")
     }
@@ -31,8 +30,7 @@ impl<K> LinearUnit<K>
     )
   }
 
-  @class
-  const base(_ kind: K, _ symbol: String) -> LinearUnit<K> {
+  const Self.base(_ kind: K, _ symbol: String) -> LinearUnit<K> {
     LinearUnit<K>.define(
       kind,
       symbol,
@@ -62,28 +60,27 @@ impl<K> LinearUnit<K>
     )
   }
 
-  *<U>(_ other: U) -> UnitExpr
-    where U |= UnitLike
-  { self.expression * other }
+  *<U>(_ other: U) -> UnitExpr where U |= UnitLike
+    = self.expression * other
 
-  /<U>(_ other: U) -> UnitExpr
-    where U |= UnitLike
-  { self.expression / other }
+  /<U>(_ other: U) -> UnitExpr where U |= UnitLike
+    = self.expression / other
 
-  **(_ exponent: Int) -> UnitExpr { self.expression ** exponent }
+  **(_ exponent: Int) -> UnitExpr
+    = self.expression ** exponent
 }
 
 impl<K> UnitLike for LinearUnit<K>
   where K |= QuantityKind
 {
-  expression -> UnitExpr { self.expression }
+  expression -> UnitExpr = self.expression
 }
 
 impl<K> ExactStructuralUnit for LinearUnit<K>
   where K |= QuantityKind
 {
-  dimension -> Dimension { self.expression.dimension }
-  scale -> Rational { self.expression.scale }
+  dimension -> Dimension = self.expression.dimension
+  scale -> Rational = self.expression.scale
 }
 
 impl<K> ExactUnitFor<K> for LinearUnit<K>

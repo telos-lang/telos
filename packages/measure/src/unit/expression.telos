@@ -20,15 +20,14 @@ trait UnitLike {
 }
 
 impl UnitExpr {
-  @class
-  define(_ dimension: Dimension, scale: Rational, symbol: String) -> UnitExpr {
+  Self.define(_ dimension: Dimension, scale: Rational, symbol: String) -> UnitExpr {
     if scale <= Rational.zero {
       throw UnitDefinitionError.new("linear unit scale must be positive")
     }
     UnitExpr(dimension, scale, symbol)
   }
 
-  expression -> UnitExpr { self }
+  expression -> UnitExpr = self
 
   /// Constructs an exact structural quantity without assigning a nominal kind.
   call(_ magnitude: Int) -> DimQuantity<Rational> {
@@ -84,16 +83,16 @@ impl UnitExpr {
     self.dimension.equivalent(other.dimension) and self.scale == other.scale
   }
 
-  toString -> String { self.symbol }
+  toString -> String = self.symbol
 }
 
 impl UnitLike for UnitExpr {
-  expression -> UnitExpr { self }
+  expression -> UnitExpr = self
 }
 
 impl ExactStructuralUnit for UnitExpr {
-  dimension -> Dimension { self.dimension }
-  scale -> Rational { self.scale }
+  dimension -> Dimension = self.dimension
+  scale -> Rational = self.scale
 }
 
 export UnitExpr, UnitLike

@@ -1,0 +1,28 @@
+//! Nuclear and radiological nominal kinds.
+
+from ...algebra.kind import QuantityKind
+from ...dimension.dimension import Dimension
+
+const lengthD = Dimension.base("measure.si.length")
+const timeD = Dimension.base("measure.si.time")
+
+data Radioactivity()
+data AbsorbedDose()
+data EquivalentDose()
+
+impl QuantityKind for Radioactivity {
+  name -> String = "Radioactivity"
+  dimension -> Dimension = Dimension.one / timeD
+}
+
+impl QuantityKind for AbsorbedDose {
+  name -> String = "AbsorbedDose"
+  dimension -> Dimension = (lengthD ** 2) / (timeD ** 2)
+}
+
+impl QuantityKind for EquivalentDose {
+  name -> String = "EquivalentDose"
+  dimension -> Dimension = AbsorbedDose().dimension
+}
+
+export Radioactivity, AbsorbedDose, EquivalentDose

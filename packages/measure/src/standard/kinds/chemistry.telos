@@ -1,0 +1,43 @@
+//! Amount-of-substance kinds.
+
+from ...algebra.kind import QuantityKind, ProductKind, QuotientKind
+from ...dimension.dimension import Dimension
+from .mechanics import ElapsedTime
+
+const substanceD = Dimension.base("measure.si.substance")
+const timeD = Dimension.base("measure.si.time")
+
+data AmountOfSubstance()
+data CatalyticActivity()
+
+impl QuantityKind for AmountOfSubstance {
+  name -> String = "AmountOfSubstance"
+  dimension -> Dimension = substanceD
+}
+
+impl QuantityKind for CatalyticActivity {
+  name -> String = "CatalyticActivity"
+  dimension -> Dimension = substanceD / timeD
+}
+
+impl ProductKind<ElapsedTime> for CatalyticActivity {
+  type Output = AmountOfSubstance
+  productKind(_ other: ElapsedTime) -> AmountOfSubstance = AmountOfSubstance()
+}
+
+impl ProductKind<CatalyticActivity> for ElapsedTime {
+  type Output = AmountOfSubstance
+  productKind(_ other: CatalyticActivity) -> AmountOfSubstance = AmountOfSubstance()
+}
+
+impl QuotientKind<ElapsedTime> for AmountOfSubstance {
+  type Output = CatalyticActivity
+  quotientKind(_ other: ElapsedTime) -> CatalyticActivity = CatalyticActivity()
+}
+
+impl QuotientKind<CatalyticActivity> for AmountOfSubstance {
+  type Output = ElapsedTime
+  quotientKind(_ other: CatalyticActivity) -> ElapsedTime = ElapsedTime()
+}
+
+export AmountOfSubstance, CatalyticActivity

@@ -1,0 +1,19 @@
+//! Dimensionless nominal angle kinds.
+
+from ...algebra.kind import QuantityKind
+from ...dimension.dimension import Dimension
+
+data Angle()
+data SolidAngle()
+
+impl QuantityKind for Angle {
+  name -> String = "Angle"
+  dimension -> Dimension = Dimension.one
+}
+
+impl QuantityKind for SolidAngle {
+  name -> String = "SolidAngle"
+  dimension -> Dimension = Dimension.one
+}
+
+export Angle, SolidAngle

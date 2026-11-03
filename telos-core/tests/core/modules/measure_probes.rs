@@ -229,6 +229,7 @@ const COMPILE_PASS: &[&str] = &[
     "const-data-runtime-call",
     "const-prefix-runtime-call",
     "exact-unit-observation",
+    "semantic-kind-laws",
     "semantic-product",
 ];
 

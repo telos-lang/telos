@@ -20,12 +20,10 @@ impl<P, N> Point<P, N>
     P |= PointKind,
     <P as PointKind>::Difference |= QuantityKind
 {
-  @class
-  reference(_ kind: P, _ magnitude: N) -> Point<P, N> {
-    Point(kind, magnitude)
-  }
+  Self.reference(_ kind: P, _ magnitude: N) -> Point<P, N>
+    = Point(kind, magnitude)
 
-  magnitude -> N { self.referenceMagnitude }
+  magnitude -> N = self.referenceMagnitude
 
   const -(_ other: Point<P, N>)
     -> Quantity<<P as PointKind>::Difference, N>
@@ -99,7 +97,7 @@ impl<P, N> Point<P, N>
     unit.fromReferencePointFloat(self.referenceMagnitude)
   }
 
-  toString -> String { "\(self.referenceMagnitude) \(self.kind.name)" }
+  toString -> String = "\(self.referenceMagnitude) \(self.kind.name)"
 }
 
 export Point

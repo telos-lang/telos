@@ -14,22 +14,20 @@ data ApproximateUnit<K> private(
 )
 where K |= QuantityKind
 
+/// Constructs a new approximate unit with the given kind, symbol, and scale.
 impl<K> ApproximateUnit<K>
   where K |= QuantityKind
 {
-  @class
-  define(_ kind: K, _ symbol: String, scale: Float) -> ApproximateUnit<K> {
+  Self.define(_ kind: K, _ symbol: String, scale: Float) -> ApproximateUnit<K> {
     if not scale.isFinite or scale <= 0.0 {
       throw UnitDefinitionError.new("approximate unit scale must be finite and positive")
     }
     ApproximateUnit(kind, symbol, scale)
   }
 
-  call(_ magnitude: Float) -> Quantity<K, Float> {
+  self(_ magnitude: Float) -> Quantity<K, Float> {
     Quantity<K, Float>.reference(self.kind, magnitude * self.scale)
   }
-
-
 }
 
 impl<K> FloatUnitFor<K> for ApproximateUnit<K>

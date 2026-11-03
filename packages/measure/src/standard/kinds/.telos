@@ -1,0 +1,40 @@
+//! Standard nominal quantity kinds, grouped by semantic domain.
+//!
+//! Equal dimensions do not identify equal kinds: Energy/Torque,
+//! Frequency/Radioactivity, and AbsorbedDose/EquivalentDose stay distinct.
+
+expose .scalar
+expose .geometry
+expose .mechanics
+expose .temperature
+expose .electromagnetism
+expose .chemistry
+expose .photometry
+expose .angle
+expose .nuclear
+expose .information
+
+from .scalar import Scalar
+from .geometry import Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity
+from .mechanics import ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Torque, Power, Frequency
+from .temperature import Temperature, TemperatureDifference, TemperatureRate
+from .electromagnetism import ElectricCurrent, ElectricCharge, Voltage, Resistance, Conductance, Capacitance, MagneticFlux, MagneticFluxDensity, Inductance
+from .chemistry import AmountOfSubstance, CatalyticActivity
+from .photometry import LuminousIntensity, LuminousFlux, Illuminance
+from .angle import Angle, SolidAngle
+from .nuclear import Radioactivity, AbsorbedDose, EquivalentDose
+from .information import Information, DataRate
+
+export (
+  Scalar,
+  Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity,
+  ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Torque, Power, Frequency,
+  Temperature, TemperatureDifference, TemperatureRate,
+  ElectricCurrent, ElectricCharge, Voltage, Resistance, Conductance,
+  Capacitance, MagneticFlux, MagneticFluxDensity, Inductance,
+  AmountOfSubstance, CatalyticActivity,
+  LuminousIntensity, LuminousFlux, Illuminance,
+  Angle, SolidAngle,
+  Radioactivity, AbsorbedDose, EquivalentDose,
+  Information, DataRate
+)

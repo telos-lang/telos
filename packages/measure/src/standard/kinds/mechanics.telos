@@ -1,0 +1,187 @@
+//! Time and mechanical kinds with symmetric products and inverse quotients.
+
+from ...algebra.kind import QuantityKind, ProductKind, QuotientKind
+from ...dimension.dimension import Dimension
+from .geometry import Area, Length, Mass
+from .scalar import Scalar
+
+const lengthD = Dimension.base("measure.si.length")
+const massD = Dimension.base("measure.si.mass")
+const timeD = Dimension.base("measure.si.time")
+
+data ElapsedTime()
+data Velocity()
+data Acceleration()
+data Force()
+data Pressure()
+data Energy()
+data Torque()
+data Power()
+data Frequency()
+
+impl QuantityKind for ElapsedTime {
+  name -> String = "ElapsedTime"
+  dimension -> Dimension = timeD
+}
+
+impl QuantityKind for Velocity {
+  name -> String = "Velocity"
+  dimension -> Dimension = lengthD / timeD
+}
+
+impl QuantityKind for Acceleration {
+  name -> String = "Acceleration"
+  dimension -> Dimension = lengthD / (timeD ** 2)
+}
+
+impl QuantityKind for Force {
+  name -> String = "Force"
+  dimension -> Dimension = massD * lengthD / (timeD ** 2)
+}
+
+impl QuantityKind for Pressure {
+  name -> String = "Pressure"
+  dimension -> Dimension = massD / lengthD / (timeD ** 2)
+}
+
+impl QuantityKind for Energy {
+  name -> String = "Energy"
+  dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 2)
+}
+
+impl QuantityKind for Torque {
+  name -> String = "Torque"
+  dimension -> Dimension = Energy().dimension
+}
+
+impl QuantityKind for Power {
+  name -> String = "Power"
+  dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 3)
+}
+
+impl QuantityKind for Frequency {
+  name -> String = "Frequency"
+  dimension -> Dimension = Dimension.one / timeD
+}
+
+impl ProductKind<ElapsedTime> for Velocity {
+  type Output = Length
+  productKind(_ other: ElapsedTime) -> Length = Length()
+}
+
+impl ProductKind<Velocity> for ElapsedTime {
+  type Output = Length
+  productKind(_ other: Velocity) -> Length = Length()
+}
+
+impl QuotientKind<ElapsedTime> for Length {
+  type Output = Velocity
+  quotientKind(_ other: ElapsedTime) -> Velocity = Velocity()
+}
+
+impl QuotientKind<Velocity> for Length {
+  type Output = ElapsedTime
+  quotientKind(_ other: Velocity) -> ElapsedTime = ElapsedTime()
+}
+
+impl ProductKind<ElapsedTime> for Acceleration {
+  type Output = Velocity
+  productKind(_ other: ElapsedTime) -> Velocity = Velocity()
+}
+
+impl ProductKind<Acceleration> for ElapsedTime {
+  type Output = Velocity
+  productKind(_ other: Acceleration) -> Velocity = Velocity()
+}
+
+impl QuotientKind<ElapsedTime> for Velocity {
+  type Output = Acceleration
+  quotientKind(_ other: ElapsedTime) -> Acceleration = Acceleration()
+}
+
+impl QuotientKind<Acceleration> for Velocity {
+  type Output = ElapsedTime
+  quotientKind(_ other: Acceleration) -> ElapsedTime = ElapsedTime()
+}
+
+impl ProductKind<Acceleration> for Mass {
+  type Output = Force
+  productKind(_ other: Acceleration) -> Force = Force()
+}
+
+impl ProductKind<Mass> for Acceleration {
+  type Output = Force
+  productKind(_ other: Mass) -> Force = Force()
+}
+
+impl QuotientKind<Mass> for Force {
+  type Output = Acceleration
+  quotientKind(_ other: Mass) -> Acceleration = Acceleration()
+}
+
+impl QuotientKind<Acceleration> for Force {
+  type Output = Mass
+  quotientKind(_ other: Acceleration) -> Mass = Mass()
+}
+
+impl ProductKind<Area> for Pressure {
+  type Output = Force
+  productKind(_ other: Area) -> Force = Force()
+}
+
+impl ProductKind<Pressure> for Area {
+  type Output = Force
+  productKind(_ other: Pressure) -> Force = Force()
+}
+
+impl QuotientKind<Area> for Force {
+  type Output = Pressure
+  quotientKind(_ other: Area) -> Pressure = Pressure()
+}
+
+impl QuotientKind<Pressure> for Force {
+  type Output = Area
+  quotientKind(_ other: Pressure) -> Area = Area()
+}
+
+impl ProductKind<ElapsedTime> for Power {
+  type Output = Energy
+  productKind(_ other: ElapsedTime) -> Energy = Energy()
+}
+
+impl ProductKind<Power> for ElapsedTime {
+  type Output = Energy
+  productKind(_ other: Power) -> Energy = Energy()
+}
+
+impl QuotientKind<ElapsedTime> for Energy {
+  type Output = Power
+  quotientKind(_ other: ElapsedTime) -> Power = Power()
+}
+
+impl QuotientKind<Power> for Energy {
+  type Output = ElapsedTime
+  quotientKind(_ other: Power) -> ElapsedTime = ElapsedTime()
+}
+
+impl ProductKind<ElapsedTime> for Frequency {
+  type Output = Scalar
+  productKind(_ other: ElapsedTime) -> Scalar = Scalar()
+}
+
+impl ProductKind<Frequency> for ElapsedTime {
+  type Output = Scalar
+  productKind(_ other: Frequency) -> Scalar = Scalar()
+}
+
+impl QuotientKind<ElapsedTime> for Scalar {
+  type Output = Frequency
+  quotientKind(_ other: ElapsedTime) -> Frequency = Frequency()
+}
+
+impl QuotientKind<Frequency> for Scalar {
+  type Output = ElapsedTime
+  quotientKind(_ other: Frequency) -> ElapsedTime = ElapsedTime()
+}
+
+export ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Torque, Power, Frequency

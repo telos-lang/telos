@@ -12,28 +12,28 @@ data GridVelocity()
 let gridD = Dimension.base("test.grid.length")
 
 impl QuantityKind for GridLength {
-  name -> String { "GridLength" }
-  dimension -> Dimension { gridD }
+  name -> String = "GridLength"
+  dimension -> Dimension = gridD
 }
 
 impl QuantityKind for GridArea {
-  name -> String { "GridArea" }
-  dimension -> Dimension { gridD ** 2 }
+  name -> String = "GridArea"
+  dimension -> Dimension = gridD ** 2
 }
 
 impl QuantityKind for GridVelocity {
-  name -> String { "GridVelocity" }
-  dimension -> Dimension { gridD / ElapsedTime().dimension }
+  name -> String = "GridVelocity"
+  dimension -> Dimension = gridD / ElapsedTime().dimension
 }
 
 impl ProductKind<GridLength> for GridLength {
   type Output = GridArea
-  productKind(_ other: GridLength) -> GridArea { GridArea() }
+  productKind(_ other: GridLength) -> GridArea = GridArea()
 }
 
 impl ProductKind<ElapsedTime> for GridVelocity {
   type Output = GridLength
-  productKind(_ other: ElapsedTime) -> GridLength { GridLength() }
+  productKind(_ other: ElapsedTime) -> GridLength = GridLength()
 }
 
 let tile = LinearUnit<GridLength>.base(GridLength(), "tile")

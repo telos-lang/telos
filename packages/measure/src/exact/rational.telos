@@ -19,8 +19,7 @@ impl Rational {
   ///
   /// Package-local so static evaluation never reads the runtime
   /// `universe.math.gcd` module binding.
-  @class
-  gcd(_ a: Int, _ b: Int) -> Int {
+  Self.gcd(_ a: Int, _ b: Int) -> Int {
     let mut x = if a < 0 { -a } else { a }
     let mut y = if b < 0 { -b } else { b }
     while y != 0 {
@@ -32,8 +31,7 @@ impl Rational {
   }
 
   /// Constructs and canonicalizes `numerator / denominator`.
-  @class
-  of(_ numerator: Int, over denominator: Int) -> Rational {
+  Self.of(_ numerator: Int, over denominator: Int) -> Rational {
     if denominator == 0 {
       throw ArgumentError.new("Rational denominator cannot be zero")
     }
@@ -51,11 +49,10 @@ impl Rational {
   }
 
   /// Constructs an integral rational.
-  @class const whole(_ value: Int) -> Rational { Rational(value, 1) }
+  const Self.whole(_ value: Int) -> Rational = Rational(value, 1)
 
   /// Constructs an exact decimal `significand × 10^-places`.
-  @class
-  decimal(_ significand: Int, places: Int) -> Rational {
+  Self.decimal(_ significand: Int, places: Int) -> Rational {
     if places < 0 {
       throw ArgumentError.new("Rational.decimal places must be non-negative")
     }
@@ -63,8 +60,7 @@ impl Rational {
   }
 
   /// Exact 10^exponent for non-negative integral exponent.
-  @class
-  powerOfTen(_ exponent: Int) -> Int {
+  Self.powerOfTen(_ exponent: Int) -> Int {
     if exponent < 0 {
       throw ArgumentError.new("Rational.powerOfTen exponent must be non-negative")
     }
@@ -79,11 +75,11 @@ impl Rational {
     result
   }
 
-  @class zero -> Rational { Rational(0, 1) }
-  @class one -> Rational { Rational(1, 1) }
+  Self.zero -> Rational = Rational(0, 1)
+  Self.one -> Rational = Rational(1, 1)
 
-  isZero -> Bool { self.numerator == 0 }
-  isWhole -> Bool { self.denominator == 1 }
+  isZero -> Bool = self.numerator == 0
+  isWhole -> Bool = self.denominator == 1
 
   sign -> Int {
     if self.numerator < 0 { return -1 }
@@ -139,7 +135,7 @@ impl Rational {
     self * other.reciprocal
   }
 
-  - -> Rational { Rational(-self.numerator, self.denominator) }
+  - -> Rational = Rational(-self.numerator, self.denominator)
 
   /// Integral exponentiation by squaring.
   **(_ exponent: Int) -> Rational {
@@ -165,12 +161,12 @@ impl Rational {
     )
   }
 
-  <(_ other: Rational) -> Bool { self.compare(other) === Ordering::Less }
+  <(_ other: Rational) -> Bool = self.compare(other) === Ordering::Less
   <=(_ other: Rational) -> Bool {
     let order = self.compare(other)
     order === Ordering::Less or order === Ordering::Equal
   }
-  >(_ other: Rational) -> Bool { self.compare(other) === Ordering::Greater }
+  >(_ other: Rational) -> Bool = self.compare(other) === Ordering::Greater
   >=(_ other: Rational) -> Bool {
     let order = self.compare(other)
     order === Ordering::Greater or order === Ordering::Equal
@@ -197,31 +193,31 @@ impl Rational {
   }
 
   // Canonical exact decimal scales used by the SI prefix catalog.
-  @class const tenth -> Rational { Rational(1, 10) }
-  @class const hundredth -> Rational { Rational(1, 100) }
-  @class const thousandth -> Rational { Rational(1, 1_000) }
-  @class const millionth -> Rational { Rational(1, 1_000_000) }
-  @class const billionth -> Rational { Rational(1, 1_000_000_000) }
-  @class const trillionth -> Rational { Rational(1, 1_000_000_000_000) }
-  @class const quadrillionth -> Rational { Rational(1, 1_000_000_000_000_000) }
-  @class const quintillionth -> Rational { Rational(1, 1_000_000_000_000_000_000) }
-  @class const sextillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000) }
-  @class const septillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000_000) }
-  @class const octillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000_000_000) }
-  @class const nonillionth -> Rational { Rational(1, 1_000_000_000_000_000_000_000_000_000_000) }
+  const Self.tenth -> Rational = Rational(1, 10)
+  const Self.hundredth -> Rational = Rational(1, 100)
+  const Self.thousandth -> Rational = Rational(1, 1_000)
+  const Self.millionth -> Rational = Rational(1, 1_000_000)
+  const Self.billionth -> Rational = Rational(1, 1_000_000_000)
+  const Self.trillionth -> Rational = Rational(1, 1_000_000_000_000)
+  const Self.quadrillionth -> Rational = Rational(1, 1_000_000_000_000_000)
+  const Self.quintillionth -> Rational = Rational(1, 1_000_000_000_000_000_000)
+  const Self.sextillionth -> Rational = Rational(1, 1_000_000_000_000_000_000_000)
+  const Self.septillionth -> Rational = Rational(1, 1_000_000_000_000_000_000_000_000)
+  const Self.octillionth -> Rational = Rational(1, 1_000_000_000_000_000_000_000_000_000)
+  const Self.nonillionth -> Rational = Rational(1, 1_000_000_000_000_000_000_000_000_000_000)
 
-  @class const ten -> Rational { Rational(10, 1) }
-  @class const hundred -> Rational { Rational(100, 1) }
-  @class const thousand -> Rational { Rational(1_000, 1) }
-  @class const million -> Rational { Rational(1_000_000, 1) }
-  @class const billion -> Rational { Rational(1_000_000_000, 1) }
-  @class const trillion -> Rational { Rational(1_000_000_000_000, 1) }
-  @class const quadrillion -> Rational { Rational(1_000_000_000_000_000, 1) }
-  @class const quintillion -> Rational { Rational(1_000_000_000_000_000_000, 1) }
-  @class const sextillion -> Rational { Rational(1_000_000_000_000_000_000_000, 1) }
-  @class const septillion -> Rational { Rational(1_000_000_000_000_000_000_000_000, 1) }
-  @class const octillion -> Rational { Rational(1_000_000_000_000_000_000_000_000_000, 1) }
-  @class const nonillion -> Rational { Rational(1_000_000_000_000_000_000_000_000_000_000, 1) }
+  const Self.ten -> Rational = Rational(10, 1)
+  const Self.hundred -> Rational = Rational(100, 1)
+  const Self.thousand -> Rational = Rational(1_000, 1)
+  const Self.million -> Rational = Rational(1_000_000, 1)
+  const Self.billion -> Rational = Rational(1_000_000_000, 1)
+  const Self.trillion -> Rational = Rational(1_000_000_000_000, 1)
+  const Self.quadrillion -> Rational = Rational(1_000_000_000_000_000, 1)
+  const Self.quintillion -> Rational = Rational(1_000_000_000_000_000_000, 1)
+  const Self.sextillion -> Rational = Rational(1_000_000_000_000_000_000_000, 1)
+  const Self.septillion -> Rational = Rational(1_000_000_000_000_000_000_000_000, 1)
+  const Self.octillion -> Rational = Rational(1_000_000_000_000_000_000_000_000_000, 1)
+  const Self.nonillion -> Rational = Rational(1_000_000_000_000_000_000_000_000_000_000, 1)
 }
 
 export Rational

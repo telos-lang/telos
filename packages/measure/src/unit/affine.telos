@@ -21,8 +21,7 @@ impl<P> AffineUnit<P>
     P |= PointKind,
     <P as PointKind>::Difference |= QuantityKind
 {
-  @class
-  const define(
+  const Self.define(
     _ kind: P,
     _ symbol: String,
     scale: Rational,

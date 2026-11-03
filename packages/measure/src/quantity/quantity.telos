@@ -17,12 +17,11 @@ where K |= QuantityKind
 impl<K, N> Quantity<K, N>
   where K |= QuantityKind
 {
-  @class
-  reference(_ kind: K, _ magnitude: N) -> Quantity<K, N> {
+  Self.reference(_ kind: K, _ magnitude: N) -> Quantity<K, N> {
     Quantity(kind, magnitude)
   }
 
-  magnitude -> N { self.referenceMagnitude }
+  magnitude -> N = self.referenceMagnitude
 
   +(_ other: Quantity<K, N>) -> Quantity<K, N>
     where N |= QuantityScalar

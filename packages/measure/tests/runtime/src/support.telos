@@ -1,8 +1,7 @@
 /// Assertion helpers for runtime cases. Reporting belongs to `testkit`; a
 /// failed expectation raises, and the harness records that case as failed.
 class Test {
-  @class
-  expect(_ condition: Bool, _ message: String) {
+  Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition { Error.new(message).raise() }
   }
 }
