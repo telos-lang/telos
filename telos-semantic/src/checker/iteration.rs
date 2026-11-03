@@ -68,7 +68,8 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
     let empty_surfaces = crate::traits::TraitSurfaceTable::new();
     let view = ctx.conformance_semantics;
     let evidence = ctx.effective_generic_evidence().into_owned();
-    ctx.control.relation(|budget, cancellation| {
+    let mut used_goals = std::collections::BTreeSet::new();
+    let res = ctx.control.relation(|budget, cancellation| {
         let mut normalization = crate::types::ProjectionNormalizationContext::new(
             ProjectionNormalizationMode::Generic {
                 evidence: &evidence,
@@ -81,9 +82,14 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
             },
             budget,
             cancellation,
-        );
+        )
+        .with_used_proof_goals(&mut used_goals);
         normalize_type(ctx.store, ty, &mut normalization)
-    })
+    });
+    for key in used_goals {
+        ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+    }
+    res
 }
 
 fn prove(ctx: &mut CheckingContext<'_>, subject: TypeTerm, trait_ref: &TraitRef) -> GenericConformanceProof {

@@ -214,7 +214,8 @@ pub fn export_generic_signature(sig: &GenericSignature, types: &TypeExportContex
         let shape = crate::types::annotation::generic_constraint_shape(types.store(), &normalized);
         rows.push((portable.canonical_order_key()?, portable, shape));
     }
-    rows.sort_by(|left, right| left.0.cmp(&right.0));
+    // Retain source/signature constraint order so executable generic evidence slot layout
+    // matches between callee lowering and caller runtime environment recipes.
     let constraint_shapes = if sig.constraint_shapes.is_empty() {
         Vec::new()
     } else {
@@ -4668,7 +4669,7 @@ pub fn export_semantic_world_scoped(
     let mut ordered_static_definitions = snapshot
         .static_definitions
         .iter()
-        .filter(|(id, _)| scope.owns_declaration(id))
+        .filter(|(id, product)| scope.owns_declaration(id) && product.canonical_program.is_some())
         .collect::<Vec<_>>();
     ordered_static_definitions.sort_unstable_by(|(left, _), (right, _)| {
         to_stable_declaration_with_context(left, projection.identity_context()).cmp(&to_stable_declaration_with_context(right, projection.identity_context()))

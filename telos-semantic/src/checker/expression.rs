@@ -57,6 +57,7 @@ pub(crate) fn analyze_expression_with_publication(
     expected: &ExpectedType,
     mut dependencies: super::sequence_publication::PublicationDependencies,
 ) -> TypedExpression {
+    let saved_consumed = ctx.take_consumed_proof_dependencies();
     let algebraic_expected = super::algebraic_realization::arithmetic_region_expected(ctx, expr, expected);
     let effective_expected = algebraic_expected.as_ref().unwrap_or(expected);
     let expr_id = ctx.alloc_expression_id();
@@ -88,6 +89,9 @@ pub(crate) fn analyze_expression_with_publication(
     } else {
         analyze_expression_inner(ctx, expr, effective_expected)
     };
+    let direct_consumed = ctx.take_consumed_proof_dependencies();
+    typed.proof_dependencies.extend(&direct_consumed);
+    ctx.restore_consumed_proof_dependencies(saved_consumed);
     finish_expression_analysis(ctx, expr_id, expr, expected, effective_expected, &mut typed);
     typed
 }
@@ -1189,6 +1193,17 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 crate::types::annotation::TypeFormResolution::Ready(form)
                     if matches!(ctx.store.get(form), TypeData::TypeMemberProjection(_) | TypeData::AssociatedProjection(_)) =>
                 {
+                    if let TypeData::AssociatedProjection(projection) = ctx.store.get(form) {
+                        let key = crate::generic_evidence::GenericConformanceKey::new(
+                            crate::types::parameter::TypeTerm::Canonical(projection.subject),
+                            projection.trait_ref.clone(),
+                        );
+                        if ctx.flow.proofs.positive.contains(&crate::proof_fact::ProofFact::Conforms { key: key.clone() })
+                            && ctx.generic_evidence.assumed_conformance(&key).is_none()
+                        {
+                            ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                        }
+                    }
                     // An unnormalized projection is abstract like a type
                     // parameter: its value is its own form, so class-side
                     // sends find `where <A as T>::Out |= Trait` evidence.
@@ -4776,6 +4791,86 @@ fn synthesize_implicit_self_getter(
     let Ok(selector) = Selector::getter(name) else {
         return None;
     };
+
+    // Data components are semantic product slots, not synthesized getters.
+    // Resolve them before ordinary dispatch so a bare component read uses
+    // the same canonical component/expansion metadata as `self.name`.
+    if ctx.current_side == DispatchSide::Instance
+        && let Some(data_info) = ctx.data_info(&class_decl).cloned()
+    {
+        if let Some(component) = data_info.find_component(name) {
+            let declared_type = component.declared_type.canonical_type().unwrap_or(receiver_ty);
+            let result_type = if let Some(signature) = data_info.generic_signature.as_ref() {
+                let arguments = match ctx.store.get(receiver_ty) {
+                    TypeData::Applied { arguments, .. } => arguments.as_ref(),
+                    _ => &[],
+                };
+                let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
+                for (index, argument) in arguments.iter().enumerate() {
+                    if let Some(&parameter) = signature.parameters.get(index)
+                        && let Some(argument) = argument.as_type_id()
+                    {
+                        instantiation.bind_type(parameter, argument);
+                    }
+                }
+                crate::types::instantiation::materialize_type(
+                    ctx.store,
+                    declared_type,
+                    &instantiation,
+                    crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
+                )
+                .unwrap_or(declared_type)
+            } else {
+                declared_type
+            };
+            let knowledge = TypeKnowledge::established(result_type, EvidenceOrigin::DeclarationSemantics);
+            let typed = TypedExpression::new(knowledge);
+            if let Some(expression) = ctx.current_expression_id() {
+                ctx.record_associated_resolution(
+                    expression,
+                    AssociatedResolution {
+                        owner_form: receiver_ty,
+                        lookup_owner: class_decl.clone(),
+                        family: None,
+                        kind: AssociatedResolutionKind::ExactValue {
+                            member: AssociatedMemberId::DataComponent(component.id.clone()),
+                            value_type: result_type,
+                        },
+                    },
+                );
+            }
+            return Some(typed);
+        }
+
+        if let Ok(shape) = crate::data_semantics::materialize_data_product_shape(ctx.store, &data_info, receiver_ty)
+            && shape.state == crate::data_semantics::DataProductShapeState::Concrete
+            && let Some((logical_index, component)) = shape.components.iter().enumerate().find(|(_, component)| {
+                component.component.is_none()
+                    && (component.local_name.as_deref() == Some(name) || component.label.as_deref() == Some(name))
+                    && component.ty.is_some()
+            })
+            && let Some(result_type) = component.ty
+        {
+            let knowledge = TypeKnowledge::established(result_type, EvidenceOrigin::DeclarationSemantics);
+            let typed = TypedExpression::new(knowledge);
+            if let Some(expression) = ctx.current_expression_id() {
+                ctx.record_associated_resolution(
+                    expression,
+                    AssociatedResolution {
+                        owner_form: receiver_ty,
+                        lookup_owner: class_decl.clone(),
+                        family: None,
+                        kind: AssociatedResolutionKind::DataExpansionField {
+                            logical_index: logical_index as u32,
+                            value_type: result_type,
+                        },
+                    },
+                );
+            }
+            return Some(typed);
+        }
+    }
+
     let premise = CallPremise::established(TypeKnowledge::established(receiver_ty, EvidenceOrigin::DeclarationSemantics));
     match ctx.resolve_dispatch_target(receiver_ty, &selector, crate::dispatch::DispatchLookup::Normal) {
         ResolvedDispatchResult::Found(resolved) => {
@@ -6387,6 +6482,7 @@ pub(crate) fn coverage_subject_for_expression(
     let refinement = {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
         let evidence = ctx.effective_generic_evidence().into_owned();
+        let mut used_goals = std::collections::BTreeSet::new();
         let mut budget = ctx.control.budget.borrow_mut();
         let mut context = crate::types::ProjectionNormalizationContext::new(
             crate::types::ProjectionNormalizationMode::Generic {
@@ -6400,8 +6496,13 @@ pub(crate) fn coverage_subject_for_expression(
             },
             &mut budget,
             &ctx.control.cancellation,
-        );
-        evidence.refine_type(ctx.store, original_ty, &mut context)
+        )
+        .with_used_proof_goals(&mut used_goals);
+        let res = evidence.refine_type(ctx.store, original_ty, &mut context);
+        for key in used_goals {
+            ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+        }
+        res
     };
     let (scrutinee_ty, refinement_block) = match refinement {
         crate::generic_evidence::GenericTypeRefinement::Known(ty) | crate::generic_evidence::GenericTypeRefinement::Refined(ty) => (ty, None),

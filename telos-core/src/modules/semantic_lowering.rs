@@ -147,7 +147,7 @@ pub enum ExecutableInvocationTarget {
 pub enum RuntimeTypeFormValueSpec {
     ClassObject { declaration: DeclarationId },
     TypeParameter { parameter: telos_semantic::types::id::TypeParameterId },
-    AbstractProjection,
+    StaticOnlyProjection { projection: telos_semantic::types::id::TypeId },
 }
 
 /// Target of a member entry in an executable family descriptor.
@@ -1720,7 +1720,7 @@ pub(crate) fn project_module_lowering_with_source(
                     let antecedent_slots = if call_environment_recipe.is_some() {
                         Box::new([])
                     } else {
-                        project_antecedent_slots(&selection.evidence, snapshot)?
+                        require_concrete_antecedent_slots(project_antecedent_slots(&selection.evidence, snapshot)?)?
                     };
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitInvoke);
                     trait_invocations.insert(
@@ -1752,13 +1752,7 @@ pub(crate) fn project_module_lowering_with_source(
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
                     let slot_key =
                         telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
-                    let requirement_slot = generic_evidence
-                        .slot_for(&slot_key)
-                        .or_else(|| {
-                            let conformance = impl_subject_as_declaration_parameter(&selection.conformance, callable_id, snapshot)?;
-                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance, selection.requirement.clone());
-                            generic_evidence.slot_for(&slot_key)
-                        })
+                    let requirement_slot = caller_evidence_slot_for(&generic_evidence, callable_id, &slot_key, snapshot)
                         .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
                     let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
@@ -2296,7 +2290,7 @@ fn project_type_form_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> B
                 telos_semantic::types::store::TypeData::AssociatedProjection(_)
                     | telos_semantic::types::store::TypeData::TypeMemberProjection(_)
             ) {
-                projected.insert(expression.range, RuntimeTypeFormValueSpec::AbstractProjection);
+                projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
             }
         }
     }
@@ -2372,7 +2366,7 @@ fn project_for_iteration_requirement(
                     .filter(|(id, _)| id.owner == requirement.owner)
                     .map(|(id, slot)| (id.clone(), callee_generic_evidence_len + *slot))
                     .collect();
-                let antecedent_slots = project_antecedent_slots(evidence, snapshot)?;
+                let antecedent_slots = require_concrete_antecedent_slots(project_antecedent_slots(evidence, snapshot)?)?;
                 Ok(ForIterationRequirementSpec::Selected(TraitInvocationSpec {
                     selection,
                     requirement_slot,
@@ -2430,7 +2424,7 @@ fn project_for_iteration_requirement(
                     .filter(|(id, _)| id.owner == requirement.owner)
                     .map(|(id, slot)| (id.clone(), callee_generic_evidence_len + *slot))
                     .collect();
-                let antecedent_slots = project_antecedent_slots(evidence, snapshot)?;
+                let antecedent_slots = require_concrete_antecedent_slots(project_antecedent_slots(evidence, snapshot)?)?;
                 Ok(ForIterationRequirementSpec::Selected(TraitInvocationSpec {
                     selection,
                     requirement_slot,
@@ -3819,7 +3813,20 @@ fn project_callable_reference_resolution(
     }
 }
 
-pub(crate) type ProjectedAntecedentSlot = (u16, telos_semantic::impls::RequirementSelectionTemplate, telos_common::selector::Selector);
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ProjectedAntecedentSlot {
+    Selection {
+        slot: u16,
+        selection: telos_semantic::impls::RequirementSelectionTemplate,
+        selector: telos_common::selector::Selector,
+    },
+    Assumed {
+        slot: u16,
+        conformance: telos_semantic::generic_evidence::GenericConformanceKey,
+        requirement: telos_semantic::traits::TraitRequirementId,
+        selector: telos_common::selector::Selector,
+    },
+}
 
 pub(crate) fn exact_prerequisite_has_flat_runtime_environment(exact: &telos_semantic::impls::ConformanceEvidence) -> bool {
     !exact
@@ -3827,6 +3834,135 @@ pub(crate) fn exact_prerequisite_has_flat_runtime_environment(exact: &telos_sema
         .iter()
         .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
         && exact.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
+}
+
+fn project_derived_antecedent_slots(
+    constraints: &[telos_semantic::types::parameter::GenericConstraint],
+    nested: &[telos_semantic::generic_evidence::NestedGenericEvidence],
+    layout: &telos_semantic::generic_evidence::GenericEvidenceLayout,
+) -> Result<Box<[ProjectedAntecedentSlot]>, ProjectionError> {
+    use telos_semantic::generic_evidence::{GenericConformanceEvidence, GenericConformanceKey, NestedGenericEvidence};
+    use telos_semantic::types::parameter::GenericConstraint;
+
+    if constraints.len() != nested.len() {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "derived nested proof count {} does not match source constraint count {}",
+            nested.len(),
+            constraints.len()
+        )));
+    }
+
+    let mut antecedent_slots = Vec::new();
+    for (index, (constraint, nested_item)) in constraints.iter().zip(nested.iter()).enumerate() {
+        match (constraint, nested_item) {
+            (GenericConstraint::Conforms { subject, trait_ref }, NestedGenericEvidence::Conformance(nested_conformance)) => {
+                let source_conformance_key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                let actual_conformance_key = nested_conformance.key();
+                if actual_conformance_key.trait_ref != *trait_ref {
+                    return Err(ProjectionError::GenericEvidenceLayout(format!(
+                        "derived nested proof at source constraint {index} trait {:?} does not match expected source constraint trait {:?}",
+                        actual_conformance_key.trait_ref, trait_ref
+                    )));
+                }
+
+                match nested_conformance {
+                    GenericConformanceEvidence::Exact(exact) => {
+                        if !exact_prerequisite_has_flat_runtime_environment(exact) {
+                            return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                "recursive exact trait-header runtime environments are not supported",
+                            ));
+                        }
+                    }
+                    GenericConformanceEvidence::Derived(derived) => {
+                        if !derived.nested.is_empty() || !derived.impl_bindings.bindings().is_empty() {
+                            return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                "nested derived conformance runtime environments with non-empty nested evidence or type bindings are not supported",
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+
+                for (slot_key, target_slot) in layout.slots.iter().filter(|(slot_key, _)| slot_key.conformance == source_conformance_key) {
+                    match nested_conformance {
+                        GenericConformanceEvidence::Exact(exact) => {
+                            let selection = exact.requirements.get(&slot_key.requirement).cloned().ok_or_else(|| {
+                                ProjectionError::GenericEvidenceLayout(format!(
+                                    "derived conformance at source constraint {index} lacks selected requirement {:?}",
+                                    slot_key.requirement
+                                ))
+                            })?;
+                            if telos_semantic::trait_dispatch::selected_callable(&selection).is_none() {
+                                return Err(ProjectionError::GenericEvidenceLayout(format!(
+                                    "derived conformance at source constraint {index} selects non-callable runtime requirement {:?}",
+                                    slot_key.requirement
+                                )));
+                            }
+                            if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
+                                || matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. })
+                            {
+                                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                    "conditional inherent selections in derived antecedent slots are not supported without specialized runtime environment",
+                                ));
+                            }
+                            antecedent_slots.push(ProjectedAntecedentSlot::Selection {
+                                slot: *target_slot,
+                                selection,
+                                selector: slot_key.requirement.selector.clone(),
+                            });
+                        }
+                        GenericConformanceEvidence::Derived(derived) => {
+                            let selection = derived.requirements().get(&slot_key.requirement).cloned().ok_or_else(|| {
+                                ProjectionError::GenericEvidenceLayout(format!(
+                                    "derived conformance at source constraint {index} lacks selected requirement {:?}",
+                                    slot_key.requirement
+                                ))
+                            })?;
+                            if telos_semantic::trait_dispatch::selected_callable(&selection).is_none() {
+                                return Err(ProjectionError::GenericEvidenceLayout(format!(
+                                    "derived conformance at source constraint {index} selects non-callable runtime requirement {:?}",
+                                    slot_key.requirement
+                                )));
+                            }
+                            if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
+                                || matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. })
+                            {
+                                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                    "conditional inherent selections in derived antecedent slots are not supported without specialized runtime environment",
+                                ));
+                            }
+                            antecedent_slots.push(ProjectedAntecedentSlot::Selection {
+                                slot: *target_slot,
+                                selection,
+                                selector: slot_key.requirement.selector.clone(),
+                            });
+                        }
+                        GenericConformanceEvidence::Assumed(assumed) => {
+                            antecedent_slots.push(ProjectedAntecedentSlot::Assumed {
+                                slot: *target_slot,
+                                conformance: assumed.key.clone(),
+                                requirement: slot_key.requirement.clone(),
+                                selector: slot_key.requirement.selector.clone(),
+                            });
+                        }
+                        GenericConformanceEvidence::CompilerDerived(_) => {
+                            return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                "compiler-derived antecedent evidence has no runtime witness table",
+                            ));
+                        }
+                    }
+                }
+            }
+            (GenericConstraint::Equivalent { .. }, NestedGenericEvidence::Equivalent)
+            | (GenericConstraint::Subtype { .. }, NestedGenericEvidence::Subtype) => {}
+            _ => {
+                return Err(ProjectionError::GenericEvidenceLayout(format!(
+                    "derived nested proof at source constraint {index} does not align with its source constraint"
+                )));
+            }
+        }
+    }
+    Ok(antecedent_slots.into_boxed_slice())
 }
 
 pub(crate) fn project_antecedent_slots(
@@ -3843,7 +3979,12 @@ pub(crate) fn project_antecedent_slots(
                 telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
             };
             let Some(nested_sig) = nested_signature else {
-                return Ok(Box::new([]));
+                if derived.nested.is_empty() {
+                    return Ok(Box::new([]));
+                }
+                return Err(ProjectionError::GenericEvidenceLayout(
+                    "derived conformance has nested proofs but no published source signature".into(),
+                ));
             };
             let nested_layout = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
                 &nested_sig.constraints,
@@ -3851,35 +3992,7 @@ pub(crate) fn project_antecedent_slots(
                 &snapshot.trait_surfaces,
             )
             .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-
-            let mut antecedent_slots = Vec::new();
-            for (constraint, nested_item) in nested_sig.constraints.iter().zip(derived.nested.iter()) {
-                if let (
-                    telos_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref },
-                    telos_semantic::generic_evidence::NestedGenericEvidence::Conformance(nested_conformance),
-                ) = (constraint, nested_item)
-                {
-                    let conformance_key = telos_semantic::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                    for (slot_key, target_slot) in nested_layout.layout().slots.iter() {
-                        if slot_key.conformance != conformance_key {
-                            continue;
-                        }
-                        let selection = match nested_conformance {
-                            telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact_ev) => {
-                                exact_ev.requirements.get(&slot_key.requirement).cloned()
-                            }
-                            telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived_ev) => {
-                                derived_ev.requirements().get(&slot_key.requirement).cloned()
-                            }
-                            _ => None,
-                        };
-                        if let Some(selection) = selection {
-                            antecedent_slots.push((*target_slot, selection, slot_key.requirement.selector.clone()));
-                        }
-                    }
-                }
-            }
-            Ok(antecedent_slots.into_boxed_slice())
+            project_derived_antecedent_slots(&nested_sig.constraints, &derived.nested, nested_layout.layout())
         }
         telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact) => {
             let trait_sig = snapshot
@@ -3960,7 +4073,18 @@ pub(crate) fn project_antecedent_slots(
                                 .get(&slot_key.requirement)
                                 .cloned()
                                 .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(slot_key.requirement.clone()))?;
-                            antecedent_slots.push((*target_slot, selection, slot_key.requirement.selector.clone()));
+                            if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
+                                || matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. })
+                            {
+                                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                    "conditional inherent selections in exact antecedent slots are not supported without specialized runtime environment",
+                                ));
+                            }
+                            antecedent_slots.push(ProjectedAntecedentSlot::Selection {
+                                slot: *target_slot,
+                                selection,
+                                selector: slot_key.requirement.selector.clone(),
+                            });
                         }
                     }
                     (
@@ -3982,6 +4106,25 @@ pub(crate) fn project_antecedent_slots(
         }
         _ => Ok(Box::new([])),
     }
+}
+
+fn require_concrete_antecedent_slots(
+    slots: Box<[ProjectedAntecedentSlot]>,
+) -> Result<Box<[(u16, telos_semantic::impls::RequirementSelectionTemplate, telos_common::selector::Selector)]>, ProjectionError> {
+    let mut concrete = Vec::with_capacity(slots.len());
+    for slot in slots.into_vec() {
+        match slot {
+            ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+                concrete.push((slot, selection, selector));
+            }
+            ProjectedAntecedentSlot::Assumed { .. } => {
+                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                    "assumed antecedent evidence requires a caller generic context",
+                ));
+            }
+        }
+    }
+    Ok(concrete.into_boxed_slice())
 }
 
 /// Default bodies and their callers may be compiled in different import
@@ -4069,7 +4212,7 @@ fn project_trait_invocation_spec(
         .filter(|(req, _)| req.owner == selection.requirement.owner)
         .map(|(req, slot)| (req, callee_generic_evidence_len + slot))
         .collect();
-    let antecedent_slots = project_antecedent_slots(&selection.evidence, snapshot)?;
+    let antecedent_slots = require_concrete_antecedent_slots(project_antecedent_slots(&selection.evidence, snapshot)?)?;
     Ok(TraitInvocationSpec {
         selection: selection.clone(),
         requirement_slot,
@@ -4559,58 +4702,129 @@ fn data_constructor_operation(snapshot: &SemanticSnapshot, constructor: &DataCon
 }
 
 /// Re-keys an assumed conformance whose subject is an inherent-impl parameter
-/// onto the owner declaration parameter at the same position and name.
+/// or projection over an inherent-impl parameter onto the owner declaration parameter
+/// at the same position and name, or via covering substitution when present.
 ///
 /// Bodies inside `impl<N> Owner<N>` are checked against impl-owned binders,
 /// while the published callable signature states its `where` clauses over the
 /// declaration's binders; both name the same receiver argument.
-fn impl_subject_as_declaration_parameter(
+pub(crate) fn impl_subject_as_declaration_parameter(
     conformance: &telos_semantic::generic_evidence::GenericConformanceKey,
     callable_id: &CallableId,
     snapshot: &SemanticSnapshot,
 ) -> Option<telos_semantic::generic_evidence::GenericConformanceKey> {
     use telos_semantic::types::parameter::{TypeParameterOwner, TypeTerm};
-    let TypeTerm::Canonical(subject) = &conformance.subject else {
-        return None;
-    };
-    let telos_semantic::types::store::TypeData::Parameter(parameter) = snapshot.store.get(*subject) else {
-        return None;
-    };
-    let data = snapshot.store.type_parameter(*parameter);
-    if !matches!(data.owner, TypeParameterOwner::Impl(_)) {
+    let inherent_context = snapshot
+        .callable_definitions
+        .get(callable_id)
+        .and_then(|def| def.inherent_body_context.as_ref());
+    let covering = inherent_context.and_then(|ctx| ctx.covering.as_ref());
+
+    let mut subst = telos_semantic::types::substitution::TypeSubstitution::new();
+    if let Some(covering) = covering {
+        for (&impl_param, &decl_param) in &covering.impl_to_decl {
+            if let Some(decl_form) = snapshot.store.find_parameter_form(decl_param) {
+                subst.bind(impl_param, decl_form);
+            }
+        }
+    }
+    if let Some(owner) = callable_id.try_declaration_owner() {
+        if let Some(owner_sig) = snapshot.declarations.generic_signature(owner) {
+            if let Some(impl_sig) = inherent_context.and_then(|ctx| ctx.generic_signature.as_ref()) {
+                for &impl_param in impl_sig.parameters.iter() {
+                    let data = snapshot.store.type_parameter(impl_param);
+                    if matches!(data.owner, TypeParameterOwner::Impl(_)) {
+                        if let Some(&decl_param) = owner_sig.parameters.get(data.index as usize) {
+                            if snapshot.store.type_parameter(decl_param).name == data.name {
+                                if let Some(decl_form) = snapshot.store.find_parameter_form(decl_param) {
+                                    subst.bind(impl_param, decl_form);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if subst.is_empty() {
         return None;
     }
-    let owner = snapshot.declarations.generic_signature(callable_id.try_declaration_owner()?)?;
-    let &declaration_parameter = owner.parameters.get(data.index as usize)?;
-    if snapshot.store.type_parameter(declaration_parameter).name != data.name {
+
+    let mut store = (*snapshot.store).clone();
+    let mut subject_changed = false;
+    let subject = match &conformance.subject {
+        TypeTerm::Canonical(subject_id) => {
+            let subst_subject = subst.apply(&mut store, *subject_id);
+            if subst_subject != *subject_id {
+                subject_changed = true;
+                TypeTerm::Canonical(subst_subject)
+            } else {
+                conformance.subject.clone()
+            }
+        }
+        _ => conformance.subject.clone(),
+    };
+
+    let mut mapped_arguments = Vec::with_capacity(conformance.trait_ref.arguments.len());
+    let mut arguments_changed = false;
+    for &arg in conformance.trait_ref.arguments.iter() {
+        let subst_arg = subst.apply(&mut store, arg);
+        if subst_arg != arg {
+            arguments_changed = true;
+            mapped_arguments.push(subst_arg);
+        } else {
+            mapped_arguments.push(arg);
+        }
+    }
+
+    if !subject_changed && !arguments_changed {
         return None;
     }
-    let declaration_subject = snapshot.store.find_parameter_form(declaration_parameter)?;
-    Some(telos_semantic::generic_evidence::GenericConformanceKey::new(
-        TypeTerm::Canonical(declaration_subject),
-        conformance.trait_ref.clone(),
-    ))
+
+    let trait_ref = if arguments_changed {
+        telos_semantic::traits::TraitRef::new(conformance.trait_ref.declaration.clone(), mapped_arguments.into_boxed_slice())
+    } else {
+        conformance.trait_ref.clone()
+    };
+
+    Some(telos_semantic::generic_evidence::GenericConformanceKey::new(subject, trait_ref))
+}
+
+pub(crate) fn caller_evidence_slot_for(
+    caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    callable_id: &CallableId,
+    slot_key: &telos_semantic::generic_evidence::GenericEvidenceSlotKey,
+    snapshot: &SemanticSnapshot,
+) -> Option<u16> {
+    if let Some(slot) = caller_evidence.slot_for(slot_key) {
+        return Some(slot);
+    }
+    let rekeyed_conformance = impl_subject_as_declaration_parameter(&slot_key.conformance, callable_id, snapshot)?;
+    let rekeyed_slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(rekeyed_conformance, slot_key.requirement.clone());
+    caller_evidence.slot_for(&rekeyed_slot_key)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        ProjectionError, classify_realization_prerequisite_projection, contains_exact_case, static_data_argument_mapping, static_value_children,
+        ProjectedAntecedentSlot, ProjectionError, classify_realization_prerequisite_projection, contains_exact_case, project_derived_antecedent_slots, static_data_argument_mapping,
+        static_value_children,
     };
     use telos_common::selector::{Selector, SelectorSlot};
     use std::collections::BTreeSet;
     use crate::typing::RuntimeTypeRef;
     use telos_modules::identity::ModuleId;
     use telos_semantic::generic_evidence::{
-        AssumedConformanceEvidence, AssumedConformanceOrigin, DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey,
-        NestedGenericEvidence,
+        AssumedConformanceEvidence, AssumedConformanceOrigin, DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence,
+        GenericConformanceKey, GenericEvidenceLayout, GenericEvidenceSlotKey, NestedGenericEvidence,
     };
     use telos_semantic::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide, ImplId, ImplLocalId, VariantFieldId, VariantId};
     use telos_semantic::impls::{ConformanceEvidence, RequirementSelectionTemplate};
-    use telos_semantic::traits::TraitRef;
+    use telos_semantic::traits::{TraitRef, TraitRequirementId};
     use telos_semantic::types::environment::TypeEnvironment;
     use telos_semantic::types::id::TypeId;
-    use telos_semantic::types::parameter::{TypeParameterOwner, TypeTerm};
+    use telos_semantic::types::parameter::{GenericConstraint, TypeParameterOwner, TypeTerm};
     use telos_semantic::types::row::{RecordRowField, RecordRowTail, StructuralMemberPresence};
     use telos_semantic::types::store::StaticArgument;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberSelector};
@@ -4619,21 +4833,27 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    fn exact_conformance_evidence() -> Arc<ConformanceEvidence> {
+    fn exact_conformance_evidence_with_requirements(
+        trait_declaration: DeclarationId,
+        requirements: BTreeMap<TraitRequirementId, RequirementSelectionTemplate>,
+    ) -> Arc<ConformanceEvidence> {
         let module = ModuleId::universe_root();
-        let trait_declaration = DeclarationId::new(module.clone(), "Prerequisite".into());
         Arc::new(ConformanceEvidence {
             source_impl: ImplId::new(module, ImplLocalId(0)),
             exact_target: TypeId::DUMMY,
             exact_trait_ref: TraitRef::new(trait_declaration, Box::<[TypeId]>::default()),
             impl_environment: TypeEnvironment::default(),
             requirement_views: BTreeMap::new().into(),
-            requirements: BTreeMap::new().into(),
+            requirements: requirements.into(),
             associated_types: BTreeMap::new().into(),
             trait_header_contract: Box::default(),
-            trait_header_conformance_proofs: None,
+            trait_header_conformance_proofs: Some(BTreeMap::new().into()),
             fingerprint: Default::default(),
         })
+    }
+
+    fn exact_conformance_evidence() -> Arc<ConformanceEvidence> {
+        exact_conformance_evidence_with_requirements(DeclarationId::new(ModuleId::universe_root(), "Prerequisite".into()), BTreeMap::new())
     }
 
     fn assumed_prerequisite() -> NestedGenericEvidence {
@@ -4661,6 +4881,139 @@ mod tests {
         let owner = DeclarationId::new(ModuleId::universe_root(), "Realizable".into());
         let callable = CallableId::method(owner, Selector::getter("basis").expect("selector"), DispatchSide::Class);
         RequirementSelectionTemplate::ConformanceCallable { callable }
+    }
+
+    fn evidence_layout_for(requirement: TraitRequirementId, trait_ref: TraitRef) -> GenericEvidenceLayout {
+        let conformance = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), trait_ref);
+        GenericEvidenceLayout::new(vec![(GenericEvidenceSlotKey::new(conformance, requirement), 4)].into_boxed_slice())
+    }
+
+    #[test]
+    fn derived_antecedent_projection_validates_order_and_runtime_selections() {
+        let module = ModuleId::universe_root();
+        let trait_declaration = DeclarationId::new(module.clone(), "Prerequisite".into());
+        let requirement = TraitRequirementId {
+            owner: trait_declaration.clone(),
+            selector: Selector::getter("basis").expect("selector"),
+            side: DispatchSide::Class,
+        };
+        let trait_ref = TraitRef::new(trait_declaration.clone(), Box::<[TypeId]>::default());
+        let constraints = [
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(TypeId::DUMMY),
+                trait_ref: trait_ref.clone(),
+            },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(TypeId::DUMMY),
+                right: TypeTerm::Canonical(TypeId::DUMMY),
+            },
+            GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(TypeId::DUMMY),
+                upper: TypeTerm::Canonical(TypeId::DUMMY),
+            },
+        ];
+        let selection = conformance_callable();
+        let exact = exact_conformance_evidence_with_requirements(trait_declaration, BTreeMap::from([(requirement.clone(), selection.clone())]));
+        let nested = [
+            NestedGenericEvidence::Conformance(GenericConformanceEvidence::Exact(exact)),
+            NestedGenericEvidence::Equivalent,
+            NestedGenericEvidence::Subtype,
+        ];
+
+        let projected = project_derived_antecedent_slots(&constraints, &nested, &evidence_layout_for(requirement.clone(), trait_ref.clone()))
+            .expect("well-aligned conformance/equivalence/subtype proofs project completely");
+        assert_eq!(projected.len(), 1, "static proof placeholders do not create runtime slots");
+        assert_eq!(
+            projected[0],
+            ProjectedAntecedentSlot::Selection {
+                slot: 4,
+                selection: selection.clone(),
+                selector: requirement.selector.clone(),
+            },
+            "the original layout slot and selected callable are preserved"
+        );
+
+        let owner = DeclarationId::new(module.clone(), "Caller".into());
+        let assumed_conformance_key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), trait_ref.clone());
+        let assumed_nested = [
+            NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(
+                AssumedConformanceEvidence {
+                    key: assumed_conformance_key.clone(),
+                    origin: AssumedConformanceOrigin::GenericParameter {
+                        owner: TypeParameterOwner::Declaration(owner.clone()),
+                    },
+                },
+            )),
+            NestedGenericEvidence::Equivalent,
+            NestedGenericEvidence::Subtype,
+        ];
+        let assumed_projected = project_derived_antecedent_slots(&constraints, &assumed_nested, &evidence_layout_for(requirement.clone(), trait_ref.clone()))
+            .expect("assumed antecedent evidence projects with forwarded provenance");
+        assert_eq!(
+            assumed_projected[0],
+            ProjectedAntecedentSlot::Assumed {
+                slot: 4,
+                conformance: assumed_conformance_key,
+                requirement: requirement.clone(),
+                selector: requirement.selector.clone(),
+            }
+        );
+
+        let wrong_trait_ref = TraitRef::new(DeclarationId::new(module, "OtherTrait".into()), Box::<[TypeId]>::default());
+        let wrong_exact = exact_conformance_evidence_with_requirements(requirement.owner.clone(), BTreeMap::from([(requirement.clone(), selection)]));
+        let wrong_nested = [
+            NestedGenericEvidence::Conformance(GenericConformanceEvidence::Exact(wrong_exact)),
+            NestedGenericEvidence::Equivalent,
+            NestedGenericEvidence::Subtype,
+        ];
+        let wrong_constraints = [
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(TypeId::DUMMY),
+                trait_ref: wrong_trait_ref,
+            },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(TypeId::DUMMY),
+                right: TypeTerm::Canonical(TypeId::DUMMY),
+            },
+            GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(TypeId::DUMMY),
+                upper: TypeTerm::Canonical(TypeId::DUMMY),
+            },
+        ];
+        assert!(
+            project_derived_antecedent_slots(&wrong_constraints, &wrong_nested, &GenericEvidenceLayout::empty()).is_err(),
+            "mismatched nested evidence conformance key must be rejected"
+        );
+
+        assert!(
+            project_derived_antecedent_slots(&constraints[..1], &nested, &GenericEvidenceLayout::empty()).is_err(),
+            "nested evidence count must match the source constraint count"
+        );
+
+        let mismatched = [NestedGenericEvidence::Subtype];
+        assert!(
+            project_derived_antecedent_slots(&constraints[1..2], &mismatched, &GenericEvidenceLayout::empty()).is_err(),
+            "a subtype proof cannot stand in for an equivalence constraint"
+        );
+
+        let missing_selection = exact_conformance_evidence_with_requirements(requirement.owner.clone(), BTreeMap::new());
+        let missing = [NestedGenericEvidence::Conformance(GenericConformanceEvidence::Exact(missing_selection))];
+        assert!(
+            project_derived_antecedent_slots(&constraints[..1], &missing, &evidence_layout_for(requirement.clone(), trait_ref.clone())).is_err(),
+            "every required conformance slot must have a selected requirement"
+        );
+
+        let component = DataComponentId::new(requirement.owner.clone(), 0);
+        let data_selection = RequirementSelectionTemplate::DataComponent {
+            component,
+            specialized_type: TypeId::DUMMY,
+        };
+        let data_evidence = exact_conformance_evidence_with_requirements(requirement.owner.clone(), BTreeMap::from([(requirement.clone(), data_selection)]));
+        let data_nested = [NestedGenericEvidence::Conformance(GenericConformanceEvidence::Exact(data_evidence))];
+        assert!(
+            project_derived_antecedent_slots(&constraints[..1], &data_nested, &evidence_layout_for(requirement, trait_ref)).is_err(),
+            "a data-component selection cannot leave a runtime conformance slot empty"
+        );
     }
 
     #[test]

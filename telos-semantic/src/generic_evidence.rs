@@ -96,6 +96,15 @@ impl DerivedConformanceEvidence {
             DerivedConformanceOrigin::GuardedRule { rule, .. } => &rule.requirement_views,
         }
     }
+
+    pub fn key(&self) -> GenericConformanceKey {
+        match &self.origin {
+            DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.conformance_key(),
+            DerivedConformanceOrigin::GuardedRule { exact_subject, exact_trait_ref, .. } => {
+                GenericConformanceKey::new(TypeTerm::Canonical(*exact_subject), exact_trait_ref.clone())
+            }
+        }
+    }
 }
 
 /// Exact category of compiler-derived capability proved from structural facts.
@@ -124,6 +133,17 @@ pub enum GenericConformanceEvidence {
     Assumed(AssumedConformanceEvidence),
     Derived(Arc<DerivedConformanceEvidence>),
     CompilerDerived(Arc<CompilerDerivedConformanceEvidence>),
+}
+
+impl GenericConformanceEvidence {
+    pub fn key(&self) -> GenericConformanceKey {
+        match self {
+            GenericConformanceEvidence::Exact(exact) => exact.conformance_key(),
+            GenericConformanceEvidence::Assumed(assumed) => assumed.key.clone(),
+            GenericConformanceEvidence::Derived(derived) => derived.key(),
+            GenericConformanceEvidence::CompilerDerived(cd) => cd.key.clone(),
+        }
+    }
 }
 
 /// Status of an active or completed proof goal in the recursive memo table.

@@ -1,6 +1,8 @@
-use crate::semantic::support::WorkspaceFixture;
+use crate::semantic::support::{Fixture, WorkspaceFixture};
 use telos_semantic::{
     db::{CancellationToken, QueryBudget},
+    diagnostic::DiagnosticCode,
+    identity::DispatchSide,
     static_eval::{StaticEvalOutcome, StaticEvaluator},
     static_value::{StaticValueData, StaticValueStore},
     types::id::TypeId,
@@ -89,6 +91,14 @@ type Bare: Type = <Left as ProductLaw<Right>>::Output
     let reduced = evaluate_type(&fixture, "Bare");
     let diagnostics = fixture.analysis.snapshot.all_diagnostics().map(|d| format!("{:?}", d.code)).collect::<Vec<_>>();
     eprintln!("no-evidence projection: reduced={reduced:?} diagnostics={diagnostics:?}");
+    let bare = fixture.analysis.snapshot.static_definition(&fixture.decl("main", "Bare"));
+    assert!(
+        !diagnostics.is_empty() || bare.and_then(|definition| definition.checked_body.as_ref()).is_some(),
+        "an unsupported projection must be rejected diagnostically or retain a checked static body; missing definitions are not evidence; source shard contains alias: {}; product exists: {}",
+        fixture.analysis.snapshot.semantic_structure_shards.get(fixture.module("main"))
+            .is_some_and(|shard| shard.alias_sources.contains_key(&fixture.decl("main", "Bare"))),
+        bare.is_some(),
+    );
     assert!(
         !diagnostics.is_empty() || reduced.is_err(),
         "a projection with no conformance evidence must be rejected or remain unreduced, got {reduced:?}"
@@ -243,4 +253,169 @@ fn const_product_reaches_projected_canonical_statically() {
         "a class-side send on an evidenced projection must resolve statically: {:#?}",
         diagnostics(&fixture)
     );
+}
+
+#[test]
+fn static_while_loop_proof_condition_scope() {
+    let source = r#"
+trait ProductLaw<Rhs: Type> {
+  type Output
+}
+
+impl ProductLaw<String> for Int {
+  type Output = Bool
+}
+
+type WhileProduct<A: Type, B: Type>: Type {
+  while Conforms<A, ProductLaw<B>> {
+    return (<A as ProductLaw<B>>::Output)
+  }
+  throw Error.new("MissingKindLaw.product")
+}
+
+type WhileFalse<A: Type, B: Type>: Type {
+  while Conforms<A, ProductLaw<B>> {
+    return (<A as ProductLaw<B>>::Output)
+  }
+  return String
+}
+
+type WhileContinue<A: Type, B: Type>: Type {
+  let mut x = 0
+  while Conforms<A, ProductLaw<B>> {
+    if x == 0 {
+      x = 1
+      continue
+    }
+    return (<A as ProductLaw<B>>::Output)
+  }
+  throw Error.new("Missing")
+}
+
+type WhileBreak<A: Type, B: Type>: Type {
+  while Conforms<A, ProductLaw<B>> {
+    break
+  }
+  return String
+}
+
+type ExpectedBool: Type = Bool
+type ExpectedString: Type = String
+type ReducedProduct: Type = WhileProduct<Int, String>
+type ReducedFalse: Type = WhileFalse<String, Int>
+type ReducedContinue: Type = WhileContinue<Int, String>
+type ReducedBreak: Type = WhileBreak<Int, String>
+"#;
+
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "{:#?}", diagnostics(&fixture));
+
+    let expected_bool = evaluate_type(&fixture, "ExpectedBool").expect("Bool");
+    let expected_string = evaluate_type(&fixture, "ExpectedString").expect("String");
+
+    let product = evaluate_type(&fixture, "ReducedProduct").expect("WhileProduct reduces to Bool");
+    assert_eq!(product, expected_bool);
+
+    let false_path = evaluate_type(&fixture, "ReducedFalse").expect("WhileFalse body skipped, returns String");
+    assert_eq!(false_path, expected_string);
+
+    let continue_path = evaluate_type(&fixture, "ReducedContinue").expect("WhileContinue reaches second iteration and returns Bool");
+    assert_eq!(continue_path, expected_bool);
+
+    let break_path = evaluate_type(&fixture, "ReducedBreak").expect("WhileBreak exits loop and returns String");
+    assert_eq!(break_path, expected_string);
+}
+
+#[test]
+fn open_branch_proof_refinement_typechecks_without_closed_specialization() {
+    let source = r#"
+trait ProductKind<Rhs: Type> {
+  type Output
+}
+
+type Resolve<A: Type, B: Type>: Type {
+  if Conforms<A, ProductKind<B>> {
+    return (<A as ProductKind<B>>::Output)
+  }
+  return Int
+}
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "open projection inside Conforms branch must typecheck: {:#?}", diagnostics(&fixture));
+}
+
+#[test]
+fn branch_local_proof_refinement_escape_is_rejected_at_join() {
+    let source = r#"
+trait ProductKind<Rhs: Type> {
+  type Output
+}
+
+type Escaping<A: Type, B: Type>: Type {
+  if Conforms<A, ProductKind<B>> {
+    (<A as ProductKind<B>>::Output)
+  } else {
+    Int
+  }
+}
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    let diags = diagnostics(&fixture);
+    assert!(
+        diags.iter().any(|d| d.contains("ProofRefinementEscape") || d.contains("escapes into joined context")),
+        "escaping branch proof must be rejected with proof.refinement.escape, got: {diags:#?}"
+    );
+}
+
+#[test]
+fn consumed_branch_proof_does_not_taint_a_later_independent_result() {
+    let source = r#"
+trait ProductKind<Rhs: Type> {
+  type Output
+}
+
+type Independent<A: Type, B: Type>: Type {
+  if Conforms<A, ProductKind<B>> {
+    let projected = (<A as ProductKind<B>>::Output)
+  }
+  let independent = if true { 1 } else { 2 }
+  return Int
+}
+"#;
+    let baseline = source.replace("(<A as ProductKind<B>>::Output)", "Int");
+    let baseline_fixture = WorkspaceFixture::new().module("main", baseline.as_str()).analyze();
+    assert!(diagnostics(&baseline_fixture).is_empty(), "independent control case must be valid: {:#?}", diagnostics(&baseline_fixture));
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "an unused branch-local proof must not taint a later result: {:#?}", diagnostics(&fixture));
+}
+
+#[test]
+fn open_runtime_proof_branch_does_not_publish_runtime_evidence() {
+    let fixture = Fixture::new_allowing_internal_incidents(
+        r#"
+trait ProductLaw {}
+
+class Probe {
+  @class
+  consume<T>(_ value: T) -> Unit where T |= ProductLaw {}
+
+  @class
+  run<T: Type>(_ value: T) -> Unit {
+    if Conforms<T, ProductLaw> {
+      Probe.consume(value)
+    }
+  }
+}
+"#,
+    );
+    let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    let call = fixture.expression(run, "Probe.consume(value)");
+
+    assert!(
+        call.call_specialization.is_none(),
+        "an open runtime proof condition must not invent a conformance witness or call specialization: {call:#?}"
+    );
+    fixture.assert_diagnostic(DiagnosticCode::ProofRefinementOpenRuntimeCondition, 1);
+    fixture.assert_diagnostic(DiagnosticCode::GenericConstraintUnsatisfied, 1);
+    fixture.assert_no_internal_incidents();
 }

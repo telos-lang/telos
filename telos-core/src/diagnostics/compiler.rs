@@ -188,6 +188,9 @@ impl CompilerError {
             IllegalStaticOnVariantMember(_, span) => ("variant.static_member_illegal", User, Some(*span), no_spans),
             MissingImplLoweringSemantics(span) => ("compiler.missing_impl_lowering_semantics", Internal, Some(*span), no_spans),
             ImplCallableMismatch(span) => ("compiler.impl_callable_mismatch", Internal, Some(*span), no_spans),
+            StaticTypeFormHasNoRuntimeValue { range } => {
+                ("compiler.static_type_form_has_no_runtime_value", Unsupported, Some(*range), no_spans)
+            }
         }
     }
 }

@@ -209,6 +209,15 @@ impl LinkedTypeResolver {
                 .collect();
         }
     }
+
+    fn is_known_declaration(&self, decl: &DeclarationId) -> bool {
+        self.known_declarations.contains(decl)
+            || self
+                .static_definitions
+                .read()
+                .ok()
+                .is_some_and(|defs| defs.contains_key(decl))
+    }
 }
 
 impl TypeResolver for LinkedTypeResolver {
@@ -330,7 +339,7 @@ impl TypeResolver for LinkedTypeResolver {
         if members.is_empty() {
             // 1. Local declaration in current_module.
             let local_decl = DeclarationId::new(current_module.clone(), root.into());
-            if self.known_declarations.contains(&local_decl) {
+            if self.is_known_declaration(&local_decl) {
                 return Some(local_decl);
             }
 
@@ -340,7 +349,7 @@ impl TypeResolver for LinkedTypeResolver {
                     if let Some(binding) = sem_mod.imports.get(root) {
                         if let SymbolicImportTarget::Binding(sym) = &binding.target {
                             let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
-                            if self.known_declarations.contains(&decl) {
+                            if self.is_known_declaration(&decl) {
                                 return Some(decl);
                             }
                         }
@@ -351,7 +360,7 @@ impl TypeResolver for LinkedTypeResolver {
                 if let Some(&import_id) = linked_mod.bindings.imports.get::<str>(root) {
                     if let Some(LinkedReadSpec::Binding(sym)) = linked_mod.linked_reads.get(import_id.0 as usize) {
                         let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
-                        if self.known_declarations.contains(&decl) {
+                        if self.is_known_declaration(&decl) {
                             return Some(decl);
                         }
                     }
@@ -365,7 +374,7 @@ impl TypeResolver for LinkedTypeResolver {
                         match &export.target {
                             telos_modules::interface::LinkedExportTarget::Binding(sym) => {
                                 let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
-                                if self.known_declarations.contains(&decl) {
+                                if self.is_known_declaration(&decl) {
                                     return Some(decl);
                                 }
                             }
@@ -379,7 +388,7 @@ impl TypeResolver for LinkedTypeResolver {
                     match &export.target {
                         telos_modules::interface::LinkedExportTarget::Binding(sym) => {
                             let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
-                            if self.known_declarations.contains(&decl) {
+                            if self.is_known_declaration(&decl) {
                                 return Some(decl);
                             }
                         }
@@ -393,7 +402,7 @@ impl TypeResolver for LinkedTypeResolver {
             // source-owned DeclarationId.
             if let Some(decl) = self.prelude_types.get(root) {
                 let builtin_classifier = crate::typing_builtins::TypingBuiltins::shared().is_some_and(|builtins| builtins.classify(decl).is_some());
-                if self.known_declarations.contains(decl) || builtin_classifier {
+                if self.is_known_declaration(decl) || builtin_classifier {
                     return Some(decl.clone());
                 }
             }
@@ -422,7 +431,7 @@ impl TypeResolver for LinkedTypeResolver {
                             if let Some(export) = export {
                                 if let telos_modules::interface::LinkedExportTarget::Binding(symbol) = &export.target {
                                     let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
-                                    if self.known_declarations.contains(&declaration) {
+                                    if self.is_known_declaration(&declaration) {
                                         return Some(declaration);
                                     }
                                 }
@@ -440,7 +449,7 @@ impl TypeResolver for LinkedTypeResolver {
                             return None;
                         };
                         let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
-                        if self.known_declarations.contains(&declaration) {
+                        if self.is_known_declaration(&declaration) {
                             return Some(declaration);
                         }
                     }

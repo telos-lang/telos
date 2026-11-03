@@ -200,6 +200,8 @@ pub(crate) struct Compiler<'vm> {
     pub(crate) conditional_method_objects: std::collections::HashMap<CallableId, ObjRef>,
     /// Optimization mode governing representation-aware product scalar replacement (PDR-0035 / LANG005.C1.P2).
     pub(crate) product_optimization_mode: product_opt::ProductOptimizationMode,
+    /// Whether the expression currently being compiled is the receiver of a class-side invocation.
+    pub(crate) is_class_side_receiver: bool,
 }
 
 impl<'vm> Compiler<'vm> {
@@ -253,6 +255,7 @@ impl<'vm> Compiler<'vm> {
             inherent_impl_defs: BTreeMap::new(),
             conditional_method_objects: std::collections::HashMap::new(),
             product_optimization_mode,
+            is_class_side_receiver: false,
             static_const_scopes: vec![std::collections::HashSet::new()],
             global_static_constants: std::collections::HashSet::new(),
             predeclared_static_constants: std::collections::HashSet::new(),
@@ -281,6 +284,38 @@ impl<'vm> Compiler<'vm> {
     /// Returns lowering semantics if attached.
     pub(crate) fn lowering(&self) -> Option<&crate::modules::semantic_lowering::ModuleLoweringSemantics> {
         self.lowering.as_deref()
+    }
+
+    /// Reports whether the invocation at the given range and interpolation site targets a class-side callable.
+    pub(crate) fn is_class_side_invocation(
+        &self,
+        range: SourceRange,
+        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
+    ) -> bool {
+        let Some(lowering) = self.lowering() else { return false; };
+        lowering.trait_requirement_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
+        })
+        || lowering.trait_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                && spec.selection.requirement.side == telos_semantic::identity::DispatchSide::Class
+        })
+        || lowering.conditional_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                && spec.side == telos_semantic::identity::DispatchSide::Class
+        })
+        || lowering.associated.iter().any(|(site, spec)| {
+            site.range == range
+                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                && matches!(spec, crate::modules::semantic_lowering::AssociatedLoweringSpec::InvokeResolvedAssociated {
+                    target: crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. },
+                    ..
+                } if callable.side == telos_semantic::identity::DispatchSide::Class)
+        })
     }
 
     /// Bootstrap-owned Universe modules may spell implementation

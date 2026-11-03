@@ -49,6 +49,22 @@ let py = p.y
 }
 
 #[test]
+fn data_instance_methods_read_components_implicitly() {
+    let src = r#"
+data Scale(_ factor: Int)
+
+impl Scale {
+  call(_ value: Int) -> Int = value * factor
+}
+
+let thousand = Scale(1000)
+let scaled = thousand(5)
+"#;
+    let (vm, main_mod) = run_inline(src).expect("an instance method should read its data component through implicit self");
+    assert_eq!(vm.heap.module(main_mod).get(vm.interner.find("scaled").unwrap()), Some(Value::int(5000)));
+}
+
+#[test]
 fn data_record_construction_and_access() {
     let src = r#"
 data User {

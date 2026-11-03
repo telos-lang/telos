@@ -32,7 +32,7 @@ impl Default for ValidationLimits {
     fn default() -> Self {
         Self {
             max_artifact_bytes: 256 * 1024 * 1024,         // 256 MiB
-            max_total_allocation_bytes: 512 * 1024 * 1024, // 512 MiB
+            max_total_allocation_bytes: 1024 * 1024 * 1024, // 1 GiB
             max_section_count: 64,
             max_encoded_section_bytes: 128 * 1024 * 1024, // 128 MiB
             max_decoded_section_bytes: 320 * 1024 * 1024, // 320 MiB; canonical semantic authority may expand beyond 256 MiB

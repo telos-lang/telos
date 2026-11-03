@@ -126,7 +126,7 @@ let result = value.isSome
         .find(|recipe| recipe.callable.selector.as_ref() == "isSome")
         .expect("Option.isSome must retain its call-entry recipe");
     assert!(
-        matches!(recipe.bindings.as_ref(), [(_, RuntimeTypeRecipe::Closed(_))]),
+        !recipe.bindings.is_empty() && recipe.bindings.iter().all(|(_, binding)| matches!(binding, RuntimeTypeRecipe::Closed(_))),
         "concrete Option<Int>.isSome must lower Option.T as Closed(Int), got {recipe:?}"
     );
 
@@ -140,10 +140,12 @@ let result = value.isSome
         })
         .expect("concrete generic getter must emit InvokeSpecialized");
     let runtime_recipe = runtime_chunk.executable_semantics.call_environment_recipe(recipe_index);
-    assert!(matches!(
-        runtime_recipe.bindings.as_ref(),
-        [(_, RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. }))] if *pool != MetadataPoolId(0)
-    ));
+    assert!(
+        !runtime_recipe.bindings.is_empty()
+            && runtime_recipe.bindings.iter().all(|(_, binding)| {
+                matches!(binding, RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. }) if *pool != MetadataPoolId(0))
+            })
+    );
     assert!(
         _vm.typing_registry.pool_count() > 1,
         "full Universe VM must keep canonical and user metadata pools distinct"
@@ -166,7 +168,7 @@ class Probe<T> {
         .collect();
     assert_eq!(recipes.len(), 1, "generic Probe should have one Option.isSome recipe");
     assert!(
-        matches!(recipes[0].bindings.as_ref(), [(_, RuntimeTypeRecipe::Template(_))]),
+        !recipes[0].bindings.is_empty() && recipes[0].bindings.iter().all(|(_, binding)| matches!(binding, RuntimeTypeRecipe::Template(_))),
         "generic Probe<T>.check must forward Probe.T as a template, got {:?}",
         recipes[0]
     );
@@ -276,4 +278,53 @@ let dynamic_value = make(*args)
     assert!(candidates.iter().all(|candidate| candidate.target.is_some()));
     assert!(candidates[0].operation.slots.is_empty());
     assert_eq!(candidates[1].operation.slots.as_ref(), [SelectorSlot::Positional]);
+}
+
+#[test]
+fn static_only_projection_type_form_has_no_runtime_value() {
+    let source = r#"
+trait ProductKind<Rhs> {
+  type Output
+}
+class Box<K, R> where K |= ProductKind<R> {
+  run() {
+    let _ = (<K as ProductKind<R>>::Output)
+  }
+}
+"#;
+    let err = match compile_inline(source) {
+        Err(err) => err,
+        Ok(_) => panic!("abstract projection in value position must fail compilation"),
+    };
+    assert!(
+        matches!(
+            err,
+            PhError::Compile(telos_core::compiler::lib::CompilerError::StaticTypeFormHasNoRuntimeValue { .. })
+        ),
+        "expected StaticTypeFormHasNoRuntimeValue, got {err:?}"
+    );
+}
+
+#[test]
+fn class_side_invocation_on_associated_projection_compiles() {
+    let source = r#"
+trait ProductKind<Rhs> {
+  type Output
+}
+trait CanonicalKind {
+  @class canonical -> Self
+}
+class Box<K, R>
+  where
+    K |= ProductKind<R>,
+    <K as ProductKind<R>>::Output |= CanonicalKind
+{
+  run() {
+    let _ = (<K as ProductKind<R>>::Output).canonical
+  }
+}
+"#;
+    if let Err(err) = compile_inline(source) {
+        panic!("class-side invocation on associated projection must compile: {err:?}");
+    }
 }

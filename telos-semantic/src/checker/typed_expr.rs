@@ -49,6 +49,8 @@ pub struct TypedExpression {
     /// Query-local premises for executable construction; never serialized.
     pub(crate) publication_dependencies: super::sequence_publication::PublicationDependencies,
     pub binding_read_safety: Option<crate::checker::flow::BindingReadSafety>,
+    /// Branch proof facts consumed during analysis of this expression.
+    pub proof_dependencies: crate::proof_fact::ProofDependencySet,
 }
 
 impl TypedExpression {
@@ -101,6 +103,7 @@ impl TypedExpression {
             symbolic_result: None,
             publication_dependencies: Default::default(),
             binding_read_safety: None,
+            proof_dependencies: Default::default(),
         }
     }
 
@@ -126,6 +129,7 @@ impl TypedExpression {
             symbolic_result: None,
             publication_dependencies: Default::default(),
             binding_read_safety: None,
+            proof_dependencies: Default::default(),
         }
     }
 
@@ -151,6 +155,7 @@ impl TypedExpression {
             symbolic_result: None,
             publication_dependencies: Default::default(),
             binding_read_safety: None,
+            proof_dependencies: Default::default(),
         }
     }
 
@@ -173,6 +178,7 @@ impl TypedExpression {
             symbolic_result: None,
             publication_dependencies: Default::default(),
             binding_read_safety: None,
+            proof_dependencies: Default::default(),
         }
     }
 
@@ -195,7 +201,18 @@ impl TypedExpression {
             symbolic_result: None,
             publication_dependencies: Default::default(),
             binding_read_safety: None,
+            proof_dependencies: Default::default(),
         }
+    }
+
+    pub fn with_proof_dependency(mut self, fact: crate::proof_fact::ProofFact) -> Self {
+        self.proof_dependencies.insert(fact);
+        self
+    }
+
+    pub fn with_proof_dependencies(mut self, deps: crate::proof_fact::ProofDependencySet) -> Self {
+        self.proof_dependencies.extend(&deps);
+        self
     }
 
     pub fn with_denotation(mut self, denotation: SemanticDenotation) -> Self {

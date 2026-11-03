@@ -2151,7 +2151,10 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     use telos_compiler_artifact::semantic::aggregates::{TraitRefV1, TypeTermV1};
     use telos_compiler_artifact::semantic::operational::{OperationalOpV1, ProofPredicateGoalV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeV1};
-    use telos_compiler_artifact::semantic::world::{GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10};
+    use telos_compiler_artifact::semantic::world::{
+        EnumRequirementSourceV1, GenericConformanceKeyV1, TraitSurfaceRecordV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
+        SEMANTIC_WORLD_SCHEMA_V10,
+    };
 
     let bool_declaration = StableDeclarationRef {
         module: StableModuleRef {
@@ -2187,6 +2190,16 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
         right: ArtifactTypeId(right),
     };
 
+    let legacy = with_root(OperationalOpV1::Tuple { elements: vec![] });
+    let legacy_bytes = legacy.encode().expect("legacy-compatible world encodes");
+    for schema in [SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10] {
+        let mut bytes = legacy_bytes.clone();
+        bytes[..4].copy_from_slice(&schema.to_le_bytes());
+        let decoded = SemanticWorldV4::decode(&bytes, &Default::default())
+            .unwrap_or_else(|error| panic!("legacy-compatible world remains readable in schema V{schema}: {error}"));
+        assert_eq!(decoded, legacy, "legacy-compatible world decodes without changing its content in schema V{schema}");
+    }
+
     let valid = with_root(predicate(equivalent(1, 0), ArtifactTypeId(0)));
     valid.validate(&Default::default()).expect("closed symbolic goal with Bool result validates");
     let encoded = valid.encode().expect("proof predicate world encodes");
@@ -2194,12 +2207,14 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("schema V10 decodes the symbolic goal");
     assert_eq!(decoded, valid, "proof predicate goal survives the codec exactly");
 
-    let mut relabeled_v9 = encoded;
-    relabeled_v9[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V9.to_le_bytes());
-    assert!(
-        SemanticWorldV4::decode(&relabeled_v9, &Default::default()).is_err(),
-        "schema V9 must reject the V10-only proof predicate tag"
-    );
+    for schema in [SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9] {
+        let mut relabeled = encoded.clone();
+        relabeled[..4].copy_from_slice(&schema.to_le_bytes());
+        assert!(
+            SemanticWorldV4::decode(&relabeled, &Default::default()).is_err(),
+            "schema V{schema} must reject the V10-only proof predicate tag"
+        );
+    }
 
     let reject = |world: SemanticWorldV4, why: &str| assert!(world.validate(&Default::default()).is_err(), "{why}");
     reject(with_root(predicate(equivalent(1, 0), ArtifactTypeId(1))), "result domain must be Bool");
@@ -2219,4 +2234,29 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
         )),
         "conformance goal needs a nominal trait surface",
     );
+
+    let mut wrong_arity = with_root(predicate(
+        ProofPredicateGoalV1::Conforms {
+            key: GenericConformanceKeyV1 {
+                subject: TypeTermV1::Canonical { ty: ArtifactTypeId(1) },
+                trait_ref: TraitRefV1 {
+                    declaration: owner_ref(),
+                    arguments: vec![ArtifactTypeId(0)],
+                },
+            },
+        },
+        ArtifactTypeId(0),
+    ));
+    wrong_arity.trait_surfaces.push(TraitSurfaceRecordV1 {
+        declaration: owner_ref(),
+        generic_signature: None,
+        header_source: EnumRequirementSourceV1 {
+            module: owner_ref().module,
+            range: SpanV1 { start: 0, end: 0 },
+        },
+        members: vec![],
+        associated_types: vec![],
+        diagnostics: vec![],
+    });
+    reject(wrong_arity, "conformance goal must match the trait surface's zero-argument arity");
 }

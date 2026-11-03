@@ -200,6 +200,57 @@ fn generic_trait_publishes_declaration_owned_header_without_nominal_type_entry()
 }
 
 #[test]
+fn generic_trait_header_prerequisite_unblocks_qualified_projection_alias() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+trait ProductLaw<Rhs: Type> { type Output }
+class Left {}
+class Right {}
+type Bare: Type = <Left as ProductLaw<Right>>::Output
+"#,
+        )
+        .analyze();
+    let trait_declaration = fixture.decl("main", "ProductLaw");
+    let header = fixture
+        .analysis
+        .snapshot
+        .trait_headers
+        .get(&trait_declaration)
+        .expect("generic trait header is published");
+    assert_eq!(header.generic_signature.as_ref().expect("generic signature").parameters.len(), 1);
+    assert!(
+        fixture.analysis.snapshot.type_aliases.get(&fixture.decl("main", "Bare")).is_some(),
+        "the qualified projection alias must not remain blocked on the trait header"
+    );
+}
+
+#[test]
+fn trait_header_waits_for_alias_signature_prerequisite() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Upper: Type = Object
+trait Bounded<T: Type> where T <: Upper {}
+"#,
+        )
+        .analyze();
+    let alias = fixture.decl("main", "Upper");
+    assert!(fixture.analysis.snapshot.type_aliases.get(&alias).is_some(), "alias prerequisite is published");
+    let trait_declaration = fixture.decl("main", "Bounded");
+    let signature = fixture
+        .analysis
+        .snapshot
+        .trait_headers
+        .get(&trait_declaration)
+        .and_then(|header| header.generic_signature.as_ref())
+        .expect("trait signature resolves after its alias prerequisite");
+    assert_eq!(signature.constraints.len(), 1, "where-clause contract is retained");
+}
+
+#[test]
 fn user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence() {
     let fixture = WorkspaceFixture::new()
         .module(

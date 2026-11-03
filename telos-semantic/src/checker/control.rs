@@ -7,6 +7,7 @@ use crate::checker::expression::analyze_expression;
 use crate::checker::flow::FlowState;
 use crate::checker::statement::check_statement;
 use crate::checker::typed_expr::TypedExpression;
+use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, join_type_knowledge};
 use telos_ast::ast::{Expr, Statement};
 use telos_common::range::SourceRange;
@@ -391,6 +392,63 @@ pub(crate) fn join_branch_results(
         }
     } else {
         typed.knowledge = TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::ExistentialEscape);
+    }
+
+    // Validate that branch-local proof dependencies do not escape into the joined context (D7).
+    let proof_escape = local_values
+        .iter()
+        .filter_map(|(value, reachable)| {
+            if *reachable {
+                value.as_ref().map(|v| &v.proof_dependencies)
+            } else {
+                None
+            }
+        })
+        .find_map(|deps| {
+            let unfulfilled = deps.unfulfilled_by(&ctx.flow.proofs.positive);
+            if unfulfilled.is_empty() {
+                None
+            } else {
+                Some(unfulfilled)
+            }
+        });
+
+    if let Some(escaping_facts) = proof_escape {
+        let fact_descriptions = escaping_facts
+            .iter()
+            .map(|fact| match fact {
+                crate::proof_fact::ProofFact::Conforms { key } => {
+                    let subject_str = match &key.subject {
+                        crate::types::parameter::TypeTerm::Canonical(ty) => ctx.store.format_type(*ty),
+                        other => format!("{other:?}"),
+                    };
+                    format!("`{} |= {}`", subject_str, key.trait_ref.declaration.name)
+                }
+                crate::proof_fact::ProofFact::Equal { left, right } => {
+                    format!("`{} == {}`", ctx.store.format_type(*left), ctx.store.format_type(*right))
+                }
+                crate::proof_fact::ProofFact::Subtype { lower, upper } => {
+                    format!("`{} <: {}`", ctx.store.format_type(*lower), ctx.store.format_type(*upper))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ProofRefinementEscape,
+            format!("branch-local proof refinement evidence ({fact_descriptions}) escapes into joined context"),
+            whole_range,
+        ));
+    }
+
+    for (value, reachable) in &local_values {
+        if *reachable && let Some(val) = value {
+            for fact in &val.proof_dependencies.facts {
+                if ctx.flow.proofs.positive.contains(fact) {
+                    typed.proof_dependencies.insert(fact.clone());
+                }
+            }
+        }
     }
 
     let mut explanation_parents = Vec::new();

@@ -478,6 +478,9 @@ fn lower_block(block: &LexicalBlock, body: &CheckedStaticBody, values: &mut Stat
                 };
                 statements.push(OperationalNode::Return(val));
             }
+            Statement::Throw { .. } => {
+                statements.push(OperationalNode::Raise);
+            }
             _ => return Err(referential("unsupported statement in static block")),
         }
     }
@@ -625,14 +628,14 @@ pub fn register_operational_template_roots(
                     walk(v, static_context, type_context, owner, ordinal)?;
                 }
             }
+            OperationalNode::Raise => {}
             OperationalNode::ReadReceiver
             | OperationalNode::Call { .. }
             | OperationalNode::ComponentProjection { .. }
             | OperationalNode::While { .. }
             | OperationalNode::Break
             | OperationalNode::Continue
-            | OperationalNode::Match { .. }
-            | OperationalNode::Raise => return Err(referential("callable operational node has no portable encoding")),
+            | OperationalNode::Match { .. } => return Err(referential("callable operational node has no portable encoding")),
         }
         Ok(())
     }

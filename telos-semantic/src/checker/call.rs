@@ -2765,9 +2765,24 @@ fn apply_generic_callable_in_context(
                         let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
                         let proof = ctx.effective_generic_evidence().are_equivalent(&left_term, &right_term);
                         let proof = if proof.is_proven() {
+                            if !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                                if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
+                                    ctx.record_proof_dependencies(deps.positive);
+                                }
+                            }
                             proof
                         } else {
-                            ctx.effective_generic_evidence().are_types_equivalent(ctx.store, left_ty, right_ty)
+                            let proof = ctx.effective_generic_evidence().are_types_equivalent(ctx.store, left_ty, right_ty);
+                            if proof.is_proven() && !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_types_equivalent(ctx.store, left_ty, right_ty).is_proven() {
+                                if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
+                                    ctx.record_proof_dependencies(deps.positive);
+                                } else {
+                                    for fact in &ctx.flow.proofs.positive {
+                                        ctx.record_proof_dependency(fact.clone());
+                                    }
+                                }
+                            }
+                            proof
                         };
                         proof.is_proven().then(|| (obligation.constraint_index, obligation.relation.clone(), proof))
                     })
@@ -4084,7 +4099,13 @@ fn discharge_generic_obligations_with_instantiation(
                     let left_term = TypeTerm::Canonical(instantiated_left);
                     let right_term = TypeTerm::Canonical(instantiated_right);
 
+                    let mut used_goals = std::collections::BTreeSet::new();
                     let satisfied = if instantiated_left == instantiated_right || evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                        if !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                            if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
+                                ctx.record_proof_dependencies(deps.positive);
+                            }
+                        }
                         true
                     } else {
                         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
@@ -4101,7 +4122,8 @@ fn discharge_generic_obligations_with_instantiation(
                             },
                             &mut budget,
                             &ctx.control.cancellation,
-                        );
+                        )
+                        .with_used_proof_goals(&mut used_goals);
                         let norm_left = crate::types::normalize_type(ctx.store, instantiated_left, &mut norm_context)
                             .type_id()
                             .unwrap_or(instantiated_left);
@@ -4110,10 +4132,19 @@ fn discharge_generic_obligations_with_instantiation(
                             .unwrap_or(instantiated_right);
                         let norm_left_term = TypeTerm::Canonical(norm_left);
                         let norm_right_term = TypeTerm::Canonical(norm_right);
-                        norm_left == norm_right
+                        let is_equiv = norm_left == norm_right
                             || evidence.are_equivalent(&norm_left_term, &norm_right_term).is_proven()
-                            || evidence.are_types_equivalent(ctx.store, norm_left, norm_right).is_proven()
+                            || evidence.are_types_equivalent(ctx.store, norm_left, norm_right).is_proven();
+                        if is_equiv && !ctx.flow.proofs.positive.is_empty() {
+                            if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &norm_left_term, &norm_right_term) {
+                                ctx.record_proof_dependencies(deps.positive);
+                            }
+                        }
+                        is_equiv
                     };
+                    for key in used_goals {
+                        ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                    }
 
                     if !satisfied {
                         failed = true;
