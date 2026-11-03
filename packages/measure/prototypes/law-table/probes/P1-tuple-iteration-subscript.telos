@@ -1,0 +1,10 @@
+type Laws = ((Int, String, Bool), (Bool, String, Int))
+
+type FirstLaw: Type {
+  for law in Laws {
+    return law[0]
+  }
+  throw Error.new("empty law table")
+}
+
+type First: Type = FirstLaw<>

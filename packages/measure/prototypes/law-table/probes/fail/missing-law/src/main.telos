@@ -1,0 +1,9 @@
+//! Expected compile-fail: Product<Length, Mass> has no standard row or fallback.
+//! The resolver currently raises InvalidSemanticLawError for this miss.
+//! Exact diagnostic and execution status are unverified; no Cargo build was run.
+
+from measure_law_table_prototype.resolver import Product
+from measure.standard.kinds import Length, Mass
+
+let missing: Product<Length, Mass> = Mass()
+System.print(1)

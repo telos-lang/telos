@@ -1,0 +1,43 @@
+//! Known gap control, not an expected compile-fail.
+//! The current resolver has no static dimension validation, so this law is
+//! expected to type-check even though its output dimension is wrong.
+//! That expected acceptance is based on source inspection; execution is
+//! unverified and no Cargo build was run.
+
+from measure_law_table_prototype.resolver import Product, ProductLaw
+from measure.algebra.kind import QuantityKind
+from measure.dimension.dimension import Dimension
+
+const lengthDimension = Dimension.base("law-table-probe.length")
+const timeDimension = Dimension.base("law-table-probe.time")
+
+data ProbeLeft()
+data ProbeRight()
+data WrongOutput()
+
+impl QuantityKind for ProbeLeft {
+  name -> String = "ProbeLeft"
+  dimension -> Dimension = lengthDimension
+}
+
+impl QuantityKind for ProbeRight {
+  name -> String = "ProbeRight"
+  dimension -> Dimension = timeDimension
+}
+
+impl QuantityKind for WrongOutput {
+  name -> String = "WrongOutput"
+  dimension -> Dimension = lengthDimension
+}
+
+impl ProductLaw<ProbeRight> for ProbeLeft {
+  type Output = WrongOutput
+}
+
+// Product resolves to WrongOutput, despite L × T requiring a distinct L·T
+// dimension. This is the known fallback-validation gap in the prototype.
+let accepted: Product<ProbeLeft, ProbeRight> = WrongOutput()
+let dimensionsDisagree: Bool = not accepted.dimension.equivalent(
+  ProbeLeft().dimension * ProbeRight().dimension
+)
+System.print(dimensionsDisagree)

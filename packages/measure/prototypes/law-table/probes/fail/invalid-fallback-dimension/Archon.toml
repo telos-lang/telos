@@ -1,0 +1,12 @@
+[package]
+name = "measure-law-table-invalid-fallback-dimension-probe"
+namespace = "measure_law_table_invalid_fallback_dimension_probe"
+version = "0.0.0"
+
+[[bin]]
+name = "measure-law-table-invalid-fallback-dimension-probe"
+entry = "measure_law_table_invalid_fallback_dimension_probe.main"
+
+[dependencies]
+measure_law_table_prototype = { path = "../../.." }
+measure = { path = "../../../../.." }

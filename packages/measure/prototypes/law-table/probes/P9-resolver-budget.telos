@@ -1,0 +1,79 @@
+//! P9 stress source: distinct law lookups plus repeated identical call sites.
+//!
+//! Compile/run from the law-table prototype package context. This source forces
+//! a wide set of specializations against the package's current catalog and
+//! repeats one late lookup. Capture compiler fuel/bytes and elapsed time for
+//! cold and warm runs; the source itself makes no budget claim.
+
+from measure_law_table_prototype.resolver import Product
+from measure.standard.kinds import (
+  Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity,
+  ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Power, Frequency,
+  TemperatureDifference, TemperatureRate, ElectricCurrent, ElectricCharge,
+  Voltage, Resistance, Conductance, Capacitance, MagneticFlux,
+  MagneticFluxDensity, Inductance, AmountOfSubstance, CatalyticActivity,
+  LuminousIntensity, LuminousFlux, Illuminance, SolidAngle, DataRate
+)
+
+type DistinctProducts: Type = (
+  Product<Length, Length>,
+  Product<Length, Area>,
+  Product<Density, Volume>,
+  Product<Density, Length>,
+  Product<Density, Area>,
+  Product<AreaDensity, Length>,
+  Product<AreaDensity, Area>,
+  Product<LinearDensity, Length>,
+  Product<Velocity, ElapsedTime>,
+  Product<Acceleration, ElapsedTime>,
+  Product<Mass, Acceleration>,
+  Product<Pressure, Area>,
+  Product<Power, ElapsedTime>,
+  Product<Frequency, ElapsedTime>,
+  Product<TemperatureRate, ElapsedTime>,
+  Product<ElectricCurrent, ElapsedTime>,
+  Product<Voltage, ElectricCurrent>,
+  Product<Resistance, ElectricCurrent>,
+  Product<Conductance, Voltage>,
+  Product<Capacitance, Voltage>,
+  Product<Voltage, ElapsedTime>,
+  Product<MagneticFluxDensity, Area>,
+  Product<Inductance, ElectricCurrent>,
+  Product<CatalyticActivity, ElapsedTime>,
+  Product<LuminousIntensity, SolidAngle>,
+  Product<Illuminance, Area>,
+  Product<DataRate, ElapsedTime>
+)
+
+type RepeatedProduct: Type = (
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>,
+  Product<DataRate, ElapsedTime>
+)
+
+data ForceTypeEvaluation<T: Type>(_ marker: Int)
+
+let distinct: ForceTypeEvaluation<DistinctProducts> =
+  ForceTypeEvaluation(27)
+let repeated: ForceTypeEvaluation<RepeatedProduct> =
+  ForceTypeEvaluation(21)
+
+System.print(distinct.marker + repeated.marker)

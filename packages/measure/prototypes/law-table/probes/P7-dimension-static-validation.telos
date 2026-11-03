@@ -1,0 +1,32 @@
+//! P7 canary: force Dimension algebra through a module-level const.
+//!
+//! Run this in the law-table prototype package context. It isolates the
+//! operations a catalog validator needs. The current Dimension API must
+//! publish cross-package static operations (`const`) before this can reduce.
+
+from measure.dimension.dimension import Dimension
+
+type ValidateDimensions: Bool {
+  let length = Dimension.base("law-table-probe.length")
+  let time = Dimension.base("law-table-probe.time")
+  let mass = Dimension.base("law-table-probe.mass")
+
+  let area = length ** 2
+  let volume = area * length
+  let velocity = length / time
+  let density = mass / volume
+
+  if not (area.equivalent(length * length) and
+    volume.equivalent(area * length) and
+    velocity.equivalent(length / time) and
+    density.equivalent(mass / volume)) {
+    throw Error.new("dimension algebra validation failed")
+  }
+  true
+}
+
+// Referencing the type function from a const requires static evaluation now,
+// rather than leaving this as an unforced validator sketch.
+const catalogDimensionsValid: Bool = ValidateDimensions<>
+
+System.print(catalogDimensionsValid)

@@ -1,0 +1,43 @@
+//! Experimental catalog; not exported by the measure package.
+//! Rows mirror the current directed laws, including their existing semantics.
+
+from measure.standard.kinds import (
+  Scalar, Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity,
+  ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Power, Frequency,
+  TemperatureDifference, TemperatureRate, ElectricCurrent, ElectricCharge,
+  Voltage, Resistance, Conductance, Capacitance, MagneticFlux,
+  MagneticFluxDensity, Inductance, AmountOfSubstance, CatalyticActivity,
+  LuminousIntensity, LuminousFlux, Illuminance, SolidAngle, Information, DataRate
+)
+
+type StandardLaws = (
+  (Area, Length, Length),
+  (Volume, Length, Area),
+  (Mass, Density, Volume),
+  (AreaDensity, Density, Length),
+  (LinearDensity, Density, Area),
+  (LinearDensity, AreaDensity, Length),
+  (Mass, AreaDensity, Area),
+  (Mass, LinearDensity, Length),
+  (Length, Velocity, ElapsedTime),
+  (Velocity, Acceleration, ElapsedTime),
+  (Force, Mass, Acceleration),
+  (Force, Pressure, Area),
+  (Energy, Power, ElapsedTime),
+  (Scalar, Frequency, ElapsedTime),
+  (TemperatureDifference, TemperatureRate, ElapsedTime),
+  (ElectricCharge, ElectricCurrent, ElapsedTime),
+  (Power, Voltage, ElectricCurrent),
+  (Voltage, Resistance, ElectricCurrent),
+  (ElectricCurrent, Conductance, Voltage),
+  (ElectricCharge, Capacitance, Voltage),
+  (MagneticFlux, Voltage, ElapsedTime),
+  (MagneticFlux, MagneticFluxDensity, Area),
+  (MagneticFlux, Inductance, ElectricCurrent),
+  (AmountOfSubstance, CatalyticActivity, ElapsedTime),
+  (LuminousFlux, LuminousIntensity, SolidAngle),
+  (LuminousFlux, Illuminance, Area),
+  (Information, DataRate, ElapsedTime)
+)
+
+export StandardLaws

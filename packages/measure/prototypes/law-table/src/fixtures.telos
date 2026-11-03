@@ -1,0 +1,34 @@
+//! Compile-pass candidates for the experimental resolver.
+//! A working compiler is required before these assertions count as evidence.
+
+from .resolver import Product, Quotient, ProductLaw, QuotientLaw
+from measure.standard.kinds import Length, Area, Volume
+
+data GridWidth()
+data GridHeight()
+data GridArea()
+
+impl ProductLaw<GridWidth> for GridHeight {
+  type Output = GridArea
+}
+
+impl QuotientLaw<GridWidth> for GridArea {
+  type Output = GridHeight
+}
+
+impl QuotientLaw<GridHeight> for GridArea {
+  type Output = GridWidth
+}
+
+// An annotation fails to type-check if the corresponding resolver returns a
+// different nominal type. The local law intentionally has only one product
+// conformance, so the second product exercises commutation.
+let square: Product<Length, Length> = Area()
+let standardForward: Product<Area, Length> = Volume()
+let standardReverse: Product<Length, Area> = Volume()
+let standardInverseLeft: Quotient<Volume, Length> = Area()
+let standardInverseRight: Quotient<Volume, Area> = Length()
+let localForward: Product<GridHeight, GridWidth> = GridArea()
+let localReverse: Product<GridWidth, GridHeight> = GridArea()
+let localInverseLeft: Quotient<GridArea, GridWidth> = GridHeight()
+let localInverseRight: Quotient<GridArea, GridHeight> = GridWidth()

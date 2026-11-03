@@ -1,0 +1,52 @@
+//! Experimental type-level lookup; syntax and specialization are unverified.
+//! Neither the catalog nor third-party laws have static dimension validation.
+//! Consumers must retain the existing runtime dimension checks.
+
+from .laws import StandardLaws
+from .validation import standardKeysValid
+from measure.errors import InvalidSemanticLawError
+
+trait ProductLaw<Rhs> { type Output }
+trait QuotientLaw<Rhs> { type Output }
+
+type Product<A: Type, B: Type>: Type {
+  if not standardKeysValid {
+    throw InvalidSemanticLawError.new("invalid standard law table")
+  }
+  for law in StandardLaws {
+    if Equivalent<law[1], A> {
+      if Equivalent<law[2], B> { return law[0] }
+    }
+    if Equivalent<law[1], B> {
+      if Equivalent<law[2], A> { return law[0] }
+    }
+  }
+  if Equivalent<A, B> {
+    if Conforms<A, ProductLaw<B>> { return (<A as ProductLaw<B>>::Output) }
+  } else {
+    if Conforms<A, ProductLaw<B>> {
+      if Conforms<B, ProductLaw<A>> {
+        throw InvalidSemanticLawError.new("ambiguous product law")
+      }
+      return (<A as ProductLaw<B>>::Output)
+    }
+    if Conforms<B, ProductLaw<A>> { return (<B as ProductLaw<A>>::Output) }
+  }
+  throw InvalidSemanticLawError.new("missing product law")
+}
+
+type Quotient<C: Type, D: Type>: Type {
+  if not standardKeysValid {
+    throw InvalidSemanticLawError.new("invalid standard law table")
+  }
+  for law in StandardLaws {
+    if Equivalent<law[0], C> {
+      if Equivalent<law[1], D> { return law[2] }
+      if Equivalent<law[2], D> { return law[1] }
+    }
+  }
+  if Conforms<C, QuotientLaw<D>> { return (<C as QuotientLaw<D>>::Output) }
+  throw InvalidSemanticLawError.new("missing quotient law")
+}
+
+export ProductLaw, QuotientLaw, Product, Quotient

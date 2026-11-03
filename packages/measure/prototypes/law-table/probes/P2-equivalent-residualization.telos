@@ -1,0 +1,20 @@
+type Laws = ((Int, String, Bool), (Bool, String, Int))
+
+type Product<A: Type, B: Type>: Type {
+  for law in Laws {
+    if Equivalent<law[1], A> {
+      if Equivalent<law[2], B> {
+        return law[0]
+      }
+    }
+    if Equivalent<law[2], A> {
+      if Equivalent<law[1], B> {
+        return law[0]
+      }
+    }
+  }
+  throw Error.new("MissingKindLaw.product")
+}
+
+type OpenProduct<A: Type, B: Type>: Type = Product<A, B>
+type ConcreteProduct: Type = Product<String, Bool>

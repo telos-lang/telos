@@ -1,0 +1,116 @@
+//! Isolated representation sketch: each quantity stores a canonical kind value.
+//! This file is intentionally outside the measure package's exported modules.
+// UNVERIFIED: imported resolver's projection syntax (P4) and computed-type
+// runtime dispatch (P3/P6) still need a working compiler and focused probes.
+
+from ..resolver import Product, Quotient
+from measure.algebra.kind import QuantityKind
+from measure.algebra.scalar import QuantityScalar
+from measure.dimension.dimension import Dimension
+from measure.errors import InvalidSemanticLawError
+from measure.exact.rational import Rational
+from measure.standard.kinds import Length, Area, Volume
+
+/// Adds a class-side source for the nominal value stored by a quantity.
+trait CanonicalKind where Self |= QuantityKind {
+  Self.canonical -> Self
+}
+
+impl CanonicalKind for Length {
+  Self.canonical -> Length = Length()
+}
+
+impl CanonicalKind for Area {
+  Self.canonical -> Area = Area()
+}
+
+impl CanonicalKind for Volume {
+  Self.canonical -> Volume = Volume()
+}
+
+/// Runtime representation with an ordinary kind value beside its magnitude.
+data CanonicalQuantity<K, N> package(
+  _ kind: K,
+  _ referenceMagnitude: N
+)
+where K |= CanonicalKind
+
+impl<K, N> CanonicalQuantity<K, N>
+  where K |= CanonicalKind
+{
+  Self.reference(_ kind: K, _ magnitude: N) -> CanonicalQuantity<K, N> {
+    CanonicalQuantity(kind, magnitude)
+  }
+
+  magnitude -> N = self.referenceMagnitude
+
+  const *<R>(_ other: CanonicalQuantity<R, N>)
+    -> CanonicalQuantity<Product<K, R>, N>
+    where
+      R |= CanonicalKind,
+      Product<K, R> |= CanonicalKind,
+      N |= QuantityScalar
+  {
+    // UNVERIFIED: P6 is whether a specialized type-function result can select
+    // this class-side method from a generic runtime body.
+    let resultKind = Product<K, R>.canonical
+
+    // Keep this guard until the table and every fallback law are validated.
+    let expectedDimension = self.kind.dimension * other.kind.dimension
+    if not resultKind.dimension.equivalent(expectedDimension) {
+      throw InvalidSemanticLawError.new(
+        "Product law result dimension does not match its operands"
+      )
+    }
+
+    CanonicalQuantity(
+      resultKind,
+      self.referenceMagnitude.multiplyScalar(other.referenceMagnitude)
+    )
+  }
+
+  /<R>(_ other: CanonicalQuantity<R, N>)
+    -> CanonicalQuantity<Quotient<K, R>, N>
+    where
+      R |= CanonicalKind,
+      Quotient<K, R> |= CanonicalKind,
+      N |= QuantityScalar
+  {
+    // UNVERIFIED: computed type-function receivers need the same P6 coverage.
+    let resultKind = Quotient<K, R>.canonical
+
+    // The experimental law table does not yet validate third-party quotients.
+    let expectedDimension = self.kind.dimension / other.kind.dimension
+    if not resultKind.dimension.equivalent(expectedDimension) {
+      throw InvalidSemanticLawError.new(
+        "Quotient law result dimension does not match its operands"
+      )
+    }
+
+    CanonicalQuantity(
+      resultKind,
+      self.referenceMagnitude.divideScalar(other.referenceMagnitude)
+    )
+  }
+
+  /// Kind-preserving numeric scaling leaves the stored nominal value intact.
+  scaled(by scalar: N) -> CanonicalQuantity<K, N>
+    where N |= QuantityScalar
+  {
+    CanonicalQuantity(
+      self.kind,
+      self.referenceMagnitude.multiplyScalar(scalar)
+    )
+  }
+
+  toString -> String { "\(self.referenceMagnitude) \(self.kind.name)" }
+}
+
+// The annotations show the operation shape and intended static result types.
+// UNVERIFIED: the law-table resolver and class-side projection require P3/P6.
+let length: CanonicalQuantity<Length, Rational> =
+  CanonicalQuantity<Length, Rational>.reference(Length(), Rational.one)
+let area: CanonicalQuantity<Area, Rational> = length * length
+let volume: CanonicalQuantity<Volume, Rational> = area * length
+
+export CanonicalKind, CanonicalQuantity

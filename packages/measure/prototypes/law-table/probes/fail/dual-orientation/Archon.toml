@@ -1,0 +1,11 @@
+[package]
+name = "measure-law-table-dual-orientation-probe"
+namespace = "measure_law_table_dual_orientation_probe"
+version = "0.0.0"
+
+[[bin]]
+name = "measure-law-table-dual-orientation-probe"
+entry = "measure_law_table_dual_orientation_probe.main"
+
+[dependencies]
+measure_law_table_prototype = { path = "../../.." }

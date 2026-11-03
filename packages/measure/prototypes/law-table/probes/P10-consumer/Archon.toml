@@ -1,0 +1,14 @@
+[package]
+name = "measure-law-table-p10-consumer"
+namespace = "measure_law_table_p10_consumer"
+version = "0.0.0"
+
+[lib]
+
+[[bin]]
+name = "measure-law-table-p10-consumer"
+entry = "measure_law_table_p10_consumer.main"
+
+[dependencies]
+measure_law_table_prototype = { path = "../.." }
+measure_law_table_p10_provider = { path = "../P10-provider" }
