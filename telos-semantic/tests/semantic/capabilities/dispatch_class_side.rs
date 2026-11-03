@@ -422,7 +422,7 @@ impl HasPi for Math {}
 fn class_side_getter_setter_requirements_round_trip() {
     let fixture = Fixture::new(
         r#"
-trait HasVersion { Self mut version: Int }
+trait HasVersion { mut Self.version: Int }
 class Component {}
 impl HasVersion for Component {
   Self.version -> Int { 42 }

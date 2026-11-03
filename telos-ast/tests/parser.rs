@@ -314,7 +314,7 @@ fn parser_retains_exact_written_binding_and_parameter_ranges() {
     };
     assert_eq!(source_slice(source, block.params.fixed[0].range), "value");
 
-    let source = "class Sample {\n  method(to value) { value }\n}\n";
+    let source = "class Sample {\n  method(to value: Int) -> Int { value }\n}\n";
     let program = parse_source(source, 0).expect("class parses");
     let Statement::Class(class) = &program.statements[0] else {
         panic!("expected class");
@@ -624,6 +624,32 @@ fn class_declaration_with_trailing_newline_parses() {
 }
 
 #[test]
+fn class_side_declarations_use_self_and_class_attribute_is_retired() {
+    use telos_ast::ast::{ClassMember, MemberSideSyntax, PropertyBackingSyntax};
+
+    let program = parse_source("class Counter {\n  Self.shared: Int = 0\n  Self.make() -> Counter = Counter()\n}\n", 0)
+    .expect("Self-prefixed class-side declarations parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class declaration");
+    };
+    assert!(matches!(
+        &class.members[0],
+        ClassMember::StoredProperty(property)
+            if property.side == MemberSideSyntax::Class
+                && matches!(&property.backing, PropertyBackingSyntax::Implicit)
+    ));
+    assert!(matches!(
+        &class.members[1],
+        ClassMember::Method(method) if method.side == MemberSideSyntax::Class
+    ));
+
+    let error = parse_source("class Counter {\n  @class make() -> Counter { Counter() }\n}\n", 0).expect_err("the retired @class marker must be rejected");
+    let message = error.to_string();
+    assert!(message.contains("attr.retired"), "unexpected diagnostic: {message}");
+    assert!(message.contains("Self."), "migration hint must name Self.: {message}");
+}
+
+#[test]
 fn record_literals_accept_trailing_commas() {
     let cases = [
         ("{ a: 1, }", false),
@@ -794,8 +820,8 @@ fn old_braced_record_set_spelling_gets_targeted_migration_message() {
 }
 
 #[test]
-fn class_keyword_send_in_method_body_targets_self_class() {
-    let program = parse_source("class Counter {\n  bump() {\n    class.bump()\n  }\n}\n", 0).expect("method body containing `class.bump()` should parse");
+fn self_class_send_in_method_body_targets_class_object() {
+    let program = parse_source("class Counter {\n  bump() -> Unit {\n    Self.bump()\n  }\n}\n", 0).expect("method body containing `Self.bump()` should parse");
 
     let Statement::Class(class) = &program.statements[0] else {
         panic!("expected class declaration");
@@ -810,15 +836,11 @@ fn class_keyword_send_in_method_body_targets_self_class() {
         expr: Expr::MethodCall(send), ..
     } = &stmts[0]
     else {
-        panic!("expected `class.bump()` send");
+        panic!("expected `Self.bump()` send");
     };
 
     assert_eq!(send.method, "bump");
-    let Expr::GetProperty(class_property) = &send.object else {
-        panic!("expected send receiver to be `self.class`");
-    };
-    assert_eq!(class_property.property, "class");
-    assert!(matches!(class_property.object, Expr::SelfVar { .. }));
+    assert!(matches!(send.object, Expr::SelfClass { .. }));
 }
 
 #[test]
@@ -963,23 +985,23 @@ fn requires_attribute_attaches_to_following_method() {
     // `@requires(...)` binds to the method immediately following it —
     // `MethodDef::attributes` carries the parsed `Attribute`, not yet
     // expanded (expansion is `telos-core`'s job, not the parser's).
-    insta::assert_snapshot!(parse("class Point {\n  @requires(x > 0)\n  set(x) {\n    self.x = x\n  }\n}\n"));
+    insta::assert_snapshot!(parse("class Point {\n  @requires(x > 0)\n  set(x: Int) -> Unit {\n    self.x = x\n  }\n}\n"));
 }
 
 #[test]
 fn ensures_attribute_on_getter() {
-    insta::assert_snapshot!(parse("class Point {\n  @ensures(__result >= 0)\n  magnitude() {\n    return 1\n  }\n}\n"));
+    insta::assert_snapshot!(parse("class Point {\n  @ensures(__result >= 0)\n  magnitude -> Int {\n    return 1\n  }\n}\n"));
 }
 
 #[test]
 fn bare_attribute_with_no_args_parses() {
-    insta::assert_snapshot!(parse("class Point {\n  @pure\n  x() {\n    return 1\n  }\n}\n"));
+    insta::assert_snapshot!(parse("class Point {\n  @pure\n  x -> Int {\n    return 1\n  }\n}\n"));
 }
 
 #[test]
 fn multiple_attributes_attach_to_same_member_in_order() {
     insta::assert_snapshot!(parse(
-        "class Point {\n  @requires(x > 0)\n  @requires(x < 100)\n  set(x) {\n    self.x = x\n  }\n}\n"
+        "class Point {\n  @requires(x > 0)\n  @requires(x < 100)\n  set(x: Int) -> Unit {\n    self.x = x\n  }\n}\n"
     ));
 }
 
@@ -987,7 +1009,7 @@ fn multiple_attributes_attach_to_same_member_in_order() {
 fn standalone_invariant_diverts_to_class_invariants() {
     // DEC-ANNOT-B: `@invariant` alone has no following member — it lands in
     // `ClassDef::invariants`, not in any member's `attributes`.
-    insta::assert_snapshot!(parse("class Point {\n  @invariant(x >= 0)\n\n  get() {\n    return x\n  }\n}\n"));
+    insta::assert_snapshot!(parse("class Point {\n  @invariant(x >= 0)\n\n  value -> Int {\n    return x\n  }\n}\n"));
 }
 
 #[test]
@@ -1001,15 +1023,15 @@ fn dangling_attribute_at_end_of_class_is_error() {
 #[test]
 fn parse_param_underscore_label_and_shorthand() {
     // 1. Position-only underscore value parameter
-    let res = parse_source("class Foo {\n  bar(_ val) {}\n}\n", 0);
+    let res = parse_source("class Foo {\n  bar(_ val: Int) -> Unit {}\n}\n", 0);
     assert!(res.is_ok(), "failed to parse `_ val`: {:?}", res.err());
 
     // 2. Labeled parameter `label value`
-    let res = parse_source("class Foo {\n  move(to dest, duration d) {}\n}\n", 0);
+    let res = parse_source("class Foo {\n  move(to dest: Int, duration d: Int) -> Unit {}\n}\n", 0);
     assert!(res.is_ok(), "failed to parse `to dest`: {:?}", res.err());
 
     // 3. Labeled shorthand `label` (external name == local name)
-    let res = parse_source("class Foo {\n  move(to, duration) {}\n}\n", 0);
+    let res = parse_source("class Foo {\n  move(to: Int, duration: Int) -> Unit {}\n}\n", 0);
     assert!(res.is_ok(), "failed to parse label shorthand: {:?}", res.err());
 }
 
@@ -1022,11 +1044,11 @@ fn parse_setter_name_value() {
 #[test]
 fn parse_subscript_getter_and_setter() {
     // Getter: [_ index]
-    let res = parse_source("class Foo {\n  [_ index] {\n    return self.items[index]\n  }\n}\n", 0);
+    let res = parse_source("class Foo {\n  [_ index: Int] -> Int {\n    return self.items[index]\n  }\n}\n", 0);
     assert!(res.is_ok(), "failed to parse subscript getter `[_ index]`: {:?}", res.err());
 
     // Setter: [_ index]=(_ value)
-    let res = parse_source("class Foo {\n  [_ index]=(_ val) {\n    self.items[index] = val\n  }\n}\n", 0);
+    let res = parse_source("class Foo {\n  [_ index: Int]=(_ val: Int) -> Unit {\n    self.items[index] = val\n  }\n}\n", 0);
     assert!(res.is_ok(), "failed to parse subscript setter `[_ index]=(_ val)`: {:?}", res.err());
 }
 
@@ -1071,7 +1093,7 @@ fn bodyless_class_subscript_remains_rejected() {
 
 #[test]
 fn parse_rejects_legacy_label_colon_syntax() {
-    let res = parse_source("class Foo {\n  move(to: Point) {}\n}\n", 0);
+    let res = parse_source("class Foo {\n  move(to: Point) -> Unit {}\n}\n", 0);
     assert!(res.is_ok(), "to: Point should parse as typed parameter: {:?}", res.err());
 }
 
@@ -1086,7 +1108,7 @@ fn parse_rejects_positional_after_labeled_parameter() {
 
 #[test]
 fn parse_reserved_word_as_external_label_in_definition_and_call() {
-    let res = parse_source("class Map {\n  insert(_ value, for key) {}\n}\n", 0);
+    let res = parse_source("class Map {\n  insert(_ value: Int, for key: String) -> Unit {}\n}\n", 0);
     assert!(res.is_ok(), "failed to parse reserved external label `for key`: {:?}", res.err());
 
     let res = parse_source("Map.new().insert(1, for: 2)", 0);
@@ -1095,7 +1117,7 @@ fn parse_reserved_word_as_external_label_in_definition_and_call() {
 
 #[test]
 fn parse_from_keyword_as_method_selector() {
-    let res = parse_source("class Map {\n  from(_ record) { record }\n}\nMap.from({})\n", 0);
+    let res = parse_source("class Map {\n  from(_ record: Record) -> Record { record }\n}\nMap.from({})\n", 0);
     assert!(res.is_ok(), "`from` must remain usable as a method selector: {:?}", res.err());
 }
 
@@ -1966,8 +1988,8 @@ class Box {
 fn generic_index_getter_and_setter_preserve_index_shape() {
     let source = r#"
 class Store {
-    [_ key]<U> -> U {}
-    [_ key]<U>=(_ value: U) where U <: Object {}
+    [_ key: Int]<U> -> U {}
+    [_ key: Int]<U>=(_ value: U) -> Unit where U <: Object {}
 }
 "#;
     let program = parse_source(source, 0).expect("generic index members should parse");

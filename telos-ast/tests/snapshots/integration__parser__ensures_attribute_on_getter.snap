@@ -1,6 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
-expression: "parse(\"class Point {\\n  @ensures(__result >= 0)\\n  magnitude() {\\n    return 1\\n  }\\n}\\n\")"
+expression: "parse(\"class Point {\\n  @ensures(__result >= 0)\\n  magnitude -> Int {\\n    return 1\\n  }\\n}\\n\")"
 ---
 Program {
     preamble: ModulePreamble {
@@ -17,14 +17,15 @@ Program {
                 name: "Point",
                 generic_parameters: [],
                 superclass: None,
+                derivations: [],
+                deriving_range: None,
                 where_clause: None,
                 associated_type_data: [],
                 members: [
-                    Method(
-                        MethodDef {
+                    Getter(
+                        GetterDef {
                             name: "magnitude",
                             generic_parameters: [],
-                            params: [],
                             visibility: Public,
                             visibility_range: None,
                             implementation: Telos,
@@ -32,7 +33,28 @@ Program {
                             is_const: false,
                             const_range: None,
                             is_primitive: false,
-                            return_annotation: None,
+                            return_annotation: Some(
+                                TypeAnnotation {
+                                    expr: Reference(
+                                        StaticSymbolRef {
+                                            root: "Int",
+                                            root_range: CopyRange {
+                                                start: 55,
+                                                end: 58,
+                                            },
+                                            members: [],
+                                            range: CopyRange {
+                                                start: 55,
+                                                end: 58,
+                                            },
+                                        },
+                                    ),
+                                    range: CopyRange {
+                                        start: 55,
+                                        end: 58,
+                                    },
+                                },
+                            ),
                             where_clause: None,
                             body: Block(
                                 [
@@ -43,21 +65,21 @@ Program {
                                                     digits: "1",
                                                     radix: 10,
                                                     range: CopyRange {
-                                                        start: 67,
-                                                        end: 68,
+                                                        start: 72,
+                                                        end: 73,
                                                     },
                                                 },
                                             ),
                                             range: CopyRange {
-                                                start: 60,
-                                                end: 68,
+                                                start: 65,
+                                                end: 73,
                                             },
                                         },
                                     ),
                                 ],
                             ),
-                            is_static: false,
-                            is_constructor: false,
+                            side: Instance,
+                            class_side_range: None,
                             attributes: [
                                 Attribute {
                                     kind: Builtin(
@@ -105,7 +127,7 @@ Program {
                             ],
                             range: CopyRange {
                                 start: 42,
-                                end: 72,
+                                end: 77,
                             },
                             name_range: CopyRange {
                                 start: 42,
@@ -121,7 +143,7 @@ Program {
                 is_primitive: false,
                 range: CopyRange {
                     start: 0,
-                    end: 74,
+                    end: 79,
                 },
                 name_range: CopyRange {
                     start: 6,

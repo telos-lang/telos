@@ -1,4 +1,4 @@
-use telos_ast::ast::{BehaviorMember, DelegatedAccessorKind, ImplKind, ImplMember, Statement, TypeAnnotationExpr};
+use telos_ast::ast::{BehaviorMember, ImplKind, ImplMember, PropertyBackingSyntax, Statement, TypeAnnotationExpr};
 use telos_ast::lexer::Lexer;
 use telos_ast::parse_source;
 use telos_ast::token::Token;
@@ -14,7 +14,7 @@ fn test_impl_is_keyword_in_lexer() {
 
 #[test]
 fn test_parse_basic_impl() {
-    let source = "impl User {\n  name { \"x\" }\n}\n";
+    let source = "impl User {\n  name -> String = \"x\"\n}\n";
     let program = parse_source(source, 0).expect("parses");
     assert_eq!(program.statements.len(), 1);
     let Statement::Impl(impl_def) = &program.statements[0] else {
@@ -201,15 +201,33 @@ impl Counter {
         panic!("expected class")
     };
     assert!(matches!(&class_def.members[0], telos_ast::ast::ClassMember::Field(field) if field.mutable));
-    assert!(
-        matches!(&class_def.members[1], telos_ast::ast::ClassMember::Delegation(delegation) if delegation.kind == DelegatedAccessorKind::Getter && delegation.target_field == "_count")
-    );
-    assert!(matches!(&class_def.members[2], telos_ast::ast::ClassMember::Delegation(delegation) if delegation.kind == DelegatedAccessorKind::Setter));
-    assert!(matches!(&class_def.members[3], telos_ast::ast::ClassMember::Delegation(delegation) if delegation.kind == DelegatedAccessorKind::ReadWrite));
+    assert!(matches!(
+        &class_def.members[1],
+        telos_ast::ast::ClassMember::StoredProperty(property)
+            if !property.writable
+                && matches!(&property.backing, PropertyBackingSyntax::Existing { field, require_mutable: false, .. } if field == "_count")
+    ));
+    assert!(matches!(
+        &class_def.members[2],
+        telos_ast::ast::ClassMember::StoredProperty(property)
+            if property.writable
+                && matches!(&property.backing, PropertyBackingSyntax::Existing { field, require_mutable: true, .. } if field == "_count")
+    ));
+    assert!(matches!(
+        &class_def.members[3],
+        telos_ast::ast::ClassMember::StoredProperty(property)
+            if property.writable
+                && matches!(&property.backing, PropertyBackingSyntax::Existing { field, require_mutable: true, .. } if field == "_count")
+    ));
     let Statement::Impl(impl_def) = &program.statements[1] else {
         panic!("expected impl")
     };
-    assert!(matches!(&impl_def.members[0], ImplMember::Delegation(delegation) if delegation.kind == DelegatedAccessorKind::Setter));
+    assert!(matches!(
+        &impl_def.members[0],
+        ImplMember::StoredProperty(property)
+            if property.writable
+                && matches!(&property.backing, PropertyBackingSyntax::Existing { field, require_mutable: true, .. } if field == "_count")
+    ));
 }
 
 #[test]
