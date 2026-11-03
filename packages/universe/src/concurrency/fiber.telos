@@ -6,6 +6,9 @@
 //! - `Future<T>`: Settle-once asynchronous computation handles.
 //! - `FutureSubscription`: Lifecycle handle for readiness observers on futures.
 //!
+from universe.errors.argument import ArgumentError
+from universe.errors.error import TimeoutError
+
 /// Low-level system interface for scheduling, I/O, garbage collection, and diagnostics.
 native class System is Object {
 
@@ -95,7 +98,7 @@ native class System is Object {
   Self.runScheduled() -> Unit {
     let mut next = nextScheduled
     while next.isSome {
-      let mut f = next.unwrapOr(None)
+      let mut f = next.unwrap
       f.resumeScheduled()
       next = nextScheduled
     }
@@ -178,7 +181,7 @@ class FutureSubscription {
     _kind = "fiber"
     _fiber = fiber
     _generation = generation
-    _callback = None
+    _callback = Option<Dynamic>::None
     _onDetach = onDetach
     _state = "active"
   }
@@ -187,7 +190,7 @@ class FutureSubscription {
   init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
     _id = id
     _kind = "callback"
-    _fiber = None
+    _fiber = Option<Dynamic>::None
     _generation = 0
     _callback = callback
     _onDetach = onDetach
@@ -209,11 +212,11 @@ class FutureSubscription {
   detach() -> Bool {
     if _state == "active" {
       _state = "detached"
-      _fiber = None
-      _callback = None
-      if _onDetach != None {
+      _fiber = Option<Dynamic>::None
+      _callback = Option<Dynamic>::None
+      if _onDetach != Option<Dynamic>::None {
         let hook = _onDetach
-        _onDetach = None
+        _onDetach = Option<Dynamic>::None
         hook.call()
       }
       return true
@@ -228,14 +231,14 @@ class FutureSubscription {
       if _kind == "fiber" {
         let f = _fiber
         let gen = _generation
-        _fiber = None
-        _onDetach = None
+        _fiber = Option<Dynamic>::None
+        _onDetach = Option<Dynamic>::None
         System.wake(f, gen)
       } else {
         let cb = _callback
-        _callback = None
-        _onDetach = None
-        if cb != None {
+        _callback = Option<Dynamic>::None
+        _onDetach = Option<Dynamic>::None
+        if cb != Option<Dynamic>::None {
           cb.call()
         }
       }
@@ -449,8 +452,9 @@ class Future<T> {
   private Self.runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (Error) -> Unit) -> Fiber {
     let fiber = Fiber.new(action)
     fiber.onComplete(|| {
-      if fiber.error.isSome {
-        onError.call(fiber.error.unwrapOr(None))
+      let error = fiber.error
+      if error.isSome {
+        onError.call(error.unwrap)
       } else {
         onSuccess.call(fiber.terminalValue)
       }
@@ -635,7 +639,7 @@ class Future<T> {
     let values: List<U> = List<U>.new()
     let mut idx = 0
     while idx < n {
-      values.rawPush(None)
+      values.rawPush(Option<Dynamic>::None)
       idx = idx + 1
     }
     let mut settled = false
@@ -712,7 +716,7 @@ class Future<T> {
     let outcomes: List<Result<U, Error>> = List<Result<U, Error>>.new()
     let mut idx = 0
     while idx < n {
-      outcomes.rawPush(None)
+      outcomes.rawPush(Option<Dynamic>::None)
       idx = idx + 1
     }
     let subs = List<FutureSubscription>.new()
@@ -816,15 +820,15 @@ class Future<T> {
     }
     let result: Future<T> = Future.new()
     let mut settled = false
-    let mut sourceSub = None
-    let mut timerSub = None
+    let mut sourceSub: Dynamic = Option<Dynamic>::None
+    let mut timerSub: Dynamic = Option<Dynamic>::None
 
     let timer = System.sleep(duration)
 
     sourceSub = subscribeReady(|| {
       if not settled {
         settled = true
-        if timerSub != None {
+        if timerSub != Option<Dynamic>::None {
           timerSub.detach()
         }
         match outcome {
@@ -838,7 +842,6 @@ class Future<T> {
                 result.settleError(e)
                 ()
               }
-              _ => ()
             }
           }
           _ => ()
@@ -851,7 +854,7 @@ class Future<T> {
       timerSub = timer.subscribeReady(|| {
         if not settled {
           settled = true
-          if sourceSub != None {
+          if sourceSub != Option<Dynamic>::None {
             sourceSub.detach()
           }
           result.settleError(TimeoutError.new("Future timed out after " + duration.toString))
@@ -859,7 +862,7 @@ class Future<T> {
         ()
       })
       if settled {
-        if timerSub != None {
+        if timerSub != Option<Dynamic>::None {
           timerSub.detach()
         }
       }

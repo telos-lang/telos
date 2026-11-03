@@ -119,7 +119,7 @@ fn capture_resolved_graph(
     };
     let entry_path = entry
         .clone()
-        .ok_or(TeloscArtifactError::Capability("resolved package graph root has no entry module"))?;
+        .unwrap_or_else(telos_modules::ModulePath::root);
     let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
 
     let mut projects = prefix.base.projects().as_ref().clone();

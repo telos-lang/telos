@@ -7,7 +7,7 @@ class MeasureError is Error {}
 /// or unit.
 class DimensionMismatchError is MeasureError {}
 
-/// Raised when a declared `ProductKind` or `QuotientKind` relation disagrees
+/// Raised when a declared `ProductKind` or `QuotientKind` output kind disagrees
 /// with the structural dimensions of its operands and output.
 class InvalidSemanticLawError is MeasureError {}
 

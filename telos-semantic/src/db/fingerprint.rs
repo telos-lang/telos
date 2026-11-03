@@ -15,7 +15,7 @@ use crate::db::key::{InputFingerprint, ProductFingerprint};
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate, TypeDeclarationShell};
 use crate::diagnostic::{DiagnosticFix, SemanticDiagnostic, SemanticSourceSpan};
-use crate::identity::{CallableId, DeclarationId, ModuleId};
+use crate::identity::{CallableId, DeclarationId, DispatchSide, ModuleId};
 use crate::signature::{CallableSemanticSignature, FieldSemanticSignature, ReturnContractValidation};
 use crate::source::ParsedModuleUnit;
 use crate::surface::DeclarationSurface;
@@ -1254,7 +1254,13 @@ pub(crate) fn hash_generic_conformance_evidence(
         crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed) => {
             1u8.hash(hasher);
             identity.generic_conformance_key(&assumed.key).hash(hasher);
-            assumed.owner.hash(hasher);
+            match &assumed.origin {
+                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } => owner.hash(hasher),
+                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression } => {
+                    "proof-condition".hash(hasher);
+                    expression.hash(hasher);
+                }
+            }
         }
         crate::generic_evidence::GenericConformanceEvidence::Derived(derived) => {
             2u8.hash(hasher);
@@ -2388,6 +2394,7 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     hash_positional_expansions(&analysis.positional_expansions, identity, &mut hasher);
     hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, &mut hasher);
     hash_type_tests(&analysis.type_tests, identity, &mut hasher);
+    hash_callable_proof_predicates(&analysis.proof_predicates, identity, &mut hasher);
     hash_sequence_literals(&analysis.sequence_literals, identity, &mut hasher);
     hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
     hash_family_application_resolutions(&analysis.family_applications, identity, &mut hasher);
@@ -2412,6 +2419,36 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     // `dependency_fingerprint` is assigned from this fingerprint after
     // computation. Hashing it would make the product definition recursive.
     finish_product(hasher)
+}
+
+fn hash_callable_proof_predicates(
+    predicates: &crate::checker::proof_predicate::ProofPredicateResolutionIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    predicates.len().hash(hasher);
+    for (expression, predicate) in predicates {
+        expression.hash(hasher);
+        predicate.expression.hash(hasher);
+        hash_range(predicate.range, hasher);
+        match &predicate.goal {
+            crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                0u8.hash(hasher);
+                identity.ty(*left).hash(hasher);
+                identity.ty(*right).hash(hasher);
+            }
+            crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                1u8.hash(hasher);
+                identity.ty(*lower).hash(hasher);
+                identity.ty(*upper).hash(hasher);
+            }
+            crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                2u8.hash(hasher);
+                identity.generic_conformance_key(key).hash(hasher);
+            }
+        }
+        identity.ty(predicate.result_type).hash(hasher);
+    }
 }
 
 /// Hashes the semantic content of one expression analysis.
@@ -3934,6 +3971,30 @@ fn hash_operational_node(
         N::TypeForm(ty) => {
             5u8.hash(hasher);
             semantic.ty(*ty)?.hash(hasher);
+        }
+        N::ProofPredicate { goal, result_type } => {
+            24u8.hash(hasher);
+            semantic.ty(*result_type)?.hash(hasher);
+            let mut goal_hash = telos_type_meta::fingerprint::FingerprintBuilder::new();
+            match goal {
+                crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                    goal_hash.write_u8(0);
+                    let left = semantic.ty(*left)?;
+                    let right = semantic.ty(*right)?;
+                    goal_hash.write_fingerprint(left.min(right));
+                    goal_hash.write_fingerprint(left.max(right));
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                    goal_hash.write_u8(1);
+                    goal_hash.write_fingerprint(semantic.ty(*lower)?);
+                    goal_hash.write_fingerprint(semantic.ty(*upper)?);
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                    goal_hash.write_u8(2);
+                    semantic.conformance(key, &mut goal_hash)?;
+                }
+            }
+            goal_hash.finish().hash(hasher);
         }
         N::Binary { op, left, right } => {
             6u8.hash(hasher);

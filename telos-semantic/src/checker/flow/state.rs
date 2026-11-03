@@ -8,6 +8,7 @@ use crate::checker::causal::CausalInvalidity;
 use crate::checker::flow::predicate::FlowPredicate;
 use crate::identity::FieldId;
 use crate::identity::{AnalysisIncidentId, BindingId, ExplanationId};
+use crate::proof_fact::ProofFactSet;
 use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason, join_type_knowledge};
 use crate::types::id::TypeId;
@@ -176,6 +177,37 @@ mod field_tests {
         assert_eq!(field.initialization, FieldInitialization::DefinitelyInitialized);
         assert_eq!(field.current, TypeKnowledge::established(int_ty, EvidenceOrigin::FieldLifecycle));
         assert_eq!(field.validity, FieldContractValidity::Validated);
+    }
+}
+
+#[cfg(test)]
+mod proof_fact_flow_tests {
+    use super::*;
+    use crate::identity::{BodyId, LocalExpressionId};
+    use crate::proof_fact::ProofFact;
+
+    #[test]
+    fn proof_facts_join_over_reachable_paths_and_survive_assignment() {
+        let expression = crate::identity::ExpressionId::new(BodyId(3), LocalExpressionId(5));
+        let fact = ProofFact::equal(TypeId(1), TypeId(2));
+        let mut state = FlowState::new();
+        state.proofs.insert_positive(fact.clone(), expression);
+
+        let mut store = TypeStore::new();
+        let joined = FlowState::join(&[state.clone(), FlowState::unreachable()], &mut store);
+        assert_eq!(joined.proofs, state.proofs);
+
+        let binding = BindingId(4);
+        state.declare(
+            binding,
+            "value",
+            SourceRange::default(),
+            None,
+            TypeKnowledge::established(TypeId(7), EvidenceOrigin::Flow),
+            true,
+        );
+        state.assign(binding, TypeKnowledge::established(TypeId(8), EvidenceOrigin::Flow));
+        assert!(state.proofs.positive.contains(&fact));
     }
 }
 
@@ -366,6 +398,7 @@ pub(crate) struct FlowFixpointKey {
     pub bindings: BTreeMap<BindingId, BindingFixpointKey>,
     pub fields: BTreeMap<FieldId, FieldFixpointKey>,
     pub predicates: BTreeSet<FlowPredicate>,
+    pub proofs: ProofFactSet,
 }
 
 /// Path-sensitive state at a program point during body checking.
@@ -374,6 +407,8 @@ pub struct FlowState {
     pub bindings: BTreeMap<BindingId, BindingState>,
     pub fields: BTreeMap<FieldId, FieldState>,
     pub facts: FactSet,
+    /// Branch-local proof assumptions and reachability-only refutations.
+    pub proofs: ProofFactSet,
     pub reachable: bool,
     poisoned: Option<AnalysisIncidentId>,
 }
@@ -390,6 +425,7 @@ impl FlowState {
             bindings: BTreeMap::new(),
             fields: BTreeMap::new(),
             facts: FactSet::new(),
+            proofs: ProofFactSet::new(),
             reachable: true,
             poisoned: None,
         }
@@ -400,6 +436,7 @@ impl FlowState {
             bindings: BTreeMap::new(),
             fields: BTreeMap::new(),
             facts: FactSet::new(),
+            proofs: ProofFactSet::new(),
             reachable: false,
             poisoned: None,
         }
@@ -410,6 +447,7 @@ impl FlowState {
             bindings: BTreeMap::new(),
             fields: BTreeMap::new(),
             facts: FactSet::new(),
+            proofs: ProofFactSet::new(),
             reachable: false,
             poisoned: Some(incident),
         }
@@ -777,14 +815,17 @@ impl FlowState {
 
         // Facts: intersection across reachable states
         let mut joined_facts = reachable_states[0].facts.clone();
+        let mut joined_proofs = reachable_states[0].proofs.clone();
         for s in &reachable_states[1..] {
             joined_facts = joined_facts.intersect(&s.facts);
+            joined_proofs = joined_proofs.join(&s.proofs);
         }
 
         FlowState {
             bindings: joined_bindings,
             fields: joined_fields,
             facts: joined_facts,
+            proofs: joined_proofs,
             reachable: true,
             poisoned: None,
         }
@@ -866,11 +907,13 @@ impl FlowState {
             }
         }
         let invariant_facts = header.facts.intersect(&next_header.facts);
+        let invariant_proofs = header.proofs.join(&next_header.proofs);
         let widened_fields = Self::join_impl(&[header.clone(), next_header.clone()], store, Some(hierarchy)).fields;
         Ok(FlowState {
             bindings: widened_bindings,
             fields: widened_fields,
             facts: invariant_facts,
+            proofs: invariant_proofs,
             reachable: true,
             poisoned: None,
         })
@@ -966,6 +1009,7 @@ impl FlowState {
             bindings,
             fields,
             predicates,
+            proofs: self.proofs.clone(),
         }
     }
 
@@ -1043,10 +1087,12 @@ impl FlowState {
         }
 
         let invariant_facts = previous.facts.intersect(&next.facts);
+        let invariant_proofs = previous.proofs.join(&next.proofs);
         FlowState {
             bindings: weakened_bindings,
             fields: weakened_fields,
             facts: invariant_facts,
+            proofs: invariant_proofs,
             reachable: previous.reachable && next.reachable,
             poisoned: previous.poisoned.or(next.poisoned),
         }

@@ -1,0 +1,18 @@
+from measure.exact.rational import Rational
+from measure.standard.si.base import h, km
+from measure.standard.si.mechanics import kmph
+
+const distance = kmph(90) * h(2)
+const distanceKm: Rational = distance.in(km)
+
+class Verifier {
+  const Self.verify() -> Bool {
+    // Deliberate defect: expects 181 instead of 180.
+    if not distanceKm.isEqualTo(Rational.whole(181)) {
+      throw Error.new("distance mismatch")
+    }
+    true
+  }
+}
+
+const staticallyVerified: Bool = Verifier.verify()

@@ -2025,6 +2025,13 @@ impl ConformanceEvidence {
             fingerprint,
         }
     }
+
+    pub fn conformance_key(&self) -> crate::generic_evidence::GenericConformanceKey {
+        crate::generic_evidence::GenericConformanceKey::new(
+            TypeTerm::Canonical(self.exact_target),
+            self.exact_trait_ref.clone(),
+        )
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -6021,7 +6028,7 @@ pub fn resolve_inherent_impl_target(
             }
 
             // Check if covering bijection
-            let mut is_covering_bijection = constraints.is_empty() && arguments.len() == impl_type_parameter_ids.len();
+            let mut is_covering_bijection = arguments.len() == impl_type_parameter_ids.len();
             let mut impl_to_decl = HashMap::new();
             let mut decl_to_impl = HashMap::new();
             let mut seen_impl_params = HashSet::new();
@@ -6043,6 +6050,30 @@ pub fn resolve_inherent_impl_target(
                     }
                     is_covering_bijection = false;
                     break;
+                }
+            }
+
+            if is_covering_bijection {
+                let decl_constraints = decl_sig.constraints.as_ref();
+                if constraints.is_empty() && decl_constraints.is_empty() {
+                    // trivially covering
+                } else if constraints.len() == decl_constraints.len() {
+                    let covering = CoveringImplSubstitution::new(impl_to_decl.clone(), decl_to_impl.clone());
+                    let subst = covering.to_type_substitution(ctx.store);
+                    let all_matched = constraints.iter().all(|c| {
+                        let translated = crate::types::parameter::map_generic_constraint(
+                            c,
+                            ctx.store,
+                            |store, ty| subst.apply(store, ty),
+                            |_store, term| crate::types::parameter::TypeTerm::SelfType(term.clone()),
+                        );
+                        decl_constraints.contains(&translated)
+                    });
+                    if !all_matched {
+                        is_covering_bijection = false;
+                    }
+                } else {
+                    is_covering_bijection = false;
                 }
             }
 
@@ -6588,7 +6619,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     source_member: source_member_idx,
                     is_requirement: false,
                     body_provenance: CallableDefinitionBodyProvenance::GeneratedDelegation {
-                        target_field: product.backing_field.name.clone().into_boxed_str(),
+                        target_field: product.backing_field.name.clone(),
                     },
                 });
             }
@@ -6656,6 +6687,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             None
         };
 
+        let is_class_side = syntax.dispatch_side() == DispatchSide::Class;
         if is_exact_case {
             if is_class_side {
                 diagnostics.push(SemanticDiagnostic::error_in(

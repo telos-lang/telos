@@ -366,6 +366,12 @@ fn collect_documentable_anchors(scope_index: &SourceScopeIndex, ast_program: Opt
                             ClassMember::Method(m) => {
                                 decl_attrs.insert(m.range.start, &m.attributes);
                             }
+                            ClassMember::Initializer(initializer) => {
+                                decl_attrs.insert(initializer.range.start, &initializer.attributes);
+                            }
+                            ClassMember::StoredProperty(property) => {
+                                decl_attrs.insert(property.range.start, &property.attributes);
+                            }
                             ClassMember::Getter(g) => {
                                 decl_attrs.insert(g.range.start, &g.attributes);
                             }

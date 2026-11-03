@@ -775,7 +775,7 @@ class Source {
         DispatchSide::Class,
     );
     let data = table.get(&data_factory).expect("@data product");
-    assert_eq!(data.origin, telos_semantic::ConstructorOrigin::Data);
+    assert_eq!(data.origin, telos_semantic::ConstructorOrigin::DataPrimary);
     assert_eq!(data.parameter_fields[0].field.name.as_ref(), "_first");
     assert_eq!(data.default_fields[0].name.as_ref(), "_defaulted");
 
@@ -795,7 +795,7 @@ class Source {
         DispatchSide::Class,
     );
     let source = table.get(&source_factory).expect("source constructor product");
-    assert_eq!(source.origin, telos_semantic::ConstructorOrigin::Source);
+    assert_eq!(source.origin, telos_semantic::ConstructorOrigin::SourceInitializer);
     assert_eq!(
         source.default_fields.as_ref(),
         &[telos_semantic::FieldId::new(source_owner, "_defaulted", DispatchSide::Instance)]

@@ -86,6 +86,12 @@ pub enum OperationalNode {
     ReadStaticConstant(telos_modules::linker::SymbolId),
     WriteLocal(u32, Box<OperationalNode>),
     TypeForm(crate::types::id::TypeId),
+    /// A checked compiler-owned proof predicate. It carries only the canonical
+    /// symbolic goal; evaluation-time proof evidence is captured separately.
+    ProofPredicate {
+        goal: crate::checker::proof_predicate::ProofPredicateGoal,
+        result_type: crate::types::id::TypeId,
+    },
     Binary {
         op: StaticBinaryOp,
         left: Box<OperationalNode>,

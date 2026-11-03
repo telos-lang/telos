@@ -1180,6 +1180,7 @@ impl<'vm> Compiler<'vm> {
                     }
                 }
                 ClassMember::StoredProperty(_) => {}
+                ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
                 ClassMember::Delegation(delegation) => {
                     let setters = match delegation.kind {
                         DelegatedAccessorKind::Getter => [false, false],

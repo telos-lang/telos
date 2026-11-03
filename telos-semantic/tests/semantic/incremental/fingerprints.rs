@@ -138,6 +138,7 @@ fn callable_analysis() -> CallableAnalysis {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),

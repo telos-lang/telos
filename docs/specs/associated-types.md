@@ -1020,6 +1020,13 @@ A generic conformance assumption may justify a projection without an exact monom
 conformance being selected at generic-body checking time. The generic-constraint specification
 governs that assumed-evidence path.
 
+A proven `Conforms<T, Trait>` condition may supply the same kind of assumed
+evidence while its positive region is active, subject to
+[Static Evaluation §7.1](static-evaluation.md#71-proof-refining-conditions).
+This can justify forming `<T as Trait>::Item` in that region. It does not
+publish an exact conformance or alter projection identity, and the assumption
+does not survive a join unless it holds on every reachable predecessor.
+
 This specification continues to govern what the associated declaration means and what value an exact
 conformance supplies.
 
@@ -1082,6 +1089,13 @@ to decide what an associated type means.
 Executable lowering may transport already-established type or conformance evidence required by
 generic execution, but that transport does not redefine associated declarations or perform a second
 independent associated-type search.
+
+Version 1 does not give a branch-local proof-condition assumption a runtime
+evidence slot. Runtime-lowered code with an open refining condition is
+rejected; a condition over closed exact types is decided statically, so its
+associated projection can be normalized without runtime lookup. Existing
+caller-provided evidence from declared generic constraints remains governed
+by the generic callable contract.
 
 Likewise:
 

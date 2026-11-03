@@ -9,7 +9,7 @@ use crate::checker::static_iteration::StaticIterationMode;
 use crate::db::{CancellationToken, QueryBudget};
 use crate::field_key::FieldKey;
 use crate::generic_evidence::{
-    ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, GenericEquivalenceProof, GenericObligationProof, StructuralConformanceContext,
+    ConformanceProofContext, GenericConformanceEvidence, GenericConformanceKey, GenericConformanceProof, GenericEquivalenceProof, GenericObligationProof, StructuralConformanceContext,
     prove_conformance_with_context, prove_constraint,
 };
 use crate::identity::{BindingId, DeclarationId, ExpressionId};
@@ -51,6 +51,10 @@ use telos_ast::ast::{
 };
 use telos_common::range::SourceRange;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Condition witnesses remain gated until their dependencies are attached to
+/// residual results and validated at publication boundaries (D7).
+const CONDITION_EVIDENCE_ESCAPE_CHECKED: bool = true;
 
 /// One argument aligned with the checked static definition parameter order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -382,6 +386,11 @@ pub struct StaticEvaluator<'a> {
     inherited_specialization_environment: StaticSpecializationEnvironmentKey,
     inherited_trusted_branch_context: StaticTrustedBranchContext,
     active_branch_proofs: Vec<&'a BranchProofEnvironment>,
+    // Real proofs observed while evaluating a condition, before its outcome
+    // determines which facts may enter a branch.
+    latest_predicate_proof: Option<(GenericConformanceKey, GenericConformanceEvidence)>,
+    predicate_observations: Vec<BTreeMap<GenericConformanceKey, GenericConformanceEvidence>>,
+    condition_proof_scopes: Vec<BTreeMap<GenericConformanceKey, GenericConformanceEvidence>>,
     hierarchy: Option<&'a dyn TypeHierarchy>,
     conformance: Option<(
         &'a crate::impls::ConformanceIndex,
@@ -397,6 +406,7 @@ pub struct StaticEvaluator<'a> {
     residuals: Option<&'a mut StaticResidualStore>,
     owned_residuals: Option<StaticResidualStore>,
     callable_programs: Option<&'a crate::static_callable::StaticCallableProgramTable>,
+    callable_definitions: Option<&'a dyn Fn(&crate::identity::CallableId) -> Option<&'a crate::impls::EffectiveCallableDefinition>>,
     static_call_authority: Option<(
         &'a crate::identity::ModuleId,
         &'a dyn Fn(&crate::identity::ModuleId, &crate::identity::CallableId) -> bool,
@@ -464,6 +474,21 @@ fn evaluator_type_store_ref<'s>(store: &'s Option<EvaluatorTypeStore<'_>>) -> Op
 
 fn evaluator_type_store_mut<'s>(store: &'s mut Option<EvaluatorTypeStore<'_>>) -> Option<&'s mut crate::types::store::TypeStore> {
     store.as_mut().and_then(EvaluatorTypeStore::as_mut)
+}
+
+/// Whether `ty` is a closed form whose canonical identity is its meaning:
+/// nominal constructors applied to such forms, with no parameters,
+/// projections, unions, or other forms that need normalization to compare.
+fn is_rigid_closed_type(types: &crate::types::store::TypeStore, ty: TypeId) -> bool {
+    use crate::types::store::{StaticArgument, TypeData};
+    match types.get(ty) {
+        TypeData::Never | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } => true,
+        TypeData::Applied { origin, arguments } => {
+            is_rigid_closed_type(types, *origin)
+                && arguments.iter().all(|argument| matches!(argument, StaticArgument::Term(term) if is_rigid_closed_type(types, *term)))
+        }
+        _ => false,
+    }
 }
 
 fn charge_variable_work(budget: &mut StaticEvalBudget, cancellation: &CancellationToken, work_units: usize) -> Result<(), Stop> {
@@ -572,6 +597,9 @@ struct SavedFrame<'a> {
     expression_sites: BTreeMap<(usize, usize), Vec<ExpressionId>>,
     definition: Option<crate::identity::DeclarationId>,
     active_branch_proofs: Vec<&'a BranchProofEnvironment>,
+    latest_predicate_proof: Option<(GenericConformanceKey, GenericConformanceEvidence)>,
+    predicate_observations: Vec<BTreeMap<GenericConformanceKey, GenericConformanceEvidence>>,
+    condition_proof_scopes: Vec<BTreeMap<GenericConformanceKey, GenericConformanceEvidence>>,
     application_key: Option<StaticApplicationKey>,
     inherited_specialization_environment: StaticSpecializationEnvironmentKey,
     inherited_trusted_branch_context: StaticTrustedBranchContext,
@@ -697,8 +725,9 @@ enum Work<'a> {
     EvaluateOperational(&'a crate::static_definition::OperationalNode),
     ApplyOperationalBinary(crate::static_definition::StaticBinaryOp),
     ApplyOperationalUnary(crate::static_definition::StaticUnaryOp),
-    AfterOperationalLogicalLeft(crate::static_definition::StaticBinaryOp, &'a crate::static_definition::OperationalNode),
+    AfterOperationalLogicalLeft(crate::static_definition::StaticBinaryOp, &'a crate::static_definition::OperationalNode, &'a crate::static_definition::OperationalNode),
     AfterOperationalCondition(
+        &'a crate::static_definition::OperationalNode,
         &'a crate::static_definition::OperationalNode,
         &'a Option<Box<crate::static_definition::OperationalNode>>,
     ),
@@ -722,6 +751,7 @@ enum Work<'a> {
     StoreLocal(BindingId, StatementContainer<'a>, usize),
     StoreAssignment(BindingId),
     AfterIf(&'a telos_ast::ast::IfExpr),
+    PopConditionProofs,
     AfterWhileCondition(&'a telos_ast::ast::WhileExpr),
     AfterWhileBody(&'a telos_ast::ast::WhileExpr),
     AfterMatchScrutinee(&'a MatchExpr, ExpressionId),
@@ -917,6 +947,9 @@ impl<'a> StaticEvaluator<'a> {
             inherited_specialization_environment: StaticSpecializationEnvironmentKey::default(),
             inherited_trusted_branch_context: StaticTrustedBranchContext::default(),
             active_branch_proofs: Vec::new(),
+            latest_predicate_proof: None,
+            predicate_observations: Vec::new(),
+            condition_proof_scopes: Vec::new(),
             hierarchy: None,
             conformance: None,
             saved_frames: Vec::new(),
@@ -927,6 +960,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            callable_definitions: None,
             static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
@@ -1001,6 +1035,9 @@ impl<'a> StaticEvaluator<'a> {
             inherited_specialization_environment: StaticSpecializationEnvironmentKey::default(),
             inherited_trusted_branch_context: StaticTrustedBranchContext::default(),
             active_branch_proofs: Vec::new(),
+            latest_predicate_proof: None,
+            predicate_observations: Vec::new(),
+            condition_proof_scopes: Vec::new(),
             hierarchy: None,
             conformance: None,
             saved_frames: Vec::new(),
@@ -1011,6 +1048,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            callable_definitions: None,
             static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
@@ -1062,6 +1100,9 @@ impl<'a> StaticEvaluator<'a> {
             inherited_specialization_environment: StaticSpecializationEnvironmentKey::default(),
             inherited_trusted_branch_context: StaticTrustedBranchContext::default(),
             active_branch_proofs: Vec::new(),
+            latest_predicate_proof: None,
+            predicate_observations: Vec::new(),
+            condition_proof_scopes: Vec::new(),
             hierarchy: None,
             conformance: None,
             saved_frames: Vec::new(),
@@ -1072,6 +1113,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            callable_definitions: None,
             static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
@@ -1124,6 +1166,9 @@ impl<'a> StaticEvaluator<'a> {
             inherited_specialization_environment: StaticSpecializationEnvironmentKey::default(),
             inherited_trusted_branch_context: StaticTrustedBranchContext::default(),
             active_branch_proofs: Vec::new(),
+            latest_predicate_proof: None,
+            predicate_observations: Vec::new(),
+            condition_proof_scopes: Vec::new(),
             hierarchy: None,
             conformance: None,
             saved_frames: Vec::new(),
@@ -1134,6 +1179,7 @@ impl<'a> StaticEvaluator<'a> {
             residuals: None,
             owned_residuals: None,
             callable_programs: None,
+            callable_definitions: None,
             static_call_authority: None,
             callable_frame: None,
             active_calls: BTreeSet::new(),
@@ -1195,6 +1241,15 @@ impl<'a> StaticEvaluator<'a> {
     /// them every call to a Telos-bodied callable blocks.
     pub fn with_callable_programs(mut self, programs: &'a crate::static_callable::StaticCallableProgramTable) -> Self {
         self.callable_programs = Some(programs);
+        self
+    }
+
+    /// Supplies a definition lookup for callables to resolve covering substitutions.
+    pub fn with_callable_definitions(
+        mut self,
+        definitions: &'a dyn Fn(&crate::identity::CallableId) -> Option<&'a crate::impls::EffectiveCallableDefinition>,
+    ) -> Self {
+        self.callable_definitions = Some(definitions);
         self
     }
 
@@ -1408,7 +1463,7 @@ impl<'a> StaticEvaluator<'a> {
                     CanonicalStaticProofFact::Conforms { key } => {
                         let open_subject = match key.subject {
                             TypeTerm::Canonical(ty) => self.is_open_type_term(self.resolve_type_term(ty, &types), &types),
-                            TypeTerm::Infer(_) => false,
+                            TypeTerm::Infer(_) => true,
                             TypeTerm::SelfType(_) => true,
                         };
                         let open_argument = key
@@ -2586,8 +2641,14 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn capture_trusted_branch_context(&self) -> StaticTrustedBranchContext {
-        self.inherited_trusted_branch_context
-            .overlay_branch_proofs(self.active_branch_proofs.iter().copied())
+        let context = self
+            .inherited_trusted_branch_context
+            .overlay_branch_proofs(self.active_branch_proofs.iter().copied());
+        if CONDITION_EVIDENCE_ESCAPE_CHECKED {
+            context.overlay_condition_conformances(self.condition_proof_scopes.iter().flat_map(|scope| scope.keys()))
+        } else {
+            context
+        }
     }
 
     fn capture_root_trusted_branch_context(&self, root_key: &StaticApplicationKey) -> StaticTrustedBranchContext {
@@ -2604,7 +2665,16 @@ impl<'a> StaticEvaluator<'a> {
                     &[]
                 }
             });
-        self.inherited_trusted_branch_context.overlay_branch_proofs(root_proofs.iter().copied())
+        let root_condition_scopes = self.saved_frames.iter().rev()
+            .find(|frame| frame.application_key.as_ref() == Some(root_key))
+            .map(|frame| frame.condition_proof_scopes.as_slice())
+            .unwrap_or_else(|| if self.current_application_key.as_ref() == Some(root_key) { self.condition_proof_scopes.as_slice() } else { &[] });
+        let context = self.inherited_trusted_branch_context.overlay_branch_proofs(root_proofs.iter().copied());
+        if CONDITION_EVIDENCE_ESCAPE_CHECKED {
+            context.overlay_condition_conformances(root_condition_scopes.iter().flat_map(|scope| scope.keys()))
+        } else {
+            context
+        }
     }
 
     pub(crate) fn replace_trusted_branch_context(&mut self, context: StaticTrustedBranchContext) -> StaticTrustedBranchContext {
@@ -2892,6 +2962,7 @@ impl<'a> StaticEvaluator<'a> {
                         | Work::AfterOperationalWhileBody(..)
                         | Work::AfterWhileBody(_)
                         | Work::FinishMatchArm(_)
+                        | Work::PopConditionProofs
                         | Work::AfterForBody(..)
                 )
             {
@@ -2995,10 +3066,12 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::Evaluate(&binary.left));
                         }
                         Expr::If(if_expression) => {
+                            self.predicate_observations.push(BTreeMap::new());
                             work.push(Work::AfterIf(if_expression));
                             work.push(Work::Evaluate(&if_expression.condition));
                         }
                         Expr::While(while_expression) => {
+                            self.predicate_observations.push(BTreeMap::new());
                             work.push(Work::AfterWhileCondition(while_expression));
                             work.push(Work::Evaluate(&while_expression.condition));
                         }
@@ -3718,6 +3791,7 @@ impl<'a> StaticEvaluator<'a> {
                     stack.push(self.values.intern_unit());
                 }
                 Work::AfterIf(if_expression) => {
+                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     if let Some(residual) = self.completed_residual_result.take() {
                         let condition = self.expression_id(if_expression.condition.range())?;
                         let expected = self.body.expressions().get(&condition).and_then(|analysis| analysis.knowledge.ty());
@@ -3732,7 +3806,11 @@ impl<'a> StaticEvaluator<'a> {
                     let StaticValueData::Bool(condition) = self.values.get(condition).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
                     };
-                    if *condition {
+                    let condition = *condition;
+                    let proofs = self.source_condition_proofs(&if_expression.condition, condition, &observations);
+                    self.condition_proof_scopes.push(proofs);
+                    work.push(Work::PopConditionProofs);
+                    if condition {
                         work.push(Work::EvaluateBlock(&if_expression.then_body));
                     } else {
                         match &if_expression.else_body {
@@ -3742,13 +3820,29 @@ impl<'a> StaticEvaluator<'a> {
                         }
                     }
                 }
+                Work::PopConditionProofs => {
+                    self.condition_proof_scopes.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                }
                 Work::AfterWhileCondition(while_expression) => {
+                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    if let Some(residual) = self.completed_residual_result.take() {
+                        let condition = self.expression_id(while_expression.condition.range())?;
+                        let expected = self.body.expressions().get(&condition).and_then(|analysis| analysis.knowledge.ty());
+                        if expected.map(StaticValueDomain::ValueType) != Some(self.residual_result_domain(residual)?) {
+                            return Err(Stop::invalid(StaticEvalError::ExpectedBool));
+                        }
+                        return Err(Stop::Symbolic(residual));
+                    }
                     let condition = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let StaticValueData::Bool(condition) = self.values.get(condition).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
                     };
-                    if *condition {
+                    let condition = *condition;
+                    if condition {
+                        let proofs = self.source_condition_proofs(&while_expression.condition, condition, &observations);
+                        self.condition_proof_scopes.push(proofs);
                         work.push(Work::AfterWhileBody(while_expression));
+                        work.push(Work::PopConditionProofs);
                         work.push(Work::EvaluateBlock(&while_expression.body));
                     } else {
                         stack.push(self.values.intern_unit());
@@ -3757,6 +3851,7 @@ impl<'a> StaticEvaluator<'a> {
                 Work::AfterWhileBody(while_expression) => match pending_control.take().map(|control| control_disposition(ControlBoundary::Loop, control)) {
                     Some(ControlDisposition::ConsumeBreak) => stack.push(self.values.intern_unit()),
                     Some(ControlDisposition::ConsumeContinue) => {
+                        self.predicate_observations.push(BTreeMap::new());
                         work.push(Work::AfterWhileCondition(while_expression));
                         work.push(Work::Evaluate(&while_expression.condition));
                     }
@@ -3767,6 +3862,7 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     None => {
                         stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        self.predicate_observations.push(BTreeMap::new());
                         work.push(Work::AfterWhileCondition(while_expression));
                         work.push(Work::Evaluate(&while_expression.condition));
                     }
@@ -4039,7 +4135,12 @@ impl<'a> StaticEvaluator<'a> {
                     match (&binary.op, condition) {
                         (BinaryOp::And, false) | (BinaryOp::Or, true) => stack.push(self.values.intern_bool(*condition)),
                         (BinaryOp::And, true) => {
+                            let proofs = self.predicate_observations.last()
+                                .map(|observations| self.source_condition_proofs(&binary.left, true, observations))
+                                .unwrap_or_default();
+                            self.condition_proof_scopes.push(proofs);
                             work.push(Work::FinishAnd);
+                            work.push(Work::PopConditionProofs);
                             work.push(Work::Evaluate(&binary.right));
                         }
                         (BinaryOp::Or, false) => {
@@ -4453,11 +4554,15 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     OperationalNode::TypeForm(type_id) => {
                         let specialized = self.specialize_active_kinded_term(*type_id, telos_common::range::SourceRange::default())?;
-                        self.completed_kinded_result = Some(specialized);
+                        self.completed_kinded_result = Some(self.normalize_condition_type(specialized)?);
+                    }
+                    OperationalNode::ProofPredicate { goal, result_type } => {
+                        let result = self.evaluate_proof_predicate(goal, *result_type)?;
+                        stack.push(self.values.intern_bool(result));
                     }
                     OperationalNode::Binary { op, left, right } => {
                         if matches!(op, StaticBinaryOp::And | StaticBinaryOp::Or) {
-                            work.push(Work::AfterOperationalLogicalLeft(*op, right));
+                            work.push(Work::AfterOperationalLogicalLeft(*op, left, right));
                             work.push(Work::EvaluateOperational(left));
                         } else {
                             work.push(Work::ApplyOperationalBinary(*op));
@@ -4474,7 +4579,8 @@ impl<'a> StaticEvaluator<'a> {
                         then_branch,
                         else_branch,
                     } => {
-                        work.push(Work::AfterOperationalCondition(then_branch, else_branch));
+                        self.predicate_observations.push(BTreeMap::new());
+                        work.push(Work::AfterOperationalCondition(condition, then_branch, else_branch));
                         work.push(Work::EvaluateOperational(condition));
                     }
                     OperationalNode::Tuple { elements } => {
@@ -4578,6 +4684,7 @@ impl<'a> StaticEvaluator<'a> {
                         work.push(Work::EvaluateOperational(target));
                     }
                     OperationalNode::While { condition, body } => {
+                        self.predicate_observations.push(BTreeMap::new());
                         work.push(Work::AfterOperationalWhileCondition(condition, body, stack.len()));
                         work.push(Work::EvaluateOperational(condition));
                     }
@@ -4627,13 +4734,18 @@ impl<'a> StaticEvaluator<'a> {
                     stack.push(component);
                 }
                 Work::AfterOperationalWhileCondition(condition, body, stack_base) => {
+                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let StaticValueData::Bool(proceed) = self.values.get(value).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
                     };
-                    if *proceed {
+                    let proceed = *proceed;
+                    if proceed {
                         self.static_budget.charge_fuel(1).map_err(Stop::Budget)?;
+                        let proofs = self.operational_condition_proofs(condition, proceed, &observations);
+                        self.condition_proof_scopes.push(proofs);
                         work.push(Work::AfterOperationalWhileBody(condition, body, stack_base));
+                        work.push(Work::PopConditionProofs);
                         work.push(Work::EvaluateOperational(body));
                     } else {
                         stack.push(self.values.intern_unit());
@@ -4642,6 +4754,7 @@ impl<'a> StaticEvaluator<'a> {
                 Work::AfterOperationalWhileBody(condition, body, stack_base) => match pending_control.take() {
                     None | Some(EvalControl::Continue) => {
                         stack.truncate(stack_base);
+                        self.predicate_observations.push(BTreeMap::new());
                         work.push(Work::AfterOperationalWhileCondition(condition, body, stack_base));
                         work.push(Work::EvaluateOperational(condition));
                     }
@@ -4839,7 +4952,7 @@ impl<'a> StaticEvaluator<'a> {
                     };
                     stack.push(result);
                 }
-                Work::AfterOperationalLogicalLeft(op, right) => {
+                Work::AfterOperationalLogicalLeft(op, left_node, right) => {
                     let left = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let StaticValueData::Bool(condition) = self.values.get(left).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
@@ -4849,7 +4962,12 @@ impl<'a> StaticEvaluator<'a> {
                             stack.push(self.values.intern_bool(*condition));
                         }
                         (StaticBinaryOp::And, true) => {
+                            let proofs = self.predicate_observations.last()
+                                .map(|observations| self.operational_condition_proofs(left_node, true, observations))
+                                .unwrap_or_default();
+                            self.condition_proof_scopes.push(proofs);
                             work.push(Work::FinishAnd);
+                            work.push(Work::PopConditionProofs);
                             work.push(Work::EvaluateOperational(right));
                         }
                         (StaticBinaryOp::Or, false) => {
@@ -4859,12 +4977,17 @@ impl<'a> StaticEvaluator<'a> {
                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                     }
                 }
-                Work::AfterOperationalCondition(then_branch, else_branch) => {
+                Work::AfterOperationalCondition(condition_node, then_branch, else_branch) => {
+                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let condition = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let StaticValueData::Bool(condition) = self.values.get(condition).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
                     };
-                    if *condition {
+                    let condition = *condition;
+                    let proofs = self.operational_condition_proofs(condition_node, condition, &observations);
+                    self.condition_proof_scopes.push(proofs);
+                    work.push(Work::PopConditionProofs);
+                    if condition {
                         work.push(Work::EvaluateOperational(then_branch));
                     } else if let Some(else_branch) = else_branch {
                         work.push(Work::EvaluateOperational(else_branch));
@@ -5172,6 +5295,9 @@ impl<'a> StaticEvaluator<'a> {
         let (Some((conformance_index, witness_plans, trait_surfaces, declarations)), Some(hierarchy)) = (self.conformance, self.hierarchy) else {
             return Ok(ty);
         };
+        // Condition witnesses must not affect published result types before
+        // proof-dependency escape tracking is available.
+        let proven_conformances = BTreeMap::new();
         let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let mut context = crate::types::ProjectionNormalizationContext::new(
             crate::types::ProjectionNormalizationMode::Exact {
@@ -5184,13 +5310,61 @@ impl<'a> StaticEvaluator<'a> {
             },
             &mut *self.budget,
             self.cancellation,
-        );
+        ).with_proven_conformances(&proven_conformances);
         match crate::types::normalize_type(types, ty, &mut context) {
             crate::types::ProjectionNormalizationResult::Normalized(normalized) => Ok(normalized),
             crate::types::ProjectionNormalizationResult::Cancelled => Err(Stop::Cancelled),
             crate::types::ProjectionNormalizationResult::BudgetExceeded(report) => Err(Stop::Budget(report)),
             _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
         }
+    }
+
+    /// Uses condition witnesses where available while preserving unrelated
+    /// symbolic projections for the enclosing static computation.
+    fn normalize_condition_type(&mut self, ty: TypeId) -> Result<TypeId, Stop> {
+        let (Some((conformance_index, witness_plans, trait_surfaces, declarations)), Some(hierarchy)) = (self.conformance, self.hierarchy) else {
+            return Ok(ty);
+        };
+        let condition_proofs = self
+            .condition_proof_scopes
+            .iter()
+            .flat_map(|scope| scope.iter().map(|(key, proof)| (key.clone(), proof.clone())))
+            .collect::<BTreeMap<_, _>>();
+        let proven_conformances = if CONDITION_EVIDENCE_ESCAPE_CHECKED {
+            condition_proofs
+        } else {
+            // Keep branch-local witnesses out of projection normalization
+            // until their result dependencies can be validated at escape.
+            BTreeMap::new()
+        };
+        // A read-only store cannot intern normalized forms; leave the type as
+        // checked, as before condition normalization existed.
+        let Some(types) = evaluator_type_store_mut(&mut self.canonical_types) else {
+            return Ok(ty);
+        };
+        let mut used_proof_goals = std::collections::BTreeSet::new();
+        let mut context = crate::types::ProjectionNormalizationContext::new(
+            crate::types::ProjectionNormalizationMode::Exact {
+                conformance_index, witness_plans, trait_surfaces, derived_rules: None, declarations, hierarchy,
+            }, self.budget, self.cancellation,
+        )
+        .with_proven_conformances(&proven_conformances)
+        .with_used_proof_goals(&mut used_proof_goals);
+        let res = match crate::types::normalize_type(types, ty, &mut context) {
+            crate::types::ProjectionNormalizationResult::Normalized(ty) | crate::types::ProjectionNormalizationResult::Symbolic(ty) => Ok(ty),
+            crate::types::ProjectionNormalizationResult::Cancelled => Err(Stop::Cancelled),
+            crate::types::ProjectionNormalizationResult::BudgetExceeded(report) => Err(Stop::Budget(report)),
+            crate::types::ProjectionNormalizationResult::Blocked(reason) => Err(Stop::Blocked(reason)),
+            crate::types::ProjectionNormalizationResult::Dynamic(obligation) => Err(Stop::Dynamic(obligation)),
+            crate::types::ProjectionNormalizationResult::Unknown(reason) => Err(Stop::Unknown(reason)),
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }?;
+        if CONDITION_EVIDENCE_ESCAPE_CHECKED && !used_proof_goals.is_empty() {
+            self.inherited_trusted_branch_context = self
+                .inherited_trusted_branch_context
+                .overlay_condition_conformances(&used_proof_goals);
+        }
+        Ok(res)
     }
 
     /// Closes a conformance proposition over `environment` and normalizes its
@@ -5374,6 +5548,31 @@ impl<'a> StaticEvaluator<'a> {
         for (_, ty) in type_bindings.iter_mut() {
             let substituted = self.substitute_specialization_type(*ty, &caller_environment)?;
             *ty = self.normalize_specialized_type(substituted)?;
+        }
+        if let Some(covering) = self
+            .callable_definitions
+            .and_then(|lookup| lookup(&callable))
+            .and_then(|definition| definition.inherent_body_context.as_ref())
+            .and_then(|context| context.covering.as_ref())
+        {
+            let mut extra_bindings = Vec::new();
+            for (&impl_parameter, &declaration_parameter) in &covering.impl_to_decl {
+                let impl_ty = type_bindings.iter().find(|(p, _)| *p == impl_parameter).map(|(_, ty)| *ty);
+                let decl_ty = type_bindings.iter().find(|(p, _)| *p == declaration_parameter).map(|(_, ty)| *ty);
+                match (impl_ty, decl_ty) {
+                    (Some(i_ty), Some(d_ty)) if i_ty != d_ty => {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    (Some(ty), None) => {
+                        extra_bindings.push((declaration_parameter, ty));
+                    }
+                    (None, Some(ty)) => {
+                        extra_bindings.push((impl_parameter, ty));
+                    }
+                    _ => {}
+                }
+            }
+            type_bindings.extend(extra_bindings);
         }
         for binding in conformance_bindings {
             let resolved = match &binding.source {
@@ -5575,6 +5774,7 @@ impl<'a> StaticEvaluator<'a> {
             return Ok(());
         }
         let specialized = self.specialize_active_kinded_term(form, analysis.range)?;
+        let specialized = self.normalize_condition_type(specialized)?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         if types.kind_of(specialized) != expected_kind {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -5757,12 +5957,22 @@ impl<'a> StaticEvaluator<'a> {
         }
 
         let mut substitution = TypeSubstitution::new();
-        if let EvaluatorBody::Definition(definition) = &self.body {
-            for (&index, &parameter) in definition.kinded_parameters.iter() {
-                if let Some(&argument) = self.kinded_arguments.get(&index) {
-                    substitution.bind(parameter, argument);
+        match &self.body {
+            EvaluatorBody::Definition(definition) => {
+                for (&index, &parameter) in definition.kinded_parameters.iter() {
+                    if let Some(&argument) = self.kinded_arguments.get(&index) {
+                        substitution.bind(parameter, argument);
+                    }
                 }
             }
+            EvaluatorBody::CanonicalDefinition { definition, .. } => {
+                for parameter in definition.signature.parameters.iter() {
+                    if let (Some(id), Some(&argument)) = (parameter.type_parameter_id, self.kinded_arguments.get(&parameter.index)) {
+                        substitution.bind(id, argument);
+                    }
+                }
+            }
+            EvaluatorBody::Constant(_) | EvaluatorBody::Expression(_) => {}
         }
         if self.cancellation.is_cancelled() {
             return Err(Stop::Cancelled);
@@ -6048,6 +6258,9 @@ impl<'a> StaticEvaluator<'a> {
             expression_sites: std::mem::take(&mut self.expression_sites),
             definition,
             active_branch_proofs: std::mem::take(&mut self.active_branch_proofs),
+            latest_predicate_proof: self.latest_predicate_proof.take(),
+            predicate_observations: std::mem::take(&mut self.predicate_observations),
+            condition_proof_scopes: std::mem::take(&mut self.condition_proof_scopes),
             application_key: self.current_application_key.clone(),
             inherited_specialization_environment: self.inherited_specialization_environment.clone(),
             inherited_trusted_branch_context: self.inherited_trusted_branch_context.clone(),
@@ -6162,6 +6375,9 @@ impl<'a> StaticEvaluator<'a> {
         self.residual_kinded_arguments = frame.residual_kinded_arguments;
         self.expression_sites = frame.expression_sites;
         self.active_branch_proofs = frame.active_branch_proofs;
+        self.latest_predicate_proof = frame.latest_predicate_proof;
+        self.predicate_observations = frame.predicate_observations;
+        self.condition_proof_scopes = frame.condition_proof_scopes;
         self.current_application_key = frame.application_key;
         self.inherited_specialization_environment = frame.inherited_specialization_environment;
         self.inherited_trusted_branch_context = frame.inherited_trusted_branch_context;
@@ -6364,6 +6580,81 @@ impl<'a> StaticEvaluator<'a> {
         matches!(types.get(ty), crate::types::store::TypeData::Parameter(_)) || self.body.contains_kinded_parameter(types, ty)
     }
 
+    /// Selects only witnesses established by the evaluated leaves of a source
+    /// condition. Opaque Boolean expressions and structural classifiers do
+    /// not grant conformance evidence.
+    fn source_condition_proofs(
+        &self,
+        expression: &Expr,
+        truth: bool,
+        observations: &BTreeMap<GenericConformanceKey, GenericConformanceEvidence>,
+    ) -> BTreeMap<GenericConformanceKey, GenericConformanceEvidence> {
+        match expression {
+            Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Not) => {
+                self.source_condition_proofs(&unary.expr, !truth, observations)
+            }
+            Expr::Binary(binary) if matches!(binary.op, BinaryOp::And) && truth => {
+                let mut proofs = self.source_condition_proofs(&binary.left, true, observations);
+                proofs.extend(self.source_condition_proofs(&binary.right, true, observations));
+                proofs
+            }
+            Expr::Binary(_) => BTreeMap::new(),
+            Expr::TypeForm(_) if truth => {
+                let mut predicates = self.body.proof_predicates().values().filter(|predicate| predicate.range == expression.range());
+                let Some(predicate) = predicates.next() else { return BTreeMap::new() };
+                if predicates.next().is_some() { return BTreeMap::new(); }
+                let ProofPredicateGoal::Conforms { key } = &predicate.goal else { return BTreeMap::new() };
+                self.observed_nominal_conformance(key, observations).into_iter().collect()
+            }
+            _ => BTreeMap::new(),
+        }
+    }
+
+    fn operational_condition_proofs(
+        &self,
+        expression: &OperationalNode,
+        truth: bool,
+        observations: &BTreeMap<GenericConformanceKey, GenericConformanceEvidence>,
+    ) -> BTreeMap<GenericConformanceKey, GenericConformanceEvidence> {
+        match expression {
+            OperationalNode::Unary { op: StaticUnaryOp::Not, operand } => self.operational_condition_proofs(operand, !truth, observations),
+            OperationalNode::Binary { op: StaticBinaryOp::And, left, right } if truth => {
+                let mut proofs = self.operational_condition_proofs(left, true, observations);
+                proofs.extend(self.operational_condition_proofs(right, true, observations));
+                proofs
+            }
+            OperationalNode::ProofPredicate { goal: ProofPredicateGoal::Conforms { key }, .. } if truth => {
+                self.observed_nominal_conformance(key, observations).into_iter().collect()
+            }
+            _ => BTreeMap::new(),
+        }
+    }
+
+    fn observed_nominal_conformance(
+        &self,
+        key: &GenericConformanceKey,
+        observations: &BTreeMap<GenericConformanceKey, GenericConformanceEvidence>,
+    ) -> Option<(GenericConformanceKey, GenericConformanceEvidence)> {
+        let types = evaluator_type_store_ref(&self.canonical_types)?;
+        let (_, _, surfaces, _) = self.conformance?;
+        let structural = crate::core_surface::identity::StructuralUniverseIds::new();
+        let declaration = &key.trait_ref.declaration;
+        if declaration == &structural.product || declaration == &structural.ordered_product
+            || declaration == &structural.unordered_product || declaration == &structural.sum || !surfaces.contains(declaration)
+        {
+            return None;
+        }
+        let TypeTerm::Canonical(subject) = &key.subject else { return None };
+        let subject = self.resolve_type_term(*subject, types);
+        let arguments = key.trait_ref.arguments.iter().map(|ty| self.resolve_type_term(*ty, types)).collect::<Vec<_>>();
+        let resolved = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(declaration.clone(), arguments));
+        let proof = observations.get(&resolved)?;
+        match proof {
+            GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Derived(_) => Some((resolved, proof.clone())),
+            GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => None,
+        }
+    }
+
     fn active_generic_evidence(&self, types: &mut crate::types::store::TypeStore) -> crate::generic_evidence::GenericEvidenceEnvironment {
         let mut constraints = BTreeSet::new();
         for (parameter, ty) in self.inherited_specialization_environment.type_bindings() {
@@ -6492,6 +6783,7 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn evaluate_proof_predicate(&mut self, goal: &ProofPredicateGoal, res_type: TypeId) -> Result<bool, Stop> {
+        self.latest_predicate_proof = None;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let goal_for_res = goal.clone();
         let is_open = |term: TypeId| self.is_open_type_term(term, types);
@@ -6502,7 +6794,7 @@ impl<'a> StaticEvaluator<'a> {
                 let open_subject = match &key.subject {
                     TypeTerm::Canonical(ty) => is_open(self.resolve_type_term(*ty, types)),
                     TypeTerm::SelfType(_) => true,
-                    TypeTerm::Infer(_) => false,
+                    TypeTerm::Infer(_) => true,
                 };
                 open_subject || key.trait_ref.arguments.iter().any(|ty| is_open(self.resolve_type_term(*ty, types)))
             }
@@ -6542,6 +6834,14 @@ impl<'a> StaticEvaluator<'a> {
                 *self.budget = proof_context.budget;
                 match proof {
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => Ok(true),
+                    // Distinct canonical forms built only from nominal
+                    // constructors cannot become equal under any later
+                    // specialization, so a closed goal over them is false.
+                    GenericObligationProof::Equivalent(GenericEquivalenceProof::NotProven)
+                        if is_rigid_closed_type(types, left) && is_rigid_closed_type(types, right) =>
+                    {
+                        Ok(false)
+                    }
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::NotProven) => {
                         let r = self.intern_proof_residual(goal_for_res, res_type)?;
                         Err(Stop::Symbolic(r))
@@ -6595,7 +6895,8 @@ impl<'a> StaticEvaluator<'a> {
                     Some((ci, wp, ts, d)) => (Some(ci), Some(wp), Some(ts), Some(d)),
                     None => (None, None, None, None),
                 };
-                let mut proof_context = ConformanceProofContext::new(None, conf_idx, witness_plans, trait_surfs, decls, self.hierarchy, Some(&mut local_types));
+                let mut proof_context = ConformanceProofContext::new(None, conf_idx, witness_plans, trait_surfs, decls, self.hierarchy, Some(&mut local_types))
+                    .with_budget_and_cancellation(*self.budget, self.cancellation.clone());
                 if let Some((data_table, enum_table)) = self.semantic_tables {
                     let classifier = crate::structural::StructuralClassifier::new(data_table, enum_table);
                     static IDS: std::sync::OnceLock<crate::core_surface::identity::StructuralUniverseIds> = std::sync::OnceLock::new();
@@ -6603,8 +6904,15 @@ impl<'a> StaticEvaluator<'a> {
                     proof_context.structural = Some(StructuralConformanceContext { classifier, ids });
                 }
                 let proof = prove_conformance_with_context(&resolved_key, &mut proof_context);
+                *self.budget = proof_context.budget;
                 match proof {
-                    GenericConformanceProof::Proven(_) => Ok(true),
+                    GenericConformanceProof::Proven(evidence) => {
+                        if let Some(observations) = self.predicate_observations.last_mut() {
+                            observations.insert(resolved_key.clone(), evidence.clone());
+                        }
+                        self.latest_predicate_proof = Some((resolved_key, evidence));
+                        Ok(true)
+                    }
                     GenericConformanceProof::Missing => Ok(false),
                     GenericConformanceProof::Ambiguous(_) | GenericConformanceProof::Incomplete(_) | GenericConformanceProof::CoherenceConflict(_) => {
                         Err(Stop::invalid(StaticEvalError::UnsupportedExpression))

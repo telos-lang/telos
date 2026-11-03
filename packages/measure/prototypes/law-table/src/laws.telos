@@ -37,7 +37,7 @@ type StandardLaws = (
   (AmountOfSubstance, CatalyticActivity, ElapsedTime),
   (LuminousFlux, LuminousIntensity, SolidAngle),
   (LuminousFlux, Illuminance, Area),
-  (Information, DataRate, ElapsedTime)
+  (Information, DataRate, ElapsedTime),
 )
 
 export StandardLaws

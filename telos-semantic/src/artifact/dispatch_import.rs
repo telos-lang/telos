@@ -12,7 +12,7 @@ use super::type_import::ReconstructedTypeGraph;
 use crate::declaration_type::DeclaredTypeFact;
 use crate::diagnostic::SemanticSourceSpan;
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId};
-use crate::signature::{CallableSemanticSignature, FieldSemanticSignature};
+use crate::signature::{CallableSemanticSignature, FieldSemanticSignature, StoredPropertyBackingOrigin, StoredPropertyProduct};
 use crate::types::evidence::TypeKnowledge;
 use telos_common::modifier::Visibility;
 use telos_common::range::SourceRange;
@@ -51,6 +51,7 @@ pub struct ImportedDeclarationDispatchSurface {
     pub declaration: DeclarationId,
     pub callables: Box<[ImportedDispatchCallable]>,
     pub fields: Box<[ImportedDispatchField]>,
+    pub stored_properties: Box<[StoredPropertyProduct]>,
 }
 
 /// Immutable staging authority for declaration dispatch and field signatures.
@@ -78,6 +79,10 @@ impl ImportedDispatchAuthority {
             .flat_map(|surface| surface.fields.iter())
             .filter(|field| field.signature.is_some())
             .count()
+    }
+
+    pub fn stored_property_len(&self) -> usize {
+        self.surfaces.iter().map(|surface| surface.stored_properties.len()).sum()
     }
 
     #[allow(dead_code, reason = "ARTF001 T4 publishes relocated dispatch surfaces with the semantic snapshot")]
@@ -140,10 +145,66 @@ pub(crate) fn reconstruct_dispatch_authority(
             return Err(invalid("duplicate declaration dispatch field after stable-owner relocation"));
         }
 
+        let mut imported_properties = allocations
+            .vector::<StoredPropertyProduct>(record.stored_properties.len())
+            .map_err(ArtifactError::Allocation)?;
+        for row in &record.stored_properties {
+            let side = match row.side {
+                0 => DispatchSide::Instance,
+                1 => DispatchSide::Class,
+                _ => return Err(invalid("stored-property fact has an invalid dispatch side")),
+            };
+            let backing_owner = owners.declaration(&row.backing_field.owner)?;
+            let backing_side = crate::metadata::stable_identity::from_stable_dispatch_side(row.backing_field.side);
+            if backing_owner != declaration || backing_side != side {
+                return Err(invalid("stored-property backing identity disagrees with its declaration surface"));
+            }
+            let getter = owners.callable(&row.getter)?;
+            if getter.side != side || !matches!(&getter.owner, CallableOwnerId::Declaration(owner) if owner == &declaration)
+                || callables.signature(&getter).is_none()
+            {
+                return Err(invalid("stored-property getter is not a canonical declaration callable"));
+            }
+            let setter = row
+                .setter
+                .as_ref()
+                .map(|stable| {
+                    let setter = owners.callable(stable)?;
+                    if setter.side != side || !matches!(&setter.owner, CallableOwnerId::Declaration(owner) if owner == &declaration)
+                        || callables.signature(&setter).is_none()
+                    {
+                        return Err(invalid("stored-property setter is not a canonical declaration callable"));
+                    }
+                    Ok(setter)
+                })
+                .transpose()?;
+            imported_properties.push(StoredPropertyProduct {
+                owner: declaration.clone(),
+                side,
+                property_name: allocations.boxed_str(&row.property_name).map_err(ArtifactError::Allocation)?,
+                backing_field: FieldId::new(declaration.clone(), allocations.boxed_str(&row.backing_field.name).map_err(ArtifactError::Allocation)?, side),
+                getter,
+                setter,
+                backing_origin: match row.backing_origin {
+                    telos_compiler_artifact::semantic::world::StoredPropertyBackingOriginV1::Implicit => StoredPropertyBackingOrigin::Implicit,
+                    telos_compiler_artifact::semantic::world::StoredPropertyBackingOriginV1::Existing => StoredPropertyBackingOrigin::Existing,
+                    telos_compiler_artifact::semantic::world::StoredPropertyBackingOriginV1::Fused => StoredPropertyBackingOrigin::Fused,
+                },
+            });
+        }
+        imported_properties.sort_by(|left, right| (left.side, &left.property_name).cmp(&(right.side, &right.property_name)));
+        if imported_properties
+            .windows(2)
+            .any(|pair| (pair[0].side, &pair[0].property_name) == (pair[1].side, &pair[1].property_name))
+        {
+            return Err(invalid("duplicate declaration stored property after stable-owner relocation"));
+        }
+
         surfaces.push(ImportedDeclarationDispatchSurface {
             declaration,
             callables: allocations.boxed_slice(imported_callables).map_err(ArtifactError::Allocation)?,
             fields: allocations.boxed_slice(imported_fields).map_err(ArtifactError::Allocation)?,
+            stored_properties: allocations.boxed_slice(imported_properties).map_err(ArtifactError::Allocation)?,
         });
     }
 

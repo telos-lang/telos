@@ -4,6 +4,7 @@
 //! with a statically verified element count `N`.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import IndexError
 
 export Vector
 

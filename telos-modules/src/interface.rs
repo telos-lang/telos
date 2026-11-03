@@ -507,9 +507,13 @@ impl InterfaceBuilder {
                 Self::validate_dunder(name, DunderRole::Binding, *range)?;
                 Self::collect_declaration(name, semantics, *range, namespace, declarations)
             }
-            Pattern::Tuple { elements, .. } => {
-                for elem in elements {
-                    Self::collect_pattern_declarations(elem, semantics, namespace, declarations)?;
+            Pattern::Tuple { entries, .. } => {
+                for entry in entries {
+                    let pattern = match entry {
+                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                        | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                    };
+                    Self::collect_pattern_declarations(pattern, semantics, namespace, declarations)?;
                 }
                 Ok(())
             }

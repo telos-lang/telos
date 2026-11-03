@@ -57,6 +57,7 @@ pub mod parent_map;
 pub mod phase_evidence;
 pub mod prelude;
 pub mod presentation;
+pub mod proof_fact;
 pub mod prover;
 pub mod reflection;
 pub mod request;

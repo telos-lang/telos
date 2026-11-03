@@ -111,7 +111,7 @@ async fn super_completion_starts_at_the_lexical_superclass() {
 
 #[tokio::test]
 async fn class_and_instance_surfaces_do_not_leak() {
-    let class_labels = complete_fixture("semantic/class_instance_side.telos", "class").await;
+    let class_labels = complete_fixture("semantic/class_instance_side.telos", "class_side").await;
     let instance_labels = complete_fixture("semantic/class_instance_side.telos", "instance").await;
 
     assert!(class_labels.iter().any(|x| x == "make()"), "{class_labels:#?}");

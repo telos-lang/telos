@@ -1455,6 +1455,7 @@ fn p7_declaration_dispatch_reconstructs_as_budgeted_snapshot_authority() {
             visibility: VisibilityV1::Private,
             source: None,
         }],
+        stored_properties: vec![],
     });
 
     let bytes = encode_artifact(&image).expect("encode P7 dispatch authority");

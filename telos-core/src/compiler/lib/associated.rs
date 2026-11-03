@@ -249,6 +249,16 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::LoadVariantSingleton(var_idx), range);
                     return Ok(());
                 }
+                AssociatedLoweringSpec::GetDataComponent { logical_index, .. } => {
+                    self.emit_self(range);
+                    self.emit(Bytecode::GetDataComponent(logical_index as u16), range);
+                    return Ok(());
+                }
+                AssociatedLoweringSpec::GetDataProductSlot { logical_index } => {
+                    self.emit_self(range);
+                    self.emit(Bytecode::GetDataProductSlot(logical_index as u16), range);
+                    return Ok(());
+                }
                 AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, .. } => {
                     return self.compile_variant_constructor_thunk(&variant, range);
                 }

@@ -4,6 +4,7 @@
 //! integer position-based indexing, insertion, and reordering.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import IndexError, KeyError
 
 export IndexedDict
 
@@ -125,7 +126,7 @@ native class IndexedDict<K, V> is Collection {
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
-      let mut entry = step.match(some: |item| { item }, none: || { None })
+      let mut entry = step.unwrap
       if not result.rawInsertAt(entry.key, entry.value, result.size) {
         let mut duplicateKey: Dynamic = entry.key
         DuplicateKeyError.new(duplicateKey).raise()

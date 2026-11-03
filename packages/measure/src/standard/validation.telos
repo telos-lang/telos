@@ -1,0 +1,342 @@
+//! Compile-time dimensional validation for standard semantic kind laws.
+
+from ..errors import InvalidSemanticLawError
+from .kinds import (
+  Scalar,
+  Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity,
+  ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Torque, Power, Frequency,
+  Temperature, TemperatureDifference, TemperatureRate,
+  ElectricCurrent, ElectricCharge, Voltage, Resistance, Conductance,
+  Capacitance, MagneticFlux, MagneticFluxDensity, Inductance,
+  AmountOfSubstance, CatalyticActivity,
+  LuminousIntensity, LuminousFlux, Illuminance,
+  Angle, SolidAngle,
+  Radioactivity, AbsorbedDose, EquivalentDose,
+  Information, DataRate
+)
+
+type ValidateKindLaws: Bool {
+  if not (Length().dimension * Length().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("Length * Length != Area")
+  }
+  if not (Area().dimension / Length().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("Area / Length != Length")
+  }
+  if not (Length().dimension * Area().dimension).equivalent(Volume().dimension) {
+    throw InvalidSemanticLawError.new("Length * Area != Volume")
+  }
+  if not (Area().dimension * Length().dimension).equivalent(Volume().dimension) {
+    throw InvalidSemanticLawError.new("Area * Length != Volume")
+  }
+  if not (Volume().dimension / Area().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("Volume / Area != Length")
+  }
+  if not (Volume().dimension / Length().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("Volume / Length != Area")
+  }
+  if not (Density().dimension * Volume().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("Density * Volume != Mass")
+  }
+  if not (Volume().dimension * Density().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("Volume * Density != Mass")
+  }
+  if not (Mass().dimension / Density().dimension).equivalent(Volume().dimension) {
+    throw InvalidSemanticLawError.new("Mass / Density != Volume")
+  }
+  if not (Mass().dimension / Volume().dimension).equivalent(Density().dimension) {
+    throw InvalidSemanticLawError.new("Mass / Volume != Density")
+  }
+  if not (Density().dimension * Length().dimension).equivalent(AreaDensity().dimension) {
+    throw InvalidSemanticLawError.new("Density * Length != AreaDensity")
+  }
+  if not (Length().dimension * Density().dimension).equivalent(AreaDensity().dimension) {
+    throw InvalidSemanticLawError.new("Length * Density != AreaDensity")
+  }
+  if not (AreaDensity().dimension / Density().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("AreaDensity / Density != Length")
+  }
+  if not (AreaDensity().dimension / Length().dimension).equivalent(Density().dimension) {
+    throw InvalidSemanticLawError.new("AreaDensity / Length != Density")
+  }
+  if not (Density().dimension * Area().dimension).equivalent(LinearDensity().dimension) {
+    throw InvalidSemanticLawError.new("Density * Area != LinearDensity")
+  }
+  if not (Area().dimension * Density().dimension).equivalent(LinearDensity().dimension) {
+    throw InvalidSemanticLawError.new("Area * Density != LinearDensity")
+  }
+  if not (LinearDensity().dimension / Density().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("LinearDensity / Density != Area")
+  }
+  if not (LinearDensity().dimension / Area().dimension).equivalent(Density().dimension) {
+    throw InvalidSemanticLawError.new("LinearDensity / Area != Density")
+  }
+  if not (AreaDensity().dimension * Length().dimension).equivalent(LinearDensity().dimension) {
+    throw InvalidSemanticLawError.new("AreaDensity * Length != LinearDensity")
+  }
+  if not (Length().dimension * AreaDensity().dimension).equivalent(LinearDensity().dimension) {
+    throw InvalidSemanticLawError.new("Length * AreaDensity != LinearDensity")
+  }
+  if not (LinearDensity().dimension / AreaDensity().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("LinearDensity / AreaDensity != Length")
+  }
+  if not (LinearDensity().dimension / Length().dimension).equivalent(AreaDensity().dimension) {
+    throw InvalidSemanticLawError.new("LinearDensity / Length != AreaDensity")
+  }
+  if not (AreaDensity().dimension * Area().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("AreaDensity * Area != Mass")
+  }
+  if not (Area().dimension * AreaDensity().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("Area * AreaDensity != Mass")
+  }
+  if not (Mass().dimension / AreaDensity().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("Mass / AreaDensity != Area")
+  }
+  if not (Mass().dimension / Area().dimension).equivalent(AreaDensity().dimension) {
+    throw InvalidSemanticLawError.new("Mass / Area != AreaDensity")
+  }
+  if not (LinearDensity().dimension * Length().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("LinearDensity * Length != Mass")
+  }
+  if not (Length().dimension * LinearDensity().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("Length * LinearDensity != Mass")
+  }
+  if not (Mass().dimension / LinearDensity().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("Mass / LinearDensity != Length")
+  }
+  if not (Mass().dimension / Length().dimension).equivalent(LinearDensity().dimension) {
+    throw InvalidSemanticLawError.new("Mass / Length != LinearDensity")
+  }
+  if not (Velocity().dimension * ElapsedTime().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("Velocity * ElapsedTime != Length")
+  }
+  if not (ElapsedTime().dimension * Velocity().dimension).equivalent(Length().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * Velocity != Length")
+  }
+  if not (Length().dimension / ElapsedTime().dimension).equivalent(Velocity().dimension) {
+    throw InvalidSemanticLawError.new("Length / ElapsedTime != Velocity")
+  }
+  if not (Length().dimension / Velocity().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("Length / Velocity != ElapsedTime")
+  }
+  if not (Acceleration().dimension * ElapsedTime().dimension).equivalent(Velocity().dimension) {
+    throw InvalidSemanticLawError.new("Acceleration * ElapsedTime != Velocity")
+  }
+  if not (ElapsedTime().dimension * Acceleration().dimension).equivalent(Velocity().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * Acceleration != Velocity")
+  }
+  if not (Velocity().dimension / ElapsedTime().dimension).equivalent(Acceleration().dimension) {
+    throw InvalidSemanticLawError.new("Velocity / ElapsedTime != Acceleration")
+  }
+  if not (Velocity().dimension / Acceleration().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("Velocity / Acceleration != ElapsedTime")
+  }
+  if not (Mass().dimension * Acceleration().dimension).equivalent(Force().dimension) {
+    throw InvalidSemanticLawError.new("Mass * Acceleration != Force")
+  }
+  if not (Acceleration().dimension * Mass().dimension).equivalent(Force().dimension) {
+    throw InvalidSemanticLawError.new("Acceleration * Mass != Force")
+  }
+  if not (Force().dimension / Mass().dimension).equivalent(Acceleration().dimension) {
+    throw InvalidSemanticLawError.new("Force / Mass != Acceleration")
+  }
+  if not (Force().dimension / Acceleration().dimension).equivalent(Mass().dimension) {
+    throw InvalidSemanticLawError.new("Force / Acceleration != Mass")
+  }
+  if not (Pressure().dimension * Area().dimension).equivalent(Force().dimension) {
+    throw InvalidSemanticLawError.new("Pressure * Area != Force")
+  }
+  if not (Area().dimension * Pressure().dimension).equivalent(Force().dimension) {
+    throw InvalidSemanticLawError.new("Area * Pressure != Force")
+  }
+  if not (Force().dimension / Area().dimension).equivalent(Pressure().dimension) {
+    throw InvalidSemanticLawError.new("Force / Area != Pressure")
+  }
+  if not (Force().dimension / Pressure().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("Force / Pressure != Area")
+  }
+  if not (Power().dimension * ElapsedTime().dimension).equivalent(Energy().dimension) {
+    throw InvalidSemanticLawError.new("Power * ElapsedTime != Energy")
+  }
+  if not (ElapsedTime().dimension * Power().dimension).equivalent(Energy().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * Power != Energy")
+  }
+  if not (Energy().dimension / ElapsedTime().dimension).equivalent(Power().dimension) {
+    throw InvalidSemanticLawError.new("Energy / ElapsedTime != Power")
+  }
+  if not (Energy().dimension / Power().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("Energy / Power != ElapsedTime")
+  }
+  if not (Frequency().dimension * ElapsedTime().dimension).equivalent(Scalar().dimension) {
+    throw InvalidSemanticLawError.new("Frequency * ElapsedTime != Scalar")
+  }
+  if not (ElapsedTime().dimension * Frequency().dimension).equivalent(Scalar().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * Frequency != Scalar")
+  }
+  if not (Scalar().dimension / ElapsedTime().dimension).equivalent(Frequency().dimension) {
+    throw InvalidSemanticLawError.new("Scalar / ElapsedTime != Frequency")
+  }
+  if not (Scalar().dimension / Frequency().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("Scalar / Frequency != ElapsedTime")
+  }
+  if not (TemperatureRate().dimension * ElapsedTime().dimension).equivalent(TemperatureDifference().dimension) {
+    throw InvalidSemanticLawError.new("TemperatureRate * ElapsedTime != TemperatureDifference")
+  }
+  if not (ElapsedTime().dimension * TemperatureRate().dimension).equivalent(TemperatureDifference().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * TemperatureRate != TemperatureDifference")
+  }
+  if not (TemperatureDifference().dimension / ElapsedTime().dimension).equivalent(TemperatureRate().dimension) {
+    throw InvalidSemanticLawError.new("TemperatureDifference / ElapsedTime != TemperatureRate")
+  }
+  if not (TemperatureDifference().dimension / TemperatureRate().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("TemperatureDifference / TemperatureRate != ElapsedTime")
+  }
+  if not (ElectricCurrent().dimension * ElapsedTime().dimension).equivalent(ElectricCharge().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCurrent * ElapsedTime != ElectricCharge")
+  }
+  if not (ElapsedTime().dimension * ElectricCurrent().dimension).equivalent(ElectricCharge().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * ElectricCurrent != ElectricCharge")
+  }
+  if not (ElectricCharge().dimension / ElapsedTime().dimension).equivalent(ElectricCurrent().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCharge / ElapsedTime != ElectricCurrent")
+  }
+  if not (ElectricCharge().dimension / ElectricCurrent().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCharge / ElectricCurrent != ElapsedTime")
+  }
+  if not (Voltage().dimension * ElectricCurrent().dimension).equivalent(Power().dimension) {
+    throw InvalidSemanticLawError.new("Voltage * ElectricCurrent != Power")
+  }
+  if not (ElectricCurrent().dimension * Voltage().dimension).equivalent(Power().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCurrent * Voltage != Power")
+  }
+  if not (Power().dimension / ElectricCurrent().dimension).equivalent(Voltage().dimension) {
+    throw InvalidSemanticLawError.new("Power / ElectricCurrent != Voltage")
+  }
+  if not (Power().dimension / Voltage().dimension).equivalent(ElectricCurrent().dimension) {
+    throw InvalidSemanticLawError.new("Power / Voltage != ElectricCurrent")
+  }
+  if not (Resistance().dimension * ElectricCurrent().dimension).equivalent(Voltage().dimension) {
+    throw InvalidSemanticLawError.new("Resistance * ElectricCurrent != Voltage")
+  }
+  if not (ElectricCurrent().dimension * Resistance().dimension).equivalent(Voltage().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCurrent * Resistance != Voltage")
+  }
+  if not (Voltage().dimension / ElectricCurrent().dimension).equivalent(Resistance().dimension) {
+    throw InvalidSemanticLawError.new("Voltage / ElectricCurrent != Resistance")
+  }
+  if not (Voltage().dimension / Resistance().dimension).equivalent(ElectricCurrent().dimension) {
+    throw InvalidSemanticLawError.new("Voltage / Resistance != ElectricCurrent")
+  }
+  if not (Conductance().dimension * Voltage().dimension).equivalent(ElectricCurrent().dimension) {
+    throw InvalidSemanticLawError.new("Conductance * Voltage != ElectricCurrent")
+  }
+  if not (Voltage().dimension * Conductance().dimension).equivalent(ElectricCurrent().dimension) {
+    throw InvalidSemanticLawError.new("Voltage * Conductance != ElectricCurrent")
+  }
+  if not (ElectricCurrent().dimension / Voltage().dimension).equivalent(Conductance().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCurrent / Voltage != Conductance")
+  }
+  if not (ElectricCurrent().dimension / Conductance().dimension).equivalent(Voltage().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCurrent / Conductance != Voltage")
+  }
+  if not (Capacitance().dimension * Voltage().dimension).equivalent(ElectricCharge().dimension) {
+    throw InvalidSemanticLawError.new("Capacitance * Voltage != ElectricCharge")
+  }
+  if not (Voltage().dimension * Capacitance().dimension).equivalent(ElectricCharge().dimension) {
+    throw InvalidSemanticLawError.new("Voltage * Capacitance != ElectricCharge")
+  }
+  if not (ElectricCharge().dimension / Voltage().dimension).equivalent(Capacitance().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCharge / Voltage != Capacitance")
+  }
+  if not (ElectricCharge().dimension / Capacitance().dimension).equivalent(Voltage().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCharge / Capacitance != Voltage")
+  }
+  if not (Voltage().dimension * ElapsedTime().dimension).equivalent(MagneticFlux().dimension) {
+    throw InvalidSemanticLawError.new("Voltage * ElapsedTime != MagneticFlux")
+  }
+  if not (ElapsedTime().dimension * Voltage().dimension).equivalent(MagneticFlux().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * Voltage != MagneticFlux")
+  }
+  if not (MagneticFlux().dimension / ElapsedTime().dimension).equivalent(Voltage().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFlux / ElapsedTime != Voltage")
+  }
+  if not (MagneticFlux().dimension / Voltage().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFlux / Voltage != ElapsedTime")
+  }
+  if not (MagneticFluxDensity().dimension * Area().dimension).equivalent(MagneticFlux().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFluxDensity * Area != MagneticFlux")
+  }
+  if not (Area().dimension * MagneticFluxDensity().dimension).equivalent(MagneticFlux().dimension) {
+    throw InvalidSemanticLawError.new("Area * MagneticFluxDensity != MagneticFlux")
+  }
+  if not (MagneticFlux().dimension / Area().dimension).equivalent(MagneticFluxDensity().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFlux / Area != MagneticFluxDensity")
+  }
+  if not (MagneticFlux().dimension / MagneticFluxDensity().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFlux / MagneticFluxDensity != Area")
+  }
+  if not (Inductance().dimension * ElectricCurrent().dimension).equivalent(MagneticFlux().dimension) {
+    throw InvalidSemanticLawError.new("Inductance * ElectricCurrent != MagneticFlux")
+  }
+  if not (ElectricCurrent().dimension * Inductance().dimension).equivalent(MagneticFlux().dimension) {
+    throw InvalidSemanticLawError.new("ElectricCurrent * Inductance != MagneticFlux")
+  }
+  if not (MagneticFlux().dimension / ElectricCurrent().dimension).equivalent(Inductance().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFlux / ElectricCurrent != Inductance")
+  }
+  if not (MagneticFlux().dimension / Inductance().dimension).equivalent(ElectricCurrent().dimension) {
+    throw InvalidSemanticLawError.new("MagneticFlux / Inductance != ElectricCurrent")
+  }
+  if not (CatalyticActivity().dimension * ElapsedTime().dimension).equivalent(AmountOfSubstance().dimension) {
+    throw InvalidSemanticLawError.new("CatalyticActivity * ElapsedTime != AmountOfSubstance")
+  }
+  if not (ElapsedTime().dimension * CatalyticActivity().dimension).equivalent(AmountOfSubstance().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * CatalyticActivity != AmountOfSubstance")
+  }
+  if not (AmountOfSubstance().dimension / ElapsedTime().dimension).equivalent(CatalyticActivity().dimension) {
+    throw InvalidSemanticLawError.new("AmountOfSubstance / ElapsedTime != CatalyticActivity")
+  }
+  if not (AmountOfSubstance().dimension / CatalyticActivity().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("AmountOfSubstance / CatalyticActivity != ElapsedTime")
+  }
+  if not (LuminousIntensity().dimension * SolidAngle().dimension).equivalent(LuminousFlux().dimension) {
+    throw InvalidSemanticLawError.new("LuminousIntensity * SolidAngle != LuminousFlux")
+  }
+  if not (SolidAngle().dimension * LuminousIntensity().dimension).equivalent(LuminousFlux().dimension) {
+    throw InvalidSemanticLawError.new("SolidAngle * LuminousIntensity != LuminousFlux")
+  }
+  if not (LuminousFlux().dimension / SolidAngle().dimension).equivalent(LuminousIntensity().dimension) {
+    throw InvalidSemanticLawError.new("LuminousFlux / SolidAngle != LuminousIntensity")
+  }
+  if not (LuminousFlux().dimension / LuminousIntensity().dimension).equivalent(SolidAngle().dimension) {
+    throw InvalidSemanticLawError.new("LuminousFlux / LuminousIntensity != SolidAngle")
+  }
+  if not (Illuminance().dimension * Area().dimension).equivalent(LuminousFlux().dimension) {
+    throw InvalidSemanticLawError.new("Illuminance * Area != LuminousFlux")
+  }
+  if not (Area().dimension * Illuminance().dimension).equivalent(LuminousFlux().dimension) {
+    throw InvalidSemanticLawError.new("Area * Illuminance != LuminousFlux")
+  }
+  if not (LuminousFlux().dimension / Area().dimension).equivalent(Illuminance().dimension) {
+    throw InvalidSemanticLawError.new("LuminousFlux / Area != Illuminance")
+  }
+  if not (LuminousFlux().dimension / Illuminance().dimension).equivalent(Area().dimension) {
+    throw InvalidSemanticLawError.new("LuminousFlux / Illuminance != Area")
+  }
+  if not (DataRate().dimension * ElapsedTime().dimension).equivalent(Information().dimension) {
+    throw InvalidSemanticLawError.new("DataRate * ElapsedTime != Information")
+  }
+  if not (ElapsedTime().dimension * DataRate().dimension).equivalent(Information().dimension) {
+    throw InvalidSemanticLawError.new("ElapsedTime * DataRate != Information")
+  }
+  if not (Information().dimension / ElapsedTime().dimension).equivalent(DataRate().dimension) {
+    throw InvalidSemanticLawError.new("Information / ElapsedTime != DataRate")
+  }
+  if not (Information().dimension / DataRate().dimension).equivalent(ElapsedTime().dimension) {
+    throw InvalidSemanticLawError.new("Information / DataRate != ElapsedTime")
+  }
+  true
+}
+
+const kindLawsValid: Bool = ValidateKindLaws<>
+
+export kindLawsValid

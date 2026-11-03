@@ -21,7 +21,7 @@ use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{
     StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef,
-    StableModuleRef, StableProjectRef, StableVariantRef,
+    StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
 };
 
 pub const SEMANTIC_WORLD_SCHEMA_V3: u32 = 3;
@@ -346,9 +346,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10)) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -1521,12 +1521,59 @@ record!(DispatchCallableFactV1 {
     visibility: crate::semantic::aggregates::VisibilityV1,
 });
 
-record!(DeclarationSurfaceRecordV1 {
-    declaration: StableDeclarationRef,
-    instance_callables: Vec<DispatchCallableFactV1>,
-    class_callables: Vec<DispatchCallableFactV1>,
-    fields: Vec<FieldSignatureV1>,
+tagged!(StoredPropertyBackingOriginV1 {
+    0 => Implicit,
+    1 => Existing,
+    2 => Fused,
 });
+
+record!(StoredPropertyFactV1 {
+    property_name: Box<str>,
+    side: u8,
+    backing_field: StableFieldRef,
+    getter: StableCallableRef,
+    setter: Option<StableCallableRef>,
+    backing_origin: StoredPropertyBackingOriginV1,
+});
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeclarationSurfaceRecordV1 {
+    pub declaration: StableDeclarationRef,
+    pub instance_callables: Vec<DispatchCallableFactV1>,
+    pub class_callables: Vec<DispatchCallableFactV1>,
+    pub fields: Vec<FieldSignatureV1>,
+    /// Canonical property-to-backing/accessor identities (schema V11+).
+    pub stored_properties: Vec<StoredPropertyFactV1>,
+}
+
+impl Wire for DeclarationSurfaceRecordV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.declaration.write(out)?;
+        self.instance_callables.write(out)?;
+        self.class_callables.write(out)?;
+        self.fields.write(out)?;
+        self.stored_properties.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let declaration = StableDeclarationRef::read(input)?;
+            let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
+            let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
+            let fields = Vec::<FieldSignatureV1>::read(input)?;
+            let stored_properties = if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V11) {
+                Vec::<StoredPropertyFactV1>::read(input)?
+            } else {
+                Vec::new()
+            };
+            Ok(Self { declaration, instance_callables, class_callables, fields, stored_properties })
+        })
+    }
+}
 
 tagged!(InherentImplTargetV1 {
     0 => Declaration { declaration: StableDeclarationRef },
@@ -3405,6 +3452,10 @@ impl SemanticWorldValidationView<'_> {
                 program.patterns.len(),
                 0,
                 limits,
+                crate::semantic::operational::OperationalValidationContext {
+                    type_graph: self.type_graph,
+                    trait_surfaces: self.trait_surfaces,
+                },
             )?;
 
             let mut pattern_provenance = allocations
@@ -3605,8 +3656,10 @@ pub const SEMANTIC_WORLD_SCHEMA_V7: u32 = 7;
 pub const SEMANTIC_WORLD_SCHEMA_V8: u32 = 8;
 /// Budget reports distinguish static execution limits from query-complexity limits.
 pub const SEMANTIC_WORLD_SCHEMA_V9: u32 = 9;
-/// Callable tuple-pattern proofs preserve labeled coordinates and canonical component slots.
+/// Schema V10 carries proof-predicate goals and labeled tuple-pattern coordinates.
 pub const SEMANTIC_WORLD_SCHEMA_V10: u32 = 10;
+/// Schema V11 carries canonical stored-property backing and accessor identities.
+pub const SEMANTIC_WORLD_SCHEMA_V11: u32 = 11;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3668,7 +3721,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V10);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V11);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3678,7 +3731,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V10);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V11);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3702,7 +3755,7 @@ impl SemanticWorldV4 {
                 )));
             }
             // Earlier schemas predate portable static callable bodies.
-            if !matches!(schema, SEMANTIC_WORLD_SCHEMA_V8 | SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10) {
+            if !matches!(schema, SEMANTIC_WORLD_SCHEMA_V8 | SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11) {
                 return Err(invalid("unsupported semantic world schema"));
             }
             input.semantic_world_schema = Some(schema);
@@ -4044,7 +4097,20 @@ fn validate_static_definitions(
         }
         validate_static_definition_signature(&definition.signature, &definition.id, world.type_graph, limits)?;
         let program = &definition.canonical_program;
-        crate::semantic::operational::validate_op(&program.root, program.parameter_count, program.local_count, &program.applications, 0, 0, 0, limits)?;
+        crate::semantic::operational::validate_op(
+            &program.root,
+            program.parameter_count,
+            program.local_count,
+            &program.applications,
+            0,
+            0,
+            0,
+            limits,
+            crate::semantic::operational::OperationalValidationContext {
+                type_graph: world.type_graph,
+                trait_surfaces: world.trait_surfaces,
+            },
+        )?;
         if program.applications.len() > limits.max_semantic_entries_per_family
             || program.kinded_parameters.windows(2).any(|pair| pair[0] >= pair[1])
             || program.kinded_parameters.iter().any(|index| *index >= program.parameter_count)
@@ -6059,6 +6125,7 @@ fn validate_declaration_surface(
     if surface.instance_callables.len() > limits.max_semantic_entries_per_family
         || surface.class_callables.len() > limits.max_semantic_entries_per_family
         || surface.fields.len() > limits.max_semantic_entries_per_family
+        || surface.stored_properties.len() > limits.max_semantic_entries_per_family
     {
         return Err(invalid("declaration surface row budget exceeded"));
     }
@@ -6097,6 +6164,57 @@ fn validate_declaration_surface(
         validate_dispatch_knowledge(&field.knowledge, type_graph, limits)?;
         if field.source.as_ref().is_some_and(|source| source.start > source.end) {
             return Err(invalid("declaration surface field source range is inverted"));
+        }
+    }
+    if surface
+        .stored_properties
+        .windows(2)
+        .any(|pair| (pair[0].side, &pair[0].property_name) >= (pair[1].side, &pair[1].property_name))
+    {
+        return Err(invalid("stored-property rows must be unique and ordered by side and name"));
+    }
+    for property in &surface.stored_properties {
+        if property.property_name.is_empty()
+            || property.property_name.len() > limits.max_string_bytes
+            || property.side > 1
+            || property.backing_field.name.is_empty()
+            || property.backing_field.name.len() > limits.max_string_bytes
+            || property.backing_field.owner != surface.declaration
+            || property.backing_field.side
+                != if property.side == 0 { StableDispatchSide::Instance } else { StableDispatchSide::Class }
+        {
+            return Err(invalid("stored-property identity is invalid"));
+        }
+        if surface
+            .fields
+            .binary_search_by(|field| (field.side, &field.name).cmp(&(property.side, &property.backing_field.name)))
+            .is_err()
+        {
+            return Err(invalid("stored-property backing field is absent from its declaration surface"));
+        }
+        let (side, callables) = if property.side == 0 {
+            (StableDispatchSide::Instance, &surface.instance_callables)
+        } else {
+            (StableDispatchSide::Class, &surface.class_callables)
+        };
+        let has_canonical_accessor = |callable: &StableCallableRef| {
+            matches!(&callable.owner, StableCallableOwnerRef::Declaration(owner) if owner == &surface.declaration)
+                && callable.side == side
+                && callables.binary_search_by(|fact| fact.callable.cmp(callable)).is_ok()
+        };
+        let expected_getter = telos_common::selector::Selector::getter(property.property_name.as_ref())
+            .ok()
+            .map(|selector| selector.encode());
+        if !has_canonical_accessor(&property.getter) || expected_getter.as_deref() != Some(property.getter.selector.as_ref()) {
+            return Err(invalid("stored-property getter identity is not a canonical surface accessor"));
+        }
+        if let Some(setter) = &property.setter {
+            let expected_setter = telos_common::selector::Selector::setter(property.property_name.as_ref())
+                .ok()
+                .map(|selector| selector.encode());
+            if !has_canonical_accessor(setter) || expected_setter.as_deref() != Some(setter.selector.as_ref()) {
+                return Err(invalid("stored-property setter identity is not a canonical surface accessor"));
+            }
         }
     }
     Ok(())

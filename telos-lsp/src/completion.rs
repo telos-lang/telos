@@ -477,7 +477,13 @@ pub(crate) fn syntax_visible_completions(program: &Program, text: &str, offset: 
 fn collect_pattern_names(pattern: &Pattern, out: &mut Vec<String>) {
     match pattern {
         Pattern::Name { name, .. } => out.push(name.clone()),
-        Pattern::Tuple { elements, .. } => elements.iter().for_each(|element| collect_pattern_names(element, out)),
+        Pattern::Tuple { entries, .. } => entries.iter().for_each(|entry| {
+            let pattern = match entry {
+                telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
+                | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+            };
+            collect_pattern_names(pattern, out);
+        }),
         Pattern::List { elements, rest, .. } => {
             elements.iter().for_each(|element| collect_pattern_names(element, out));
             if let Some(rest) = rest {

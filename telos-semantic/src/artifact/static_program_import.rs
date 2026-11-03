@@ -9,7 +9,9 @@ use super::identity::StableOwnerCatalog;
 use super::static_import::ImportedStaticValueGraph;
 use super::type_import::ReconstructedTypeGraph;
 use crate::checker::analysis::SemanticDependency;
+use crate::checker::proof_predicate::ProofPredicateGoal;
 use crate::db::{InputFingerprint, ProductFingerprint};
+use crate::generic_evidence::GenericConformanceKey;
 use crate::identity::{DataConstructorId, DeclarationId, VariantId};
 use crate::static_definition::{StaticApplicationId, StaticBodyId, StaticDefinitionSignature, StaticParameter};
 use crate::static_domain::StaticValueDomain;
@@ -17,7 +19,7 @@ use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
 use crate::types::parameter::GenericParameterMode;
 use telos_common::range::SourceRange;
-use telos_compiler_artifact::semantic::operational::{OperationalOpV1, OperationalTargetV1, StaticBinaryOpV1, StaticUnaryOpV1};
+use telos_compiler_artifact::semantic::operational::{OperationalOpV1, OperationalTargetV1, ProofPredicateGoalV1, StaticBinaryOpV1, StaticUnaryOpV1};
 use telos_compiler_artifact::semantic::type_store::ParameterModeV1;
 use telos_compiler_artifact::semantic::world::{
     CanonicalCheckedStaticApplicationV1, CanonicalStaticApplicationArgumentV1, CanonicalStaticProgramV1, StaticConstantSymbolV1, StaticDefinitionSignatureV1,
@@ -74,6 +76,7 @@ pub enum ImportedOperationalNode {
         value: Box<ImportedOperationalNode>,
     },
     TypeForm(TypeId),
+    ProofPredicate { goal: ProofPredicateGoal, result_type: TypeId },
     Binary {
         op: ImportedStaticBinaryOp,
         left: Box<ImportedOperationalNode>,
@@ -365,6 +368,35 @@ fn reconstruct_op(
             }
         }
         OperationalOpV1::TypeForm { ty } => ImportedOperationalNode::TypeForm(mapped_type(*ty, types, "operational type form")?),
+        OperationalOpV1::ProofPredicate { goal, result_type } => ImportedOperationalNode::ProofPredicate {
+            goal: match goal {
+                ProofPredicateGoalV1::Equivalent { left, right } => ProofPredicateGoal::Equivalent {
+                    left: mapped_type(*left, types, "proof predicate equality left")?,
+                    right: mapped_type(*right, types, "proof predicate equality right")?,
+                },
+                ProofPredicateGoalV1::Subtype { lower, upper } => ProofPredicateGoal::Subtype {
+                    lower: mapped_type(*lower, types, "proof predicate subtype lower")?,
+                    upper: mapped_type(*upper, types, "proof predicate subtype upper")?,
+                },
+                ProofPredicateGoalV1::Conforms { key } => {
+                    let subject = super::semantic_import::reconstruct_term(&key.subject, types, owners)?;
+                    let mut arguments = allocations.vector::<TypeId>(key.trait_ref.arguments.len()).map_err(ArtifactError::Allocation)?;
+                    for argument in &key.trait_ref.arguments {
+                        arguments.push(mapped_type(*argument, types, "proof predicate trait argument")?);
+                    }
+                    ProofPredicateGoal::Conforms {
+                        key: GenericConformanceKey::new(
+                            subject,
+                            crate::traits::TraitRef::new(
+                                owners.declaration(&key.trait_ref.declaration)?,
+                                allocations.boxed_slice(arguments).map_err(ArtifactError::Allocation)?,
+                            ),
+                        ),
+                    }
+                }
+            },
+            result_type: mapped_type(*result_type, types, "proof predicate result type")?,
+        },
         OperationalOpV1::Binary { op, left, right } => ImportedOperationalNode::Binary {
             op: binary_op(op),
             left: boxed_op(left, static_values, types, owners, program, depth + 1, limits, allocations)?,

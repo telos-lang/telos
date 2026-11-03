@@ -4,6 +4,9 @@
 //! and labeled components with compile-time index and label access.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import IndexError, KeyError
+from universe.errors.error import MessageNotUnderstood
+from universe.errors.iteration import ZipLengthMismatchError
 
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
@@ -311,7 +314,7 @@ class TupleZipIterator {
       return None
     }
     let mut items = List<Dynamic>.new()
-    items.rawPush(firstStep.match(some: |v| { v }, none: || { None }))
+    items.rawPush(firstStep.unwrap)
     let mut i = 1
     while i < _iterators.size {
       let mut step = _iterators.at(i).next
@@ -319,7 +322,7 @@ class TupleZipIterator {
         _done = true
         throw ZipLengthMismatchError.new("strict zip lanes ended at different times")
       }
-      items.rawPush(step.match(some: |v| { v }, none: || { None }))
+      items.rawPush(step.unwrap)
       i = i + 1
     }
     return Some(Tuple.rawFromList(items))

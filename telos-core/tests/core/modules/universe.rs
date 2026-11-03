@@ -11,7 +11,7 @@ use telos_core::primitive::set::set_raw_add;
 use telos_core::primitive::slice::slice_raw_at;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use telos_modules::{DunderPolicy, DunderRole, ModuleId, ModulePath, ProjectError, ProjectUniverse};
+use telos_modules::{DunderPolicy, DunderRole, ModuleComponent, ModuleId, ModulePath, ProjectError, ProjectUniverse};
 use telos_native_meta::UniverseKey;
 use std::fs;
 use std::path::PathBuf;
@@ -372,6 +372,31 @@ fn standalone_universe_transitive_import_closure() {
         "Universe support modules must not become standalone runtime-owned modules"
     );
     assert!(program.runtime_modules.contains(&program.entry));
+}
+
+#[test]
+fn standalone_universe_seeded_bytes_import_closure() {
+    let tmp = TempDir::new().expect("temporary directory");
+    let source = tmp.path().join("bytes.telos");
+    fs::write(
+        &source,
+        "from universe.collections.bytes import Bytes\nlet imported = 1\n",
+    )
+    .expect("standalone Bytes source");
+
+    let program = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Module(source)).expect("standalone Bytes analysis");
+    for components in [["concurrency", "fiber"], ["errors", "argument"], ["errors", "error"]] {
+        let module = ModuleId::universe(ModulePath::from_components(
+            components
+                .iter()
+                .map(|component| ModuleComponent::from_identifier(component).expect("canonical Universe component"))
+                .collect::<Vec<_>>(),
+        ));
+        assert!(
+            program.sources.contains_key(&module),
+            "Bytes import closure must discover its dependency {module}"
+        );
+    }
 }
 
 #[test]

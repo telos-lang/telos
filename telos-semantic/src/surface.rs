@@ -362,10 +362,11 @@ pub(crate) struct FrozenMemberSurfaceBuilder {
     callable_signatures: Vec<(Selector, CallableSignature)>,
     callables_by_selector: Vec<(Selector, CallableId)>,
     callable_visibility: Vec<(Selector, MemberVisibility)>,
+    stored_properties: Vec<(String, StoredPropertyProduct)>,
 }
 
 impl FrozenMemberSurfaceBuilder {
-    pub(crate) fn new(field_count: usize, callable_count: usize, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+    pub(crate) fn new(field_count: usize, callable_count: usize, stored_property_count: usize, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
         Ok(Self {
             fields: allocations.vector(field_count)?,
             field_ids: allocations.vector(field_count)?,
@@ -375,6 +376,7 @@ impl FrozenMemberSurfaceBuilder {
             callable_signatures: allocations.vector(callable_count)?,
             callables_by_selector: allocations.vector(callable_count)?,
             callable_visibility: allocations.vector(callable_count)?,
+            stored_properties: allocations.vector(stored_property_count)?,
         })
     }
 
@@ -421,6 +423,17 @@ impl FrozenMemberSurfaceBuilder {
         Ok(())
     }
 
+    pub(crate) fn add_stored_property(
+        &mut self,
+        product: StoredPropertyProduct,
+        allocations: &mut AllocationBudget,
+    ) -> Result<(), AllocationError> {
+        let key = allocations.string(&product.property_name)?;
+        let value = product.clone_with_allocation_budget(allocations)?;
+        self.stored_properties.push((key, value));
+        Ok(())
+    }
+
     pub(crate) fn finish(self, allocations: &mut AllocationBudget) -> Result<MemberSurface, FrozenSurfaceMapError> {
         Ok(MemberSurface {
             fields: SurfaceMap::from_frozen_entries_with_allocation_budget(self.fields, allocations)?,
@@ -431,6 +444,7 @@ impl FrozenMemberSurfaceBuilder {
             callable_signatures: SurfaceMap::from_frozen_entries_with_allocation_budget(self.callable_signatures, allocations)?,
             callables_by_selector: SurfaceMap::from_frozen_entries_with_allocation_budget(self.callables_by_selector, allocations)?,
             callable_visibility: SurfaceMap::from_frozen_entries_with_allocation_budget(self.callable_visibility, allocations)?,
+            stored_properties: SurfaceMap::from_frozen_entries_with_allocation_budget(self.stored_properties, allocations)?,
         })
     }
 }

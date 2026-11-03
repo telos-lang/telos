@@ -496,4 +496,6 @@ The base protocol does not define mutation-during-iteration behavior. Collection
 
 Iterator adapters such as mapping, filtering, taking, skipping, flattening, indexing, or zipping may themselves be iterable and iterator-producing abstractions, but their complete APIs are standard-library concerns. They do not change the primitive `Iterable`/`Iterator` contract defined here.
 
+The standard library's `Iterable.lastOption` reads the source iterator to exhaustion. For a finite, nonempty traversal it returns `Option::Some(item)` for the final item; for an empty traversal it returns `Option::None`. An infinite traversal never returns.
+
 The syntax and proof machinery for generic trait-conformance constraints and associated-type equality constraints are specified separately. This specification states only the semantic relationships required by iteration.

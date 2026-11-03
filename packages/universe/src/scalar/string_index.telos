@@ -2,6 +2,8 @@
 //!
 //! Defines [`StringIndex`] representing verified byte positions within text.
 
+from universe.errors.argument import ArgumentError
+
 /// Validated UTF-8 byte offset into a text sequence.
 ///
 /// Distinguishes logical character boundaries and slicing positions

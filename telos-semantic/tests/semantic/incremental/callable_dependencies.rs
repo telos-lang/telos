@@ -584,11 +584,12 @@ class Base {
     let factory_selector = Selector::method("call", []).unwrap();
     let body_selector = Selector::method("init call", []).unwrap();
     let body_callable = CallableId::new(owner.clone(), body_selector, DispatchSide::Instance);
+    let constructor_product_owner = body_callable.declaration_owner().clone();
     let signature_callable = CallableId::new(owner, factory_selector, DispatchSide::Class);
     let body_key = QueryKey::CallableBody(body_callable.clone());
     let expected_signature_key = QueryKey::CallableSignature(signature_callable);
     let wrong_instance_signature_key = QueryKey::CallableSignature(body_callable);
-    let constructor_product_key = QueryKey::ConstructorInitialization(body_callable.declaration_owner().clone());
+    let constructor_product_key = QueryKey::ConstructorInitialization(constructor_product_owner);
 
     let dependencies = session
         .db()

@@ -328,6 +328,10 @@ class Cat is Animal {
 
 class Probe {
   Self.run() -> Unit {
+    let a = &Dog.kind...
+    let b = &Cat.kind...
+    ()
+  }
 }
 "#,
     );
@@ -577,6 +581,35 @@ class Probe {
             "only the selected constructor may publish: {name}"
         );
     }
+}
+
+#[test]
+fn contextual_variant_miss_falls_back_to_exact_class_side_getter() {
+    let case = crate::semantic::adts::support::analyze_adt(
+        r#"
+data Queue<T> { Ready(_ value: T) Empty }
+class Scheduler {
+  Self.nextScheduled -> Queue<Int> { Empty }
+
+  Self.runScheduled() -> Queue<Int> { nextScheduled }
+}
+"#,
+    );
+    let owner = DeclarationId::new(case.module.clone(), "Scheduler".into());
+    let getter = CallableId::new(owner.clone(), Selector::getter("nextScheduled").unwrap(), DispatchSide::Class);
+    let caller = CallableId::new(owner, Selector::method("runScheduled", []).unwrap(), DispatchSide::Class);
+    let body = case.analysis.snapshot.callable_analyses.get(&caller).expect("runScheduled analysis");
+    let selected = body
+        .expressions
+        .values()
+        .find(|expression| expression.callable.as_ref() == Some(&getter))
+        .expect("bare nextScheduled must resolve to the exact class-side getter");
+
+    assert_eq!(case.source.get(selected.range.start..selected.range.end), Some("nextScheduled"));
+    assert!(
+        case.diagnostics_for(DiagnosticCode::AssociatedMemberMissing).is_empty(),
+        "a contextual case miss must not block a matching getter"
+    );
 }
 
 #[test]

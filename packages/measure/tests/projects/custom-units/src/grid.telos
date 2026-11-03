@@ -12,16 +12,19 @@ data GridVelocity()
 let gridD = Dimension.base("test.grid.length")
 
 impl QuantityKind for GridLength {
+  Self.canonical -> GridLength = GridLength()
   name -> String = "GridLength"
   dimension -> Dimension = gridD
 }
 
 impl QuantityKind for GridArea {
+  Self.canonical -> GridArea = GridArea()
   name -> String = "GridArea"
   dimension -> Dimension = gridD ** 2
 }
 
 impl QuantityKind for GridVelocity {
+  Self.canonical -> GridVelocity = GridVelocity()
   name -> String = "GridVelocity"
   dimension -> Dimension = gridD / ElapsedTime().dimension
 }

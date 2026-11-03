@@ -1,0 +1,576 @@
+//! Standard nominal quantity kinds, grouped by semantic domain.
+//!
+//! Equal dimensions do not identify equal kinds: Energy/Torque,
+//! Frequency/Radioactivity, and AbsorbedDose/EquivalentDose stay distinct.
+//!
+//! Kinds and their product/quotient laws share one module. A conformance must
+//! be declared in its trait's or target's owner module, and each law triple
+//! needs impls whose `Self` is each of its three kinds; splitting the kinds
+//! across modules would require import cycles.
+
+from ..algebra.kind import PointKind, ProductKind, QuantityKind, QuotientKind
+from ..dimension.dimension import Dimension
+
+const lengthD = Dimension.base("measure.si.length")
+const massD = Dimension.base("measure.si.mass")
+const timeD = Dimension.base("measure.si.time")
+const temperatureD = Dimension.base("measure.si.temperature")
+const currentD = Dimension.base("measure.si.current")
+const substanceD = Dimension.base("measure.si.substance")
+const luminousD = Dimension.base("measure.si.luminous")
+const informationD = Dimension.base("measure.information")
+
+// --- Scalar ----------------------------------------------------------
+// Dimensionless scalar quantity kind.
+
+data Scalar()
+
+impl QuantityKind for Scalar {
+  const Self.canonical -> Scalar = Scalar()
+  name -> String = "Scalar"
+  const dimension -> Dimension = Dimension.one
+}
+
+// --- Geometry --------------------------------------------------------
+// Geometric and mass kinds with coherent products and quotients.
+
+data Length()
+data Area()
+data Volume()
+data Mass()
+data Density()
+data AreaDensity()
+data LinearDensity()
+
+impl QuantityKind for Length {
+  const Self.canonical -> Length = Length()
+  name -> String = "Length"
+  const dimension -> Dimension = lengthD
+}
+
+impl QuantityKind for Area {
+  const Self.canonical -> Area = Area()
+  name -> String = "Area"
+  const dimension -> Dimension = lengthD ** 2
+}
+
+impl QuantityKind for Volume {
+  const Self.canonical -> Volume = Volume()
+  name -> String = "Volume"
+  const dimension -> Dimension = lengthD ** 3
+}
+
+impl QuantityKind for Mass {
+  const Self.canonical -> Mass = Mass()
+  name -> String = "Mass"
+  const dimension -> Dimension = massD
+}
+
+impl QuantityKind for Density {
+  const Self.canonical -> Density = Density()
+  name -> String = "Density"
+  const dimension -> Dimension = massD / (lengthD ** 3)
+}
+
+impl QuantityKind for AreaDensity {
+  const Self.canonical -> AreaDensity = AreaDensity()
+  name -> String = "AreaDensity"
+  const dimension -> Dimension = massD / (lengthD ** 2)
+}
+
+impl QuantityKind for LinearDensity {
+  const Self.canonical -> LinearDensity = LinearDensity()
+  name -> String = "LinearDensity"
+  const dimension -> Dimension = massD / lengthD
+}
+
+impl ProductKind<Length> for Length { type Output = Area }
+
+impl QuotientKind<Length> for Area { type Output = Length }
+
+impl ProductKind<Area> for Length { type Output = Volume }
+
+impl ProductKind<Length> for Area { type Output = Volume }
+
+impl QuotientKind<Area> for Volume { type Output = Length }
+
+impl QuotientKind<Length> for Volume { type Output = Area }
+
+impl ProductKind<Volume> for Density { type Output = Mass }
+
+impl ProductKind<Density> for Volume { type Output = Mass }
+
+impl QuotientKind<Density> for Mass { type Output = Volume }
+
+impl QuotientKind<Volume> for Mass { type Output = Density }
+
+impl ProductKind<Length> for Density { type Output = AreaDensity }
+
+impl ProductKind<Density> for Length { type Output = AreaDensity }
+
+impl QuotientKind<Density> for AreaDensity { type Output = Length }
+
+impl QuotientKind<Length> for AreaDensity { type Output = Density }
+
+impl ProductKind<Area> for Density { type Output = LinearDensity }
+
+impl ProductKind<Density> for Area { type Output = LinearDensity }
+
+impl QuotientKind<Density> for LinearDensity { type Output = Area }
+
+impl QuotientKind<Area> for LinearDensity { type Output = Density }
+
+impl ProductKind<Length> for AreaDensity { type Output = LinearDensity }
+
+impl ProductKind<AreaDensity> for Length { type Output = LinearDensity }
+
+impl QuotientKind<AreaDensity> for LinearDensity { type Output = Length }
+
+impl QuotientKind<Length> for LinearDensity { type Output = AreaDensity }
+
+impl ProductKind<Area> for AreaDensity { type Output = Mass }
+
+impl ProductKind<AreaDensity> for Area { type Output = Mass }
+
+impl QuotientKind<AreaDensity> for Mass { type Output = Area }
+
+impl QuotientKind<Area> for Mass { type Output = AreaDensity }
+
+impl ProductKind<Length> for LinearDensity { type Output = Mass }
+
+impl ProductKind<LinearDensity> for Length { type Output = Mass }
+
+impl QuotientKind<LinearDensity> for Mass { type Output = Length }
+
+impl QuotientKind<Length> for Mass { type Output = LinearDensity }
+
+// --- Mechanics -------------------------------------------------------
+// Time and mechanical kinds with symmetric products and inverse quotients.
+
+data ElapsedTime()
+data Velocity()
+data Acceleration()
+data Force()
+data Pressure()
+data Energy()
+data Torque()
+data Power()
+data Frequency()
+
+impl QuantityKind for ElapsedTime {
+  const Self.canonical -> ElapsedTime = ElapsedTime()
+  name -> String = "ElapsedTime"
+  const dimension -> Dimension = timeD
+}
+
+impl QuantityKind for Velocity {
+  const Self.canonical -> Velocity = Velocity()
+  name -> String = "Velocity"
+  const dimension -> Dimension = lengthD / timeD
+}
+
+impl QuantityKind for Acceleration {
+  const Self.canonical -> Acceleration = Acceleration()
+  name -> String = "Acceleration"
+  const dimension -> Dimension = lengthD / (timeD ** 2)
+}
+
+impl QuantityKind for Force {
+  const Self.canonical -> Force = Force()
+  name -> String = "Force"
+  const dimension -> Dimension = massD * lengthD / (timeD ** 2)
+}
+
+impl QuantityKind for Pressure {
+  const Self.canonical -> Pressure = Pressure()
+  name -> String = "Pressure"
+  const dimension -> Dimension = massD / lengthD / (timeD ** 2)
+}
+
+impl QuantityKind for Energy {
+  const Self.canonical -> Energy = Energy()
+  name -> String = "Energy"
+  const dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 2)
+}
+
+impl QuantityKind for Torque {
+  const Self.canonical -> Torque = Torque()
+  name -> String = "Torque"
+  const dimension -> Dimension = Energy().dimension
+}
+
+impl QuantityKind for Power {
+  const Self.canonical -> Power = Power()
+  name -> String = "Power"
+  const dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 3)
+}
+
+impl QuantityKind for Frequency {
+  const Self.canonical -> Frequency = Frequency()
+  name -> String = "Frequency"
+  const dimension -> Dimension = Dimension.one / timeD
+}
+
+impl ProductKind<ElapsedTime> for Velocity { type Output = Length }
+
+impl ProductKind<Velocity> for ElapsedTime { type Output = Length }
+
+impl QuotientKind<ElapsedTime> for Length { type Output = Velocity }
+
+impl QuotientKind<Velocity> for Length { type Output = ElapsedTime }
+
+impl ProductKind<ElapsedTime> for Acceleration { type Output = Velocity }
+
+impl ProductKind<Acceleration> for ElapsedTime { type Output = Velocity }
+
+impl QuotientKind<ElapsedTime> for Velocity { type Output = Acceleration }
+
+impl QuotientKind<Acceleration> for Velocity { type Output = ElapsedTime }
+
+impl ProductKind<Acceleration> for Mass { type Output = Force }
+
+impl ProductKind<Mass> for Acceleration { type Output = Force }
+
+impl QuotientKind<Mass> for Force { type Output = Acceleration }
+
+impl QuotientKind<Acceleration> for Force { type Output = Mass }
+
+impl ProductKind<Area> for Pressure { type Output = Force }
+
+impl ProductKind<Pressure> for Area { type Output = Force }
+
+impl QuotientKind<Area> for Force { type Output = Pressure }
+
+impl QuotientKind<Pressure> for Force { type Output = Area }
+
+impl ProductKind<ElapsedTime> for Power { type Output = Energy }
+
+impl ProductKind<Power> for ElapsedTime { type Output = Energy }
+
+impl QuotientKind<ElapsedTime> for Energy { type Output = Power }
+
+impl QuotientKind<Power> for Energy { type Output = ElapsedTime }
+
+impl ProductKind<ElapsedTime> for Frequency { type Output = Scalar }
+
+impl ProductKind<Frequency> for ElapsedTime { type Output = Scalar }
+
+impl QuotientKind<ElapsedTime> for Scalar { type Output = Frequency }
+
+impl QuotientKind<Frequency> for Scalar { type Output = ElapsedTime }
+
+// --- Temperature -----------------------------------------------------
+// Absolute temperature points and linear temperature differences and rates.
+
+data Temperature()
+data TemperatureDifference()
+data TemperatureRate()
+
+impl QuantityKind for TemperatureDifference {
+  const Self.canonical -> TemperatureDifference = TemperatureDifference()
+  name -> String = "TemperatureDifference"
+  const dimension -> Dimension = temperatureD
+}
+
+impl QuantityKind for TemperatureRate {
+  const Self.canonical -> TemperatureRate = TemperatureRate()
+  name -> String = "TemperatureRate"
+  const dimension -> Dimension = temperatureD / timeD
+}
+
+impl PointKind for Temperature {
+  type Difference = TemperatureDifference
+
+  name -> String = "Temperature"
+  const dimension -> Dimension = temperatureD
+  const differenceKind -> TemperatureDifference = TemperatureDifference()
+}
+
+impl ProductKind<ElapsedTime> for TemperatureRate { type Output = TemperatureDifference }
+
+impl ProductKind<TemperatureRate> for ElapsedTime { type Output = TemperatureDifference }
+
+impl QuotientKind<ElapsedTime> for TemperatureDifference { type Output = TemperatureRate }
+
+impl QuotientKind<TemperatureRate> for TemperatureDifference { type Output = ElapsedTime }
+
+// --- Electromagnetism ------------------------------------------------
+// Electrical and magnetic kinds with symmetric product laws.
+
+data ElectricCurrent()
+data ElectricCharge()
+data Voltage()
+data Resistance()
+data Conductance()
+data Capacitance()
+data MagneticFlux()
+data MagneticFluxDensity()
+data Inductance()
+
+impl QuantityKind for ElectricCurrent {
+  const Self.canonical -> ElectricCurrent = ElectricCurrent()
+  name -> String = "ElectricCurrent"
+  const dimension -> Dimension = currentD
+}
+
+impl QuantityKind for ElectricCharge {
+  const Self.canonical -> ElectricCharge = ElectricCharge()
+  name -> String = "ElectricCharge"
+  const dimension -> Dimension = currentD * timeD
+}
+
+impl QuantityKind for Voltage {
+  const Self.canonical -> Voltage = Voltage()
+  name -> String = "Voltage"
+  const dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 3) / currentD
+}
+
+impl QuantityKind for Resistance {
+  const Self.canonical -> Resistance = Resistance()
+  name -> String = "Resistance"
+  const dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 3) / (currentD ** 2)
+}
+
+impl QuantityKind for Conductance {
+  const Self.canonical -> Conductance = Conductance()
+  name -> String = "Conductance"
+  const dimension -> Dimension = (currentD ** 2) * (timeD ** 3) / massD / (lengthD ** 2)
+}
+
+impl QuantityKind for Capacitance {
+  const Self.canonical -> Capacitance = Capacitance()
+  name -> String = "Capacitance"
+  const dimension -> Dimension = (currentD ** 2) * (timeD ** 4) / massD / (lengthD ** 2)
+}
+
+impl QuantityKind for MagneticFlux {
+  const Self.canonical -> MagneticFlux = MagneticFlux()
+  name -> String = "MagneticFlux"
+  const dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 2) / currentD
+}
+
+impl QuantityKind for MagneticFluxDensity {
+  const Self.canonical -> MagneticFluxDensity = MagneticFluxDensity()
+  name -> String = "MagneticFluxDensity"
+  const dimension -> Dimension = massD / (timeD ** 2) / currentD
+}
+
+impl QuantityKind for Inductance {
+  const Self.canonical -> Inductance = Inductance()
+  name -> String = "Inductance"
+  const dimension -> Dimension = massD * (lengthD ** 2) / (timeD ** 2) / (currentD ** 2)
+}
+
+impl ProductKind<ElapsedTime> for ElectricCurrent { type Output = ElectricCharge }
+
+impl ProductKind<ElectricCurrent> for ElapsedTime { type Output = ElectricCharge }
+
+impl QuotientKind<ElapsedTime> for ElectricCharge { type Output = ElectricCurrent }
+
+impl QuotientKind<ElectricCurrent> for ElectricCharge { type Output = ElapsedTime }
+
+impl ProductKind<ElectricCurrent> for Voltage { type Output = Power }
+
+impl ProductKind<Voltage> for ElectricCurrent { type Output = Power }
+
+impl QuotientKind<ElectricCurrent> for Power { type Output = Voltage }
+
+impl QuotientKind<Voltage> for Power { type Output = ElectricCurrent }
+
+impl ProductKind<ElectricCurrent> for Resistance { type Output = Voltage }
+
+impl ProductKind<Resistance> for ElectricCurrent { type Output = Voltage }
+
+impl QuotientKind<ElectricCurrent> for Voltage { type Output = Resistance }
+
+impl QuotientKind<Resistance> for Voltage { type Output = ElectricCurrent }
+
+impl ProductKind<Voltage> for Conductance { type Output = ElectricCurrent }
+
+impl ProductKind<Conductance> for Voltage { type Output = ElectricCurrent }
+
+impl QuotientKind<Voltage> for ElectricCurrent { type Output = Conductance }
+
+impl QuotientKind<Conductance> for ElectricCurrent { type Output = Voltage }
+
+impl ProductKind<Voltage> for Capacitance { type Output = ElectricCharge }
+
+impl ProductKind<Capacitance> for Voltage { type Output = ElectricCharge }
+
+impl QuotientKind<Voltage> for ElectricCharge { type Output = Capacitance }
+
+impl QuotientKind<Capacitance> for ElectricCharge { type Output = Voltage }
+
+impl ProductKind<ElapsedTime> for Voltage { type Output = MagneticFlux }
+
+impl ProductKind<Voltage> for ElapsedTime { type Output = MagneticFlux }
+
+impl QuotientKind<ElapsedTime> for MagneticFlux { type Output = Voltage }
+
+impl QuotientKind<Voltage> for MagneticFlux { type Output = ElapsedTime }
+
+impl ProductKind<Area> for MagneticFluxDensity { type Output = MagneticFlux }
+
+impl ProductKind<MagneticFluxDensity> for Area { type Output = MagneticFlux }
+
+impl QuotientKind<Area> for MagneticFlux { type Output = MagneticFluxDensity }
+
+impl QuotientKind<MagneticFluxDensity> for MagneticFlux { type Output = Area }
+
+impl ProductKind<ElectricCurrent> for Inductance { type Output = MagneticFlux }
+
+impl ProductKind<Inductance> for ElectricCurrent { type Output = MagneticFlux }
+
+impl QuotientKind<ElectricCurrent> for MagneticFlux { type Output = Inductance }
+
+impl QuotientKind<Inductance> for MagneticFlux { type Output = ElectricCurrent }
+
+// --- Chemistry -------------------------------------------------------
+// Amount-of-substance kinds.
+
+data AmountOfSubstance()
+data CatalyticActivity()
+
+impl QuantityKind for AmountOfSubstance {
+  const Self.canonical -> AmountOfSubstance = AmountOfSubstance()
+  name -> String = "AmountOfSubstance"
+  const dimension -> Dimension = substanceD
+}
+
+impl QuantityKind for CatalyticActivity {
+  const Self.canonical -> CatalyticActivity = CatalyticActivity()
+  name -> String = "CatalyticActivity"
+  const dimension -> Dimension = substanceD / timeD
+}
+
+impl ProductKind<ElapsedTime> for CatalyticActivity { type Output = AmountOfSubstance }
+
+impl ProductKind<CatalyticActivity> for ElapsedTime { type Output = AmountOfSubstance }
+
+impl QuotientKind<ElapsedTime> for AmountOfSubstance { type Output = CatalyticActivity }
+
+impl QuotientKind<CatalyticActivity> for AmountOfSubstance { type Output = ElapsedTime }
+
+// --- Angle -----------------------------------------------------------
+// Dimensionless nominal angle kinds.
+
+data Angle()
+data SolidAngle()
+
+impl QuantityKind for Angle {
+  const Self.canonical -> Angle = Angle()
+  name -> String = "Angle"
+  const dimension -> Dimension = Dimension.one
+}
+
+impl QuantityKind for SolidAngle {
+  const Self.canonical -> SolidAngle = SolidAngle()
+  name -> String = "SolidAngle"
+  const dimension -> Dimension = Dimension.one
+}
+
+// --- Photometry ------------------------------------------------------
+// Photometric kinds and their area and solid-angle products.
+
+data LuminousIntensity()
+data LuminousFlux()
+data Illuminance()
+
+impl QuantityKind for LuminousIntensity {
+  const Self.canonical -> LuminousIntensity = LuminousIntensity()
+  name -> String = "LuminousIntensity"
+  const dimension -> Dimension = luminousD
+}
+
+impl QuantityKind for LuminousFlux {
+  const Self.canonical -> LuminousFlux = LuminousFlux()
+  name -> String = "LuminousFlux"
+  const dimension -> Dimension = luminousD
+}
+
+impl QuantityKind for Illuminance {
+  const Self.canonical -> Illuminance = Illuminance()
+  name -> String = "Illuminance"
+  const dimension -> Dimension = luminousD / (lengthD ** 2)
+}
+
+impl ProductKind<SolidAngle> for LuminousIntensity { type Output = LuminousFlux }
+
+impl ProductKind<LuminousIntensity> for SolidAngle { type Output = LuminousFlux }
+
+impl QuotientKind<SolidAngle> for LuminousFlux { type Output = LuminousIntensity }
+
+impl QuotientKind<LuminousIntensity> for LuminousFlux { type Output = SolidAngle }
+
+impl ProductKind<Area> for Illuminance { type Output = LuminousFlux }
+
+impl ProductKind<Illuminance> for Area { type Output = LuminousFlux }
+
+impl QuotientKind<Area> for LuminousFlux { type Output = Illuminance }
+
+impl QuotientKind<Illuminance> for LuminousFlux { type Output = Area }
+
+// --- Nuclear ---------------------------------------------------------
+// Nuclear and radiological nominal kinds.
+
+data Radioactivity()
+data AbsorbedDose()
+data EquivalentDose()
+
+impl QuantityKind for Radioactivity {
+  const Self.canonical -> Radioactivity = Radioactivity()
+  name -> String = "Radioactivity"
+  const dimension -> Dimension = Dimension.one / timeD
+}
+
+impl QuantityKind for AbsorbedDose {
+  const Self.canonical -> AbsorbedDose = AbsorbedDose()
+  name -> String = "AbsorbedDose"
+  const dimension -> Dimension = (lengthD ** 2) / (timeD ** 2)
+}
+
+impl QuantityKind for EquivalentDose {
+  const Self.canonical -> EquivalentDose = EquivalentDose()
+  name -> String = "EquivalentDose"
+  const dimension -> Dimension = AbsorbedDose().dimension
+}
+
+// --- Information -----------------------------------------------------
+// Information and information-rate kinds.
+
+data Information()
+data DataRate()
+
+impl QuantityKind for Information {
+  const Self.canonical -> Information = Information()
+  name -> String = "Information"
+  const dimension -> Dimension = informationD
+}
+
+impl QuantityKind for DataRate {
+  const Self.canonical -> DataRate = DataRate()
+  name -> String = "DataRate"
+  const dimension -> Dimension = informationD / timeD
+}
+
+impl ProductKind<ElapsedTime> for DataRate { type Output = Information }
+
+impl ProductKind<DataRate> for ElapsedTime { type Output = Information }
+
+impl QuotientKind<ElapsedTime> for Information { type Output = DataRate }
+
+impl QuotientKind<DataRate> for Information { type Output = ElapsedTime }
+
+export (
+  Scalar,
+  Length, Area, Volume, Mass, Density, AreaDensity, LinearDensity,
+  ElapsedTime, Velocity, Acceleration, Force, Pressure, Energy, Torque, Power, Frequency,
+  Temperature, TemperatureDifference, TemperatureRate,
+  ElectricCurrent, ElectricCharge, Voltage, Resistance, Conductance,
+  Capacitance, MagneticFlux, MagneticFluxDensity, Inductance,
+  AmountOfSubstance, CatalyticActivity,
+  LuminousIntensity, LuminousFlux, Illuminance,
+  Angle, SolidAngle,
+  Radioactivity, AbsorbedDose, EquivalentDose,
+  Information, DataRate
+)

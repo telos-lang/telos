@@ -53,7 +53,7 @@ impl<P> AffineUnit<P>
 impl<P> ExactPointUnitFor<P> for AffineUnit<P>
   where P |= PointKind
 {
-  fromReferencePoint(_ magnitude: Rational) -> Rational {
+  const fromReferencePoint(_ magnitude: Rational) -> Rational {
     (magnitude - self.offset) / self.scale
   }
 }

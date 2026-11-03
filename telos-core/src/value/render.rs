@@ -54,6 +54,9 @@ impl Value {
         if let Some(rid) = self.as_adt_singleton() {
             return render_adt_singleton(vm, rid, false);
         }
+        if let Some(did) = self.as_data_singleton() {
+            return render_data_singleton(vm, did, false);
+        }
         if let Some(id) = self.as_obj() {
             return match vm.heap.get(id) {
                 Object::LargeInt(bigint) => bigint.to_string(),

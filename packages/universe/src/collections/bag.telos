@@ -112,7 +112,7 @@ native class Bag<T> is Collection {
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
-      let value = step.match(some: |item| { item }, none: || { None })
+      let value = step.unwrap
       result = result.adding(value)
       step = it.next
     }

@@ -7,6 +7,7 @@ use crate::checker::expression::analyze_expression;
 use crate::checker::flow::FlowState;
 use crate::checker::statement::check_statement;
 use crate::checker::typed_expr::TypedExpression;
+use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, join_type_knowledge};
 use telos_ast::ast::{Expr, Statement};
 use telos_common::range::SourceRange;
@@ -147,6 +148,8 @@ pub(crate) fn analyze_condition_split_with_typed(ctx: &mut CheckingContext<'_>, 
     let truth = condition_truth(condition);
     let before = ctx.flow.clone();
 
+    diagnose_open_runtime_proof_conditions(ctx, condition);
+
     let when_true = match truth {
         ConditionTruth::AlwaysFalse => FlowState::unreachable(),
         _ => {
@@ -154,6 +157,8 @@ pub(crate) fn analyze_condition_split_with_typed(ctx: &mut CheckingContext<'_>, 
             if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(ctx, condition, &condition_typed, true) {
                 ctx.apply_flow_predicate(&predicate);
             }
+            let proof_facts = crate::checker::flow::extract_flow_proof_facts(ctx, condition, true);
+            ctx.flow.proofs.extend(&proof_facts);
             ctx.flow.clone()
         }
     };
@@ -165,6 +170,8 @@ pub(crate) fn analyze_condition_split_with_typed(ctx: &mut CheckingContext<'_>, 
             if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(ctx, condition, &condition_typed, false) {
                 ctx.apply_flow_predicate(&predicate);
             }
+            let proof_facts = crate::checker::flow::extract_flow_proof_facts(ctx, condition, false);
+            ctx.flow.proofs.extend(&proof_facts);
             ctx.flow.clone()
         }
     };
@@ -176,6 +183,41 @@ pub(crate) fn analyze_condition_split_with_typed(ctx: &mut CheckingContext<'_>, 
         condition: condition_typed,
         when_true,
         when_false,
+    }
+}
+
+pub(crate) fn diagnose_open_runtime_proof_conditions(ctx: &mut CheckingContext<'_>, condition: &Expr) {
+    if ctx.phase != super::context::EvaluationPhase::Runtime {
+        return;
+    }
+    for range in crate::checker::flow::open_proof_predicate_ranges(ctx, condition) {
+        let already_reported = ctx.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition && diagnostic.primary_range == range
+        });
+        if !already_reported {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition,
+                "an open proof-refining condition cannot be used in a runtime-lowered body",
+                range,
+            ));
+        }
+    }
+}
+
+/// Removes only the positive facts introduced by a loop's true condition
+/// from an exit path. The false-condition path keeps its negative facts, and
+/// facts that were already present on loop entry remain intact.
+pub(crate) fn discard_loop_condition_positive_facts(
+    exit: &mut FlowState,
+    entry: &FlowState,
+    condition_true_facts: &crate::proof_fact::ProofFactSet,
+) {
+    for fact in &condition_true_facts.positive {
+        if !entry.proofs.positive.contains(fact) {
+            exit.proofs.positive.remove(fact);
+            exit.proofs.positive_origins.remove(fact);
+        }
     }
 }
 
@@ -352,6 +394,63 @@ pub(crate) fn join_branch_results(
         typed.knowledge = TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::ExistentialEscape);
     }
 
+    // Validate that branch-local proof dependencies do not escape into the joined context (D7).
+    let proof_escape = local_values
+        .iter()
+        .filter_map(|(value, reachable)| {
+            if *reachable {
+                value.as_ref().map(|v| &v.proof_dependencies)
+            } else {
+                None
+            }
+        })
+        .find_map(|deps| {
+            let unfulfilled = deps.unfulfilled_by(&ctx.flow.proofs.positive);
+            if unfulfilled.is_empty() {
+                None
+            } else {
+                Some(unfulfilled)
+            }
+        });
+
+    if let Some(escaping_facts) = proof_escape {
+        let fact_descriptions = escaping_facts
+            .iter()
+            .map(|fact| match fact {
+                crate::proof_fact::ProofFact::Conforms { key } => {
+                    let subject_str = match &key.subject {
+                        crate::types::parameter::TypeTerm::Canonical(ty) => ctx.store.format_type(*ty),
+                        other => format!("{other:?}"),
+                    };
+                    format!("`{} |= {}`", subject_str, key.trait_ref.declaration.name)
+                }
+                crate::proof_fact::ProofFact::Equal { left, right } => {
+                    format!("`{} == {}`", ctx.store.format_type(*left), ctx.store.format_type(*right))
+                }
+                crate::proof_fact::ProofFact::Subtype { lower, upper } => {
+                    format!("`{} <: {}`", ctx.store.format_type(*lower), ctx.store.format_type(*upper))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ProofRefinementEscape,
+            format!("branch-local proof refinement evidence ({fact_descriptions}) escapes into joined context"),
+            whole_range,
+        ));
+    }
+
+    for (value, reachable) in &local_values {
+        if *reachable && let Some(val) = value {
+            for fact in &val.proof_dependencies.facts {
+                if ctx.flow.proofs.positive.contains(fact) {
+                    typed.proof_dependencies.insert(fact.clone());
+                }
+            }
+        }
+    }
+
     let mut explanation_parents = Vec::new();
     if let Some(val) = &then_result.value {
         explanation_parents.extend(val.explanation_parents.iter().copied());
@@ -399,4 +498,126 @@ pub(crate) fn join_branch_results(
     }
 
     typed
+}
+
+#[cfg(test)]
+mod proof_condition_flow_tests {
+    use super::*;
+    use crate::checker::proof_predicate::{ProofPredicateGoal, ProofPredicateResolution};
+    use crate::declarations::DeclarationTypeTable;
+    use crate::identity::{BodyId, DeclarationId, ExpressionId, LocalExpressionId, ModuleId};
+    use crate::types::annotation::SimpleTypeResolver;
+    use crate::types::evidence::EvidenceOrigin;
+    use crate::types::id::{KindId, TypeId};
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use crate::types::relation::MapTypeHierarchy;
+    use crate::types::store::TypeStore;
+    use telos_ast::ast::{Expr, TypeAnnotation, TypeAnnotationExpr};
+
+    fn proof_expr(range: SourceRange) -> Expr {
+        Expr::TypeForm(Box::new(TypeAnnotation {
+            expr: TypeAnnotationExpr::Unit { range },
+            range,
+        }))
+    }
+
+    fn record_goal(ctx: &mut CheckingContext<'_>, range: SourceRange, goal: ProofPredicateGoal) {
+        let expression = ExpressionId::new(BodyId(4), LocalExpressionId(2));
+        ctx.proof_predicates.insert(
+            expression,
+            ProofPredicateResolution {
+                expression,
+                range,
+                goal,
+                result_type: TypeId(90),
+            },
+        );
+    }
+
+    #[test]
+    fn condition_split_records_positive_and_negative_proof_facts() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let declarations = DeclarationTypeTable::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, ModuleId::universe_root());
+        let range = SourceRange::new(5, 16);
+        let left = ctx.store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Left".into()));
+        let right = ctx.store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Right".into()));
+        record_goal(&mut ctx, range, ProofPredicateGoal::Equivalent { left, right });
+
+        let condition = proof_expr(range);
+        let typed = TypedExpression::established(TypeId(90), EvidenceOrigin::Flow, range);
+        let split = analyze_condition_split_with_typed(&mut ctx, &condition, typed);
+        let fact = crate::proof_fact::ProofFact::equal(left, right);
+
+        assert!(split.when_true.proofs.positive.contains(&fact));
+        assert!(split.when_false.proofs.negative.contains(&fact));
+        assert!(!ctx
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition));
+    }
+
+    #[test]
+    fn open_runtime_predicate_is_diagnosed_and_excluded_from_flow_facts() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let declarations = DeclarationTypeTable::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, ModuleId::universe_root());
+        let owner = DeclarationId::new(ModuleId::universe_root(), "GenericOwner".into());
+        let parameter = ctx.store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner), 0, "T", KindId::TYPE));
+        let subject = ctx.store.parameter_form(parameter);
+        let upper = ctx.store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Base".into()));
+        let range = SourceRange::new(10, 24);
+        record_goal(&mut ctx, range, ProofPredicateGoal::Subtype { lower: subject, upper });
+
+        let condition = proof_expr(range);
+        let typed = TypedExpression::established(TypeId(90), EvidenceOrigin::Flow, range);
+        let split = analyze_condition_split_with_typed(&mut ctx, &condition, typed);
+        let fact = crate::proof_fact::ProofFact::Subtype { lower: subject, upper };
+
+        assert!(ctx
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition));
+        assert!(!split.when_true.proofs.positive.contains(&fact));
+        assert!(!split.when_false.proofs.negative.contains(&fact));
+
+        ctx.phase = crate::checker::context::EvaluationPhase::Static;
+        let static_split = analyze_condition_split_with_typed(
+            &mut ctx,
+            &condition,
+            TypedExpression::established(TypeId(90), EvidenceOrigin::Flow, range),
+        );
+        assert!(static_split.when_true.proofs.positive.contains(&fact));
+    }
+
+    #[test]
+    fn loop_exit_drops_its_condition_positive_facts_but_keeps_negative_facts() {
+        let condition_fact = crate::proof_fact::ProofFact::equal(TypeId(1), TypeId(2));
+        let body_fact = crate::proof_fact::ProofFact::Subtype {
+            lower: TypeId(3),
+            upper: TypeId(4),
+        };
+        let mut entry = FlowState::new();
+        let mut exit = FlowState::new();
+        let expression = ExpressionId::new(BodyId(4), LocalExpressionId(2));
+        exit.proofs.insert_positive(condition_fact.clone(), expression);
+        exit.proofs.insert_negative(body_fact.clone(), expression);
+        let mut condition_true_facts = crate::proof_fact::ProofFactSet::new();
+        condition_true_facts.insert_positive(condition_fact.clone(), expression);
+
+        discard_loop_condition_positive_facts(&mut exit, &entry, &condition_true_facts);
+
+        assert!(!exit.proofs.positive.contains(&condition_fact));
+        assert!(exit.proofs.negative.contains(&body_fact));
+
+        // An assumption established before the loop remains available after it.
+        entry.proofs.insert_positive(condition_fact.clone(), expression);
+        exit.proofs.insert_positive(condition_fact.clone(), expression);
+        discard_loop_condition_positive_facts(&mut exit, &entry, &condition_true_facts);
+        assert!(exit.proofs.positive.contains(&condition_fact));
+    }
 }

@@ -19,7 +19,7 @@ impl Rational {
   ///
   /// Package-local so static evaluation never reads the runtime
   /// `universe.math.gcd` module binding.
-  Self.gcd(_ a: Int, _ b: Int) -> Int {
+  const Self.gcd(_ a: Int, _ b: Int) -> Int {
     let mut x = if a < 0 { -a } else { a }
     let mut y = if b < 0 { -b } else { b }
     while y != 0 {
@@ -31,7 +31,7 @@ impl Rational {
   }
 
   /// Constructs and canonicalizes `numerator / denominator`.
-  Self.of(_ numerator: Int, over denominator: Int) -> Rational {
+  const Self.of(_ numerator: Int, over denominator: Int) -> Rational {
     if denominator == 0 {
       throw ArgumentError.new("Rational denominator cannot be zero")
     }
@@ -52,7 +52,7 @@ impl Rational {
   const Self.whole(_ value: Int) -> Rational = Rational(value, 1)
 
   /// Constructs an exact decimal `significand × 10^-places`.
-  Self.decimal(_ significand: Int, places: Int) -> Rational {
+  const Self.decimal(_ significand: Int, places: Int) -> Rational {
     if places < 0 {
       throw ArgumentError.new("Rational.decimal places must be non-negative")
     }
@@ -60,7 +60,7 @@ impl Rational {
   }
 
   /// Exact 10^exponent for non-negative integral exponent.
-  Self.powerOfTen(_ exponent: Int) -> Int {
+  const Self.powerOfTen(_ exponent: Int) -> Int {
     if exponent < 0 {
       throw ArgumentError.new("Rational.powerOfTen exponent must be non-negative")
     }
@@ -75,19 +75,19 @@ impl Rational {
     result
   }
 
-  Self.zero -> Rational = Rational(0, 1)
-  Self.one -> Rational = Rational(1, 1)
+  const Self.zero -> Rational = Rational(0, 1)
+  const Self.one -> Rational = Rational(1, 1)
 
-  isZero -> Bool = self.numerator == 0
-  isWhole -> Bool = self.denominator == 1
+  const isZero -> Bool = self.numerator == 0
+  const isWhole -> Bool = self.denominator == 1
 
-  sign -> Int {
+  const sign -> Int {
     if self.numerator < 0 { return -1 }
     if self.numerator > 0 { return 1 }
     0
   }
 
-  abs -> Rational {
+  const abs -> Rational {
     if self.numerator < 0 {
       Rational(-self.numerator, self.denominator)
     } else {
@@ -95,14 +95,14 @@ impl Rational {
     }
   }
 
-  reciprocal -> Rational {
+  const reciprocal -> Rational {
     if self.numerator == 0 {
       throw ArgumentError.new("zero has no reciprocal")
     }
     Rational.of(self.denominator, over: self.numerator)
   }
 
-  +(_ other: Rational) -> Rational {
+  const +(_ other: Rational) -> Rational {
     // Reduce the denominator cross-factor first to avoid unnecessarily large
     // arbitrary-precision intermediate values.
     let g = Rational.gcd(self.denominator, other.denominator)
@@ -115,11 +115,11 @@ impl Rational {
     )
   }
 
-  -(_ other: Rational) -> Rational {
+  const -(_ other: Rational) -> Rational {
     self + (-other)
   }
 
-  *(_ other: Rational) -> Rational {
+  const *(_ other: Rational) -> Rational {
     let g1 = Rational.gcd(self.numerator, other.denominator)
     let g2 = Rational.gcd(other.numerator, self.denominator)
     Rational.of(
@@ -128,7 +128,7 @@ impl Rational {
     )
   }
 
-  /(_ other: Rational) -> Rational {
+  const /(_ other: Rational) -> Rational {
     if other.numerator == 0 {
       throw ArgumentError.new("cannot divide Rational by zero")
     }
@@ -138,7 +138,7 @@ impl Rational {
   - -> Rational = Rational(-self.numerator, self.denominator)
 
   /// Integral exponentiation by squaring.
-  **(_ exponent: Int) -> Rational {
+  const **(_ exponent: Int) -> Rational {
     if exponent == 0 { return Rational.one }
     if exponent < 0 { return self.reciprocal ** (-exponent) }
 
@@ -155,7 +155,7 @@ impl Rational {
     result
   }
 
-  compare(_ other: Rational) -> Ordering {
+  const compare(_ other: Rational) -> Ordering {
     (self.numerator * other.denominator).compare(
       other.numerator * self.denominator
     )
@@ -170,6 +170,10 @@ impl Rational {
   >=(_ other: Rational) -> Bool {
     let order = self.compare(other)
     order === Ordering::Greater or order === Ordering::Equal
+  }
+
+  const isEqualTo(_ other: Rational) -> Bool {
+    self.numerator == other.numerator and self.denominator == other.denominator
   }
 
   ==(_ other: Dynamic) -> Bool {

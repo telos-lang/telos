@@ -331,6 +331,7 @@ pub enum StoredPropertyBackingOrigin {
     /// The property exposes an independently declared field.
     Existing,
     /// Storage and property exposure come from one fused declaration.
+    Fused,
 }
 
 /// Canonical relationship between a stored property and its storage/accessors.
@@ -361,7 +362,7 @@ impl StoredPropertyProduct {
         Ok(Self {
             owner: self.owner.clone_with_allocation_budget(allocations)?,
             side: self.side,
-            property_name: allocations.str(&self.property_name)?,
+            property_name: allocations.boxed_str(&self.property_name)?,
             backing_field: self.backing_field.clone_with_allocation_budget(allocations)?,
             getter: self.getter.clone_with_allocation_budget(allocations)?,
             setter: self.setter.as_ref().map(|setter| setter.clone_with_allocation_budget(allocations)).transpose()?,

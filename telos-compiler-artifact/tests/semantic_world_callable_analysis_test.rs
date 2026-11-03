@@ -2095,6 +2095,7 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
 fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
     use telos_compiler_artifact::semantic::world::{
         CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
+        SEMANTIC_WORLD_SCHEMA_V10,
     };
 
     let cases = [
@@ -2111,11 +2112,15 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
         };
         world.callable_analyses[0].expressions = vec![expression];
 
-        let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in schema V9: {error}"));
-        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V9);
+        let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in schema V10: {error}"));
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V10);
         let decoded = SemanticWorldV4::decode(&encoded, &Default::default())
-            .unwrap_or_else(|error| panic!("{label} report decodes in schema V9: {error}"));
+            .unwrap_or_else(|error| panic!("{label} report decodes in schema V10: {error}"));
         assert_eq!(decoded, world, "{label} report should round trip without changing its kind or counts");
+
+        let mut schema_v9 = encoded.clone();
+        schema_v9[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V9.to_le_bytes());
+        SemanticWorldV4::decode(&schema_v9, &Default::default()).unwrap_or_else(|error| panic!("{label} report remains readable in schema V9: {error}"));
 
         let mut misdeclared_v8 = encoded;
         misdeclared_v8[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V8.to_le_bytes());
@@ -2139,4 +2144,119 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
     old_bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V8.to_le_bytes());
     let decoded = SemanticWorldV4::decode(&old_bytes, &Default::default()).expect("schema V8 reports remain readable");
     assert_eq!(decoded, old_world);
+}
+
+#[test]
+fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
+    use telos_compiler_artifact::semantic::aggregates::{TraitRefV1, TypeTermV1};
+    use telos_compiler_artifact::semantic::operational::{OperationalOpV1, ProofPredicateGoalV1};
+    use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeV1};
+    use telos_compiler_artifact::semantic::world::{
+        EnumRequirementSourceV1, GenericConformanceKeyV1, TraitSurfaceRecordV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
+        SEMANTIC_WORLD_SCHEMA_V10,
+    };
+
+    let bool_declaration = StableDeclarationRef {
+        module: StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: "universe".into(),
+                version: "0.1.0".into(),
+            },
+            path: vec!["scalar".into(), "bool".into()].into_boxed_slice(),
+        },
+        path: vec!["Bool".into()].into_boxed_slice(),
+    };
+    let with_root = |root: OperationalOpV1| {
+        let mut world = valid_static_callable_world();
+        world.type_graph.kinds = vec![KindV1::Type];
+        world.type_graph.types = vec![
+            TypeEntryV1 {
+                kind: ArtifactKindId(0),
+                form: TypeV1::Nominal {
+                    declaration: bool_declaration.clone(),
+                },
+            },
+            TypeEntryV1 {
+                kind: ArtifactKindId(0),
+                form: TypeV1::Nominal { declaration: owner_ref() },
+            },
+        ];
+        world.static_callable_bodies[0].program.root = root;
+        world
+    };
+    let predicate = |goal, result_type| OperationalOpV1::ProofPredicate { goal, result_type };
+    let equivalent = |left, right| ProofPredicateGoalV1::Equivalent {
+        left: ArtifactTypeId(left),
+        right: ArtifactTypeId(right),
+    };
+
+    let legacy = with_root(OperationalOpV1::Tuple { elements: vec![] });
+    let legacy_bytes = legacy.encode().expect("legacy-compatible world encodes");
+    for schema in [SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10] {
+        let mut bytes = legacy_bytes.clone();
+        bytes[..4].copy_from_slice(&schema.to_le_bytes());
+        let decoded = SemanticWorldV4::decode(&bytes, &Default::default())
+            .unwrap_or_else(|error| panic!("legacy-compatible world remains readable in schema V{schema}: {error}"));
+        assert_eq!(decoded, legacy, "legacy-compatible world decodes without changing its content in schema V{schema}");
+    }
+
+    let valid = with_root(predicate(equivalent(1, 0), ArtifactTypeId(0)));
+    valid.validate(&Default::default()).expect("closed symbolic goal with Bool result validates");
+    let encoded = valid.encode().expect("proof predicate world encodes");
+    assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V10);
+    let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("schema V10 decodes the symbolic goal");
+    assert_eq!(decoded, valid, "proof predicate goal survives the codec exactly");
+
+    for schema in [SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9] {
+        let mut relabeled = encoded.clone();
+        relabeled[..4].copy_from_slice(&schema.to_le_bytes());
+        assert!(
+            SemanticWorldV4::decode(&relabeled, &Default::default()).is_err(),
+            "schema V{schema} must reject the V10-only proof predicate tag"
+        );
+    }
+
+    let reject = |world: SemanticWorldV4, why: &str| assert!(world.validate(&Default::default()).is_err(), "{why}");
+    reject(with_root(predicate(equivalent(1, 0), ArtifactTypeId(1))), "result domain must be Bool");
+    reject(with_root(predicate(equivalent(9, 0), ArtifactTypeId(0))), "goal operands must be closed over the type graph");
+    reject(
+        with_root(predicate(
+            ProofPredicateGoalV1::Conforms {
+                key: GenericConformanceKeyV1 {
+                    subject: TypeTermV1::Canonical { ty: ArtifactTypeId(1) },
+                    trait_ref: TraitRefV1 {
+                        declaration: owner_ref(),
+                        arguments: vec![],
+                    },
+                },
+            },
+            ArtifactTypeId(0),
+        )),
+        "conformance goal needs a nominal trait surface",
+    );
+
+    let mut wrong_arity = with_root(predicate(
+        ProofPredicateGoalV1::Conforms {
+            key: GenericConformanceKeyV1 {
+                subject: TypeTermV1::Canonical { ty: ArtifactTypeId(1) },
+                trait_ref: TraitRefV1 {
+                    declaration: owner_ref(),
+                    arguments: vec![ArtifactTypeId(0)],
+                },
+            },
+        },
+        ArtifactTypeId(0),
+    ));
+    wrong_arity.trait_surfaces.push(TraitSurfaceRecordV1 {
+        declaration: owner_ref(),
+        generic_signature: None,
+        header_source: EnumRequirementSourceV1 {
+            module: owner_ref().module,
+            range: SpanV1 { start: 0, end: 0 },
+        },
+        members: vec![],
+        associated_types: vec![],
+        diagnostics: vec![],
+    });
+    reject(wrong_arity, "conformance goal must match the trait surface's zero-argument arity");
 }

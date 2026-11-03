@@ -36,6 +36,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Branch proof assumptions stay diagnostic-only until D7 validates every
+/// dependency at expression, binding, join, return, closure, and loop
+/// publication boundaries. Do not flip this gate independently of that work.
+const CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED: bool = true;
+
 /// Storage abstraction for dispatch resolver avoiding per-callable cloning.
 ///
 /// Borrowed workspace dispatch remains read-only until a checker operation needs
@@ -824,9 +829,43 @@ pub struct CheckingContext<'a> {
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
     symbolic_inference_results: BTreeMap<ExpressionId, crate::checker::typed_expr::SymbolicInferenceResult>,
     call_specializations: BTreeMap<ExpressionId, crate::checker::analysis::CallSpecialization>,
+    pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
 impl<'a> CheckingContext<'a> {
+    /// Returns lexical evidence while branch proof escape validation is gated.
+    pub(crate) fn effective_generic_evidence(&self) -> std::borrow::Cow<'_, crate::generic_evidence::GenericEvidenceEnvironment> {
+        if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            std::borrow::Cow::Owned(self.generic_evidence.with_branch_assumptions(&self.flow.proofs))
+        } else {
+            std::borrow::Cow::Borrowed(&self.generic_evidence)
+        }
+    }
+
+    pub(crate) fn record_proof_dependency(&self, fact: crate::proof_fact::ProofFact) {
+        if !CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED {
+            return;
+        }
+        self.consumed_proof_dependencies.borrow_mut().insert(fact);
+    }
+
+    pub(crate) fn record_proof_dependencies(&self, facts: impl IntoIterator<Item = crate::proof_fact::ProofFact>) {
+        if !CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED {
+            return;
+        }
+        let mut deps = self.consumed_proof_dependencies.borrow_mut();
+        for fact in facts {
+            deps.insert(fact);
+        }
+    }
+
+    pub(crate) fn take_consumed_proof_dependencies(&self) -> crate::proof_fact::ProofDependencySet {
+        std::mem::take(&mut *self.consumed_proof_dependencies.borrow_mut())
+    }
+
+    pub(crate) fn restore_consumed_proof_dependencies(&self, saved: crate::proof_fact::ProofDependencySet) {
+        *self.consumed_proof_dependencies.borrow_mut() = saved;
+    }
     pub fn new(
         store: &'a mut TypeStore,
         hierarchy: &'a dyn TypeHierarchy,
@@ -962,6 +1001,7 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
 
@@ -1086,6 +1126,7 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
 
@@ -1192,6 +1233,7 @@ impl<'a> CheckingContext<'a> {
             inference_frames: self.inference_frames.clone(),
             symbolic_inference_results: self.symbolic_inference_results.clone(),
             call_specializations: self.call_specializations.clone(),
+            consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
 
@@ -1571,11 +1613,20 @@ impl<'a> CheckingContext<'a> {
             match session.propagate_with_control(self.store, &self.hierarchy, &self.control) {
                 Ok(_) => {
                     let mut progress = false;
+                    let mut used_goals = std::collections::BTreeSet::new();
+                    // Keep inference on lexical evidence until D7 escape
+                    // validation is complete. Preserve the old branch overlay
+                    // behind the same explicit gate for later reactivation.
+                    let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+                        self.generic_evidence.with_branch_assumptions(&self.flow.proofs)
+                    } else {
+                        self.generic_evidence.clone()
+                    };
                     let norm_progress = {
                         let mut budget = self.control.budget.borrow_mut();
                         let mut norm_context = crate::types::ProjectionNormalizationContext::new(
                             crate::types::ProjectionNormalizationMode::Generic {
-                                evidence: &self.generic_evidence,
+                                evidence: &evidence,
                                 conformance_index: self.conformance_semantics.map(|cs| cs.conformance_index),
                                 witness_plans: self.conformance_semantics.map(|cs| cs.witness_plans),
                                 trait_surfaces: self.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
@@ -1585,9 +1636,13 @@ impl<'a> CheckingContext<'a> {
                             },
                             &mut budget,
                             &self.control.cancellation,
-                        );
+                        )
+                        .with_used_proof_goals(&mut used_goals);
                         session.extract_and_normalize_projections(self.store, |store, ty| crate::types::normalize_type(store, ty, &mut norm_context).type_id())
                     };
+                    for key in used_goals {
+                        self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                    }
                     match norm_progress {
                         Ok(changed) => {
                             if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
@@ -1879,7 +1934,13 @@ impl<'a> CheckingContext<'a> {
 
         for (expression, name, source) in pending {
             let is_live_lexical_miss = self.expressions.get(&expression).is_some_and(|analysis| {
-                analysis.status.is_ready()
+                (analysis.status.is_ready()
+                    || matches!(
+                        &analysis.status,
+                        AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                            UnknownReason::UnresolvedName(actual)
+                        )) if actual == &name
+                    ))
                     && matches!(analysis.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean)
                     && matches!(&analysis.knowledge, TypeKnowledge::Unknown(UnknownReason::UnresolvedName(actual)) if actual == &name)
             });
@@ -2448,7 +2509,24 @@ impl<'a> CheckingContext<'a> {
     }
 
     fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
-        self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven()
+        if actual == expected || self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven() {
+            return true;
+        }
+        if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            let left_term = crate::types::parameter::TypeTerm::Canonical(actual);
+            let right_term = crate::types::parameter::TypeTerm::Canonical(expected);
+            if let Some(deps) = self.generic_evidence.branch_equivalence_dependencies(&self.flow.proofs, &left_term, &right_term) {
+                self.record_proof_dependencies(deps.positive);
+                return true;
+            }
+            if self.effective_generic_evidence().are_types_equivalent(self.store, actual, expected).is_proven() {
+                for fact in &self.flow.proofs.positive {
+                    self.record_proof_dependency(fact.clone());
+                }
+                return true;
+            }
+        }
+        false
     }
 
     pub fn apply_assignability(
@@ -3084,6 +3162,11 @@ impl<'a> CheckingContext<'a> {
         proof: &crate::generic_evidence::GenericConformanceProof,
     ) {
         use crate::generic_evidence::{GenericConformanceEvidence, GenericConformanceProof};
+        if let GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed)) = proof {
+            if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) {
+                self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key: assumed.key.clone() });
+            }
+        }
         let context_sensitive = matches!(
             proof,
             GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::Derived(_))
@@ -4573,6 +4656,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: std::sync::Arc::new(self.positional_expansions),
             known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
             type_tests: std::sync::Arc::new(self.type_tests),
+            proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
             bindings,
             binding_origins,

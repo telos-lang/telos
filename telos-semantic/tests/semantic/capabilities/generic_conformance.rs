@@ -1059,7 +1059,10 @@ trait Alpha {
             TypeTerm::Canonical(telos_semantic::types::id::TypeId(i as u32)),
             telos_semantic::traits::TraitRef::new(alpha_decl.clone(), vec![]),
         );
-        conformances.insert(key.clone(), AssumedConformanceEvidence { key, owner: owner.clone() });
+        conformances.insert(key.clone(), AssumedConformanceEvidence {
+            key,
+            origin: telos_semantic::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner: owner.clone() },
+        });
     }
 
     let constraints = conformances

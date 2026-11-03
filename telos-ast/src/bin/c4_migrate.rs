@@ -604,7 +604,7 @@ fn plan_file_edits(content: &str) -> Result<Vec<Edit>, String> {
                 .iter()
                 .filter_map(|m| {
                     if let ClassMember::Field(f) = m {
-                        if !f.is_static { Some(f.name.clone()) } else { None }
+                        if f.side == MemberSideSyntax::Instance { Some(f.name.clone()) } else { None }
                     } else {
                         None
                     }
@@ -645,21 +645,21 @@ fn plan_file_edits(content: &str) -> Result<Vec<Edit>, String> {
                 let mut assigned = Vec::new();
                 for m in &c.members {
                     match m {
-                        ClassMember::Method(m) if !m.is_static => {
+                        ClassMember::Method(m) if m.side == MemberSideSyntax::Instance => {
                             if let Some(stmts) = m.body.statements() {
                                 for s in stmts {
                                     collect_assigned_fields_stmt(s, &mut assigned);
                                 }
                             }
                         }
-                        ClassMember::Getter(g) if !g.is_static => {
+                        ClassMember::Getter(g) if g.side == MemberSideSyntax::Instance => {
                             if let Some(stmts) = g.body.statements() {
                                 for s in stmts {
                                     collect_assigned_fields_stmt(s, &mut assigned);
                                 }
                             }
                         }
-                        ClassMember::Setter(s) if !s.is_static => {
+                        ClassMember::Setter(s) if s.side == MemberSideSyntax::Instance => {
                             if let Some(stmts) = s.body.statements() {
                                 for s in stmts {
                                     collect_assigned_fields_stmt(s, &mut assigned);
@@ -776,7 +776,7 @@ fn main() {
                             .iter()
                             .filter_map(|m| {
                                 if let ClassMember::Field(f) = m {
-                                    if !f.is_static { Some(f.name.clone()) } else { None }
+                                    if f.side == MemberSideSyntax::Instance { Some(f.name.clone()) } else { None }
                                 } else {
                                     None
                                 }
@@ -793,21 +793,21 @@ fn main() {
                             let mut assigned = Vec::new();
                             for m in &c.members {
                                 match m {
-                                    ClassMember::Method(m) if !m.is_static => {
+                                    ClassMember::Method(m) if m.side == MemberSideSyntax::Instance => {
                                         if let Some(stmts) = m.body.statements() {
                                             for s in stmts {
                                                 collect_assigned_fields_stmt(s, &mut assigned);
                                             }
                                         }
                                     }
-                                    ClassMember::Getter(g) if !g.is_static => {
+                                    ClassMember::Getter(g) if g.side == MemberSideSyntax::Instance => {
                                         if let Some(stmts) = g.body.statements() {
                                             for s in stmts {
                                                 collect_assigned_fields_stmt(s, &mut assigned);
                                             }
                                         }
                                     }
-                                    ClassMember::Setter(s) if !s.is_static => {
+                                    ClassMember::Setter(s) if s.side == MemberSideSyntax::Instance => {
                                         if let Some(stmts) = s.body.statements() {
                                             for s in stmts {
                                                 collect_assigned_fields_stmt(s, &mut assigned);

@@ -28,6 +28,12 @@ Not yet implemented; each currently fails closed with a dedicated diagnostic rat
 - tuple, record, and callable targets (§20–§22): `type-test.structural-test-unavailable`;
 - exact-case runtime tests and generic data cases (§18.2, §18.4): `type-test.runtime-test-unavailable`.
 
+Type-relation evidence refinement from `Conforms`, `Equivalent`, and `Subtype`
+proof conditions is tracked separately under
+[TDR-0106](../../decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md).
+Partial source work is in progress, but end-to-end conformance is not
+established. This does not change the type-test flow rules in this document.
+
 Not yet migrated (normatively required by [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md) and [TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md)):
 
 - Exception `catch` matching still dispatches `is(_)` by selector; §28.2 requires the membership kernel.
@@ -1293,6 +1299,27 @@ Reachability conclusions require proof. Lack of proof is not enough.
 A positive runtime observation can refine an authorized Dynamic subject to a checked path fact because the runtime test itself establishes the proposition.
 
 An ordinary unresolved inference state is different: the program must first satisfy static typing requirements and cannot rely on `is` to manufacture a subject type.
+
+### 25.5 Type evidence from proof predicates
+
+The refinement described in this section concerns a runtime value and its
+semantic membership facts. It remains separate from type-relation evidence
+established by compiler-owned `Conforms`, `Equivalent`, and `Subtype`
+predicates ([Static Evaluation §7.1](../static-evaluation.md#71-proof-refining-conditions),
+[Generic Constraints §12](../generic-constraints.md#12-lexical-evidence-and-methods),
+[TDR-0106](../../decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md)).
+
+For example, `value is Dog` may refine the type of `value` in its true region;
+it does not prove `Dog |= SomeTrait`. Conversely, `Conforms<T, SomeTrait>`
+may make that trait obligation available in a positive proof region, but it
+does not refine the runtime value of an expression whose type is `T`.
+
+When conditions combine type tests and proof predicates, each mechanism
+contributes only its own kind of fact. The Boolean rules in §26 govern value
+refinement from `is`; Static Evaluation §7.1 governs the limited shapes that
+refine generic type relations. In particular, the proof-predicate rule that
+`or` contributes no positive type evidence does not change the value-refinement
+semantics of §26.
 
 ---
 

@@ -4,6 +4,7 @@
 //! constant-time indexing and amortized constant-time append operations.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import ArgumentError, IndexError, SliceError
 from universe.text.builder import StringBuilder
 
 /// Dynamically sized ordered sequence of elements.

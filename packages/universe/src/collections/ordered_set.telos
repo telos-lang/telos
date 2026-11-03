@@ -4,6 +4,7 @@
 //! and index-based positioning, moves, and replacements.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import ArgumentError, IndexError
 
 export OrderedSet
 
@@ -101,7 +102,7 @@ native class OrderedSet<T> is Collection {
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
-      let mut value = step.match(some: |item| { item }, none: || { None })
+      let mut value = step.unwrap
       if result.rawInsertAt(value, result.size) {
         step = it.next
       } else {

@@ -11,7 +11,10 @@ bound and, when present, an integer upper bound.
 zero when the lower bound exceeds the upper bound; otherwise it is the numeric
 difference between bounds, plus one when the upper bound is inclusive.
 `at(index)` requires a lower bound and finite size; it accepts negative indices
-relative to the end. Iteration produces ascending unit steps; a lower bound
+relative to the end. `last` requires an upper bound and returns the upper
+bound for an inclusive range, or that bound minus one for an exclusive range.
+It queries the endpoint without checking whether the interval is empty.
+Iteration produces ascending unit steps; a lower bound
 greater than the upper bound is an error rather than a descending traversal.
 `take` and iterator combinators can bound traversal without materializing the
 whole range. `toList` is the explicit materialization operation on the

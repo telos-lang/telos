@@ -214,7 +214,8 @@ pub fn export_generic_signature(sig: &GenericSignature, types: &TypeExportContex
         let shape = crate::types::annotation::generic_constraint_shape(types.store(), &normalized);
         rows.push((portable.canonical_order_key()?, portable, shape));
     }
-    rows.sort_by(|left, right| left.0.cmp(&right.0));
+    // Retain source/signature constraint order so executable generic evidence slot layout
+    // matches between callee lowering and caller runtime environment recipes.
     let constraint_shapes = if sig.constraint_shapes.is_empty() {
         Vec::new()
     } else {
@@ -1000,7 +1001,8 @@ use telos_compiler_artifact::semantic::world::{
     FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, IntrinsicTypeOperationV1, InvocationTargetV1,
     LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV1, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
     RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternSpecV1,
-    SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, TraitAssociatedTypeRequirementV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
+    SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1, StoredPropertyFactV1,
+    TraitAssociatedTypeRequirementV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
     TypeExprSpecV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
@@ -1165,7 +1167,7 @@ fn export_callable_expression_status(
     })
 }
 
-fn export_generic_conformance_key(
+pub(super) fn export_generic_conformance_key(
     key: &crate::generic_evidence::GenericConformanceKey,
     types: &TypeExportContext<'_>,
 ) -> Result<telos_compiler_artifact::semantic::world::GenericConformanceKeyV1, ArtifactError> {
@@ -1548,10 +1550,15 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                 self.active_arc_addresses.remove(&address);
                 result
             }
-            GenericConformanceEvidence::Assumed(assumed) => self.push_node(wire::CallableConformanceEvidenceNodeV1::Assumed {
-                key: export_generic_conformance_key(&assumed.key, self.types)?,
-                owner: export_parameter_owner(&assumed.owner, self.types.identity_context())?,
-            }),
+            GenericConformanceEvidence::Assumed(assumed) => {
+                let crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } = &assumed.origin else {
+                    return Err(referential("branch-local proof evidence cannot be exported as callable generic evidence"));
+                };
+                self.push_node(wire::CallableConformanceEvidenceNodeV1::Assumed {
+                    key: export_generic_conformance_key(&assumed.key, self.types)?,
+                    owner: export_parameter_owner(owner, self.types.identity_context())?,
+                })
+            }
             GenericConformanceEvidence::Derived(derived) => {
                 let address = std::sync::Arc::as_ptr(derived) as usize;
                 if !self.active_arc_addresses.insert(address) {
@@ -4663,7 +4670,7 @@ pub fn export_semantic_world_scoped(
     let mut ordered_static_definitions = snapshot
         .static_definitions
         .iter()
-        .filter(|(id, _)| scope.owns_declaration(id))
+        .filter(|(id, product)| scope.owns_declaration(id) && product.canonical_program.is_some())
         .collect::<Vec<_>>();
     ordered_static_definitions.sort_unstable_by(|(left, _), (right, _)| {
         to_stable_declaration_with_context(left, projection.identity_context()).cmp(&to_stable_declaration_with_context(right, projection.identity_context()))
@@ -5288,11 +5295,42 @@ pub fn export_semantic_world_scoped(
             }
         }
         fields.sort_unstable_by(|left, right| (left.side, &left.name).cmp(&(right.side, &right.name)));
+        let mut stored_properties = Vec::new();
+        for (property_side, member_surface) in [
+            (crate::identity::DispatchSide::Instance, &surface.instance),
+            (crate::identity::DispatchSide::Class, &surface.class),
+        ] {
+            for (property_name, product) in &member_surface.stored_properties {
+                if product.owner != *decl_id || product.side != property_side || product.property_name.as_ref() != property_name {
+                    return Err(referential("stored-property identity disagrees with its declaration dispatch surface"));
+                }
+                stored_properties.push(StoredPropertyFactV1 {
+                    property_name: property_name.clone().into_boxed_str(),
+                    side: match property_side {
+                        crate::identity::DispatchSide::Instance => 0,
+                        crate::identity::DispatchSide::Class => 1,
+                    },
+                    backing_field: to_stable_field_with_context(&product.backing_field, projection.identity_context()),
+                    getter: to_stable_callable_with_context(&product.getter, projection.identity_context()),
+                    setter: product
+                        .setter
+                        .as_ref()
+                        .map(|setter| to_stable_callable_with_context(setter, projection.identity_context())),
+                    backing_origin: match product.backing_origin {
+                        crate::signature::StoredPropertyBackingOrigin::Implicit => StoredPropertyBackingOriginV1::Implicit,
+                        crate::signature::StoredPropertyBackingOrigin::Existing => StoredPropertyBackingOriginV1::Existing,
+                        crate::signature::StoredPropertyBackingOrigin::Fused => StoredPropertyBackingOriginV1::Fused,
+                    },
+                });
+            }
+        }
+        stored_properties.sort_unstable_by(|left, right| (left.side, &left.property_name).cmp(&(right.side, &right.property_name)));
         dispatch_surfaces.push(DeclarationSurfaceRecordV1 {
             declaration,
             instance_callables,
             class_callables,
             fields,
+            stored_properties,
         });
     }
 
@@ -6754,6 +6792,7 @@ mod callable_analysis_status_tests {
         let initializer = CallableId::method(owner.clone(), Selector::getter("initialize").unwrap(), DispatchSide::Instance);
         let mut analysis = CallableAnalysis {
             type_tests: Default::default(),
+            proof_predicates: Default::default(),
             callable: callable.clone(),
             body_source_owner: None,
             body_range: SourceRange::default(),
@@ -7168,6 +7207,7 @@ mod callable_analysis_status_tests {
 
         CallableAnalysis {
             type_tests: Default::default(),
+            proof_predicates: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,

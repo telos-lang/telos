@@ -1,0 +1,4 @@
+from measure.standard.si.base import kg
+
+// Deliberate defect: Mass × Mass has no declared ProductKind law.
+const bad = kg(1) * kg(1)

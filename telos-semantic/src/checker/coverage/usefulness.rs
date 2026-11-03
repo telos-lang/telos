@@ -1086,8 +1086,8 @@ fn extract_constructor_fields(arena: &mut CoveragePatternArena, pat: &CoveragePa
         CoveragePattern::Tuple(fields) => {
             let mut positional = vec![arena.wildcard(); case.fields.len()];
             for (index, pattern) in fields {
-                if let Some(slot) = positional.get_mut(*index) {
-                    *slot = *pattern;
+                if let Some(slot) = positional.get_mut(index) {
+                    *slot = pattern;
                 }
             }
             positional

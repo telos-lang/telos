@@ -5,7 +5,7 @@ class Widget {
   render() -> Unit {}
 }
 
-Widget./*@class*/make()
+Widget./*@class_side*/make()
 
 let widget = Widget.new()
 widget./*@instance*/render()

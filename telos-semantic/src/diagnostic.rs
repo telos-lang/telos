@@ -193,6 +193,14 @@ pub enum DiagnosticCode {
     ConstBodyNotStatic,
     StaticCalleeNotConst,
     StaticRaise,
+    /// A branch-local proof would escape its valid region.
+    ProofRefinementEscape,
+    /// An open proof condition is not supported in a runtime body.
+    ProofRefinementOpenRuntimeCondition,
+    /// A proof predicate hidden behind an alias cannot refine its use site.
+    ProofRefinementNonRefiningAlias,
+    /// A proof condition makes a branch unreachable.
+    ProofConditionUnreachableBranch,
 }
 
 impl DiagnosticCode {
@@ -359,6 +367,10 @@ impl DiagnosticCode {
             Self::ConstBodyNotStatic => "const.body-not-static",
             Self::StaticCalleeNotConst => "static.callee-not-const",
             Self::StaticRaise => "static.raise",
+            Self::ProofRefinementEscape => "proof.refinement.escape",
+            Self::ProofRefinementOpenRuntimeCondition => "proof.refinement.open_runtime_condition",
+            Self::ProofRefinementNonRefiningAlias => "proof.refinement.non_refining_alias",
+            Self::ProofConditionUnreachableBranch => "proof.condition.unreachable_branch",
         }
     }
 
@@ -530,6 +542,10 @@ impl DiagnosticCode {
             "const.body-not-static" => Self::ConstBodyNotStatic,
             "static.callee-not-const" => Self::StaticCalleeNotConst,
             "static.raise" => Self::StaticRaise,
+            "proof.refinement.escape" => Self::ProofRefinementEscape,
+            "proof.refinement.open_runtime_condition" => Self::ProofRefinementOpenRuntimeCondition,
+            "proof.refinement.non_refining_alias" => Self::ProofRefinementNonRefiningAlias,
+            "proof.condition.unreachable_branch" => Self::ProofConditionUnreachableBranch,
             _ => return None,
         })
     }

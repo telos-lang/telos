@@ -1675,7 +1675,7 @@ impl<'source> Parser<'source> {
         let fn_range: SourceRange = (fn_start..self.prev_end).into();
         let name_start = self.cur_start();
         let name = self.parse_method_name()?;
-        let name_range = (name_start..self.prev_end).into();
+        let name_range: SourceRange = (name_start..self.prev_end).into();
         let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::Callable)?;
 
         let (params, selector_form) = if self.eat(&Token::LParen) {
@@ -1709,6 +1709,7 @@ impl<'source> Parser<'source> {
         } else {
             None
         };
+        self.skip_newlines_if_followed_by(&Token::Equal);
         self.skip_newlines_if_followed_by(&Token::LBrace);
         let body = self.parse_member_body()?;
         match (modifiers.implementation, &body) {
@@ -1797,7 +1798,7 @@ impl<'source> Parser<'source> {
             StaticDefinitionBody::Expression(Box::new(expr))
         };
 
-        let range = (start..self.prev_end).into();
+        let range: SourceRange = (start..self.prev_end).into();
         Ok(Statement::TypeDefinition(TypeDefinitionDef {
             name,
             name_range,
@@ -4460,6 +4461,9 @@ impl<'source> Parser<'source> {
 
     /// Returns `true` if the current token can begin an expression.
     fn at_expr_start(&self) -> bool {
+        if self.is_qualified_projection_ahead() {
+            return true;
+        }
         matches!(
             self.peek(),
             Token::Int { .. }
@@ -5211,7 +5215,13 @@ impl<'source> Parser<'source> {
             || self.skip_newlines_if_followed_by(&Token::Internal);
         let (constructor_visibility, constructor_visibility_range) = self.parse_data_constructor_visibility()?;
 
-        self.skip_newlines();
+        let mut deriving_lookahead = self.pos;
+        while matches!(self.tokens.get(deriving_lookahead).map(|lexeme| &lexeme.token), Some(Token::Newline)) {
+            deriving_lookahead += 1;
+        }
+        if matches!(self.tokens.get(deriving_lookahead).map(|lexeme| &lexeme.token), Some(Token::Identifier(word)) if word == "deriving") {
+            self.skip_newlines();
+        }
         let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
 
         self.skip_newlines_if_followed_by(&Token::Where);
@@ -6321,7 +6331,6 @@ impl<'source> Parser<'source> {
             return self.parse_associated_type_binding(pending_attrs);
         }
         if is_inherent {
-            let mut side = crate::ast::MemberSideSyntax::Instance;
             let start = self.cur_start();
             let mut writable = false;
             let class_head_offset = if self.at_contextual_word("mut")
@@ -6343,8 +6352,7 @@ impl<'source> Parser<'source> {
                 }
                 self.advance(); // Self
                 self.advance(); // .
-                side = crate::ast::MemberSideSyntax::Class;
-                return self.parse_impl_via_property(start, side, writable, pending_attrs);
+                return self.parse_impl_via_property(start, crate::ast::MemberSideSyntax::Class, writable, pending_attrs);
             }
             if (class_head_offset > 0 || matches!(self.peek_at(0), Token::Identifier(name) if name == "Self"))
                 && matches!(self.peek_at(class_head_offset + 1), Token::Dot)
@@ -6362,7 +6370,7 @@ impl<'source> Parser<'source> {
                 || (matches!(self.peek(), Token::Identifier(_)) && matches!(self.peek_next(), Token::Colon))
                 || (matches!(self.peek(), Token::Identifier(_))
                     && matches!(self.peek_next(), Token::Equal)
-                    && !self.setter_head_ahead()))
+                    && !self.setter_head_ahead_at(self.pos + 1)))
         {
             return Err(self.error_message_here("impl declarations cannot introduce stored-property backing storage"));
         }
@@ -6550,6 +6558,7 @@ impl<'source> Parser<'source> {
             } else {
                 None
             };
+            self.skip_newlines_if_followed_by(&Token::Equal);
             self.skip_newlines_if_followed_by(&Token::LBrace);
             let body = self.parse_member_body()?;
             if (modifiers.implementation == ImplementationKind::Native || modifiers.implementation == ImplementationKind::Foreign)
@@ -6621,6 +6630,7 @@ impl<'source> Parser<'source> {
             None
         };
 
+        self.skip_newlines_if_followed_by(&Token::Equal);
         self.skip_newlines_if_followed_by(&Token::LBrace);
 
         let body = self.parse_member_body()?;
@@ -6735,7 +6745,7 @@ impl<'source> Parser<'source> {
         } else {
             Vec::new()
         };
-        let range = (start..self.prev_end).into();
+        let range: SourceRange = (start..self.prev_end).into();
         let migration = match name.as_str() {
             "class" => Some("attr.retired: `@class` is retired; write a `Self.` declaration head"),
             "constructor" => Some("attr.retired: `@constructor` is retired; write `init Self(...)` or `init Self.name(...)`"),
@@ -7175,7 +7185,7 @@ impl<'source> Parser<'source> {
         }
         if matches!(self.peek(), Token::Identifier(_))
             && (matches!(self.peek_next(), Token::Colon)
-                || (matches!(self.peek_next(), Token::Equal) && !self.setter_head_ahead()))
+                || (matches!(self.peek_next(), Token::Equal) && !self.setter_head_ahead_at(self.pos + 1)))
         {
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
@@ -7309,6 +7319,7 @@ impl<'source> Parser<'source> {
             } else {
                 None
             };
+            self.skip_newlines_if_followed_by(&Token::Equal);
             self.skip_newlines_if_followed_by(&Token::LBrace);
             let body = self.parse_member_body()?;
             if (modifiers.implementation == ImplementationKind::Native || modifiers.implementation == ImplementationKind::Foreign)
@@ -7380,6 +7391,7 @@ impl<'source> Parser<'source> {
             None
         };
 
+        self.skip_newlines_if_followed_by(&Token::Equal);
         self.skip_newlines_if_followed_by(&Token::LBrace);
 
         let body = self.parse_member_body()?;
@@ -7456,7 +7468,7 @@ impl<'source> Parser<'source> {
         }
         self.expect(&Token::RBracket, &["\"]\""])?;
         self.require_typed_method_params(&params)?;
-        let name_range = (name_start..self.prev_end).into();
+        let name_range: SourceRange = (name_start..self.prev_end).into();
         let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::Callable)?;
         let accessor = if self.eat(&Token::Equal) {
             self.skip_newlines();
@@ -7510,8 +7522,9 @@ impl<'source> Parser<'source> {
         } else {
             None
         };
+        self.skip_newlines_if_followed_by(&Token::Equal);
         self.skip_newlines_if_followed_by(&Token::LBrace);
-        let body = if allow_declaration || modifiers.implementation != ImplementationKind::Telos {
+        let body = if allow_declaration || modifiers.implementation != ImplementationKind::Telos || matches!(self.peek(), Token::Equal) {
             self.parse_member_body()?
         } else {
             crate::ast::MemberBody::Block(self.parse_method_block()?)
@@ -8051,11 +8064,10 @@ impl<'source> Parser<'source> {
         })))
     }
 
-    /// Parses a braced method body.
-    ///
-    /// Parses a member body, distinguishing between a braced `{ ... }` block and a declaration-only terminator.
+    /// Parses an expression shorthand, braced block, or declaration-only member body.
     fn parse_member_body(&mut self) -> ParserResult<crate::ast::MemberBody> {
         match self.peek() {
+            // LANG009 expression bodies are represented directly in the AST.
             Token::Equal => {
                 self.advance();
                 self.skip_newlines();
@@ -10567,6 +10579,10 @@ impl<'source> Parser<'source> {
                 let lambda = self.parse_type_lambda()?;
                 Ok(Expr::TypeForm(Box::new(lambda)))
             }
+            Token::Less if self.is_qualified_projection_ahead() => {
+                let projection = self.parse_type_form()?;
+                Ok(Expr::TypeForm(Box::new(projection)))
+            }
             Token::Less if self.is_bracket_literal_head_ahead() => {
                 let head = self.parse_bracket_literal_head()?;
                 self.skip_newlines();
@@ -12164,12 +12180,18 @@ mod tests {
         let Statement::Let(binding) = only_statement("let (a, b) = point") else {
             panic!("expected a let binding");
         };
-        let Pattern::Tuple { elements, .. } = &binding.pattern else {
+        let Pattern::Tuple { entries, .. } = &binding.pattern else {
             panic!("expected a tuple pattern, got {:?}", binding.pattern);
         };
-        assert_eq!(elements.len(), 2);
-        assert!(matches!(&elements[0], Pattern::Name { name, .. } if name == "a"));
-        assert!(matches!(&elements[1], Pattern::Name { name, .. } if name == "b"));
+        assert_eq!(entries.len(), 2);
+        assert!(matches!(
+            &entries[0],
+            TuplePatternEntry::Positional { pattern: Pattern::Name { name, .. }, .. } if name == "a"
+        ));
+        assert!(matches!(
+            &entries[1],
+            TuplePatternEntry::Positional { pattern: Pattern::Name { name, .. }, .. } if name == "b"
+        ));
     }
 
     #[test]
@@ -12287,12 +12309,18 @@ mod tests {
         let Statement::Let(binding) = only_statement("let ((a, b), c) = pair") else {
             panic!("expected a let binding");
         };
-        let Pattern::Tuple { elements, .. } = &binding.pattern else {
+        let Pattern::Tuple { entries, .. } = &binding.pattern else {
             panic!("expected a tuple pattern, got {:?}", binding.pattern);
         };
-        assert_eq!(elements.len(), 2);
-        assert!(matches!(&elements[0], Pattern::Tuple { elements, .. } if elements.len() == 2));
-        assert!(matches!(&elements[1], Pattern::Name { name, .. } if name == "c"));
+        assert_eq!(entries.len(), 2);
+        assert!(matches!(
+            &entries[0],
+            TuplePatternEntry::Positional { pattern: Pattern::Tuple { entries, .. }, .. } if entries.len() == 2
+        ));
+        assert!(matches!(
+            &entries[1],
+            TuplePatternEntry::Positional { pattern: Pattern::Name { name, .. }, .. } if name == "c"
+        ));
     }
 
     #[test]

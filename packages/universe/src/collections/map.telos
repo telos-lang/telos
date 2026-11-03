@@ -4,6 +4,7 @@
 //! insertion, and deletion while deterministically preserving key insertion order.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import ArgumentError, KeyError
 
 export Map
 

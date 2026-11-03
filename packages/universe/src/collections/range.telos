@@ -4,6 +4,7 @@
 //! `start..=end`, `..end`, `start..`, etc.) used in iteration and collection slicing.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable, TakeIterator
+from universe.errors.argument import ArgumentError, SliceError
 
 export Range
 
@@ -24,7 +25,7 @@ native class Range is Collection {
       }
       return ..upper
     }
-    if upper == None {
+    if upper == Option<Dynamic>::None {
       return lower..
     }
     if upperInclusive {
@@ -92,7 +93,7 @@ native class Range is Collection {
     if lower.isNone {
       throw Error.new("Range has no first element because lower bound is absent")
     }
-    return lower.unwrapOr(None)
+    return lower.unwrap
   }
 
   /// Returns the last included value, or raises for an unbounded upper side.
@@ -101,7 +102,7 @@ native class Range is Collection {
     if upper.isNone {
       throw Error.new("Range has no last element because upper bound is absent")
     }
-    let mut value = upper.unwrapOr(None)
+    let mut value = upper.unwrap
     if self.rawUpperInclusive {
       return value
     }
@@ -115,8 +116,8 @@ native class Range is Collection {
     if lower.isNone or upper.isNone {
       throw Error.new("Unbounded Range has no size")
     }
-    let mut first = lower.unwrapOr(None)
-    let mut last = upper.unwrapOr(None)
+    let mut first = lower.unwrap
+    let mut last = upper.unwrap
     if first > last {
       return 0
     }
@@ -135,10 +136,10 @@ native class Range is Collection {
     let mut upperOk = true
 
     if lower.isSome {
-      lowerOk = x >= lower.unwrapOr(None)
+      lowerOk = x >= lower.unwrap
     }
     if upper.isSome {
-      let mut bound = upper.unwrapOr(None)
+      let mut bound = upper.unwrap
       if self.rawUpperInclusive {
         upperOk = x <= bound
       } else {
@@ -165,7 +166,7 @@ native class Range is Collection {
     if index < 0 or index >= count {
       throw Error.new("Range index out of range")
     }
-    lower.unwrapOr(None) + index
+    lower.unwrap + index
   }
 
   /// Compares ranges by bounds and upper-bound inclusivity.
@@ -280,7 +281,7 @@ class RangeIterator {
     let mut result = List<Dynamic>.new()
     let mut step = self.next
     while step.isSome {
-      let mut value = step.match(some: |v| { v }, none: || { None })
+      let mut value = step.unwrap
       result.append(value)
       step = self.next
     }

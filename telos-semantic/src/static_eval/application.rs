@@ -131,6 +131,18 @@ impl StaticTrustedBranchContext {
         self.type_bindings.is_empty() && self.constraints.is_empty()
     }
 
+    /// Adds propositions proved by active condition scopes to a residual key.
+    /// The proof objects themselves remain evaluator-local.
+    pub(crate) fn overlay_condition_conformances<'a>(
+        &self,
+        keys: impl IntoIterator<Item = &'a GenericConformanceKey>,
+    ) -> Self {
+        Self::from_parts(
+            self.type_bindings.iter().copied(),
+            self.constraints.iter().cloned().chain(keys.into_iter().cloned().map(|key| CanonicalStaticProofFact::Conforms { key })),
+        )
+    }
+
     pub(crate) fn overlay_branch_proofs<'a, R: 'a, K: 'a>(
         &self,
         environments: impl IntoIterator<Item = &'a crate::match_semantics::BranchProofEnvironment<R, K>>,
@@ -184,53 +196,61 @@ impl StaticTrustedBranchContext {
 
         let mut constraints = BTreeSet::new();
         for fact in self.constraints.iter() {
-            match fact {
-                CanonicalStaticProofFact::Equal(left, right) => {
-                    let left = substitution
-                        .try_apply(types, *left)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    let right = substitution
-                        .try_apply(types, *right)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    let (left, right) = if left <= right { (left, right) } else { (right, left) };
-                    constraints.insert(CanonicalStaticProofFact::Equal(left, right));
-                }
-                CanonicalStaticProofFact::Subtype { lower, upper } => {
-                    let lower = substitution
-                        .try_apply(types, *lower)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    let upper = substitution
-                        .try_apply(types, *upper)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    constraints.insert(CanonicalStaticProofFact::Subtype { lower, upper });
-                }
-                CanonicalStaticProofFact::Conforms { key } => {
-                    let subject = match key.subject {
-                        crate::types::parameter::TypeTerm::Canonical(ty) => crate::types::parameter::TypeTerm::Canonical(
-                            substitution
-                                .try_apply(types, ty)
-                                .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?,
-                        ),
-                        ref other => other.clone(),
-                    };
-                    let mut arguments = Vec::with_capacity(key.trait_ref.arguments.len());
-                    for argument in key.trait_ref.arguments.iter() {
-                        arguments.push(
-                            substitution
-                                .try_apply(types, *argument)
-                                .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?,
-                        );
-                    }
-                    constraints.insert(CanonicalStaticProofFact::Conforms {
-                        key: crate::generic_evidence::GenericConformanceKey::new(
-                            subject,
-                            crate::traits::TraitRef::new(key.trait_ref.declaration.clone(), arguments),
-                        ),
-                    });
-                }
-            }
+            constraints.insert(substitute_canonical_proof_fact(fact, substitution, types)?);
         }
         Ok(Self::from_parts(bindings, constraints))
+    }
+}
+
+pub(crate) fn substitute_canonical_proof_fact(
+    fact: &CanonicalStaticProofFact,
+    substitution: &crate::types::substitution::TypeSubstitution,
+    types: &mut crate::types::store::TypeStore,
+) -> Result<CanonicalStaticProofFact, StaticSpecializationEnvironmentError> {
+    match fact {
+        CanonicalStaticProofFact::Equal(left, right) => {
+            let left = substitution
+                .try_apply(types, *left)
+                .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
+            let right = substitution
+                .try_apply(types, *right)
+                .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
+            let (left, right) = if left <= right { (left, right) } else { (right, left) };
+            Ok(CanonicalStaticProofFact::Equal(left, right))
+        }
+        CanonicalStaticProofFact::Subtype { lower, upper } => {
+            let lower = substitution
+                .try_apply(types, *lower)
+                .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
+            let upper = substitution
+                .try_apply(types, *upper)
+                .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
+            Ok(CanonicalStaticProofFact::Subtype { lower, upper })
+        }
+        CanonicalStaticProofFact::Conforms { key } => {
+            let subject = match key.subject {
+                crate::types::parameter::TypeTerm::Canonical(ty) => crate::types::parameter::TypeTerm::Canonical(
+                    substitution
+                        .try_apply(types, ty)
+                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?,
+                ),
+                ref other => other.clone(),
+            };
+            let mut arguments = Vec::with_capacity(key.trait_ref.arguments.len());
+            for argument in key.trait_ref.arguments.iter() {
+                arguments.push(
+                    substitution
+                        .try_apply(types, *argument)
+                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?,
+                );
+            }
+            Ok(CanonicalStaticProofFact::Conforms {
+                key: crate::generic_evidence::GenericConformanceKey::new(
+                    subject,
+                    crate::traits::TraitRef::new(key.trait_ref.declaration.clone(), arguments),
+                ),
+            })
+        }
     }
 }
 
@@ -613,33 +633,7 @@ impl StaticSpecializationEnvironmentKey {
         // 4. Substitute through proof constraints and union
         let mut final_constraints = BTreeSet::new();
         for fact in self.constraints.iter().chain(supplied.constraints.iter()) {
-            match fact {
-                CanonicalStaticProofFact::Equal(t1, t2) => {
-                    let sub_t1 = subst
-                        .try_apply(types, *t1)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    let sub_t2 = subst
-                        .try_apply(types, *t2)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    let (min, max) = if sub_t1 <= sub_t2 { (sub_t1, sub_t2) } else { (sub_t2, sub_t1) };
-                    final_constraints.insert(CanonicalStaticProofFact::Equal(min, max));
-                }
-                CanonicalStaticProofFact::Subtype { lower, upper } => {
-                    let sub_lower = subst
-                        .try_apply(types, *lower)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    let sub_upper = subst
-                        .try_apply(types, *upper)
-                        .map_err(|_| StaticSpecializationEnvironmentError::UnsupportedCanonicalSubstitution)?;
-                    final_constraints.insert(CanonicalStaticProofFact::Subtype {
-                        lower: sub_lower,
-                        upper: sub_upper,
-                    });
-                }
-                CanonicalStaticProofFact::Conforms { key } => {
-                    final_constraints.insert(CanonicalStaticProofFact::Conforms { key: key.clone() });
-                }
-            }
+            final_constraints.insert(substitute_canonical_proof_fact(fact, &subst, types)?);
         }
 
         Ok(Self {
@@ -829,5 +823,98 @@ mod tests {
         assert_eq!(key_a, key_b, "symmetric equality constraints normalize identically");
         assert_eq!(key_a.constraints().len(), 1);
         assert_eq!(key_a.constraints()[0], CanonicalStaticProofFact::Equal(t1, t2));
+    }
+
+    #[test]
+    fn specialization_environment_compose_substitutes_conformance_fact() {
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::traits::TraitRef;
+        use crate::types::id::KindId;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner, TypeTerm};
+        use crate::types::store::TypeStore;
+        use crate::types::outcome::{CancellationToken, QueryBudget};
+
+        let mut types = TypeStore::new();
+        let decl_a = crate::identity::DeclarationId::new(
+            crate::ModuleId::universe_root(),
+            "AOwner".into(),
+        );
+        let param_a = types.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(decl_a.clone()),
+            0,
+            "A",
+            KindId::TYPE,
+        ));
+        let param_b = types.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(decl_a),
+            1,
+            "B",
+            KindId::TYPE,
+        ));
+        let type_param_a = types.parameter_form(param_a);
+        let type_param_b = types.parameter_form(param_b);
+
+        let decl_int = crate::identity::DeclarationId::new(
+            crate::ModuleId::universe_root(),
+            "Int".into(),
+        );
+        let decl_string = crate::identity::DeclarationId::new(
+            crate::ModuleId::universe_root(),
+            "String".into(),
+        );
+        let int_type = types.nominal(decl_int);
+        let string_type = types.nominal(decl_string);
+
+        let trait_decl = crate::identity::DeclarationId::new(
+            crate::ModuleId::universe_root(),
+            "Trait".into(),
+        );
+
+        let open_conformance = GenericConformanceKey::new(
+            TypeTerm::Canonical(type_param_a),
+            TraitRef::new(trait_decl.clone(), vec![type_param_b]),
+        );
+
+        let env_with_proof = StaticSpecializationEnvironmentKey::normalized(
+            [],
+            [],
+            [
+                CanonicalStaticProofFact::Conforms { key: open_conformance },
+                CanonicalStaticProofFact::Equal(type_param_a, type_param_b),
+                CanonicalStaticProofFact::Subtype { lower: type_param_a, upper: type_param_b },
+            ],
+        ).unwrap();
+
+        let env_with_subst = StaticSpecializationEnvironmentKey::normalized(
+            [],
+            [(param_a, int_type), (param_b, string_type)],
+            [],
+        ).unwrap();
+
+        let mut budget = QueryBudget::new(10_000);
+        let cancellation = CancellationToken::new();
+
+        let composed = env_with_proof.compose_with_supplied(&env_with_subst, &mut types, &mut budget, &cancellation).unwrap();
+
+        let expected_closed_conformance = GenericConformanceKey::new(
+            TypeTerm::Canonical(int_type),
+            TraitRef::new(trait_decl, vec![string_type]),
+        );
+
+        let constraints = composed.constraints();
+        assert!(
+            constraints.contains(&CanonicalStaticProofFact::Conforms { key: expected_closed_conformance }),
+            "Conforms fact subject and arguments must be substituted in composed environment"
+        );
+        let (min, max) = if int_type <= string_type { (int_type, string_type) } else { (string_type, int_type) };
+        assert!(
+            constraints.contains(&CanonicalStaticProofFact::Equal(min, max)),
+            "Equal fact must be substituted"
+        );
+        assert!(
+            constraints.contains(&CanonicalStaticProofFact::Subtype { lower: int_type, upper: string_type }),
+            "Subtype fact must be substituted"
+        );
+        assert_ne!(env_with_proof, composed, "open and closed environments must not compare equal");
     }
 }
