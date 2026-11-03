@@ -170,7 +170,7 @@ The analysis is grounded primarily in the following live sources.
 | Iterator/Iterable laws | `telos-core/core/universe/src/collections/iterator_laws.telos` |
 | Root equality/hash/comparison | `telos-core/core/universe/src/object/object.telos` |
 | Collection contract tests | `telos-core/tests/core/collections/contract.rs` |
-| Constructor decision | `docs/decisions/accepted/0051-constructors-are-ordinary-class-side-methods.md` |
+| Constructor decision at analysis time | `docs/decisions/retired/0051-constructors-are-ordinary-class-side-methods.md`; superseded by TDR-0105 |
 | Current binding/static decision | `docs/decisions/accepted/0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md` |
 | Data value semantics | `docs/decisions/accepted/0080-data-is-a-nominal-transparent-immutable-value-product.md` |
 | Type/static domains | `docs/specs/type-level-domains.md` |

@@ -166,8 +166,8 @@ slotmap/
 
 The package is written against the current Telos/Telos repository conventions
 observed on `main`: `Archon.toml`, `.telos` modules, `src/.telos`, bare data
-cases, `@constructor call`, `List` indexed mutation, and canonical `Iterable` /
-`Iterator` conformances.
+cases, `init Self`, and class-side `Self.` heads. It also uses `List` indexed
+mutation and canonical `Iterable` / `Iterator` conformances.
 
 The execution environment used to produce this archive does not contain a local
 Telos compiler checkout/binary, so the archive has not been compiler-executed

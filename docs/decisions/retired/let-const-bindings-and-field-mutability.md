@@ -10,7 +10,7 @@
 - **Supersedes [TDR — Variable bindings are `let` (immutable) and `var` (mutable)](../retired/let-and-var-bindings.md)** (*let and var bindings*).
   ADR-0014's *semantics* survive unchanged; only the spellings move, plus one new rule
   for fields.
-- Related: [TDR-0051](../accepted/0051-constructors-are-ordinary-class-side-methods.md)
+- Related: [TDR-0051](./0051-constructors-are-ordinary-class-side-methods.md)
   (`@class`/`@constructor`; its field grammar defers to this ADR — **U-BINDINGS lands
   first**) · [TDR-0010](../accepted/0010-static-instance-slot-layout.md) (instance slot layout;
   read-before-write) · [TDR-0015](../accepted/0015-class-side-stored-static-fields.md) (class-side

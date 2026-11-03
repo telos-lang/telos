@@ -119,6 +119,19 @@ Their ordered label sequences differ, so their selectors differ under `SEL-STRUC
 
 A label is part of the call's structural identity. The runtime value supplied under the label is not.
 
+`_: name` is a restricted labeled-argument pun. It is permitted only when the
+entry after the colon is one bare identifier:
+
+```telos
+submit(_: name, _: age)
+```
+
+This has the same argument shape as `submit(name: name, age: age)`. The label
+is determined syntactically before name resolution; expressions such as
+`_: object.name`, `_: compute()`, or `_: 1` are invalid. A punned entry belongs
+to the labeled lane, so it follows the same rule that positional arguments
+precede all labeled arguments.
+
 ## Evaluation order and lane organization
 
 Argument expressions are evaluated under `DSP-EVALUATION-ORDER`: an explicit receiver is evaluated first, then each operand expression exactly once in source order, before behavioral activation.

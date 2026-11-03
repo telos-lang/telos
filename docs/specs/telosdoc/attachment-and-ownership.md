@@ -31,28 +31,26 @@ The documentation is owned by the canonical declaration represented by `Sequence
 
 ---
 
-## 2. Attribute-aware attachment
+## 2. Declaration-prefix attachment
 
 Declaration attributes MUST NOT break outer-documentation attachment.
 
-This pattern is valid:
+This pattern is valid for an attributed declaration:
 
 ```telos
 /// Creates an error from a message.
 ///
 /// @param msg Message describing the failure.
-@constructor
-new(_ msg) {
+init Self(_ msg) {
     ...
 }
 ```
 
-This pattern is also valid:
+The initializer head is part of the declaration syntax, not an attribute:
 
 ```telos
 /// Parses a TOML document.
-@class
-parse(_ input: String) {
+Self.parse(_ input: String) {
     ...
 }
 ```
@@ -62,7 +60,7 @@ The conceptual attachment relation is:
 ```text
 /// documentation block
         ↓
-zero or more attributes belonging to the declaration
+zero or more declaration modifiers or attributes
         ↓
 documented declaration
 ```
@@ -299,19 +297,18 @@ class Token {
 
 The documentation belongs to the class declaration.
 
-### Callable attribute
+### Initializer declaration
 
 ```telos
 /// Creates an instance.
 ///
 /// @param value Initial value.
-@constructor
-new(_ value) {
+init Self(_ value) {
     ...
 }
 ```
 
-The documentation belongs to the canonical constructor/callable owner.
+The documentation belongs to the canonical initializer/callable owner.
 
 ### Contract attribute
 

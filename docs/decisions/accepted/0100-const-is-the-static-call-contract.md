@@ -55,7 +55,7 @@ patterns. It excludes class instantiation, field mutation, escaping closures, se
 |---|---|
 | module function | `const fn` |
 | instance method of `data` or an enum | legal; the receiver is closed and final, so resolution is exact |
-| class-side method (`@class const`) | legal; the receiver is a static class value. Overrides of a `const` class-side method must be `const` (CONST-OVERRIDE) |
+| class-side method (`Self.name` with `const`) | legal; the receiver is a class value. Overrides of a `const` class-side method must be `const` (CONST-OVERRIDE) |
 | instance method of a class | `const.no-static-receiver`; class instances are never static values |
 | trait requirement | deferred; calls on symbolic trait-bound receivers stay residual until specialization |
 | `native` | `const native`, only in the canonical Universe project, and only with a registered static implementation (CONST-NATIVE) |

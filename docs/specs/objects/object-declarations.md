@@ -587,14 +587,13 @@ The language does not reinterpret all object members as class-side members.
 
 ---
 
-## 21. `@class` preserves ordinary class-side placement
+## 21. `Self.` preserves ordinary class-side placement
 
-Class-side members use the existing `@class` placement mechanism.
+Class-side members use the same `Self.` declaration head as ordinary classes.
 
 ```telos
 object Registry for RegistryType {
-    @class
-    schemaVersion => 3
+    Self.schemaVersion -> Int = 3
 }
 ```
 
@@ -632,14 +631,13 @@ A mutable instance field of `O` is not a class-side field merely because there i
 
 ## 23. Constructors are forbidden
 
-A member semantically classified as a constructor is invalid inside an `object` declaration.
+A class initializer declaration is invalid inside an `object` declaration. Object materialization remains declaration-owned.
 
 Example:
 
 ```telos
 object Service for ServiceType {
-    @constructor
-    new() {
+    init Self() {
         ...
     }
 }
@@ -647,13 +645,11 @@ object Service for ServiceType {
 
 is invalid.
 
-This prohibition applies to semantic constructor classification, not merely to the spelling `@constructor`.
-
-The compiler must reject constructors after any attribute/declaration processing required to determine constructor status.
+An ordinary class-side method named `new` is permitted, but it has no construction privilege. The prohibition is on the distinct `init Self(...)` declaration category.
 
 Constructor prohibition is a source-language rule, not the mechanism that enforces cardinality.
 
-Inherited constructor-shaped class-side behavior may still be discoverable through ordinary lookup; runtime allocation authority remains governed by [VM Singleton Objects](../vm/singleton-objects.md).
+Inherited class-side behavior may still be discoverable through ordinary lookup; runtime allocation authority remains governed by [VM Singleton Objects](../vm/singleton-objects.md).
 
 ---
 
@@ -690,7 +686,7 @@ object MainService for MainServiceType is Service {
     mut _running: Bool = false
 
     init {
-        super.new(configuration)
+        super(configuration)
         prepare()
     }
 }
@@ -765,7 +761,7 @@ For example:
 ```telos
 object Service for ServiceType is BaseService {
     init {
-        super.new(configuration)
+        super(configuration)
     }
 }
 ```

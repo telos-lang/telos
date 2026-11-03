@@ -401,7 +401,7 @@ implementation, `primitive`; [Source Declarations §1](source-declarations.md)).
 |---|---|
 | module function | `const fn` |
 | instance method of `data` or an enum | legal |
-| class-side method (`@class const`) | legal; an override of a `const` class-side method must be `const` (`const.override-not-const`) |
+| class-side method (`const Self.name`) | legal; an override of a `const` class-side method must be `const` (`const.override-not-const`) |
 | instance method of a class | `const.no-static-receiver` |
 | trait requirement | deferred |
 | `native` method or function | `const native`, Universe only, with a registered static implementation (§16) |

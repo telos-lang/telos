@@ -121,23 +121,23 @@ A conformance must satisfy the requirement with a compatible witness or an appli
 ## Dispatch side
 
 Behavioral requirements may be instance-side or class-side. A class-side
-requirement is marked with the ordinary `@class` member attribute:
+requirement uses a `Self.` declaration head:
 
 ```telos
 trait Zero {
-  @class zero -> Self
+  Self.zero -> Self
 }
 ```
 
-The attribute determines dispatch side; it does not create a conformance to a
+The declaration head determines dispatch side; it does not create a conformance to a
 metatype or class-object type. The conformance remains `impl Trait for Target`
 and its evidence proves that the nominal target type satisfies the exact trait
 reference. Calling a class-side requirement uses the target's class-side
 receiver, while `Self` continues to denote the conforming nominal instance
 type, including its generic arguments.
 
-Class-side requirements may be methods, getters, setters, or properties marked
-`@class`. Class-side index requirements are not defined. A data component may
+Class-side requirements may be methods, getters, setters, or properties using
+`Self.`. Class-side index requirements are not defined. A data component may
 witness an instance-side getter requirement, but it cannot witness a class-side
 getter requirement.
 
@@ -242,6 +242,19 @@ A compatible witness may be:
 - a data component;
 - another property-like semantic member that satisfies the required selector and type.
 
+A property requirement may be declared on the class side with a `Self.` head:
+
+```telos
+trait HasVersion {
+  Self.version: String
+}
+```
+
+`Self.` determines dispatch placement. The `Self` in a requirement's type
+continues to denote the conforming subject instance type. A mutable class-side
+property requirement uses `mut Self.name: T` and requires both class-side
+getter and setter witnesses.
+
 For example:
 
 ```telos
@@ -272,8 +285,8 @@ an ordinary getter and an ordinary setter requirement. The resulting
 `TraitRequirementId`s remain behavior-owned and participate in the normal
 witness and selector rules.
 
-The initial `via` form supplies a class or inherent-implementation witness for
-those ordinary accessors by naming one directly declared field:
+The direct-field `via` form exposes one directly declared field through those
+ordinary accessors:
 
 ```telos
 class Counter {
@@ -283,15 +296,35 @@ class Counter {
 ```
 
 The field remains the sole authority for the value type and mutability. A
-setter delegation is valid only when the named field is mutable. The named
-field must belong directly to the declaration being checked; inherited fields,
-property chains, subscripts, calls, arbitrary places, and delegate objects are
-not `via` targets. `via` creates no storage and no runtime delegation protocol;
-its accessors are ordinary target behavior and are subject to ordinary
-selector-conflict rules.
+writable property requires mutable backing. The named field must belong
+directly to the declaration being checked; inherited fields, property chains,
+subscripts, calls, arbitrary places, and delegate objects are not `via`
+targets. An existing-target `via` creates no storage and cannot change the
+field's mutability. Its accessors are ordinary target behavior and are subject
+to ordinary selector-conflict rules.
 
-The initial form is available in class bodies and inherent implementations.
-Conformance-local `via` is rejected because a conformance body does not acquire
+Class bodies may also declare fused backing and property exposure in one
+source declaration:
+
+```telos
+class Counter {
+  mut count via _count: Int = 0
+  count via mut _snapshot: Int = 0
+}
+
+class Cache {
+  mut Self._requests: Int = 0
+  mut Self.requests via _requests
+}
+```
+
+Each declaration creates one backing field. `mut` before the property requests
+writable exposure; `mut` on the fused backing makes storage mutable without
+requesting a setter. Inherent `impl` declarations may expose existing
+authorized storage, but may not introduce implicit or fused storage.
+
+The existing-target form is available in class bodies and inherent
+implementations. Conformance-local `via` is rejected because a conformance body does not acquire
 the target class's private-field authority. A target may instead expose
 ordinary accessors that a conformance witnesses through the normal conformance
 rules.

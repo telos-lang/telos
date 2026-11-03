@@ -146,6 +146,12 @@ Readers reject semantic-world schemas 1 and 2. Schema 1 lacks the complete
 callable-analysis owner graph; schema 2 lacks accepted callable-definition
 authority required by source-independent lowering.
 
+Semantic-world schema V10 adds coordinate-aware callable tuple-pattern proofs.
+The new tuple node stores each child with either a positional index or an exact
+label, plus an optional canonical component index. The existing positional-only
+tuple node keeps its wire layout and meaning. A V10 reader rejects the new node
+under V8 or V9, and older readers reject V10 at the section boundary.
+
 Optional presentation/source provenance is a separate tooling capability.
 Source-built images may retain it without requiring it for formal authority.
 

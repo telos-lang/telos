@@ -13,7 +13,7 @@
   [TDR-0043](./0043-runtime-decorator-interception-reuses-override-epoch-guard.md),
   [TDR-0044](./0044-two-speed-ratification-annotation-decorator-tiers.md),
   [TDR-0045](./0045-decorator-granularity-vs-proxy-granularity-split.md),
-  [TDR-0051](./0051-constructors-are-ordinary-class-side-methods.md)
+  [TDR-0051](../retired/0051-constructors-are-ordinary-class-side-methods.md)
   (decorator surface: `@constructor`/`@class`),
   [TDR-0046](./0046-reactive-tracking-context-needs-a-native-module.md)
   (`Reactive` native module — `@effect`'s substrate),

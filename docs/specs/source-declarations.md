@@ -69,6 +69,85 @@ is invalid. Both bindings share the declaration access domain and become readabl
 after successful one-shot object initialization. A hidden attached class still has stable
 semantic declaration identity even though it introduces no lexical class binding.
 
+### 1.1 Member placement and declaration heads
+
+Behavioral member heads default to the instance side. The explicit `Self.`
+receiver marks a class-side declaration:
+
+```telos
+foo(_ value: Int) -> Int
+foo -> Int
+foo=(_ value: Int)
+
+Self.parse(_ text: String) -> Self
+Self.cached -> Cache
+Self.cached=(_ value: Cache)
+```
+
+The syntax is available in class-side-capable class, trait, and implementation
+member contexts. It records placement directly and does not lower to an
+attribute. Semantic formation maps that syntax side to canonical
+`DispatchSide`; callable identity remains owner, side, and selector.
+
+`self(...)` is shorthand for an instance-side `call(...)` declaration.
+`Self(...)` is shorthand for a class-side `call(...)` declaration. They use the
+ordinary `call` selector and participate in ordinary selector-conflict rules.
+`Self` in type position denotes the current nominal self type. In expression
+position it denotes the class object for the lexical declaration, including its
+current generic specialization.
+
+Raw fields and stored properties use distinct heads:
+
+```telos
+_cache: Cache
+Self._sharedCache: Cache
+count = 0
+count: Int
+count: Int = 0
+Self.sharedCount = 0
+Self.sharedCount: Int
+Self.sharedCount: Int = 0
+```
+
+Field and property storage semantics are owned by
+[Bindings and Fields](bindings-and-fields.md). The source declaration head,
+not a name prefix or attribute scan in a consumer, determines member side.
+
+Visibility and implementation/phase modifiers precede the member head. `mut`,
+when the declaration category admits it, immediately precedes the field or
+property it modifies. Noncanonical modifier permutations are rejected.
+
+The parser establishes the declaration category from the member head and its
+signature before consuming `=`. A bare `name = expression` or
+`Self.name = expression` declares a stored property whose field type is
+inferred from that initializer. An explicit property type uses `name: T` or
+`Self.name: T`, with an optional initializer such as `name: T = expression`.
+An implicitly backed property with no explicit type must have an initializer;
+a bare `name` or `Self.name` with neither is invalid. A property that exposes
+existing storage through `via` uses that backing field's canonical type. This
+inference is limited to initializer evidence; assignments elsewhere do not
+infer or revise the property's field type.
+Initializer references between inferred properties are resolved through their
+canonical field dependencies. A cyclic group of inferred properties remains
+unknown until an explicit field type breaks the cycle; source order never
+selects a type for the group.
+
+A getter requires an explicit result type, as in `name -> T = expression`.
+Methods require typed parameters and an explicit result type before an optional
+expression body, as in `move(_ amount: Int) -> Int = amount`. A setter head is
+recognized when `name=` is followed by a valid setter parameter form. After
+`name -> T`, `=` begins the getter body. Method, getter, and setter bodies may
+use `= expression` after their category and signature are established.
+Index accessors require typed index parameters; an index getter also requires
+an explicit result type.
+Initializers remain block-bodied and reject authored result types.
+
+Class and data derivations share header syntax. For classes the order is
+`class` name and generics, optional `is` superclass, optional `deriving`,
+optional `where`, then the body. For data, `deriving` precedes the data shape.
+The only derivation implemented by this program is class `Init`; it is invalid
+on `data` because product data already owns intrinsic construction.
+
 ```telos
 native class Buffer {
   private mut _storage: Bytes

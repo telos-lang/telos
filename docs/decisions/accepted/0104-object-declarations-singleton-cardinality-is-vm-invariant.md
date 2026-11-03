@@ -5,11 +5,13 @@
 - Ratified: 2026-10-31
 - Amends:
   - [TDR-0035](./0035-hierarchy-stability-policy.md) — introduces a non-inheritable class policy distinct from superclass immutability and sealed/closed hierarchy policy.
-  - [TDR-0051](./0051-constructors-are-ordinary-class-side-methods.md) — raw allocation becomes class-policy-governed; singleton-managed classes reject fresh allocation even when an inherited allocator or constructor is reachable.
+  - [TDR-0051](../retired/0051-constructors-are-ordinary-class-side-methods.md) — raw allocation becomes class-policy-governed; singleton-managed classes reject fresh allocation even when an inherited allocator or constructor is reachable.
   - [TDR-0054](./0054-class-declarations-join-the-binding-namespace.md) — `object` declarations join the same module binding namespace and the named form atomically introduces both an object binding and an attached-class binding.
   - [TDR-0074](./0074-replace-extends-keyword-with-is.md) — the `is` superclass clause applies to `object` declarations as well as ordinary `class` declarations.
   - [TDR-0082](./0082-declaration-modifiers-and-identity-based-access-domains.md) — defines modifier and shared access-domain behavior for object declarations and their named attached class.
   - [TDR-0101](./0101-classifiers-are-proper-types.md) — an attached singleton class remains an ordinary class object/type value; its denotation may be a one-inhabitant nominal type.
+- Amended by:
+  - [TDR-0105](./0105-bounded-syntax-and-construction-model.md) — attached-class member placement uses `Self.` and class initializers use the distinct `init Self(...)` declaration category; object materialization remains declaration-owned.
 - Related:
   - [TDR-0002](./0002-metaclass-tower-parallel-rule.md)
   - [TDR-0010](./0010-static-instance-slot-layout.md)
@@ -433,7 +435,7 @@ object IntCache for IntCacheType is Cache<Int> {
 
 ### 13. Ordinary body members are instance-side members
 
-Members written without `@class` belong to the attached class's instance side.
+Members without a `Self.` declaration head belong to the attached class's instance side.
 
 Example:
 
@@ -459,17 +461,15 @@ is ordinary instance dispatch.
 
 The implementation MUST NOT reinterpret object-body members as static/class-side members merely because the class has one instance.
 
-### 14. `@class` keeps its existing meaning
+### 14. `Self.` heads declare class-side members
 
-Class-side members use the existing `@class` placement rule.
+Class-side members use the `Self.` placement syntax defined by TDR-0105.
 
 ```telos
 object Registry for RegistryType {
-    @class
-    mut _generation: Int = 0
+    mut Self._generation: Int = 0
 
-    @class
-    schemaVersion => 3
+    Self.schemaVersion -> Int = 3
 }
 ```
 
@@ -489,11 +489,12 @@ Registry.class.schemaVersion
 
 No forwarding from instance sends to class-side members is implied.
 
-### 15. `@constructor` is forbidden in an object declaration
+### 15. Class initializers remain distinct from object materialization
 
 An object declaration owns the only creation of its attached class instance.
-
-Therefore source members marked `@constructor` are invalid within an object declaration.
+It therefore rejects `init Self(...)` and `init Self.name(...)`; those
+declarations belong to class bodies. The declaration-owned `init { ... }` hook
+below remains the one-shot initializer used during object materialization.
 
 This rule is a source-language diagnostic. It is **not** the cardinality enforcement mechanism.
 
@@ -995,13 +996,14 @@ Because subclasses are impossible and exact-class cardinality is one, the ordina
 
 That fact is available for type analysis and optimization without making the value a compile-time/static value.
 
-### Constructors remain ordinary methods without becoming the security boundary
+### Construction metadata does not become the allocation security boundary
 
-TDR-0051's model survives: constructor-shaped behavior is ordinary class-side behavior.
+TDR-0105 supersedes TDR-0051's model of construction as ordinary class-side
+method behavior. Construction products do not replace the VM's class-policy
+allocation checks. A reachable callable is not thereby authorized to allocate
+a singleton-managed attached class.
 
-The stronger rule is that actual raw allocation is class-policy governed. A method can be reachable without being authorized to allocate the receiver class.
-
-### `@class` remains meaningful
+### Class-side state remains distinct from instance state
 
 Singleton instance state and class-object/metaclass state remain two distinct storage planes.
 

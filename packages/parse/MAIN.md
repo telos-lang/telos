@@ -1042,8 +1042,7 @@ where S |= Source
         (Cursor<S>)
             -> ParseResult<S, T>
 
-    @constructor
-    new(
+    init Self.new(
         run:
             (Cursor<S>)
                 -> ParseResult<S, T>
@@ -2221,8 +2220,7 @@ The first major consumer should be able to write grammar like:
 
 ```telos
 class TomlGrammar {
-    @class
-    bareKey()
+    Self.bareKey()
         -> Rule<TextSource, String>
     {
         Rule.of(
@@ -2238,8 +2236,7 @@ class TomlGrammar {
         )
     }
 
-    @class
-    dottedKey()
+    Self.dottedKey()
         -> Rule<TextSource, TomlKey>
     {
         Rule.of(
@@ -2259,8 +2256,7 @@ class TomlGrammar {
         )
     }
 
-    @class
-    keyValue()
+    Self.keyValue()
         -> Rule<TextSource, TomlStatement>
     {
         Rule.of(

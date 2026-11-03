@@ -5,7 +5,8 @@
 
 - Status: Accepted
 - Date: 2026-07-11
-- Extended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — `@class` members in an `object` declaration use the same metaclass storage model.
+- Extended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — class-side members in an `object` declaration use the same metaclass storage model.
+- Amended by: [TDR-0105](./0105-bounded-syntax-and-construction-model.md) — class-side declaration placement is written as `Self.`; the metaclass-instance storage model remains unchanged.
 - Related: [TDR-0010](./0010-static-instance-slot-layout.md); [TDR-0002](./0002-metaclass-tower-parallel-rule.md); [TDR-0006](./0006-option-as-abstract-with-some-none.md); [TDR-0009](./0009-tagged-value-enum.md); `docs/spec/current/classes.md` §2–3; `docs/spec/current/units/U/7-fields-and-construct.md` (DEC-D, as-built)
 
 ## Context
@@ -15,17 +16,18 @@ per-class field table computed at class-definition time assigns each `_`-prefixe
 field a stable slot in the instance's `Box<[Value]>`. That ADR's word "static" means
 *compile-time-fixed instance layout* — it says nothing about mutable per-class state.
 
-U7 (DEC-D) introduces a *second, colliding* meaning of "static": a `static`-keyword
-class-side stored field, e.g.
+U7 (DEC-D) introduced a *second, colliding* meaning of "static": a class-side
+stored field. Its original `static` spelling has since been replaced by the
+`Self.` declaration head and `mut` storage marker under TDR-0105:
 
 ```telos
 class Counter {
-    static _count = 0
-    static bump => _count = _count + 1
+    mut Self._count: Int = 0
+    Self.bump() = _count = _count + 1
 }
 ```
 
-`static _count` is **class state**, shared across all instances and living for the
+`Self._count` is **class state**, shared across all instances and living for the
 lifetime of the class object — not a per-instance field. The spec (`classes.md` §3)
 today shows only *computed* static getters; stored mutable class state had **no ADR
 or spec coverage**, and ADR-0011's "static" naming collides with the `static`
@@ -44,16 +46,16 @@ Apply the ADR-0011 slot mechanism **uniformly, one level up the tower**.
 - A `ClassObject` gains its own slot vector, `static_slots: Box<[Value]>`, holding
   its class-side stored fields — exactly as an `InstanceObject` holds instance fields.
 - These slots are indexed by a **per-*metaclass* field table**, computed at
-  class-definition time from the `static`-marked `_`-prefixed assignments in the
-  class body. Instance fields index by the class's `field_slots`; static fields index
+  class-definition time from the class-side `_`-prefixed assignments in the
+  class body. Instance fields index by the class's `field_slots`; class-side fields index
   by the *metaclass's* field table. The two collection passes are parallel and
   independent.
-- `static _count` reads/writes lower to `GetField`/`SetField` slot ops against the
+- `Self._count` reads/writes lower to `GetField`/`SetField` slot ops against the
   **class object's** `static_slots`, **not** against `self`'s instance slots. The
   receiver of a class-side field access is the class object.
 - The whole-class field-collection rule and **read-before-write compile error**
   ([TDR-0010](./0010-static-instance-slot-layout.md)) carry over verbatim, keyed to the
-  `static` assignment set: a `static _x` read that appears in no `static`-assignment
+  class-side assignment set: a `Self._x` read that appears in no class-side assignment
   anywhere in the class is a compile error.
 - An unassigned static slot reads `None`, backed by the private `Nil` sentinel
   ([TDR-0009](./0009-tagged-value-enum.md)) and surfaced via the same absence helper
@@ -70,7 +72,7 @@ Apply the ADR-0011 slot mechanism **uniformly, one level up the tower**.
 | Term | Meaning | Where it lives |
 | --- | --- | --- |
 | ADR-0011 "static … slot layout" | Instance layout is *fixed at compile time* | `InstanceObject.slots`, indexed by the class's `field_slots` |
-| `static` keyword (this ADR) | *Class-side stored state*, shared per class | `ClassObject.static_slots`, indexed by the metaclass field table |
+| `Self.` declaration head with `mut` | *Class-side mutable stored state*, shared per class | `ClassObject.static_slots`, indexed by the metaclass field table |
 
 Both are "static per-class layout computed once at definition time"; they differ only
 in *which* tower level's field table indexes them. That is the whole point: one
@@ -90,14 +92,14 @@ mechanism, two levels.
   static field to a *live* class, exactly as ADR-0011 forecloses reshaping instance
   layout. Acceptable and deliberate; record in `DEFERRED.md` if runtime static-field
   addition is ever wanted.
-- **Dispatch impact:** none. Static *methods/getters* already flow through
-  `is_static` + metaclass dispatch ([TDR-0002](./0002-metaclass-tower-parallel-rule.md));
+- **Dispatch impact:** none. Class-side methods/getters flow through canonical
+  dispatch-side identity and metaclass dispatch ([TDR-0002](./0002-metaclass-tower-parallel-rule.md));
   this ADR adds only *stored* slots on the class object, changing no selector encoding
   or method lookup.
 - **Hazard — identity-dispatch ⊗ optional arity:** unchanged. Static stored fields add
   no selectors, so the default-args ⊗ selector-identity trap does not apply here.
 
-The `@class` side of an `object` declaration uses this same storage model.
+The `Self.` side of an `object` declaration uses this same storage model, as amended by TDR-0105.
 Singleton instance state and attached-class/metaclass state remain distinct;
 one ordinary instance does not collapse the two storage planes.
 
@@ -109,7 +111,7 @@ one ordinary instance does not collapse the two storage planes.
   Rejected — the tower already gives us a class-as-instance model for free.
 - **Class-side fields stored on the metaclass *type* rather than the class object.**
   Would make static state shared across *all* classes of that metaclass rather than
-  per-class. Wrong semantics: `static _count` must be per-class state. Rejected; the
+  per-class. Wrong semantics: `Self._count` must be per-class state. Rejected; the
   storage belongs on the class object (the instance), indexed by the metaclass's table
   (the type), which is precisely the instance/class relationship one level down.
 - **Treat `static` as sugar for a module-level global.** Breaks encapsulation and

@@ -16,8 +16,8 @@ identity, method generics, and method reflection.
 
 ```text
 function_decl := { attribute } [ "const" ] [ implementation ] "fn"
-                 selector_signature [ generic_parameters ] [ "->" type ] [ where_clause ]
-                 ( body | <none, for native/intrinsic> )
+                 selector_signature [ generic_parameters ] "->" type [ where_clause ]
+                 ( block_body | "=" expression | <none, for native/intrinsic> )
 
 implementation := "native" | "intrinsic"
 ```
@@ -36,13 +36,19 @@ fn max<T>(_ a: T, _ b: T) -> T where T |= Comparable {
 fn pi -> Float { 3.141592653589793 }      // getter-form selector `pi`
 
 const fn cells(rows: Int, columns: Int) -> Int { rows * columns }
+
+fn add(_ a: Int, _ b: Int) -> Int = a + b
 ```
 
 - `fn` is legal only at module top level. It is required there because `name(x) { … }`
   already parses as a call with a trailing closure. Method declarations remain
   keywordless; `fn` inside a class, `impl`, `data`, or enum body is a syntax error.
 - There are no nested `fn` declarations; local helpers are closures.
-- Parameters, labels, internal names, rest parameters, and the absence of default
+- Every parameter has an explicit type annotation, and every function, including a
+  getter-form function, declares an explicit `->` result type. This applies to
+  Telos, native, and intrinsic implementations; bodyless implementations still
+  publish the same authored callable contract.
+- Parameter labels, internal names, rest parameters, and the absence of default
   arguments follow [Arguments and Parameters](arguments.md) and [Selectors](selectors.md).
 - Generic parameters and `where` clauses follow [Generic Constraints](../generic-constraints.md).
 - `native` and `intrinsic` functions are legal only in the canonical Universe project.
@@ -63,9 +69,9 @@ or module-function status.
 |---|---|---|
 | `fn f(...) { ... }` | Telos | required |
 | `const fn f(...) { ... }` | Telos plus the public static-call contract | required |
-| `native fn f(...)` | Native | absent |
-| `const native fn f(...)` | Native plus a registered static implementation | absent |
-| `intrinsic fn f(...)` | Intrinsic | absent |
+| `native fn f(...) -> T` | Native | absent |
+| `const native fn f(...) -> T` | Native plus a registered static implementation | absent |
+| `intrinsic fn f(...) -> T` | Intrinsic | absent |
 
 A Telos function executes its checked Telos body. A `native fn` is implemented by a
 canonical host/runtime native binding associated with the function's exact declaration
@@ -85,6 +91,11 @@ Implementation kind determines body legality:
 - `native` and `intrinsic` functions have no Telos body;
 - a declaration with both a Telos body and `native` / `intrinsic` is invalid;
 - an ordinary `fn` without a body is invalid.
+
+For a Telos function, `= expression` is an expression body equivalent to a
+body whose final expression is that expression. It does not change selector,
+parameter binding, evaluation order, or the static-call contract. Native and
+intrinsic functions remain bodyless.
 
 The compiler diagnoses an invalid implementation/body combination at the declaration,
 before lowering. The diagnostic table below lists the canonical conditions.

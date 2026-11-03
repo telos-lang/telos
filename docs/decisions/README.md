@@ -10,7 +10,7 @@ This is Telos's single decision registry. A Telos Decision Record (TDR) records 
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The registry contains 102 accepted TDRs, 10 proposed records, and 11 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The registry contains 101 accepted TDRs, 10 proposed records, and 13 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
 
 `accepted/` describes the current design. When a later decision supersedes an accepted record's central ruling, the record moves to `retired/` and keeps its former number as provenance (`Former number: TDR-NNNN`); accepted numbers are never reused, so the accepted sequence may have gaps. A record whose central ruling survives stays accepted; the amending record names it under `Amends`.
 
@@ -70,7 +70,6 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0048](./accepted/0048-performance-strategy-measure-first-tiered-optimization.md) | 2026-07-14† | Performance strategy: measure-first, tiered, behavior-invariant | ADR-0051 | Accepted |
 | [TDR-0049](./accepted/0049-index-operator-as-real-selector.md) | 2026-07-14 | `[]` Is a Real, Overridable Selector — No `at` Lowering | ADR-0060 | Accepted |
 | [TDR-0050](./accepted/0050-amend-floor-admit-string-byte-and-raw-write-primitives.md) | 2026-07-15† | Amend the floor: admit String byte/slice accessors + raw stdout write | ADR-0049 | Accepted |
-| [TDR-0051](./accepted/0051-constructors-are-ordinary-class-side-methods.md) | 2026-07-15 | Constructors are ordinary class-side methods: `@constructor`/`@class` decorators, `new_` allocator | ADR-0063 | Accepted |
 | [TDR-0053](./accepted/0053-classes-are-closed.md) | 2026-07-19 | Classes are closed: remove class reopening | PDR-0001 | Accepted |
 | [TDR-0054](./accepted/0054-class-declarations-join-the-binding-namespace.md) | 2026-07-19 | Class declarations join the binding namespace; the duplicate diagnostic carries both spans | PDR-0002 | Accepted |
 | [TDR-0055](./accepted/0055-no-user-visible-threads-fibers-and-isolates.md) | 2026-07-20 | No user-visible shared-memory threads: fibers now, isolates if ever | PDR-0003 | Accepted |
@@ -90,7 +89,6 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0069](./accepted/0069-numeric-tower-residue-rulings.md) | 2026-07-21 | Numeric tower residue: `~/` is total over the tower and returns `Int`; construction never narrows; the `Bool` arm dies | PDR-0025 | Accepted |
 | [TDR-0070](./accepted/0070-numeric-literals.md) | 2026-07-21 | Numeric literal grammar: radix prefixes, separators, decimal exponents, no `n` suffix | PDR-0026 | Accepted |
 | [TDR-0071](./accepted/0071-float-protocol-and-explicit-narrowing.md) | 2026-07-21 | Numeric semantics completion | PDR-0027 | Accepted |
-| [TDR-0072](./accepted/0072-class-and-constructor-decorator-canon.md) | 2026-07-21 | `@class` placement and `@constructor` method canon | PDR-0028 | Accepted |
 | [TDR-0073](./accepted/0073-string-literals-and-interpolation-completion.md) | 2026-07-22 | Complete string interpolation; defer multiline literals | PDR-0029 | Accepted |
 | [TDR-0074](./accepted/0074-replace-extends-keyword-with-is.md) | 2026-07-22 | Replace `extends` keyword with `is` for Class Inheritance | PDR-0030 | Accepted |
 | [TDR-0075](./accepted/0075-range-slicing-floor-amendment.md) | 2026-08-08 | Range slicing uses normalized bounds with two native collection seams | PDR-0031 | Accepted |
@@ -122,6 +120,7 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0102](./accepted/0102-module-function-exports-are-selector-aware-routes.md) | 2026-10-30 | Module-function exports are selector-aware routes | Callable design 2026-10 | Accepted |
 | [TDR-0103](./accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md) | 2026-10-30 | Type tests are compiler-owned; `Testable` remains the runtime refinement | Type-system design 2026-10 | Accepted |
 | [TDR-0104](./accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) | 2026-10-31 | Object declarations pair one canonical instance with one attached non-inheritable class; singleton cardinality is a VM invariant | Object declarations 2026-10 | Accepted |
+| [TDR-0105](./accepted/0105-bounded-syntax-and-construction-model.md) | 2026-11-02 | Declaration syntax records member placement and construction intent | LANG009 | Accepted |
 
 ## Proposed registry
 
@@ -157,6 +156,8 @@ Retired records do not reserve or consume TDR numbers. They remain for historica
 | [TDR — Amend floor — admit `String` raw byte accessors + `System.rawWrite(_)`](./retired/amend-floor-admit-string-raw-byte-accessors-supersedes-0049-naming.md) | 2026-07-15 | Amend floor — admit `String` raw byte accessors + `System.rawWrite(_)` | ADR-0062 | Retired |
 | [TDR — `let`/`const` bindings; unkeyworded mutable fields](./retired/let-const-bindings-and-field-mutability.md) | 2026-10-30 | `let`/`const` bindings; unkeyworded mutable fields (former TDR-0052) | ADR-0064 | Superseded by TDR-0090 |
 | [TDR — Type-level structure has distinct domains; compile-time values are typed values, not kinds](./retired/type-level-domains-and-typed-compile-time-parameters.md) | 2026-10-30 | Type-level structure has distinct domains; compile-time values are typed values, not kinds (former TDR-0083) | - | Superseded by TDR-0095 |
+| [TDR-0051](./retired/0051-constructors-are-ordinary-class-side-methods.md) | 2026-11-02 | Constructors are ordinary class-side methods: `@constructor`/`@class` decorators, `new_` allocator (former TDR-0051) | ADR-0063 | Superseded by TDR-0105 |
+| [TDR-0072](./retired/0072-class-and-constructor-decorator-canon.md) | 2026-11-02 | `@class` placement and `@constructor` method canon (former TDR-0072) | PDR-0028 | Superseded by TDR-0105 |
 
 ## Preliminary revision flags
 
@@ -175,7 +176,6 @@ These are triage flags from consolidation, not fresh semantic certification. Unf
 - `TDR-0046` (`ADR-0058`): Legacy tracker marked implementation state unverified; revalidate against the reactive implementation.
 - `TDR-0049` (`ADR-0060`): Source has no explicit Date field; chronology uses the 2026-07-14 supersession date recorded by retired ADR-0055.
 - [TDR — Underscore prefixes are reserved: `_` fields, `_$` language internals, `__` reserved](./retired/underscore-prefix-reservation-fields-internals-reserved.md) (`ADR-0061`): Stored under the legacy proposed directory but status says retired by PDR-0032; it is now in retired/ and excluded from numbering.
-- `TDR-0051` (`ADR-0063`): Status remains Accepted while the body says its surface is superseded by PDR-0028; reconcile the historical/current boundary.
 - `TDR-0079` (`PDR-0016`): Header ratification date (2026-09-12) conflicts with Date (2026-07-20); chronology uses the ratification date.
 - `TDR-0068` (`PDR-0020`): No explicit Date field; chronology uses the ratification date embedded in Status.
 - `TDR-0069` (`PDR-0025`): No explicit Date field; chronology uses the ratification date embedded in Status.

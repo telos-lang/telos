@@ -105,7 +105,7 @@ Do not weaken:
 **Path**
 
 ```text
-docs/decisions/accepted/0051-constructors-are-ordinary-class-side-methods.md
+docs/decisions/retired/0051-constructors-are-ordinary-class-side-methods.md
 ```
 
 ### Why a patch is required

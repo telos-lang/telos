@@ -608,6 +608,22 @@ class Renderer {
 
 `outer` may satisfy `inner`'s corresponding obligation with its existing assumed evidence; it need not invent an exact conformance for abstract `T`.
 
+Initializer-local binders and constraints use the same callable-owned contract:
+
+```telos
+class Box<T> {
+  _value: T
+  init Self<U>(_ value: T, _ metadata: U) where U |= Printable {
+    _value = value
+  }
+}
+```
+
+The factory callable owns `U` and its constraints. An initializer call infers
+or otherwise supplies generic arguments under the ordinary callable rules.
+The paired instance body is checked under the selected generic environment and
+does not introduce another binder identity.
+
 ---
 
 ## 13. Instantiation and inference
@@ -751,6 +767,14 @@ Using the alias requires its instantiated constraints to hold. Alias expansion d
 Where the ADT/GADT grammar permits constructor-specific generic parameters or `where` clauses, those constraints belong to the constructor's contract.
 
 Construction must satisfy them. A successful pattern match may expose proven constructor equalities or evidence to the matching branch according to the GADT/pattern specification.
+
+### Class initializers
+
+An initializer may declare callable-local generic parameters and `where`
+constraints. The factory's canonical callable identity owns those parameters;
+its paired instance initializer consumes the same substitutions and evidence.
+Initializer selector identity remains owner, dispatch side, and selector, so
+generic binders do not create overload slots.
 
 ### `Self`
 

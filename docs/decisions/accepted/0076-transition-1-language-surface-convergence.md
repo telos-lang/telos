@@ -7,6 +7,7 @@
 - Date: 2026-08-08
 - Supersedes: ADR-0061 in full
 - Amends: ADR-0060's subscript-setter identity and PDR-0028's legacy-syntax compatibility policy
+- Amended by: [TDR-0105](./0105-bounded-syntax-and-construction-model.md) — class-side placement uses `Self.` declaration heads.
 - Setter value-lane spelling amended by LANG004.C1.P2 on 2026-09-10
 - Related: `docs/work/pending/transition-1/01` through `06`; current lexical, object-model, functions, and core-class specs
 
@@ -49,9 +50,8 @@ and generated metadata.
    references, reflection, and dynamic invocation. Implementation selectors are always
    `Internal`, independent of decorators.
 
-6. `@class` is the only canonical class-side placement spelling. `static` remains recognized
-   only to produce the targeted error `` `static` member syntax is retired; use `@class` ``; it
-   never lowers as an alias.
+6. Class-side placement is encoded by a `Self.` declaration head as amended by TDR-0105.
+   The retired `static` member spelling remains an error and does not lower as an alias.
 
 ## Consequences
 

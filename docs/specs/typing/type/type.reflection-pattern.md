@@ -425,6 +425,15 @@ A runtime reflective API may expose less information than the compiler possesses
 
 Pattern analysis may use specialized space representations for performance, but those representations must be semantically equivalent to the registry laws.
 
+For structural Tuple patterns, positional entries select positional
+coordinates and labeled entries select the exact matching label coordinate.
+They do not share a single ordinal sequence. A labeled pattern entry may be
+written `label: pattern`; `_: name` is its restricted pun form and is
+equivalent to `name: name`. The pun label is determined from the bare
+identifier before name resolution, so changing the label cannot change the
+binding it denotes. This rule does not add exact integer-literal patterns or
+general object-state destructuring.
+
 ## Explicitly deferred laws
 
 - pattern bindings and variable type refinement

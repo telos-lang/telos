@@ -2,11 +2,12 @@
 
 ## Scope
 
-This specification defines declared instance fields and their initialization
-lifecycle. It does not define the class/metaclass tower, hierarchy identity, method lookup, static
-class fields, or physical object layout; the general hierarchy model is owned by
-[Class Model](class-model.md). Object declarations reuse the field
-and parent-initialization rules here. Their accepted design is recorded in
+This specification defines declared instance fields, class construction, and
+the initialization lifecycle. It does not define the class/metaclass tower,
+hierarchy identity, method lookup, class-side storage, or physical object
+layout. The general hierarchy model is owned by [Class Model](class-model.md).
+Object declarations reuse the field and parent-initialization rules here. Their
+accepted design is recorded in
 [TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md),
 with detailed semantics in the proposed [Object Declarations](object-declarations.md).
 
@@ -15,8 +16,8 @@ with detailed semantics in the proposed [Object Declarations](object-declaration
 A class's declared instance fields define its instance-field names. Assigning
 to an undeclared name does not add a field.
 
-A bare field declaration is immutable. A field prefixed by contextual `mut` is
-mutable:
+A bare raw-field declaration is immutable. A field prefixed by contextual `mut`
+is mutable:
 
 ```telos
 class Point {
@@ -27,23 +28,25 @@ class Point {
 
 Either form may have a default expression. A default expression is evaluated
 once for each normally constructed object, in declaration order, by the
-initializer of the class that declares the field. The initializer completes
-those defaults before its user-authored constructor body proceeds. A mutable
-field remains assignable after its default is established.
+initializer of the class that declares the field. A mutable field remains
+assignable after its default is established.
 
 A mutable field without a default may remain unset until a later write. An
 ordinary read of that field surfaces `None`; this field rule does not make an
 uninitialized local or global binding read as `None`.
 
+Public stored-property syntax and its backing-storage rules are owned by
+[Bindings and Fields §5](../bindings-and-fields.md#5-fields).
+
 ## Immutable-field initialization
 
 An immutable field without a default must be assigned exactly once during its
 declaring class's canonical instance initializer. A default establishes that
-field before the user-authored body and counts as its initialization; the body
-cannot assign it again. Writes to immutable fields outside their canonical
-initializer are invalid.
+field before the user-authored initializer body and counts as its
+initialization; the body cannot assign it again. Writes to immutable fields
+outside their canonical initializer are invalid.
 
-Every normally completed constructor path must initialize every required
+Every normally completed initializer path must initialize every required
 immutable field. Throwing or non-returning paths do not produce a successfully
 constructed object. Inherited fields are initialized by their declaring
 classes, not replayed by a subclass.
@@ -53,23 +56,108 @@ read may be diagnosed statically; a read that reaches execution while the
 field is still uninitialized must fail with an initialization error. It must
 not produce `None` or expose an internal sentinel.
 
-## Inheritance and constructor order
+## Initializer declarations
+
+An initializer is written with `init` and a class-side factory head:
+
+```telos
+class Point {
+  init Self(_ x: Int, _ y: Int) {
+    _x = x
+    _y = y
+  }
+
+  private init Self.origin() {
+    _x = 0
+    _y = 0
+  }
+}
+```
+
+`init Self(...)` declares the primary construction path. Its public factory
+selector is class-side `call(...)`, so invocation uses ordinary class-object
+application:
+
+```telos
+Point(10, 20)
+```
+
+`init Self.name(...)` declares a named construction path, invoked by its name:
+
+```telos
+Point.origin()
+```
+
+An initializer is a distinct declaration category. It requires a block body,
+does not accept an authored return type, and does not accept an expression body.
+Its result is the initialized instance. An ordinary class-side `call(...)` or
+named method with the same owner, side, and selector conflicts with the
+initializer.
+
+An initializer may declare callable-local generic parameters after its factory
+head, with a `where` clause after its parameter list:
+
+```telos
+class Box<T> {
+  _value: T
+  init Self<U>(_ value: T, _ metadata: U) where U |= Printable {
+    _value = value
+  }
+}
+```
+
+The initializer's binders and constraints follow the ordinary generic
+callable rules. They are distinct from the class's generic parameters,
+participate in inference and constraint checking for the factory call, and do
+not change selector identity. The paired instance initializer body uses the
+factory call's selected type substitution and evidence; it does not declare a
+second generic contract.
+
+An initializer declaration is legal only in a class body. It is not legal in a
+trait, `impl`, `data`, or module scope.
+
+## Deriving `Init`
+
+A class may request compiler-derived field initialization in its declaration
+header:
+
+```telos
+class Point deriving Init {
+  x: Int = 0
+  y: Int = 0
+}
+```
+
+`deriving` is declaration metadata. It appears after an optional superclass
+clause and before a `where` clause. In this migration, class `Init` is the only
+implemented class derivation. It creates the same canonical construction
+products as an explicit initializer, preserving field declaration order,
+defaults, generated parameter labels, and field mappings. A stored property's
+logical name supplies its parameter label while its product maps to the
+backing `FieldId`. A derived path that would collide with an explicit callable
+selector is invalid.
+
+The shared `deriving` header grammar also applies to `data`; the semantics of
+data construction remain owned by [Data Objects](data-objects.md). This rule
+does not define general `Eq`, `Hash`, or user-defined derivation hooks.
+
+## Inheritance and initializer order
 
 When a parent class has a canonical initialization lifecycle, a subclass
-constructor must begin with exactly one explicit `super.new(...)` call to that
-parent initializer. Omitting the call is an invalid constructor path; P1 does
-not add implicit superclass chaining.
+initializer must begin with exactly one explicit `super(...)` or named
+`super.name(...)` selection matching a construction product of its direct
+parent. The selection runs that parent's paired initializer on the current
+receiver; it does not allocate a parent object. Omitting the call is invalid
+when parent initialization is required. Duplicate or late parent selection is
+invalid.
 
 The parent initializer completes before the subclass's own defaults and
 remaining body statements. This orders initialization from base to derived,
 with each field default run only by its declaring class's initializer.
 
-The source `@constructor` form provides the ordinary class-side factory and
-instance initializer used for normal construction. A class with defaults and
-no user-authored constructor has a zero-argument normal construction path when
-that path does not omit a required parent initializer or leave a required
-immutable field uninitialized. Generated `@construct` and `@data` constructors
-follow the same once-only initialization rules.
+A class with defaults and no user-authored or derived initializer has a
+zero-argument normal construction path when that path does not omit a required
+parent initializer or leave a required immutable field uninitialized.
 
 Raw allocation is distinct from normal construction. It allocates storage but
 does not evaluate defaults or establish immutable fields. Such an instance is

@@ -21,7 +21,7 @@ method-based. The demand exists anyway.
 ```telos
 let erf = &SpecialKernel.erf(_)
 data Gamma()
-impl Gamma { @class log(_ x: Float) -> Float { … } }
+impl Gamma { Self.log(_ x: Float) -> Float { … } }
 ```
 
 The workaround costs a global load, a `call(_)` send to a Family, and a routed send to the

@@ -114,19 +114,99 @@ class User {
 
 `mut` is the only ordinary mutable-field marker.
 
+Raw fields use the `_name` namespace. Stored properties use a separate name
+and may expose that storage through generated getter/setter products:
+
+```telos
+class Counter {
+    mut count = 0
+}
+```
+
+This declares one mutable backing field conventionally named `_count`, a
+getter `count`, and a setter `count=(_)`. The property is one source
+declaration; the parser does not synthesize three source members. An
+unannotated stored property such as `count = 0` takes its field type from
+the initializer expression. An explicit type may stand alone or precede an
+initializer, as in `count: Int` or `count: Int = 0`. An implicitly backed
+property without an explicit type must have an initializer; a bare `count` with
+neither is ill-formed. A property exposing an existing field through `via`
+uses that field's canonical type. The initializer is the inference evidence
+for an implicit property; later assignments do not infer or revise that type.
+This same rule applies to class-side properties such as
+`Self.requests = 0` and `Self.requests: Int = 0`.
+Inferred properties that reference one another are typed from canonical field
+dependencies, independent of declaration order. A cyclic dependency group
+remains unknown until an explicit field type breaks the cycle.
+
+An existing raw field may be exposed with `via`:
+
+```telos
+mut _count: Int = 0
+mut count via _count
+```
+
+The property is read/write only when its backing field is mutable. `via` over
+existing storage creates no field and cannot change that field's mutability.
+Fused `via` declares storage and property exposure together:
+
+```telos
+count via _count: Int = 0
+mut count via _count: Int = 0
+count via mut _count: Int = 0
+```
+
+These forms create exactly one backing field. A `mut` before the property
+declaration requests writable exposure and requires mutable backing; `mut`
+inside fused backing syntax makes the storage mutable without requiring a
+setter. An inherent `impl` may refer to existing authorized storage but cannot
+introduce implicit or fused storage. Conformance implementations cannot use
+`via` to acquire the target's private-field authority.
+
+`mut` applies only to the declaration immediately following it. It never
+mutates an already-declared field through a later property declaration.
+
+Class-side stored properties use the same forms with a `Self.` head:
+
+```telos
+Self.version: String = "1.0"
+mut Self.requests: Int = 0
+mut Self.requests via _requests
+```
+
+Their backing field remains on the class side (`Self._version` or
+`Self._requests`) and is resolved to a class-side `FieldId`; an instance-side
+field with the same spelling is a different storage location. An existing
+target `via` must resolve on the property's own side. New implicit or fused
+backing fields enter that side's layout at the property's declaration position.
+An existing-target `via` adds no field and does not change layout order.
+
+For `deriving Init`, a stored property's generated argument label is its
+logical property name, independent of the backing field name. For example,
+`mut count via _count` contributes the label `count` and maps that argument to
+the backing property's canonical `FieldId`.
+
+An omitted setter parameter name binds the assigned value as `value`:
+
+```telos
+count=(_) = value
+```
+
+The generated binding has no authored source range.
+
 ### 5.1 Immutable-field initialization
 
-An immutable field may receive its value during the object's constructor lifecycle.
+An immutable field may receive its value during the object's initializer lifecycle.
 This is initialization, not mutation.
 
 Semantic analysis must enforce:
 
 - every required immutable field is definitely initialized before the object becomes
   fully usable;
-- an initialization write is valid only in the defined constructor lifecycle;
+- an initialization write is valid only in the defined initializer lifecycle;
 - a field initialized by a declaration default is already initialized;
 - an immutable field cannot be reassigned after initialization;
-- branch-sensitive constructor paths must establish definite initialization.
+- branch-sensitive initializer paths must establish definite initialization.
 
 No first-write-anywhere or runtime write-once rule is defined.
 

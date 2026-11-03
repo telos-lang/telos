@@ -85,6 +85,26 @@ The second produces a reusable [BoundMethod](bound-methods.md).
 
 Neither operation redispatches the Method selector to choose a different entry Method.
 
+## Method bodies
+
+A Telos method, getter, or setter may use a block body or an expression body
+introduced by `=` after its declaration category and signature are established:
+
+```telos
+area -> Int = width * height
+move(_ amount: Int) -> Int = amount
+value=(_ assigned: Int) = store(assigned)
+```
+
+Methods require an explicit type for every parameter and an explicit result
+type. Getters require an explicit result type. Index accessors require an
+explicit type for each index parameter, and an index getter requires an
+explicit result type. The expression body evaluates once and returns its
+expression result. Setters use a setter head followed by their parameter form;
+an omitted setter parameter name binds the assigned value as `value` and has no
+authored source location. Initializers are a separate declaration category
+and require block bodies.
+
 ## Exact invocation
 
 ```telos

@@ -247,6 +247,12 @@ The positional and labeled lanes have independent closed/open states:
 Tuple complete remainder `(***: T)` is shorthand for `(*: T, **: T)`.
 Tuple unconstrained remainder `(...)` is shorthand for `(*: ..., **: ...)`.
 
+Tuple value syntax may use `_: name` to contribute a labeled entry equivalent
+to `name: name`. It is restricted to one bare identifier. A parenthesized lone
+pun, `(_: name)`, forms a one-element labeled Tuple rather than a grouped
+expression. This pun creates the ordinary labeled coordinate in the Tuple
+shape before semantic name resolution.
+
 ### 3.3 Tuple projections and operations
 
 Tuple-family type members are domain-native operations:
@@ -314,10 +320,22 @@ Ordinary `<:` applies strictly between proper `Type` terms:
 
 ### 3.6 Record values and spread
 
-Record value literals use bare braces, such as `{name: value}`. A `**source` entry
+Record value literals use bare braces, such as `{name: value}`. A bare field
+identifier is a record-label pun: `{name}` has the same shape and value as
+`{name: name}`. The shorthand is restricted to one identifier. A `**source` entry
 contributes a statically projectable record shape. A Record source contributes its closed
 or symbolic row. A labeled Tuple source may contribute only its labeled lane, through
 checked projection; its positional lane does not participate.
+
+Nominal record construction uses the same entry and pun syntax:
+
+```telos
+Person { name, age }
+```
+
+has the same supplied labels and values as `Person { name: name, age: age }`.
+It remains construction of the nominal target and does not form a structural
+Record value.
 
 A Map is not a legal Record spread source: Map does not encode a statically exact key set.
 Record spread does not create a mixed Tuple/Record destructuring rule or a generalized

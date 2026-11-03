@@ -350,15 +350,32 @@ then terminal miss
 
 The lexical anchor belongs to the Method definition. Binding or exact-invoking that Method on another receiver does not move the anchor.
 
+Inside a class initializer, `super(...)` is initializer selection rather than
+an ordinary message send. It selects the matching primary construction product
+of the direct parent and invokes its paired initializer on the current
+receiver. `super.name(...)` selects the matching named parent initializer.
+These forms are valid only in an initializer context, must satisfy the
+parent-initialization ordering rules, and do not allocate a second object.
+Outside that context, ordinary named `super.foo(...)` remains the lexical
+super send defined above.
+
 ## Class objects use ordinary dispatch
 
 A class is itself a runtime object and may receive ordinary messages.
 
 ```telos
-Fiber.new()
+class Factory {
+  Self.new -> Int = 42
+}
+
+Factory.new()
 ```
 
-is ordinary dot dispatch on the class object `Fiber`.
+is ordinary class-side dispatch; the selector name `new` carries no
+construction privilege. Primary construction uses the class object's ordinary
+`call(...)` selector (`Type(...)`); the selected callable's canonical
+construction product determines whether invocation performs allocation and
+initialization.
 
 It is not Java-like static dispatch.
 

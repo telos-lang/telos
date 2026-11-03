@@ -49,6 +49,17 @@ An implementation declaration does not introduce a new nominal type.
 
 It does not wrap its target, create a secondary extension namespace, or reopen a runtime class.
 
+Behavioral members inside an `impl` default to the instance side. A `Self.`
+member head declares class-side behavior and retains the ordinary owner,
+dispatch-side, and selector identity rules. Initializers are class-body-only;
+`init Self(...)` is not legal in inherent or conformance implementations.
+
+An inherent implementation cannot introduce physical storage. It may expose
+directly declared authorized storage through an existing-target `via`
+property, but it cannot declare implicit or fused property backing. A
+conformance implementation does not gain access to private storage through
+`via`.
+
 ## Inherent implementations
 
 An inherent implementation has the form:

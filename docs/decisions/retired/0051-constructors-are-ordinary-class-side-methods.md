@@ -1,11 +1,12 @@
 # TDR-0051 — Constructors are ordinary class-side methods: `@constructor`/`@class` decorators, `new_` allocator
 
+- Former number: TDR-0051
 - Legacy record: `ADR-0063`
 - Ratified: 2026-07-15
 
-- Status: **Accepted** (ratified by the user 2026-07-15, DEC-CTOR-B "ratify in full")
+- Status: Superseded by [TDR-0105](../accepted/0105-bounded-syntax-and-construction-model.md)
 - Date: 2026-07-15
-- Amended by: [TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — raw allocation is class-policy-governed. Object-attached singleton classes reject fresh raw allocation even when an inherited allocator or constructor selector is reachable; constructor dispatch remains ordinary class-side dispatch.
+- Amended by: [TDR-0104](../accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — raw allocation is class-policy-governed. Object-attached singleton classes reject fresh raw allocation even when an inherited allocator or constructor selector is reachable; constructor dispatch remains ordinary class-side dispatch.
 - **Amended 2026-07-15, same day, before any implementation** (DEC-CTOR-F/G/H/I). Amended
   in place rather than superseded because nothing was built against the original text —
   there is no implementation to strand, and a second document would only need
@@ -22,22 +23,22 @@
     `new_`'s naming rationale is corrected: it follows the existing house convention,
     not a novel one.
   - **§10 — the `class` keyword-variable is added** (DEC-CTOR-G/G2).
-  - **Field grammar moves to [TDR-0052](../retired/let-const-bindings-and-field-mutability.md)**
+- **Field grammar moves to [TDR-0052](./let-const-bindings-and-field-mutability.md)**
     (`let`/`const`, superseding ADR-0014). U-BINDINGS lands **before** U-CTOR.
 - Rulings folded in: **DEC-CTOR-A2** — per-class class-field storage is
   working-as-designed; fixture it · **DEC-CTOR-C** — the §5 desugar is
   measurement-gated, not ratified here · **DEC-CTOR-D** — one-shot codemod, no
   deprecation window · **DEC-CTOR-E** — `@construct` unifies into `@constructor`
-- Related: [TDR-0002](./0002-metaclass-tower-parallel-rule.md) (the parallel
+- Related: [TDR-0002](../accepted/0002-metaclass-tower-parallel-rule.md) (the parallel
   tower is the mechanism this ADR stops opting out of) ·
-  [TDR-0011](./0011-selector-signature-encoding-and-dispatch.md)
+  [TDR-0011](../accepted/0011-selector-signature-encoding-and-dispatch.md)
   (`SignatureKind::Initializer` is retired here) ·
-  [TDR-0017](./0017-freeze-vm-blessed-primitive-floor.md) (**this is a floor
-  amendment** — see §7) · [TDR-0036](./0036-no-default-arguments-keep-selector-identity-pristine.md)
+  [TDR-0017](../accepted/0017-freeze-vm-blessed-primitive-floor.md) (**this is a floor
+  amendment** — see §7) · [TDR-0036](../accepted/0036-no-default-arguments-keep-selector-identity-pristine.md)
   (selector identity stays pristine; nothing here varies effective arity) ·
   [TDR — Underscore prefixes are reserved: `_` fields, `_$` language internals, `__` reserved](../retired/underscore-prefix-reservation-fields-internals-reserved.md)
   (Proposed — reserves *leading* `_`; `new_` is trailing and disjoint, see
-  Consequences) · [TDR-0010](./0010-static-instance-slot-layout.md)
+  Consequences) · [TDR-0010](../accepted/0010-static-instance-slot-layout.md)
   (**miscited** by the current constructor code — see Context)
 
 ## Context
@@ -193,7 +194,7 @@ already class-side.
 
 `@constructor` is invalid in an `object` declaration because that declaration
 owns its canonical one-shot materialization.
-[TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md)
+[TDR-0104](../accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md)
 owns this source restriction.
 
 ### 2.1 `@class` is one decorator for both members and fields (supersedes §2.1's `@classField`)
@@ -426,7 +427,7 @@ for free.
 class object can manufacture a fresh instance. A class may carry an allocation
 policy that rejects fresh allocation. In particular, an object-attached class
 is `SingletonManaged` under
-[TDR-0104](./0104-object-declarations-singleton-cardinality-is-vm-invariant.md).
+[TDR-0104](../accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md).
 Its sole instance is created only by the declaration-owned materialization path.
 
 ```text

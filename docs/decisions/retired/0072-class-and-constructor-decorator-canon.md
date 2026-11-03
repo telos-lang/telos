@@ -1,9 +1,10 @@
 # TDR-0072 — `@class` placement and `@constructor` method canon
 
+- Former number: TDR-0072
 - Legacy record: `PDR-0028`
 - Ratified: 2026-07-21
 
-- Status: Accepted
+- Status: Superseded by [TDR-0105](../accepted/0105-bounded-syntax-and-construction-model.md)
 - Date: 2026-07-21
 - Supersedes: ADR-0063's target-polymorphic `@constructor` surface
 - Amends: ADR-0054's `@construct` target scope and PDR-0021's constructor-name collision rationale

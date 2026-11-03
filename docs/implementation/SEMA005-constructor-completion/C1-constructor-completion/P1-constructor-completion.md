@@ -1,6 +1,6 @@
 # U-CTOR — constructors become ordinary class-side methods: `@construct`/`@constructor`/`@class`, `new_` allocator
 
-> **Revised 2026-07-21** for [TDR-0072](../../../decisions/accepted/0072-class-and-constructor-decorator-canon.md).
+> **Revised 2026-07-21** for [TDR-0072](../../../decisions/retired/0072-class-and-constructor-decorator-canon.md); its source-surface rulings were superseded by TDR-0105 in 2026-11.
 > `@construct` is class-header-only; `@constructor` is method-only; and `@class`
 > owns all class-side placement. Legacy `construct` and `static` declarations remain
 > parseable during migration with non-fatal help hints. U-CTOR-4's **tombstone and
@@ -11,7 +11,7 @@
 > ground this unit's `@class` fields stand on.
 
 Status: **IMPLEMENTATION COMPLETE (CLOSURE WORK PENDING)** (2026-07-22). Closure authority: [`ctor-completion-implementation-spec.md`](../ctor-completion-implementation-spec.md). Final verification is deferred pending explicit instruction.
-[TDR-0072](../../../decisions/accepted/0072-class-and-constructor-decorator-canon.md) is **Accepted**
+[TDR-0072](../../../decisions/retired/0072-class-and-constructor-decorator-canon.md) was accepted when this plan was written and is now superseded by TDR-0105.
 and supersedes ADR-0063's target-polymorphic `@constructor` surface. Six sub-units
 land independently, but U-CTOR-5's two-method lowering is required semantics, not a
 performance option.
@@ -47,7 +47,7 @@ dissolved, not closed; rewrite it to say so.
 
 ## Spec anchor
 
-- **[TDR-0072](../../../decisions/accepted/0072-class-and-constructor-decorator-canon.md)** — governing canon. `../../../__unstructured__/spec/current` is authoritative; this pending unit follows it.
+- **[TDR-0072](../../../decisions/retired/0072-class-and-constructor-decorator-canon.md)** — governing canon when this plan was written; its source-surface rulings are now superseded by TDR-0105.
 - [TDR-0002](../../../decisions/accepted/0002-metaclass-tower-parallel-rule.md) — the parallel tower is the mechanism this stops opting out of.
 - [TDR-0011](../../../decisions/accepted/0011-selector-signature-encoding-and-dispatch.md) — `SignatureKind::Initializer` retired (§9).
 - [TDR-0017](../../../decisions/accepted/0017-freeze-vm-blessed-primitive-floor.md) — **floor amendment**; census is normative.

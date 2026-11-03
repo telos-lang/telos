@@ -181,7 +181,7 @@ If:
 class Animal {}
 class Dog is Animal {}
 
-let d = Dog.new()
+let d = Dog()
 ```
 
 then:
@@ -222,7 +222,7 @@ Thus:
 class Animal {}
 class Dog is Animal {}
 
-let d = Dog.new()
+let d = Dog()
 ```
 
 establishes:
@@ -353,7 +353,7 @@ This parallel rule is normative.
 
 Class-side behavior does not require a separate static dispatch system.
 
-A source member placed on the class side by the language's class-side placement mechanism is behavior associated with the class object's ordinary class/metaclass side.
+A source member with a `Self.` declaration head is associated with the class object's ordinary class/metaclass side.
 
 Inherited class-side behavior therefore follows the parallel metaclass chain.
 
@@ -361,8 +361,7 @@ For:
 
 ```telos
 class Base {
-    @class
-    kind => #base
+    Self.kind -> Symbol = #base
 }
 
 class Child is Base {}

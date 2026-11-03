@@ -7,6 +7,7 @@
 - `exact-unit-observation.telos` — exact observation is kind-constrained.
 - `affine-difference.telos` — point subtraction projects `PointKind::Difference`.
 - `const-prefix-runtime-call.telos` — package const Prefix materializes with behavior.
+- `semantic-kind-laws.telos` — product results commute and quotients invert the declared products.
 
 ## Fail
 
