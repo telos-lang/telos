@@ -12,9 +12,8 @@ also carries the reflective metadata of a declaration.
 
 ```telos
 /// Concrete implementation of selector `Sel`, typed against receiver type `H`.
-/// `holder` is the class that declares the implementation. It is an ancestor of `H`
-/// when the implementation is inherited, and may be a descendant of `H` when the
-/// method comes from a snapshot taken from a subclass owner.
+/// `holder` is the class that declares the implementation.
+/// MTH-HOLDER-BOUND: H <: holder. Contravariant in H.
 native primitive class Method<H, Sel: Selector> where H |= Responds<Sel> {
   const selector -> Selector { Sel }
   native holder -> TypeDescriptor
@@ -24,12 +23,12 @@ native primitive class Method<H, Sel: Selector> where H |= Responds<Sel> {
   native isConst -> Bool
 
   /// Exact-entry invocation (MTH-EXACT-ENTRY): runs this implementation and never dispatches.
-  /// MTH-HOLDER-CHECK applies.
+  /// Never checks the receiver (MTH-HOLDER-BOUND).
   native invokeOn<G: PositionalPack<Type>>(_ receiver: H, ***arguments: ArgsAt<H, Sel, G>)
     -> ResultAt<H, Sel, G>
     where H |= Accepts<Sel, G>
 
-  /// MTH-HOLDER-CHECK applies.
+  /// Never checks the receiver (MTH-HOLDER-BOUND).
   native bind(_ receiver: H) -> BoundMethod<H, Sel>
 
   /// Typed attribute query. A reified type test filters the declaration's attributes.
@@ -53,7 +52,8 @@ Acquisition:
 
 ```telos
 impl<C> Meta<C> {
-  /// Effective implementation of `Sel` as seen from this class. `const` when the class is static.
+  /// Effective implementation of `Sel` as seen from this class. The receiver must be
+  /// a static class value, so the holder is C or an ancestor of C.
   const method<Sel: Selector>(_ selector: Sel) -> Method<C, Sel> where C |= Responds<Sel>
 }
 
@@ -68,14 +68,14 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
 - **MTH-EXACT-ENTRY** (kept). `invokeOn` and bound activation run the
   implementation directly. They never re-dispatch, and so bypass any override
   in the receiver's class.
-- **MTH-HOLDER-CHECK.** Exact invocation requires the receiver's reified type
-  to be a subtype of `holder`. The implementation's body is typed for
-  `holder`, not for `H`.
-  - The check is elided when `holder` is statically known to be a supertype
-    of `H`. That is the usual case: class-literal acquisition (`Circle.method(#area)`)
-    and implementations inherited from a static ancestor.
-  - Otherwise it runs once per `invokeOn` or `bind` and raises
-    `TypeError(site: Argument(…, 0))`.
+- **MTH-HOLDER-BOUND.** In `Method<H, Sel>`, `H` is always a subtype of
+  `holder`. The implementation's body is typed for `holder`, so every
+  `r: H` is a valid receiver, and `invokeOn` and `bind` never check.
+  - Every acquisition path establishes the bound:
+    - `Meta<C>#method(_:)` on a static class: holder is `C` or an ancestor of it;
+    - `MethodFamily#methodFor(_:)`: `S <: owner <: holder` (FAM-OWNER-BOUND);
+    - `DynamicMethod#typed<H, Sel>()`: checks `H <: holder` once, at conversion.
+  - `Method` is contravariant in `H`, which preserves the bound.
 - **MTH-GENERIC.** A generic implementation is instantiated per invocation:
   `G` is inferred, and `H |= Accepts<Sel, G>` is checked as for a send.
 - **MTH-TYPED-ATTRIBUTES.** `attributes<A>()` replaces the `Dynamic`
@@ -97,7 +97,7 @@ native primitive class DynamicMethod {
   native signature -> CallableSignature
   native kind -> ImplementationKind
   native attributes<A>() -> PositionalPack<A>
-  /// Checked conversion: succeeds when holder <: H and Sel equals `selector`.
+  /// Checked conversion: succeeds when H <: holder and Sel equals `selector` (MTH-HOLDER-BOUND).
   native typed<H, Sel: Selector>() -> Result<Method<H, Sel>, TypeError> where H |= Responds<Sel>
   /// Erased exact invocation, checked like a Dynamic send: holder check, entry check, result check.
   native invoke(on receiver: Any, _ message: Message) -> Any
@@ -115,8 +115,9 @@ impl MethodTable {
 - `Behavior#methods -> MethodTable` lists declared implementations.
   `Behavior#effectiveMethods -> MethodTable` adds inherited, trait-provided
   and forwarded ones, as seen from that behavior.
-- **MTH-DYNAMIC-CHECKED.** `DynamicMethod#invoke` follows MTH-HOLDER-CHECK,
-  DSP-DYNAMIC-ENTRY-CHECKED and DSP-RESULT-EXPECTS. Typed code obtains a
+- **MTH-DYNAMIC-CHECKED.** `DynamicMethod#invoke` checks receiver <: holder
+  on every call, then applies DSP-DYNAMIC-ENTRY-CHECKED and
+  DSP-RESULT-EXPECTS. Typed code obtains a
   `Method` only through `typed<H, Sel>()`.
 
 ## Invariants
@@ -125,7 +126,7 @@ impl MethodTable {
 |---|---|
 | MTH-EXACT-ENTRY | exact invocation never dispatches |
 | MTH-ACQUISITION | typed methods come from `method(_:)` or `methodFor(_:)`, never from `>>` |
-| MTH-HOLDER-CHECK | exact invocation requires receiver <: holder; elided when statically proven |
+| MTH-HOLDER-BOUND | `H <: holder` in `Method<H, Sel>`; established at acquisition, so invocation never checks; contravariant in `H` |
 | MTH-GENERIC | generic implementations are instantiated per invocation and checked like a send |
 | MTH-TYPED-ATTRIBUTES | attribute queries are typed by reified type tests |
 | MTH-REFLECT-ONLY-METADATA | methods expose metadata, not bytecode or environment |

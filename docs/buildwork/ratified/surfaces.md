@@ -140,6 +140,14 @@ What `T::Surface` projects for each kind of type:
   `T::Surface` as seen from `m`.
 - **SURF-OPS-CLOSED.** Every row operator returns a protocol form, so
   operators chain: `S::Surface::Pick<P>::Omit<Q>`.
+- **SURF-PICK-EXACT-CLOSED.** If `sel` is a known entry of `S::Surface`,
+  then `Pick<S, SelectorPattern.exactly(sel)>` is the closed one-entry
+  fragment `{ sel: route }`, even when `S::Surface` is open.
+  - This follows from key uniqueness: the tail `ρ` lacks `sel`, so
+    `Pick<ρ, exactly(sel)>` is empty.
+  - If `sel` is not known, the term stays stuck (SURF-ASSUMED).
+  - FAM-UNBOUND-AS-FUNCTION and equality with exact protocols depend on this
+    law.
 
 ## Subtyping
 
@@ -289,6 +297,7 @@ x.flush?()                                 // optional send; the result is Optio
 | SURF-ACCESS-RELATIVE | surfaces are relative to the viewing module |
 | SURF-REIFIED-AGREES | the runtime surface of a ground type equals its static surface |
 | SURF-OPS-CLOSED | row operators return protocol forms |
+| SURF-PICK-EXACT-CLOSED | `Pick` with an exact pattern over a known entry is a closed one-entry fragment |
 | SURF-WIDTH-SUB | width subtyping over required entries |
 | SURF-ROUTE-VARIANCE | routes compare by callable subtyping |
 | SURF-OPTIONAL-SOUND | an open subtype must have an entry to satisfy an optional one |

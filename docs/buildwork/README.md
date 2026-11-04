@@ -119,6 +119,8 @@ Bounded architectural specification work.
 | BW-050 | 2026-11-04 | `IntParseError`, `FloatParseError` and `BoolParseError` merge into `ValueParseError(target:…)`. The contract errors merge into `ContractViolation(kind:…)`. |
 | BW-051 | 2026-11-04 | New grouping traits `ArgumentFailure` and `NumericFailure`. New `MatchError`, `ResourceExhausted`, `FiberError`, `SelectorSyntaxError` and `SelectorFormationError`. |
 | BW-052 | 2026-11-04 | `>>` always returns a `MethodFamily`; an exact selector gives a one-entry family (FAM-SPEC-UNIFORM). A single `Method` comes from `method(_:)` or `methodFor(_:)` (MTH-ACQUISITION). Exact selector literals lift to patterns (SEL-LITERAL-LIFT). |
+| BW-053 | 2026-11-04 | SURF-PICK-EXACT-CLOSED: `Pick` with an exact pattern over a known entry is a closed one-entry fragment. |
+| BW-054 | 2026-11-04 | FAM-VARIANCE, FAM-OWNER-BOUND and MTH-HOLDER-BOUND. Owner and holder checks move from `bind`/`invokeOn` to construction. `>>` and `method(_:)` take static classes only. Runtime classes use `methodFamily<S, P>` and `boundMethodFamily<P>(on:)`. Supersedes the reflective API in BW-038 and BW-044. |
 
 ## Open
 

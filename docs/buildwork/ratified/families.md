@@ -138,19 +138,21 @@ literal `#render(_)` and the documentation convention `Shape#area`.
 ## Exact families
 
 ```telos
-/// Unbound snapshot of S's effective implementations matching a spec.
-/// `owner` is the class the snapshot was taken from (S or a subclass).
+/// Unbound snapshot of the effective implementations of `owner` that match a spec.
+/// FAM-OWNER-BOUND: S <: owner. Covariant in P, contravariant in S.
 native primitive class MethodFamily<S, P> where P |= Protocol {
   native spec -> FamilySpec
   native owner -> TypeDescriptor
   native methods -> PositionalPack<DynamicMethod>
-  /// Typed lookup of one captured implementation.
+  /// Typed lookup of one captured implementation. Never needs a holder check
+  /// (S <: owner <: holder, MTH-HOLDER-BOUND).
   native methodFor<Sel: Selector>(_ selector: Sel) -> Method<S, Sel> where P |= Responds<Sel>
-  /// FAM-OWNER-CHECK applies.
+  /// Never checks the receiver (FAM-OWNER-BOUND).
   native bind(_ receiver: S) -> BoundMethodFamily<P>
 }
 
 /// Bound snapshot. Activation invokes the captured implementation directly (MTH-EXACT-ENTRY).
+/// Covariant in P.
 native primitive class BoundMethodFamily<P> is Function where P |= Protocol {
   native spec -> FamilySpec
 }
@@ -159,18 +161,22 @@ native primitive class BoundMethodFamily<P> is Function where P |= Protocol {
 type BoundMethod<H, Sel: Selector> = BoundMethodFamily<Pick<H, SelectorPattern.exactly(Sel)>>
 ```
 
-`>>` is typed on the metaclass. With a static class and a literal pattern,
-the result is a compile-time constant:
+`>>` is declaration-level. It is typed on the metaclass, takes a static class
+operand and a literal pattern, and its result is a compile-time constant:
 
 ```telos
 impl<C> Meta<C> {
   /// Always a snapshot family. An exact selector gives a one-entry family.
+  /// The receiver must be a static class value, so owner == C.
   const >><Pat: SelectorPattern>(_ pattern: Pat) -> MethodFamily<C, Pick<C, Pat>>
 }
 
-const tests = SuiteTests >> #test...                  // constant; C is exact
-const one = Shape >> #render(_)                        // one-entry MethodFamily (SEL-LITERAL-LIFT)
-let fam = someClass >> #render(...)                    // someClass: Meta<Shape>; built at runtime, memoized per (class, pattern)
+const tests = SuiteTests >> #test...                   // constant
+const one = Shape >> #render(_)                         // one-entry MethodFamily (SEL-LITERAL-LIFT)
+
+// A runtime class (someClass: Meta<Shape>, maybe a Circle) goes through checked reflection:
+let fam = someClass.methodFamily<Circle, Pick<Circle, #render(...)>>(matching: .Pattern(#render(...)))
+let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pattern(#render(...)), on: shape)
 ```
 
 - **FAM-SPEC-UNIFORM.** `>>` has one return type. Its result is always a
@@ -191,15 +197,22 @@ let fam = someClass >> #render(...)                    // someClass: Meta<Shape>
   Overrides are resolved as seen from the owner.
 - **FAM-SNAPSHOT-FROZEN.** Activation never dispatches. It calls the captured
   implementation, even on an instance of a subclass that overrides it.
-- **FAM-OWNER-CHECK.** `bind(_ receiver: S)` requires the receiver's reified
-  type to be a subtype of `owner`. The check is elided when the owner is
-  statically known to be exactly `S`, for example with a class literal or a
-  non-inheritable class. Otherwise it is one check at bind time and raises
-  `TypeError(site: Argument(#bind(_), 0))`. This is what stops a
-  `MethodFamily<Shape, …>` taken from `Circle` from running `Circle#area` on
-  a `Square`.
-- A runtime pattern or an untyped `Behavior` goes through the checked
-  `behavior.methodFamily<P>(matching:)` ([reflection.md](reflection.md)).
+- **FAM-OWNER-BOUND.** In `MethodFamily<S, P>`, `S` is always a subtype of
+  `owner`.
+  - **Consequence:** `bind` and `methodFor` never check at runtime, since any
+    `r: S` satisfies `r <: owner`.
+  - **Contravariance in `S` is sound,** because narrowing `S` preserves the
+    bound.
+  - **Construction:** `>>` establishes the bound by construction (owner is the
+    static `C`). Reflective construction checks it once, at creation
+    ([reflection.md](reflection.md)).
+  - **What it prevents:** binding `Circle#area` to a `Square`. A snapshot
+    taken from `Circle` can only be typed `MethodFamily<S, …>` with
+    `S <: Circle`.
+- **FAM-VARIANCE.**
+  - `Family<P>`, `BoundMethodFamily<P>` and `MethodFamily<S, P>` are
+    covariant in `P`.
+  - `UnboundFamily<S, P>` and `MethodFamily<S, P>` are contravariant in `S`.
 
 ## Activation
 
@@ -253,7 +266,8 @@ For an `UnboundFamily`, the receiver comes first: `f.get(on: x)`,
 | FAM-SPEC-UNIFORM | `>>` always returns `MethodFamily`; exact selectors give one-entry families |
 | FAM-SNAPSHOT-EFFECTIVE | snapshots capture effective implementations as seen from the owner |
 | FAM-SNAPSHOT-FROZEN | exact families never dispatch |
-| FAM-OWNER-CHECK | binding a snapshot requires receiver <: owner; elided when statically proven |
+| FAM-OWNER-BOUND | `S <: owner` in `MethodFamily<S, P>`; established at construction, so `bind` never checks |
+| FAM-VARIANCE | families are covariant in the fragment and contravariant in the unbound receiver type |
 | FAM-ACTIVATION-KIND-EXPLICIT | the activation kind comes from syntax |
 | FAM-TYPED-ACTIVATION | activations outside the fragment are compile errors |
 | FAM-NO-NAME-ALIAS | family members are a fixed set |

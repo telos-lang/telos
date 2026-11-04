@@ -115,9 +115,15 @@ native primitive class Behavior is Object {
   native effectiveMethods -> MethodTable
   /// Total (REFL-TOTAL). Proxies expose only their stubs (REFL-NO-UNWRAP).
   native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
-  /// Reflective snapshot for a runtime class or pattern, checked into fragment P.
-  /// Static classes use the typed `Meta<C>#>>` (families.md).
-  native methodFamily<P>(matching spec: FamilySpec) -> Result<MethodFamily<Any, P>, TypeError>
+  /// Reflective snapshot for a runtime class or pattern. Static classes use the typed
+  /// `Meta<C>#>>` (families.md). Checks once, at creation, that S <: this behavior
+  /// (FAM-OWNER-BOUND) and that the snapshot's surface <: P.
+  native methodFamily<S, P>(matching spec: FamilySpec) -> Result<MethodFamily<S, P>, TypeError>
+    where P |= Protocol
+  /// Snapshot bound to one receiver. Checks receiver <: this behavior and surface <: P.
+  /// This is the usual runtime case, where no static S below the runtime class can be named.
+  native boundMethodFamily<P>(matching spec: FamilySpec, on receiver: Any)
+    -> Result<BoundMethodFamily<P>, TypeError>
     where P |= Protocol
   /// Typed attribute query (MTH-TYPED-ATTRIBUTES).
   native attributes<A>() -> PositionalPack<A>
@@ -133,7 +139,8 @@ native primitive class Behavior is Object {
 - `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.
 - The untyped `Behavior#>>` is replaced by the typed, const-evaluable
   `Meta<C>#>>` for static classes, and by the checked
-  `methodFamily<P>(matching:)` for runtime ones ([families.md](families.md)).
+  `methodFamily<S, P>(matching:)` and `boundMethodFamily<P>(matching:on:)`
+  for runtime ones ([families.md](families.md)).
 - Typed `Meta<C>#method(_:)` returns a `Method<C, Sel>`.
 
 ## Rules
