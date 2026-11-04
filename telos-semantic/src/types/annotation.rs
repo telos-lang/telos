@@ -46,6 +46,9 @@ pub struct TypeFormationSite {
     pub self_type_override: Option<TypeId>,
     pub associated_type_context: Option<AssociatedTypeFormationContext>,
     pub generic_evidence: Option<crate::generic_evidence::GenericEvidenceEnvironment>,
+    /// Lexically scoped type forms supplied by static iteration or another
+    /// checker-owned static binding overlay. These shadow resolver bindings.
+    pub type_level_binding_overrides: BTreeMap<String, TypeLevelBinding>,
 }
 
 /// Trait-owned context used to form symbolic associated-type projections.
@@ -63,6 +66,7 @@ impl TypeFormationSite {
             self_type_override: None,
             associated_type_context: None,
             generic_evidence: None,
+            type_level_binding_overrides: BTreeMap::new(),
         }
     }
 
@@ -77,6 +81,7 @@ impl TypeFormationSite {
             self_type_override: None,
             associated_type_context: None,
             generic_evidence: None,
+            type_level_binding_overrides: BTreeMap::new(),
         }
     }
 
@@ -97,6 +102,7 @@ impl TypeFormationSite {
             self_type_override: None,
             associated_type_context: Some(AssociatedTypeFormationContext { trait_ref, associated_types }),
             generic_evidence: None,
+            type_level_binding_overrides: BTreeMap::new(),
         }
     }
 
@@ -115,6 +121,20 @@ impl TypeFormationSite {
     pub fn with_generic_evidence(mut self, generic_evidence: crate::generic_evidence::GenericEvidenceEnvironment) -> Self {
         self.generic_evidence = Some(generic_evidence);
         self
+    }
+
+    /// Adds checker-owned lexical type-level bindings, with later overlays
+    /// shadowing earlier resolver bindings of the same name.
+    pub fn with_type_level_binding_overrides(mut self, bindings: &BTreeMap<String, TypeLevelBinding>) -> Self {
+        self.type_level_binding_overrides.extend(bindings.clone());
+        self
+    }
+
+    fn resolve_type_level_binding(&self, resolver: &dyn TypeResolver, name: &str) -> Option<TypeLevelBinding> {
+        self.type_level_binding_overrides
+            .get(name)
+            .copied()
+            .or_else(|| resolver.resolve_type_level_binding(name))
     }
 }
 
@@ -162,6 +182,21 @@ pub trait TypeResolver {
     /// resolved declaration. Static-application checking uses this exact
     /// product instead of looking up parameter names or reconstructing domains.
     fn resolve_static_definition(&self, _declaration: &DeclarationId) -> Option<std::sync::Arc<crate::static_definition::StaticDefinitionProduct>> {
+        None
+    }
+
+    /// Returns the snapshot's shared static definition table if available.
+    fn static_definitions_table(&self) -> Option<std::sync::Arc<crate::static_definition::StaticDefinitionTable>> {
+        None
+    }
+
+    /// Returns the snapshot's shared static constant table if available.
+    fn static_constants_table(&self) -> Option<std::sync::Arc<crate::static_constant::StaticConstantTable>> {
+        None
+    }
+
+    /// Returns the snapshot's shared static value store if available.
+    fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
         None
     }
 
@@ -268,6 +303,18 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
         self.parent.resolve_static_definition(declaration)
     }
 
+    fn static_definitions_table(&self) -> Option<std::sync::Arc<crate::static_definition::StaticDefinitionTable>> {
+        self.parent.static_definitions_table()
+    }
+
+    fn static_constants_table(&self) -> Option<std::sync::Arc<crate::static_constant::StaticConstantTable>> {
+        self.parent.static_constants_table()
+    }
+
+    fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
+        self.parent.static_values_store()
+    }
+
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
         self.parent.resolve_module_alias(current_module, alias)
     }
@@ -345,6 +392,18 @@ impl<'a> TypeResolver for ScopedTypeResolver<'a> {
 
     fn resolve_static_definition(&self, declaration: &DeclarationId) -> Option<std::sync::Arc<crate::static_definition::StaticDefinitionProduct>> {
         self.parent.resolve_static_definition(declaration)
+    }
+
+    fn static_definitions_table(&self) -> Option<std::sync::Arc<crate::static_definition::StaticDefinitionTable>> {
+        self.parent.static_definitions_table()
+    }
+
+    fn static_constants_table(&self) -> Option<std::sync::Arc<crate::static_constant::StaticConstantTable>> {
+        self.parent.static_constants_table()
+    }
+
+    fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
+        self.parent.static_values_store()
     }
 
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
@@ -1052,6 +1111,118 @@ fn intern_scoped_free(store: &mut TypeStore, ty: TypeId) -> crate::types::id::Sc
     store.arena_mut().intern_scoped(ScopedTypeData::Free(ty))
 }
 
+fn static_type_definition_for_application(
+    resolver: &dyn TypeResolver,
+    current_module: &ModuleId,
+    origin: &TypeAnnotation,
+) -> Option<(DeclarationId, std::sync::Arc<crate::static_definition::StaticDefinitionProduct>)> {
+    let TypeAnnotationExpr::Reference(reference) = &origin.expr else {
+        return None;
+    };
+    let members = reference.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+    let declaration = resolver.resolve_type_name(current_module, &reference.root, &members)?;
+    let product = resolver.resolve_static_definition(&declaration)?;
+    (product.alias_info.is_none() && product.definition.signature.result_domain.as_kind() == Some(KindId::TYPE))
+        .then_some((declaration, product))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn lower_scoped_static_type_application(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    binders: &mut ScopedBinderStack,
+    definition: &DeclarationId,
+    product: &crate::static_definition::StaticDefinitionProduct,
+    arguments: &[telos_ast::ast::GenericArgumentSyntax],
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormationOutcome<crate::types::id::ScopedTypeId> {
+    let signature = &product.definition.signature;
+    if arguments.len() != signature.parameters.len() {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::ApplicationTooManyArguments,
+            format!(
+                "static type definition `{}` expects {} arguments but received {}",
+                definition.name,
+                signature.parameters.len(),
+                arguments.len()
+            ),
+            range,
+        ));
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::TooManyTypeArguments);
+    }
+
+    let mut scoped_arguments = Vec::with_capacity(arguments.len());
+    for (parameter, argument) in signature.parameters.iter().zip(arguments) {
+        let expected_kind = match &parameter.domain {
+            crate::static_domain::StaticValueDomain::Kind(kind) if parameter.mode == GenericParameterMode::Single && *kind == KindId::TYPE => *kind,
+            _ => {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    site.module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "symbolic static type applications currently require fixed Type parameters",
+                    argument.range(),
+                ));
+                return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+            }
+        };
+        let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "symbolic static type applications require single type-form arguments",
+                argument.range(),
+            ));
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+        };
+        let scoped_argument = scoped_ready_or_propagate!(lower_scoped_type_form(
+            store,
+            declarations,
+            resolver,
+            site,
+            binders,
+            argument,
+            diagnostics,
+        ));
+        let actual_kind = match scoped_kind(store, scoped_argument, binders) {
+            TypeFormationOutcome::Ready(kind) => kind,
+            TypeFormationOutcome::Dynamic => return TypeFormationOutcome::Dynamic,
+            TypeFormationOutcome::Missing(reason) => return TypeFormationOutcome::Missing(reason),
+            TypeFormationOutcome::Unresolved(reason) => return TypeFormationOutcome::Unresolved(reason),
+            TypeFormationOutcome::Invalid(reason) => return TypeFormationOutcome::Invalid(reason),
+            TypeFormationOutcome::Blocked(reason) => return TypeFormationOutcome::Blocked(reason),
+            TypeFormationOutcome::Cancelled => return TypeFormationOutcome::Cancelled,
+            TypeFormationOutcome::BudgetExceeded(report) => return TypeFormationOutcome::BudgetExceeded(report),
+            TypeFormationOutcome::InternalFailure(failure) => return TypeFormationOutcome::InternalFailure(failure),
+        };
+        if actual_kind != expected_kind {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::ApplicationArgumentKindMismatch,
+                format!(
+                    "argument {} of static type definition `{}` has kind {}, expected {}",
+                    parameter.index + 1,
+                    definition.name,
+                    store.format_kind(actual_kind),
+                    store.format_kind(expected_kind)
+                ),
+                argument.range,
+            ));
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+        }
+        scoped_arguments.push(scoped_argument);
+    }
+
+    TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::StaticApplication {
+        definition: definition.clone(),
+        arguments: scoped_arguments.into_boxed_slice(),
+        result_kind: KindId::TYPE,
+    }))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum RecordKeyProjectionFailure {
     NotStatic,
@@ -1128,6 +1299,7 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
                 Err(KindApplicationError::ValueNotInClassifier { .. }) => KindResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch),
             }
         }
+        ScopedTypeData::StaticApplication { result_kind, .. } => KindResolution::Ready(result_kind),
         ScopedTypeData::Union(_)
         | ScopedTypeData::Tuple(_)
         | ScopedTypeData::Record(_)
@@ -1329,7 +1501,7 @@ fn lower_scoped_type_form(
                 if let Some((depth, index, _kind)) = binders.resolve(name) {
                     return TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth, index }));
                 }
-                if let Some(binding) = resolver.resolve_type_level_binding(name) {
+                if let Some(binding) = site.resolve_type_level_binding(resolver, name) {
                     return match binding {
                         TypeLevelBinding::TypeForm(form) => TypeFormationOutcome::Ready(intern_scoped_free(store, form)),
                         TypeLevelBinding::RecordRow(_) => {
@@ -1402,6 +1574,20 @@ fn lower_scoped_type_form(
             }
         }
         TypeAnnotationExpr::Application { origin, arguments, .. } => {
+            if let Some((definition, product)) = static_type_definition_for_application(resolver, current_module, origin) {
+                return lower_scoped_static_type_application(
+                    store,
+                    declarations,
+                    resolver,
+                    site,
+                    binders,
+                    &definition,
+                    &product,
+                    arguments,
+                    annotation.range,
+                    diagnostics,
+                );
+            }
             let intrinsic_constructor = if let TypeAnnotationExpr::Reference(reference) = &origin.expr {
                 let members = reference.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
                 resolver
@@ -1450,7 +1636,7 @@ fn lower_scoped_type_form(
                             tail: ScopedRecordTail::Bound { depth, index },
                         })));
                     }
-                    if let Some(TypeLevelBinding::RecordRow(parameter)) = resolver.resolve_type_level_binding(reference.leaf_name()) {
+                    if let Some(TypeLevelBinding::RecordRow(parameter)) = site.resolve_type_level_binding(resolver, reference.leaf_name()) {
                         return TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::OpenRecord(ScopedOpenRecord {
                             fields: Box::new([]),
                             tail: ScopedRecordTail::FreeParameter(parameter),
@@ -1558,7 +1744,7 @@ fn lower_scoped_type_form(
                     }
                     let row = if let TypeAnnotationExpr::Reference(reference) = &expansion.operand.expr
                         && reference.members.is_empty()
-                        && let Some(TypeLevelBinding::RecordRow(parameter)) = resolver.resolve_type_level_binding(reference.leaf_name())
+                        && let Some(TypeLevelBinding::RecordRow(parameter)) = site.resolve_type_level_binding(resolver, reference.leaf_name())
                     {
                         store.arena_mut().intern_scoped(ScopedTypeData::RecordRow(ScopedRecordRow {
                             fields: Box::new([]),
@@ -2038,7 +2224,7 @@ fn lower_scoped_type_form(
                         }
                         ScopedRecordTail::Bound { depth, index }
                     } else {
-                        match resolver.resolve_type_level_binding(&named_tail.name) {
+                        match site.resolve_type_level_binding(resolver, &named_tail.name) {
                             Some(TypeLevelBinding::RecordRow(parameter)) => ScopedRecordTail::FreeParameter(parameter),
                             Some(TypeLevelBinding::TypeForm(form)) => {
                                 let actual = store.kind_of(form);
@@ -2827,7 +3013,7 @@ pub fn resolve_type_form(
         TypeAnnotationExpr::Reference(sym_ref) => {
             let name = sym_ref.leaf_name();
             if sym_ref.members.is_empty() {
-                if let Some(binding) = resolver.resolve_type_level_binding(name) {
+                if let Some(binding) = site.resolve_type_level_binding(resolver, name) {
                     return match binding {
                         TypeLevelBinding::TypeForm(form) => TypeFormResolution::Ready(form),
                         TypeLevelBinding::RecordRow(_) => {
@@ -2883,7 +3069,117 @@ pub fn resolve_type_form(
                 TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name.into()))
             }
         }
-        TypeAnnotationExpr::Application { origin, arguments, range: _ } => {
+        TypeAnnotationExpr::Application { origin, arguments, range } => {
+            if let Some((definition, product)) = static_type_definition_for_application(resolver, current_module, origin) {
+                let signature = &product.definition.signature;
+                if arguments.len() != signature.parameters.len() {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::ApplicationTooManyArguments,
+                        format!(
+                            "static type definition `{}` expects {} arguments but received {}",
+                            definition.name,
+                            signature.parameters.len(),
+                            arguments.len()
+                        ),
+                        *range,
+                    ));
+                    return TypeFormResolution::Invalid(TypeFormationInvalid::TooManyTypeArguments);
+                }
+
+                let mut canonical_arguments = Vec::with_capacity(arguments.len());
+                for (parameter, argument) in signature.parameters.iter().zip(arguments) {
+                    let expected_kind = match &parameter.domain {
+                        crate::static_domain::StaticValueDomain::Kind(kind)
+                            if parameter.mode == GenericParameterMode::Single && *kind == KindId::TYPE =>
+                        {
+                            *kind
+                        }
+                        _ => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                "symbolic static type applications currently require fixed Type parameters",
+                                argument.range(),
+                            ));
+                            return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                        }
+                    };
+                    let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnsupported,
+                            "symbolic static type applications require single type-form arguments",
+                            argument.range(),
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                    };
+                    let argument_range = argument.range;
+                    let argument = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, argument, diagnostics));
+                    let actual_kind = store.kind_of(argument);
+                    if actual_kind != expected_kind {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::ApplicationArgumentKindMismatch,
+                            format!(
+                                "argument {} of static type definition `{}` has kind {}, expected {}",
+                                parameter.index + 1,
+                                definition.name,
+                                store.format_kind(actual_kind),
+                                store.format_kind(expected_kind)
+                            ),
+                            argument_range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                    }
+                    canonical_arguments.push(argument);
+                }
+
+                if let Some(checked_body) = &product.checked_body
+                    && !canonical_arguments.iter().any(|&arg| store.contains_any_type_parameter(arg))
+                    && let Some(defs) = resolver.static_definitions_table()
+                {
+                    let static_args: Vec<crate::static_eval::StaticArgument> =
+                        canonical_arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
+                    let mut values = resolver.static_values_store().unwrap_or_else(crate::static_value::StaticValueStore::new);
+                    let mut budget = crate::types::outcome::QueryBudget::default();
+                    let cancellation = crate::types::outcome::CancellationToken::new();
+                    let mut evaluator = crate::static_eval::StaticEvaluator::new(
+                        checked_body,
+                        &mut values,
+                        &mut budget,
+                        &cancellation,
+                        &static_args,
+                    )
+                    .with_type_store_mut(store)
+                    .with_static_definitions(&defs);
+                    let consts = resolver.static_constants_table();
+                    if let Some(ref consts) = consts {
+                        evaluator = evaluator.with_static_constants(consts);
+                    }
+                    let outcome = evaluator.evaluate();
+                    match outcome {
+                        crate::static_eval::StaticEvalOutcome::Reduced(value) => {
+                            if let Ok(crate::static_value::StaticValueData::Type(reduced_ty)) = values.get(value) {
+                                return TypeFormResolution::Ready(*reduced_ty);
+                            }
+                        }
+                        crate::static_eval::StaticEvalOutcome::ReducedKinded(reduced_ty) => {
+                            return TypeFormResolution::Ready(reduced_ty);
+                        }
+                        _ => {}
+                    }
+                }
+
+                return TypeFormResolution::Ready(store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments: canonical_arguments.into_boxed_slice(),
+                        result_kind: KindId::TYPE,
+                    },
+                    KindId::TYPE,
+                ));
+            }
             let origin_res = if let TypeAnnotationExpr::Reference(reference) = &origin.expr {
                 let members = reference.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
                 resolver
@@ -2955,7 +3251,7 @@ pub fn resolve_type_form(
 
                 let row_parameter = match &argument.expr {
                     TypeAnnotationExpr::Reference(reference) if reference.members.is_empty() => {
-                        match resolver.resolve_type_level_binding(reference.leaf_name()) {
+                        match site.resolve_type_level_binding(resolver, reference.leaf_name()) {
                             Some(TypeLevelBinding::RecordRow(parameter)) => Some(parameter),
                             _ => None,
                         }
@@ -3056,7 +3352,7 @@ pub fn resolve_type_form(
 
                         let row_parameter = match &expansion.operand.expr {
                             TypeAnnotationExpr::Reference(reference) if reference.members.is_empty() => {
-                                match resolver.resolve_type_level_binding(reference.leaf_name()) {
+                                match site.resolve_type_level_binding(resolver, reference.leaf_name()) {
                                     Some(TypeLevelBinding::RecordRow(parameter)) => Some(parameter),
                                     _ => None,
                                 }
@@ -3684,7 +3980,7 @@ pub fn resolve_type_form(
             let default_key_type = store.field_key_type(declarations);
             let record_tail = match tail {
                 None => RecordRowTail::Closed,
-                Some(telos_ast::ast::RecordRowTailSyntax::Captured(tail)) => match resolver.resolve_type_level_binding(&tail.name) {
+                Some(telos_ast::ast::RecordRowTailSyntax::Captured(tail)) => match site.resolve_type_level_binding(resolver, &tail.name) {
                     Some(TypeLevelBinding::RecordRow(parameter)) => RecordRowTail::Parameter(parameter),
                     Some(TypeLevelBinding::TypeForm(form)) => {
                         let actual = store.kind_of(form);
@@ -4158,7 +4454,7 @@ fn resolve_type_member_projection(
 ) -> TypeFormResolution {
     let current_module = &site.module;
     let row_parameter = match &subject.expr {
-        TypeAnnotationExpr::Reference(reference) if reference.members.is_empty() => match resolver.resolve_type_level_binding(reference.leaf_name()) {
+        TypeAnnotationExpr::Reference(reference) if reference.members.is_empty() => match site.resolve_type_level_binding(resolver, reference.leaf_name()) {
             Some(TypeLevelBinding::RecordRow(parameter)) => Some(parameter),
             _ => None,
         },

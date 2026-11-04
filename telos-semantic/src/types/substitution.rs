@@ -188,6 +188,25 @@ impl TypeSubstitution {
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
                 Ok(store.apply_static_form_with_arena(arena, subst_origin, &subst_args)?)
             }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.try_apply_with_arena(store, arena, argument))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice();
+                Ok(store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments,
+                        result_kind,
+                    },
+                    result_kind,
+                ))
+            }
             TypeData::Tuple(tuple) => {
                 let subst_elements = tuple
                     .elements
@@ -334,6 +353,25 @@ impl TypeSubstitution {
                     })
                     .collect::<Vec<_>>();
                 store.apply_static_form_with_arena(arena, subst_origin, &subst_args).unwrap_or(ty)
+            }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.apply_with_arena(store, arena, argument))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments,
+                        result_kind,
+                    },
+                    result_kind,
+                )
             }
             TypeData::ExactCase { variant, enum_type } => {
                 let subst_enum = self.apply_with_arena(store, arena, enum_type);
@@ -669,6 +707,25 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                 })
                 .collect::<Vec<_>>();
             store.apply_static_form(subst_origin, &subst_args).unwrap_or(ty)
+        }
+        TypeData::StaticApplication {
+            definition,
+            arguments,
+            result_kind,
+        } => {
+            let arguments = arguments
+                .iter()
+                .map(|&argument| specialize_self_type(store, declarations, receiver, argument))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            store.intern_with_kind(
+                TypeData::StaticApplication {
+                    definition,
+                    arguments,
+                    result_kind,
+                },
+                result_kind,
+            )
         }
         TypeData::ExactCase { variant, enum_type } => {
             let subst_enum = specialize_self_type(store, declarations, receiver, enum_type);

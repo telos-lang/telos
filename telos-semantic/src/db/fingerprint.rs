@@ -4228,6 +4228,7 @@ pub fn checked_static_body_product_fingerprint(
         match_resolutions,
         pattern_site_resolutions,
         static_iteration_lanes,
+        static_iteration_products,
         proof_predicates,
         local_proof_graph,
         parameter_bindings,
@@ -4355,6 +4356,16 @@ pub fn checked_static_body_product_fingerprint(
                 identity.type_knowledge(item).hash(hasher);
             }
         }
+        match &lane.item_type_forms {
+            Some(forms) => {
+                1u8.hash(hasher);
+                forms.len().hash(hasher);
+                for form in forms.iter() {
+                    identity.ty(*form).hash(hasher);
+                }
+            }
+            None => 0u8.hash(hasher),
+        }
     }
     proof_predicates.len().hash(hasher);
     for (expression, predicate) in proof_predicates.iter() {
@@ -4378,6 +4389,92 @@ pub fn checked_static_body_product_fingerprint(
             }
         }
         identity.ty(predicate.result_type).hash(hasher);
+    }
+
+    static_iteration_products.len().hash(hasher);
+    for (path, products) in static_iteration_products.iter() {
+        path.len().hash(hasher);
+        for frame in path {
+            frame.source_expression.hash(hasher);
+            frame.item_index.hash(hasher);
+        }
+        products.expressions.len().hash(hasher);
+        for (expression_id, expression) in &products.expressions {
+            hash_range(expression.range, hasher);
+            hash_expression_analysis(expression_id, expression, &[], &identity, hasher);
+        }
+        products.lanes.len().hash(hasher);
+        for (expression, lane) in &products.lanes {
+            expression.hash(hasher);
+            lane.source_expression.hash(hasher);
+            hash_range(lane.source_range, hasher);
+            identity.ty(lane.source_type).hash(hasher);
+            match &lane.mode {
+                crate::checker::static_iteration::StaticIterationMode::PackValues => 0u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::TypePackTerms => 1u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::OrderedProductValues { origin } => {
+                    2u8.hash(hasher);
+                    origin.hash(hasher);
+                }
+                crate::checker::static_iteration::StaticIterationMode::OrderedProductTypes { origin } => {
+                    3u8.hash(hasher);
+                    origin.hash(hasher);
+                }
+                crate::checker::static_iteration::StaticIterationMode::UnorderedProductValues => 4u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::UnorderedProductFields => 5u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::ReflectedPack => 6u8.hash(hasher),
+            }
+            match &lane.item_domain {
+                crate::checker::static_iteration::StaticIterationItemDomain::Uniform(item) => {
+                    0u8.hash(hasher);
+                    identity.type_knowledge(item).hash(hasher);
+                }
+                crate::checker::static_iteration::StaticIterationItemDomain::FiniteExact(items) => {
+                    1u8.hash(hasher);
+                    items.len().hash(hasher);
+                    for item in items.iter() {
+                        identity.type_knowledge(item).hash(hasher);
+                    }
+                }
+                crate::checker::static_iteration::StaticIterationItemDomain::Unknown(item) => {
+                    2u8.hash(hasher);
+                    identity.type_knowledge(item).hash(hasher);
+                }
+            }
+            match &lane.item_type_forms {
+                Some(forms) => {
+                    1u8.hash(hasher);
+                    forms.len().hash(hasher);
+                    for form in forms.iter() {
+                        identity.ty(*form).hash(hasher);
+                    }
+                }
+                None => 0u8.hash(hasher),
+            }
+        }
+        products.proof_predicates.len().hash(hasher);
+        for (expression, predicate) in &products.proof_predicates {
+            expression.hash(hasher);
+            predicate.expression.hash(hasher);
+            hash_range(predicate.range, hasher);
+            match &predicate.goal {
+                crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                    0u8.hash(hasher);
+                    identity.ty(*left).hash(hasher);
+                    identity.ty(*right).hash(hasher);
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                    1u8.hash(hasher);
+                    identity.ty(*lower).hash(hasher);
+                    identity.ty(*upper).hash(hasher);
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                    2u8.hash(hasher);
+                    identity.generic_conformance_key(key).hash(hasher);
+                }
+            }
+            identity.ty(predicate.result_type).hash(hasher);
+        }
     }
 
     parameter_bindings.len().hash(hasher);

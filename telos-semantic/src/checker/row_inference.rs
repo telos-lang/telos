@@ -179,6 +179,11 @@ impl<'a> StableRowLackCollector<'a> {
                     self.visit_static_argument(argument);
                 }
             }
+            TypeData::StaticApplication { arguments, .. } => {
+                for argument in arguments.iter().copied() {
+                    self.visit_type(argument);
+                }
+            }
             TypeData::StaticDomainForm { domain } => self.visit_static_domain(domain),
             TypeData::StaticData(term) => {
                 self.visit_static_domain(term.domain);
@@ -336,6 +341,11 @@ impl<'a> StableRowLackCollector<'a> {
             ScopedTypeData::Free(ty) => self.visit_type(ty),
             ScopedTypeData::Applied { origin, arguments } => {
                 self.visit_scoped_type(origin);
+                for argument in arguments.iter().copied() {
+                    self.visit_scoped_type(argument);
+                }
+            }
+            ScopedTypeData::StaticApplication { arguments, .. } => {
                 for argument in arguments.iter().copied() {
                     self.visit_scoped_type(argument);
                 }
@@ -550,6 +560,7 @@ pub fn term_has_row_variables(term: &InferenceTerm) -> bool {
         } => term_has_row_variables(positionals) || term_has_row_variables(labeled) || term_has_row_variables(return_type),
         InferenceTerm::PackProjection { subject, .. } => term_has_row_variables(subject),
         InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(static_argument_has_row_variables),
+        InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(term_has_row_variables),
         InferenceTerm::Canonical(_) | InferenceTerm::Var(_) | InferenceTerm::Rigid(_) => false,
     }
 }
@@ -566,6 +577,11 @@ fn row_variables_in_term(term: &InferenceTerm, variables: &mut HashSet<RecordRow
         InferenceTerm::StaticData { arguments, .. } => {
             for argument in arguments.iter() {
                 static_argument_row_variables(argument, variables);
+            }
+        }
+        InferenceTerm::StaticApplication { arguments, .. } => {
+            for argument in arguments.iter() {
+                row_variables_in_term(argument, variables);
             }
         }
         InferenceTerm::ExactCase { enum_type, .. } => row_variables_in_term(enum_type, variables),

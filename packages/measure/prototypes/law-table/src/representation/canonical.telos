@@ -12,31 +12,27 @@ from measure.exact.rational import Rational
 from measure.standard.kinds import Length, Area, Volume
 
 /// Adds a class-side source for the nominal value stored by a quantity.
-trait CanonicalKind where Self |= QuantityKind {
-  Self.canonical -> Self
-}
+trait CanonicalKind where Self |= QuantityKind {}
 
-impl CanonicalKind for Length {
-  Self.canonical -> Length = Length()
-}
+impl CanonicalKind for Length {}
 
-impl CanonicalKind for Area {
-  Self.canonical -> Area = Area()
-}
+impl CanonicalKind for Area {}
 
-impl CanonicalKind for Volume {
-  Self.canonical -> Volume = Volume()
-}
+impl CanonicalKind for Volume {}
 
 /// Runtime representation with an ordinary kind value beside its magnitude.
 data CanonicalQuantity<K, N> package(
   _ kind: K,
   _ referenceMagnitude: N
 )
-where K |= CanonicalKind
+where
+  K |= CanonicalKind,
+  K |= QuantityKind
 
 impl<K, N> CanonicalQuantity<K, N>
-  where K |= CanonicalKind
+  where
+    K |= CanonicalKind,
+    K |= QuantityKind
 {
   Self.reference(_ kind: K, _ magnitude: N) -> CanonicalQuantity<K, N> {
     CanonicalQuantity(kind, magnitude)
@@ -44,11 +40,13 @@ impl<K, N> CanonicalQuantity<K, N>
 
   magnitude -> N = self.referenceMagnitude
 
-  const *<R>(_ other: CanonicalQuantity<R, N>)
+  *<R>(_ other: CanonicalQuantity<R, N>)
     -> CanonicalQuantity<Product<K, R>, N>
     where
       R |= CanonicalKind,
+      R |= QuantityKind,
       Product<K, R> |= CanonicalKind,
+      Product<K, R> |= QuantityKind,
       N |= QuantityScalar
   {
     // UNVERIFIED: P6 is whether a specialized type-function result can select
@@ -73,7 +71,9 @@ impl<K, N> CanonicalQuantity<K, N>
     -> CanonicalQuantity<Quotient<K, R>, N>
     where
       R |= CanonicalKind,
+      R |= QuantityKind,
       Quotient<K, R> |= CanonicalKind,
+      Quotient<K, R> |= QuantityKind,
       N |= QuantityScalar
   {
     // UNVERIFIED: computed type-function receivers need the same P6 coverage.

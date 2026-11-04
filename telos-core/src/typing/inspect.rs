@@ -347,6 +347,16 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                         .join(", ");
                     format!("{}<{}>", display_inner(context, registry, heap, origin, depth + 1), args)
                 }
+                TypeNode::StaticApplication(application) => {
+                    let name = application.definition.path.last().map_or("<static-type-function>", |name| name.as_ref());
+                    let args = application
+                        .arguments
+                        .iter()
+                        .map(|&argument| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: argument }, depth + 1))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("{name}<{args}>")
+                }
                 TypeNode::Union(members) => members
                     .iter()
                     .map(|member| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *member }, depth + 1))

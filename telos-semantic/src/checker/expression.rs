@@ -1820,12 +1820,76 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
         }
     }
 
-    let application = ctx.record_checked_static_application(*range, target, signature.clone(), checked_arguments.into_boxed_slice())?;
+    let application = ctx.record_checked_static_application(*range, target, signature.clone(), checked_arguments.into_boxed_slice());
+
+    let is_eligible_static_type_application = signature.result_domain.as_kind() == Some(crate::types::id::KindId::TYPE)
+        && signature.parameters.iter().all(|parameter| {
+            matches!(
+                &parameter.domain,
+                crate::static_domain::StaticValueDomain::Kind(kind)
+                    if parameter.mode == crate::types::parameter::GenericParameterMode::Single
+                        && *kind == crate::types::id::KindId::TYPE
+            )
+        });
+
+    if is_eligible_static_type_application {
+        let resolver = ctx.resolver.static_case_tracking();
+        let mut site = if let Some(owner) = ctx.current_class.clone() {
+            crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
+        } else {
+            crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone())
+        };
+        if let Some(self_type) = ctx.instance_self_override {
+            site = site.with_self_type_override(self_type);
+        }
+        let (resolution, causal_invalidity) = ctx.resolve_type_form(&resolver, &site, annotation);
+        match resolution {
+            crate::types::annotation::TypeFormResolution::Ready(form) => {
+                let denotation = SemanticDenotation::TypeForm(form);
+                let mut typed = match type_form_descriptor_type(ctx, form) {
+                    Some(value_type) => {
+                        TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, *range).with_denotation(denotation)
+                    }
+                    None => TypedExpression::new(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause)).with_denotation(denotation),
+                };
+                typed.causal_invalidity = causal_invalidity;
+                return Some(typed);
+            }
+            crate::types::annotation::TypeFormResolution::Dynamic => {
+                let mut typed = TypedExpression::new(TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape));
+                typed.causal_invalidity = causal_invalidity;
+                return Some(typed);
+            }
+            crate::types::annotation::TypeFormResolution::Unresolved(reason) => {
+                let mut typed = TypedExpression::new(TypeKnowledge::Unknown(match reason {
+                    crate::types::annotation::TypeFormationUnresolved::Name(name) => UnknownReason::UnresolvedName(name),
+                    crate::types::annotation::TypeFormationUnresolved::SelfOutsideOwner => UnknownReason::UnresolvedName("Self".into()),
+                    crate::types::annotation::TypeFormationUnresolved::ComputedStaticKey(use_id) => {
+                        UnknownReason::UnresolvedName(format!("computed Record key {}", use_id.ordinal).into())
+                    }
+                }));
+                typed.causal_invalidity = causal_invalidity;
+                return Some(typed);
+            }
+            _ => {
+                let mut typed = TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+                typed.causal_invalidity = causal_invalidity;
+                return Some(typed);
+            }
+        }
+    }
+
+    if application.is_none()
+        && (ctx.current_static_body_owner.is_some()
+            || !matches!(&signature.result_domain, crate::static_domain::StaticValueDomain::ValueType(_)))
+    {
+        return None;
+    }
     let mut typed = match signature.result_domain {
         crate::static_domain::StaticValueDomain::Kind(_) => TypedExpression::unknown(UnknownReason::UncheckedExpression),
         crate::static_domain::StaticValueDomain::ValueType(result_type) => TypedExpression::assumed(result_type, EvidenceOrigin::CallableSignature, *range),
     };
-    typed.denotation = Some(SemanticDenotation::StaticApplication(application));
+    typed.denotation = application.map(SemanticDenotation::StaticApplication);
     Some(typed)
 }
 
@@ -6172,6 +6236,12 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
 
 fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &idx.object, &ExpectedType::None);
+    if ctx.phase == super::context::EvaluationPhase::Static
+        && let Some(SemanticDenotation::TypeForm(subject) | SemanticDenotation::StaticTerm(subject)) = recv_typed.denotation.as_ref()
+        && let Some(indexed) = synthesize_static_tuple_type_index(ctx, *subject, &idx.args, idx.range)
+    {
+        return indexed;
+    }
     let premise = CallPremise::from_typed(ctx, &recv_typed);
     let arguments = application_arguments(&idx.args);
     let Some(recv_ty) = recv_typed.knowledge.ty() else {
@@ -6238,6 +6308,151 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
         }
     }
     analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into()
+}
+
+/// Resolves static indexing of a canonical tuple type form through its checked
+/// `Tuple::At` member. The same projection normalizer serves source annotations,
+/// proof predicates, and static return expressions.
+fn synthesize_static_tuple_type_index(
+    ctx: &mut CheckingContext<'_>,
+    subject: TypeId,
+    arguments: &[telos_ast::ast::PackItem],
+    range: telos_common::range::SourceRange,
+) -> Option<TypedExpression> {
+    if !matches!(ctx.store.get(subject), TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit) {
+        return None;
+    }
+    let closed_tuple = match ctx.store.get(subject) {
+        TypeData::Tuple(tuple) => tuple.is_closed(),
+        TypeData::Unit => true,
+        TypeData::TupleFromPacks { .. } => false,
+        _ => false,
+    };
+    let [telos_ast::ast::PackItem::Positional { expr, .. }] = arguments else {
+        return Some(static_type_index_error(ctx, range, "tuple type indexing requires exactly one positional static integer"));
+    };
+    let Some(index) = exact_static_type_index_form(ctx, expr) else {
+        return Some(static_type_index_error(ctx, range, "tuple type index must be a static integer"));
+    };
+
+    let selector = crate::types::type_member::TypeMemberSelector::subscript();
+    let owner = ctx
+        .declarations
+        .intrinsic_type_owner_declaration(crate::types::type_member::IntrinsicTypeOwner::Tuple)?;
+    let Some(product) = ctx.resolver.resolve_associated_type_member(&owner, &selector) else {
+        return Some(static_type_index_error(ctx, range, "Tuple::At has no checked compiler member declaration"));
+    };
+    if product.signature.intrinsic != Some(crate::types::type_member::IntrinsicTypeOperation::TupleAt) {
+        return Some(static_type_index_error(ctx, range, "Tuple subscript does not resolve to the canonical Tuple::At operation"));
+    }
+    if let Err(error) = crate::types::type_member::validate_type_member_arguments(
+        ctx.store,
+        &product.signature,
+        &[crate::types::type_member::TypeMemberArgument::Type(index)],
+    ) {
+        return Some(static_type_index_error(ctx, range, &format!("invalid Tuple::At argument: {error:?}")));
+    }
+    let result_kind = match product.signature.result_domain {
+        crate::types::type_member::TypeMemberDomain::Kind(kind) => kind,
+        crate::types::type_member::TypeMemberDomain::ValueType(_) => {
+            return Some(static_type_index_error(ctx, range, "Tuple::At must return a type form"));
+        }
+    };
+    let projection = crate::types::type_member::TypeLevelProjection {
+        subject: crate::types::type_member::ProjectionSubject::Type(subject),
+        selector,
+        arguments: Box::new([crate::types::type_member::TypeMemberArgument::Type(index)]),
+        source_declaration: Some(product.id.clone()),
+    };
+    let projection = ctx.store.type_member_projection(projection, result_kind);
+
+    let control = ctx.control.clone();
+    let store = &mut *ctx.store;
+    let declarations = ctx.declarations;
+    let normalization = control.relation(|budget, cancel| {
+        let conformance_index = crate::impls::ConformanceIndex::new();
+        let witness_plans = crate::impls::ConformanceWitnessPlans::default();
+        let trait_surfaces = crate::traits::TraitSurfaceTable::new();
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let mode = crate::types::projection::ProjectionNormalizationMode::Exact {
+            conformance_index: &conformance_index,
+            witness_plans: &witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_rules: None,
+            declarations,
+            hierarchy: &hierarchy,
+        };
+        let mut context = crate::types::projection::ProjectionNormalizationContext::new(mode, budget, cancel);
+        crate::types::projection::normalize_type(store, projection, &mut context)
+    });
+    match normalization {
+        crate::types::projection::ProjectionNormalizationResult::Normalized(form)
+        | crate::types::projection::ProjectionNormalizationResult::Symbolic(form) => {
+            let Some(descriptor) = type_form_descriptor_type(ctx, form) else {
+                return Some(static_type_index_error(ctx, range, "Tuple::At result has no Type descriptor"));
+            };
+            Some(TypedExpression::established(descriptor, EvidenceOrigin::DeclarationSemantics, range).with_denotation(SemanticDenotation::TypeForm(form)))
+        }
+        crate::types::projection::ProjectionNormalizationResult::InternalFailure(message) => {
+            Some(static_type_index_error(ctx, range, message.as_ref()))
+        }
+        crate::types::projection::ProjectionNormalizationResult::Cancelled => {
+            let mut typed = TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            typed.status = AnalysisStatus::Cancelled;
+            Some(typed)
+        }
+        crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => {
+            let mut typed = TypedExpression::unknown(UnknownReason::UncheckedExpression);
+            typed.status = AnalysisStatus::BudgetExceeded(report);
+            Some(typed)
+        }
+        _ if closed_tuple => Some(static_type_index_error(ctx, range, "static tuple type index is outside the tuple's valid indices")),
+        _ => Some(TypedExpression::unknown(UnknownReason::NoTypeEvidence)),
+    }
+}
+
+fn exact_static_type_index_form(ctx: &mut CheckingContext<'_>, expression: &Expr) -> Option<TypeId> {
+    let exact = match expression {
+        Expr::Int { digits, radix, .. } => {
+            let digits = digits.chars().filter(|character| *character != '_').collect::<String>();
+            let value = num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix)?;
+            Some(ctx.store.exact_int(crate::scalar::StaticInt::new(value)))
+        }
+        Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Minus | telos_ast::ast::UnaryOp::Plus) => {
+            let value = exact_static_type_index_form(ctx, &unary.expr)?;
+            let integer = ctx.store.exact_int_value(value)?.to_bigint();
+            let integer = if matches!(unary.op, telos_ast::ast::UnaryOp::Minus) { -integer } else { integer };
+            Some(ctx.store.exact_int(crate::scalar::StaticInt::new(integer)))
+        }
+        _ => {
+            let typed = analyze_expression(ctx, expression, &ExpectedType::None);
+            match typed.denotation {
+                Some(SemanticDenotation::TypeForm(form) | SemanticDenotation::StaticTerm(form)) => Some(form),
+                _ => None,
+            }
+        }
+    }?;
+    let const_int = ctx.store.const_int_domain();
+    let const_int_kind = ctx.store.static_domain_kind(const_int);
+    (ctx.store.exact_int_value(exact).is_some() || ctx.store.kind_of(exact) == const_int_kind).then_some(exact)
+}
+
+fn static_type_index_error(
+    ctx: &mut CheckingContext<'_>,
+    range: telos_common::range::SourceRange,
+    message: &str,
+) -> TypedExpression {
+    let cause = ctx
+        .emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::AnnotationUnresolved,
+            message,
+            range,
+        ))
+        .expect("static type index errors have diagnostic causes");
+    let mut typed = TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+    typed.invalidate(cause);
+    typed
 }
 
 fn static_array_mutation_error(

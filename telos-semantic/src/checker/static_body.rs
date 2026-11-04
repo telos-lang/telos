@@ -861,6 +861,7 @@ fn analyze_static_body_inner(
         .into_iter()
         .filter(|(expression, _)| expressions.contains_key(expression))
         .collect();
+    let static_iteration_products = std::mem::take(&mut context.static_iteration_products);
 
     let mut bindings: BindingAnalysisIndex = context.binding_history.clone().into();
     bindings
@@ -897,6 +898,7 @@ fn analyze_static_body_inner(
         pattern_site_resolutions: Arc::new(proofs.sites),
         local_proof_graph: Arc::new(proofs.graph),
         static_iteration_lanes: Arc::new(static_iteration_lanes),
+        static_iteration_products: Arc::new(static_iteration_products),
         proof_predicates: Arc::new(proof_predicates),
         parameter_bindings: Arc::new(parameter_bindings),
         kinded_parameters: Arc::new(kinded_parameters),
@@ -1177,6 +1179,7 @@ mod tests {
             pattern_site_resolutions: expression.pattern_site_resolutions.clone(),
             local_proof_graph: expression.local_proof_graph.clone(),
             static_iteration_lanes: Default::default(),
+            static_iteration_products: Default::default(),
             proof_predicates: expression.proof_predicates.clone(),
             parameter_bindings: Default::default(),
             kinded_parameters: Default::default(),

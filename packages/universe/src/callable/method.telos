@@ -3,6 +3,8 @@
 //! [`Method`] represents a compiled method stored within a class's method dictionary,
 //! providing selector binding, attribute introspection, and dynamic invocation.
 
+from ..object.behavior import Behavior
+
 /// Reified method object belonging to a class's method dictionary.
 native primitive class Method is Object {
   /// Reifies a method descriptor from a native or runtime value.

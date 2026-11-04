@@ -627,6 +627,24 @@ fn type_signature_tokens(
             tokens.push(punctuation(">"));
             tokens
         }
+        TypeData::StaticApplication {
+            definition,
+            arguments,
+            ..
+        } => {
+            let target = Some(PortableApiEntityRefV1::Declaration(
+                crate::metadata::stable_identity::to_stable_declaration_with_context(definition, identity_context),
+            ));
+            let mut tokens = vec![signature_token(ApiTokenKind::Type, definition.name.as_ref(), target), punctuation("<")];
+            for (index, argument) in arguments.iter().enumerate() {
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
+                tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot));
+            }
+            tokens.push(punctuation(">"));
+            tokens
+        }
         TypeData::Union(types) => {
             let mut tokens = Vec::new();
             let mut members = types

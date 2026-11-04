@@ -2980,6 +2980,7 @@ impl SemanticWorkspaceSession {
         } else if let Some(previous) = previous_snapshot.as_ref() {
             resolver.update_static_definitions(&previous.static_definitions);
         }
+        resolver.update_static_values(&self.static_values);
 
         // Resolve contextual binder kinds only after every nominal declaration
         // shell is visible. The legacy predeclaration path handled builtin
@@ -9121,7 +9122,7 @@ impl SemanticWorkspaceSession {
         }
 
         let topology = semantic_topology.clone();
-        let reverse_imports = input.reverse_imports.unwrap_or_else(|| {
+        let reverse_imports = input.reverse_imports.clone().unwrap_or_else(|| {
             let mut rev: BTreeMap<ModuleId, BTreeSet<ModuleId>> = BTreeMap::new();
             for ((importer, _), target) in &resolved_imports_map {
                 rev.entry(target.clone()).or_default().insert(importer.clone());
@@ -9587,6 +9588,7 @@ impl SemanticWorkspaceSession {
             composed.checked_body = Some(checked_body);
             static_definitions_table.insert(Arc::new(composed));
         }
+        resolver.update_static_definitions(&static_definitions_table);
 
         struct ConstantDeclInfo<'a> {
             id: crate::static_constant::StaticConstantId,
@@ -10325,6 +10327,95 @@ impl SemanticWorkspaceSession {
                     static_constants_table.insert(published);
                 }
             }
+        }
+        resolver.update_static_constants(&static_constants_table);
+        resolver.update_static_values(&self.static_values);
+
+        for module_id in &value_import_order {
+            let Some(shard) = self.semantic_structure_shards.get(module_id).cloned() else {
+                continue;
+            };
+            if !semantic_work_modules.contains(module_id) {
+                continue;
+            }
+            let parsed_unit = &shard.source;
+            let mut ctx = CheckingContext::new_with_dispatch_ref(
+                Arc::make_mut(&mut self.store),
+                &hierarchy,
+                &resolver,
+                &declarations,
+                &dispatch,
+                module_id.clone(),
+            );
+            ctx.set_caller_package(semantic_topology.owning_package(module_id));
+            ctx.set_access_topology(semantic_topology.as_ref());
+            ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
+            ctx.attach_field_signatures(&field_signatures);
+            ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_enum_semantics(&enum_semantics);
+            ctx.attach_data_semantics(&data_semantics);
+            ctx.attach_associated_families(&associated_surfaces_table);
+            ctx.attach_conformance_semantics(&conformance_semantics);
+
+            if let Some(semantic_module) = input.semantic_linked.as_ref().and_then(|sl| sl.modules.get(module_id)) {
+                let linked_module = input
+                    .linked
+                    .modules
+                    .get(module_id)
+                    .expect("semantic module import authority must include its executable linked layout");
+                ctx.seed_symbolic_module_import_values(semantic_module, linked_module, &module_static_bindings);
+            } else if let Some(linked_module) = input.linked.modules.get(module_id) {
+                ctx.seed_linked_import_values(linked_module, &module_static_bindings);
+            }
+
+            for stmt in &parsed_unit.program.statements {
+                match stmt {
+                    Statement::Class(class_def) => {
+                        let decl_id = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                        if !blocked_declarations.contains(&decl_id) {
+                            check_class_field_initializers(&mut ctx, class_def);
+                        }
+                    }
+                    _ => {
+                        check_statement(&mut ctx, stmt);
+                    }
+                }
+            }
+
+            let body_range = parsed_unit.program.preamble.range;
+            let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
+            let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
+            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+                crate::checker::CallableAnalysisStatus::Partial
+            } else {
+                crate::checker::CallableAnalysisStatus::Complete
+            };
+            let analysis = ctx.finalize(callable_id.clone(), body_range, status);
+            let mut refreshed = crate::module_bindings::ModuleStaticBindingIndex::from_module_analysis(module_id, &parsed_unit.program, &analysis);
+            for (local_name, fact) in imported_module_binding_facts(&input, module_id, &module_static_bindings) {
+                refreshed.insert_imported_binding(&local_name, fact);
+            }
+            let refreshed = match crate::db::query::query_module_static_bindings(&mut self.db, Arc::new(refreshed), &self.store) {
+                QueryOutcome::Ready(product) => product,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            if let Some(old_analysis) = callable_analyses.get(&callable_id) {
+                if let Some(module_diags) = diagnostics_map.get_mut(module_id) {
+                    for diagnostic in old_analysis.diagnostics.iter() {
+                        if let Some(index) = module_diags.iter().position(|existing| existing == diagnostic) {
+                            module_diags.remove(index);
+                        }
+                    }
+                }
+            }
+            if !analysis.diagnostics.is_empty() {
+                diagnostics_map.entry(module_id.clone()).or_default().extend(analysis.diagnostics.iter().cloned());
+            }
+            module_static_bindings.insert(module_id.clone(), refreshed);
+            callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
         let attribute_formal_inputs = FormalQueryInputs {

@@ -162,10 +162,33 @@ fn checked_application_for_range(
     Ok(Some(application))
 }
 
-fn checked_proof_predicate_for_range(
-    body: &CheckedStaticBody,
+fn find_expression_analysis<'a>(
+    body: &'a CheckedStaticBody,
     range: telos_common::range::SourceRange,
-) -> Result<Option<&crate::checker::proof_predicate::ProofPredicateResolution>, ArtifactError> {
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Option<&'a crate::checker::analysis::ExpressionAnalysis> {
+    if !iteration_path.is_empty() {
+        if let Some(scoped) = body.static_iteration_products.get(iteration_path) {
+            if let Some((_, a)) = scoped.expressions.iter().find(|(_, a)| a.range == range) {
+                return Some(a);
+            }
+        }
+    }
+    body.expressions.iter().find(|(_, a)| a.range == range).map(|(_, a)| a)
+}
+
+fn checked_proof_predicate_for_range<'a>(
+    body: &'a CheckedStaticBody,
+    range: telos_common::range::SourceRange,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<Option<&'a crate::checker::proof_predicate::ProofPredicateResolution>, ArtifactError> {
+    if !iteration_path.is_empty() {
+        if let Some(scoped) = body.static_iteration_products.get(iteration_path) {
+            if let Some(predicate) = scoped.proof_predicates.values().find(|p| p.range == range) {
+                return Ok(Some(predicate));
+            }
+        }
+    }
     let mut expressions = body.expressions.iter().filter(|(_, analysis)| analysis.range == range).map(|(id, _)| *id);
     let Some(expression) = expressions.next() else {
         return Ok(None);
@@ -223,6 +246,16 @@ fn lower_application_node(
 }
 
 fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueStore, types: &TypeStore) -> Result<OperationalNode, ArtifactError> {
+    lower_expr_with_path(expr, body, values, types, &[])
+}
+
+fn lower_expr_with_path(
+    expr: &Expr,
+    body: &CheckedStaticBody,
+    values: &mut StaticValueStore,
+    types: &TypeStore,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<OperationalNode, ArtifactError> {
     match expr {
         Expr::Int { digits, radix, .. } => {
             let integer = BigInt::parse_bytes(digits.as_bytes(), *radix).ok_or_else(|| referential("invalid integer literal"))?;
@@ -251,10 +284,7 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             Ok(OperationalNode::Constant(val))
         }
         Expr::Var { .. } => {
-            let (_, analysis) = body
-                .expressions
-                .iter()
-                .find(|(_, a)| a.range == expr.range())
+            let analysis = find_expression_analysis(body, expr.range(), iteration_path)
                 .ok_or_else(|| referential("missing expression analysis for var"))?;
             if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
                 analysis.denotation.as_ref()
@@ -275,7 +305,7 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             }
         }
         Expr::TypeForm(_) => {
-            if let Some(predicate) = checked_proof_predicate_for_range(body, expr.range())? {
+            if let Some(predicate) = checked_proof_predicate_for_range(body, expr.range(), iteration_path)? {
                 return Ok(OperationalNode::ProofPredicate {
                     goal: predicate.goal.clone(),
                     result_type: predicate.result_type,
@@ -284,13 +314,8 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             if let Some(application) = checked_application_for_range(body, expr.range())? {
                 return lower_application_node(body, application, &mut std::collections::BTreeSet::new());
             }
-            let mut analyses = body.expressions.iter().filter(|(_, analysis)| analysis.range == expr.range());
-            let Some((_, analysis)) = analyses.next() else {
-                return Err(referential("unresolved type form expression"));
-            };
-            if analyses.next().is_some() {
-                return Err(referential("static type-form expression range is ambiguous"));
-            }
+            let analysis = find_expression_analysis(body, expr.range(), iteration_path)
+                .ok_or_else(|| referential("unresolved type form expression"))?;
             if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
                 analysis.denotation.as_ref()
             {
@@ -323,8 +348,8 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
                 BinaryOp::Or => StaticBinaryOp::Or,
                 _ => return Err(referential(format!("unsupported binary op {:?}", b.op))),
             };
-            let left = lower_expr(&b.left, body, values, types)?;
-            let right = lower_expr(&b.right, body, values, types)?;
+            let left = lower_expr_with_path(&b.left, body, values, types, iteration_path)?;
+            let right = lower_expr_with_path(&b.right, body, values, types, iteration_path)?;
             Ok(OperationalNode::Binary {
                 op,
                 left: Box::new(left),
@@ -338,18 +363,18 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
                 UnaryOp::BitNot => StaticUnaryOp::BitNot,
                 _ => return Err(referential(format!("unsupported unary op {:?}", u.op))),
             };
-            let operand = lower_expr(&u.expr, body, values, types)?;
+            let operand = lower_expr_with_path(&u.expr, body, values, types, iteration_path)?;
             Ok(OperationalNode::Unary {
                 op,
                 operand: Box::new(operand),
             })
         }
         Expr::If(if_expr) => {
-            let condition = lower_expr(&if_expr.condition, body, values, types)?;
-            let then_branch = lower_block(&if_expr.then_body, body, values, types)?;
+            let condition = lower_expr_with_path(&if_expr.condition, body, values, types, iteration_path)?;
+            let then_branch = lower_block_with_path(&if_expr.then_body, body, values, types, iteration_path)?;
             let else_branch = match &if_expr.else_body {
-                Some(IfElseBody::Block(block)) => Some(Box::new(lower_block(block, body, values, types)?)),
-                Some(IfElseBody::ElseIf(else_if)) => Some(Box::new(lower_expr(else_if, body, values, types)?)),
+                Some(IfElseBody::Block(block)) => Some(Box::new(lower_block_with_path(block, body, values, types, iteration_path)?)),
+                Some(IfElseBody::ElseIf(else_if)) => Some(Box::new(lower_expr_with_path(else_if, body, values, types, iteration_path)?)),
                 None => None,
             };
             Ok(OperationalNode::If {
@@ -359,10 +384,7 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             })
         }
         Expr::Assignment(assignment) => {
-            let (_, analysis) = body
-                .expressions
-                .iter()
-                .find(|(_, a)| a.range == expr.range())
+            let analysis = find_expression_analysis(body, expr.range(), iteration_path)
                 .ok_or_else(|| referential("missing expression analysis for assignment"))?;
             let binding = analysis.binding_write.ok_or_else(|| referential("missing binding_write on assignment"))?;
             let slot = body
@@ -370,7 +392,7 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
                 .get(&binding)
                 .copied()
                 .ok_or_else(|| referential("missing local slot for binding_write"))?;
-            let value = lower_expr(&assignment.value, body, values, types)?;
+            let value = lower_expr_with_path(&assignment.value, body, values, types, iteration_path)?;
             Ok(OperationalNode::WriteLocal(slot, Box::new(value)))
         }
         Expr::TupleLiteral(tuple) => {
@@ -378,7 +400,7 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             for entry in &tuple.entries {
                 match entry {
                     TupleLiteralEntry::Positional { expr, .. } => {
-                        elements.push(lower_expr(expr, body, values, types)?);
+                        elements.push(lower_expr_with_path(expr, body, values, types, iteration_path)?);
                     }
                     _ => return Err(referential("unsupported labeled/expand tuple literal in static body")),
                 }
@@ -399,7 +421,7 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             for el in &bracket.elements {
                 match el {
                     BracketLiteralElement::Element { expr: e, .. } => {
-                        elements.push(lower_expr(e, body, values, types)?);
+                        elements.push(lower_expr_with_path(e, body, values, types, iteration_path)?);
                     }
                     _ => return Err(referential("unsupported expansion in static sequence literal")),
                 }
@@ -410,6 +432,13 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
             })
         }
         _ => {
+            if let Some(analysis) = find_expression_analysis(body, expr.range(), iteration_path) {
+                if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
+                    analysis.denotation.as_ref()
+                {
+                    return Ok(OperationalNode::TypeForm(*ty));
+                }
+            }
             if let Some((id, _)) = body.expressions.iter().find(|(_, a)| a.range == expr.range()) {
                 if let Some(construction) = body.static_constructions.get(id) {
                     let target = match &construction.target {
@@ -445,11 +474,37 @@ fn lower_expr(expr: &Expr, body: &CheckedStaticBody, values: &mut StaticValueSto
 }
 
 fn lower_block(block: &LexicalBlock, body: &CheckedStaticBody, values: &mut StaticValueStore, types: &TypeStore) -> Result<OperationalNode, ArtifactError> {
-    let mut statements = Vec::with_capacity(block.body.len());
-    for statement in &block.body {
+    lower_block_with_path(block, body, values, types, &[])
+}
+
+fn lower_block_with_path(
+    block: &LexicalBlock,
+    body: &CheckedStaticBody,
+    values: &mut StaticValueStore,
+    types: &TypeStore,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<OperationalNode, ArtifactError> {
+    let statements = lower_statements_with_path(&block.body, body, values, types, iteration_path)?;
+    let local_count = body.local_slots.len() as u32;
+    Ok(OperationalNode::Block {
+        local_count,
+        statements,
+        result: None,
+    })
+}
+
+fn lower_statements_with_path(
+    statements_ast: &[Statement],
+    body: &CheckedStaticBody,
+    values: &mut StaticValueStore,
+    types: &TypeStore,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<Vec<OperationalNode>, ArtifactError> {
+    let mut statements = Vec::with_capacity(statements_ast.len());
+    for statement in statements_ast {
         match statement {
             Statement::Expr { expr, .. } => {
-                statements.push(lower_expr(expr, body, values, types)?);
+                statements.push(lower_expr_with_path(expr, body, values, types, iteration_path)?);
             }
             Statement::Let(binding) => {
                 if let Some(init) = &binding.value {
@@ -467,13 +522,13 @@ fn lower_block(block: &LexicalBlock, body: &CheckedStaticBody, values: &mut Stat
                         .get(&binding_id)
                         .copied()
                         .ok_or_else(|| referential("missing local slot for let binding"))?;
-                    let val = lower_expr(init, body, values, types)?;
+                    let val = lower_expr_with_path(init, body, values, types, iteration_path)?;
                     statements.push(OperationalNode::WriteLocal(slot, Box::new(val)));
                 }
             }
             Statement::Return(ret) => {
                 let val = match &ret.value {
-                    Some(e) => Some(Box::new(lower_expr(e, body, values, types)?)),
+                    Some(e) => Some(Box::new(lower_expr_with_path(e, body, values, types, iteration_path)?)),
                     None => None,
                 };
                 statements.push(OperationalNode::Return(val));
@@ -481,15 +536,31 @@ fn lower_block(block: &LexicalBlock, body: &CheckedStaticBody, values: &mut Stat
             Statement::Throw { .. } => {
                 statements.push(OperationalNode::Raise);
             }
+            Statement::For(for_stmt) => {
+                let lane = for_stmt.lanes.first().ok_or_else(|| referential("for loop has no lanes"))?;
+                let resolution = body
+                    .static_iteration_lanes
+                    .values()
+                    .find(|res| res.source_range == lane.iter.range())
+                    .ok_or_else(|| referential("missing static iteration lane for loop"))?;
+                let crate::checker::static_iteration::StaticIterationItemDomain::FiniteExact(items) = &resolution.item_domain else {
+                    return Err(referential("unsupported non-exact static loop iteration"));
+                };
+                let source_expression = resolution.source_expression;
+                for item_idx in 0..items.len() {
+                    let mut step_path = iteration_path.to_vec();
+                    step_path.push(crate::checker::static_iteration::StaticIterationPathStep {
+                        source_expression,
+                        item_index: item_idx,
+                    });
+                    let mut unrolled = lower_statements_with_path(&for_stmt.body, body, values, types, &step_path)?;
+                    statements.append(&mut unrolled);
+                }
+            }
             _ => return Err(referential("unsupported statement in static block")),
         }
     }
-    let local_count = body.local_slots.len() as u32;
-    Ok(OperationalNode::Block {
-        local_count,
-        statements,
-        result: None,
-    })
+    Ok(statements)
 }
 
 fn register_extra_type_root(

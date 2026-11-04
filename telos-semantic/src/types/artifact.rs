@@ -542,6 +542,15 @@ impl<'identity> ExportIds<'identity> {
                 origin: self.ty(*origin)?,
                 arguments: self.args(arguments)?,
             },
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => TypeV1::StaticApplication {
+                definition: declaration_out(definition, &self.identity)?,
+                arguments: self.types(arguments)?,
+                result_kind: self.kind(*result_kind)?,
+            },
             TypeData::ExactCase { variant, enum_type } => TypeV1::ExactCase {
                 variant: self.variant(*variant)?,
                 enum_type: self.ty(*enum_type)?,
@@ -681,6 +690,15 @@ impl<'identity> ExportIds<'identity> {
             ScopedTypeData::Applied { origin, arguments } => ScopedTypeV1::Applied {
                 origin: self.scoped(*origin)?,
                 arguments: self.scopes(arguments)?,
+            },
+            ScopedTypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => ScopedTypeV1::StaticApplication {
+                definition: declaration_out(definition, &self.identity)?,
+                arguments: self.scopes(arguments)?,
+                result_kind: self.kind(*result_kind)?,
             },
             ScopedTypeData::Union(members) => {
                 let mut members = self.scopes(members)?;
@@ -1022,6 +1040,11 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                         self.visit_static_argument(argument)?;
                     }
                 }
+                TypeData::StaticApplication { arguments, .. } => {
+                    for argument in arguments.iter().copied() {
+                        self.visit_type(argument)?;
+                    }
+                }
                 TypeData::ExactCase { variant, enum_type } => {
                     self.visit_variant(variant)?;
                     self.visit_type(enum_type)?;
@@ -1340,6 +1363,11 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                 ScopedTypeData::Free(value) => self.visit_type(value)?,
                 ScopedTypeData::Applied { origin, arguments } => {
                     self.visit_scoped(origin)?;
+                    for argument in arguments.iter().copied() {
+                        self.visit_scoped(argument)?;
+                    }
+                }
+                ScopedTypeData::StaticApplication { arguments, .. } => {
                     for argument in arguments.iter().copied() {
                         self.visit_scoped(argument)?;
                     }
@@ -2551,6 +2579,15 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 origin: self.ty(*origin)?,
                 arguments: self.args(arguments)?,
             },
+            TypeV1::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => TypeData::StaticApplication {
+                definition: declaration_in_with_allocation_budget(definition, self.allocations, self.owner_catalog)?,
+                arguments: self.type_list(arguments)?,
+                result_kind: self.kind(*result_kind)?,
+            },
             TypeV1::ExactCase { variant, enum_type } => TypeData::ExactCase {
                 variant: self.variant(*variant)?,
                 enum_type: self.ty(*enum_type)?,
@@ -2713,6 +2750,21 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 origin: self.scoped(*origin)?,
                 arguments: self.scope_list(arguments)?,
             },
+            ScopedTypeV1::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let result_kind = self.kind(*result_kind)?;
+                if result_kind != KindId::TYPE {
+                    return Err(invalid("static type application must return Type"));
+                }
+                ScopedTypeData::StaticApplication {
+                    definition: declaration_in_with_allocation_budget(definition, self.allocations, self.owner_catalog)?,
+                    arguments: self.scope_list(arguments)?,
+                    result_kind,
+                }
+            }
             ScopedTypeV1::Union { members } => ScopedTypeData::Union(self.scope_list(members)?),
             ScopedTypeV1::Tuple { elements } => ScopedTypeData::Tuple(self.scoped_elements(elements)?),
             ScopedTypeV1::Record { fields } => ScopedTypeData::Record(self.scoped_fields(fields)?),
@@ -2852,6 +2904,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             | TypeData::Callable(_)
             | TypeData::Family(_)
             | TypeData::ExactCase { .. }
+            | TypeData::StaticApplication { .. }
             | TypeData::TupleFromPacks { .. }
             | TypeData::PackFromPacks { .. }
             | TypeData::CallableFromPacks { .. }
@@ -2868,6 +2921,18 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             _ => {}
         }
         match data {
+            TypeData::StaticApplication {
+                arguments,
+                result_kind,
+                ..
+            } => {
+                if *result_kind != KindId::TYPE || kind != *result_kind {
+                    return Err(invalid("static type application must return Type"));
+                }
+                for &argument in arguments.iter() {
+                    proper(argument)?;
+                }
+            }
             TypeData::Tuple(value) => {
                 for element in &value.elements {
                     proper(element.ty)?;
@@ -3950,6 +4015,11 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
                 }
                 ScopedTypeData::PackProjection { subject, .. } => self.walk(*subject, context, next)?,
                 ScopedTypeData::Lambda(lambda) => self.lambda(*lambda, context, next)?,
+                ScopedTypeData::StaticApplication { arguments, .. } => {
+                    for &argument in arguments.iter() {
+                        self.walk(argument, context, next)?;
+                    }
+                }
             }
             Ok(())
         }

@@ -732,6 +732,7 @@ pub fn contains_any_type_parameter(store: &TypeStore, ty: TypeId) -> bool {
             ScopedTypeData::Applied { origin, arguments } => {
                 scoped_contains_any_type_parameter(store, *origin) || arguments.iter().any(|&argument| scoped_contains_any_type_parameter(store, argument))
             }
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| scoped_contains_any_type_parameter(store, argument)),
             ScopedTypeData::Union(members) => members.iter().any(|&member| scoped_contains_any_type_parameter(store, member)),
             ScopedTypeData::Tuple(elements) => elements.iter().any(|element| scoped_contains_any_type_parameter(store, element.ty)),
             ScopedTypeData::Record(fields) => fields.iter().any(|field| scoped_contains_any_type_parameter(store, field.ty)),

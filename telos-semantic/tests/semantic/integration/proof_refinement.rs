@@ -4,7 +4,7 @@ use telos_semantic::{
     diagnostic::DiagnosticCode,
     identity::DispatchSide,
     static_eval::{StaticEvalOutcome, StaticEvaluator},
-    static_value::{StaticValueData, StaticValueStore},
+    static_value::StaticValueData,
     types::id::TypeId,
 };
 
@@ -39,11 +39,11 @@ fn evaluate_type(fixture: &crate::semantic::support::WorkspaceAnalysisFixture, n
     if !checked.diagnostics.is_empty() {
         return Err(format!("diagnostics in {name}: {:?}", checked.diagnostics));
     }
-    let mut values = StaticValueStore::new();
+    let mut values = (**snapshot.static_values()).clone();
     let mut budget = QueryBudget::default();
     let cancellation = CancellationToken::new();
     let mut types = std::sync::Arc::clone(&snapshot.store);
-    let outcome = StaticEvaluator::new(checked, &mut values, &mut budget, &cancellation, &[])
+    let mut evaluator = StaticEvaluator::new(checked, &mut values, &mut budget, &cancellation, &[])
         .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
         .with_hierarchy(snapshot.hierarchy().as_ref())
         .with_conformance(
@@ -53,14 +53,15 @@ fn evaluate_type(fixture: &crate::semantic::support::WorkspaceAnalysisFixture, n
             &snapshot.declarations,
         )
         .with_static_definitions(snapshot.static_definitions())
-        .evaluate();
+        .with_static_constants(snapshot.static_constants());
+    let outcome = evaluator.evaluate();
     match outcome {
         StaticEvalOutcome::Reduced(value) => match values.get(value) {
             Ok(StaticValueData::Type(ty)) => Ok(*ty),
             other => Err(format!("{name} reduced to a non-type value: {other:?}")),
         },
         StaticEvalOutcome::ReducedKinded(ty) => Ok(ty),
-        other => Err(format!("{name} did not reduce: {other:?}")),
+        other => Err(format!("{name} did not reduce: {other:?}; trace: {:?}", evaluator.trace())),
     }
 }
 
@@ -73,6 +74,103 @@ fn projection_in_proven_conformance_branch_checks_and_reduces() {
     let expected = evaluate_type(&fixture, "Expected").expect("Bool type value");
     let product = evaluate_type(&fixture, "ConcreteProduct").expect("proven branch reduces to the law output");
     assert_eq!(product, expected, "Product<Int, String> must reduce to ProductLaw output Bool");
+}
+
+#[test]
+fn static_type_tuple_iteration_preserves_each_row_for_indexing_and_equivalence() {
+    let source = r#"
+data Length()
+data Area()
+data Volume()
+
+type Laws = ((Length, Volume), (Volume, Area))
+
+type Selected: Type {
+  for law at i in Laws {
+    if Equivalent<law[i], Area> {
+      return law[i]
+    }
+  }
+  throw Error.new("missing law")
+}
+
+type Expected: Type = Area
+type Result: Type = Selected<>
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+
+    let laws = fixture.analysis.snapshot.type_aliases.get(&fixture.decl("main", "Laws")).expect("checked law tuple alias");
+    let rows = match fixture.analysis.snapshot.store().get(laws.form) {
+        telos_semantic::types::store::TypeData::Tuple(tuple) => tuple.elements.iter().map(|entry| entry.ty).collect::<Vec<_>>(),
+        other => panic!("expected a tuple of law rows, got {other:?}"),
+    };
+    let selected = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "Selected"))
+        .and_then(|definition| definition.checked_body.as_ref())
+        .expect("checked static law resolver");
+    assert!(
+        selected.static_iteration_lanes.values().any(|lane| lane.item_type_forms.as_deref().is_some_and(|forms| forms == rows)),
+        "the checked iteration lane must preserve the ordered canonical row forms: {:?}",
+        selected.static_iteration_lanes
+    );
+    assert_ne!(rows[0], rows[1], "fixture rows must have distinct canonical identities");
+    let scoped_results = selected
+        .static_iteration_products
+        .iter()
+        .map(|(path, products)| {
+            assert_eq!(path.len(), 1, "top-level rows have a one-step iteration path");
+            let item_index = path[0].item_index;
+            let proof = products.proof_predicates.values().next().expect("row-specific Equivalent goal");
+            let (left, right) = match &proof.goal {
+                telos_semantic::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => (*left, *right),
+                other => panic!("expected Equivalent, got {other:?}"),
+            };
+            let indexed_form = products
+                .expressions
+                .values()
+                .find(|analysis| source.get(analysis.range.start..analysis.range.end) == Some("law[i]"))
+                .and_then(|analysis| analysis.denotation.as_ref())
+                .and_then(|denotation| match denotation {
+                    telos_semantic::types::denotation::SemanticDenotation::TypeForm(form)
+                    | telos_semantic::types::denotation::SemanticDenotation::StaticTerm(form) => Some(*form),
+                    _ => None,
+                })
+                .expect("row-specific tuple index result");
+            assert_eq!(indexed_form, left, "the proof must consume this row's indexed type");
+            (item_index, left, left == right)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(scoped_results.len(), 2, "each exact row has its own checked products");
+    assert_eq!(scoped_results[0].0, 0);
+    assert_eq!(scoped_results[1].0, 1);
+    assert_ne!(scoped_results[0].1, scoped_results[1].1, "tuple indexing selects distinct row elements");
+    assert!(!scoped_results[0].2, "the first row does not prove the predicate");
+    assert!(scoped_results[1].2, "the second row proves the predicate");
+    assert_eq!(evaluate_type(&fixture, "Result"), evaluate_type(&fixture, "Expected"));
+}
+
+#[test]
+fn static_type_tuple_iteration_rejects_out_of_range_index() {
+    let source = r#"
+data Length()
+data Area()
+type Rows = ((Length, Area), (Area, Length))
+
+type InvalidIndex: Type {
+  for law in Rows {
+    return law[2]
+  }
+}
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    let errors = diagnostics(&fixture);
+    assert!(
+        errors.iter().any(|diagnostic| diagnostic.contains("AnnotationUnresolved")),
+        "out-of-range type indexing must be diagnosed: {errors:#?}"
+    );
 }
 
 #[test]
@@ -253,6 +351,281 @@ fn const_product_reaches_projected_canonical_statically() {
         "a class-side send on an evidenced projection must resolve statically: {:#?}",
         diagnostics(&fixture)
     );
+}
+
+#[test]
+fn generic_static_type_application_preserves_signature_and_assumed_class_side_evidence() {
+    let source = r#"
+trait CanonicalKind {
+  Self.canonical -> Self
+}
+
+data KindA()
+data KindB()
+
+impl CanonicalKind for KindA {
+  Self.canonical -> KindA { KindA() }
+}
+
+type Product<A: Type, B: Type>: Type {
+  if Equivalent<A, KindA> {
+    if Equivalent<B, KindB> {
+      return KindA
+    }
+  }
+  throw Error.new("MissingKindLaw.product")
+}
+
+class Resolver {
+  Self.resolve<A: Type, B: Type>() -> Product<A, B>
+    where Product<A, B> |= CanonicalKind
+  {
+    Product<A, B>.canonical
+  }
+}
+
+type ExactProduct: Type = Product<KindA, KindB>
+type Expected: Type = KindA
+let exact: Product<KindA, KindB> = KindA()
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+    let expected = evaluate_type(&fixture, "Expected").expect("expected kind must reduce");
+    assert_eq!(evaluate_type(&fixture, "ExactProduct"), Ok(expected));
+
+    let exact_body = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "ExactProduct"))
+        .and_then(|definition| definition.checked_body.as_ref())
+        .expect("checked concrete application body");
+    let application = exact_body
+        .static_applications
+        .iter()
+        .find(|application| application.target == fixture.decl("main", "Product"))
+        .expect("the evaluator retains the checked Product application");
+    let application_expression = exact_body.expressions.get(&application.expression).expect("application expression row");
+    assert_eq!(source.get(application_expression.range.start..application_expression.range.end), Some("Product<KindA, KindB>"));
+
+    let resolve_callable_id = fixture
+        .analysis
+        .snapshot
+        .callable_analyses
+        .keys()
+        .find(|id| format!("{id:?}").contains("resolve"))
+        .expect("resolve callable");
+    let resolve = &fixture.analysis.snapshot.callable_analyses[resolve_callable_id];
+
+    let receiver_expr = resolve
+        .expressions
+        .values()
+        .find(|expr| source.get(expr.range.start..expr.range.end) == Some("Product<A, B>"))
+        .expect("receiver expression Product<A, B>");
+    let receiver_form = match &receiver_expr.denotation {
+        Some(telos_semantic::types::denotation::SemanticDenotation::TypeForm(form)) => *form,
+        other => panic!("expected TypeForm denotation for receiver, got {other:?}"),
+    };
+    match fixture.analysis.snapshot.store().get(receiver_form) {
+        telos_semantic::types::store::TypeData::StaticApplication { definition, arguments, .. } => {
+            assert_eq!(definition.name.as_ref(), "Product");
+            assert_eq!(arguments.len(), 2);
+        }
+        other => panic!("expected TypeData::StaticApplication for receiver form, got {other:?}"),
+    };
+
+    let send_expr = resolve
+        .expressions
+        .values()
+        .find(|expr| source.get(expr.range.start..expr.range.end) == Some("Product<A, B>.canonical"))
+        .expect("send expression Product<A, B>.canonical");
+    let callable = send_expr.callable.as_ref().expect("resolved callable for .canonical");
+    assert_eq!(callable.owner.try_declaration().map(|d| d.name.as_ref()), Some("CanonicalKind"));
+    assert_eq!(callable.side, DispatchSide::Class);
+
+    let trait_dispatch = send_expr.trait_dispatch.as_ref().expect("assumed trait dispatch for .canonical");
+    match trait_dispatch {
+        telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(assumed) => {
+            assert_eq!(assumed.conformance.subject, telos_semantic::types::TypeTerm::Canonical(receiver_form));
+            assert_eq!(assumed.conformance.trait_ref.declaration.name.as_ref(), "CanonicalKind");
+        }
+        other => panic!("expected Assumed trait dispatch, got {other:?}"),
+    }
+}
+
+#[test]
+fn concrete_static_type_application_reads_checked_constant_in_binding_annotation() {
+    let source = r#"
+data Input()
+data Output()
+type Validation: Bool = true
+const valid: Bool = Validation<>
+type Select<T: Type>: Type {
+  if not valid { throw Error.new("invalid") }
+  if Equivalent<T, Input> { return Output }
+  throw Error.new("missing")
+}
+type Exact: Type = Select<Input>
+type Expected: Type = Output
+let selected: Select<Input> = Output()
+"#;
+    let positive_guard = source.replace(
+        "if not valid { throw Error.new(\"invalid\") }\n  if Equivalent<T, Input> { return Output }",
+        "if valid { if Equivalent<T, Input> { return Output } }",
+    );
+    let positive_fixture = WorkspaceFixture::new().module("main", positive_guard.as_str()).analyze();
+    assert!(
+        diagnostics(&positive_fixture).is_empty(),
+        "a positive constant guard must reduce: {:#?}",
+        diagnostics(&positive_fixture)
+    );
+    let literal_guard = source.replace("const valid: Bool = Validation<>", "const valid: Bool = true");
+    let literal_fixture = WorkspaceFixture::new().module("main", literal_guard.as_str()).analyze();
+    assert!(diagnostics(&literal_fixture).is_empty(), "a literal constant guard must reduce: {:#?}", diagnostics(&literal_fixture));
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    let constant_id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
+    let constant = fixture.analysis.snapshot.static_constant(&constant_id).expect("checked validation constant");
+    assert!(constant.value.is_some(), "validation constant must reduce: {:?}", constant.outcome);
+    let select = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "Select"))
+        .and_then(|definition| definition.checked_body.as_ref())
+        .expect("checked Select body");
+    assert!(
+        select.static_constant_bindings.values().any(|symbol| symbol == &constant_id.0),
+        "the checked body must retain the constant binding: {:?}",
+        select.static_constant_bindings
+    );
+    let guard = select.expressions.values().find(|expression| source.get(expression.range.start..expression.range.end) == Some("not valid"))
+        .expect("checked guard expression");
+    let operand = select.expressions.values().find(|expression| source.get(expression.range.start..expression.range.end) == Some("valid"))
+        .expect("checked guard operand");
+    assert!(guard.callable.is_some(), "the checked guard needs callable authority: {guard:?}; operand: {operand:?}");
+    let expected = evaluate_type(&fixture, "Expected").expect("expected type must reduce");
+    assert_eq!(evaluate_type(&fixture, "Exact"), Ok(expected));
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+}
+
+#[test]
+fn concrete_static_type_application_reads_imported_constant() {
+    let fixture = WorkspaceFixture::new()
+        .module("validation", "type Validation: Bool = true\nconst valid: Bool = Validation<>\nexport valid\n")
+        .module("resolver", r#"
+from validation import valid
+data Input()
+data Output()
+type Select<T: Type>: Type {
+  if not valid { throw Error.new("invalid") }
+  if Equivalent<T, Input> { return Output }
+  throw Error.new("missing")
+}
+export Input, Output, Select
+"#)
+        .module("main", r#"
+from resolver import Input, Output, Select
+let selected: Select<Input> = Output()
+"#)
+        .analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+}
+
+#[test]
+fn concrete_static_type_application_specializes_tuple_iteration() {
+    let source = r#"
+data Input()
+data Output()
+data Other()
+type Rows = ((Other, Input), (Input, Output))
+type Lookup<T: Type>: Type {
+  for row in Rows {
+    if Equivalent<row[0], T> { return row[1] }
+  }
+  throw Error.new("missing")
+}
+type Exact: Type = Lookup<Input>
+type Expected: Type = Output
+let selected: Lookup<Input> = Output()
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+    let expected = evaluate_type(&fixture, "Expected").expect("expected type must reduce");
+    assert_eq!(evaluate_type(&fixture, "Exact"), Ok(expected));
+}
+
+#[test]
+fn nested_static_tuple_iteration_compares_indices_and_rows() {
+    let source = r#"
+data A()
+data B()
+data C()
+type Rows = ((A, B), (A, C))
+type Validate: Bool {
+  for left at i in Rows {
+    for right at j in Rows {
+      if i < j {
+        if Equivalent<left[0], right[0]> and Equivalent<left[1], right[1]> { return false }
+        if Equivalent<left[0], right[1]> and Equivalent<left[1], right[0]> { return false }
+        if Equivalent<left[0], right[0]> {
+          if Equivalent<left[1], right[1]> or Equivalent<left[1], right[0]> { return false }
+        }
+      }
+    }
+  }
+  true
+}
+const valid: Bool = Validate<>
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
+    let constant = fixture.analysis.snapshot.static_constant(&id).expect("validation constant");
+    let value = constant.value.unwrap_or_else(|| panic!("validation must reduce: {:?}", constant.outcome));
+    assert_eq!(fixture.analysis.snapshot.static_values().get(value), Ok(&StaticValueData::Bool(true)));
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+    let snapshot = &fixture.analysis.snapshot;
+    let definition = snapshot.static_definition(&fixture.decl("main", "Validate")).expect("validation definition");
+    let body = definition.checked_body.as_ref().expect("checked validation body");
+    let mut values = (**snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+        .expect("validation canonical program");
+    let mut types = std::sync::Arc::clone(&snapshot.store);
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut evaluator = StaticEvaluator::for_canonical_definition(&definition.definition, &program, &mut values, &mut budget, &cancellation, &[])
+        .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_static_definitions(snapshot.static_definitions())
+        .with_static_constants(snapshot.static_constants())
+        .with_hierarchy(snapshot.hierarchy().as_ref());
+    let result = evaluator.evaluate();
+    let StaticEvalOutcome::Reduced(value) = result else { panic!("canonical validation did not reduce: {result:?}") };
+    assert_eq!(values.get(value), Ok(&StaticValueData::Bool(true)));
+}
+
+#[test]
+fn nested_static_tuple_iteration_scales_past_single_digit_indices() {
+    let mut source = String::new();
+    for i in 0..27 {
+        source.push_str(&format!("data K{i}()\n"));
+    }
+    source.push_str("type Rows = (\n");
+    for i in 0..27 {
+        source.push_str(&format!("  (K{i}, K{i}),\n"));
+    }
+    source.push_str(")\n\
+type Validate: Bool {\n\
+  for left at i in Rows {\n\
+    for right at j in Rows {\n\
+      if i < j { if Equivalent<left[0], right[0]> { return false } }\n\
+    }\n\
+  }\n\
+  true\n\
+}\n\
+const valid: Bool = Validate<>\n");
+    let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
+    let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
+    let constant = fixture.analysis.snapshot.static_constant(&id).expect("validation constant");
+    let value = constant.value.unwrap_or_else(|| panic!("validation must reduce: {:?}", constant.outcome));
+    assert_eq!(fixture.analysis.snapshot.static_values().get(value), Ok(&StaticValueData::Bool(true)));
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
 }
 
 #[test]

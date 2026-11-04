@@ -187,6 +187,13 @@ pub struct ScopedCallableTypeRef {
     pub return_type: ScopedTypeNodeId,
 }
 
+/// Open application of a Type-returning static definition inside a type lambda.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct ScopedStaticTypeApplicationRef {
+    pub definition: crate::identity::StableDeclarationRef,
+    pub arguments: Box<[ScopedTypeNodeId]>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum ScopedTypeNode {
     /// Lambda-bound variable; depth 0 is the innermost binder.
@@ -243,6 +250,8 @@ pub enum ScopedTypeNode {
         positionals: ScopedTypeNodeId,
         labeled: ScopedTypeNodeId,
     },
+    /// Symbolic Type-returning static definition application.
+    StaticApplication(ScopedStaticTypeApplicationRef),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

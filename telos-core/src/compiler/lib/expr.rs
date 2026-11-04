@@ -2531,11 +2531,17 @@ impl<'vm> Compiler<'vm> {
                     }
                     None => match &type_annotation.expr {
                         telos_ast::ast::TypeAnnotationExpr::Reference(sym_ref) => {
-                            let sym = self.vm.interner.intern(sym_ref.leaf_name());
-                            self.emit_global_reference(sym, sym_ref.range)?;
+                            if self.is_class_side_receiver {
+                                self.emit(Bytecode::Nil, sym_ref.range);
+                            } else {
+                                let sym = self.vm.interner.intern(sym_ref.leaf_name());
+                                self.emit_global_reference(sym, sym_ref.range)?;
+                            }
                         }
                         telos_ast::ast::TypeAnnotationExpr::Application { origin, .. } => {
-                            if let telos_ast::ast::TypeAnnotationExpr::Reference(sym_ref) = &origin.expr {
+                            if self.is_class_side_receiver {
+                                self.emit(Bytecode::Nil, type_annotation.range);
+                            } else if let telos_ast::ast::TypeAnnotationExpr::Reference(sym_ref) = &origin.expr {
                                 let sym = self.vm.interner.intern(sym_ref.leaf_name());
                                 self.emit_global_reference(sym, sym_ref.range)?;
                             } else {

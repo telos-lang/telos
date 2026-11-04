@@ -2325,6 +2325,7 @@ fn project_type_form_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> B
                 snapshot.store.get(*form),
                 telos_semantic::types::store::TypeData::AssociatedProjection(_)
                     | telos_semantic::types::store::TypeData::TypeMemberProjection(_)
+                    | telos_semantic::types::store::TypeData::StaticApplication { .. }
             ) {
                 projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
             }

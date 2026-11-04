@@ -230,6 +230,29 @@ fn normalize_type_inner(
 
     match store.get(ty).clone() {
         TypeData::AssociatedProjection(projection) => normalize_projection(store, ty, projection, context),
+        TypeData::StaticApplication { definition, arguments, result_kind } => {
+            let mut symbolic = false;
+            let mut normalized_arguments = Vec::with_capacity(arguments.len());
+            for &argument in arguments.iter() {
+                let result = normalize_type(store, argument, context);
+                symbolic |= result.is_symbolic();
+                let Some(arg_ty) = result.type_id() else { return result };
+                normalized_arguments.push(arg_ty);
+            }
+            let normalized = store.intern_with_kind(
+                TypeData::StaticApplication {
+                    definition,
+                    arguments: normalized_arguments.into_boxed_slice(),
+                    result_kind,
+                },
+                result_kind,
+            );
+            if symbolic {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
+            }
+        }
         TypeData::Applied { origin, arguments } => {
             let origin = match normalize_type(store, origin, context) {
                 result @ (ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)) => result,

@@ -2034,6 +2034,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
             source_type: pick(4, int, string),
             mode: telos_semantic::StaticIterationMode::PackValues,
             item_domain: telos_semantic::StaticIterationItemDomain::Unknown(TypeKnowledge::established(pick(5, string, int), EvidenceOrigin::Flow)),
+            item_type_forms: None,
         },
     )]);
     let predicates = BTreeMap::from([(
@@ -2094,6 +2095,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
         static_iteration_lanes: Arc::new(lanes),
+        static_iteration_products: Arc::new(Default::default()),
         proof_predicates: Arc::new(predicates),
         parameter_bindings: Arc::new(BTreeMap::new()),
         kinded_parameters: Arc::new(BTreeMap::new()),

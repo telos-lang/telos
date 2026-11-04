@@ -358,6 +358,8 @@ pub struct CheckedStaticBody {
     /// Owner-local definitions for every frozen rigid referenced by these proofs.
     pub local_proof_graph: Arc<crate::types::proof::CallableProofGraph>,
     pub static_iteration_lanes: Arc<crate::checker::static_iteration::StaticIterationLaneResolutionIndex>,
+    /// Exact expression, nested-lane, and proof products by static iteration path.
+    pub static_iteration_products: Arc<crate::checker::static_iteration::StaticIterationScopedProductIndex>,
     pub proof_predicates: Arc<crate::checker::proof_predicate::ProofPredicateResolutionIndex>,
     pub parameter_bindings: Arc<BTreeMap<u32, BindingId>>,
     pub kinded_parameters: Arc<BTreeMap<u32, TypeParameterId>>,

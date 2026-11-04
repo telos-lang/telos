@@ -30,7 +30,9 @@ pub struct LinkedTypeResolver {
     associated_type_members: Arc<RwLock<AssociatedTypeMemberProducts>>,
     static_case_catalogs: Arc<RwLock<BTreeMap<crate::identity::StaticDomainDeclarationId, Arc<crate::static_case::StaticDomainCaseCatalogProduct>>>>,
     static_case_signatures: Arc<RwLock<crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>>>,
-    static_definitions: Arc<RwLock<BTreeMap<DeclarationId, Arc<crate::static_definition::StaticDefinitionProduct>>>>,
+    static_definitions: Arc<RwLock<Arc<crate::static_definition::StaticDefinitionTable>>>,
+    static_constants: Arc<RwLock<Arc<crate::static_constant::StaticConstantTable>>>,
+    static_values: Arc<RwLock<Arc<crate::static_value::StaticValueStore>>>,
 }
 
 impl LinkedTypeResolver {
@@ -60,7 +62,9 @@ impl LinkedTypeResolver {
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
             static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
-            static_definitions: Arc::new(RwLock::new(BTreeMap::new())),
+            static_definitions: Arc::new(RwLock::new(Arc::new(crate::static_definition::StaticDefinitionTable::new()))),
+            static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
+            static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
         }
     }
 
@@ -87,7 +91,9 @@ impl LinkedTypeResolver {
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
             static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
-            static_definitions: Arc::new(RwLock::new(BTreeMap::new())),
+            static_definitions: Arc::new(RwLock::new(Arc::new(crate::static_definition::StaticDefinitionTable::new()))),
+            static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
+            static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
         }
     }
 
@@ -117,7 +123,9 @@ impl LinkedTypeResolver {
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
             static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
-            static_definitions: Arc::new(RwLock::new(BTreeMap::new())),
+            static_definitions: Arc::new(RwLock::new(Arc::new(crate::static_definition::StaticDefinitionTable::new()))),
+            static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
+            static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
         }
     }
 
@@ -203,10 +211,21 @@ impl LinkedTypeResolver {
     /// stable declaration and signature are already final at this stage.
     pub fn update_static_definitions(&self, definitions: &crate::static_definition::StaticDefinitionTable) {
         if let Ok(mut current) = self.static_definitions.write() {
-            *current = definitions
-                .iter()
-                .map(|(declaration, product)| (declaration.clone(), product.clone()))
-                .collect();
+            *current = Arc::new(definitions.clone());
+        }
+    }
+
+    /// Publishes the snapshot's evaluated static constant products.
+    pub fn update_static_constants(&self, constants: &crate::static_constant::StaticConstantTable) {
+        if let Ok(mut current) = self.static_constants.write() {
+            *current = Arc::new(constants.clone());
+        }
+    }
+
+    /// Publishes the snapshot's static value store.
+    pub fn update_static_values(&self, values: &crate::static_value::StaticValueStore) {
+        if let Ok(mut current) = self.static_values.write() {
+            *current = Arc::new(values.clone());
         }
     }
 
@@ -223,6 +242,18 @@ impl LinkedTypeResolver {
 impl TypeResolver for LinkedTypeResolver {
     fn resolve_static_definition(&self, declaration: &DeclarationId) -> Option<Arc<crate::static_definition::StaticDefinitionProduct>> {
         self.static_definitions.read().ok()?.get(declaration).cloned()
+    }
+
+    fn static_definitions_table(&self) -> Option<Arc<crate::static_definition::StaticDefinitionTable>> {
+        self.static_definitions.read().ok().map(|d| Arc::clone(&*d))
+    }
+
+    fn static_constants_table(&self) -> Option<Arc<crate::static_constant::StaticConstantTable>> {
+        self.static_constants.read().ok().map(|c| Arc::clone(&*c))
+    }
+
+    fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
+        self.static_values.read().ok().map(|v| (**v).clone())
     }
 
     fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {

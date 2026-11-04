@@ -130,6 +130,21 @@ fn scoped_type_signature_tokens(
             tokens.push(punctuation(">"));
             tokens
         }
+        ScopedTypeData::StaticApplication {
+            definition,
+            arguments,
+            ..
+        } => {
+            let mut tokens = vec![signature_token(ApiTokenKind::Type, definition.name.as_ref(), None), punctuation("<")];
+            for (index, argument) in arguments.iter().enumerate() {
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
+                tokens.extend(scoped_type_signature_tokens(*argument, store, identity_context, snapshot, binders, active));
+            }
+            tokens.push(punctuation(">"));
+            tokens
+        }
         ScopedTypeData::Union(members) => {
             let mut tokens = Vec::new();
             for (index, member) in members.iter().enumerate() {

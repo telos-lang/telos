@@ -156,6 +156,25 @@ fn materialize_type_inner(
                 .apply_static_form(origin, &arguments)
                 .map_err(|_| TypeMaterializationError::TypeApplication)
         }
+        TypeData::StaticApplication {
+            definition,
+            arguments,
+            result_kind,
+        } => {
+            let arguments = arguments
+                .iter()
+                .map(|&argument| materialize_type_inner(store, argument, instantiation, row_mode, visiting_rows))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_boxed_slice();
+            Ok(store.intern_with_kind(
+                TypeData::StaticApplication {
+                    definition,
+                    arguments,
+                    result_kind,
+                },
+                result_kind,
+            ))
+        }
         TypeData::ExactCase { variant, enum_type } => {
             let enum_type = materialize_type_inner(store, enum_type, instantiation, row_mode, visiting_rows)?;
             let variant = store.variant_identity(variant).clone();

@@ -7,7 +7,7 @@ use crate::codec::{BinaryReader, BinaryWriter};
 use crate::error::{ArtifactError, ValidationError};
 use crate::limits::ValidationLimits;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use telos_type_meta::header::{ArtifactIdentityScheme, MetadataProfile};
+use telos_type_meta::header::{ArtifactIdentityScheme, MetadataProfile, supports_type_metadata_schema};
 use telos_type_meta::{SemanticMetadataBundle, TYPE_METADATA_SCHEMA_VERSION};
 
 mod preflight;
@@ -89,7 +89,7 @@ fn validate_envelope(wrapper: u16, inner: u16, profile: MetadataProfile, identit
     if *identity != ArtifactIdentityScheme::V1Standard {
         return Err(MetadataSectionError::NonStandardIdentityMode(identity.clone()));
     }
-    if u32::from(wrapper) != METADATA_SECTION_SCHEMA_V1 || u32::from(inner) != TYPE_METADATA_SCHEMA_VERSION {
+    if u32::from(wrapper) != METADATA_SECTION_SCHEMA_V1 || !supports_type_metadata_schema(u32::from(inner)) {
         return Err(MetadataSectionError::UnsupportedVersion { wrapper, inner });
     }
     Ok(())

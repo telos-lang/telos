@@ -2671,11 +2671,13 @@ fn apply_generic_callable_in_context(
 
                     let term_to_constrain = canonicalized_return_term.as_ref().unwrap_or(return_term);
                     let lexically_equivalent = expected.ty().is_some_and(|expected_ty| {
-                        session_handle
-                            .borrow()
-                            .materialize(term_to_constrain, ctx.store)
-                            .ok()
-                            .is_some_and(|return_ty| ctx.effective_generic_evidence().are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven())
+                        let expected_ty = ctx.normalize_static_type_applications_deep(expected_ty);
+                        let mat = session_handle.borrow().materialize(term_to_constrain, ctx.store);
+                        mat.ok().is_some_and(|return_ty| {
+                            let norm_return = ctx.normalize_static_type_applications_deep(return_ty);
+                            let norm_return = crate::checker::iteration::normalize_projection(ctx, norm_return).type_id().unwrap_or(norm_return);
+                            ctx.effective_generic_evidence().are_types_equivalent(ctx.store, norm_return, expected_ty).is_proven()
+                        })
                     });
                     if !lexically_equivalent {
                         let term_to_constrain = session_handle.borrow().term_for_expected(term_to_constrain);
@@ -3180,6 +3182,7 @@ fn publish_generic_return(
                 ctx.record_call_status(AnalysisStatus::InternalFailure(incident));
                 return TypeKnowledge::Unknown(UnknownReason::InferenceBlocked);
             };
+            let ty = ctx.normalize_static_type_applications_deep(ty);
             match proof {
                 crate::checker::inference::InferenceProofState::Established => {
                     TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
@@ -3256,6 +3259,7 @@ fn publish_generic_return_with_rows(
             // is concrete once `K` and `R` are; publish the normalized type so
             // later dispatch and conformance proofs see `Quantity<Length, N>`.
             let ty = crate::checker::iteration::normalize_projection(ctx, ty).type_id().unwrap_or(ty);
+            let ty = ctx.normalize_static_type_applications_deep(ty);
             match proof {
                 crate::checker::inference::InferenceProofState::Established => {
                     TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
@@ -3615,6 +3619,7 @@ impl<'a> ParameterUseWalker<'a> {
             TypeData::Applied { origin, arguments } => {
                 self.visit_type(origin) || arguments.iter().copied().any(|argument| self.visit_static_argument(argument))
             }
+            TypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_type(argument)),
             TypeData::StaticDomainForm { domain } => self.visit_static_domain(domain),
             TypeData::StaticData(term) => {
                 self.visit_static_domain(term.domain) || term.arguments.iter().copied().any(|argument| self.visit_static_argument(argument))
@@ -3716,6 +3721,7 @@ impl<'a> ParameterUseWalker<'a> {
             ScopedTypeData::Applied { origin, arguments } => {
                 self.visit_scoped_type(origin) || arguments.iter().copied().any(|argument| self.visit_scoped_type(argument))
             }
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_scoped_type(argument)),
             ScopedTypeData::Union(members) | ScopedTypeData::TypePack(members) | ScopedTypeData::LabeledTypePackConcat(members) => {
                 members.iter().copied().any(|member| self.visit_scoped_type(member))
             }
@@ -3926,7 +3932,10 @@ fn discharge_generic_obligations_with_instantiation(
                             instantiation,
                             crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
                         ) {
-                            Ok(m_arg) => instantiated_args.push(m_arg),
+                            Ok(m_arg) => {
+                                let norm = ctx.normalize_static_type_applications_deep(m_arg);
+                                instantiated_args.push(norm);
+                            }
                             Err(error) => {
                                 ctx.publish_analysis_incident(format!("conformance trait argument instantiation failed: {error:?}"));
                                 return None;
@@ -3954,6 +3963,10 @@ fn discharge_generic_obligations_with_instantiation(
                     let proof_subject = match &instantiated_subject {
                         TypeTerm::Canonical(ty) if matches!(ctx.store.get(*ty), TypeData::AssociatedProjection(_)) => {
                             TypeTerm::Canonical(crate::checker::iteration::normalize_projection(ctx, *ty).type_id().unwrap_or(*ty))
+                        }
+                        TypeTerm::Canonical(ty) => {
+                            let norm = ctx.normalize_static_type_applications_deep(*ty);
+                            TypeTerm::Canonical(norm)
                         }
                         _ => instantiated_subject.clone(),
                     };
@@ -4096,6 +4109,8 @@ fn discharge_generic_obligations_with_instantiation(
                         _ => continue,
                     };
 
+                    let instantiated_left = ctx.normalize_static_type_applications_deep(instantiated_left);
+                    let instantiated_right = ctx.normalize_static_type_applications_deep(instantiated_right);
                     let left_term = TypeTerm::Canonical(instantiated_left);
                     let right_term = TypeTerm::Canonical(instantiated_right);
 
@@ -4580,6 +4595,12 @@ pub(crate) fn apply_resolved_callable(
         && normalized != ty
     {
         result.knowledge = result.knowledge.map_type(|_| normalized);
+    }
+    if let Some(ty) = result.knowledge.ty() {
+        let normalized = ctx.normalize_static_type_applications_deep(ty);
+        if normalized != ty {
+            result.knowledge = result.knowledge.map_type(|_| normalized);
+        }
     }
     result
 }

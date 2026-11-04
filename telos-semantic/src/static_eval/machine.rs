@@ -244,6 +244,13 @@ impl<'a> EvaluatorBody<'a> {
         }
     }
 
+    pub fn static_iteration_products(&self) -> Option<&'a crate::checker::static_iteration::StaticIterationScopedProductIndex> {
+        match self {
+            Self::Definition(d) => Some(&d.static_iteration_products),
+            Self::CanonicalDefinition { .. } | Self::Constant(_) | Self::Expression(_) => None,
+        }
+    }
+
     pub fn local_slots(&self) -> &'a BTreeMap<BindingId, u32> {
         match self {
             Self::Definition(d) => &d.local_slots,
@@ -414,6 +421,7 @@ pub struct StaticEvaluator<'a> {
     callable_frame: Option<CallableFrame<'a>>,
     active_calls: BTreeSet<StaticCallKey>,
     call_memo: BTreeMap<StaticCallKey, StaticMemoEntry<StaticValueRef>>,
+    current_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -604,6 +612,7 @@ struct SavedFrame<'a> {
     inherited_specialization_environment: StaticSpecializationEnvironmentKey,
     inherited_trusted_branch_context: StaticTrustedBranchContext,
     callable_frame: Option<CallableFrame<'a>>,
+    current_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
 }
 
 #[derive(Clone, Copy)]
@@ -911,6 +920,14 @@ impl<'a> StaticEvaluator<'a> {
         for (id, expression) in body.expressions.iter() {
             expression_sites.entry((expression.range.start, expression.range.end)).or_default().push(*id);
         }
+        for scoped in body.static_iteration_products.values() {
+            for (id, expression) in scoped.expressions.iter() {
+                let entry = expression_sites.entry((expression.range.start, expression.range.end)).or_default();
+                if !entry.contains(id) {
+                    entry.push(*id);
+                }
+            }
+        }
         let locals = vec![None; body.local_slots.len()];
         let root_key = StaticApplicationKey::new(body.owner.0.clone(), arguments.iter().copied(), StaticApplicationEnvironmentKey::default());
         let mut active_application_index = BTreeMap::new();
@@ -965,6 +982,7 @@ impl<'a> StaticEvaluator<'a> {
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
+            current_iteration_path: Vec::new(),
         }
     }
 
@@ -1053,6 +1071,7 @@ impl<'a> StaticEvaluator<'a> {
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
+            current_iteration_path: Vec::new(),
         }
     }
 
@@ -1118,6 +1137,7 @@ impl<'a> StaticEvaluator<'a> {
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
+            current_iteration_path: Vec::new(),
         }
     }
 
@@ -1184,6 +1204,7 @@ impl<'a> StaticEvaluator<'a> {
             callable_frame: None,
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
+            current_iteration_path: Vec::new(),
         }
     }
 
@@ -3012,7 +3033,7 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         Expr::Var { .. } => {
                             let id = self.expression_id(expression.range())?;
-                            match self.body.expressions().get(&id).and_then(|analysis| analysis.denotation.as_ref()) {
+                            match self.find_expression_analysis(id).and_then(|analysis| analysis.denotation.as_ref()) {
                                 Some(
                                     crate::types::denotation::SemanticDenotation::TypeForm(_) | crate::types::denotation::SemanticDenotation::StaticTerm(_),
                                 ) if self.body.result_as_kind().is_some()
@@ -3041,9 +3062,40 @@ impl<'a> StaticEvaluator<'a> {
                                 },
                             }
                         }
+                        Expr::Index(_) => {
+                            let id = self.expression_id(expression.range())?;
+                            let analysis = self
+                                .find_expression_analysis(id)
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            match analysis.denotation.as_ref() {
+                                Some(
+                                    crate::types::denotation::SemanticDenotation::TypeForm(_)
+                                    | crate::types::denotation::SemanticDenotation::StaticTerm(_),
+                                ) if self.body.result_as_kind().is_some()
+                                    || self.body.member_projections().is_some_and(|projections| projections.contains_key(&id)) =>
+                                {
+                                    self.complete_checked_type_form(id, &mut stack)?;
+                                }
+                                Some(
+                                    crate::types::denotation::SemanticDenotation::TypeForm(form)
+                                    | crate::types::denotation::SemanticDenotation::StaticTerm(form),
+                                ) => {
+                                    let term = self.specialize_active_kinded_term(*form, expression.range())?;
+                                    let types =
+                                        evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                                    let value = if types.kind_of(term) == KindId::TYPE {
+                                        self.values.intern_type(term, types).map_err(Stop::from)?
+                                    } else {
+                                        self.values.intern_static_term(term, types).map_err(Stop::from)?
+                                    };
+                                    stack.push(value);
+                                }
+                                _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                            }
+                        }
                         Expr::TypeForm(annotation) => {
                             let id = self.expression_id(expression.range())?;
-                            if let Some(predicate) = self.body.proof_predicates().get(&id) {
+                            if let Some(predicate) = self.find_proof_predicate(id) {
                                 let result = self.evaluate_proof_predicate(&predicate.goal, predicate.result_type)?;
                                 stack.push(self.values.intern_bool(result));
                             } else if let Some(application) = self.body.static_applications().iter().find(|application| application.expression == id) {
@@ -3734,6 +3786,11 @@ impl<'a> StaticEvaluator<'a> {
                                         }
                                     }
                                 }
+                                let source_expr_id = self.expression_id(lane.iter.range())?;
+                                self.current_iteration_path.push(crate::checker::static_iteration::StaticIterationPathStep {
+                                    source_expression: source_expr_id,
+                                    item_index: current_index,
+                                });
                                 work.push(Work::AfterForBody(container, statement_index, for_stmt, cursor, saved_locals));
                                 work.push(Work::StatementNext(StatementContainer::ForBody(for_stmt), 0, None));
                             }
@@ -3751,6 +3808,7 @@ impl<'a> StaticEvaluator<'a> {
                     }
                 }
                 Work::AfterForBody(container, statement_index, for_stmt, mut cursor, saved_locals) => {
+                    self.current_iteration_path.pop();
                     if pending_control.is_none() {
                         let _ = stack.pop();
                     }
@@ -5739,9 +5797,7 @@ impl<'a> StaticEvaluator<'a> {
 
     fn complete_checked_type_form(&mut self, expression: ExpressionId, stack: &mut Vec<StaticValueRef>) -> Result<(), Stop> {
         let analysis = self
-            .body
-            .expressions()
-            .get(&expression)
+            .find_expression_analysis(expression)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let form = match analysis.denotation.as_ref() {
             Some(crate::types::denotation::SemanticDenotation::TypeForm(form) | crate::types::denotation::SemanticDenotation::StaticTerm(form)) => *form,
@@ -6205,11 +6261,39 @@ impl<'a> StaticEvaluator<'a> {
         }
     }
 
+    fn find_expression_analysis(&self, expression: ExpressionId) -> Option<&'a crate::checker::analysis::ExpressionAnalysis> {
+        if let Some(products_map) = self.body.static_iteration_products() {
+            let mut path = &self.current_iteration_path[..];
+            while !path.is_empty() {
+                if let Some(products) = products_map.get(path) {
+                    if let Some(analysis) = products.expressions.get(&expression) {
+                        return Some(analysis);
+                    }
+                }
+                path = &path[..path.len() - 1];
+            }
+        }
+        self.body.expressions().get(&expression)
+    }
+
+    fn find_proof_predicate(&self, expression: ExpressionId) -> Option<&'a crate::checker::proof_predicate::ProofPredicateResolution> {
+        if let Some(products_map) = self.body.static_iteration_products() {
+            let mut path = &self.current_iteration_path[..];
+            while !path.is_empty() {
+                if let Some(products) = products_map.get(path) {
+                    if let Some(predicate) = products.proof_predicates.get(&expression) {
+                        return Some(predicate);
+                    }
+                }
+                path = &path[..path.len() - 1];
+            }
+        }
+        self.body.proof_predicates().get(&expression)
+    }
+
     fn read_binding_value(&self, id: ExpressionId) -> Result<StaticEvalTerm, Stop> {
         let binding = self
-            .body
-            .expressions()
-            .get(&id)
+            .find_expression_analysis(id)
             .and_then(|entry| entry.binding_read)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         if let Some(value) = self.parameter_values.get(&binding) {
@@ -6265,6 +6349,7 @@ impl<'a> StaticEvaluator<'a> {
             inherited_specialization_environment: self.inherited_specialization_environment.clone(),
             inherited_trusted_branch_context: self.inherited_trusted_branch_context.clone(),
             callable_frame: self.callable_frame.take(),
+            current_iteration_path: std::mem::take(&mut self.current_iteration_path),
         });
     }
 
@@ -6314,6 +6399,14 @@ impl<'a> StaticEvaluator<'a> {
         for (id, expression) in body.expressions.iter() {
             expression_sites.entry((expression.range.start, expression.range.end)).or_default().push(*id);
         }
+        for scoped in body.static_iteration_products.values() {
+            for (id, expression) in scoped.expressions.iter() {
+                let entry = expression_sites.entry((expression.range.start, expression.range.end)).or_default();
+                if !entry.contains(id) {
+                    entry.push(*id);
+                }
+            }
+        }
         self.body = EvaluatorBody::Definition(body);
         self.locals = vec![None; body.local_slots.len()];
         self.canonical_arguments = arguments.to_vec();
@@ -6323,6 +6416,7 @@ impl<'a> StaticEvaluator<'a> {
         self.residual_kinded_arguments = residual_kinded_arguments;
         self.expression_sites = expression_sites;
         self.active_branch_proofs = Vec::new();
+        self.current_iteration_path = Vec::new();
         Ok(())
     }
 
@@ -6361,6 +6455,7 @@ impl<'a> StaticEvaluator<'a> {
         self.argument_error = None;
         self.expression_sites.clear();
         self.active_branch_proofs.clear();
+        self.current_iteration_path = Vec::new();
         Ok(())
     }
 
@@ -6382,6 +6477,7 @@ impl<'a> StaticEvaluator<'a> {
         self.inherited_specialization_environment = frame.inherited_specialization_environment;
         self.inherited_trusted_branch_context = frame.inherited_trusted_branch_context;
         self.callable_frame = frame.callable_frame;
+        self.current_iteration_path = frame.current_iteration_path;
         if let Some(def) = frame.definition {
             if let EvaluatorBody::Definition(current_def) = self.body {
                 debug_assert_eq!(current_def.owner.0, def);

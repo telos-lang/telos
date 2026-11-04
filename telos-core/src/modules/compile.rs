@@ -344,6 +344,17 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                     self.add_static_argument(argument);
                 }
             }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                self.add_declaration(definition);
+                self.add_kind(*result_kind);
+                for argument in arguments.iter().copied() {
+                    self.add_type(argument);
+                }
+            }
             TypeData::ExactCase { variant, enum_type } => {
                 self.add_declaration(&self.store.variant_identity(*variant).owner);
                 self.add_type(*enum_type);
@@ -464,6 +475,17 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
             ScopedTypeData::Free(ty) => self.add_type(*ty),
             ScopedTypeData::Applied { origin, arguments } => {
                 self.add_scoped_type(*origin);
+                for argument in arguments.iter().copied() {
+                    self.add_scoped_type(argument);
+                }
+            }
+            ScopedTypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                self.add_declaration(definition);
+                self.add_kind(*result_kind);
                 for argument in arguments.iter().copied() {
                     self.add_scoped_type(argument);
                 }
@@ -2597,7 +2619,8 @@ impl ProgramCompiler {
         )
         .with_algebraic_semantics(&analyzed.semantic.data_semantics, &analyzed.semantic.enum_semantics)
         .with_associated_static_domains(analyzed.semantic.associated_static_domains.as_ref())
-        .with_aliases(analyzed.semantic.type_aliases.as_ref());
+        .with_aliases(analyzed.semantic.type_aliases.as_ref())
+        .with_static_definitions(analyzed.semantic.static_definitions());
         let mut exporter = if let Some((scope, _, source_fingerprint)) = package_projection {
             exporter
                 .with_identity_context(identity_context)

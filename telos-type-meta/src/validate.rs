@@ -899,6 +899,17 @@ pub fn validate_metadata_bundle_with_budget(
     if bundle.header.semantic_model_version != SEMANTIC_MODEL_VERSION {
         return Err(MetadataValidationError::UnsupportedSemanticModelVersion(bundle.header.semantic_model_version));
     }
+    if bundle.header.schema_version < 17
+        && (bundle.types.iter().any(|entry| matches!(entry.form, TypeNode::StaticApplication(_)))
+            || bundle
+                .scoped_types
+                .iter()
+                .any(|entry| matches!(entry.form, ScopedTypeNode::StaticApplication(_))))
+    {
+        return Err(MetadataValidationError::Malformed(
+            "static type applications require metadata schema 17 or newer".to_string(),
+        ));
+    }
     if bundle.header.schema_version < 13 && pre_v13_has_heterogeneous_record_key(bundle) {
         return Err(MetadataValidationError::Malformed(
             "schema before v13 cannot contain heterogeneous Record field keys".into(),
@@ -930,7 +941,7 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=16 => validate_schema_v5_feature_floor(bundle)?,
+        8..=17 => validate_schema_v5_feature_floor(bundle)?,
         _ => unreachable!("version range checked above"),
     }
 
@@ -1103,17 +1114,17 @@ pub fn validate_metadata_bundle_with_budget(
         .types
         .iter()
         .filter_map(|e| {
-            if let TypeNode::Applied { arguments, .. } = &e.form {
-                Some(arguments.len())
-            } else {
-                None
+            match &e.form {
+                TypeNode::Applied { arguments, .. } => Some(arguments.len()),
+                TypeNode::StaticApplication(application) => Some(application.arguments.len()),
+                _ => None,
             }
         })
         .chain(bundle.scoped_types.iter().filter_map(|e| {
-            if let ScopedTypeNode::Applied { arguments, .. } = &e.form {
-                Some(arguments.len())
-            } else {
-                None
+            match &e.form {
+                ScopedTypeNode::Applied { arguments, .. } => Some(arguments.len()),
+                ScopedTypeNode::StaticApplication(application) => Some(application.arguments.len()),
+                _ => None,
             }
         }))
         .max()
@@ -1369,6 +1380,19 @@ pub fn validate_metadata_bundle_with_budget(
                     }
                     validate_application_kinds(i as u32, callee_kind, &actual_kinds_scratch, entry.kind, bundle)?;
                 }
+            }
+            TypeNode::StaticApplication(application) => {
+                for argument in application.arguments.iter() {
+                    if argument.0 as usize >= i {
+                        return Err(MetadataValidationError::TopologicalOrderViolation {
+                            index: i as u32,
+                            target: argument.0,
+                        });
+                    }
+                }
+                actual_kinds_scratch.clear();
+                actual_kinds_scratch.extend(application.arguments.iter().map(|argument| bundle.types[argument.0 as usize].kind));
+                validate_static_type_application(bundle, &application.definition, &actual_kinds_scratch, entry.kind)?;
             }
             TypeNode::Union(members) => {
                 for &m in members.iter() {
@@ -1803,6 +1827,19 @@ pub fn validate_metadata_bundle_with_budget(
                     let actual_kinds = &actual_kinds_scratch;
                     validate_application_kinds(i as u32, callee_kind, actual_kinds, entry.kind, bundle)?;
                 }
+            }
+            ScopedTypeNode::StaticApplication(application) => {
+                for argument in application.arguments.iter() {
+                    if argument.0 as usize >= i {
+                        return Err(MetadataValidationError::TopologicalOrderViolation {
+                            index: i as u32,
+                            target: argument.0,
+                        });
+                    }
+                }
+                actual_kinds_scratch.clear();
+                actual_kinds_scratch.extend(application.arguments.iter().map(|argument| bundle.scoped_types[argument.0 as usize].kind));
+                validate_static_type_application(bundle, &application.definition, &actual_kinds_scratch, entry.kind)?;
             }
             ScopedTypeNode::Union(members) => {
                 for &m in members.iter() {
@@ -2733,6 +2770,52 @@ fn validate_static_definitions(bundle: &SemanticMetadataBundle) -> Result<(), Me
                     });
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+fn validate_static_type_application(
+    bundle: &SemanticMetadataBundle,
+    declaration: &crate::identity::StableDeclarationRef,
+    actual_argument_kinds: &[KindNodeId],
+    result_kind: KindNodeId,
+) -> Result<(), MetadataValidationError> {
+    let is_type_kind = |kind: KindNodeId| matches!(bundle.kinds.get(kind.0 as usize).map(|entry| &entry.node), Some(KindNode::Type));
+    if !is_type_kind(result_kind) {
+        return Err(MetadataValidationError::Malformed("static type application must have kind Type".to_string()));
+    }
+    let definition = bundle
+        .static_definitions
+        .iter()
+        .find(|definition| &definition.id == declaration)
+        .ok_or_else(|| MetadataValidationError::Malformed("static type application references an unpublished definition".to_string()))?;
+    let returns_type = match &definition.result_domain {
+        crate::static_value::StaticValueDomainRef::Kind(kind) => is_type_kind(*kind),
+        crate::static_value::StaticValueDomainRef::ValueType(_) => false,
+    };
+    if !returns_type {
+        return Err(MetadataValidationError::Malformed(
+            "static type application references a definition that does not return Type".to_string(),
+        ));
+    }
+    if definition.parameters.len() != actual_argument_kinds.len() {
+        return Err(MetadataValidationError::Malformed(
+            "static type application argument count does not match its definition".to_string(),
+        ));
+    }
+    for (parameter, &actual_kind) in definition.parameters.iter().zip(actual_argument_kinds) {
+        let expected_is_type = matches!(
+            &parameter.domain,
+            crate::static_value::StaticValueDomainRef::Kind(kind) if is_type_kind(*kind)
+        );
+        if parameter.mode != GenericParameterModeRef::Single || !expected_is_type {
+            return Err(MetadataValidationError::Malformed(
+                "static type application requires fixed Type parameters".to_string(),
+            ));
+        }
+        if !is_type_kind(actual_kind) {
+            return Err(MetadataValidationError::Malformed("static type application argument must have kind Type".to_string()));
         }
     }
     Ok(())
