@@ -8756,6 +8756,8 @@ impl SemanticWorkspaceSession {
             ctx.set_access_topology(semantic_topology.as_ref());
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_callable_signatures(&callable_signatures);
+            ctx.attach_constructor_initializations(&constructor_initializations);
             ctx.attach_enum_semantics(&enum_semantics);
             ctx.attach_data_semantics(&data_semantics);
             ctx.attach_associated_families(&associated_surfaces_table);
@@ -8868,6 +8870,8 @@ impl SemanticWorkspaceSession {
             ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_callable_signatures(&callable_signatures);
+            ctx.attach_constructor_initializations(&constructor_initializations);
             ctx.attach_enum_semantics(&enum_semantics);
             ctx.attach_data_semantics(&data_semantics);
             ctx.attach_associated_families(&associated_surfaces_table);
@@ -9538,6 +9542,8 @@ impl SemanticWorkspaceSession {
                 context.attach_data_semantics(&data_semantics);
                 context.attach_associated_families(&associated_surfaces_table);
                 context.attach_conformance_semantics(&conformance_semantics);
+                context.attach_constructor_initializations(&constructor_initializations);
+                context.attach_callable_signatures(&callable_signatures);
                 let checked = Arc::new(crate::checker::static_body::analyze_static_body_with_module_bindings(
                     context,
                     definition,
@@ -9835,6 +9841,8 @@ impl SemanticWorkspaceSession {
             context.attach_data_semantics(&data_semantics);
             context.attach_associated_families(&associated_surfaces_table);
             context.attach_conformance_semantics(&conformance_semantics);
+            context.attach_constructor_initializations(&constructor_initializations);
+            context.attach_callable_signatures(&callable_signatures);
 
             let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, None);
             let checked = Arc::new(crate::checker::static_body::analyze_static_constant_initializer(
@@ -9875,6 +9883,8 @@ impl SemanticWorkspaceSession {
                     context.attach_data_semantics(&data_semantics);
                     context.attach_associated_families(&associated_surfaces_table);
                     context.attach_conformance_semantics(&conformance_semantics);
+                    context.attach_constructor_initializations(&constructor_initializations);
+                    context.attach_callable_signatures(&callable_signatures);
                     let key_expression =
                         crate::checker::static_body::analyze_static_expression(context, site.expression, None, catalog, &binding_states, &static_intrinsics);
                     const_deps.extend(
@@ -10011,6 +10021,8 @@ impl SemanticWorkspaceSession {
                             context.attach_data_semantics(&data_semantics);
                             context.attach_associated_families(&associated_surfaces_table);
                             context.attach_conformance_semantics(&conformance_semantics);
+                            context.attach_constructor_initializations(&constructor_initializations);
+                            context.attach_callable_signatures(&callable_signatures);
                             let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, None);
                             Arc::new(crate::checker::static_body::analyze_static_constant_initializer(
                                 context,
@@ -10130,6 +10142,8 @@ impl SemanticWorkspaceSession {
                             key_context.attach_data_semantics(&data_semantics);
                             key_context.attach_associated_families(&associated_surfaces_table);
                             key_context.attach_conformance_semantics(&conformance_semantics);
+                            key_context.attach_constructor_initializations(&constructor_initializations);
+                            key_context.attach_callable_signatures(&callable_signatures);
                             let checked_key = Arc::new(crate::checker::static_body::analyze_static_expression(
                                 key_context,
                                 site.expression,
@@ -10210,6 +10224,8 @@ impl SemanticWorkspaceSession {
                     context.attach_data_semantics(&data_semantics);
                     context.attach_associated_families(&associated_surfaces_table);
                     context.attach_conformance_semantics(&conformance_semantics);
+                    context.attach_constructor_initializations(&constructor_initializations);
+                    context.attach_callable_signatures(&callable_signatures);
                     let diagnostic_start = context.diagnostics.len();
                     let expected = if let Some(annotation) = decl.annotation.filter(|annotation| {
                         !decl.has_computed_record_keys && crate::checker::annotation_elaboration::annotation_contains_inference_hole(annotation)
@@ -10369,6 +10385,8 @@ impl SemanticWorkspaceSession {
             ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_callable_signatures(&callable_signatures);
+            ctx.attach_constructor_initializations(&constructor_initializations);
             ctx.attach_enum_semantics(&enum_semantics);
             ctx.attach_data_semantics(&data_semantics);
             ctx.attach_associated_families(&associated_surfaces_table);

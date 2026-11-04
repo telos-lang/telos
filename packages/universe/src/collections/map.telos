@@ -16,7 +16,7 @@ native class Map<K, V> is Collection {
 
   native Self.call() -> Map<K, V>
   internal native rawSize -> Int
-  internal native rawGet(_ key: Dynamic) -> Option<Dynamic>
+  internal native rawGet(_ key: Dynamic) -> Option<V>
   internal native rawPut(_ key: Dynamic, _ value: Dynamic) -> Dynamic
   internal native rawHas(_ key: Dynamic) -> Bool
   internal native rawRemove(_ key: Dynamic) -> Dynamic
@@ -120,7 +120,7 @@ native class Map<K, V> is Collection {
 
   /// Builds a mutable map from a record's labels and values.
 
-  Self.from(_ record: Record) -> Map<Dynamic, Dynamic> {
+  Self.from<**Fs>(_ record: Record<**Fs>) -> Map<Dynamic, Dynamic> {
     if not Record.hasInstance(record) {
       throw ArgumentError("Map.from: argument must be a Record")
     }
@@ -194,6 +194,18 @@ impl<K, V> CanonicalIterable for Map<K, V> {
   type Item = (key: K, value: V)
   type Iterator = MapIterator<K, V>
   iterator -> MapIterator<K, V> = MapIterator<K, V>(self)
+
+  contains(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
+
+  includes(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
 }
 
 /// Live view of map keys in encounter order.
@@ -201,7 +213,7 @@ class MapKeysView<K, V> is Collection {
   mut _map: Map<K, V>
 
 
-  init Self(_ map: Map<K, V>) { _map = map }
+  init Self(_ map: Map<K, V>) { super(); _map = map }
 
   size -> Int = _map.size
 
@@ -215,7 +227,7 @@ class MapValuesView<K, V> is Collection {
   mut _map: Map<K, V>
 
 
-  init Self(_ map: Map<K, V>) { _map = map }
+  init Self(_ map: Map<K, V>) { super(); _map = map }
 
   size -> Int = _map.size
 
@@ -243,7 +255,7 @@ class MapEntriesView<K, V> is Collection {
   mut _map: Map<K, V>
 
 
-  init Self(_ map: Map<K, V>) { _map = map }
+  init Self(_ map: Map<K, V>) { super(); _map = map }
 
   size -> Int = _map.size
 

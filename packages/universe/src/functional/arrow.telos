@@ -4,7 +4,7 @@ from .either import Either
 /// A binary constructor family: contravariant input, covariant output mapping.
 /// The declaration describes operations; it does not infer declaration variance
 /// or prove parametricity or purity of supplied callbacks.
-trait Profunctor<P: Type -> Type -> Type> {
+trait Profunctor<P: (Type, Type) -> Type> {
   Self.dimap<A, B, C, D>(_ value: P<A, B>, before: (C) -> A, after: (B) -> D) -> P<C, D>
 }
 

@@ -22,7 +22,7 @@ native class Selector is Object {
   ///
   /// @param value — The selector representation.
 
-  native Self.call(_ value: Dynamic) -> Selector
+  native Self.new(_ value: Dynamic) -> Selector
 
   /// The base identifier of this selector without parameter slots.
   native base -> Symbol
@@ -63,7 +63,7 @@ native class SelectorPattern is Object {
   ///
   /// @param value — Pattern specification.
 
-  native Self.call(_ value: Dynamic) -> SelectorPattern
+  native Self.new(_ value: Dynamic) -> SelectorPattern
 
   /// Base symbol pattern.
   native base -> Symbol

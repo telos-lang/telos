@@ -375,38 +375,38 @@ class Path {
       idx = idx - 1
     }
     if idx < 0 {
-      return Option<Dynamic>::None
+      return Option<Path>::None
     }
     if idx == 0 {
-      return Path.of("/")
+      return Option::Some(Path.of("/"))
     }
     let mut pLen = idx
     while pLen > 0 and _bytes.at(pLen - 1) == 47 {
       pLen = pLen - 1
     }
     if pLen == 0 {
-      return Path.of("/")
+      return Option::Some(Path.of("/"))
     }
-    return Path.ofBytes(_bytes.slice(0, pLen))
+    return Option::Some(Path.ofBytes(_bytes.slice(0, pLen)))
   }
 
   fileName -> Option<Path> {
     let mut len = _bytes.size
     if len > 0 and _bytes.at(len - 1) == 47 {
-      return Option<Dynamic>::None
+      return Option<Path>::None
     }
     let mut idx = len - 1
     while idx >= 0 and _bytes.at(idx) != 47 {
       idx = idx - 1
     }
     if idx < 0 and len == 0 {
-      return Option<Dynamic>::None
+      return Option<Path>::None
     }
     let nameBytes = _bytes.slice(idx + 1, len)
     if nameBytes.size == 0 {
-      return Option<Dynamic>::None
+      return Option<Path>::None
     }
-    return Path.ofBytes(nameBytes)
+    return Option::Some(Path.ofBytes(nameBytes))
   }
 
   extension -> Option<String> {
@@ -473,6 +473,7 @@ class BytesReader is Resource {
   mut _pos
 
   init Self(_ source) {
+    super()
     if not Bytes.hasInstance(source) {
       throw ArgumentError("BytesReader source must be a Bytes")
     }
@@ -507,6 +508,7 @@ class BytesWriter is Resource {
   mut _chunks
 
   init Self() {
+    super()
     self.attach("BytesWriter")
     _chunks = List<Dynamic>()
   }
@@ -525,7 +527,7 @@ class BytesWriter is Resource {
   }
 
   flush -> Future<Dynamic> {
-    return Future.value(Option<Dynamic>::None)
+    return Future<Dynamic>.value(Option<Dynamic>::None)
   }
 
   toBytes -> Bytes {
@@ -558,6 +560,7 @@ class BufferedWriter is Resource {
   mut _busy
 
   init Self(_ inner) {
+    super()
     self.attach("BufferedWriter")
     _inner = inner
     _buf = Bytes(8192)
@@ -582,7 +585,7 @@ class BufferedWriter is Resource {
     let remaining = chunk.size - offset
     if remaining == 0 {
       _len = 0
-      return Future.value(Option<Dynamic>::None)
+      return Future<Dynamic>.value(Option<Dynamic>::None)
     }
 
     let mut submitted
@@ -611,7 +614,7 @@ class BufferedWriter is Resource {
 
   drainBuffer -> Future<Dynamic> {
     if _len == 0 {
-      return Future.value(Option<Dynamic>::None)
+      return Future<Dynamic>.value(Option<Dynamic>::None)
     }
     let chunk = _buf.slice(0, _len)
     self.drainFrom(chunk, 0)
@@ -771,6 +774,7 @@ class BufferedReader is Resource {
   mut _len
 
   init Self(_ inner) {
+    super()
     self.attach("BufferedReader")
     _inner = inner
     _buf = Bytes(8192)

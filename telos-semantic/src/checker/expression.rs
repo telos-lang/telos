@@ -4419,15 +4419,47 @@ fn synthesize_primary_initializer_factory_call(
     ctx.record_explicit_callable_selection(&factory);
     let projected = crate::checker::declaration_signature::project_semantic_signature(&signature);
     ctx.record_consumed_callable_signature(&factory, &projected);
-    let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, projected), Some(class_form));
+    let receiver_form = primary_constructor_receiver_form(ctx, owner, class_form);
+    let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, projected), Some(receiver_form));
     target.signature.return_type = specialize_class_side_member_knowledge(
         ctx,
-        Some(class_form),
+        Some(receiver_form),
         owner,
         target.signature.return_type.clone(),
     );
     let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
     Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
+}
+
+/// Keeps declaration parameters in the receiver form while specializing a
+/// primary factory's `Self` result. For a raw generic class name, the identity
+/// application leaves those parameters available to ordinary call inference;
+/// specializing `Self` directly against the bare nominal would erase them
+/// before argument inference runs.
+fn primary_constructor_receiver_form(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, class_form: TypeId) -> TypeId {
+    if !matches!(ctx.store.get(class_form), TypeData::Nominal { declaration } if declaration == owner) {
+        return class_form;
+    }
+    let Some(generics) = ctx.declaration_generic_signature(owner) else {
+        return class_form;
+    };
+    if generics.parameters.is_empty() {
+        return class_form;
+    }
+
+    let mut arguments = Vec::with_capacity(generics.parameters.len());
+    for &parameter in generics.parameters.iter() {
+        let parameter_data = ctx.store.type_parameter(parameter).clone();
+        if parameter_data.kind == crate::types::id::KindId::RECORD_ROW
+            || parameter_data.value_classifier.is_some()
+            || parameter_data.mode != crate::types::parameter::GenericParameterMode::Single
+        {
+            return class_form;
+        }
+        arguments.push(crate::types::store::StaticArgument::Term(ctx.store.parameter_form(parameter)));
+    }
+
+    ctx.store.apply_static_form(class_form, &arguments).unwrap_or(class_form)
 }
 
 /// Analyzes explicit control-method sends using their block bodies as executable

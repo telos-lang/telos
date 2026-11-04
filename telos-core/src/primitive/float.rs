@@ -477,7 +477,7 @@ fn parse_dec_digits(bytes: &[u8], mut i: usize) -> Result<usize, usize> {
     Ok(i)
 }
 
-/// Signature: `Float.class::new(_)`
+/// Signature: `Float.class::call(_)`
 pub fn float_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(arg) = args.first() else {
         return Ok(Value::float(0.0));

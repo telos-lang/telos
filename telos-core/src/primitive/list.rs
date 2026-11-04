@@ -5,8 +5,8 @@
 //! that back every other `List` operation in `core.telos`.
 //!
 //! These are internal-only (`raw*`), wrapped by `.telos`-defined public methods
-//! (`size`/`at(_:)`/`add(_:)`/…) in `core.telos`, except `new()`, which is a public
-//! primitive directly (mirroring `Object::new()`).
+//! (`size`/`at(_:)`/`add(_:)`/…) in `core.telos`, except `call()`, which is the
+//! public primary construction primitive.
 
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::ObjRef;
@@ -54,7 +54,7 @@ pub(crate) fn expect_index(value: &Value) -> PhResult<usize> {
     }
 }
 
-/// Signature: `List.class::new()` — allocates an empty list.
+/// Signature: `List.class::call()` — allocates an empty list.
 ///
 /// The allocate floor primitive (ADR-0020 §3).
 #[telos_native_macros::primitive(List, "call()", side = class)]

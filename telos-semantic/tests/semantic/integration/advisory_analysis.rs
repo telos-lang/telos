@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use telos_common::selector::Selector;
-use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
+use telos_modules::identity::{ModuleComponent, ModulePath, SyntheticProjectIdAllocator};
 use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface, UnlinkedModuleInterface};
 use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout};
 use telos_modules::metadata::ModuleMetadata;
@@ -20,8 +20,9 @@ use telos_semantic::workspace::SemanticWorkspaceInput;
 use telos_semantic::{AdvisoryConfidence, AdvisoryFact, AdvisoryOrigin, FormalFactRef, FormalFactStatus, ModuleId, ValueShape};
 
 fn module_id() -> ModuleId {
-    ModuleId::resolved(
-        ResolvedProjectId::from_raw(1),
+    let mut projects = SyntheticProjectIdAllocator;
+    ModuleId::synthetic(
+        projects.allocate(),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
     )
 }
@@ -436,11 +437,11 @@ fn product_request_selects_presentation_and_source_semantic_coverage() {
 #[test]
 fn top_level_expression_sites_are_indexed_for_advisory_queries() {
     let module = module_id();
-    let source = "class Product { init Self() { } }\nconst result = Product.new()\n";
+    let source = "class Product { init Self() { } }\nconst result = Product()\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
 
-    let offset = source.rfind("new").expect("constructor selector");
+    let offset = source.rfind("Product()").expect("constructor expression") + "Product".len();
     let site = update
         .snapshot
         .source_index()
@@ -654,7 +655,7 @@ fn advisory_disagreement_keeps_ready_formal_product_unchanged() {
 #[test]
 fn advisory_parameter_transfer_reaches_tail_return_product() {
     let module = module_id();
-    let source = "class Product { init Self() { } }\nclass Service { init Self() { } consume(_ value) { value } }\nconst result = Service.new().consume(Product.new())\n";
+    let source = "class Product { init Self() { } }\nclass Service { init Self() { } consume(_ value: Dynamic) -> Dynamic { value } }\nclass Probe { run() -> Dynamic { Service().consume(Product()) } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
     assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
@@ -674,7 +675,7 @@ fn advisory_parameter_transfer_reaches_tail_return_product() {
 #[test]
 fn advisory_parameter_transfer_converges_through_forwarding_callable() {
     let module = module_id();
-    let source = "class Product { init Self() { } }\nclass Relay { init Self() { } sink(_ value) { value } forward(_ value) { sink(value) } }\nconst result = Relay.new().forward(Product.new())\n";
+    let source = "class Product { init Self() { } }\nclass Relay { init Self() { } sink(_ value: Dynamic) -> Dynamic { value } forward(_ value: Dynamic) -> Dynamic { sink(value) } }\nclass Probe { run() -> Dynamic { Relay().forward(Product()) } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
     assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);

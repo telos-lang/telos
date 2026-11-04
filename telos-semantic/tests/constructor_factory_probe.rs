@@ -2,6 +2,7 @@ use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::{ModuleId, ModulePath, ResolvedProjectId};
 use telos_native_meta::UniverseKey;
+use telos_semantic::identity::SourceOwner;
 use telos_semantic::types::TypeTerm;
 use telos_semantic::{CallableId, DeclarationId, DispatchSide, SemanticTargetId, ValueShape, analyze_single_module};
 use std::sync::Arc;
@@ -92,6 +93,7 @@ fn empty_class_uses_generated_primary_call_instead_of_class_new() {
 class Person {}
 
 const person = Person()
+const personExplicit = Person.call()
 
 class Probe {
   make() -> Person {
@@ -157,7 +159,109 @@ class Probe {
     assert_eq!(explicit_call.callable.as_ref(), Some(&factory), "Type(...) and Type.call(...) share the canonical primary factory");
     assert_eq!(explicit_call.knowledge.ty(), Some(person_ty));
 
+    let main = CallableId::new(
+        DeclarationId::new(module.clone(), "<main>".into()),
+        Selector::getter("<main>").unwrap(),
+        DispatchSide::Instance,
+    );
+    let main_analysis = snapshot.callable_analyses.get(&main).expect("synthetic module body analysis");
+    let top_level_call = main_analysis
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person()"))
+        .expect("top-level Person() formal expression");
+    assert_eq!(
+        top_level_call.callable.as_ref(),
+        Some(&factory),
+        "top-level formal analysis must retain the canonical Person.call() target: {top_level_call:#?}"
+    );
+    assert_eq!(
+        top_level_call.knowledge.ty(),
+        Some(person_ty),
+        "top-level formal call must retain Person result knowledge: {top_level_call:#?}"
+    );
+    let top_level_explicit_call = main_analysis
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person.call()"))
+        .expect("top-level Person.call() formal expression");
+    assert_eq!(
+        top_level_explicit_call.callable.as_ref(),
+        Some(&factory),
+        "top-level explicit call must select the same canonical factory: {top_level_explicit_call:#?}"
+    );
+    assert_eq!(
+        top_level_explicit_call.knowledge.ty(),
+        Some(person_ty),
+        "top-level explicit call must retain Person result knowledge: {top_level_explicit_call:#?}"
+    );
+
+    let static_person = snapshot
+        .static_constant(&telos_semantic::static_constant::StaticConstantId::new(module.clone(), "person"))
+        .expect("top-level person static constant");
+    let checked_static_person = static_person.checked.as_ref().expect("checked static initializer");
+    let static_constructor_call = checked_static_person
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person()"))
+        .expect("static initializer Person() formal expression");
+    assert_eq!(
+        static_constructor_call.callable.as_ref(),
+        Some(&factory),
+        "static initializer must select the same canonical primary factory: {static_constructor_call:#?}"
+    );
+    assert_eq!(
+        static_constructor_call.knowledge.ty(),
+        Some(person_ty),
+        "static initializer must retain the canonical Person result: {static_constructor_call:#?}"
+    );
+    let static_person_explicit = snapshot
+        .static_constant(&telos_semantic::static_constant::StaticConstantId::new(module.clone(), "personExplicit"))
+        .expect("top-level explicit-call static constant");
+    let checked_static_person_explicit = static_person_explicit.checked.as_ref().expect("checked explicit-call static initializer");
+    let static_explicit_call = checked_static_person_explicit
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person.call()"))
+        .expect("static initializer Person.call() formal expression");
+    assert_eq!(
+        static_explicit_call.callable.as_ref(),
+        Some(&factory),
+        "explicit static call must select the same canonical primary factory: {static_explicit_call:#?}"
+    );
+    assert_eq!(
+        static_explicit_call.knowledge.ty(),
+        Some(person_ty),
+        "explicit static call must retain the canonical Person result: {static_explicit_call:#?}"
+    );
+
     let module_index = snapshot.source_index.module(&module).expect("source index");
+    let top_level_call_site = module_index
+        .expression_sites
+        .iter()
+        .find(|site| {
+            site.range == top_level_call.range
+                && matches!(&site.id.owner, SourceOwner::Module(owner) if owner == &module)
+        })
+        .expect("top-level module-owned Person() expression site");
+    assert_eq!(
+        snapshot.advisory().expression(&top_level_call_site.id).map(|fact| &fact.shape),
+        Some(&ValueShape::Instance(person.clone())),
+        "advisory expression projects the formal Person result"
+    );
+    let top_level_explicit_call_site = module_index
+        .expression_sites
+        .iter()
+        .find(|site| {
+            site.range == top_level_explicit_call.range
+                && matches!(&site.id.owner, SourceOwner::Module(owner) if owner == &module)
+        })
+        .expect("top-level module-owned Person.call() expression site");
+    assert_eq!(
+        snapshot.advisory().expression(&top_level_explicit_call_site.id).map(|fact| &fact.shape),
+        Some(&ValueShape::Instance(person.clone())),
+        "explicit top-level advisory expression shares the formal Person result"
+    );
     let person_binding = module_index
         .structure
         .bindings
@@ -178,11 +282,10 @@ fn resolved_module_empty_class_publishes_its_own_primary_call_product() {
         r#"
 class Person {}
 
-const person = Person()
-
 class Probe {
   make() -> Person {
-    Person()
+    let person = Person()
+    person
   }
 }
 "#,
@@ -275,7 +378,7 @@ class CellNum {
   }
 
   Self.of(_ raw: Int) -> CellNum {
-    CellNum.new(raw)
+    CellNum(raw)
   }
 
   value() -> Int {
@@ -342,7 +445,7 @@ class Animal {
 
 class Dog is Animal {}
 
-const dog = Dog.new()
+const dog = Dog()
 dog.speak()
 "#,
     );
@@ -412,8 +515,16 @@ fn class_object_method_family_uses_canonical_dispatch_owner_chain() {
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(91), ModulePath::root());
     let source: Arc<str> = Arc::from(
         r#"
-class Person {}
-const family = &Person.new...
+class Base {
+  Self.build() -> Int { 1 }
+}
+class Person is Base {}
+class Probe {
+  capture() -> Dynamic {
+    let family = &Person.build...
+    family
+  }
+}
 "#,
     );
     let parsed = telos_ast::parse(&source, 0);
@@ -421,10 +532,10 @@ const family = &Person.new...
     let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     let snapshot = analysis.snapshot;
 
-    let default_new = CallableId::new(
-        telos_semantic::core_surface::universe_declaration(UniverseKey::Class),
-        Selector::method("new", Vec::new()).unwrap(),
-        DispatchSide::Instance,
+    let base_build = CallableId::new(
+        DeclarationId::new(module.clone(), "Base".into()),
+        Selector::method("build", Vec::new()).unwrap(),
+        DispatchSide::Class,
     );
     let module_index = snapshot.source_index.module(&module).expect("source index");
     let family_binding = module_index
@@ -438,8 +549,8 @@ const family = &Person.new...
         panic!("expected captured method family, got {fact:#?}");
     };
     assert!(
-        family.exact.iter().any(|(_, callable)| callable == &default_new),
-        "class-object family capture must traverse into canonical Class instance behavior: {family:#?}"
+        family.exact.iter().any(|(_, callable)| callable == &base_build),
+        "class-object family capture must retain the canonical inherited class-side callable: {family:#?}"
     );
 }
 

@@ -336,7 +336,7 @@ class TupleZipView is Collection {
   mut _tuple: Dynamic
 
 
-  init Self(_ tuple: Dynamic) { _tuple = tuple }
+  init Self(_ tuple: Dynamic) { super(); _tuple = tuple }
 
   iterator -> TupleZipIterator = TupleZipIterator(_tuple)
 }

@@ -11,7 +11,7 @@ use crate::vm::VM;
 use crate::vm::control::{BoolBranchKind, ControlDestination, ControlPhase};
 use telos_common::range::SourceRange;
 
-/// Signature: `Bool.class::new(_)` — coerces its argument to a boolean.
+/// Signature: `Bool.class::call(_)` — coerces its argument to a boolean.
 #[telos_native_macros::primitive(
     Bool,
     "call(_)",
@@ -321,10 +321,10 @@ mod tests {
         let mut vm = VM::new_native();
         let receiver = Value::obj(vm.universe.classes.bool_class);
 
-        let error = bool_class_new(&mut vm, &receiver, &[]).expect_err("Bool.new() primitive must fail cleanly");
+        let error = bool_class_new(&mut vm, &receiver, &[]).expect_err("Bool.call(_) primitive must fail cleanly");
         assert!(matches!(error, crate::error::PhError::Runtime(RuntimeError::AbstractClass { class: "Bool" })));
 
-        let error = bool_class_new_default(&mut vm, &receiver, &[]).expect_err("Bool.new() must fail cleanly");
+        let error = bool_class_new_default(&mut vm, &receiver, &[]).expect_err("Bool.call() must fail cleanly");
         assert!(matches!(error, crate::error::PhError::Runtime(RuntimeError::AbstractClass { class: "Bool" })));
     }
 }

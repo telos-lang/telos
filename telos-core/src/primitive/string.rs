@@ -52,7 +52,7 @@ pub fn string_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     Ok(vm.alloc_string_value(first + &second))
 }
 
-/// Signature: `String.class::new(_)` — builds a string from its argument.
+/// Signature: `String.class::call(_)` — builds a string from its argument.
 #[telos_native_macros::primitive(
     String,
     "call(_)",

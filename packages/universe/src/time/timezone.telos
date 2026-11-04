@@ -108,7 +108,7 @@ class TimeZone {
 
   private transitionValue(_ encoded: List<Int>) -> Option<ZoneTransition> {
     if encoded.size == 0 { return None }
-    Some(ZoneTransition(
+    Some(ZoneTransition.call(
       Timestamp.seconds(encoded.at(0)) + Duration.nanoseconds(encoded.at(1)),
       UtcOffset.seconds(encoded.at(2)),
       UtcOffset.seconds(encoded.at(3))

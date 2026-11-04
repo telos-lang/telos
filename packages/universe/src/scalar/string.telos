@@ -349,8 +349,8 @@ native primitive class String is Object {
   /// @returns Number of bytes (1-4) or `None`.
   leadByteLen(_ i: Int) -> Option<Int> {
     match decodeCharAt(i) {
-      Option::Some(c) => c.utf8Length
-      _ => Option<Dynamic>::None
+      Option::Some(c) => Option::Some(c.utf8Length)
+      _ => Option<Int>::None
     }
   }
 
@@ -978,9 +978,9 @@ class StringByteSequence {
       next = cursor + 1
     }
     if next < _string.rawByteCount {
-      return next
+      return Option::Some(next)
     } else {
-      return Option<Dynamic>::None
+      return Option<Int>::None
     }
   }
 }
@@ -1020,6 +1020,15 @@ impl CanonicalIterable for StringByteSequence {
   type Item = Int
   type Iterator = StringByteIterator
   iterator -> StringByteIterator = StringByteIterator(self)
+
+  each(_ f: (Int) -> Unit) -> Unit {
+    let mut i = 0
+    while i < self.size {
+      let byte = self.rawByteAt(i)
+      if byte.isSome { f.call(byte.unwrap) }
+      i = i + 1
+    }
+  }
 }
 
 /// Unicode codepoint sequence view over a UTF-8 string.

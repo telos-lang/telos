@@ -32,7 +32,7 @@ impl<S, T, E> StateResult<S, T, E> {
   }
   run(_ initial: S) -> StateStep<S, Result<T, E>> = self.transition.call(initial)
   eval(_ initial: S) -> Result<T, E> = self.run(initial).value
-  toState -> State<S, Result<T, E>> = State<S, Result<T, E>>(self.transition)
+  toState -> State<S, Result<T, E>> = State<S, Result<T, E>>.call(self.transition)
 
   map<U>(_ f: (T) -> U) -> StateResult<S, U, E> {
     StateResult<S, U, E>(|initial| {

@@ -166,11 +166,11 @@ impl Negatable for Rational {}
 impl IntegerPower for Rational {}
 
 impl Zero for Rational {
-  Self.zero -> Rational = Rational(0, 1)
+  Self.zero -> Rational = Rational.call(0, 1)
 }
 
 impl One for Rational {
-  Self.one -> Rational = Rational(1, 1)
+  Self.one -> Rational = Rational.call(1, 1)
 }
 
 export Rational

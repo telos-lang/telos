@@ -9,6 +9,36 @@ use telos_semantic::types::store::TypeData;
 use telos_semantic::{DeclaredTypeState, analyze_single_module};
 
 #[test]
+fn instance_method_can_return_its_nominal_self_value() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from("class Probe<T> { identity() -> Self { self } }\n");
+    let parsed = parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+
+    let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic analysis should succeed");
+    assert!(
+        !analysis.snapshot.has_errors(),
+        "an instance receiver is the current nominal Self type: {:#?}",
+        analysis.snapshot.diagnostics
+    );
+}
+
+#[test]
+fn explicit_dynamic_return_is_checked_as_a_boundary() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from("class Probe { value() -> Dynamic { return 1 } }\n");
+    let parsed = parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+
+    let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic analysis should succeed");
+    assert!(
+        !analysis.snapshot.has_errors(),
+        "an explicit Dynamic result owns a boundary contract: {:#?}",
+        analysis.snapshot.diagnostics
+    );
+}
+
+#[test]
 fn source_self_signature_records_owner_and_dispatch_side() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(

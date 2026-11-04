@@ -327,6 +327,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             let expected_ret = ctx
                 .expected_return
                 .as_ref()
+                .filter(|contract| !contract.is_dynamic)
                 .map(|contract| ExpectedType::proper_from(contract.ty, ExpectationOrigin::ReturnContract))
                 .unwrap_or_default();
             let mut val_typed = if let Some(expr) = &ret.value {
@@ -345,7 +346,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 val_typed.local_type = None;
             }
 
-            let relation = if let Some(expected) = ctx.expected_return.clone() {
+            let relation = if let Some(expected) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic) {
                 Some(ctx.apply_knowledge_against_type(
                     &val_typed.knowledge,
                     expected.ty,

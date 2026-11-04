@@ -1,9 +1,9 @@
 ---
 id: LANG010.C1
 kind: checkpoint-record
-status: IN_PROGRESS
+status: BLOCKED
 completion: PARTIAL
-verification: UNVERIFIED
+verification: BASELINE_BLOCKED
 ---
 
 # Establish Universe semantic and artifact authority
@@ -21,7 +21,7 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
-| LANG010.C1.P1 | Universe zero-diagnostic source authority and artifact currentness | IN_PROGRESS | PARTIAL | UNVERIFIED | Active |
+| LANG010.C1.P1 | Universe zero-diagnostic source authority and artifact currentness | BLOCKED | PARTIAL | BASELINE_BLOCKED | Latest G1 has 6 errors; artifact currentness deferred |
 
 ## Established constraints
 
@@ -37,28 +37,197 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 
 - P1.A1 (2026-11-04; user-directed): finish the primary `call(...)` migration
   end to end. This includes native primitive selector bindings and the focused
-  runtime/editor fixtures that depend on them. Preserve the single `call`
-  construction surface; do not add `new` aliases. Keep artifact currentness
-  separate and leave the committed artifact untouched.
+  runtime/editor fixtures that depend on them. Preserve `call(...)` as the
+  primary construction selector, retain explicitly ordinary pre-existing
+  methods named `new`, and add no compatibility aliases. Keep artifact
+  currentness separate and leave the committed artifact untouched.
+- Consultation resolution (2026-11-04): direct module-body and static
+  expression `CheckingContext`s must receive the canonical constructor
+  initialization and callable-signature tables before analyzing source
+  expressions. Preserve `synthesize_primary_initializer_factory_call` as the
+  sole constructor resolver, with no syntax-based recovery or advisory
+  constructor logic. The three ordinary `<main>` passes and the applicable
+  static expression passes now attach both tables.
+- Follow-up decision (2026-11-04; user-directed): preserve argument-inferred
+  generic class applications for primary construction. When `Box(10)` selects
+  canonical `Box.call(_)` and binds `T = Int`, its `Self` result must publish
+  `Box<Int>`. The primary call path now specializes against an identity-applied
+  generic receiver so ordinary call inference retains the class parameters.
+- Consultation resolution (2026-11-04; user-provided): attempt a bounded
+  remediation before blocking P1. It classifies the three `Iterable` failures
+  as explicit-witness precedence, directs restoration of the bodyless
+  `TypeTest` capability and pre-P1 `Iterable.group`/tuple constructor forms,
+  and preserves collection APIs. The required strict baseline rerun is
+  recorded below. Follow-up user ruling: preserve the current normative
+  `docs/specs/objects/traits.md` behavior that rejects a conformance when an
+  incompatible inherent selector conflicts, and retain the existing negative
+  regression. The proposed witness-precedence change requires an accepted
+  specification amendment.
+- Scope ruling (2026-11-04; user-directed): P1 excludes collection
+  selector/API redesign, runtime `Testable<B>` checker migration, and
+  complete-type-pack generic constructor inference. Prepare an
+  architectural consultation on how to disposition the required zero-error
+  source gate while these remaining diagnostic families stay out of scope.
+- Follow-up disposition (2026-11-04; user-directed): apply the current trait
+  specification. `docs/specs/objects/traits.md:651` says a conflicting
+  incompatible inherent selector makes the conformance invalid, and
+  `telos-semantic/tests/semantic/impls/queries.rs:1048` locks that behavior.
+  The consultation's incompatible witness-precedence proposal remains
+  rejected under the current specification.
+  The existing regression passes. The latest G1 has 6 errors whose compliant
+  repairs are outside the current P1 scope. P1 is therefore BLOCKED/PARTIAL;
+  keep G1 unchanged and defer artifact currentness.
+- Native surface correction (2026-11-04): the migration had renamed the
+  pre-existing ordinary `Selector.new(_)` and `SelectorPattern.new(_)` methods
+  to a second `call(_)`, creating duplicate class-side selectors. Restore those
+  original method selectors and their native registrations while keeping
+  `call(_)` as the primary factory. This restores existing APIs and adds no
+  compatibility aliases.
 
 ## Baseline and verification
 
 - Branch: `codex/proof-refinement-measure-integration`
 - Starting revision: `0f2d2f7b8e204e1e103ca2d01dae550d11d95cc8`
-- Source semantic gate: run against maintained Universe source; 94 error
-  diagnostics remain after the focused primary-parent constructor fix. The
-  earlier constructor diagnostic cluster was removed; the remaining census is
-  pending reclassification after the constructor migration sub-pass.
-- Artifact currentness: not yet run; the exit gate is reserved for after source
-  authority is established.
-- Artifact hash before/after: to be recorded at the exit gate; the artifact was
-  not read or modified during the source gate.
+- Pre-restoration strict G1 run: 8 errors. Three are
+  incomplete `Iterable` conformances for `Map`, `IndexedDict`, and
+  `StringByteSequence`; two are generic inference failures in `Iterable.group`
+  and tuple iteration; two are unresolved runtime `testable` targets in
+  `typing.types`; one is a dependent generic inference conflict in
+  `TypeTest.narrow`. Giving `Iterable.group` an explicit result and constructor
+  application removed one inference conflict, but its experimental explicit
+  `Map<Dynamic, List<Dynamic>>()` call remains underconstrained. The tuple error
+  is at `TupleIterator<***Es>(self)`.
+- Strict G1 before-state rerun (2026-11-04):
+  `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
+  -p telos-core --test core universe_source_analyzes_without_error_diagnostics
+  -j 2 -- --test-threads=1 --nocapture` selected one test and failed (0 passed,
+  1 failed; 1059 filtered out; 41.53s). Raw diagnostics:
+
+  | Module | Range | Code | Message |
+  |---|---:|---|---|
+  | `universe:collections.indexed_dict` | `6524..6896` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.iteration` | `6640..6669` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
+  | `universe:collections.map` | `5214..5721` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.tuple` | `7772..7798` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
+  | `universe:scalar.string` | `28432..28784` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:typing.types` | `916..924` | `type.annotation.unresolved` | unresolved type `testable` |
+  | `universe:typing.types` | `1008..1016` | `type.annotation.unresolved` | unresolved type `testable` |
+  | `universe:typing.types` | `1031..1036` | `type.generic.inference_conflict` | generic argument constraints conflict |
+
+  The failing assertion prints no related requirement/callable beyond the
+  diagnostic messages above. This is the preserved pre-restoration census.
+- Post-restoration G1 rerun (2026-11-04): after restoring the pushed
+  capability/group/tuple source forms, the same strict G1 command selected one
+  test and failed (0 passed, 1 failed; 1059 filtered out; 43.67s) with 7 errors:
+
+  | Module | Range | Code | Message |
+  |---|---:|---|---|
+  | `universe:collections.indexed_dict` | `6524..6896` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.iteration` | `6837..6959` | `type.generic.inference_conflict` | generic argument constraints conflict |
+  | `universe:collections.map` | `5214..5721` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.tuple` | `7772..7791` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
+  | `universe:collections.tuple` | `7772..7791` | `type.generic.inference_conflict` | generic argument constraints conflict |
+  | `universe:scalar.string` | `28432..28784` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:typing.types` | `801..839` | `impl.conformance.incomplete` | conformance for `TypeTest` does not satisfy all requirements |
+
+  Restoring bodyless `TypeTest` removes the unresolved `testable` annotations
+  and the dependent inference conflict, but exposes one incomplete conformance.
+  The consultation's stop condition applies; runtime membership stays deferred.
+  In that run, the restored
+  `Map<Dynamic, Dynamic>()` and `TupleIterator(self)` forms still fail. The
+  focused `explicit_dynamic_generic_primary_constructor_preserves_supplied_arguments`
+  probe passes: it selects the generated primary factory and returns an applied
+  `Map` whose two static arguments are both `DynamicType`, with no inference
+  diagnostics. The G1 `Iterable.group` conflict in that run was located at the `none` closure
+  (`packages/universe/src/collections/iteration/.telos:255-259`), downstream of
+  that direct constructor call. The remaining conflict therefore concerns the
+  closure's Dynamic-valued and `List<Dynamic>` branches; no nested-Dynamic
+  inference change is authorized in P1. The latest G1 census below no longer
+  contains an `Iterable.group` diagnostic.
+
+  The tuple diagnostics are located exactly at `TupleIterator(self)`. Its
+  declaration parameter is a `CompleteTypePack`; `primary_constructor_receiver_form`
+  deliberately returns the raw class form when parameters are not single-kind
+  (`telos-semantic/src/checker/expression.rs:4453-4457`). P1 excludes
+  inference for `CompleteTypePack` construction.
+
+- G1 harness verification: `telos-core/tests/core/modules/universe.rs` uses
+  `canonical_universe_formal_image`, checks that the semantic snapshot covers
+  every parsed source, asserts representative root/collections/time/calendar/
+  callable/object modules, and prints a failure census grouped by module and
+  diagnostic code with each source range and message. The source graph is
+  therefore checked for coverage; the current gate failure is semantic, not an
+  omitted-module pass. The historical post-restoration run had 7 errors; see
+  the latest census below for the current six-error result.
+- The collection conformances collide with existing `contains`/`each` selectors.
+  Under the preserved trait rule, their incompatible inherent methods make the
+  conformances invalid even when explicit witnesses are present. The user ruled
+  out collection API redesign in P1. Runtime `Testable<B>` checking and general
+  complete-type-pack constructor inference also remain outside P1. Keep this
+  implementation bounded and keep G1 strict.
+- Live owner-path confirmation for consultation: `build_conformance_witness_plan`
+  in `telos-semantic/src/impls.rs` checks inherent selector mismatches before
+  selecting explicit witnesses, then identifies explicit witnesses by selector
+  and dispatch side and validates signature compatibility. The remaining
+  collection failures are therefore consistent with same-selector inherent
+  API incompatibilities, not simply missing conformance method bodies. The
+  type-test checker's `form_target` calls `resolve_type_form` on the right-hand
+  target and requires a proper `Type`; runtime `Testable<B>` value targets
+  require the not-yet-migrated value-target semantics. The earlier
+  `TypeTest.narrow` inference conflict disappeared when the source returned to
+  the bodyless capability surface; the current remaining error is an incomplete
+  `TypeTest` conformance.
+- Generic primary-call targets start as exact callables without a dispatch
+  specialization, and `fixed_generics` stores only `TypeId`. This does not
+  prevent the fully applied `Map<Dynamic, Dynamic>()` call from producing its
+  exact applied result: the focused regression passes with both `DynamicType`
+  arguments retained in the result. The latest G1 run reports no diagnostic in
+  `universe:collections.iteration`.
+- Constructor migration verification: the empty-class regression, resolved
+  module identity regression, parent primary-initializer regression, and
+  ordinary method named `new` regression each pass; the focused
+  `constructor_factory_probe` group passes 11/11. The empty-class regression
+  also verifies top-level and static formal call products, advisory expression
+  shapes, and the top-level binding shape.
+- Generic primary construction verification: the focused `Box(10)` regression
+  passes with result `Box<Int>`. A focused explicit `Map<Int, String>()`
+  constructor regression also passes. The latest `applied_class_side` group
+  passes 5/5, including an explicit Dynamic-argument probe that checks the
+  resulting `Map<Dynamic, Dynamic>` identity and static argument categories.
+- Trait-rule verification: `incompatible_inherent_selector_invalidates_explicit_conformance_witness`
+  passes (1/1), preserving the accepted rule that an incompatible same-selector
+  inherent member invalidates the conformance.
+- Native-surface verification: `RUSTFLAGS='' cargo run -p
+  telos-native-surface-gen -- --root . --check` passes with 493 declarations.
+- Focused collection runtime corpus: attempted under strict artifact mode; both
+  selected tests stop before fixture execution because the committed artifact's
+  native-catalog fingerprint does not match this branch. Strict mode prevented
+  regeneration, and `artifacts/universe.telosc` was not modified.
+- Latest strict G1 run (2026-11-04), after the selector correction:
+  `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
+  -p telos-core --test core universe_source_analyzes_without_error_diagnostics
+  -j 2 -- --test-threads=1 --nocapture` selected one test and failed (0 passed,
+  1 failed; 1059 filtered out; 42.61s) with 6 errors:
+
+  | Module | Range | Code | Message |
+  |---|---:|---|---|
+  | `universe:collections.indexed_dict` | `6524..6896` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.map` | `5214..5721` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.tuple` | `7772..7791` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
+  | `universe:collections.tuple` | `7772..7791` | `type.generic.inference_conflict` | generic argument constraints conflict |
+  | `universe:scalar.string` | `28432..28784` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:typing.types` | `801..839` | `impl.conformance.incomplete` | conformance for `TypeTest` does not satisfy all requirements |
+- Artifact currentness: not run; the exit gate remains after source authority is
+  established. The artifact loader read the committed file during the blocked
+  runtime attempt, but no artifact update or regeneration occurred.
 
 ## Next action
 
-Finish the primary `call(...)` constructor migration identified in the current
-handoff, including native runtime selector bindings, focused constructor
-regressions, and maintained Universe source call sites. Then rerun the source
-semantic gate and classify the remaining diagnostics before returning to P1
-root-cause work. Do not run the artifact-currentness gate until source
-authority is clean.
+P1 is BLOCKED/PARTIAL with G1 FAIL at 6 errors. The three collection
+conformance diagnostics cannot be cleared by changing witness precedence under
+the accepted trait rule; resolving the selector conflicts requires an
+out-of-scope collection/API decision. The `TypeTest` conformance depends on the
+deferred runtime `Testable<B>` membership contract, and tuple construction
+requires complete-type-pack inference or a proven bounded migration repair.
+Keep G1 unchanged and do not run artifact currentness. Resume P1 after the
+required prerequisite work or an explicit scope/specification amendment.

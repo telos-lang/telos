@@ -55,7 +55,7 @@ native class Bijection<K, V> is Collection {
     let mut out = List<(key: K, value: V)>()
     let mut i = 0
     while i < keys.size {
-      let k = keys.at(i)
+      let k = keys[i]
       let optVal = self.get(k)
       if optVal.isSome {
         out.append((key: k, value: optVal.unwrap))

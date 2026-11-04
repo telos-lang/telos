@@ -438,6 +438,18 @@ fn analyze_callable_body_with_attribute_context(
                 let is_dynamic = signature.declared_return.is_dynamic();
                 let declared_return = signature.declared_return.to_knowledge();
                 if let Some(ret_ty) = declared_return.ty() {
+                    // Keep the published signature symbolic so callers can
+                    // specialize `Self` to their receiver. Inside this body,
+                    // validate against the source-relative nominal self type
+                    // for this declaration instead of comparing a concrete
+                    // `self` value with the unspecialized signature variable.
+                    let source_self_type = instance_self_override.or_else(|| {
+                        let owner = ctx.current_class.clone()?;
+                        ctx.instance_type_of(&owner)
+                    });
+                    let ret_ty = source_self_type.map_or(ret_ty, |receiver| {
+                        crate::types::substitution::specialize_self_type(ctx.store, declarations, receiver, ret_ty)
+                    });
                     ctx.expected_return = Some(CallableReturnContract {
                         ty: ret_ty,
                         basis: signature.declared_return.basis,

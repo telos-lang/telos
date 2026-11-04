@@ -14,7 +14,7 @@ impl<R, T, E> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>(|environment| { Result<T, E>::Ok(computation.run(environment)) })
   }
   run(_ environment: R) -> Result<T, E> = self.read.call(environment)
-  toReader -> Reader<R, Result<T, E>> = Reader<R, Result<T, E>>(self.read)
+  toReader -> Reader<R, Result<T, E>> = Reader<R, Result<T, E>>.call(self.read)
   map<U>(_ f: (T) -> U) -> ReaderResult<R, U, E> {
     ReaderResult<R, U, E>(|environment| { self.run(environment).map(f) })
   }

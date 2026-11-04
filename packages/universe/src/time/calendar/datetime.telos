@@ -199,10 +199,10 @@ impl ZonedDateTime {
   internal localParts -> List<Int> = self.timeZone.localNative(self.timestamp.unixNanoseconds)
 
   /// Returns the local calendar date component.
-  date -> Date = Date(self.localParts.at(0), Month.fromNumber(self.localParts.at(1)), self.localParts.at(2))
+  date -> Date = Date.call(self.localParts.at(0), Month.fromNumber(self.localParts.at(1)), self.localParts.at(2))
 
   /// Returns the local wall-clock time component.
-  time -> Time = Time(self.localParts.at(3), self.localParts.at(4), self.localParts.at(5), self.localParts.at(6))
+  time -> Time = Time.call(self.localParts.at(3), self.localParts.at(4), self.localParts.at(5), self.localParts.at(6))
 
   /// Returns a new zoned date-time representing the same physical instant in `zone`.
   ///
@@ -217,7 +217,7 @@ impl ZonedDateTime {
   shift(_ duration: Duration) -> ZonedDateTime = ZonedDateTime(self.timestamp + duration, self.timeZone)
 
   /// Returns the civil date and time components without time zone information.
-  dateTime -> DateTime = DateTime(self.date, self.time)
+  dateTime -> DateTime = DateTime.call(self.date, self.time)
 
   /// Advances this zoned date-time by a calendar `period`, preserving local time where possible.
   ///

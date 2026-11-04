@@ -56,10 +56,10 @@ impl Date {
     if text.size == 0 { ArgumentError("Date.parse: invalid integer").raise() }
     let mut sign = 1
     let mut index = 0
-    if text.codePointAt(0) == 45 { sign = -1; index = 1 }
+    if text.codePointAt(0).unwrapOr(-1) == 45 { sign = -1; index = 1 }
     let mut value = 0
     while index < text.size {
-      let cp = text.codePointAt(index)
+      let cp = text.codePointAt(index).unwrapOr(-1)
       if cp < 48 or cp > 57 { ArgumentError("Date.parse: invalid digit").raise() }
       value = value * 10 + cp - 48
       index = index + 1

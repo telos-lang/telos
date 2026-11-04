@@ -194,4 +194,10 @@ impl<K, V> CanonicalIterable for IndexedDict<K, V> {
   type Item = (key: K, value: V)
   type Iterator = IndexedDictIterator<K, V>
   iterator -> IndexedDictIterator<K, V> = IndexedDictIterator<K, V>(self)
+
+  contains(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
 }

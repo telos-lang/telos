@@ -48,7 +48,7 @@ impl YearMonth {
   /// @param day — Day of the month (1..31).
   /// @returns A [`Date`].
   /// @raises ArgumentError — When `day` is invalid for this month and year.
-  atDay(_ day: Int) -> Date = Date(self.year, self.month, day)
+  atDay(_ day: Int) -> Date = Date.call(self.year, self.month, day)
 }
 
 /// A recurring month-and-day date in the proleptic Gregorian calendar.
@@ -76,7 +76,7 @@ impl MonthDay {
   /// @returns A [`Date`].
   /// @raises ArgumentError — When February 29 is combined with a non-leap year.
   inYear(_ year: Int) -> Date {
-    Date(year, self.month, self.day)
+    Date.call(year, self.month, self.day)
   }
 }
 

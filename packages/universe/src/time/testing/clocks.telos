@@ -18,6 +18,7 @@ class ManualClock is Clock {
   /// @param initialTicks — Starting tick counter in nanoseconds.
 
   init Self(_ initialTicks: Int) {
+    super()
     _ticks = initialTicks
   }
 
@@ -45,6 +46,7 @@ class ManualWallClock is WallClock {
   /// @param initial — Starting [`Timestamp`].
 
   init Self(_ initial: Timestamp) {
+    super()
     _current = initial
   }
 

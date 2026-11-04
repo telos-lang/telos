@@ -341,7 +341,7 @@ impl Universe {
         let selector_cls = vm.universe.classes.selector_class;
         primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_call);
         primitive_static!(vm, selector_cls, "from", SignatureKind::Method(1), selector_class_from);
-        primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_new);
+        primitive_static!(vm, selector_cls, "new", SignatureKind::Method(1), selector_class_new);
         primitive!(vm, selector_cls, "base", SignatureKind::Getter, selector_base);
         primitive!(vm, selector_cls, "kind", SignatureKind::Getter, selector_kind);
         primitive!(vm, selector_cls, "slots", SignatureKind::Getter, selector_slots);
@@ -352,7 +352,7 @@ impl Universe {
         let selector_pattern_cls = vm.universe.classes.selector_pattern_class;
         primitive_static!(vm, selector_pattern_cls, "call", SignatureKind::Method(1), selector_pattern_class_call);
         primitive_static!(vm, selector_pattern_cls, "from", SignatureKind::Method(1), selector_pattern_class_from);
-        primitive_static!(vm, selector_pattern_cls, "call", SignatureKind::Method(1), selector_pattern_class_new);
+        primitive_static!(vm, selector_pattern_cls, "new", SignatureKind::Method(1), selector_pattern_class_new);
         primitive!(vm, selector_pattern_cls, "base", SignatureKind::Getter, selector_pattern_base);
         primitive!(vm, selector_pattern_cls, "matches", SignatureKind::Method(1), selector_pattern_matches);
         primitive!(vm, selector_pattern_cls, "toString", SignatureKind::Getter, selector_pattern_to_string);
@@ -676,7 +676,7 @@ impl Universe {
         // `size`/`at(_:)`/`add(_:)` (`rawSet` is
         // implemented but not yet surfaced, see DEFERRED.md); amortized growth
         // folds into `rawPush` (`Vec::push`'s own doubling), so there is no
-        // separate "grow" primitive. `new()` and `toString` are public
+        // separate "grow" primitive. `call()` and `toString` are public
         // primitives directly, mirroring `String`'s `+(_)` (see the U-LIST
         // return contract for why `toString` is native this unit).
         let list_cls = vm.universe.classes.list_class;
@@ -846,7 +846,7 @@ impl Universe {
         primitive!(vm, error_cls, "message", SignatureKind::Getter, error_message);
         primitive!(vm, error_cls, "raise", SignatureKind::Method(0), error_raise);
 
-        // `Fiber` (U-FIBER, ADR-0030): `new(_)` builds; `call`/`try` (arity
+        // `Fiber` (U-FIBER, ADR-0030): `call(_)` builds; `call`/`try` (arity
         // 0 or 1) resume; `yield`/`current`/`abort` are class-side (sent to
         // `Fiber` itself, not an instance).
         let fiber_cls = vm.universe.classes.fiber_class;

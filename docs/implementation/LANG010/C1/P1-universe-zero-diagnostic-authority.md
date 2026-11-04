@@ -2,9 +2,9 @@
 id: LANG010.C1.P1
 kind: implementation-plan
 title: Universe zero-diagnostic authority
-status: IN_PROGRESS
+status: BLOCKED
 completion: PARTIAL
-verification: UNVERIFIED
+verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 baseline_commit: 0f2d2f7b8e204e1e103ca2d01dae550d11d95cc8
 ---

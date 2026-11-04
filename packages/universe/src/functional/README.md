@@ -20,7 +20,7 @@ each `run(initial)` starts a fresh execution. `eval` and `exec` each run the
 transition once, so use `run` when both outputs are needed.
 
 ```telos
-let nextId = State<Int, Int>.new(|next| {
+let nextId = State<Int, Int>.call(|next| {
   StateStep<Int, Int>(state: next + 1, value: next)
 })
 let twoIds = nextId.zipWith(nextId, combine: |first, second| { (first, second) })
@@ -42,7 +42,7 @@ inside the state. Transactional value updates require immutable state payloads.
 
 ## Reader
 
-`Reader<R, T>` describes `(R) -> T`. `new` supplies the computation; `pure`
+`Reader<R, T>` describes `(R) -> T`. `call` supplies the computation; `pure`
 ignores the environment, and `ask` returns it on `Reader<R, R>`.
 
 `map`, `flatMap`, and `zipWith` defer execution until `run(environment)`.

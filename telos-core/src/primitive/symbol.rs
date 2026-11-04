@@ -65,7 +65,7 @@ pub fn symbol_is_selector_pattern(vm: &mut VM, receiver: &Value, _args: &[Value]
     Ok(Value::bool(telos_common::selector::is_selector_pattern_syntax(text)))
 }
 
-/// Signature: `Symbol.class::new(_)` — interns its argument into a symbol.
+/// Signature: `Symbol.class::call(_)` — interns its argument into a symbol.
 #[telos_native_macros::primitive(
     Symbol,
     "call(_)",

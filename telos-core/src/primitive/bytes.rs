@@ -45,7 +45,7 @@ fn expect_octet(value: &Value) -> PhResult<u8> {
     .into())
 }
 
-/// Signature: `Bytes.class::new(_)` — allocates a zero-filled buffer.
+/// Signature: `Bytes.class::call(_)` — allocates a zero-filled buffer.
 ///
 /// The allocate floor primitive (PDR-0011 ruling 3). Zero-filled birth is
 /// `bytes.md` law 4: no constructor exposes uninitialized memory.

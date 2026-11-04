@@ -26,7 +26,10 @@ class SystemWallClock is WallClock {
   }
 
 
-  private init Self.create() { self }
+  private init Self.create() {
+    super()
+    self
+  }
 
 
   internal native primitive Self.unixNanoseconds -> Int

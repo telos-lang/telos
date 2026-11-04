@@ -683,7 +683,6 @@ class Future<T> {
                 }
                 ()
               }
-              _ => ()
             }
           }
           _ => ()
@@ -790,7 +789,6 @@ class Future<T> {
                 result.settleError(e)
                 ()
               }
-              _ => ()
             }
           }
           _ => ()

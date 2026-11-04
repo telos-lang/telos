@@ -6,8 +6,8 @@
 //! read (the last two back `Map#keys`/`Map#values`/`Map#each(_)`). These are
 //! internal-only (`raw*`), wrapped by the `.telos`-defined public protocol
 //! (`at(_)`/`at(_,put:)`/`size`/`includes(_)`/`remove(_)`/`keys`/`values`/
-//! `each(_)`) in `core.telos`, except `new()`, which is a public primitive
-//! directly (mirroring `List::new()`).
+//! `each(_)`) in `core.telos`, except `call()`, which is the public primary
+//! construction primitive.
 //!
 //! ## The re-entrant key-hash crux
 //!

@@ -389,12 +389,14 @@ class RangeMap<K, V> is Collection {
 
 
   init Self() {
+    super()
     _root = Option::None
     _size = 0
   }
 
 
   init Self(root: Option<RangeMapNode<K, V>>, size: Int) {
+    super()
     _root = root
     _size = size
   }

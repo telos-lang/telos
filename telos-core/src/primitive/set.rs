@@ -7,7 +7,7 @@
 //! add/has/remove, and indexed read (backs `Set#each(_)`). These are
 //! internal-only (`raw*`), wrapped by the `.telos`-defined public protocol
 //! (`add(_)`/`includes(_)`/`size`/`remove(_)`/`each(_)`) in `core.telos`, except
-//! `new()`, which is a public primitive directly (mirroring `List::new()`).
+//! `call()`, which is the public primary construction primitive.
 //!
 //! The re-entrant key-hash discipline is identical to [`crate::primitive::map`]'s
 //! [`crate::primitive::map`] `locate` — see that module's doc for the
@@ -38,7 +38,7 @@ fn set_mutation_error(err: MapMutationError, collection: &'static str) -> Runtim
     }
 }
 
-/// Signature: `Set.class::new()` — allocates an empty set.
+/// Signature: `Set.class::call()` — allocates an empty set.
 #[telos_native_macros::primitive(Set, "call()", side = class, types = "() -> Self", flow = receiver)]
 pub fn set_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_set()))

@@ -256,7 +256,7 @@ pub fn int_trailing_zeros(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
     Ok(Value::int(count))
 }
 
-/// Signature: `Int.class::new(_)` — coerces/constructs an `Int`.
+/// Signature: `Int.class::call(_)` — coerces/constructs an `Int`.
 #[telos_native_macros::primitive(
     Int,
     "call(_)",

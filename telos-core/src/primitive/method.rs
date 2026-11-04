@@ -17,7 +17,7 @@ use crate::primitive::expect_method;
 use crate::value::Value;
 use crate::vm::VM;
 
-/// `Method.class::new(_)`
+/// `Method.class::call(_)`
 #[telos_native_macros::primitive(Method, "call(_)" , side = class)]
 pub fn method_class_new(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Err(RuntimeError::NotAllowed("Method instances cannot be created directly".to_string()).into())

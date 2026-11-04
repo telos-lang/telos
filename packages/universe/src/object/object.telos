@@ -3,6 +3,8 @@
 //! [`Object`] is the primordial superclass of all values and classes. It defines
 //! reflection, identity, classification, and relational comparisons.
 
+from universe.typing.types import Testable
+
 /// Primordial root class for all objects in Telos.
 ///
 /// Provides basic object identity, string formatting, dynamic invocation, and relational

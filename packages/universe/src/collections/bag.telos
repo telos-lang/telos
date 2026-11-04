@@ -35,7 +35,7 @@ native class Bag<T> is Collection {
     let mut out = List<(value: T, count: Int)>()
     let mut i = 0
     while i < keys.size {
-      let k = keys.at(i)
+      let k = keys[i]
       out.append((value: k, count: self.rawCount(k)))
       i = i + 1
     }

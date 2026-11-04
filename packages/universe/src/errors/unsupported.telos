@@ -6,16 +6,16 @@
 /// Sentinel error indicating an operation is unsupported by the receiver.
 @sealed
 class Unsupported is Error {
-  mut Self._instance
+  mut Self._instance: Option<Unsupported> = Option<Unsupported>::None
 
   /// Returns the canonical singleton instance of [`Unsupported`].
 
   Self.instance -> Unsupported {
-    if (_instance == None) {
-      _instance = Unsupported.create()
+    if _instance.isNone {
+      _instance = Option<Unsupported>::Some(Unsupported.create())
     }
 
-    _instance
+    _instance.unwrap
   }
 
 

@@ -212,7 +212,7 @@ trait Iterable
   reduce(using f: (Self::Item, Self::Item) -> Self::Item) -> Option<Self::Item> {
     let mut it = self.iterator
     let mut firstStep = it.next
-    if firstStep.isNone { return Option<Dynamic>::None }
+    if firstStep.isNone { return None }
     let mut acc = firstStep.unwrap
     let mut step = it.next
     while step.isSome {
@@ -220,7 +220,7 @@ trait Iterable
       acc = f.call(acc, val)
       step = it.next
     }
-    return Option<Dynamic>::Some(acc)
+    return Some(acc)
   }
 
   join -> String = self.join("")
@@ -250,15 +250,18 @@ trait Iterable
     while step.isSome {
       let mut val = step.unwrap
       let mut key = block.call(val)
-      let mut list = result.get(key).match(
-        some: |list| { list },
+      result.get(key).match(
+        some: |list| {
+          list.append(val)
+          val
+        },
         none: || {
           let mut new_list = List<Dynamic>()
           result.insert(new_list, for: key)
-          new_list
+          new_list.append(val)
+          val
         }
       )
-      list.append(val)
       step = it.next
     }
     return result

@@ -39,22 +39,27 @@ native class Range is Collection {
     return Number.hasInstance(value) and value % 1 == 0
   }
 
+  private sliceInteger(_ coordinate: Number) -> Int {
+    if Int.hasInstance(coordinate) { return Int(coordinate) }
+    return Float(coordinate).toIntExact
+  }
+
   private sliceBoundary(_ coordinate: Number, _ size: Int) -> Int {
     if coordinate < 0 {
       if coordinate < -size { return 0 }
-      return size + coordinate
+      return size + self.sliceInteger(coordinate)
     }
     if coordinate > size { return size }
-    return coordinate
+    return self.sliceInteger(coordinate)
   }
 
   private sliceInclusiveEnd(_ coordinate: Number, _ size: Int) -> Int {
     if coordinate < 0 {
       if coordinate < -size { return 0 }
-      return size + coordinate + 1
+      return size + self.sliceInteger(coordinate) + 1
     }
     if coordinate >= size { return size }
-    return coordinate + 1
+    return self.sliceInteger(coordinate) + 1
   }
 
   /// Normalizes bounds for a finite sequence of `size` elements.

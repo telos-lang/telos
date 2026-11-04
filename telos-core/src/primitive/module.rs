@@ -5,7 +5,7 @@ use crate::primitive::object::object_does_not_understand;
 use crate::value::Value;
 use crate::vm::VM;
 
-/// `Module.class::new()`
+/// `Module.class::call()`
 ///
 /// # Errors
 ///
