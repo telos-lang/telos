@@ -1,0 +1,150 @@
+# Reflection descriptors and typed `Behavior`
+
+Status: ratified 2026-11-04. Closes G3. Defines the descriptor types that
+[reified-types.md](reified-types.md) and [surfaces.md](surfaces.md) refer to.
+
+Every descriptor is `intrinsic data`:
+- structural equality and hashing;
+- interned, so `==` is identity;
+- usable as static data where its components allow.
+
+Descriptors replace the native class hierarchies (`TypeDescriptor`,
+`AppliedType` and the others), and the `TypingResult` wrappers on runtime
+paths.
+
+## Declarations and parameters
+
+```telos
+/// Interned handle of a nominal declaration.
+intrinsic data TypeConstructor internal(
+  name: Symbol,
+  module: Module,
+  form: DeclarationForm,
+  parameters: PositionalPack<TypeParameterDescriptor>,
+)
+
+intrinsic data DeclarationForm {
+  Class(inheritable: Bool)
+  Data
+  Trait(supertraits: PositionalPack<TypeDescriptor>)   // elaborated, as Existential descriptors
+}
+
+intrinsic data TypeParameterDescriptor(
+  name: Symbol,
+  kind: Kind,
+  variance: Variance,
+  bounds: PositionalPack<BoundDescriptor>,
+)
+
+intrinsic data Variance { Covariant, Contravariant, Invariant }
+
+intrinsic data BoundDescriptor {
+  Conforms(_ trait: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)   // T |= Tr<…>
+  Subtype(_ upper: TypeDescriptor)                                                 // T <: U
+}
+```
+
+## Callables
+
+```telos
+/// A callee's declared shape. Callable descriptors and surface entries use it.
+intrinsic data CallableSignature(
+  generics: PositionalPack<TypeParameterDescriptor>,
+  parameters: PositionalPack<ParameterDescriptor>,   // slot order: positional, then labeled
+  result: TypeDescriptor,
+  isConst: Bool,
+)
+
+intrinsic data ParameterDescriptor {
+  Positional(_ type: TypeDescriptor)
+  Labeled(_ label: Symbol, _ type: TypeDescriptor)
+  Rest(_ element: TypeDescriptor)                    // `*: T`
+  Assigned(_ type: TypeDescriptor)                   // setter value (SEL-SETTER-VALUE-EXTERNAL)
+}
+```
+
+## Rows and surfaces
+
+```telos
+intrinsic data Presence { Required, Optional }
+intrinsic data RowTail { Closed, Open }
+
+intrinsic data RecordFieldDescriptor(key: FieldKey, type: TypeDescriptor, presence: Presence)
+intrinsic data RecordRowDescriptor(fields: PositionalPack<RecordFieldDescriptor>, tail: RowTail)
+
+/// One entry of a surface.
+intrinsic data SurfaceEntry(
+  selector: Selector,
+  presence: Presence,
+  signature: CallableSignature,
+  /// False for sacred selectors: never stubbed by `forward` or `Proxy.of`.
+  routable: Bool,
+  /// FIN-SURFACE: proxy synthesis bypasses interception for final entries.
+  isFinal: Bool,
+  /// The declaration the entry comes from. `None` for protocol forms.
+  origin: Option<TypeConstructor>,
+)
+
+/// A surface as seen from one viewing module (SURF-ACCESS-RELATIVE).
+/// Entries are in canonical selector order.
+intrinsic data SurfaceDescriptor(
+  entries: PositionalPack<SurfaceEntry>,
+  tail: RowTail,
+)
+
+impl SurfaceDescriptor {
+  /// Exact lookup, then rest-compatible lookup (DSP-EXACT-BEFORE-REST).
+  const lookup(_ selector: Selector) -> Option<SurfaceEntry> { … }
+  const resolve(_ selector: Selector) -> Option<SurfaceEntry> { … }
+}
+```
+
+`isConst` and `isFinal` use an `is` prefix so the component names don't
+collide with the `const` and `final` keywords.
+
+## Typed `Behavior`
+
+```telos
+native primitive class Behavior is Object {
+  native name -> String
+  native constructor -> TypeConstructor
+  native superclass -> Option<Behavior>
+  /// Declared implementations (methods.md).
+  native methods -> MethodTable
+  /// Declared, inherited, trait-provided and forwarded implementations, as seen from here.
+  native effectiveMethods -> MethodTable
+  /// Total (REFL-TOTAL). Proxies expose only their stubs (REFL-NO-UNWRAP).
+  native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+  /// Reflective snapshot for a runtime class or pattern, checked into fragment P.
+  /// Static classes use the typed `Meta<C>#>>` (families.md).
+  native methodFamily<P>(matching spec: FamilySpec) -> Result<MethodFamily<Any, P>, TypeError>
+    where P |= Protocol
+  /// Typed attribute query (MTH-TYPED-ATTRIBUTES).
+  native attributes<A>() -> PositionalPack<A>
+  hasInstance(_ value: Any) -> Bool { TypeDescriptor.of(value) <: TypeDescriptor.reflect<Self>() }
+}
+```
+
+- **REFL-NO-SUPERCLASS-SET.** `superclass=(_)` is removed from the public
+  surface. Classes are closed, and changing a superclass invalidates surfaces
+  and caches. Tooling keeps it under debug authority.
+- `Object#class -> Behavior` is unchanged. `Object#class=(_)` is tooling-only
+  (REIFY-CLASS-CHANGE).
+- `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.
+- The untyped `Behavior#>>` is replaced by the typed, const-evaluable
+  `Meta<C>#>>` for static classes, and by the checked
+  `methodFamily<P>(matching:)` for runtime ones ([families.md](families.md)).
+- Typed `Meta<C>#method(_:)` returns a `Method<C, Sel>`.
+
+## Rules
+
+- **REFL-DATA.** All descriptors are `intrinsic data`. Native descriptor class
+  hierarchies are removed.
+- **REFL-INTERNED.** Descriptors are hash-consed, and leaf descriptors are
+  preallocated, so reifying a type on a hot path doesn't allocate.
+- **REFL-TOTAL.** Every member above returns a plain value on ground inputs
+  ([reified-types.md](reified-types.md)).
+- **REFL-VIEWER.** Surface queries take an explicit viewer.
+  - Static sugar defaults the viewer to the calling module.
+  - A runtime query that names a viewer it has no authority over sees only
+    public members.

@@ -1,0 +1,298 @@
+# Surfaces and protocols
+
+Status: ratified 2026-11-04 (G2, layers L0, L2 and L3). Adopted from
+`considering/proposal-4.md` §3 and §5, with these changes:
+- generic routes and `Accepts<Sel, G>`;
+- sound subtyping for optional entries;
+- conditional members;
+- agreement between runtime and static surfaces, given
+  [reified-types.md](reified-types.md).
+
+A type's behavior is a selector-keyed row, called its **surface**. Surfaces
+use the same row machinery as records. A send is typed by looking up its
+selector in the receiver's surface, in the same phase order dispatch uses.
+
+## L0: kind and type form
+
+```telos
+intrinsic data Kind {
+  Type
+  Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+  Row(_ field: Type)                // FieldKey-keyed rows (records)
+  SelectorRow(_ route: Type)        // Selector-keyed rows (surfaces); entries are callable types
+  Bound(_ level: Int)
+}
+```
+
+- **SURF-KIND.** `SelectorRow` is a separate kind, not a sub-kind of `Row`
+  (`DOM-NO-SUBKIND`). The row algebra is shared:
+  - the implementation makes the row generic over its key (`RowData<K>`);
+  - the record-row laws hold for any key domain;
+  - one extra law applies to selector rows: every entry is a callable type.
+- Protocol forms are represented as `TypeData::Surface(SurfaceRowId)`.
+
+## L2: call shapes
+
+```telos
+/// Compiler-derived for every monomorphic callable type, rest-capable ones included.
+intrinsic trait CallShape {
+  type Arguments: CompletePack<Type>     // both lanes; the setter value is the last positional
+  type Result
+}
+```
+
+| Selector kind | Route | `Arguments` |
+|---|---|---|
+| Getter `name` | `() -> String` | `Pack<>` |
+| Setter `name=(_)` | `(String) -> Unit` | `Pack<String>` |
+| Method `render(_, debug)` | `(Document, debug: Bool) -> Image` | `Pack<Document, debug: Bool>` |
+| SubscriptGet `[_]` | `(Int) -> T` | `Pack<Int>` |
+| SubscriptSet `[_]=(_)` | `(Int, T) -> Unit` | `Pack<Int, T>` |
+| Rest-capable `sum(*)` | `(*Int) -> Int` | `Pack<*: Int>` |
+| Generic `map<U>(_)` | `<U>((T) -> U) -> List<U>` | polymorphic, so it doesn't conform to `CallShape`. Instantiate it with `Accepts`. |
+
+## Protocols
+
+```telos
+protocol Renderer {
+  render(_ doc: Document, debug: Bool) -> Image
+  const name -> String
+}
+
+protocol MaybeFlush { flush()? -> Unit }                 // optional entry
+
+let sink: protocol { flush() -> Unit } = …               // anonymous protocol type
+
+logged<**R>(_ x: protocol { name -> String, **R })       // captured surface row variable
+  -> protocol { name -> String, **R }
+
+exact protocol Pair { first -> Int; second -> Int }      // closed tail
+
+protocol Mapper<T> { map<U>(_ f: (T) -> U) -> List<U> }  // generic routes allowed
+```
+
+- **PROT-OPEN.** Protocols are open by default: a lower bound on behavior.
+  `exact protocol` and `Exact<_>` close the tail.
+- **PROT-STRUCTURAL-EQ.** `protocol P { … }` is a transparent alias of a
+  surface row. Equal rows are the same type.
+- **PROT-NOT-CONFORMANCE.** A protocol relates to other types only through
+  `<:`, never through `|=`. Trait conformance stays nominal and explicit.
+- **PROT-NO-FINAL.** Protocols can't mark entries `final`.
+
+## L3: surfaces
+
+```telos
+/// Compiler-derived for every behavior-bearing type. No user conformances.
+intrinsic trait Behavioral {
+  /// Selector-keyed row of this type's members, as seen from the evaluating module.
+  type Surface |= Protocol
+  /// Associated (`::`) callable surface: constructors, cases and associated
+  /// singleton getters. It is not dot-dispatch on the owner object.
+  type Associated |= Protocol
+}
+
+/// Compiler-derived for protocol forms. These type members are the row
+/// primitives; every other surface operator is an alias over them.
+intrinsic trait Protocol {
+  /// Exact lookup (mirrors `respondsTo`).
+  intrinsic type Lookup<Sel: Selector>: FieldLookup
+  /// Exact lookup first, then rest-compatible lookup (mirrors `understands`).
+  intrinsic type Resolve<Sel: Selector>: FieldLookup
+  intrinsic type Pick<P: SelectorPattern>: Type
+  intrinsic type Omit<P: SelectorPattern>: Type
+  /// Union; an entry present in both with non-equivalent routes is a static error.
+  intrinsic type Merge<Other>: Type where Other |= Protocol
+  /// Union; `Other` wins on shared keys.
+  intrinsic type Override<Other>: Type where Other |= Protocol
+  intrinsic type Optional<P: SelectorPattern>: Type
+  intrinsic type AllOptional: Type
+  intrinsic type Exact: Type
+  /// Rebuild each route with F applied to its result or arguments, under any generic binder.
+  intrinsic type MapResults<F: Type -> Type>: Type
+  intrinsic type MapArguments<F: Type -> Type>: Type
+}
+```
+
+What `T::Surface` projects for each kind of type:
+
+| Subject | `T::Surface` | Tail |
+|---|---|---|
+| `data D<A…>` | component getters, plus `impl` members whose `where` clauses hold at `A…` | closed |
+| non-inheritable `class C<A…>` | instance methods through the hierarchy, conditional members as for `data`, plus `forward` stubs | closed |
+| inheritable `class C<A…>` | same | open |
+| exact case `D::Case` | as for `D` | closed |
+| `trait Tr`, `any Tr` | requirements plus provided members, including elaborated supertraits | open |
+| `Meta<C>` | class-side methods, through the metaclass hierarchy | open; closed if `C` is non-inheritable |
+| module | its export table | closed |
+| protocol form | itself | as declared |
+
+- **SURF-CONDITIONAL.** For an applied type, the surface includes exactly
+  those conditional members whose `where` clauses hold at its arguments.
+  `List<Int>::Surface` has `sum` when `Int |= Additive`; `List<String>::Surface`
+  doesn't have it.
+  - Only impls visible to the viewing module contribute.
+  - Coherence guarantees at most one contributing impl per selector, so the
+    surface has a single answer.
+- **SURF-ACCESS-RELATIVE.** A surface is computed relative to the viewing
+  module. Inaccessible members are absent, never present-but-failing.
+- **SURF-REIFIED-AGREES.** For a ground type `T`, the runtime
+  `TypeDescriptor.reflect<T>().surface(viewedFrom: m)` equals the static
+  `T::Surface` as seen from `m`.
+- **SURF-OPS-CLOSED.** Every row operator returns a protocol form, so
+  operators chain: `S::Surface::Pick<P>::Omit<Q>`.
+
+## Subtyping
+
+- **SURF-WIDTH-SUB.** `P <: Q` when both of these hold:
+  - every *required* entry of `Q` is present and required in `P`, with a
+    route that is a subtype of `Q`'s;
+  - if `Q` is exact, `P` has no entries beyond `Q`'s and is exact itself.
+- **SURF-ROUTE-VARIANCE.** Routes compare by callable subtyping: parameters
+  contravariant, results covariant. Generic routes compare under alpha-renamed
+  binders with bounds contravariant.
+- **SURF-OPTIONAL-SOUND.** An optional entry `sel?` in `Q` is satisfied when
+  either:
+  - `P` has `sel`, required or optional, with a route that is a subtype; or
+  - `P` is exact and lacks `sel`.
+
+  An open `P` that lacks `sel` does *not* satisfy it, because its hidden tail
+  might provide `sel` at an incompatible route.
+
+## Membership as conformance
+
+```telos
+/// Compiler-derived: holds when `S::Surface::Lookup<Sel>` is `Required(R)`; then Route == R.
+/// R may be polymorphic.
+intrinsic trait Responds<Sel: Selector> { type Route }
+
+/// Compiler-derived: holds when `S::Surface::Resolve<Sel>` is `Required(R)`, rest-capable
+/// entries included; Route is R at Sel's shape.
+intrinsic trait Understands<Sel: Selector> { type Route }
+
+/// Compiler-derived: S |= Understands<Sel>, and G instantiates that route
+/// (G's arity matches the route's generic parameters and each argument meets its bound).
+/// Route is the instantiated, monomorphic callable type. For a monomorphic
+/// route, G is the empty pack.
+intrinsic trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
+  type Route |= CallShape
+}
+```
+
+- `()` is the empty type pack. `S |= Accepts<Sel, ()>` holds exactly when
+  `S |= Understands<Sel>` and the route is monomorphic.
+- **SURF-DERIVED-ONLY.** Derivation is the only evidence for these traits. No
+  user `impl`s exist.
+- **SURF-ASSUMED.** When `S` is a type parameter, the conformance must be
+  assumed in a `where` clause. When a protocol's open row variable leaves the
+  lookup undetermined, the conformance is stuck until that variable is
+  resolved.
+
+## Call keys
+
+A *call key* bundles one instantiated route of `S` (a selector together with
+its type arguments) into a single type. Handlers that range over every route
+of a surface then need one type parameter instead of two.
+
+```telos
+/// Opaque key type: the route of `S` for selector `Sel` at type arguments `G`.
+/// Well-formed only when S |= Accepts<Sel, G>.
+intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>>
+
+/// Compiler-derived: C |= Call<S> holds exactly for the key types CallKey<S, Sel, G>.
+intrinsic trait Call<S> {
+  type Sel: Selector
+  type Generics: PositionalPack<Type>
+  type Arguments: CompletePack<Type>     // = ArgsAt<S, Sel, Generics>
+  type Result                            // = ResultAt<S, Sel, Generics>
+}
+
+/// The same route, keyed against another surface (used by transformers).
+type Rekey<C, T> = CallKey<T, C::Sel, C::Generics>
+```
+
+- **CALL-KEY-UNIQUE.** Each `(S, Sel, G)` with `S |= Accepts<Sel, G>` has
+  exactly one key type, and every key type comes from such a triple.
+- **CALL-MATCH-REFINES.** In an arm of `match C::Sel { #render(_, debug) => … }`
+  the checker adds the equation `C == CallKey<S, #render(_, debug), C::Generics>`.
+  If that route is monomorphic, it also adds `C::Generics == ()`. Then
+  `C::Arguments` and `C::Result` reduce to the route's types.
+- Users rarely name keys. They're inferred at typed `perform` sites and
+  supplied by proxy stubs.
+
+## Alias library
+
+All of these are transparent aliases.
+
+```telos
+type SurfaceOf<T> = T::Surface
+
+type RouteOf<S, Sel: Selector>  = <S as Responds<Sel>>::Route
+type ArgsOf<S, Sel: Selector>   = <S as Accepts<Sel, ()>>::Route::Arguments   // monomorphic routes
+type ResultOf<S, Sel: Selector> = <S as Accepts<Sel, ()>>::Route::Result
+
+type RouteAt<S, Sel: Selector, G: PositionalPack<Type>>  = <S as Accepts<Sel, G>>::Route
+type ArgsAt<S, Sel: Selector, G: PositionalPack<Type>>   = RouteAt<S, Sel, G>::Arguments
+type ResultAt<S, Sel: Selector, G: PositionalPack<Type>> = RouteAt<S, Sel, G>::Result
+
+type Pick<S, P: SelectorPattern>     = S::Surface::Pick<P>
+type Omit<S, P: SelectorPattern>     = S::Surface::Omit<P>
+type Remove<S, Sel: Selector>        = S::Surface::Omit<SelectorPattern.exactly(Sel)>
+type Merge<A, B>                     = A::Surface::Merge<B::Surface>
+type Override<A, B>                  = A::Surface::Override<B::Surface>
+type Optional<S, P: SelectorPattern> = S::Surface::Optional<P>
+type Exact<S>                        = S::Surface::Exact
+
+type Readonly<S> =
+  S::Surface::Omit<SelectorPattern.setters>::Omit<SelectorPattern.subscriptSetters>
+
+type MapResults<S, F: Type -> Type>   = S::Surface::MapResults<F>
+type MapArguments<S, F: Type -> Type> = S::Surface::MapArguments<F>
+type Async<S>                         = MapResults<S, Task>
+
+type FamilyOf<S, P: SelectorPattern> = Family<Pick<S, P>>
+```
+
+## Typing a send
+
+For `x.m(args)` with `x: T`:
+
+1. Form the selector `sel` from the call shape.
+2. Find the route:
+   - if `T |= Responds<sel>`, take that route;
+   - otherwise, if `T |= Understands<sel>`, take the rest-capable route;
+   - otherwise the send is a compile error (DSP-UNPROVEN-REJECTED).
+3. If the route is generic, infer `G` from the arguments and the expected
+   type, the way generic calls are inferred. Then require `T |= Accepts<sel, G>`.
+4. Type the send by `RouteAt<T, sel, G>`.
+
+- **SURF-TYPING-MATCHES-DISPATCH.** These steps are the dispatch phases, so
+  static typing and runtime dispatch cannot disagree.
+- Every reified `G` is recorded in the call site's `SendSignature`
+  ([typed-dispatch.md](typed-dispatch.md)).
+
+Narrowing for optional entries:
+
+```telos
+if x.respondsTo(#flush()) { x.flush() }   // in the branch, T |= Responds<#flush()> is assumed
+x.flush?()                                 // optional send; the result is Option<ResultOf<…>>
+```
+
+## Invariants
+
+| ID | Statement |
+|---|---|
+| SURF-KIND | selector rows are their own kind; record-row laws hold for any key domain |
+| PROT-OPEN | protocols are open unless `exact` |
+| PROT-STRUCTURAL-EQ | equal rows are the same type |
+| PROT-NOT-CONFORMANCE | protocols relate only through `<:` |
+| SURF-CONDITIONAL | surfaces of applied types contain exactly the conditional members that hold |
+| SURF-ACCESS-RELATIVE | surfaces are relative to the viewing module |
+| SURF-REIFIED-AGREES | the runtime surface of a ground type equals its static surface |
+| SURF-OPS-CLOSED | row operators return protocol forms |
+| SURF-WIDTH-SUB | width subtyping over required entries |
+| SURF-ROUTE-VARIANCE | routes compare by callable subtyping |
+| SURF-OPTIONAL-SOUND | an open subtype must have an entry to satisfy an optional one |
+| SURF-DERIVED-ONLY | `Responds`, `Understands`, `Accepts`, `Call`, `CallShape`, `Behavioral` and `Protocol` have no user impls |
+| CALL-KEY-UNIQUE | one key type per instantiated route |
+| CALL-MATCH-REFINES | matching on `C::Sel` refines the key, and fixes `Generics` for monomorphic routes |
+| SURF-TYPING-MATCHES-DISPATCH | send typing follows dispatch phase order |

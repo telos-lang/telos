@@ -1,0 +1,124 @@
+# Buildwork
+
+Bounded architectural specification work.
+
+- `considering/` holds experimented, undecided proposals.
+- `ratified/` holds decided, concise specs.
+
+**Authority.** Files in `buildwork/` override the canonical specs under
+`docs/specs` wherever they disagree.
+
+## Principles
+
+- **P1. Typing describes sends; it never adds a dispatch path.** Every typed
+  feature lowers to ordinary message sends:
+  - proxies are real classes;
+  - `forward` emits real methods;
+  - typed `perform` is a proven send;
+  - dNU only ever handles a terminal miss.
+- **P2. The intrinsic set stays minimal.** An operator that can be an alias or
+  a library definition in Telos must be one. Intrinsic today:
+  - `Kind::SelectorRow`;
+  - `Behavioral`, and the row primitives in `Protocol`;
+  - `CallShape`, `Responds`, `Understands`, `Accepts`, `Call` and `CallKey`;
+  - the descriptor `data` types;
+  - `Message`, `SendSignature`, `Proceed`, `Proxy` and `Capability`;
+  - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
+    `BoundMethodFamily` and `FamilySpec`;
+  - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`.
+
+  Each new intrinsic must justify itself against this list.
+- **P3. Sound by construction.** Every route is either proven statically or
+  checked exactly at the boundary. Reflection is total, except where
+  authority requires otherwise (REFL-NO-UNWRAP).
+
+## Ratified specs
+
+| Spec | Layer | Covers |
+|---|---|---|
+| [ratified/reified-types.md](ratified/reified-types.md) | — | exact reified types, total reflection, one subtype relation, boundary consequences |
+| [ratified/reflection.md](ratified/reflection.md) | L6 | descriptor `data` types, typed `Behavior` |
+| [ratified/selectors.md](ratified/selectors.md) | L1 | `Selector`, `SelectorPattern` as `data` |
+| [ratified/surfaces.md](ratified/surfaces.md) | L0, L2, L3 | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing |
+| [ratified/typed-dispatch.md](ratified/typed-dispatch.md) | L4 | send kinds, override variance, `SendSignature`, `Message`, `perform`, dNU, boundary checks |
+| [ratified/typed-interception.md](ratified/typed-interception.md) | L4, L5 | `Invocation`, `Proceed`, `Interceptor`, `Transformer`, proxies, capabilities, `forward` |
+| [ratified/families.md](ratified/families.md) | L5 | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority |
+| [ratified/methods.md](ratified/methods.md) | L6 | typed `Method<H, Sel>`, `DynamicMethod`, `MethodTable`, typed attributes |
+| [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier |
+| [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
+| [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map |
+
+## Implementation order
+
+1. **Errors:** `final`, `trait Error`, `Result::Err`, and the first `data`
+   errors. This is also the first real use of supertraits, `any` and
+   `impl A + B`.
+2. **Reified types and descriptors.** Gate on `scripts/bench.sh vm` and the
+   Wren comparison benchmarks, because object layout and inline-cache keys
+   change.
+3. **Selectors as data.**
+4. **Surfaces:** `Accepts`, call keys and protocols.
+5. **Typed dispatch:** override variance, `SendSignature`, boundary checks,
+   typed `perform`.
+6. **Families:** typed references and activation, then the typed snapshots.
+7. **Interception:** `Invocation`, proxies, `forward` and capabilities.
+
+## Decision log
+
+| ID | Date | Decision |
+|---|---|---|
+| BW-001 | before 2026-11-04 | Supertraits are written `trait A \|= B`. |
+| BW-002 | before 2026-11-04 | Dispatchable existentials are written `any Tr`. |
+| BW-003 | before 2026-11-04 | Combined conformance blocks are written `impl A + B for C`. |
+| BW-004 | 2026-11-04 | Errors are `data` values conforming to `trait Error`. Hierarchies use supertraits; closed families use `data` sums. |
+| BW-005 | 2026-11-04 | Add the `final` modifier. `Error.raise()` is `final`. |
+| BW-006 | 2026-11-04 | A component getter satisfies a requirement only on an exact type match. |
+| BW-007 | 2026-11-04 | `MessageNotUnderstood.receiver: Any`. `suggestions` is derived. |
+| BW-008 | 2026-11-04 | `TypeError` carries `expected`, `actual` and `site`, but no value. |
+| BW-009 | 2026-11-04 | `IoError` is a product with an `IoErrorKind`. Stream errors form a separate sum. |
+| BW-010 | 2026-11-04 | `TextPosition` stores a UTF-8 byte offset (0-based) plus a 1-based line and a code-point column. |
+| BW-011 | 2026-11-04 | The universe ships `ParseFailure`, `TextPosition` and a fallback `ParseError`. |
+| BW-012 | 2026-11-04 | Typed traffic uses `Invocation`. `Message` is erased but keeps the sender's types. |
+| BW-013 | 2026-11-04 | Strict override variance: contravariant parameters, covariant results. |
+| BW-014 | 2026-11-04 | Dynamic entry and result checks are always on. |
+| BW-015 | 2026-11-04 | A dNU override's result is checked against the caller's `expects`. |
+| BW-016 | 2026-11-04 | Final members are excluded from interception. |
+| BW-017 | 2026-11-04 | `Message` pattern sugar is deferred; `decode` ships now. |
+| BW-018 | 2026-11-04 | `Transformer<S, T>` ships together with `Interceptor<S>`. |
+| BW-019 | 2026-11-04 | `Result`'s error case is named `Err`. |
+| BW-020 | 2026-11-04 | Generics and specializations are reified. Reflection is total. Buildwork overrides `docs/specs`. |
+| BW-021 | 2026-11-04 | The surface layer from proposal 4 §3–§5 is ratified, with the changes below. |
+| BW-022 | 2026-11-04 | Generic routes are instantiated through `Accepts<Sel, G>`. |
+| BW-023 | 2026-11-04 | An optional entry in an open supertype must be present in the subtype (SURF-OPTIONAL-SOUND). |
+| BW-024 | 2026-11-04 | Surfaces of applied types include exactly the conditional members that hold, from impls visible to the viewer. |
+| BW-025 | 2026-11-04 | Dynamic sends fix `G` by exact matching, otherwise by bounds. Unions are never synthesized. |
+| BW-026 | 2026-11-04 | `Object#class=(_)` is tooling-only and guarded by subtyping. `superclass=(_)` is tooling-only. |
+| BW-027 | 2026-11-04 | The call-site type is named `SendSignature`, so it isn't confused with `CallableSignature`. |
+| BW-028 | 2026-11-04 | Call keys (`Call<S>`, `CallKey`, `Rekey`): interceptors, transformers and typed `perform` take one key parameter `C`. |
+| BW-029 | 2026-11-04 | REFL-NO-UNWRAP: reflection never reaches a proxy's target, interceptor or continuation captures. |
+| BW-030 | 2026-11-04 | DNU-LINT: dNU overrides outside `Dynamic`-interop modules are linted. |
+| BW-031 | 2026-11-04 | Descriptors are interned `intrinsic data`. `Behavior` is typed (G3). |
+| BW-032 | 2026-11-04 | Principles P1 to P3 and the implementation order govern buildwork. |
+| BW-033 | 2026-11-04 | Families are typed by fragment: `Family<P>`, covariant in `P`. Dynamic receivers give a `DynamicFamily` with a checked `typed<P>()` conversion. |
+| BW-034 | 2026-11-04 | An exact reference to an absent selector is a compile error. An empty pattern family is linted. |
+| BW-035 | 2026-11-04 | FAM-AUTHORITY-CAPTURED: a family carries its creator's authority. This overrides the canonical caller-authority rule. |
+| BW-036 | 2026-11-04 | FAM-NO-NAME-ALIAS: the `f.value` and `f.value = v` aliases are removed in favour of `get()` and `set(_)`. |
+| BW-037 | 2026-11-04 | FAM-NO-RECEIVER: a family exposes no receiver. |
+| BW-038 | 2026-11-04 | Typed snapshots: `MethodFamily<T, P>` and `BoundMethodFamily<P>`. `Behavior#methodFamily<P>(matching:)` replaces `>>`. |
+| BW-039 | 2026-11-04 | `Behavioral` gains `Associated`, the `::` callable surface. |
+| BW-040 | 2026-11-04 | Families form a matrix: virtual or exact, bound or unbound, plus checked `Dynamic*` forms. |
+| BW-041 | 2026-11-04 | FAM-VIRTUAL replaces FAM-BOUND-LOOKUP-LIVE: activating a family *is* the send. Families never search at runtime (FAM-NO-SEARCH). |
+| BW-042 | 2026-11-04 | FAM-DEVIRT and FAM-STATIC: exact receivers, final entries and constant families bind directly. Const routes const-evaluate. |
+| BW-043 | 2026-11-04 | New unbound reference form `&S#sel`, giving `UnboundFamily<S, P>`. A single-entry form is a function that takes the receiver first. |
+| BW-044 | 2026-11-04 | `>>` is typed on `Meta<C>` and const-evaluable. Snapshots capture effective implementations. Binding checks receiver <: owner. |
+| BW-045 | 2026-11-04 | Typed `Method<H, Sel>` with a holder check, `ImplementationKind`, typed attributes, `DynamicMethod` and `MethodTable` (G7). |
+| BW-046 | 2026-11-04 | FAM-ESCAPE-LINT guards FAM-AUTHORITY-CAPTURED. BW-035 and BW-036 stand. |
+| BW-047 | 2026-11-04 | G5: every universe error becomes `data`, following the conversion rules in core-errors.md. VM variants are mapped. |
+| BW-048 | 2026-11-04 | ERR-FATAL-NOT-ERROR: internal VM faults are not catchable `Error`s. |
+| BW-049 | 2026-11-04 | ERR-NO-SINGLETONS: `Unimplemented` and `Unsupported` carry holder or receiver and selector. The `unsupported` constant is removed. |
+| BW-050 | 2026-11-04 | `IntParseError`, `FloatParseError` and `BoolParseError` merge into `ValueParseError(target:…)`. The contract errors merge into `ContractViolation(kind:…)`. |
+| BW-051 | 2026-11-04 | New grouping traits `ArgumentFailure` and `NumericFailure`. New `MatchError`, `ResourceExhausted`, `FiberError`, `SelectorSyntaxError` and `SelectorFormationError`. |
+
+## Open
+
+None. Every gap from G1 to G7 is closed.
