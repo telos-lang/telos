@@ -164,12 +164,23 @@ the result is a compile-time constant:
 
 ```telos
 impl<C> Meta<C> {
+  /// Always a snapshot family. An exact selector gives a one-entry family.
   const >><Pat: SelectorPattern>(_ pattern: Pat) -> MethodFamily<C, Pick<C, Pat>>
 }
 
 const tests = SuiteTests >> #test...                  // constant; C is exact
+const one = Shape >> #render(_)                        // one-entry MethodFamily (SEL-LITERAL-LIFT)
 let fam = someClass >> #render(...)                    // someClass: Meta<Shape>; built at runtime, memoized per (class, pattern)
 ```
+
+- **FAM-SPEC-UNIFORM.** `>>` has one return type. Its result is always a
+  `MethodFamily`, whether the argument is an exact selector or a pattern:
+  - exact is the one-entry case;
+  - a single `Method` comes from `Meta<C>#method(_:)` or from
+    `methodFor(_:)` ([methods.md](methods.md)).
+
+  Live references behave the same way: `&x.render(_)` and `&x.render(...)`
+  both produce `Family<P>`.
 
 - **FAM-SNAPSHOT-EFFECTIVE.** A snapshot captures the owner's *effective*
   implementations:
@@ -239,6 +250,7 @@ For an `UnboundFamily`, the receiver comes first: `f.get(on: x)`,
 | FAM-TYPED-NO-MISS | typed virtual activations never reach dNU |
 | FAM-NO-RECEIVER | no family exposes its receiver |
 | FAM-UNBOUND-AS-FUNCTION | a single-entry unbound family is a function that takes the receiver first |
+| FAM-SPEC-UNIFORM | `>>` always returns `MethodFamily`; exact selectors give one-entry families |
 | FAM-SNAPSHOT-EFFECTIVE | snapshots capture effective implementations as seen from the owner |
 | FAM-SNAPSHOT-FROZEN | exact families never dispatch |
 | FAM-OWNER-CHECK | binding a snapshot requires receiver <: owner; elided when statically proven |

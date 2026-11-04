@@ -118,6 +118,7 @@ Bounded architectural specification work.
 | BW-049 | 2026-11-04 | ERR-NO-SINGLETONS: `Unimplemented` and `Unsupported` carry holder or receiver and selector. The `unsupported` constant is removed. |
 | BW-050 | 2026-11-04 | `IntParseError`, `FloatParseError` and `BoolParseError` merge into `ValueParseError(target:…)`. The contract errors merge into `ContractViolation(kind:…)`. |
 | BW-051 | 2026-11-04 | New grouping traits `ArgumentFailure` and `NumericFailure`. New `MatchError`, `ResourceExhausted`, `FiberError`, `SelectorSyntaxError` and `SelectorFormationError`. |
+| BW-052 | 2026-11-04 | `>>` always returns a `MethodFamily`; an exact selector gives a one-entry family (FAM-SPEC-UNIFORM). A single `Method` comes from `method(_:)` or `methodFor(_:)` (MTH-ACQUISITION). Exact selector literals lift to patterns (SEL-LITERAL-LIFT). |
 
 ## Open
 

@@ -61,6 +61,10 @@ const area = Circle.method(#area)                // Method<Circle, #area>; const
 let m = (Shape >> #render(...)).methodFor(#render(_))
 ```
 
+- **MTH-ACQUISITION.** A typed `Method` is obtained only through
+  `Meta<C>#method(_:)` or `MethodFamily#methodFor(_:)`. `>>` never returns a
+  `Method` (FAM-SPEC-UNIFORM). Runtime selectors go through `DynamicMethod`.
+
 - **MTH-EXACT-ENTRY** (kept). `invokeOn` and bound activation run the
   implementation directly. They never re-dispatch, and so bypass any override
   in the receiver's class.
@@ -120,6 +124,7 @@ impl MethodTable {
 | ID | Statement |
 |---|---|
 | MTH-EXACT-ENTRY | exact invocation never dispatches |
+| MTH-ACQUISITION | typed methods come from `method(_:)` or `methodFor(_:)`, never from `>>` |
 | MTH-HOLDER-CHECK | exact invocation requires receiver <: holder; elided when statically proven |
 | MTH-GENERIC | generic implementations are instantiated per invocation and checked like a send |
 | MTH-TYPED-ATTRIBUTES | attribute queries are typed by reified type tests |

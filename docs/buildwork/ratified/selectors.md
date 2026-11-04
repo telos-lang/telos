@@ -129,6 +129,11 @@ impl SelectorPattern {
   `Responds<#render(_, debug)>`, elaborates to the singleton type of that
   static value. Inside a body, a static parameter `Sel` is a value of type
   `Selector`. In a type, it is the singleton.
+- **SEL-LITERAL-LIFT.** An exact selector literal used where a
+  `SelectorPattern` is expected elaborates to `SelectorPattern.exactly(sel)`.
+  This happens statically, as a type-level singleton, as well as for values.
+  So `Shape >> #render(_)` and `Pick<S, #render(_)>` need no explicit
+  conversion.
 - **SEL-MATCH-REFINES.** `match Sel { #render(_, debug) => … }` adds the
   equation `Sel == #render(_, debug)` in that arm. Projections that mention
   `Sel` reduce under it.
