@@ -3421,6 +3421,11 @@ impl<'a> StaticEvaluator<'a> {
                             pending_control = Some(EvalControl::Return(StaticEvalResult::Value(self.values.intern_unit())));
                         }
                     }
+                    // Keep source-backed static evaluation aligned with
+                    // canonical lowering, which represents `throw` as Raise.
+                    Some(Statement::Throw { .. }) => {
+                        return Err(Stop::invalid(StaticEvalError::StaticRaise { callable: None }));
+                    }
                     Some(Statement::Break { .. }) => pending_control = Some(EvalControl::Break),
                     Some(Statement::Continue { .. }) => pending_control = Some(EvalControl::Continue),
                     Some(Statement::For(for_stmt)) => {

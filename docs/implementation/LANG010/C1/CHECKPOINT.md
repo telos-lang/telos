@@ -22,6 +22,7 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
 | LANG010.C1.P1 | Universe zero-diagnostic source authority and artifact currentness | BLOCKED | PARTIAL | BASELINE_BLOCKED | Latest G1 has 6 errors; artifact currentness deferred |
+| PROOF-REFINEMENT-MEASURE.P2 | Open static applications, proof evidence, dependency, and artifact stability | BLOCKED | PARTIAL | BASELINE_BLOCKED | Focused semantic gates pass; source-denied acceptance stops before provider build at missing `LineMap.init` local-binding attachment |
 
 ## Established constraints
 
@@ -83,6 +84,11 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   original method selectors and their native registrations while keeping
   `call(_)` as the primary factory. This restores existing APIs and adds no
   compatibility aliases.
+- P2 scope ruling (2026-11-04; user-directed): keep P2 partial and keep the
+  source-binding publication defect outside P2. Do not repair
+  `LineMap.init`'s missing canonical attachment as part of open static
+  applications; track it as a separate prerequisite before retrying P2's
+  source-denied provider acceptance gate.
 
 ## Baseline and verification
 
@@ -203,20 +209,40 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   selected tests stop before fixture execution because the committed artifact's
   native-catalog fingerprint does not match this branch. Strict mode prevented
   regeneration, and `artifacts/universe.telosc` was not modified.
-- Latest strict G1 run (2026-11-04), after the selector correction:
+- Latest strict G1 run (2026-11-04), after changing both tuple iterator
+  construction sites to explicit `TupleIterator<***Es>.call(self)` calls:
   `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
   -p telos-core --test core universe_source_analyzes_without_error_diagnostics
   -j 2 -- --test-threads=1 --nocapture` selected one test and failed (0 passed,
-  1 failed; 1059 filtered out; 42.61s) with 6 errors:
+  1 failed; 1059 filtered out; 44.09s) with 6 errors:
 
   | Module | Range | Code | Message |
   |---|---:|---|---|
   | `universe:collections.indexed_dict` | `6524..6896` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
   | `universe:collections.map` | `5214..5721` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
-  | `universe:collections.tuple` | `7772..7791` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
-  | `universe:collections.tuple` | `7772..7791` | `type.generic.inference_conflict` | generic argument constraints conflict |
+| `universe:collections.tuple` | `5811..5842` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
+| `universe:collections.tuple` | `7784..7815` | `type.generic.underconstrained` | generic inference has insufficient value-producing evidence |
   | `universe:scalar.string` | `28432..28784` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
   | `universe:typing.types` | `801..839` | `impl.conformance.incomplete` | conformance for `TypeTest` does not satisfy all requirements |
+- Both tuple ranges are now syntactically valid explicit primary-factory calls;
+  each still lacks sufficient inference for the `CompleteTypePack` argument.
+  The refreshed census contains no tuple parse error and no inference-conflict
+  diagnostic.
+- P2 focused evidence (2026-11-04): the open-application substitution and
+  canonical/scoped artifact-import tests passed (2/2); trusted-condition memo,
+  substitution, and residual-identity tests passed (3/3); the closed missing-law
+  regression passed (1/1); `static_type_application` passed (5/5); eight named
+  proof-refinement/projection regressions passed (8/8); and imported-constant
+  invalidation passed (1/1).
+- P2 source-denied exit gate (2026-11-04):
+  `RUSTFLAGS='' cargo test -p telos-core --test core
+  open_proof_resolver_specializes_from_source_denied_provider_artifact -j 2 --
+  --test-threads=1 --nocapture` selected one test and failed before the provider
+  build completed. Canonical Universe publication reports that
+  `LineMap.init`'s body-local binding `sub` (`BindingId(1)`, source range
+  `1405..1408`) lacks its canonical formal attachment. The user directed that
+  this source-binding repair remain a separate prerequisite. No artifact was
+  modified.
 - Artifact currentness: not run; the exit gate remains after source authority is
   established. The artifact loader read the committed file during the blocked
   runtime attempt, but no artifact update or regeneration occurred.
@@ -228,6 +254,12 @@ conformance diagnostics cannot be cleared by changing witness precedence under
 the accepted trait rule; resolving the selector conflicts requires an
 out-of-scope collection/API decision. The `TypeTest` conformance depends on the
 deferred runtime `Testable<B>` membership contract, and tuple construction
-requires complete-type-pack inference or a proven bounded migration repair.
-Keep G1 unchanged and do not run artifact currentness. Resume P1 after the
-required prerequisite work or an explicit scope/specification amendment.
+still requires `CompleteTypePack` inference beyond this bounded explicit-call
+repair. Keep G1 unchanged and do not run artifact currentness. Resume P1 after
+the required prerequisite work or an explicit scope/specification amendment.
+
+P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, and dependency tests
+passing. Its source-denied acceptance gate is blocked before provider build by
+the separate canonical source-binding publication defect in `LineMap.init`.
+Resume P2's exit gate after that prerequisite is repaired; do not fold the
+repair into P2.

@@ -198,7 +198,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
   }
 
-  iterator -> TupleIterator<***Es> = TupleIterator(self)
+  iterator -> TupleIterator<***Es> = TupleIterator<***Es>.call(self)
 
   zipped -> TupleZipView = TupleZipView(self)
 
@@ -276,7 +276,7 @@ impl<***Es: CompleteTypePack> CanonicalIterator for TupleIterator<***Es> {
 impl<***Es: CompleteTypePack> CanonicalIterable for Tuple<***Es> {
   type Item = Tuple<***Es>::Element
   type Iterator = TupleIterator<***Es>
-  iterator -> TupleIterator<***Es> = TupleIterator(self)
+  iterator -> TupleIterator<***Es> = TupleIterator<***Es>.call(self)
 }
 
 /// Strict zip produces runtime-shaped tuples because the input lane count is known only at runtime.

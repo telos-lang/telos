@@ -803,6 +803,34 @@ mod tests {
     }
 
     #[test]
+    fn exact_application_key_distinguishes_trusted_condition_proofs() {
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::traits::TraitRef;
+        use crate::types::parameter::TypeTerm;
+
+        let definition = DeclarationId::new(ModuleId::universe_root(), "Resolve".into());
+        let subject = TypeId(3);
+        let trait_decl = DeclarationId::new(ModuleId::universe_root(), "ProductLaw".into());
+        let conformance = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(trait_decl, []));
+        let trusted_context = StaticTrustedBranchContext::from_parts(
+            [],
+            [CanonicalStaticProofFact::Conforms { key: conformance }],
+        );
+        let ordinary_key = StaticApplicationKey::new(
+            definition.clone(),
+            [StaticArgumentIdentity::Kinded(TypeId(9))],
+            StaticApplicationEnvironmentKey::default(),
+        );
+        let trusted_key = StaticApplicationKey::new(
+            definition,
+            [StaticArgumentIdentity::Kinded(TypeId(9))],
+            StaticApplicationEnvironmentKey::default().with_trusted_branch_context(trusted_context),
+        );
+
+        assert_ne!(ordinary_key, trusted_key, "an application evaluated with a trusted branch proof must have a distinct memo identity");
+    }
+
+    #[test]
     fn specialization_environment_from_branch_proofs_normalizes_equalities() {
         let t1 = TypeId(10);
         let t2 = TypeId(20);
@@ -916,5 +944,59 @@ mod tests {
             "Subtype fact must be substituted"
         );
         assert_ne!(env_with_proof, composed, "open and closed environments must not compare equal");
+    }
+
+    #[test]
+    fn trusted_condition_context_substitutes_proofs_and_discards_conflicting_bindings() {
+        use crate::generic_evidence::GenericConformanceKey;
+        use crate::traits::TraitRef;
+        use crate::types::id::KindId;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner, TypeTerm};
+        use crate::types::store::TypeStore;
+        use crate::types::substitution::TypeSubstitution;
+        use std::collections::HashMap;
+
+        let mut types = TypeStore::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Resolver".into());
+        let parameter_a = types.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner.clone()), 0, "A", KindId::TYPE));
+        let parameter_b = types.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner), 1, "B", KindId::TYPE));
+        let form_a = types.parameter_form(parameter_a);
+        let form_b = types.parameter_form(parameter_b);
+        let int_type = types.nominal(DeclarationId::new(ModuleId::universe_root(), "Int".into()));
+        let bool_type = types.nominal(DeclarationId::new(ModuleId::universe_root(), "Bool".into()));
+        let string_type = types.nominal(DeclarationId::new(ModuleId::universe_root(), "String".into()));
+        let trait_decl = DeclarationId::new(ModuleId::universe_root(), "ProductLaw".into());
+        let proof = GenericConformanceKey::new(
+            TypeTerm::Canonical(form_a),
+            TraitRef::new(trait_decl.clone(), [form_b]),
+        );
+        let context = StaticTrustedBranchContext::from_parts(
+            [(parameter_a, int_type)],
+            [CanonicalStaticProofFact::Conforms { key: proof }],
+        );
+
+        let compatible = TypeSubstitution::from_bindings(HashMap::from([
+            (parameter_a, int_type),
+            (parameter_b, string_type),
+        ]));
+        let specialized = context.substitute(&compatible, &mut types).expect("compatible proof substitution");
+        assert_eq!(specialized.type_bindings(), &[(parameter_a, int_type)]);
+        let expected = GenericConformanceKey::new(
+            TypeTerm::Canonical(int_type),
+            TraitRef::new(trait_decl.clone(), [string_type]),
+        );
+        assert_eq!(specialized.constraints(), &[CanonicalStaticProofFact::Conforms { key: expected }]);
+
+        let conflicting = TypeSubstitution::from_bindings(HashMap::from([
+            (parameter_a, bool_type),
+            (parameter_b, string_type),
+        ]));
+        let invalidated = context.substitute(&conflicting, &mut types).expect("conflicting proof substitution");
+        assert!(invalidated.type_bindings().is_empty(), "a conflicting concrete specialization must drop the branch type binding");
+        let expected_conflicting = GenericConformanceKey::new(
+            TypeTerm::Canonical(bool_type),
+            TraitRef::new(trait_decl, [string_type]),
+        );
+        assert_eq!(invalidated.constraints(), &[CanonicalStaticProofFact::Conforms { key: expected_conflicting }]);
     }
 }

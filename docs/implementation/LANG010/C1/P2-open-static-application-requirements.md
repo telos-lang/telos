@@ -2,11 +2,12 @@
 id: PROOF-REFINEMENT-MEASURE.P2
 kind: requirements-analysis
 title: Open static-application, proof-evidence, dependency, and artifact stability
-status: READY
-completion: NOT_STARTED
-verification: NOT_RUN
+status: BLOCKED
+completion: PARTIAL
+verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 baseline_commit: 0f2d2f7b8e204e1e103ca2d01dae550d11d95cc8
+execution_start_commit: 18d418627feaa15200d9dc821ecfa8a6520b9b8a
 depends_on:
   - P0 static iteration correctness for full law-table acceptance
   - P1 Universe authority before final P4 acceptance

@@ -203,6 +203,44 @@ type Bare: Type = <Left as ProductLaw<Right>>::Output
     );
 }
 
+#[test]
+fn closed_static_application_reports_the_resolvers_missing_law() {
+    let source = r#"
+trait ProductLaw<Rhs: Type> { type Output }
+
+type Resolve<A: Type, B: Type>: Type {
+  if Conforms<A, ProductLaw<B>> {
+    return (<A as ProductLaw<B>>::Output)
+  }
+  throw Error.new("MissingProductLaw")
+}
+
+type MissingChoice<A: Type, B: Type>: Type {
+  if Conforms<A, ProductLaw<B>> { return Bool }
+  return String
+}
+
+data Left()
+data Right()
+type Missing: Type = Resolve<Left, Right>
+type MissingChoiceResult: Type = MissingChoice<Left, Right>
+type MissingChoiceExpected: Type = String
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "the resolver and closed application should remain checked: {:#?}", diagnostics(&fixture));
+    assert_eq!(
+        evaluate_type(&fixture, "MissingChoiceResult"),
+        evaluate_type(&fixture, "MissingChoiceExpected"),
+        "a closed Conforms query without a law must select its false branch"
+    );
+    let outcome = evaluate_type(&fixture, "Missing");
+
+    assert!(
+        matches!(&outcome, Err(error) if error.contains("StaticRaise")),
+        "a closed application without a law must take the resolver's static failure path: {outcome:#?}"
+    );
+}
+
 
 fn diagnostics(fixture: &crate::semantic::support::WorkspaceAnalysisFixture) -> Vec<String> {
     fixture.analysis.snapshot.all_diagnostics().map(|d| format!("{:?}: {}", d.code, d.message)).collect()
