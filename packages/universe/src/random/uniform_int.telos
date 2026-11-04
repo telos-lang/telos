@@ -4,6 +4,7 @@
 
 from .generator import Generator
 from .distribution import Distribution
+from universe.errors.argument import ArgumentError
 
 /// Uniform distribution over a discrete integer range `[lower, upper)`.
 data UniformInt private(_ lower: Int, _ upperExclusive: Int)
@@ -17,7 +18,7 @@ impl UniformInt {
   /// @raises ArgumentError — When `upper <= lower`.
 
   Self.from(_ lower: Int, below upper: Int) -> UniformInt {
-    if upper <= lower { ArgumentError.new("UniformInt.from: upper bound must be greater than lower bound").raise() }
+    if upper <= lower { ArgumentError("UniformInt.from: upper bound must be greater than lower bound").raise() }
     UniformInt(lower, upper)
   }
 }

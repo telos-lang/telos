@@ -11,7 +11,7 @@ native primitive class Method is Object {
   ///
   /// @param value — Method descriptor or primitive reference.
 
-  native Self.new(_ value: Dynamic) -> Method
+  native Self.call(_ value: Dynamic) -> Method
 
   /// Returns the arity of this method.
   native arity -> Int

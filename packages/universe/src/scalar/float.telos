@@ -25,10 +25,10 @@ native primitive class Float is Number {
   native Self.maxFinite -> Float
 
 
-  native Self.new() -> Float
+  native Self.call() -> Float
 
 
-  native Self.new(_ value: Dynamic) -> Float
+  native Self.call(_ value: Dynamic) -> Float
 
 
   internal native Self.rawParse(_ text: String) -> Option<Float>
@@ -43,7 +43,7 @@ native primitive class Float is Number {
     if opt.isSome {
       return Result::Ok(opt.unwrap)
     }
-    Result::Error(FloatParseError.new("Invalid float string: " + s))
+    Result::Error(FloatParseError("Invalid float string: " + s))
   }
 
   /// Absolute value.

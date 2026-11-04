@@ -1365,7 +1365,7 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-    /// Compiles `AttrName.new(args…)` (`@Name(args)` desugars to a normal,
+    /// Compiles `AttrName(args…)` (`@Name(args)` desugars to a normal,
     /// fully positional constructor send — attribute arg lists are
     /// positional-only, `parser.rs`'s `parse_attribute_arg_list`, filed to
     /// `docs/forge/DEFERRED.md`) and immediately sends `__attach(_)` with it
@@ -1385,7 +1385,7 @@ impl<'vm> Compiler<'vm> {
                 value: attr.name.clone(),
                 range,
             },
-            method: "new".to_string(),
+            method: "call".to_string(),
             method_range: None,
             args: attr.args.iter().map(|expr| PackItem::Positional { expr: expr.clone(), range }).collect(),
             invocation_authority: Default::default(),

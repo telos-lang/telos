@@ -12,15 +12,15 @@ class OffBehavior {
 
   /// Raises an error when the feature flag is disabled.
 
-  Self.raise -> OffBehavior = OffBehavior.new("raise", Option<Dynamic>::None)
+  Self.raise -> OffBehavior = OffBehavior("raise", Option<Dynamic>::None)
 
   /// Falls back to invoking an alternative selector when disabled.
 
-  Self.fallback(_ sel: Symbol) -> OffBehavior = OffBehavior.new("fallback", Option<Symbol>::Some(sel))
+  Self.fallback(_ sel: Symbol) -> OffBehavior = OffBehavior("fallback", Option<Symbol>::Some(sel))
 
   /// Skips execution and returns a default value when disabled.
 
-  Self.skip(_ value: Dynamic) -> OffBehavior = OffBehavior.new("skip", Option<Dynamic>::Some(value))
+  Self.skip(_ value: Dynamic) -> OffBehavior = OffBehavior("skip", Option<Dynamic>::Some(value))
 
 
   init Self(_ kind: String, _ payload: Dynamic) {

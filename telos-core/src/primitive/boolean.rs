@@ -14,7 +14,7 @@ use telos_common::range::SourceRange;
 /// Signature: `Bool.class::new(_)` — coerces its argument to a boolean.
 #[telos_native_macros::primitive(
     Bool,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Bool,
     types = "(Object) -> Bool",
@@ -38,7 +38,7 @@ pub fn bool_class_new(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult
     }
 }
 
-#[telos_native_macros::primitive(Bool, "new()", side = class)]
+#[telos_native_macros::primitive(Bool, "call()", side = class)]
 pub fn bool_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     bool_class_new(vm, receiver, &[])
 }

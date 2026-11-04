@@ -9,26 +9,26 @@ class Utf8Error is Error {
 
 
   init Self(validUpTo: Int, errorLength: Option<Int>) {
-    super.new()
+    super()
     _validUpTo = validUpTo
     _errorLength = errorLength
   }
 
 
   init Self(_ validUpTo: Int, _ errorLength: Option<Int>) {
-    super.new()
+    super()
     _validUpTo = validUpTo
     _errorLength = errorLength
   }
 
 
   Self.call(validUpTo: Int, errorLength: Option<Int>) -> Utf8Error {
-    Utf8Error.new(validUpTo, errorLength)
+    Utf8Error(validUpTo, errorLength)
   }
 
 
   Self.call(_ validUpTo: Int, _ errorLength: Option<Int>) -> Utf8Error {
-    Utf8Error.new(validUpTo, errorLength)
+    Utf8Error(validUpTo, errorLength)
   }
 
   /// Byte count of the valid prefix before the first invalid sequence.
@@ -45,38 +45,38 @@ class IntParseError is Error {
 
 
   init Self(message: String, index: Option<Int>) {
-    super.new()
+    super()
     _message = message
     _index = index
   }
 
 
   init Self(message: String) {
-    super.new()
+    super()
     _message = message
     _index = None
   }
 
 
   init Self(_ message: String) {
-    super.new()
+    super()
     _message = message
     _index = None
   }
 
 
   Self.call(message: String, index: Option<Int>) -> IntParseError {
-    IntParseError.new(message, index)
+    IntParseError(message, index)
   }
 
 
   Self.call(message: String) -> IntParseError {
-    IntParseError.new(message)
+    IntParseError(message)
   }
 
 
   Self.call(_ message: String) -> IntParseError {
-    IntParseError.new(message)
+    IntParseError(message)
   }
 
   message -> String = _message
@@ -90,38 +90,38 @@ class FloatParseError is Error {
 
 
   init Self(message: String, index: Option<Int>) {
-    super.new()
+    super()
     _message = message
     _index = index
   }
 
 
   init Self(message: String) {
-    super.new()
+    super()
     _message = message
     _index = None
   }
 
 
   init Self(_ message: String) {
-    super.new()
+    super()
     _message = message
     _index = None
   }
 
 
   Self.call(message: String, index: Option<Int>) -> FloatParseError {
-    FloatParseError.new(message, index)
+    FloatParseError(message, index)
   }
 
 
   Self.call(message: String) -> FloatParseError {
-    FloatParseError.new(message)
+    FloatParseError(message)
   }
 
 
   Self.call(_ message: String) -> FloatParseError {
-    FloatParseError.new(message)
+    FloatParseError(message)
   }
 
   message -> String = _message
@@ -135,38 +135,38 @@ class BoolParseError is Error {
 
 
   init Self(message: String, index: Option<Int>) {
-    super.new()
+    super()
     _message = message
     _index = index
   }
 
 
   init Self(message: String) {
-    super.new()
+    super()
     _message = message
     _index = None
   }
 
 
   init Self(_ message: String) {
-    super.new()
+    super()
     _message = message
     _index = None
   }
 
 
   Self.call(message: String, index: Option<Int>) -> BoolParseError {
-    BoolParseError.new(message, index)
+    BoolParseError(message, index)
   }
 
 
   Self.call(message: String) -> BoolParseError {
-    BoolParseError.new(message)
+    BoolParseError(message)
   }
 
 
   Self.call(_ message: String) -> BoolParseError {
-    BoolParseError.new(message)
+    BoolParseError(message)
   }
 
   message -> String = _message

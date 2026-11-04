@@ -156,10 +156,6 @@ impl CanonicalUniverseSemanticBaseline {
         for (_, signature) in native_report.callable_signatures {
             base_callable_signatures.insert(signature);
         }
-        let core_class_new = crate::checker::declaration_signature::canonical_core_class_new_signature(&mut store);
-        if base_callable_signatures.get(&core_class_new.callable).is_none() {
-            base_callable_signatures.insert(core_class_new);
-        }
 
         let mut base_data_semantics = DataSemanticTable::new();
         let mut base_data_products = Vec::new();

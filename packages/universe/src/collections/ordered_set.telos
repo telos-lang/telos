@@ -13,7 +13,7 @@ export OrderedSet
 /// @typeparam T — Element type.
 native class OrderedSet<T> is Collection {
 
-  native Self.new() -> OrderedSet<T>
+  native Self.call() -> OrderedSet<T>
   internal native rawSize -> Int
   internal native rawAdd(_ value: Dynamic) -> Dynamic
   internal native rawAt(_ index: Int) -> T
@@ -40,21 +40,21 @@ native class OrderedSet<T> is Collection {
     let mut normalized = index
     if normalized < 0 { normalized = self.size + normalized }
     if normalized < 0 or normalized > self.size {
-      return Result::Error(IndexError.new("OrderedSet insertion index out of range"))
+      return Result::Error(IndexError("OrderedSet insertion index out of range"))
     }
     if self.rawInsertAt(value, normalized) { return Result::Ok(()) }
-    return Result::Error(ArgumentError.new("OrderedSet already contains the member"))
+    return Result::Error(ArgumentError("OrderedSet already contains the member"))
   }
 
   replaceAt(_ index: Int, with value: T) -> Result<T, Error> {
     let mut normalized = index
     if normalized < 0 { normalized = self.size + normalized }
     if normalized < 0 or normalized >= self.size {
-      return Result::Error(IndexError.new("OrderedSet replacement index out of range"))
+      return Result::Error(IndexError("OrderedSet replacement index out of range"))
     }
     let mut previous = self.rawAt(normalized)
     if self.rawReplaceAt(value, normalized) { return Result::Ok(previous) }
-    return Result::Error(ArgumentError.new("OrderedSet already contains the member"))
+    return Result::Error(ArgumentError("OrderedSet already contains the member"))
   }
 
   move(_ sourceIndex: Int, to index: Int) -> Result<Unit, Error> {
@@ -63,11 +63,11 @@ native class OrderedSet<T> is Collection {
     if source < 0 { source = self.size + source }
     if destination < 0 { destination = self.size + destination }
     if source < 0 or source >= self.size or destination < 0 or destination >= self.size {
-      return Result::Error(IndexError.new("OrderedSet move index out of range"))
+      return Result::Error(IndexError("OrderedSet move index out of range"))
     }
     if source == destination { return Result::Ok(()) }
     if self.rawMove(source, destination) { return Result::Ok(()) }
-    return Result::Error(IndexError.new("OrderedSet move index out of range"))
+    return Result::Error(IndexError("OrderedSet move index out of range"))
   }
 
   remove(_ value: T) -> OrderedSet<T> {
@@ -82,23 +82,23 @@ native class OrderedSet<T> is Collection {
     let mut normalized = index
     if normalized < 0 { normalized = self.size + normalized }
     if normalized < 0 or normalized >= self.size {
-      return Result::Error(IndexError.new("OrderedSet removal index out of range"))
+      return Result::Error(IndexError("OrderedSet removal index out of range"))
     }
     let mut value = self.rawAt(normalized)
     if not self.rawRemoveAt(normalized) {
-      return Result::Error(IndexError.new("OrderedSet removal index out of range"))
+      return Result::Error(IndexError("OrderedSet removal index out of range"))
     }
     return Result::Ok(value)
   }
 
   clear -> Unit = self.rawClear
-  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>.new(self)
+  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>(self)
 
 
   Self.from<I>(_ source: I) -> OrderedSet<T>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
   {
-    let mut result = OrderedSet<T>.new()
+    let mut result = OrderedSet<T>()
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
@@ -106,7 +106,7 @@ native class OrderedSet<T> is Collection {
       if result.rawInsertAt(value, result.size) {
         step = it.next
       } else {
-        ArgumentError.new("OrderedSet constructor encountered a duplicate member").raise()
+        ArgumentError("OrderedSet constructor encountered a duplicate member").raise()
       }
     }
     return result
@@ -114,13 +114,13 @@ native class OrderedSet<T> is Collection {
 
   ==(_ other: Dynamic) -> Bool {
     if not (OrderedSet.hasInstance(other)) { return false }
-    let mut left = List<Dynamic>.new()
+    let mut left = List<Dynamic>()
     let mut i = 0
     while i < self.size {
       left.append(self.rawAt(i))
       i = i + 1
     }
-    let mut right = List<Dynamic>.new()
+    let mut right = List<Dynamic>()
     i = 0
     while i < other.size {
       right.append(other.rawAt(i))
@@ -169,5 +169,5 @@ impl<T> CanonicalIterator for OrderedSetIterator<T> {
 impl<T> CanonicalIterable for OrderedSet<T> {
   type Item = T
   type Iterator = OrderedSetIterator<T>
-  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>.new(self)
+  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>(self)
 }

@@ -20,20 +20,13 @@ class Unsupported is Error {
 
 
   private init Self.create() {
-    super.new()
+    super()
     super.initialize(
       with: "unsupported",
       of: #unsupported,
-      from: None,
-      displaced: None
+      from: Option<Error>::None,
+      displaced: Option<Dynamic>::None
     )
-  }
-
-  /// Enforces singleton uniqueness.
-  ///
-  /// @raises Error — Always raised to disallow secondary instantiation.
-  Self.new() -> Dynamic {
-    Error.new("There can be only one Unsupported instance").raise()
   }
 
   /// Callable invocation returning the canonical singleton instance.

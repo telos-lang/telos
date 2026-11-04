@@ -196,7 +196,7 @@ impl<T> Chain<T> {
     self.drop(index).first
   }
 
-  iterator -> ChainIterator<T> = ChainIterator<T>.new(self)
+  iterator -> ChainIterator<T> = ChainIterator<T>(self)
 
   /// Finds the first matching value; no later predicate is evaluated.
   find(_ predicate: (T) -> Bool) -> Option<T> {
@@ -296,7 +296,7 @@ impl<T> Iterator for ChainIterator<T> {
 impl<T> Iterable for Chain<T> {
   type Item = T
   type Iterator = ChainIterator<T>
-  iterator -> ChainIterator<T> = ChainIterator<T>.new(self)
+  iterator -> ChainIterator<T> = ChainIterator<T>(self)
 }
 
 /// A sequence with a statically required first element.

@@ -544,7 +544,7 @@ pub fn float_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResu
     }
 }
 
-#[telos_native_macros::primitive(Float, "new()", side = class)]
+#[telos_native_macros::primitive(Float, "call()", side = class)]
 pub fn float_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     float_class_new(vm, receiver, &[])
 }

@@ -22,7 +22,7 @@ class TextCursor {
 
 
   Self.call(_ text: Dynamic) -> TextCursor {
-    TextCursor.new(text)
+    TextCursor(text)
   }
 
   /// Indicates whether the cursor has reached or passed the end of the text.

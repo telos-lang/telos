@@ -40,7 +40,7 @@ native primitive class Behavior is Object {
   /// @returns `true` if this behavior appears in the ancestor chain of `value.class`.
   hasInstance(_ value: Dynamic) -> Bool {
     let mut c = value.class
-    while not (c === None) {
+    while not (c === Option<Dynamic>::None) {
       if c === self {
         return true
       }

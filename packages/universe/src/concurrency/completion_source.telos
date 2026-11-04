@@ -15,7 +15,7 @@ class CompletionSource<T> {
   /// Creates a new completion source and its underlying pending future.
 
   init Self() {
-    let f: Future<T> = Future.new()
+    let f: Future<T> = Future()
     _future = f
   }
 

@@ -4,6 +4,7 @@
 
 from .generator import Generator
 from .distribution import Distribution
+from universe.errors.argument import ArgumentError
 
 /// Probability distribution producing boolean outcomes with success probability `p`.
 data Bernoulli private(_ probability: Float)
@@ -15,9 +16,9 @@ impl Bernoulli {
   /// @returns A [`Bernoulli`] distribution.
   /// @raises ArgumentError — When `probability` is NaN or outside `[0.0, 1.0]`.
 
-  Self.new(_ probability: Float) -> Bernoulli {
+  Self.call(_ probability: Float) -> Bernoulli {
     if probability.isNaN or probability < 0.0 or probability > 1.0 {
-      ArgumentError.new("Bernoulli.new: probability must be in 0.0..=1.0").raise()
+      ArgumentError("Bernoulli(...): probability must be in 0.0..=1.0").raise()
     }
     Bernoulli(probability)
   }

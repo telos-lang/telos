@@ -15,27 +15,27 @@ trait Iterator {
 
   iterator -> Self = self
 
-  map<U>(_ f: (Self::Item) -> U) -> MappedIterator<Self, U> = MappedIterator.new(self, f)
-  filter(_ pred: (Self::Item) -> Bool) -> FilterIterator<Self> = FilterIterator.new(self, pred)
-  filterMap<U>(_ f: (Self::Item) -> Option<U>) -> FilterMapIterator<Self, U> = FilterMapIterator.new(self, f)
+  map<U>(_ f: (Self::Item) -> U) -> MappedIterator<Self, U> = MappedIterator(self, f)
+  filter(_ pred: (Self::Item) -> Bool) -> FilterIterator<Self> = FilterIterator(self, pred)
+  filterMap<U>(_ f: (Self::Item) -> Option<U>) -> FilterMapIterator<Self, U> = FilterMapIterator(self, f)
   flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIterator<Self, S>
     where S |= Iterable
-  { FlatMapIterator.new(self, f) }
+  { FlatMapIterator(self, f) }
   flatten -> FlattenIterator<Self>
     where Self::Item |= Iterable
-  { FlattenIterator.new(self) }
+  { FlattenIterator(self) }
   chain<J>(_ other: J) -> ChainIterator<Self, J>
     where J |= Iterator, <J as Iterator>::Item == Self::Item
-  { ChainIterator.new(self, other) }
-  skip(_ n: Int) -> SkipIterator<Self> = SkipIterator.new(self, n)
-  skipWhile(_ pred: (Self::Item) -> Bool) -> SkipWhileIterator<Self> = SkipWhileIterator.new(self, pred)
-  take(_ n: Int) -> TakeIterator<Self> = TakeIterator.new(self, n)
-  takeWhile(_ pred: (Self::Item) -> Bool) -> TakeWhileIterator<Self> = TakeWhileIterator.new(self, pred)
-  mapWhile<U>(_ f: (Self::Item) -> Option<U>) -> MapWhileIterator<Self, U> = MapWhileIterator.new(self, f)
-  inspect(_ f: (Self::Item) -> Unit) -> InspectIterator<Self> = InspectIterator.new(self, f)
+  { ChainIterator(self, other) }
+  skip(_ n: Int) -> SkipIterator<Self> = SkipIterator(self, n)
+  skipWhile(_ pred: (Self::Item) -> Bool) -> SkipWhileIterator<Self> = SkipWhileIterator(self, pred)
+  take(_ n: Int) -> TakeIterator<Self> = TakeIterator(self, n)
+  takeWhile(_ pred: (Self::Item) -> Bool) -> TakeWhileIterator<Self> = TakeWhileIterator(self, pred)
+  mapWhile<U>(_ f: (Self::Item) -> Option<U>) -> MapWhileIterator<Self, U> = MapWhileIterator(self, f)
+  inspect(_ f: (Self::Item) -> Unit) -> InspectIterator<Self> = InspectIterator(self, f)
   zip<J>(_ other: J) -> StrictZipIterator<Self, J>
     where J |= Iterator
-  { StrictZipIterator.new(self, other) }
+  { StrictZipIterator(self, other) }
 }
 
 trait Iterable
@@ -50,7 +50,7 @@ trait Iterable
 
   iter -> Self::Iterator = self.iterator
 
-  indexed -> IndexedIterator<Self::Iterator> = IndexedIterator.new(self.iterator)
+  indexed -> IndexedIterator<Self::Iterator> = IndexedIterator(self.iterator)
 
   each(_ f: (Self::Item) -> Unit) -> Unit {
     let mut it = self.iterator
@@ -172,7 +172,7 @@ trait Iterable
   /// Returns the element at zero-based iterator position `n`.
   nth(_ n: Int) -> Option<Self::Item> {
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
-      throw ArgumentError.new("nth: n must be a non-negative integer")
+      throw ArgumentError("nth: n must be a non-negative integer")
     }
     let mut it = self.iterator
     let mut rem = n
@@ -229,7 +229,7 @@ trait Iterable
     let mut it = self.iterator
     let mut step = it.next
     if step.isNone { return "" }
-    let mut sb = StringBuilder.new()
+    let mut sb = StringBuilder()
     let mut first = true
     while step.isSome {
       let val = step.unwrap
@@ -245,7 +245,7 @@ trait Iterable
 
   group(by block: (Self::Item) -> Dynamic) -> Map<Dynamic, Dynamic> {
     let mut it = self.iterator
-    let mut result = Map<Dynamic, Dynamic>.new()
+    let mut result = Map<Dynamic, Dynamic>()
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -253,7 +253,7 @@ trait Iterable
       let mut list = result.get(key).match(
         some: |list| { list },
         none: || {
-          let mut new_list = List<Dynamic>.new()
+          let mut new_list = List<Dynamic>()
           result.insert(new_list, for: key)
           new_list
         }
@@ -265,8 +265,8 @@ trait Iterable
   }
 
   partition(where predicate: (Self::Item) -> Bool) -> (List<Dynamic>, List<Dynamic>) {
-    let mut accepted = List<Dynamic>.new()
-    let mut rejected = List<Dynamic>.new()
+    let mut accepted = List<Dynamic>()
+    let mut rejected = List<Dynamic>()
 
     let mut it = self.iterator
     while let Option::Some(val) = it.next {
@@ -281,7 +281,7 @@ trait Iterable
   }
 
   toSet -> Set<Dynamic> {
-    let mut result = Set<Dynamic>.new()
+    let mut result = Set<Dynamic>()
 
     let mut it = self.iterator
     let mut step = it.next
@@ -295,7 +295,7 @@ trait Iterable
   }
 
   toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
-    let mut result = Map<Dynamic, Dynamic>.new()
+    let mut result = Map<Dynamic, Dynamic>()
 
     let mut it = self.iterator
     let mut step = it.next
@@ -303,7 +303,7 @@ trait Iterable
       let mut entry = step.unwrap
       let mut key = entry.key
       if result.includes(key) {
-        return Result::Error(DuplicateKeyError.new(key))
+        return Result::Error(DuplicateKeyError(key))
       }
       result.insert(entry.value, for: key)
       step = it.next
@@ -313,7 +313,7 @@ trait Iterable
 
   toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> {
     let mut it = self.iterator
-    let mut result = Map<Dynamic, Dynamic>.new()
+    let mut result = Map<Dynamic, Dynamic>()
     let mut step = it.next
     while step.isSome {
       let mut entry = step.unwrap
@@ -346,7 +346,7 @@ class IterableSupport {
     where I |= Iterable
   {
     let mut it = source.iterator
-    let mut result = List< <I as Iterable>::Item>.new()
+    let mut result = List< <I as Iterable>::Item>()
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -615,7 +615,7 @@ class SkipIterator<I> {
     where I |= Iterator
   {
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
-      throw ArgumentError.new("skip: n must be a non-negative integer")
+      throw ArgumentError("skip: n must be a non-negative integer")
     }
     _upstream = upstream
     _remaining = n
@@ -706,7 +706,7 @@ class TakeIterator<I> {
     where I |= Iterator
   {
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
-      throw ArgumentError.new("take: n must be a non-negative integer")
+      throw ArgumentError("take: n must be a non-negative integer")
     }
     _upstream = upstream
     _remaining = n
@@ -876,7 +876,7 @@ class StrictZipIterator<I, J> {
       return None
     }
     _done = true
-    throw ZipLengthMismatchError.new("strict zip lanes ended at different times")
+    throw ZipLengthMismatchError("strict zip lanes ended at different times")
   }
 
   iterator -> Self = self

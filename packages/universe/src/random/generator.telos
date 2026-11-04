@@ -3,6 +3,8 @@
 //! Defines the [`Generator`] trait providing deterministic 64-bit word extraction,
 //! uniform integer and float sampling, buffer filling, element choice, and list shuffling.
 
+from universe.errors.argument import ArgumentError
+
 /// Explicit deterministic state protocol for random bit generators.
 ///
 /// A word is an `Int` in the range `0..<2^64`. Derived operations do not
@@ -16,7 +18,7 @@ trait Generator {
   nextBool -> Bool = (self.nextU64 >> 63) != 0
 
   /// Consumes one word and maps its top 53 bits to an exact IEEE binary64 float in `[0, 1)`.
-  nextFloat -> Float = Float.new(self.nextU64 >> 11) / 9007199254740992.0
+  nextFloat -> Float = Float(self.nextU64 >> 11) / 9007199254740992.0
 
   /// Consumes until the binary64 grid draw is non-zero, producing a value in the open interval `(0, 1)`.
   openUnit -> Float {
@@ -31,7 +33,7 @@ trait Generator {
   /// @returns Unbiased pseudo-random integer.
   /// @raises ArgumentError — When `upper` is less than or equal to 0.
   nextInt(below upper: Int) -> Int {
-    if upper <= 0 { ArgumentError.new("Generator.nextInt: upper bound must be positive").raise() }
+    if upper <= 0 { ArgumentError("Generator.nextInt: upper bound must be positive").raise() }
     if upper == 1 { return 0 }
     let bits = (upper - 1).bitLength
     let words = (bits + 63) ~/ 64
@@ -56,7 +58,7 @@ trait Generator {
   /// @returns Unbiased pseudo-random integer in `[lower, upper)`.
   /// @raises ArgumentError — When `upper <= lower`.
   nextInt(from lower: Int, below upper: Int) -> Int {
-    if upper <= lower { ArgumentError.new("Generator.nextInt: upper bound must be greater than lower bound").raise() }
+    if upper <= lower { ArgumentError("Generator.nextInt: upper bound must be greater than lower bound").raise() }
     lower + self.nextInt(below: upper - lower)
   }
 
@@ -83,8 +85,8 @@ trait Generator {
   /// @returns Fresh [`Bytes`] buffer.
   /// @raises ArgumentError — When `count` is negative.
   bytes(_ count: Int) -> Bytes {
-    if count < 0 { ArgumentError.new("Generator.bytes: count must be non-negative").raise() }
-    let out = Bytes.new(count)
+    if count < 0 { ArgumentError("Generator.bytes: count must be non-negative").raise() }
+    let out = Bytes(count)
     self.fill(out)
     out
   }

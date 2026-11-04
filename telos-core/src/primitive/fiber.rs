@@ -237,7 +237,7 @@ pub(crate) fn new_fiber_ref(vm: &mut VM, entry: Value) -> PhResult<ObjRef> {
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if `args[0]` is not a `Block`/`Closure`.
-#[telos_native_macros::primitive(Fiber, "new(_)" , side = class)]
+#[telos_native_macros::primitive(Fiber, "call(_)" , side = class)]
 pub fn fiber_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(new_fiber_ref(vm, args[0])?))
 }

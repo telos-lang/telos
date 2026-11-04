@@ -12,7 +12,7 @@ export MutableBag
 /// @typeparam T — Element type.
 native class MutableBag<T> is Collection {
 
-  native Self.new() -> MutableBag<T>
+  native Self.call() -> MutableBag<T>
   internal native rawSize -> Int
   internal native rawDistinctCount -> Int
   internal native rawCount(_ value: Dynamic) -> Int
@@ -34,14 +34,14 @@ native class MutableBag<T> is Collection {
   remove(_ value: T, count n: Int) -> Self = self.rawRemove(value, n)
   clear -> Unit = self.rawClear
 
-  iterator -> MutableBagIterator<T> = MutableBagIterator<T>.new(self)
-  entries -> MutableBagEntriesView<T> = MutableBagEntriesView<T>.new(self)
+  iterator -> MutableBagIterator<T> = MutableBagIterator<T>(self)
+  entries -> MutableBagEntriesView<T> = MutableBagEntriesView<T>(self)
 
 
   Self.from<I>(_ source: I) -> MutableBag<T>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
   {
-    let mut result = MutableBag<T>.new()
+    let mut result = MutableBag<T>()
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
@@ -54,13 +54,13 @@ native class MutableBag<T> is Collection {
 
   ==(_ other: Dynamic) -> Bool {
     if not (MutableBag.hasInstance(other)) { return false }
-    let mut left = List<Dynamic>.new()
+    let mut left = List<Dynamic>()
     let mut i = 0
     while i < self.distinctCount {
       left.append((value: self.rawAt(i), count: self.rawCountAt(i)))
       i = i + 1
     }
-    let mut right = List<Dynamic>.new()
+    let mut right = List<Dynamic>()
     i = 0
     while i < other.distinctCount {
       right.append((value: other.rawAt(i), count: other.rawCountAt(i)))
@@ -134,7 +134,7 @@ impl<T> CanonicalIterator for MutableBagIterator<T> {
 impl<T> CanonicalIterable for MutableBag<T> {
   type Item = T
   type Iterator = MutableBagIterator<T>
-  iterator -> MutableBagIterator<T> = MutableBagIterator<T>.new(self)
+  iterator -> MutableBagIterator<T> = MutableBagIterator<T>(self)
 }
 
 class MutableBagEntriesView<T> {
@@ -146,7 +146,7 @@ class MutableBagEntriesView<T> {
     if index < 0 or index >= _source.distinctCount { return None }
     return Some((value: _source.rawAt(index), count: _source.rawCountAt(index)))
   }
-  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>.new(self)
+  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>(self)
 }
 
 class MutableBagEntriesIterator<T> {
@@ -169,5 +169,5 @@ impl<T> CanonicalIterator for MutableBagEntriesIterator<T> {
 impl<T> CanonicalIterable for MutableBagEntriesView<T> {
   type Item = (value: T, count: Int)
   type Iterator = MutableBagEntriesIterator<T>
-  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>.new(self)
+  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>(self)
 }

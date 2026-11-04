@@ -5,6 +5,7 @@
 
 from .capabilities import Addable, Subtractable, Multipliable, Negatable, IntegerPower, Zero, One
 from ..math.integer import IntegerMath
+from universe.errors.argument import ArgumentError
 
 /// Canonical exact ratio of two arbitrary-precision integers.
 ///
@@ -17,7 +18,7 @@ impl Rational {
   private Self.failDivisionByZero(_ denominator: Int) -> Int = 1 ~/ denominator
 
 
-  Self.new(_ numerator: Int, _ denominator: Int) -> Rational {
+  Self.call(_ numerator: Int, _ denominator: Int) -> Rational {
     if denominator == 0 { Rational.failDivisionByZero(denominator) }
     if numerator == 0 { return Rational(0, 1) }
 
@@ -35,7 +36,7 @@ impl Rational {
   /// Converts an integer exactly, rejecting a fractional value.
   toIntExact -> Int {
     if self.numerator % self.denominator != 0 {
-      ArgumentError.new("Rational.toIntExact: value is not an integer").raise()
+      ArgumentError("Rational.toIntExact: value is not an integer").raise()
     }
     self.numerator ~/ self.denominator
   }
@@ -51,7 +52,7 @@ impl Rational {
     let numeratorHead = absoluteNumerator >> numeratorShift
     let denominatorHead = self.denominator >> denominatorShift
     let exponent = numeratorShift - denominatorShift
-    let magnitude = (Float.new(numeratorHead) / Float.new(denominatorHead)) * (2.0 ** exponent)
+    let magnitude = (Float(numeratorHead) / Float(denominatorHead)) * (2.0 ** exponent)
     if self.numerator < 0 { -magnitude } else { magnitude }
   }
 
@@ -79,14 +80,14 @@ impl Rational {
 
   inverse -> Rational {
     if self.numerator == 0 { Rational.failDivisionByZero(self.numerator) }
-    Rational.new(self.denominator, self.numerator)
+    Rational(self.denominator, self.numerator)
   }
 
   +(_ other: Rational) -> Rational {
     let common = IntegerMath.gcd(self.denominator, other.denominator)
     let leftScale = other.denominator ~/ common
     let rightScale = self.denominator ~/ common
-    Rational.new(
+    Rational(
       (self.numerator * leftScale) + (other.numerator * rightScale),
       self.denominator * leftScale)
   }
@@ -95,7 +96,7 @@ impl Rational {
     let common = IntegerMath.gcd(self.denominator, other.denominator)
     let leftScale = other.denominator ~/ common
     let rightScale = self.denominator ~/ common
-    Rational.new(
+    Rational(
       (self.numerator * leftScale) - (other.numerator * rightScale),
       self.denominator * leftScale)
   }
@@ -105,14 +106,14 @@ impl Rational {
     let absoluteRight = if other.numerator < 0 { -other.numerator } else { other.numerator }
     let leftCancel = IntegerMath.gcd(absoluteLeft, other.denominator)
     let rightCancel = IntegerMath.gcd(absoluteRight, self.denominator)
-    Rational.new(
+    Rational(
       (self.numerator ~/ leftCancel) * (other.numerator ~/ rightCancel),
       (self.denominator ~/ rightCancel) * (other.denominator ~/ leftCancel))
   }
 
   /(_ other: Rational) -> Rational {
     if other.numerator == 0 { Rational.failDivisionByZero(other.numerator) }
-    Rational.new(self.numerator * other.denominator, self.denominator * other.numerator)
+    Rational(self.numerator * other.denominator, self.denominator * other.numerator)
   }
 
   - -> Rational = Rational(-self.numerator, self.denominator)
@@ -120,10 +121,10 @@ impl Rational {
   **(_ exponent: Int) -> Rational {
     if exponent == 0 { return Rational(1, 1) }
     if exponent < 0 {
-      if self.numerator == 0 { ArgumentError.new("Rational power: zero cannot have a negative exponent").raise() }
-      return Rational.new(self.denominator ** (-exponent), self.numerator ** (-exponent))
+      if self.numerator == 0 { ArgumentError("Rational power: zero cannot have a negative exponent").raise() }
+      return Rational(self.denominator ** (-exponent), self.numerator ** (-exponent))
     }
-    Rational.new(self.numerator ** exponent, self.denominator ** exponent)
+    Rational(self.numerator ** exponent, self.denominator ** exponent)
   }
 
   compare(_ other: Rational) -> Ordering {
@@ -165,11 +166,11 @@ impl Negatable for Rational {}
 impl IntegerPower for Rational {}
 
 impl Zero for Rational {
-  Self.zero -> Rational = Rational.new(0, 1)
+  Self.zero -> Rational = Rational(0, 1)
 }
 
 impl One for Rational {
-  Self.one -> Rational = Rational.new(1, 1)
+  Self.one -> Rational = Rational(1, 1)
 }
 
 export Rational

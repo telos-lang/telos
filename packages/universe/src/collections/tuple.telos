@@ -49,13 +49,13 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
   internal native rawAt(_ index: Int) -> Tuple<***Es>::Element
   internal native rawPositionalSize -> Int
   internal native rawLabelAt(_ index: Int) -> Symbol
-  internal native rawPositionals -> Tuple<*Positionals>
-  internal native rawLabeled -> Tuple<**Labeled>
+  internal native rawPositionals -> Tuple<*Tuple<***Es>::Positionals>
+  internal native rawLabeled -> Tuple<**Tuple<***Es>::Labeled>
   /// Slice bounds determine the result Tuple shape at runtime.
   internal native rawSlice(_ start: Int, _ end: Int) -> Dynamic
   size -> Int = self.rawSize
-  positionals -> Tuple<*Positionals> = self.rawPositionals
-  labeled -> Tuple<**Labeled> = self.rawLabeled
+  positionals -> Tuple<*Tuple<***Es>::Positionals> = self.rawPositionals
+  labeled -> Tuple<**Tuple<***Es>::Labeled> = self.rawLabeled
   labelAt(_ index: Int) -> Symbol = self.rawLabelAt(index)
 
   first -> Option<Tuple<***Es>::Element> {
@@ -143,7 +143,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     if Symbol.hasInstance(key) {
       return self.findLabel(key).match(
         some: |idx| { self.rawAtChecked(idx) },
-        none: || { throw KeyError.new("Tuple label not found") }
+        none: || { throw KeyError("Tuple label not found") }
       )
     }
     let mut len = self.size
@@ -152,7 +152,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     if i >= 0 and i < len {
       return self.rawAtChecked(i)
     }
-    throw IndexError.new("Tuple index out of range")
+    throw IndexError("Tuple index out of range")
   }
 
   [_ key: Dynamic, default: Dynamic] -> Dynamic {
@@ -192,15 +192,15 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
       let mut idx = self.findLabel(message.selector)
       return idx.match(
         some: |i| { self.rawAtChecked(i) },
-        none: || { throw MessageNotUnderstood.new("Tuple does not understand " + message.selector.toString) }
+        none: || { throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString) }
       )
     }
-    throw MessageNotUnderstood.new("Tuple does not understand " + message.selector.toString)
+    throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
   }
 
-  iterator -> TupleIterator<***Es> = TupleIterator.new(self)
+  iterator -> TupleIterator<***Es> = TupleIterator(self)
 
-  zipped -> TupleZipView = TupleZipView.new(self)
+  zipped -> TupleZipView = TupleZipView(self)
 
   /// Compares tuples by labels and corresponding element equality.
   ==(_ other: Dynamic) -> Bool {
@@ -276,7 +276,7 @@ impl<***Es: CompleteTypePack> CanonicalIterator for TupleIterator<***Es> {
 impl<***Es: CompleteTypePack> CanonicalIterable for Tuple<***Es> {
   type Item = Tuple<***Es>::Element
   type Iterator = TupleIterator<***Es>
-  iterator -> TupleIterator<***Es> = TupleIterator.new(self)
+  iterator -> TupleIterator<***Es> = TupleIterator(self)
 }
 
 /// Strict zip produces runtime-shaped tuples because the input lane count is known only at runtime.
@@ -286,7 +286,7 @@ class TupleZipIterator {
 
 
   init Self(_ tuple: Dynamic) {
-    _iterators = List<Dynamic>.new()
+    _iterators = List<Dynamic>()
     let mut i = 0
     while i < tuple.size {
       _iterators.rawPush(tuple[i].iterator)
@@ -306,21 +306,21 @@ class TupleZipIterator {
       while i < _iterators.size {
         if _iterators.at(i).next.isSome {
           _done = true
-          throw ZipLengthMismatchError.new("strict zip lanes ended at different times")
+          throw ZipLengthMismatchError("strict zip lanes ended at different times")
         }
         i = i + 1
       }
       _done = true
       return None
     }
-    let mut items = List<Dynamic>.new()
+    let mut items = List<Dynamic>()
     items.rawPush(firstStep.unwrap)
     let mut i = 1
     while i < _iterators.size {
       let mut step = _iterators.at(i).next
       if step.isNone {
         _done = true
-        throw ZipLengthMismatchError.new("strict zip lanes ended at different times")
+        throw ZipLengthMismatchError("strict zip lanes ended at different times")
       }
       items.rawPush(step.unwrap)
       i = i + 1
@@ -338,7 +338,7 @@ class TupleZipView is Collection {
 
   init Self(_ tuple: Dynamic) { _tuple = tuple }
 
-  iterator -> TupleZipIterator = TupleZipIterator.new(_tuple)
+  iterator -> TupleZipIterator = TupleZipIterator(_tuple)
 }
 
 impl CanonicalIterator for TupleZipIterator {

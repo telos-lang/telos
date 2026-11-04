@@ -12,6 +12,7 @@ from universe.time.offset import UtcOffset
 from universe.time.timezone import TimeZone
 from universe.time.timestamp import Timestamp
 from universe.time.duration import Duration
+from universe.errors.argument import ArgumentError
 
 /// Civil calendar date and wall-clock time without a time zone.
 data DateTime private(_ date: Date, _ time: Time)
@@ -23,7 +24,7 @@ impl DateTime {
   /// @param time — Civil wall-clock time.
   /// @returns A composite [`DateTime`].
 
-  Self.new(_ date: Date, _ time: Time) -> DateTime {
+  Self.call(_ date: Date, _ time: Time) -> DateTime {
     DateTime(date, time)
   }
 
@@ -35,8 +36,8 @@ impl DateTime {
 
   Self.parse(_ text: String) -> DateTime {
     let separator = text.indexOf("T")
-    if separator <= 0 { ArgumentError.new("DateTime.parse: expected <date>T<time>").raise() }
-    DateTime.new(Date.parse(text.slice(0, separator).toString), Time.parse(text.slice(separator + 1, text.size).toString))
+    if separator <= 0 { ArgumentError("DateTime.parse: expected <date>T<time>").raise() }
+    DateTime(Date.parse(text.slice(0, separator).toString), Time.parse(text.slice(separator + 1, text.size).toString))
   }
 
   /// Compares this date-time with another chronologically.
@@ -82,7 +83,7 @@ impl DateTime {
   /// @param overflow — Overflow strategy when days exceed the target month length.
   /// @returns Resulting [`DateTime`].
   advance(_ period: Period, overflow: DateOverflow) -> DateTime {
-    DateTime.new(self.date.advance(period, overflow), self.time)
+    DateTime(self.date.advance(period, overflow), self.time)
   }
 
   private timestampFromResolution(_ encoded: List<Int>, _ index: Int) -> Timestamp {
@@ -161,11 +162,11 @@ impl LocalTimeResolution {
     match self {
       Unique(value) => value
       Ambiguous(earlier: earlier, later: later) => {
-        if disambiguation === LocalTimeDisambiguation::Reject { ArgumentError.new("local time is ambiguous").raise() }
+        if disambiguation === LocalTimeDisambiguation::Reject { ArgumentError("local time is ambiguous").raise() }
         if disambiguation === LocalTimeDisambiguation::Later { later } else { earlier }
       }
       Gap(before: before, after: after) => {
-        if disambiguation === LocalTimeDisambiguation::Reject { ArgumentError.new("local time is in a gap").raise() }
+        if disambiguation === LocalTimeDisambiguation::Reject { ArgumentError("local time is in a gap").raise() }
         if disambiguation === LocalTimeDisambiguation::Earlier { before } else { after }
       }
     }
@@ -198,10 +199,10 @@ impl ZonedDateTime {
   internal localParts -> List<Int> = self.timeZone.localNative(self.timestamp.unixNanoseconds)
 
   /// Returns the local calendar date component.
-  date -> Date = Date.new(self.localParts.at(0), Month.fromNumber(self.localParts.at(1)), self.localParts.at(2))
+  date -> Date = Date(self.localParts.at(0), Month.fromNumber(self.localParts.at(1)), self.localParts.at(2))
 
   /// Returns the local wall-clock time component.
-  time -> Time = Time.new(self.localParts.at(3), self.localParts.at(4), self.localParts.at(5), self.localParts.at(6))
+  time -> Time = Time(self.localParts.at(3), self.localParts.at(4), self.localParts.at(5), self.localParts.at(6))
 
   /// Returns a new zoned date-time representing the same physical instant in `zone`.
   ///
@@ -216,7 +217,7 @@ impl ZonedDateTime {
   shift(_ duration: Duration) -> ZonedDateTime = ZonedDateTime(self.timestamp + duration, self.timeZone)
 
   /// Returns the civil date and time components without time zone information.
-  dateTime -> DateTime = DateTime.new(self.date, self.time)
+  dateTime -> DateTime = DateTime(self.date, self.time)
 
   /// Advances this zoned date-time by a calendar `period`, preserving local time where possible.
   ///

@@ -3,6 +3,8 @@
 //! Provides greatest common divisor (`gcd`), least common multiple (`lcm`),
 //! and factorial computations for arbitrary-precision integers.
 
+from universe.errors.argument import ArgumentError
+
 /// Exact integer algorithms using arbitrary-precision Int arithmetic.
 class IntegerMath {
   /// Returns the nonnegative greatest common divisor; `gcd(0, 0)` is zero.
@@ -30,7 +32,7 @@ class IntegerMath {
   /// Computes the exact product from 1 through n; negative inputs raise ArgumentError.
 
   Self.factorial(_ n: Int) -> Int {
-    if n < 0 { ArgumentError.new("factorial requires a non-negative Int").raise() }
+    if n < 0 { ArgumentError("factorial requires a non-negative Int").raise() }
     let mut result = 1
     let mut i = 2
     while i <= n {
@@ -43,7 +45,7 @@ class IntegerMath {
   /// Returns the exact binomial coefficient; negative n raises ArgumentError, and k < 0 or k > n returns zero.
 
   Self.choose(_ n: Int, _ k: Int) -> Int {
-    if n < 0 { ArgumentError.new("choose requires a non-negative n").raise() }
+    if n < 0 { ArgumentError("choose requires a non-negative n").raise() }
     if k < 0 or k > n { return 0 }
     let count = if k < n - k { k } else { n - k }
     let mut result = 1
@@ -62,7 +64,7 @@ class IntegerMath {
   /// Returns the exact falling product; negative arguments raise ArgumentError, and k > n returns zero.
 
   Self.fallingFactorial(_ n: Int, _ k: Int) -> Int {
-    if n < 0 or k < 0 { ArgumentError.new("fallingFactorial requires non-negative arguments").raise() }
+    if n < 0 or k < 0 { ArgumentError("fallingFactorial requires non-negative arguments").raise() }
     if k > n { return 0 }
     let mut result = 1
     let mut i = 0
@@ -76,7 +78,7 @@ class IntegerMath {
   /// Returns the exact rising product; negative arguments raise ArgumentError, and k == 0 returns one.
 
   Self.risingFactorial(_ n: Int, _ k: Int) -> Int {
-    if n < 0 or k < 0 { ArgumentError.new("risingFactorial requires non-negative arguments").raise() }
+    if n < 0 or k < 0 { ArgumentError("risingFactorial requires non-negative arguments").raise() }
     if k == 0 { return 1 }
     if n == 0 { return 0 }
     let mut result = 1
@@ -91,7 +93,7 @@ class IntegerMath {
   /// Returns the floor of the square root; negative inputs raise `ArgumentError`.
 
   Self.isqrt(_ n: Int) -> Int {
-    if n < 0 { ArgumentError.new("isqrt requires a non-negative Int").raise() }
+    if n < 0 { ArgumentError("isqrt requires a non-negative Int").raise() }
     if n < 2 { return n }
     let mut x = 1 << ((n.bitLength + 1) ~/ 2)
     let mut next = (x + n ~/ x) ~/ 2

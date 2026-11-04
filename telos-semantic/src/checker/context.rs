@@ -3493,6 +3493,9 @@ impl<'a> CheckingContext<'a> {
             .and_then(|products| products.get(callable))
             .is_some_and(|product| product.origin != crate::signature::ConstructorOrigin::SourceInitializer)
         {
+            if let Some(owner) = callable.try_declaration_owner() {
+                self.record_semantic_dependency(SemanticDependency::ConstructorInitialization(owner.clone()));
+            }
             return;
         }
         let Some(owner) = callable.try_declaration_owner() else {
@@ -5186,19 +5189,12 @@ impl<'a> CheckingContext<'a> {
 /// Keeps core type-test calls available to standalone semantic checking.
 /// Workspace sessions normally publish these declarations from the embedded
 /// core source; direct checker fixtures intentionally do not load that module.
-pub(crate) fn ensure_core_object_type_tests(store: &mut TypeStore, declarations: &DeclarationTypeTable, dispatch: &mut SurfaceDispatchResolver) {
+pub(crate) fn ensure_core_object_type_tests(_store: &mut TypeStore, declarations: &DeclarationTypeTable, dispatch: &mut SurfaceDispatchResolver) {
     let class = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Class);
-    let mut class_surface = dispatch
+    let class_surface = dispatch
         .get_surface(&class)
         .cloned()
         .unwrap_or_else(|| DeclarationSurface::new(Some(class.clone())));
-    let canonical_new = crate::checker::declaration_signature::canonical_core_class_new_signature(store);
-    if class_surface.instance.get_callable(&canonical_new.selector).is_none() {
-        class_surface.add_callable(
-            DispatchSide::Instance,
-            crate::checker::declaration_signature::project_semantic_signature(&canonical_new),
-        );
-    }
     if let Some(class_form) = declarations.form(&class) {
         dispatch.register_type(class_form, class.clone());
     }

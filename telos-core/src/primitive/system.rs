@@ -30,7 +30,7 @@ pub fn system_class_print(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhR
 /// Signature: `System.class::new()` — always an error; `System` is not instantiable.
 #[telos_native_macros::primitive(
     System,
-    "new()",
+    "call()",
     params = [],
     returns = Never,
     types = "() -> Never",

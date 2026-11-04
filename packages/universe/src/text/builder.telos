@@ -13,7 +13,7 @@ class StringBuilder {
   /// Constructs an empty string builder.
 
   init Self() {
-    _chunks = List<Dynamic>.new()
+    _chunks = List<Dynamic>()
     _byteCount = 0
   }
 
@@ -22,18 +22,18 @@ class StringBuilder {
   /// @param capacity — Initial capacity hint in bytes.
 
   init Self(capacity: Int) {
-    _chunks = List<Dynamic>.new()
+    _chunks = List<Dynamic>()
     _byteCount = 0
   }
 
 
   Self.call() -> StringBuilder {
-    StringBuilder.new()
+    StringBuilder()
   }
 
 
   Self.call(capacity: Int) -> StringBuilder {
-    StringBuilder.new(capacity)
+    StringBuilder(capacity)
   }
 
   /// Appends a string, substring, character, or other text value to the buffer.
@@ -93,7 +93,7 @@ class StringBuilder {
 
   /// Clears all accumulated text from the buffer.
   clear() -> Unit {
-    _chunks = List<Dynamic>.new()
+    _chunks = List<Dynamic>()
     _byteCount = 0
   }
 

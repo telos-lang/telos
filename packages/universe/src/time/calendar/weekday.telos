@@ -3,6 +3,8 @@
 //! Defines the [`Weekday`] enumeration (Monday through Sunday) according
 //! to ISO 8601 numbering where Monday is 1 and Sunday is 7.
 
+from universe.errors.argument import ArgumentError
+
 /// Days of the week according to ISO 8601.
 data Weekday {
   Monday
@@ -29,7 +31,7 @@ impl Weekday {
     if number == 5 { return Weekday::Friday }
     if number == 6 { return Weekday::Saturday }
     if number == 7 { return Weekday::Sunday }
-    ArgumentError.new("Weekday.fromNumber: number must be between 1 and 7").raise()
+    ArgumentError("Weekday.fromNumber: number must be between 1 and 7").raise()
   }
 
   /// Returns the ISO 8601 weekday number (1 for Monday through 7 for Sunday).

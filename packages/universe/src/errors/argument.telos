@@ -23,7 +23,7 @@ class DuplicateKeyError is Error {
   /// @param key — The duplicated key.
 
   init Self(_ key) {
-    super.new("Duplicate key: " + key.toString)
+    super("Duplicate key: " + key.toString)
     _key = key
   }
   /// Returns the duplicate key that caused this error.

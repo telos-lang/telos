@@ -86,7 +86,7 @@ pub fn selector_pattern_class_from(vm: &mut VM, _receiver: &Value, args: &[Value
 /// Signature: `SelectorPattern.class::new(_)`
 #[telos_native_macros::primitive(
     SelectorPattern,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = SelectorPattern,
     types = "(Object) -> SelectorPattern",

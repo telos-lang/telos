@@ -17,7 +17,7 @@ fn check_count_policy(vm: &mut VM, count: &BigInt) -> PhResult<()> {
     Ok(())
 }
 
-#[telos_native_macros::primitive(Bag, "new()", side = class, types = "() -> Self", flow = receiver)]
+#[telos_native_macros::primitive(Bag, "call()", side = class, types = "() -> Self", flow = receiver)]
 pub fn bag_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_bag()))
 }

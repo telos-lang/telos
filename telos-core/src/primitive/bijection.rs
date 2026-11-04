@@ -33,7 +33,7 @@ fn bijection_conflict_error(vm: &mut VM, message: String) -> RuntimeError {
     }
 }
 
-#[telos_native_macros::primitive(Bijection, "new()", side = class, types = "() -> Self", flow = receiver)]
+#[telos_native_macros::primitive(Bijection, "call()", side = class, types = "() -> Self", flow = receiver)]
 pub fn bijection_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_bijection()))
 }

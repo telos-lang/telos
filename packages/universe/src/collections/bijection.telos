@@ -11,7 +11,7 @@ from universe.collections.iteration import Iterator as CanonicalIterator, Iterab
 /// @typeparam V — Value type.
 native class Bijection<K, V> is Collection {
 
-  native Self.new() -> Bijection<K, V>
+  native Self.call() -> Bijection<K, V>
   internal native rawSize -> Int
   internal native rawGet(_ key: Dynamic) -> Option<V>
   internal native rawAssociate(_ key: Dynamic, _ value: Dynamic) -> Bijection<K, V>
@@ -52,7 +52,7 @@ native class Bijection<K, V> is Collection {
 
   entries -> List<(key: K, value: V)> {
     let keys = self.rawKeys
-    let mut out = List<(key: K, value: V)>.new()
+    let mut out = List<(key: K, value: V)>()
     let mut i = 0
     while i < keys.size {
       let k = keys.at(i)
@@ -66,7 +66,7 @@ native class Bijection<K, V> is Collection {
   }
 
   iterator -> BijectionIterator<K, V> {
-    BijectionIterator<K, V>.new(self)
+    BijectionIterator<K, V>(self)
   }
 
   ==(_ other: Dynamic) -> Bool {

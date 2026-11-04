@@ -1525,13 +1525,13 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         third.snapshot.constructor_initializations.get(&generated).is_none(),
         "removed deriving Init path must not survive as a stale product"
     );
-    let default_only = CallableId::new(owner.clone(), Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let default_only = CallableId::new(owner.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert_eq!(
         third.snapshot.constructor_initializations.get(&default_only).map(|product| product.origin),
         Some(telos_semantic::ConstructorOrigin::DefaultOnly)
     );
     let child_owner = DeclarationId::new(module.clone(), "Child".into());
-    let child_default = CallableId::new(child_owner, Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let child_default = CallableId::new(child_owner, Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert!(
         third.snapshot.constructor_initializations.get(&child_default).is_none(),
         "a default-only child path cannot omit the parent's required initialization lifecycle"
@@ -1541,14 +1541,13 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
     let fourth = session
         .update(super::support::single_module_input(module.clone(), no_defaults, 4))
         .expect("semantic test update should succeed");
-    assert!(
-        fourth.snapshot.constructor_initializations.get(&default_only).is_none(),
-        "removing the final default must remove the default-only path"
-    );
+    let empty_parent = fourth.snapshot.constructor_initializations.get(&default_only).expect("empty class keeps a zero-argument path");
+    assert_eq!(empty_parent.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
+    assert!(empty_parent.default_fields.is_empty());
     assert_eq!(
         fourth.snapshot.constructor_initializations.get(&child_default).map(|product| product.origin),
         Some(telos_semantic::ConstructorOrigin::DefaultOnly),
-        "removing the parent's lifecycle refreshes the child's eligible default-only path"
+        "an empty parent has no state to initialize, so the child can publish its own default-only path"
     );
 
     let mut cold = SemanticWorkspaceSession::new();
@@ -1569,13 +1568,13 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_super_dependency");
-    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super.new() }\n}\n";
+    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
         .expect("semantic test update should succeed");
     let parent = DeclarationId::new(module.clone(), "ParentDefaults".into());
-    let parent_factory = CallableId::new(parent.clone(), Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let parent_factory = CallableId::new(parent.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     let parent_key = QueryKey::ConstructorInitialization(parent);
     let initial_field_fingerprint = first.snapshot.constructor_initializations.get(&parent_factory).unwrap().field_input_fingerprint;
     let initial_owner_fingerprint = session.db().ready_product_fingerprint(&parent_key);
@@ -1594,7 +1593,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
         "the child body query must publish its constructor-owner dependency edge"
     );
 
-    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super.new() }\n}\n";
+    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
     let second = session
         .update(super::support::single_module_input(module, changed, 2))
         .expect("semantic test update should succeed");

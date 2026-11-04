@@ -57,7 +57,7 @@ pub(crate) fn expect_index(value: &Value) -> PhResult<usize> {
 /// Signature: `List.class::new()` — allocates an empty list.
 ///
 /// The allocate floor primitive (ADR-0020 §3).
-#[telos_native_macros::primitive(List, "new()", side = class)]
+#[telos_native_macros::primitive(List, "call()", side = class)]
 pub fn list_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_list(Vec::new())))
 }

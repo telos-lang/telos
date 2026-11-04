@@ -12,11 +12,4 @@ class Unimplemented is Error {
     return Unimplemented.instance
   }
 
-  /// Raises an error indicating the operation is unimplemented.
-  ///
-  /// @raises Error — Always raised.
-
-  Self.new() -> Dynamic {
-    Error.new("Not implemented").raise()
-  }
 }

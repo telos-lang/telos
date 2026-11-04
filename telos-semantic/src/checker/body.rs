@@ -373,7 +373,11 @@ fn analyze_callable_body_with_attribute_context(
                 Some(Statement::Expr {
                     expr: telos_ast::ast::Expr::MethodCall(call),
                     ..
-                }) => call.method == "new" && matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. }),
+                }) => {
+                    matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. })
+                        && call.method == "call"
+                        && call.method_range.is_none()
+                }
                 _ => false,
             };
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::HierarchyEdge(owner.clone()));
@@ -716,7 +720,7 @@ fn analyze_callable_body_with_attribute_context(
         ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             crate::diagnostic::DiagnosticCode::ConstructorSuperRequired,
-            "subclass constructor must begin with an explicit `super.new(...)` call",
+            "subclass constructor must begin with an explicit `super(...)` call",
             body_range,
         ));
     }

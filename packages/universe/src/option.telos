@@ -3,6 +3,8 @@
 //! [`Option<T>`] is the foundational type for representing values that may or may not be
 //! present. It encapsulates either `Some(value)` of type `T` or `None` representing absence.
 
+from universe.errors.argument import ArgumentError
+
 /// Represents the presence or absence of a value.
 ///
 /// `Option<T>` contains either `Some(value)`, which carries a value of type `T`,
@@ -285,7 +287,7 @@ impl<T> Option<T> {
   unwrap -> T {
     match self {
       Option::Some(v) => v
-      Option::None => ArgumentError.new("called Option.unwrap on a None value").raise()
+      Option::None => ArgumentError("called Option.unwrap on a None value").raise()
     }
   }
 

@@ -60,7 +60,7 @@ nested focuses. For example:
 
 ```telos
 data Settings(_ retries: Int, _ endpoint: String)
-let retries = Lens<Settings, Int>.new(
+let retries = Lens<Settings, Int>(
   get: |settings| { settings.retries },
   set: |settings, value| { Settings(value, settings.endpoint) }
 )

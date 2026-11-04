@@ -34,7 +34,7 @@ class SHA1 {
 
 
   private Self.schedule(_ padded: Bytes, _ offset: Int) -> List<Int> {
-    let words = List<Int>.new()
+    let words = List<Int>()
     let mut t = 0
     while t < 16 {
       let start = offset + t * 4
@@ -97,10 +97,10 @@ class SHA1 {
   Self.hash(_ input: Bytes) -> Bytes {
     let length = input.size
     if length >= (1 << 61) {
-      throw ArgumentError.new("SHA-1 message exceeds the 64-bit length field")
+      throw ArgumentError("SHA-1 message exceeds the 64-bit length field")
     }
     let paddedLength = ((length + 9 + 63) ~/ 64) * 64
-    let padded = Bytes.new(paddedLength)
+    let padded = Bytes(paddedLength)
     input.copyInto(padded, 0)
     padded.set(length, 0x80)
     let bitLength = length * 8
@@ -117,7 +117,7 @@ class SHA1 {
       offset = offset + 64
     }
 
-    let digest = Bytes.new(20)
+    let digest = Bytes(20)
     SHA1.writeWord(digest, 0, h[0])
     SHA1.writeWord(digest, 4, h[1])
     SHA1.writeWord(digest, 8, h[2])

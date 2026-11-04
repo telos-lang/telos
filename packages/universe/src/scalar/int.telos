@@ -56,10 +56,10 @@ native primitive class Int is Number {
   internal native Self.rawParse(_ text: String, _ radix: Int) -> Option<Int>
 
 
-  native Self.new() -> Int
+  native Self.call() -> Int
 
 
-  native Self.new(_ value: Dynamic) -> Int
+  native Self.call(_ value: Dynamic) -> Int
 
   /// Formats this integer in the given radix (2..36).
   ///
@@ -87,7 +87,7 @@ native primitive class Int is Number {
     if opt.isSome {
       return Result::Ok(opt.unwrap)
     }
-    Result::Error(IntParseError.new("Invalid integer string: " + s))
+    Result::Error(IntParseError("Invalid integer string: " + s))
   }
 }
 

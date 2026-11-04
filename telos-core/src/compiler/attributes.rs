@@ -1175,7 +1175,7 @@ fn constructor_super_statement_index(statements: &[Statement], ctx: &ExpandCtx<'
 /// (the inheritance-aware F-fix, `annotations-construct-inheritance.md`, is a
 /// separate follow-on build-order step, not implemented here) — a class using
 /// `deriving Init` that `is` a superclass with its own constructor gets only its
-/// own fields' assignments, never a `super.new(...)` call.
+/// own fields' assignments, never a `super(...)` call.
 ///
 /// A field carrying a `default` expression is omitted from the generated
 /// parameter list (`annotations-construct-inheritance.md`: "supply-and-
@@ -1705,9 +1705,9 @@ fn build_data_hash(fields: &[FieldDef], range: SourceRange) -> Expr {
 }
 
 /// Builds `@data`'s derived `toString` getter body ([`derive_data`]):
-/// `"ClassName(" + String.new(_f1) + ", " + String.new(_f2) + ... + ")"`.
+/// `"ClassName(" + String(_f1) + ", " + String(_f2) + ... + ")"`.
 ///
-/// Reuses the exact `String.new(expr)`-per-segment, `BinaryOp::Add`-joined
+/// Reuses the exact `String(expr)`-per-segment, `BinaryOp::Add`-joined
 /// shape `crate::parser::Parser::desugar_string_interp` (telos-ast) already
 /// produces for `\(expr)` string interpolation, hand-built rather than
 /// constructed through the parser's interpolation desugar directly — there is
@@ -1739,7 +1739,7 @@ fn build_data_to_string(class_name: &str, fields: &[FieldDef], range: SourceRang
                 value: "String".to_string(),
                 range,
             },
-            method: "new".to_string(),
+            method: "call".to_string(),
             method_range: None,
             args: vec![PackItem::Positional {
                 expr: Expr::Field {
@@ -1864,7 +1864,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
             value: class_name.to_string(),
             range,
         },
-        method: "new".to_string(),
+        method: "call".to_string(),
         method_range: None,
         args,
         invocation_authority: Default::default(),
@@ -2772,7 +2772,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
 /// Builds `predicate.ifFalse { <error_class>.raise("<msg>") }` — the shared
 /// check-or-raise shape used by `@requires`/`@ensures`/`@invariant` alike.
 fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: SourceRange) -> Statement {
-    // `<ErrorClass>.new(msg).raise()` — `Error#raise()` (floor-census.md
+    // `<ErrorClass>(msg).raise()` — `Error#raise()` (floor-census.md
     // §2.15) unwinds with the *instance* `self`; it takes no message
     // argument, so the message must be baked into a constructed instance
     // first, not passed to `raise` itself.
@@ -2781,7 +2781,7 @@ fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: 
             value: error_class.to_string(),
             range,
         },
-        method: "new".to_string(),
+        method: "call".to_string(),
         method_range: None,
         args: vec![PackItem::Positional {
             expr: Expr::String { value: err_msg, range },

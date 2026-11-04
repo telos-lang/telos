@@ -68,7 +68,7 @@ pub fn symbol_is_selector_pattern(vm: &mut VM, receiver: &Value, _args: &[Value]
 /// Signature: `Symbol.class::new(_)` — interns its argument into a symbol.
 #[telos_native_macros::primitive(
     Symbol,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Symbol,
     types = "(Object) -> Symbol",
@@ -77,7 +77,7 @@ pub fn symbol_is_selector_pattern(vm: &mut VM, receiver: &Value, _args: &[Value]
 pub fn symbol_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(arg) = args.first() else {
         return Err(RuntimeError::Arity {
-            signature: "Symbol.new(_)",
+            signature: "Symbol.call(_)",
             found: args.len(),
             expected: 1,
         }

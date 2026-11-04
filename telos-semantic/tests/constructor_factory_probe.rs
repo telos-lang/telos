@@ -3,7 +3,7 @@ use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::{ModuleId, ModulePath, ResolvedProjectId};
 use telos_native_meta::UniverseKey;
 use telos_semantic::types::TypeTerm;
-use telos_semantic::{CallableId, DeclarationId, DispatchSide, EditorMemberTarget, SemanticTargetId, ValueShape, analyze_single_module};
+use telos_semantic::{CallableId, DeclarationId, DispatchSide, SemanticTargetId, ValueShape, analyze_single_module};
 use std::sync::Arc;
 
 #[test]
@@ -19,7 +19,7 @@ class CellNum {
   }
 
   Self.of(_ raw: Int) -> CellNum {
-    CellNum.new(raw)
+    CellNum(raw)
   }
 
   value() -> Int {
@@ -39,7 +39,7 @@ const x: Int = CellNum.of(42)
     let cell_ty = snapshot.declarations.form(&cell).expect("CellNum type");
     let constructor = CallableId::new(
         cell.clone(),
-        Selector::method("new", vec![SelectorSlot::Positional]).unwrap(),
+        Selector::method("call", vec![SelectorSlot::Positional]).unwrap(),
         DispatchSide::Class,
     );
     let factory = CallableId::new(
@@ -52,7 +52,7 @@ const x: Int = CellNum.of(42)
     let constructor_call = factory_analysis
         .expressions
         .values()
-        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("CellNum.new(raw)"))
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("CellNum(raw)"))
         .expect("constructor call expression in CellNum.of");
     assert_eq!(
         constructor_call.callable.as_ref(),
@@ -85,17 +85,21 @@ const x: Int = CellNum.of(42)
 }
 
 #[test]
-fn constructorless_class_inherits_canonical_class_new() {
+fn empty_class_uses_generated_primary_call_instead_of_class_new() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
 class Person {}
 
-const person = Person.new()
+const person = Person()
 
 class Probe {
   make() -> Person {
-    Person.new()
+    Person()
+  }
+
+  makeThroughCall() -> Person {
+    Person.call()
   }
 }
 "#,
@@ -109,44 +113,49 @@ class Probe {
     let person_ty = snapshot.declarations.form(&person).expect("Person type");
     let probe = DeclarationId::new(module.clone(), "Probe".into());
     let make = CallableId::new(probe, Selector::method("make", Vec::new()).unwrap(), DispatchSide::Instance);
-    let default_new = CallableId::new(
+    let make_through_call = CallableId::new(DeclarationId::new(module.clone(), "Probe".into()), Selector::method("makeThroughCall", Vec::new()).unwrap(), DispatchSide::Instance);
+    let factory = CallableId::new(person.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
+    assert_eq!(
+        snapshot.constructor_initializations.get(&factory).map(|product| product.origin),
+        Some(telos_semantic::ConstructorOrigin::DefaultOnly),
+        "empty classes receive a canonical zero-argument primary construction product"
+    );
+    let factory_signature = snapshot.callable_signatures.get(&factory).expect("canonical empty-class factory signature");
+    assert!(factory_signature.is_constructor(), "generated primary factory retains constructor authority");
+    let class_new = CallableId::new(
         telos_semantic::core_surface::universe_declaration(UniverseKey::Class),
         Selector::method("new", Vec::new()).unwrap(),
         DispatchSide::Instance,
+    );
+    assert!(
+        snapshot.callable_signatures.get(&class_new).is_none(),
+        "Class.new must not be published as universal construction authority"
     );
 
     let make_analysis = snapshot.callable_analyses.get(&make).expect("Probe.make body analysis");
     let constructor_call = make_analysis
         .expressions
         .values()
-        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person.new()"))
-        .expect("Person.new expression");
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person()"))
+        .expect("Person() expression");
     assert_eq!(
         constructor_call.callable.as_ref(),
-        Some(&default_new),
-        "constructor-less classes must resolve new() through canonical Class behavior: {constructor_call:#?}"
+        Some(&factory),
+        "empty-class application must resolve to the generated primary call product: {constructor_call:#?}"
     );
     assert_eq!(
         constructor_call.knowledge.ty(),
         Some(person_ty),
-        "Class.new Self result must specialize to the concrete class object receiver: {constructor_call:#?}"
+        "primary call construction must produce the concrete class type: {constructor_call:#?}"
     );
-
-    let receiver_start = source.rfind("Person.new()").expect("Person.new call");
-    let receiver_range = SourceRange {
-        start: receiver_start,
-        end: receiver_start + "Person".len(),
-    };
-    let editor = snapshot.editor();
-    let receiver = editor.resolve_receiver_at(&module, receiver_range).expect("Person class-object receiver");
-    let access = editor.access_context_at(&module, receiver_start);
-    assert!(
-        editor
-            .members_for_receiver(&receiver, &access)
-            .iter()
-            .any(|member| member.target == EditorMemberTarget::Callable(default_new.clone())),
-        "editor member enumeration must share formal class-object root dispatch"
-    );
+    let explicit_call = snapshot.callable_analyses.get(&make_through_call).expect("Probe.makeThroughCall body analysis");
+    let explicit_call = explicit_call
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person.call()"))
+        .expect("Person.call() expression");
+    assert_eq!(explicit_call.callable.as_ref(), Some(&factory), "Type(...) and Type.call(...) share the canonical primary factory");
+    assert_eq!(explicit_call.knowledge.ty(), Some(person_ty));
 
     let module_index = snapshot.source_index.module(&module).expect("source index");
     let person_binding = module_index
@@ -158,22 +167,22 @@ class Probe {
     assert_eq!(
         snapshot.advisory_fact(&person_binding.declaration_site).map(|fact| &fact.shape),
         Some(&ValueShape::Instance(person)),
-        "known Self-returning Class.new must project the concrete receiver into advisory binding shape"
+        "known primary construction must project the concrete receiver into advisory binding shape"
     );
 }
 
 #[test]
-fn constructorless_class_inherits_core_class_new_from_resolved_module() {
+fn resolved_module_empty_class_publishes_its_own_primary_call_product() {
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(88), ModulePath::root());
     let source: Arc<str> = Arc::from(
         r#"
 class Person {}
 
-const person = Person.new()
+const person = Person()
 
 class Probe {
   make() -> Person {
-    Person.new()
+    Person()
   }
 }
 "#,
@@ -187,27 +196,27 @@ class Probe {
     let person_ty = snapshot.declarations.form(&person).expect("Person type");
     let probe = DeclarationId::new(module.clone(), "Probe".into());
     let make = CallableId::new(probe, Selector::method("make", Vec::new()).unwrap(), DispatchSide::Instance);
-    let default_new = CallableId::new(
-        telos_semantic::core_surface::universe_declaration(UniverseKey::Class),
-        Selector::method("new", Vec::new()).unwrap(),
-        DispatchSide::Instance,
+    let default_call = CallableId::new(person.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
+    assert_eq!(
+        snapshot.constructor_initializations.get(&default_call).map(|product| product.origin),
+        Some(telos_semantic::ConstructorOrigin::DefaultOnly)
     );
 
     let make_analysis = snapshot.callable_analyses.get(&make).expect("Probe.make body analysis");
     let constructor_call = make_analysis
         .expressions
         .values()
-        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person.new()"))
-        .expect("Person.new expression");
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person()"))
+        .expect("Person() expression");
     assert_eq!(
         constructor_call.callable.as_ref(),
-        Some(&default_new),
-        "resolved user modules must dispatch constructor-less new() to canonical core Class.new: {constructor_call:#?}"
+        Some(&default_call),
+        "resolved modules must publish their own default-only construction factory: {constructor_call:#?}"
     );
     assert_eq!(
         constructor_call.knowledge.ty(),
         Some(person_ty),
-        "core Class.new Self return must specialize to a class object declared in another module: {constructor_call:#?}"
+        "primary call construction must preserve the resolved module's class identity: {constructor_call:#?}"
     );
 
     let module_index = snapshot.source_index.module(&module).expect("source index");
@@ -220,7 +229,36 @@ class Probe {
     assert_eq!(
         snapshot.advisory_fact(&person_binding.declaration_site).map(|fact| &fact.shape),
         Some(&ValueShape::Instance(person)),
-        "advisory top-level binding must preserve the concrete receiver of inherited Class.new across module boundaries"
+        "advisory top-level binding must preserve the concrete class identity across module boundaries"
+    );
+}
+
+#[test]
+fn ordinary_method_named_new_has_no_constructor_product_or_privilege() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from(
+        r#"
+class LegacyFactory {
+  Self.new(_ value: Int) -> Int { value }
+}
+
+const value = LegacyFactory.new(42)
+"#,
+    );
+    let parsed = telos_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+    let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+    let snapshot = analysis.snapshot;
+    let owner = DeclarationId::new(module, "LegacyFactory".into());
+    let ordinary_new = CallableId::new(
+        owner,
+        Selector::method("new", vec![SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    assert!(snapshot.callable_signatures.get(&ordinary_new).is_some(), "the explicitly declared method remains callable");
+    assert!(
+        snapshot.constructor_initializations.get(&ordinary_new).is_none(),
+        "a method named new is not a constructor product"
     );
 }
 

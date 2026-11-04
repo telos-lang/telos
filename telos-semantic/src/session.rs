@@ -5668,12 +5668,24 @@ impl SemanticWorkspaceSession {
                 let has_data_attribute = class_def.attributes.iter().any(|attribute| attribute.name == "data");
                 let source_primary = source_initializers.iter().any(|initializer| matches!(&initializer.factory, telos_ast::ast::InitializerFactorySyntax::Primary { .. }));
                 let parent_requires_initialization = hierarchy.superclasses.get(&owner).is_some_and(|parent| {
-                    constructor_initializations.iter().any(|(factory, _)| factory.owner == *parent)
+                    constructor_initializations.iter().any(|(factory, product)| {
+                        factory.owner == *parent
+                            && (product.origin != ConstructorOrigin::DefaultOnly
+                                || !product.default_fields.is_empty()
+                                || !product.parameter_fields.is_empty())
+                    })
                         || self.semantic_structure_shards.get(&parent.module).is_some_and(|parent_shard| {
                             parent_shard.source.program.statements.iter().any(|statement| {
                                 matches!(statement, Statement::Class(parent_class) if parent_class.name == parent.name.as_ref() && class_declares_constructor_lifecycle(parent_class))
                             })
                         })
+                });
+                let has_required_immutable_field = class_has_required_immutable_instance_field(class_def);
+                let declares_zero_argument_call = class_def.members.iter().any(|member| {
+                    matches!(member, ClassMember::Method(method)
+                        if method.side == telos_ast::ast::MemberSideSyntax::Class
+                            && method.name == "call"
+                            && method.params.is_empty())
                 });
                 let generated_origin = if derives_init {
                     Some(ConstructorOrigin::DerivedFields)
@@ -5682,7 +5694,9 @@ impl SemanticWorkspaceSession {
                 } else if source_initializers.is_empty()
                     && !derives_init
                     && !has_data_attribute
-                    && !default_fields.is_empty()
+                    && !class_def.is_primitive
+                    && !declares_zero_argument_call
+                    && !has_required_immutable_field
                     && !parent_requires_initialization
                 {
                     Some(ConstructorOrigin::DefaultOnly)
@@ -5713,8 +5727,7 @@ impl SemanticWorkspaceSession {
                     .iter()
                     .map(|(_, label, _, _)| SelectorSlot::Label(label.clone()))
                     .collect::<Vec<_>>();
-                let factory_name = if origin == ConstructorOrigin::DerivedFields { "call" } else { "new" };
-                let Ok(factory_selector) = Selector::method(factory_name, slots) else {
+                let Ok(factory_selector) = Selector::method("call", slots) else {
                     continue;
                 };
                 let factory = CallableId::new(owner.clone(), factory_selector, DispatchSide::Class);
@@ -5726,7 +5739,7 @@ impl SemanticWorkspaceSession {
                 }) {
                     continue;
                 }
-                let initializer_name = format!("init {factory_name}");
+                let initializer_name = "init call".to_string();
                 let initializer_selector = Selector::method(initializer_name, factory.selector.slots.to_vec())
                     .expect("a valid generated factory selector remains valid with an initializer name");
                 let initializer = CallableId::new(owner.clone(), initializer_selector, DispatchSide::Instance);
@@ -5862,7 +5875,11 @@ impl SemanticWorkspaceSession {
                 if let Statement::Data(data_def) = stmt {
                     if data_def.is_intrinsic_facade() {
                         let declaration = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                        if !declarations.is_intrinsic_static_domain(&declaration) && declarations.intrinsic_runtime_owner(&declaration).is_none() {
+                        let has_intrinsic_authority = declarations.is_intrinsic_static_domain(&declaration)
+                            || declarations.intrinsic_runtime_owner(&declaration).is_some()
+                            || crate::typing_builtins::TypingBuiltins::shared()
+                                .is_some_and(|builtins| builtins.classify(&declaration).is_some());
+                        if !has_intrinsic_authority {
                             diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
                                 module_id.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -12818,6 +12835,21 @@ fn class_declares_constructor_lifecycle(class_def: &telos_ast::ast::ClassDef) ->
                 ClassMember::StoredProperty(property) => property.side == telos_ast::ast::MemberSideSyntax::Instance && property.default.is_some(),
                 _ => false,
             })
+}
+
+fn class_has_required_immutable_instance_field(class_def: &telos_ast::ast::ClassDef) -> bool {
+    class_def.members.iter().any(|member| match member {
+        ClassMember::Field(field) => {
+            crate::checker::declaration::member_side(member) == DispatchSide::Instance && !field.mutable && field.default.is_none()
+        }
+        ClassMember::StoredProperty(property) => {
+            property.side == telos_ast::ast::MemberSideSyntax::Instance
+                && !matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })
+                && !property.writable
+                && property.default.is_none()
+        }
+        _ => false,
+    })
 }
 
 fn strip_constructor_field_prefix(name: &str) -> String {

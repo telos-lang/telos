@@ -1,7 +1,8 @@
 //! Expression type synthesis, bidirectional checking, and inference engine (Spec 04.5 / Wave 3).
 
 use super::call::{
-    CallPremise, CallTargetAuthority, CallableApplicationTarget, DataConstructorShapeAdapter, StaticCallShape, UnionCallArm, UnresolvedApplicationReason,
+    ApplicationArgument, CallPremise, CallTargetAuthority, CallableApplicationTarget, DataConstructorShapeAdapter, StaticCallShape, UnionCallArm,
+    UnresolvedApplicationReason,
     analyze_non_callable_invocation, analyze_unresolved_application, application_arguments, apply_resolved_callable, apply_union_resolved_call,
     callable_value_target, static_call_shape,
 };
@@ -4091,7 +4092,12 @@ fn synthesize_constructor_super_call(
     premise: &CallPremise,
     expected: &ExpectedType,
 ) -> Option<TypedExpression> {
-    if call.method != "new" || !matches!(&call.object, Expr::SuperVar { .. }) || ctx.current_constructor_owner.is_none() || !ctx.constructor_super_required {
+    let is_primary_initializer_selection = call.method == "call" && call.method_range.is_none();
+    if !is_primary_initializer_selection
+        || !matches!(&call.object, Expr::SuperVar { .. })
+        || ctx.current_constructor_owner.is_none()
+        || !ctx.constructor_super_required
+    {
         return None;
     }
 
@@ -4131,7 +4137,7 @@ fn synthesize_constructor_super_call(
             return Some(TypedExpression::unknown(UnknownReason::UncheckedExpression));
         }
     };
-    let Ok(selector) = telos_common::selector::Selector::method("new", slots) else {
+    let Ok(selector) = telos_common::selector::Selector::method("call", slots) else {
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::ConstructorSuperInvalid,
@@ -4145,7 +4151,7 @@ fn synthesize_constructor_super_call(
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::ConstructorSuperInvalid,
-            "no direct-parent constructor matches this `super.new(...)` call",
+            "no direct-parent primary initializer matches this `super(...)` call",
             call.range,
         ));
         return Some(TypedExpression::unknown(UnknownReason::UncheckedExpression));
@@ -4240,6 +4246,22 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
             if matches!(ctx.store.get(receiver_ty), TypeData::Family(_)) {
                 let arguments = application_arguments(&call.args);
                 return synthesize_family_value_call(ctx, receiver_ty, recv_typed.denotation.as_ref(), &premise, &arguments, expected, call.range);
+            }
+            if let (Some(SemanticDenotation::TypeForm(class_form)), Some(class_object_type)) =
+                (recv_typed.denotation.as_ref(), recv_typed.knowledge.ty())
+                && let Some((owner, _)) = ctx.store.applied_nominal_static_parts(*class_form)
+                && ctx.declaration_info(&owner).is_some()
+                && let Some(typed) = synthesize_primary_initializer_factory_call(
+                    ctx,
+                    &owner,
+                    *class_form,
+                    class_object_type,
+                    &application_arguments(&call.args),
+                    expected,
+                    call.range,
+                )
+            {
+                return typed;
             }
             if let Some(target) = super::call::callable_value_target(ctx.store, receiver_ty, recv_typed.knowledge.status().unwrap_or(EvidenceStatus::Assumed)) {
                 let arguments = application_arguments(&call.args);
@@ -4371,6 +4393,41 @@ fn synthesize_applied_data_constructor_call(
         );
     }
     Some(result.into())
+}
+
+fn synthesize_primary_initializer_factory_call(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    class_form: TypeId,
+    class_object_type: TypeId,
+    arguments: &[ApplicationArgument<'_>],
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> Option<TypedExpression> {
+    let StaticCallShape::Exact(slots) = super::call::static_call_shape(arguments) else {
+        return None;
+    };
+    let selector = Selector::method("call", slots).ok()?;
+    let factory = crate::identity::CallableId::new(owner.clone(), selector, crate::identity::DispatchSide::Class);
+    let product = ctx.constructor_initializations.and_then(|products| products.get(&factory)).cloned()?;
+    let signature = ctx.callable_signatures.and_then(|signatures| signatures.get(&factory)).cloned()?;
+    if signature.callable != product.factory || signature.owner != *owner || !signature.is_constructor() {
+        return None;
+    }
+
+    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner.clone()));
+    ctx.record_explicit_callable_selection(&factory);
+    let projected = crate::checker::declaration_signature::project_semantic_signature(&signature);
+    ctx.record_consumed_callable_signature(&factory, &projected);
+    let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, projected), Some(class_form));
+    target.signature.return_type = specialize_class_side_member_knowledge(
+        ctx,
+        Some(class_form),
+        owner,
+        target.signature.return_type.clone(),
+    );
+    let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
+    Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
 }
 
 /// Analyzes explicit control-method sends using their block bodies as executable
@@ -5259,12 +5316,43 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
             }
             return typed;
         }
+        if let Some((class_object_type, class_form)) = ctx.declaration_info(&decl).map(|info| (info.class_object_type, info.form)) {
+            let arguments = application_arguments(&call.args);
+            if let Some(typed) = synthesize_primary_initializer_factory_call(
+                ctx,
+                &decl,
+                class_form,
+                class_object_type,
+                &arguments,
+                expected,
+                call.range,
+            ) {
+                return typed;
+            }
+            // Class application is ordinary invocation of the class object's
+            // `call(...)` factory. Reuse method-call resolution for ordinary
+            // factories; canonical initializer products above supply the
+            // paired identity and signature when one owns this selector.
+            let receiver = Expr::Var {
+                value: call.name.clone(),
+                range: call.name_range.unwrap_or(call.range),
+            };
+            let factory_call = MethodCallExpr {
+                object: receiver,
+                method: "call".to_string(),
+                method_range: None,
+                args: call.args.clone(),
+                invocation_authority: Default::default(),
+                range: call.range,
+            };
+            return synthesize_method_call(ctx, &factory_call, expected);
+        }
         let Some(ty) = ctx.nominal_type_of(&decl) else {
             return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
         };
-        // Runtime arguments never double as positional type-form arguments.
-        // Construction uses an explicit constructor selector such as
-        // `TypeName.new(...)`; type-form application remains explicit syntax.
+        // Type aliases and other non-class nominal forms remain type-form
+        // values here; only class objects participate in ordinary call
+        // dispatch.
         return TypedExpression::established(ty, EvidenceOrigin::DeclarationSemantics, call.range);
     }
 

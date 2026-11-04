@@ -25,10 +25,10 @@ native primitive class String is Object {
   native hash -> Int
 
 
-  native Self.new() -> String
+  native Self.call() -> String
 
 
-  native Self.new(_ value: Dynamic) -> String
+  native Self.call(_ value: Dynamic) -> String
 
 
   internal native Self.rawJoin(_ list: List<Dynamic>) -> String
@@ -39,7 +39,7 @@ native primitive class String is Object {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
     if s == Option<String>::None {
-      return Result::Error(Utf8Error.new(0, None))
+      return Result::Error(Utf8Error(0, Option<Int>::None))
     }
     Result::Ok(s)
   }
@@ -119,7 +119,7 @@ native primitive class String is Object {
   /// Advances a string index to the next Unicode scalar boundary.
   index(after index: StringIndex) -> Option<StringIndex> {
     if not StringIndex.hasInstance(index) {
-      throw ArgumentError.new("index(after:): index must be a StringIndex")
+      throw ArgumentError("index(after:): index must be a StringIndex")
     }
     let offset = index.offset
     if offset < 0 or offset >= rawByteCount {
@@ -134,7 +134,7 @@ native primitive class String is Object {
   /// Retreats a string index to the previous Unicode scalar boundary.
   index(before index: StringIndex) -> Option<StringIndex> {
     if not StringIndex.hasInstance(index) {
-      throw ArgumentError.new("index(before:): index must be a StringIndex")
+      throw ArgumentError("index(before:): index must be a StringIndex")
     }
     let offset = index.offset
     if offset <= 0 or offset > rawByteCount {
@@ -152,13 +152,13 @@ native primitive class String is Object {
     if StringIndex.hasInstance(index) {
       let offset = index.offset
       if offset < 0 or offset >= rawByteCount {
-        throw IndexError.new("StringIndex out of range")
+        throw IndexError("StringIndex out of range")
       }
       let opt = decodeCharAt(offset)
       if opt.isSome {
         return opt.unwrap
       }
-      throw IndexError.new("StringIndex is not a valid character boundary")
+      throw IndexError("StringIndex is not a valid character boundary")
     } else if Range.hasInstance(index) {
       let lower = index.rawLower
       let upper = index.rawUpper
@@ -181,9 +181,9 @@ native primitive class String is Object {
           base
         }
       } else { len }
-      return Substring.new(self, s, e)
+      return Substring(self, s, e)
     } else {
-      throw ArgumentError.new("String subscript requires StringIndex or Range")
+      throw ArgumentError("String subscript requires StringIndex or Range")
     }
   }
 
@@ -300,12 +300,12 @@ native primitive class String is Object {
   slice(_ start: Dynamic, _ end: Dynamic) -> Substring {
     let s = if StringIndex.hasInstance(start) { start.offset } else { start }
     let e = if StringIndex.hasInstance(end) { end.offset } else { end }
-    Substring.new(self, s, e)
+    Substring(self, s, e)
   }
 
   /// Produces a zero-copy Substring view spanning the entire string.
   asSubstring -> Substring {
-    Substring.new(self, 0, rawByteCount)
+    Substring(self, 0, rawByteCount)
   }
 
   /// Searches for the first occurrence of this string in `source` from the beginning.
@@ -375,10 +375,10 @@ native primitive class String is Object {
   /// @returns Byte index of the match or `-1`.
   indexOf(_ needle: String) -> Int {
     if not String.hasInstance(needle) {
-      throw ArgumentError.new("indexOf: needle must be a String")
+      throw ArgumentError("indexOf: needle must be a String")
     }
     if needle.isEmpty {
-      throw ArgumentError.new("indexOf: needle must be non-empty")
+      throw ArgumentError("indexOf: needle must be non-empty")
     }
 
     let mut i = 0
@@ -504,7 +504,7 @@ native primitive class String is Object {
     } else if Substring.hasInstance(pattern) {
       pattern.toString
     } else {
-      throw ArgumentError.new("findLast: unsupported pattern type")
+      throw ArgumentError("findLast: unsupported pattern type")
     }
     if needle.rawByteCount == 0 {
       return Some(StringIndex(rawByteCount))
@@ -654,7 +654,7 @@ native primitive class String is Object {
 
   /// Splits this string around matches of `pattern` into a lazy sequence of Substrings.
   split(_ pattern: Dynamic) -> Split {
-    Split.new(asSubstring, pattern)
+    Split(asSubstring, pattern)
   }
 
   /// Splits this string around the first match of `separator` into a pair of Substrings.
@@ -673,17 +673,17 @@ native primitive class String is Object {
 
   /// Splits this string into words separated by Unicode whitespace.
   splitWhitespace() -> SplitWhitespace {
-    SplitWhitespace.new(asSubstring)
+    SplitWhitespace(asSubstring)
   }
 
   /// Yields a lazy sequence of lines separated by newline terminators.
   lines() -> Lines {
-    Lines.new(asSubstring, false)
+    Lines(asSubstring, false)
   }
 
   /// Yields a lazy sequence of lines, optionally retaining terminators.
   lines(keepingTerminators keep: Bool) -> Lines {
-    Lines.new(asSubstring, keep)
+    Lines(asSubstring, keep)
   }
 
   /// Replaces the first occurrence of `pattern` with `replacement`.
@@ -736,13 +736,13 @@ native primitive class String is Object {
   /// @returns Transformed string.
   replace(_ needle: String, _ to: String) -> String {
     if not String.hasInstance(needle) {
-      throw ArgumentError.new("replace: from must be a String")
+      throw ArgumentError("replace: from must be a String")
     }
     if not String.hasInstance(to) {
-      throw ArgumentError.new("replace: to must be a String")
+      throw ArgumentError("replace: to must be a String")
     }
     if needle.isEmpty {
-      throw ArgumentError.new("replace: from must be non-empty")
+      throw ArgumentError("replace: from must be non-empty")
     }
 
     let mut result: String = ""
@@ -790,7 +790,7 @@ native primitive class String is Object {
   /// @returns Trimmed string.
   trimStart(_ chars: String) -> String {
     if not String.hasInstance(chars) {
-      throw ArgumentError.new("trimStart: chars must be a String")
+      throw ArgumentError("trimStart: chars must be a String")
     }
 
     let mut i = 0
@@ -818,7 +818,7 @@ native primitive class String is Object {
   /// @returns Trimmed string.
   trimEnd(_ chars: String) -> String {
     if not String.hasInstance(chars) {
-      throw ArgumentError.new("trimEnd: chars must be a String")
+      throw ArgumentError("trimEnd: chars must be a String")
     }
 
     let mut i = rawByteCount
@@ -850,13 +850,13 @@ native primitive class String is Object {
   /// @returns Repeated string.
   *(_ count: Number) -> String {
     if not Number.hasInstance(count) {
-      throw ArgumentError.new("*: count must be a Number")
+      throw ArgumentError("*: count must be a Number")
     }
     if count < 0 {
-      throw ArgumentError.new("*: count must be >= 0")
+      throw ArgumentError("*: count must be >= 0")
     }
     if count % 1 != 0 {
-      throw ArgumentError.new("*: count must be an integer")
+      throw ArgumentError("*: count must be an integer")
     }
 
     if count == 0 { return "" }
@@ -872,16 +872,16 @@ native primitive class String is Object {
   }
 
   /// Returns a byte-level sequence view of this string.
-  bytes -> StringByteSequence = StringByteSequence.new(self)
+  bytes -> StringByteSequence = StringByteSequence(self)
 
   /// Returns an iterable byte-level sequence view of this string as UTF-8 bytes.
-  utf8 -> StringByteSequence = StringByteSequence.new(self)
+  utf8 -> StringByteSequence = StringByteSequence(self)
 
   /// Returns a character sequence view yielding `Char` Unicode scalar values.
-  chars -> StringChars = StringChars.new(self)
+  chars -> StringChars = StringChars(self)
 
   /// Returns a Unicode codepoint sequence view of this string.
-  codePoints -> StringCodePointSequence = StringCodePointSequence.new(self)
+  codePoints -> StringCodePointSequence = StringCodePointSequence(self)
 }
 
 /// Character sequence view over a UTF-8 string.
@@ -895,7 +895,7 @@ class StringChars {
 
   decodeCharAt(_ byteOffset: Int) -> Option<Char> = _string.decodeCharAt(byteOffset)
 
-  iterator -> StringCharIterator = StringCharIterator.new(self)
+  iterator -> StringCharIterator = StringCharIterator(self)
 
   each(_ f: (Char) -> Unit) -> Unit {
     let mut it = iterator
@@ -946,7 +946,7 @@ impl CanonicalIterator for StringCharIterator {
 impl CanonicalIterable for StringChars {
   type Item = Char
   type Iterator = StringCharIterator
-  iterator -> StringCharIterator = StringCharIterator.new(self)
+  iterator -> StringCharIterator = StringCharIterator(self)
 }
 
 /// Byte-level sequence view over a UTF-8 string.
@@ -955,7 +955,7 @@ class StringByteSequence {
 
   init Self(_ s) { _string = s }
 
-  iterator -> StringByteIterator = StringByteIterator.new(self)
+  iterator -> StringByteIterator = StringByteIterator(self)
 
   size -> Int = _string.rawByteCount
 
@@ -1019,7 +1019,7 @@ impl CanonicalIterator for StringByteIterator {
 impl CanonicalIterable for StringByteSequence {
   type Item = Int
   type Iterator = StringByteIterator
-  iterator -> StringByteIterator = StringByteIterator.new(self)
+  iterator -> StringByteIterator = StringByteIterator(self)
 }
 
 /// Unicode codepoint sequence view over a UTF-8 string.
@@ -1028,7 +1028,7 @@ class StringCodePointSequence {
 
   init Self(_ s) { _string = s }
 
-  iterator -> StringCodePointIterator = StringCodePointIterator.new(self)
+  iterator -> StringCodePointIterator = StringCodePointIterator(self)
 
   /// Number of Unicode code points in the string.
   size -> Int {
@@ -1112,7 +1112,7 @@ impl CanonicalIterator for StringCodePointIterator {
 impl CanonicalIterable for StringCodePointSequence {
   type Item = Int
   type Iterator = StringCodePointIterator
-  iterator -> StringCodePointIterator = StringCodePointIterator.new(self)
+  iterator -> StringCodePointIterator = StringCodePointIterator(self)
 }
 
 export (

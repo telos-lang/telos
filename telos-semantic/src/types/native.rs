@@ -515,13 +515,13 @@ fn register_native_surfaces_with_fingerprint(
                 )?,
             };
 
-        // A class-side `new()` whose native contract returns the receiver's
-        // instance type is a declaration constructor.  Preserve that
-        // constructor basis so generic declaration parameters remain an
-        // owner-relative domain during class-side application; treating it as
-        // an opaque native value loses the applied receiver's type arguments.
+        // A primary class-side `call()` whose native contract returns the
+        // receiver's instance type preserves the declaration constructor
+        // basis. This keeps generic parameters owner-relative during class
+        // application instead of treating the result as an opaque native
+        // value.
         let is_class_constructor =
-            side == crate::identity::DispatchSide::Class && selector.encode() == "new()" && matches!(record.flow(), ReturnFlowSpec::Receiver);
+            side == crate::identity::DispatchSide::Class && selector.encode() == "call()" && matches!(record.flow(), ReturnFlowSpec::Receiver);
         let declared_return_basis = if is_class_constructor {
             crate::declaration_type::DeclaredTypeBasis::ConstructorSemantics
         } else {

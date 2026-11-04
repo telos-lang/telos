@@ -14,7 +14,7 @@ from universe.text.builder import StringBuilder
 /// @typeparam T — Element type contained in this list.
 native class List<T> is Collection {
 
-  native Self.new() -> List<T>
+  native Self.call() -> List<T>
 
   internal native Self.rawWithCapacity(_ capacity: Int) -> List<T>
   internal native rawLength -> Int
@@ -28,7 +28,7 @@ native class List<T> is Collection {
   /// backing-storage budget. The reservation happens before callers fill it.
 
   Self.withCapacity(_ capacity: Int) -> List<T> {
-    if capacity < 0 { ArgumentError.new("List capacity must be nonnegative").raise() }
+    if capacity < 0 { ArgumentError("List capacity must be nonnegative").raise() }
     return self.rawWithCapacity(capacity)
   }
 
@@ -45,7 +45,7 @@ native class List<T> is Collection {
   }
 
   /// Returns a fresh iterator over the list's current elements.
-  iterator -> ListIterator<T> = ListIterator.new(self)
+  iterator -> ListIterator<T> = ListIterator(self)
 
   at(_ i: Int) -> T {
     return self.rawAt(i)
@@ -70,7 +70,7 @@ native class List<T> is Collection {
         if start > end {
           end = start
         }
-        let mut result = List<T>.new()
+        let mut result = List<T>()
         let mut i = start
         while i < end {
           result.rawPush(self.rawAt(i))
@@ -93,7 +93,7 @@ native class List<T> is Collection {
     if i >= 0 and i < len {
       return raw
     }
-    throw IndexError.new("List index out of range")
+    throw IndexError("List index out of range")
   }
 
   [_ index: Dynamic, default: Dynamic] -> Dynamic {
@@ -130,7 +130,7 @@ native class List<T> is Collection {
 
   /// Joins all elements into a single string separated by `sep`.
   join(_ sep: String) -> String {
-    let mut sb = StringBuilder.new()
+    let mut sb = StringBuilder()
     let mut i = 0
     let total = self.size
     while i < total {
@@ -145,14 +145,14 @@ native class List<T> is Collection {
   }
 
   prepend(_ value: T) -> Unit {
-    let mut oneElementList = List<T>.new()
+    let mut oneElementList = List<T>()
     oneElementList.rawPush(value)
     self.rawReplaceSlice(0, 0, oneElementList)
     return ()
   }
 
   clear -> Unit {
-    let mut emptyList = List<T>.new()
+    let mut emptyList = List<T>()
     self.rawReplaceSlice(0, self.size, emptyList)
     return ()
   }
@@ -162,9 +162,9 @@ native class List<T> is Collection {
     let mut p = index
     if p < 0 { p = n + p }
     if p < 0 or p > n {
-      return Result::Error(IndexError.new("List#insert: index out of bounds"))
+      return Result::Error(IndexError("List#insert: index out of bounds"))
     }
-    let mut oneElementList = List<T>.new()
+    let mut oneElementList = List<T>()
     oneElementList.rawPush(value)
     self.rawReplaceSlice(p, p, oneElementList)
     let mut ok: Result<Unit, Error> = Result::Ok(())
@@ -176,10 +176,10 @@ native class List<T> is Collection {
     let mut p = index
     if p < 0 { p = n + p }
     if p < 0 or p >= n {
-      return Result::Error(IndexError.new("List#remove: index out of bounds"))
+      return Result::Error(IndexError("List#remove: index out of bounds"))
     }
     let mut captured = self.rawAt(p)
-    let mut emptyList = List<T>.new()
+    let mut emptyList = List<T>()
     self.rawReplaceSlice(p, p + 1, emptyList)
     let mut ok: Result<T, Error> = Result::Ok(captured)
     return ok
@@ -189,7 +189,7 @@ native class List<T> is Collection {
     let mut n = self.size
     if n == 0 { return None }
     let mut captured = self.rawAt(0)
-    let mut emptyList = List<T>.new()
+    let mut emptyList = List<T>()
     self.rawReplaceSlice(0, 1, emptyList)
     return Some(captured)
   }
@@ -198,13 +198,13 @@ native class List<T> is Collection {
     let mut n = self.size
     if n == 0 { return None }
     let mut captured = self.rawAt(n - 1)
-    let mut emptyList = List<T>.new()
+    let mut emptyList = List<T>()
     self.rawReplaceSlice(n - 1, n, emptyList)
     return Some(captured)
   }
 
   removeAll(where predicate: (T) -> Bool) -> Int {
-    let mut retained = List<T>.new()
+    let mut retained = List<T>()
     let mut count = 0
     let mut i = 0
     let mut n = self.size
@@ -226,12 +226,12 @@ native class List<T> is Collection {
     let mut idxA = a
     if idxA < 0 { idxA = n + idxA }
     if idxA < 0 or idxA >= n {
-      return Result::Error(IndexError.new("List#swap: first index out of bounds"))
+      return Result::Error(IndexError("List#swap: first index out of bounds"))
     }
     let mut idxB = b
     if idxB < 0 { idxB = n + idxB }
     if idxB < 0 or idxB >= n {
-      return Result::Error(IndexError.new("List#swap: second index out of bounds"))
+      return Result::Error(IndexError("List#swap: second index out of bounds"))
     }
     if idxA == idxB {
       let mut ok: Result<Unit, Error> = Result::Ok(())
@@ -251,7 +251,7 @@ native class List<T> is Collection {
     let mut norm = i
     if norm < 0 { norm = len + norm }
     if norm < 0 or norm >= len {
-      throw IndexError.new("Expected an in-range index, got an out-of-range Number")
+      throw IndexError("Expected an in-range index, got an out-of-range Number")
     }
     self.rawSet(i, put)
     return self
@@ -260,10 +260,10 @@ native class List<T> is Collection {
   /// Replaces the selected range with elements from a list.
   replace(_ range: Range, with replacements: List<T>) -> Result<Unit, Error> {
     if not Range.hasInstance(range) {
-      return Result::Error(SliceError.new("List#replace: first argument must be a Range"))
+      return Result::Error(SliceError("List#replace: first argument must be a Range"))
     }
     if not List.hasInstance(replacements) {
-      return Result::Error(SliceError.new("List#replace: replacement must be a List"))
+      return Result::Error(SliceError("List#replace: replacement must be a List"))
     }
     return range.rawSliceBounds(self.size).match(
       ok: |bounds| {
@@ -344,7 +344,7 @@ impl<T> CanonicalIterator for ListIterator<T> {
 impl<T> CanonicalIterable for List<T> {
   type Item = T
   type Iterator = ListIterator<T>
-  iterator -> ListIterator<T> = ListIterator.new(self)
+  iterator -> ListIterator<T> = ListIterator(self)
 }
 
 export List

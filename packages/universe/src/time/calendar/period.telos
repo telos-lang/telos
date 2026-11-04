@@ -3,6 +3,8 @@
 //! Defines [`Period`] representing date spans expressed in months and days,
 //! preserving calendar boundaries when adding to civil dates.
 
+from universe.errors.argument import ArgumentError
+
 /// Calendar-based date interval expressed in whole months and days.
 data Period private(_ months: Int, _ days: Int)
 
@@ -54,10 +56,10 @@ impl Period {
   /// @raises ArgumentError — When `text` is malformed or missing fields.
 
   Self.parse(_ text: String) -> Period {
-    if text.size < 5 or text.codePointAt(0) != 80 { ArgumentError.new("Period.parse: expected P<months>M<days>D").raise() }
+    if text.size < 5 or text.codePointAt(0) != 80 { ArgumentError("Period.parse: expected P<months>M<days>D").raise() }
     let monthEnd = text.indexOf("M")
     let dayEnd = text.indexOf("D")
-    if monthEnd < 2 or dayEnd <= monthEnd { ArgumentError.new("Period.parse: invalid fields").raise() }
+    if monthEnd < 2 or dayEnd <= monthEnd { ArgumentError("Period.parse: invalid fields").raise() }
     let monthText = text.slice(1, monthEnd).toString
     let dayText = text.slice(monthEnd + 1, dayEnd).toString
     Period.newParsed(Period.parseInteger(monthText), Period.parseInteger(dayText))
@@ -71,11 +73,11 @@ impl Period {
     let mut sign = 1
     let mut index = 0
     if text.size > 0 and text.codePointAt(0) == 45 { sign = -1; index = 1 }
-    if index >= text.size { ArgumentError.new("Period.parse: invalid integer").raise() }
+    if index >= text.size { ArgumentError("Period.parse: invalid integer").raise() }
     let mut value = 0
     while index < text.size {
       let cp = text.codePointAt(index)
-      if cp < 48 or cp > 57 { ArgumentError.new("Period.parse: invalid digit").raise() }
+      if cp < 48 or cp > 57 { ArgumentError("Period.parse: invalid digit").raise() }
       value = value * 10 + cp - 48
       index = index + 1
     }

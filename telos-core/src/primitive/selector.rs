@@ -89,7 +89,7 @@ pub fn selector_class_from(vm: &mut VM, _receiver: &Value, args: &[Value]) -> Ph
 /// Signature: `Selector.class::new(_)`
 #[telos_native_macros::primitive(
     Selector,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Selector,
     types = "(Object) -> Selector",

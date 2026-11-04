@@ -14,7 +14,7 @@ class Backoff {
 
   /// Immediate retry without delay.
 
-  Self.none -> Backoff = Backoff.new("none", 0, 0)
+  Self.none -> Backoff = Backoff("none", 0, 0)
 
   /// Fixed constant delay between attempts.
   ///
@@ -22,9 +22,9 @@ class Backoff {
 
   Self.fixed(_ ms: Int) -> Backoff {
     if ms < 0 {
-      throw ArgumentError.new("Backoff.fixed: delay must be non-negative")
+      throw ArgumentError("Backoff.fixed: delay must be non-negative")
     }
-    Backoff.new("fixed", ms, ms)
+    Backoff("fixed", ms, ms)
   }
 
 
@@ -39,12 +39,12 @@ class Backoff {
 
   Self.exponential(_ base: Int, _ max: Int) -> Backoff {
     if base < 0 {
-      throw ArgumentError.new("Backoff.exponential: base must be non-negative")
+      throw ArgumentError("Backoff.exponential: base must be non-negative")
     }
     if max < base {
-      throw ArgumentError.new("Backoff.exponential: max must be greater than or equal to base")
+      throw ArgumentError("Backoff.exponential: max must be greater than or equal to base")
     }
-    Backoff.new("exponential", base, max)
+    Backoff("exponential", base, max)
   }
 
 
@@ -68,7 +68,7 @@ class Backoff {
   /// @returns Delay in milliseconds.
   delayFor(_ attempt: Int) -> Int {
     if attempt < 0 {
-      throw ArgumentError.new("Backoff.delayFor: attempt must be non-negative")
+      throw ArgumentError("Backoff.delayFor: attempt must be non-negative")
     }
     if _kind == "none" {
       return 0

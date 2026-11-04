@@ -9,10 +9,10 @@ from universe.text.errors import BoolParseError
 /// `Bool` provides core logical operations (`and`, `or`, `not`) and string conversion.
 native primitive class Bool is Object {
 
-  native Self.new() -> Bool
+  native Self.call() -> Bool
 
 
-  native Self.new(_ value: Dynamic) -> Bool
+  native Self.call(_ value: Dynamic) -> Bool
 
   /// Parses a boolean from text (`"true"` or `"false"`).
 
@@ -24,7 +24,7 @@ native primitive class Bool is Object {
     if s == "false" {
       return Result::Ok(false)
     }
-    Result::Error(BoolParseError.new("Invalid boolean string: " + s))
+    Result::Error(BoolParseError("Invalid boolean string: " + s))
   }
 
   native and(_ other: Bool) -> Bool

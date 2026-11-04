@@ -176,7 +176,7 @@ impl<T> Interval<T> {
   Self.compareDomain<K>(_ a: K, _ b: K) -> Ordering {
     let ord = a <=> b
     if ord == Ordering::Unordered {
-      InvalidIntervalError.new("Ordered domain comparison yielded Ordering::Unordered").raise()
+      InvalidIntervalError("Ordered domain comparison yielded Ordering::Unordered").raise()
     }
     ord
   }

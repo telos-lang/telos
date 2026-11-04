@@ -25,7 +25,7 @@ fn slot_index(vm: &mut VM, value: &Value) -> PhResult<Option<usize>> {
     Ok(expect_int_big(value, vm)?.to_usize())
 }
 
-#[telos_native_macros::primitive(IndexedDict, "new()", side = class, types = "() -> Self", flow = receiver)]
+#[telos_native_macros::primitive(IndexedDict, "call()", side = class, types = "() -> Self", flow = receiver)]
 pub fn indexed_dict_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_indexed_dict()))
 }
