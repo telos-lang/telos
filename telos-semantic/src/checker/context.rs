@@ -2414,9 +2414,9 @@ impl<'a> CheckingContext<'a> {
                 }
                 (Some(elaboration), crate::checker::causal::CausalInvalidity::Clean)
             }
-            Err(diagnostics) => {
-                let causal = self.publish_diagnostics(diagnostics);
-                (None, causal)
+            Err(failure) => {
+                let causal = self.publish_diagnostics(failure.diagnostics);
+                (None, causal.join(failure.published_cause))
             }
         }
     }

@@ -198,8 +198,8 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         };
         match elaborate_annotation(ctx, &resolver, &annotation) {
             Ok(elaboration) => Some(elaboration),
-            Err(diagnostics) => {
-                for diagnostic in diagnostics {
+            Err(failure) => {
+                for diagnostic in failure.diagnostics {
                     ctx.emit_diagnostic(diagnostic);
                 }
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);

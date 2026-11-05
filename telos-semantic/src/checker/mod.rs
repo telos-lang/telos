@@ -57,7 +57,7 @@ pub use analysis::{
     RealizationEvaluationPlan, SequenceConstructionPlan, SequenceExpansionResolution, SequenceLiteralFamily, SequenceLiteralResolution,
     SequenceLiteralResolutionIndex,
 };
-pub use annotation_elaboration::{AnnotationElaboration, InferenceHoleOrigin, annotation_contains_inference_hole, elaborate_annotation};
+pub use annotation_elaboration::{AnnotationElaboration, AnnotationElaborationFailure, InferenceHoleOrigin, annotation_contains_inference_hole, elaborate_annotation};
 pub use associated::{
     AssociatedResolution, AssociatedResolutionIndex, AssociatedResolutionKind, CallableReferenceResolution, CallableReferenceResolutionIndex,
     CallableReferenceResolutionKind, FamilyApplicationCandidate, FamilyApplicationKind, FamilyApplicationResolution, FamilyApplicationResolutionIndex,
