@@ -1836,6 +1836,13 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+        let removed_generated_callables = contribution_delta.declarations_removed.iter().flat_map(|declaration| {
+            let key = QueryKey::DeclarationSurface(declaration.clone());
+            self.db.product(&key).or_else(|| self.db.last_known_good_product(&key))
+                .and_then(|product| product.as_declaration_surface_product())
+                .map(|product| product.generated_callable_signatures.iter().map(|signature| signature.callable.clone()).collect::<Vec<_>>())
+                .unwrap_or_default()
+        }).collect::<Vec<_>>();
         for declaration in &contribution_delta.declarations_removed {
             self.db.retire_query(&QueryKey::DeclarationShell(declaration.clone()));
             self.db.retire_query(&QueryKey::DeclarationSurface(declaration.clone()));
@@ -5055,6 +5062,19 @@ impl SemanticWorkspaceSession {
             .iter()
             .filter_map(|callable| callable_signatures.get(callable).cloned().map(|signature| (callable.clone(), signature)))
             .collect::<BTreeMap<_, _>>();
+        let mut retired_generated_callables = removed_generated_callables;
+        for declaration in &declaration_surface_work {
+            let key = QueryKey::DeclarationSurface(declaration.clone());
+            if let Some(product) = self.db.product(&key).or_else(|| self.db.last_known_good_product(&key))
+                .and_then(|product| product.as_declaration_surface_product())
+            {
+                retired_generated_callables.extend(product.generated_callable_signatures.iter().map(|signature| signature.callable.clone()));
+            }
+        }
+        for callable in retired_generated_callables {
+            callable_signatures.remove(&callable);
+            self.db.retire_query(&QueryKey::CallableSignature(callable));
+        }
         for declaration in declaration_surface_work
             .iter()
             .filter(|declaration| current_modules.contains(&declaration.module))
@@ -5461,20 +5481,6 @@ impl SemanticWorkspaceSession {
                     }
                 }
 
-                let mut delegation_context =
-                    crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
-                delegation_context.attach_field_signatures(&field_signatures);
-                for member in &class_def.members {
-                    let telos_ast::ast::ClassMember::Delegation(delegation) = member else {
-                        continue;
-                    };
-                    if let Ok(generated) = crate::checker::declaration_signature::delegated_accessor_signatures(&mut delegation_context, &decl_id, delegation) {
-                        for signature in generated {
-                            callable_signatures.insert(signature);
-                        }
-                    }
-                }
-
                 let surface = match query_declaration_surface(
                     &mut self.db,
                     DeclarationSurfaceQuery {
@@ -5500,6 +5506,15 @@ impl SemanticWorkspaceSession {
                     }
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 };
+                if let Some(product) = self.db.product(&QueryKey::DeclarationSurface(decl_id.clone()))
+                    .and_then(|product| product.as_declaration_surface_product())
+                {
+                    for signature in product.generated_callable_signatures.iter() {
+                        callable_signatures.insert(signature.clone());
+                    }
+                }
+                crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &decl_id, &self.store)
+                    .map_err(QueryOutcome::Failed)?;
                 if let Some(diagnostics) = self
                     .db
                     .product(&QueryKey::DeclarationSurface(decl_id.clone()))
@@ -6113,6 +6128,57 @@ impl SemanticWorkspaceSession {
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
             }
+        }
+
+        // Inferred backing types are established after the initial surface pass.
+        // Rebuild the owning product so its accessors expose those same types.
+        let inferred_property_owners = dirty_inferred_properties.iter().map(|field| field.owner.clone()).collect::<BTreeSet<_>>();
+        for owner in inferred_property_owners {
+            let Some(shard) = self.semantic_structure_shards.get(&owner.module) else { continue };
+            let Some(linked_module) = input.linked.modules.get(&owner.module) else {
+                return Err(QueryOutcome::Failed(format!("linked module prerequisite is missing for semantic source {:?}", owner.module)));
+            };
+            let key = QueryKey::DeclarationSurface(owner.clone());
+            let old_callables = self.db.product(&key).or_else(|| self.db.last_known_good_product(&key))
+                .and_then(|product| product.as_declaration_surface_product())
+                .map(|product| product.generated_callable_signatures.iter().map(|signature| signature.callable.clone()).collect::<Vec<_>>())
+                .unwrap_or_default();
+            for callable in old_callables {
+                callable_signatures.remove(&callable);
+                self.db.retire_query(&QueryKey::CallableSignature(callable));
+            }
+            self.db.discard_for_recompute(&key);
+            let surface = match query_declaration_surface(
+                &mut self.db,
+                DeclarationSurfaceQuery {
+                    decl_id: owner.clone(),
+                    unit: shard.source.clone(),
+                    linked_interface: Arc::new(linked_module.interface.clone()),
+                    store: Arc::make_mut(&mut self.store),
+                    hierarchy: &hierarchy,
+                    resolver: &resolver,
+                    declarations: &declarations,
+                    field_signatures: Some(&field_signatures),
+                    callable_signatures: Some(&callable_signatures),
+                    type_aliases: Some(&type_aliases),
+                    linked: Some(input.linked.as_ref()),
+                    import_products: Some(&input.import_products),
+                },
+            ) {
+                QueryOutcome::Ready(surface) => surface,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            if let Some(product) = self.db.product(&key).and_then(|product| product.as_declaration_surface_product()) {
+                for signature in product.generated_callable_signatures.iter() {
+                    callable_signatures.insert(signature.clone());
+                }
+            }
+            crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &owner, &self.store)
+                .map_err(QueryOutcome::Failed)?;
+            dispatch.register_surface(owner, (*surface).clone());
         }
 
         let mut inherent_contributions_by_module: BTreeMap<ModuleId, Vec<crate::impls::InherentImplContribution>> = BTreeMap::new();

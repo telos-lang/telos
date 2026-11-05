@@ -628,6 +628,15 @@ fn hash_member_surface(surface: &crate::surface::MemberSurface, include_provenan
         hash_dispatch_callable_signature(signature, include_provenance, identity, hasher);
         surface.callable_visibility.get(selector).copied().unwrap_or_default().hash(hasher);
     });
+
+    // Stored-property relationships (backing field, accessor ids, backing origin)
+    // are semantic: editing the backing storage must invalidate the surface even
+    // when the projected accessor signatures stay identical.
+    surface.stored_properties.len().hash(hasher);
+    for_each_surface_entry(&surface.stored_properties, |name, product| {
+        name.hash(hasher);
+        product.hash(hasher);
+    });
 }
 
 /// Frozen surface maps are already ordered by key. Source-backed maps retain a
@@ -1924,6 +1933,41 @@ pub fn declaration_surface_query_input_fingerprint(surface: &DeclarationSurface,
 pub fn declaration_surface_product_fingerprint(surface: &DeclarationSurface, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     hash_declaration_surface(surface, false, &PortableIdentity::new(store), &mut hasher);
+    finish_product(hasher)
+}
+
+/// Computes the product fingerprint of a declaration surface together with the
+/// full canonical signatures of its stored-property accessors.
+///
+/// The surface alone hashes only the dispatch *projection* of each accessor, so
+/// two different full signatures can share a projection. The generated accessor
+/// identities are exactly the getter and setter ids recorded by
+/// `surface.stored_properties`; `signature_of` resolves each of them. A missing
+/// signature digests as an absent marker, so an incomplete aggregate can never
+/// agree with a complete live product.
+pub fn declaration_surface_with_generated_product_fingerprint<'a>(
+    surface: &DeclarationSurface,
+    signature_of: impl Fn(&crate::identity::CallableId) -> Option<&'a CallableSemanticSignature>,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let identity = PortableIdentity::new(store);
+    let mut hasher = StableHasher::new();
+    hash_declaration_surface(surface, false, &identity, &mut hasher);
+    for (tag, member) in [(0u8, &surface.instance), (1u8, &surface.class)] {
+        tag.hash(&mut hasher);
+        for_each_surface_entry(&member.stored_properties, |_, product| {
+            for accessor in std::iter::once(&product.getter).chain(product.setter.iter()) {
+                accessor.hash(&mut hasher);
+                match signature_of(accessor) {
+                    Some(signature) => {
+                        1u8.hash(&mut hasher);
+                        callable_signature_product_fingerprint(signature, store).hash(&mut hasher);
+                    }
+                    None => 0u8.hash(&mut hasher),
+                }
+            }
+        });
+    }
     finish_product(hasher)
 }
 

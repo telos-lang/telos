@@ -498,11 +498,30 @@ pub fn build_declared_class_surface(
                         continue;
                     }
                 };
-                let has_collision = generated.iter().any(|signature| surface.get_callable(signature.side, &signature.selector).is_some());
+                if let telos_ast::ast::PropertyBackingSyntax::Existing { field, field_range, .. } = &property.backing
+                    && class_def.members.iter().any(|member| {
+                        matches!(member, ClassMember::Field(candidate) if candidate.name == *field && candidate.annotation.is_none() && candidate.default.is_none())
+                    })
+                {
+                    ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::DelegationFieldTypeRequired,
+                        format!("stored property `{}` backing field `{field}` requires an explicit usable type", property.name),
+                        *field_range,
+                    ));
+                    continue;
+                }
+                let has_collision = generated.iter().any(|signature| {
+                    surface.get_callable(signature.side, &signature.selector).is_some()
+                        || class_def.members.iter().any(|member| {
+                            super::declaration_signature::callable_id_for_member(&decl_id, member)
+                                .is_some_and(|callable| callable == signature.callable)
+                        })
+                });
                 if has_collision || surface.get_stored_property(product.side, &product.property_name).is_some() {
                     ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
-                        DiagnosticCode::DeclarationDuplicateSelector,
+                        if has_collision { DiagnosticCode::ImplMemberConflict } else { DiagnosticCode::DeclarationDuplicateSelector },
                         format!("stored property `{}` collides with an existing declaration", property.name),
                         property.range,
                     ));
