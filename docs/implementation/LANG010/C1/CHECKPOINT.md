@@ -525,3 +525,21 @@ before retrying. Per the 2026-11-05 scope ruling, the
 27-row relational static-loop case and source/canonical parity remain separate
 P0 work; P2 must not restore syntax-authorized comparison lowering. Do not
 fold unrelated prerequisites into P2.
+
+- Track B triage (2026-11-05): PR1 applied (see PR1 plan). Bootstrap
+  `None does not understand 'isNone'` is NOT caused by PR1/PR4 or PR2: traceback
+  is `unsupported.telos:39 let unsupported = Unsupported.instance` ->
+  `unsupported.telos:14 _instance.isNone`. The finalized runtime dependency
+  graph gives `errors.unsupported` no edge to `option` (deps=[]; option at
+  bootstrap position 58, unsupported at 24), so `Option.isNone` is not attached
+  when the module initializer runs. Identical graph on pre-PR4 sources
+  (207dfe0eb), so it is pre-existing. Owning layer: runtime dependency /
+  phase evidence (`telos-semantic/src/phase_evidence.rs`, module-initializer
+  reachability through class-side getters) or Universe module init order.
+- PR2 sizing (2026-11-05): `Testable<B>` has no runtime class, no
+  `UniverseKey`, and no native primitive; the spec (type-values.md section on
+  the protocol) puts `const native admits/narrow` on `impl<B: Type> Testable<B>`
+  and makes class objects `Meta<C> <: Testable<C>`, so native admits/narrow
+  needs the runtime type-value protocol (class-object dispatch, descriptors,
+  native catalog entries), not a single primitive over
+  `typing::membership::value_in_class_ancestry`. Not started.
