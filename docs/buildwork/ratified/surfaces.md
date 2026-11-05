@@ -51,6 +51,13 @@ intrinsic trait CallShape {
 | Rest-capable `sum(*)` | `(*Int) -> Int` | `Pack<*: Int>` |
 | Generic `map<U>(_)` | `<U>((T) -> U) -> List<U>` | polymorphic, so it doesn't conform to `CallShape`. Instantiate it with `Accepts`. |
 
+- **PACK-SUB.** Packs are immutable, so pack subtyping is covariant:
+  - `P <: Q` when both have the same slots and labels in the same order, and
+    each component of `P` is a subtype of the matching component of `Q`;
+  - every complete pack is a subtype of `Pack<***: Any>`.
+
+  `AnyMessage` depends on this rule ([typed-dispatch.md](typed-dispatch.md)).
+
 ## Protocols
 
 ```telos
@@ -303,7 +310,7 @@ For `x.m(args)` with `x: T`:
 
 - **SURF-TYPING-MATCHES-DISPATCH.** These steps are the dispatch phases, so
   static typing and runtime dispatch cannot disagree.
-- Every reified `G` is recorded in the call site's `SendSignature`
+- Every reified `G` is recorded in the send site's constant
   ([typed-dispatch.md](typed-dispatch.md)).
 
 Narrowing for optional entries:
@@ -318,6 +325,7 @@ x.flush?()                                 // optional send; the result is Optio
 | ID | Statement |
 |---|---|
 | SURF-KIND | selector rows are their own kind; record-row laws hold for any key domain |
+| PACK-SUB | pack subtyping is covariant per slot; every complete pack is a subtype of `Pack<***: Any>` |
 | PROT-OPEN | protocols are open unless `exact` |
 | PROT-STRUCTURAL-EQ | equal rows are the same type |
 | PROT-NOT-CONFORMANCE | protocols relate only through `<:` |

@@ -106,7 +106,8 @@ native primitive class DynamicMethod {
   /// Checked conversion: succeeds when H <: holder and Sel equals `selector` (MTH-HOLDER-BOUND).
   native typed<H, Sel: Selector>() -> Result<Method<H, Sel>, TypeError> where H |= Responds<Sel>
   /// Erased exact invocation, checked like a Dynamic send: holder check, entry check, result check.
-  native invoke(_ message: Message, on receiver: Any) -> Any
+  /// AnyMessage is the case A = Pack<***: Any>, R = Any.
+  native invoke<A: CompletePack<Type>, R>(_ message: Message<A, R>, on receiver: Any) -> R
 }
 
 /// Declared implementations of one behavior: its own declarations, not inherited ones.

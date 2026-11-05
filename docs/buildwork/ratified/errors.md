@@ -143,12 +143,12 @@ only if handlers turn out to need it.
 /// A terminal dispatch miss (DSP-DNU-ONLY-ON-MISS).
 data MessageNotUnderstood(
   receiver: Any,
-  sent: Message,               // `sent`, not `message`: ERR-COMPONENT-CLASH
+  sent: AnyMessage,            // `sent`, not `message`: ERR-COMPONENT-CLASH
 )
 
 impl Error for MessageNotUnderstood {
   message -> String {
-    "\(receiver.class.name) does not understand '\(sent.selector)' with \(sent.signature)"
+    "\(receiver.class.name) does not understand '\(sent.selector)' with \(sent.argumentTypes) -> \(sent.expects)"
   }
 }
 

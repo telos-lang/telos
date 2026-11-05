@@ -22,7 +22,7 @@ Bounded architectural specification work.
   - `Behavioral`, and the row primitives in `Protocol`;
   - `CallShape`, `Responds`, `Understands`, `Accepts`, `Call` and `CallKey`;
   - the descriptor `data` types;
-  - `Message`, `SendSignature`, `Proceed`, `Proxy` and `Capability`;
+  - `Message`, `Proceed`, `Proxy` and `Capability`;
   - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
     `BoundMethodFamily` and `FamilySpec`;
   - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`.
@@ -40,7 +40,7 @@ Bounded architectural specification work.
 | [ratified/reflection.md](ratified/reflection.md) | L6 | descriptor `data` types, typed `Behavior` |
 | [ratified/selectors.md](ratified/selectors.md) | L1 | `Selector`, `SelectorPattern` as `data` |
 | [ratified/surfaces.md](ratified/surfaces.md) | L0, L2, L3 | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing |
-| [ratified/typed-dispatch.md](ratified/typed-dispatch.md) | L4 | send kinds, override variance, `SendSignature`, `Message`, `perform`, dNU, boundary checks |
+| [ratified/typed-dispatch.md](ratified/typed-dispatch.md) | L4 | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks |
 | [ratified/typed-interception.md](ratified/typed-interception.md) | L4, L5 | `Invocation`, `Proceed`, `Interceptor`, `Transformer`, proxies, capabilities, `forward` |
 | [ratified/families.md](ratified/families.md) | L5 | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority |
 | [ratified/methods.md](ratified/methods.md) | L6 | typed `Method<H, Sel>`, `DynamicMethod`, `MethodTable`, typed attributes |
@@ -58,7 +58,7 @@ Bounded architectural specification work.
    change.
 3. **Selectors as data.**
 4. **Surfaces:** `Accepts`, call keys and protocols.
-5. **Typed dispatch:** override variance, `SendSignature`, boundary checks,
+5. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks,
    typed `perform`.
 6. **Families:** typed references and activation, then the typed snapshots.
 7. **Interception:** `Invocation`, proxies, `forward` and capabilities.
@@ -128,6 +128,7 @@ Bounded architectural specification work.
 | BW-059 | 2026-11-05 | `Message.of` is the checked construction path outside the VM. |
 | BW-060 | 2026-11-05 | Unbound families are activated through `bind`, or directly when single-entry. The `on:` activation forms are removed. |
 | BW-061 | 2026-11-05 | Patterns match base names exactly (SEL-BASE-EXACT). Members are discovered by attribute. |
+| BW-062 | 2026-11-05 | `Message<A, R>` is indexed by the caller's types, with `AnyMessage` as its top. dNU is generic and returns `R` (DNU-RESULT-TYPED). `SendSignature` is removed as a Telos type and becomes a VM send-site constant. A setter's value lives in the pack. Adds PACK-SUB. Supersedes BW-012, BW-015 and BW-027, and the signature part of BW-059. |
 
 ## Open
 

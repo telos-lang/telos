@@ -34,8 +34,8 @@ impl<S, C> Invocation<S, C> where C |= Call<S> {
   proceed() -> C::Result { continuation.callWith(arguments) }
   proceed(with arguments: C::Arguments) -> C::Result { continuation.callWith(arguments) }
   forward(to target: S) -> C::Result { target.perform<C>(C::Sel, ***arguments) }
-  /// Erased view, built with an exact SendSignature (INT-ERASE-LOSSLESS).
-  message -> Message { … }
+  /// This invocation as a message, with its types intact (INT-MESSAGE-TYPED).
+  message -> Message<C::Arguments, C::Result> { … }
 }
 ```
 
@@ -130,7 +130,7 @@ native class Proxy {
   module).
   - A monomorphic stub uses the fixed key `CallKey<S, sel, ()>`.
   - A generic stub forms `CallKey<S, sel, G>` from the send's type arguments
-    (from the `SendSignature`, or by DSP-DYNAMIC-GENERIC-INFER).
+    (from the send site, or by DSP-DYNAMIC-GENERIC-INFER).
   - `respondsTo`, `methodFor` and inline caches all see the stubs.
 - **INT-RESULT-IS-SURFACE.** The result type is `T::Surface` (or `U`), never
   the nominal `T`. A proxy is not an instance of `T`'s class and conforms to
@@ -196,7 +196,7 @@ class LoggingRenderer {
 | INT-NO-ERASURE | interception never builds an untyped `Message` and never uses dNU |
 | INT-PARAMETRIC | `around` is generic over `C`; its result comes only from `proceed`, `forward(to:)` or a refined match arm |
 | INT-REIFIED | `S` and `C` are ground and reflectable inside handlers |
-| INT-ERASE-LOSSLESS | `Invocation.message` carries an exact `SendSignature` |
+| INT-MESSAGE-TYPED | `Invocation.message` is a `Message<C::Arguments, C::Result>` |
 | INT-TRANSFORM-KEYS | a transformer preserves selectors and generic arity; only `Intercepted` routes may change |
 | INT-STUB-PER-ROUTE | proxies are synthesized classes with one typed stub per routable entry |
 | INT-RESULT-IS-SURFACE | `Proxy.of` and `Proxy.transforming` return a surface type, never the nominal target type |
