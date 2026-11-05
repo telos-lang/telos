@@ -965,9 +965,16 @@ fn bind_declaration_pattern(
         }
         Pattern::List { elements, rest, .. } => {
             let list_origin = ctx.core_type(&ctx.core_ids.list.clone());
-            let element_knowledge = list_origin
-                .map(|origin| crate::checker::composition::decompose_list_element(ctx.store, &fact.knowledge, origin))
-                .unwrap_or_else(|| fact.knowledge.clone());
+            let sequence_types = fact
+                .knowledge
+                .ty()
+                .and_then(|ty| super::pattern::sequence_pattern_types(ctx, ty));
+            let element_knowledge = match sequence_types {
+                Some((element, _)) => fact.knowledge.derive_known_type(element, EvidenceOrigin::PatternDecomposition),
+                None => list_origin
+                    .map(|origin| crate::checker::composition::decompose_list_element(ctx.store, &fact.knowledge, origin))
+                    .unwrap_or_else(|| fact.knowledge.clone()),
+            };
             for element in elements {
                 bind_declaration_pattern(
                     ctx,
@@ -984,9 +991,14 @@ fn bind_declaration_pattern(
                 );
             }
             if let Some(rest) = rest {
-                let rest_knowledge = list_origin
-                    .map(|origin| crate::checker::composition::decompose_list_rest(ctx.store, &fact.knowledge, origin))
-                    .unwrap_or_else(|| fact.knowledge.clone());
+                let rest_knowledge = match sequence_types {
+                    Some((_, rest_ty)) => fact.knowledge.derive_known_type(rest_ty, EvidenceOrigin::PatternDecomposition),
+                    None => list_origin
+                        .map(|origin| crate::checker::composition::decompose_list_rest(ctx.store, &fact.knowledge, origin))
+                        .unwrap_or_else(|| fact.knowledge.clone()),
+                };
+                // Only a List subject shares its local shape with the fresh rest.
+                let rest_local_type = if rest_knowledge.ty() == fact.knowledge.ty() { local_type.clone() } else { None };
                 bind_declaration_pattern(
                     ctx,
                     rest,
@@ -998,7 +1010,7 @@ fn bind_declaration_pattern(
                     initialization,
                     range,
                     explanation,
-                    local_type.clone(),
+                    rest_local_type,
                 );
             }
         }
