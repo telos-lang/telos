@@ -129,6 +129,10 @@ impl SelectorPattern {
   `Responds<#render(_, debug)>`, elaborates to the singleton type of that
   static value. Inside a body, a static parameter `Sel` is a value of type
   `Selector`. In a type, it is the singleton.
+- **SEL-BASE-EXACT.** A pattern matches a base name exactly or not at all:
+  `render...` covers every kind of the base `render`. There are no name-prefix
+  patterns, so `test...` doesn't match `testParser`. Selecting members by
+  naming convention uses an attribute instead ([methods.md](methods.md)).
 - **SEL-LITERAL-LIFT.** An exact selector literal used where a
   `SelectorPattern` is expected elaborates to `SelectorPattern.exactly(sel)`.
   This happens statically, as a type-level singleton, as well as for values.

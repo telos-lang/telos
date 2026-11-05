@@ -121,6 +121,13 @@ Bounded architectural specification work.
 | BW-052 | 2026-11-04 | `>>` always returns a `MethodFamily`; an exact selector gives a one-entry family (FAM-SPEC-UNIFORM). A single `Method` comes from `method(_:)` or `methodFor(_:)` (MTH-ACQUISITION). Exact selector literals lift to patterns (SEL-LITERAL-LIFT). |
 | BW-053 | 2026-11-04 | SURF-PICK-EXACT-CLOSED: `Pick` with an exact pattern over a known entry is a closed one-entry fragment. |
 | BW-054 | 2026-11-04 | FAM-VARIANCE, FAM-OWNER-BOUND and MTH-HOLDER-BOUND. Owner and holder checks move from `bind`/`invokeOn` to construction. `>>` and `method(_:)` take static classes only. Runtime classes use `methodFamily<S, P>` and `boundMethodFamily<P>(on:)`. Supersedes the reflective API in BW-038 and BW-044. |
+| BW-055 | 2026-11-05 | The second proxy constructor is `Proxy.transforming`, since one selector has one signature. |
+| BW-056 | 2026-11-05 | The erased `perform(_ message:)` is removed because it shadowed typed `perform`. `Message#sendTo(_:)` is the only erased send. |
+| BW-057 | 2026-11-05 | Final entries are flagged in the row (SURF-ENTRY-FINAL). Surface maps skip final and sacred entries (SURF-MAP-SKIPS). New `Intercepted<S>` bounds handlers to interceptable keys. |
+| BW-058 | 2026-11-05 | SURF-MAP-REKEY: for `Intercepted` keys, a mapped surface's route reduces to `F` applied to the original. |
+| BW-059 | 2026-11-05 | `Message.of` is the checked construction path outside the VM. |
+| BW-060 | 2026-11-05 | Unbound families are activated through `bind`, or directly when single-entry. The `on:` activation forms are removed. |
+| BW-061 | 2026-11-05 | Patterns match base names exactly (SEL-BASE-EXACT). Members are discovered by attribute. |
 
 ## Open
 

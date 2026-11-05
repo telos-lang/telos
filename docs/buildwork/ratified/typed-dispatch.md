@@ -12,7 +12,7 @@ boundary. No path delivers a value of the wrong type.
 |---|---|---|---|
 | Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
 | Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
-| Dynamic | receiver `Dynamic`, or erased `perform(Message)` | exact entry check and result check | one cached verdict per (receiver `TypeId`, call site) |
+| Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | one cached verdict per (receiver `TypeId`, call site) |
 
 Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 
@@ -37,7 +37,7 @@ Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 ```telos
 /// Static shape of a send as the sender's compiler saw it.
 /// Interned per call site (or per reified frame instantiation, for generic
-/// senders); materialized only on a miss or an erased perform.
+/// senders); materialized only when a `Message` is built, as on a miss.
 intrinsic data SendSignature internal(
   selector: Selector,
   /// Type arguments of a generic route, explicit or inferred. Empty for monomorphic routes,
@@ -67,14 +67,25 @@ intrinsic data Message internal(
 )
 
 impl Message {
+  /// Builds an erased send from Telos code. See MSG-OF-CHECKED.
+  native Self.of(_ selector: Selector, ***arguments: Pack<***: Any>) -> Result<Message, ArgumentError>
   selector -> Selector { signature.selector }
   /// Exact checked view of the arguments as pack type `A`, using the arguments' reified types.
   /// The error is `TypeError(site: Argument(selector, slot))`.
   native decode<A: CompletePack<Type>>() -> Result<A, TypeError>
-  /// Erased resend: a Dynamic send.
+  /// Erased send: a Dynamic send. This is the only erased send entry point.
   native sendTo(_ receiver: Any) -> Any
 }
 ```
+
+- **MSG-OF-CHECKED.** `Message.of` is the only way to build a `Message` outside
+  the VM; the data constructor stays `internal`.
+  - It fails with `ArgumentError` when the arguments' shape doesn't match the
+    selector's slots.
+  - For Setter and SubscriptSet selectors, the final argument becomes
+    `assigned` (SEL-SETTER-VALUE-EXTERNAL).
+  - Its `SendSignature` uses the arguments' reified types and an empty
+    `typeArguments`, and `expects` is `Top`.
 
 ## `perform`
 
@@ -84,11 +95,12 @@ impl Object {
   /// The call key `C` is inferred from the selector and the arguments, as for a direct call.
   perform<C>(_ selector: C::Sel, ***arguments: C::Arguments) -> C::Result
     where C |= Call<Self>
-
-  /// Erased send: a Dynamic send.
-  native perform(_ message: Message) -> Any
 }
 ```
+
+`perform` has only this typed form. A second `perform(_ message: Message)` would
+shadow it: `x.perform(#area)` forms the selector `perform(_)`, and exact-first
+lookup would select the `Message` entry. Erased sends use `Message#sendTo(_:)`.
 
 ## dNU
 
@@ -159,6 +171,7 @@ checking wrappers and no deferred re-checks.
 | DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
 | DSP-UNPROVEN-REJECTED | a static send of a selector not in `S::Surface` is a compile error, regardless of dNU |
 | MSG-SIGNATURE-RETAINED | every `Message` carries the sender's ground `SendSignature` |
+| MSG-OF-CHECKED | `Message.of` is the only construction path outside the VM, and it checks the shape against the selector |
 | DSP-DYNAMIC-GENERIC-INFER | Dynamic sends fix `G` by exact matching, otherwise by bounds; no synthesized unions |
 | DNU-LINT | dNU overrides outside `Dynamic`-interop modules are linted |
 | DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends check arguments exactly against substituted parameter types |

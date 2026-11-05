@@ -107,7 +107,8 @@ intrinsic trait Protocol {
   intrinsic type Optional<P: SelectorPattern>: Type
   intrinsic type AllOptional: Type
   intrinsic type Exact: Type
-  /// Rebuild each route with F applied to its result or arguments, under any generic binder.
+  /// Rebuild each interceptable route with F applied to its result or arguments, under
+  /// any generic binder. Final and sacred entries keep their routes (SURF-MAP-SKIPS).
   intrinsic type MapResults<F: Type -> Type>: Type
   intrinsic type MapArguments<F: Type -> Type>: Type
 }
@@ -148,6 +149,16 @@ What `T::Surface` projects for each kind of type:
   - If `sel` is not known, the term stays stuck (SURF-ASSUMED).
   - FAM-UNBOUND-AS-FUNCTION and equality with exact protocols depend on this
     law.
+- **SURF-ENTRY-FINAL.** A surface entry projected from a final member carries
+  a `final` flag, which is part of the row.
+  - A final entry is a subtype of the same entry without the flag, so a
+    nominal surface is still a subtype of a protocol that requires that entry.
+  - `Pick` and `Omit` preserve the flag.
+  - Protocol forms can't declare the flag (PROT-NO-FINAL).
+- **SURF-SACRED.** Whether an entry is sacred (non-routable) is decided by its
+  selector alone, so sacred entries need no flag.
+- **SURF-MAP-SKIPS.** `MapResults` and `MapArguments` rebuild only entries
+  that are neither final nor sacred. All other entries keep their routes.
 
 ## Subtyping
 
@@ -214,9 +225,26 @@ intrinsic trait Call<S> {
   type Result                            // = ResultAt<S, Sel, Generics>
 }
 
+/// Compiler-derived refinement: keys of entries that are neither final nor sacred.
+/// These are the only keys a proxy stub passes to a handler.
+intrinsic trait Intercepted<S> |= Call<S> {}
+
 /// The same route, keyed against another surface (used by transformers).
 type Rekey<C, T> = CallKey<T, C::Sel, C::Generics>
 ```
+
+- **SURF-MAP-REKEY.** For `C |= Intercepted<S>`, these equations hold:
+
+  ```text
+  Rekey<C, MapResults<S, F>>::Result      == F<C::Result>
+  Rekey<C, MapResults<S, F>>::Arguments   == C::Arguments
+  Rekey<C, MapArguments<S, F>>::Result    == C::Result
+  Rekey<C, MapArguments<S, F>>::Arguments == C::Arguments with F applied to each slot
+  ```
+
+  They are what let a transformer's body type-check while `C` is still
+  abstract. They hold only for `Intercepted` keys, because SURF-MAP-SKIPS
+  leaves every other entry unmapped.
 
 - **CALL-KEY-UNIQUE.** Each `(S, Sel, G)` with `S |= Accepts<Sel, G>` has
   exactly one key type, and every key type comes from such a triple.
@@ -301,7 +329,11 @@ x.flush?()                                 // optional send; the result is Optio
 | SURF-WIDTH-SUB | width subtyping over required entries |
 | SURF-ROUTE-VARIANCE | routes compare by callable subtyping |
 | SURF-OPTIONAL-SOUND | an open subtype must have an entry to satisfy an optional one |
-| SURF-DERIVED-ONLY | `Responds`, `Understands`, `Accepts`, `Call`, `CallShape`, `Behavioral` and `Protocol` have no user impls |
+| SURF-ENTRY-FINAL | final entries carry a flag in the row; a final entry is a subtype of the unflagged entry |
+| SURF-SACRED | sacredness is decided by the selector |
+| SURF-MAP-SKIPS | `MapResults` and `MapArguments` leave final and sacred entries unchanged |
+| SURF-MAP-REKEY | for `Intercepted` keys, a mapped surface's route reduces to `F` applied to the original |
+| SURF-DERIVED-ONLY | `Responds`, `Understands`, `Accepts`, `Call`, `Intercepted`, `CallShape`, `Behavioral` and `Protocol` have no user impls |
 | CALL-KEY-UNIQUE | one key type per instantiated route |
 | CALL-MATCH-REFINES | matching on `C::Sel` refines the key, and fixes `Generics` for monomorphic routes |
 | SURF-TYPING-MATCHES-DISPATCH | send typing follows dispatch phase order |

@@ -80,6 +80,12 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
   `G` is inferred, and `H |= Accepts<Sel, G>` is checked as for a send.
 - **MTH-TYPED-ATTRIBUTES.** `attributes<A>()` replaces the `Dynamic`
   `attributes` and `attributesOfType(_:)`. `Behavior` gets the same member.
+  Attributes are also how members are discovered, as patterns can't select by
+  name prefix (SEL-BASE-EXACT):
+
+  ```telos
+  let tests = Suite.effectiveMethods.entries.filter(|m| not m.attributes<Test>().isEmpty)
+  ```
 - **MTH-REFLECT-ONLY-METADATA.** A `Method` exposes descriptors and
   attributes, not its bytecode or its captured environment. Bytecode
   inspection is tooling authority.
@@ -100,7 +106,7 @@ native primitive class DynamicMethod {
   /// Checked conversion: succeeds when H <: holder and Sel equals `selector` (MTH-HOLDER-BOUND).
   native typed<H, Sel: Selector>() -> Result<Method<H, Sel>, TypeError> where H |= Responds<Sel>
   /// Erased exact invocation, checked like a Dynamic send: holder check, entry check, result check.
-  native invoke(on receiver: Any, _ message: Message) -> Any
+  native invoke(_ message: Message, on receiver: Any) -> Any
 }
 
 /// Declared implementations of one behavior: its own declarations, not inherited ones.

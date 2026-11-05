@@ -51,13 +51,13 @@ impl<S, C> Invocation<S, C> where C |= Call<S> {
 ```telos
 /// Wraps every routable entry of S without changing its route.
 trait Interceptor<S> {
-  around<C>(_ invocation: Invocation<S, C>) -> C::Result where C |= Call<S>
+  around<C>(_ invocation: Invocation<S, C>) -> C::Result where C |= Intercepted<S>
 }
 
 /// Wraps every routable entry of S, re-typing it to the same route in T.
 trait Transformer<S, T> {
   around<C>(_ invocation: Invocation<S, C>) -> Rekey<C, T>::Result
-    where C |= Call<S>, Rekey<C, T> |= Call<T>
+    where C |= Intercepted<S>, Rekey<C, T> |= Call<T>
 }
 ```
 
@@ -68,15 +68,32 @@ trait Transformer<S, T> {
   - a `match C::Sel` arm whose equation has refined `C::Result`
     (CALL-MATCH-REFINES).
 - **INT-TRANSFORM-KEYS.** For a `Transformer<S, T>`, `T` has exactly the
-  routable selectors of `S` with the same generic arity, and only the route
-  types differ. An example is `Async<S> = MapResults<S, Task>`. `Proxy.of`
-  checks this, which discharges `Rekey<C, T> |= Call<T>` for every stub.
+  selectors of `S`, with the same generic arity.
+  - Only the routes of `Intercepted` entries may differ. Final and sacred
+    entries have identical routes in `S` and `T`, because their stubs bypass
+    the handler.
+  - An example is `Async<S> = MapResults<S, Task>` (SURF-MAP-SKIPS).
+  - `Proxy.transforming` checks this, which discharges
+    `Rekey<C, T> |= Call<T>` for every stub.
 - `Interceptor<S>` is the special case where `T` is `S`.
+- With `T = MapResults<S, F>`, SURF-MAP-REKEY lets the result be written
+  directly as `F<C::Result>`:
+
+  ```telos
+  type Attempted<T> = Result<T, AnyError>
+
+  data Catching()
+  impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
+    around<C>(_ inv: Invocation<S, C>) -> Attempted<C::Result> where C |= Intercepted<S> {
+      { inv.proceed() }.attempt()
+    }
+  }
+  ```
 
 ```telos
 data Timing()
 impl<S> Interceptor<S> for Timing {
-  around<C>(_ inv: Invocation<S, C>) -> C::Result where C |= Call<S> {
+  around<C>(_ inv: Invocation<S, C>) -> C::Result where C |= Intercepted<S> {
     let start = Clock.monotonic.now
     let result = inv.proceed()
     System.print("\(inv.selector) took \(Clock.monotonic.now - start)")
@@ -86,7 +103,7 @@ impl<S> Interceptor<S> for Timing {
 
 data RedactDebug()
 impl Interceptor<Renderer> for RedactDebug {
-  around<C>(_ inv: Invocation<Renderer, C>) -> C::Result where C |= Call<Renderer> {
+  around<C>(_ inv: Invocation<Renderer, C>) -> C::Result where C |= Intercepted<Renderer> {
     match C::Sel {
       #render(_, debug) => inv.proceed(with: (inv.arguments.0, debug: false))
       _ => inv.proceed()
@@ -102,7 +119,7 @@ native class Proxy {
   native Self.of<T, I>(_ target: T, via interceptor: I) -> T::Surface
     where I |= Interceptor<T::Surface>
 
-  native Self.of<T, U, X>(_ target: T, via transformer: X) -> U
+  native Self.transforming<T, U, X>(_ target: T, via transformer: X) -> U
     where U |= Protocol, X |= Transformer<T::Surface, U>
 }
 ```
@@ -126,7 +143,9 @@ native class Proxy {
 
   A miss on a proxy reports the proxy as `receiver`.
 - **FIN-NOT-INTERCEPTED.** A stub for a final member sends it straight to the
-  target ([final-members.md](final-members.md)).
+  target ([final-members.md](final-members.md)). The handler's bound
+  `C |= Intercepted<S>` states this in the types. Finality is read from `T`'s
+  surface: a target typed by a protocol has no final entries.
 - **Sacred selectors.** Identity selectors are never stubbed or intercepted.
 - **Misses.** An unknown selector reaches the proxy's ordinary dNU and raises
   `MessageNotUnderstood`.
@@ -178,8 +197,8 @@ class LoggingRenderer {
 | INT-PARAMETRIC | `around` is generic over `C`; its result comes only from `proceed`, `forward(to:)` or a refined match arm |
 | INT-REIFIED | `S` and `C` are ground and reflectable inside handlers |
 | INT-ERASE-LOSSLESS | `Invocation.message` carries an exact `SendSignature` |
-| INT-TRANSFORM-KEYS | a transformer preserves routable selectors and generic arity |
+| INT-TRANSFORM-KEYS | a transformer preserves selectors and generic arity; only `Intercepted` routes may change |
 | INT-STUB-PER-ROUTE | proxies are synthesized classes with one typed stub per routable entry |
-| INT-RESULT-IS-SURFACE | `Proxy.of` returns a surface type, never the nominal target type |
+| INT-RESULT-IS-SURFACE | `Proxy.of` and `Proxy.transforming` return a surface type, never the nominal target type |
 | REFL-NO-UNWRAP | no reflective path from a proxy to its target, interceptor or continuation captures |
 | FIN-NOT-INTERCEPTED | final members bypass interceptors and transformers |

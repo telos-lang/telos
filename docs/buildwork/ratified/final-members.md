@@ -30,9 +30,11 @@ trait Error {
   type. That's allowed because forwarding reaches the final implementation
   unchanged.
 - **FIN-NOT-INTERCEPTED.** Proxy synthesis never routes a final member through
-  an interceptor or transformer. The stub sends it straight to the target. See
-  [typed-interception.md](typed-interception.md).
-- **FIN-SURFACE.** Final members are ordinary entries of `T::Surface`.
+  an interceptor or transformer. The stub sends it straight to the target, and
+  surface maps leave it unchanged (SURF-MAP-SKIPS), so its route stays
+  accurate. See [typed-interception.md](typed-interception.md).
+- **FIN-SURFACE.** Final members are ordinary entries of `T::Surface`, flagged
+  in the row (SURF-ENTRY-FINAL).
   - `SurfaceEntry` carries `isFinal: Bool` ([reflection.md](reflection.md))
     so that runtime proxy synthesis can apply FIN-NOT-INTERCEPTED.
   - Protocol forms cannot declare `final`. Finality is a property of an

@@ -58,7 +58,7 @@ Uses:
 |---|---|
 | `Family<P>` | callbacks, partial application, handing out exactly a fragment of authority |
 | `UnboundFamily<S, P>` | higher-order use (`shapes.map(&Shape#area)`, `people.sortBy(&Person#age)`), typed property paths (`&Person#name...` gets and sets on any `Person`), dispatch tables |
-| `MethodFamily<S, P>` | reflection over overload sets: test discovery (`Suite >> #test...`), RPC and CLI routing by shape, serializers, proxy and `forward` synthesis |
+| `MethodFamily<S, P>` | reflection over overload sets: routing a request by shape (`Router >> #route(...)`), serializers, proxy and `forward` synthesis |
 | `BoundMethodFamily<P>` | fixing a receiver to a specific class's implementations, regardless of overrides, as in decorators calling the base implementation |
 | `DynamicFamily` | `Dynamic` interop, with `typed<P>()` to enter typed code |
 
@@ -171,7 +171,7 @@ impl<C> Meta<C> {
   const >><Pat: SelectorPattern>(_ pattern: Pat) -> MethodFamily<C, Pick<C, Pat>>
 }
 
-const tests = SuiteTests >> #test...                   // constant
+const routes = Router >> #route(...)                    // constant
 const one = Shape >> #render(_)                         // one-entry MethodFamily (SEL-LITERAL-LIFT)
 
 // A runtime class (someClass: Meta<Shape>, maybe a Circle) goes through checked reflection:
@@ -227,8 +227,12 @@ The same typing applies to `Family<P>`, `BoundMethodFamily<P>` and, after
 | `f[args]` | SubscriptGet | the subscript-get route |
 | `f[args] = value` | SubscriptSet | the subscript-set route |
 
-For an `UnboundFamily`, the receiver comes first: `f.get(on: x)`,
-`f.set(on: x, value)`, `f(on: x, args)`.
+An `UnboundFamily` is activated after binding: `f.bind(x).get()`,
+`f.bind(x).set(value)`, `f.bind(x)(args)`. A single-entry unbound family can
+also be called directly with the receiver as its first positional argument,
+`f(x, args)` (FAM-UNBOUND-AS-FUNCTION). There is no `on:` form: it would put a
+labeled slot before positional ones (SEL-SLOT-ORDER), and could clash with the
+target method's own labels.
 
 - **FAM-ACTIVATION-KIND-EXPLICIT** (kept). The activation kind comes from the
   syntax and is part of the selector.
