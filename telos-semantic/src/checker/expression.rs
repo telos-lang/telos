@@ -4232,6 +4232,34 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
             }
             return analyze_non_callable_invocation(ctx, &premise, &call.args, call.range).into();
         }
+        // Nominal declarations are namespace exports, not value facts, so
+        // `Module.Type(...)` applies the exported class object. Send `call(...)`
+        // to `Module.Type` so it matches the bare `Type(...)` construction path.
+        if ctx.resolver.resolve_module_alias(&ctx.current_module, module_alias).is_some()
+            && ctx
+                .resolve_type_name_with_path(module_alias, std::slice::from_ref(&call.method))
+                .is_some_and(|declaration| ctx.declaration_info(&declaration).is_some())
+        {
+            let receiver = Expr::GetProperty(Box::new(GetPropertyExpr {
+                object: call.object.clone(),
+                property: call.method.clone(),
+                property_range: call.method_range,
+                interpolation_site: None,
+                range: SourceRange {
+                    start: call.range.start,
+                    end: call.method_range.map_or(call.range.end, |range| range.end),
+                },
+            }));
+            let factory_call = MethodCallExpr {
+                object: receiver,
+                method: "call".to_string(),
+                method_range: None,
+                args: call.args.clone(),
+                invocation_authority: call.invocation_authority,
+                range: call.range,
+            };
+            return synthesize_method_call(ctx, &factory_call, expected);
+        }
     }
     let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
     let premise = CallPremise::from_typed(ctx, &recv_typed);
