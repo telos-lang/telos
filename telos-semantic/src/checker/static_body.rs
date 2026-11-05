@@ -551,7 +551,9 @@ fn analyze_static_expression_with_demands_at(
         result_type: if matches!(expected, ExpectedType::Inference { .. }) && !typed_result.status.is_ready() {
             None
         } else {
-            solved_expected_type.or_else(|| typed_result.knowledge.ty())
+            solved_expected_type
+                .or_else(|| typed_result.knowledge.ty())
+                .map(|ty| context.normalize_static_type_applications_deep(ty))
         },
         diagnostics,
     };
