@@ -543,3 +543,20 @@ fold unrelated prerequisites into P2.
   needs the runtime type-value protocol (class-object dispatch, descriptors,
   native catalog entries), not a single primitive over
   `typing::membership::value_in_class_ancestry`. Not started.
+
+- Bootstrap ordering fix (2026-11-05, user-approved): root cause of
+  `None does not understand 'isNone'` was commit `18d418627` changing
+  `Unsupported.instance` from a raw comparison to `Option` methods. Every module
+  has an identity-only (`CanonicalIdentity`) availability proof, so a
+  callable-owner requirement never yields a runtime ordering edge, and neither
+  an import nor `match` helps: `Option`'s source methods and variant metadata
+  attach only when the `option` module executes (position 58; `unsupported` is
+  24). `Unsupported` now keeps a `Bool` flag plus an untyped slot, with no
+  `Option` use at module init. General gap, not fixed: init-time calls into
+  source-defined methods of another module have no ordering edge.
+- Next bootstrap blocker (not fixed; constructor-migration / PR3 follow-up
+  debt): `universe:scalar.string_index: class.duplicate_selector: 'call(_)'`
+  because `init Self(...)` now implies `call(...)` and explicit `Self.call(...)`
+  factories duplicate it. Heuristic scan flags ~24 sites (buffer, bytes, fiber,
+  string, string_index, text/builder, text/errors, text/line_map,
+  text/substring); some may be same-file different-class false positives.
