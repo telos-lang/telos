@@ -169,12 +169,54 @@ fn find_expression_analysis<'a>(
 ) -> Option<&'a crate::checker::analysis::ExpressionAnalysis> {
     if !iteration_path.is_empty() {
         if let Some(scoped) = body.static_iteration_products.get(iteration_path) {
-            if let Some((_, a)) = scoped.expressions.iter().find(|(_, a)| a.range == range) {
-                return Some(a);
+            if let Some((_, analysis)) = scoped.expressions.iter().find(|(_, analysis)| analysis.range == range) {
+                return Some(analysis);
             }
         }
     }
-    body.expressions.iter().find(|(_, a)| a.range == range).map(|(_, a)| a)
+    body.expressions
+        .iter()
+        .find(|(_, analysis)| analysis.range == range)
+        .map(|(_, analysis)| analysis)
+}
+
+fn find_expression_analysis_entry<'a>(
+    body: &'a CheckedStaticBody,
+    range: telos_common::range::SourceRange,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<Option<(crate::identity::ExpressionId, &'a crate::checker::analysis::ExpressionAnalysis)>, ArtifactError> {
+    if !iteration_path.is_empty() {
+        if let Some(scoped) = body.static_iteration_products.get(iteration_path) {
+            let mut matches = scoped.expressions.iter().filter(|(_, analysis)| analysis.range == range);
+            if let Some((id, analysis)) = matches.next() {
+                if matches.next().is_some() {
+                    return Err(referential("static iteration expression range is ambiguous"));
+                }
+                return Ok(Some((*id, analysis)));
+            }
+        }
+    }
+    let mut matches = body.expressions.iter().filter(|(_, analysis)| analysis.range == range);
+    let Some((id, analysis)) = matches.next() else {
+        return Ok(None);
+    };
+    if matches.next().is_some() {
+        return Err(referential("checked expression range is ambiguous"));
+    }
+    Ok(Some((*id, analysis)))
+}
+
+fn checked_expression_for_lowering<'a>(
+    body: &'a CheckedStaticBody,
+    range: telos_common::range::SourceRange,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<(crate::identity::ExpressionId, &'a crate::checker::analysis::ExpressionAnalysis), ArtifactError> {
+    let (id, analysis) =
+        find_expression_analysis_entry(body, range, iteration_path)?.ok_or_else(|| referential("missing checked expression analysis for static operation"))?;
+    if !matches!(analysis.status, crate::checker::analysis::AnalysisStatus::Ready) {
+        return Err(referential("static operation expression is not semantically ready"));
+    }
+    Ok((id, analysis))
 }
 
 fn checked_proof_predicate_for_range<'a>(
@@ -327,26 +369,27 @@ fn lower_expr_with_path(
             }
         }
         Expr::Binary(b) => {
+            let (expression, analysis) = checked_expression_for_lowering(body, expr.range(), iteration_path)?;
             let op = match b.op {
-                BinaryOp::Add => StaticBinaryOp::Add,
-                BinaryOp::Subtract => StaticBinaryOp::Sub,
-                BinaryOp::Multiply => StaticBinaryOp::Mul,
-                BinaryOp::Divide => StaticBinaryOp::Div,
-                BinaryOp::Modulo => StaticBinaryOp::Mod,
-                BinaryOp::BitAnd => StaticBinaryOp::BitAnd,
-                BinaryOp::BitOr => StaticBinaryOp::BitOr,
-                BinaryOp::BitXor => StaticBinaryOp::BitXor,
-                BinaryOp::ShiftLeft => StaticBinaryOp::Shl,
-                BinaryOp::ShiftRight => StaticBinaryOp::Shr,
-                BinaryOp::Equal => StaticBinaryOp::Eq,
-                BinaryOp::NotEqual => StaticBinaryOp::NotEq,
-                BinaryOp::LessThan => StaticBinaryOp::Less,
-                BinaryOp::LessThanOrEqual => StaticBinaryOp::LessEq,
-                BinaryOp::GreaterThan => StaticBinaryOp::Greater,
-                BinaryOp::GreaterThanOrEqual => StaticBinaryOp::GreaterEq,
-                BinaryOp::And => StaticBinaryOp::And,
-                BinaryOp::Or => StaticBinaryOp::Or,
-                _ => return Err(referential(format!("unsupported binary op {:?}", b.op))),
+                // Short-circuit boolean operators are structural forms. Their
+                // exact checked expression must be ready and must not have a
+                // dispatched callable that lowering would silently discard.
+                BinaryOp::And if analysis.callable.is_none() => StaticBinaryOp::And,
+                BinaryOp::Or if analysis.callable.is_none() => StaticBinaryOp::Or,
+                BinaryOp::Add => {
+                    let resolution = body
+                        .static_operations
+                        .get(&expression)
+                        .ok_or_else(|| referential("binary operation has no checked static intrinsic authorization"))?;
+                    if resolution.expression != expression
+                        || analysis.callable.as_ref() != Some(&resolution.callable)
+                        || resolution.operation != crate::static_intrinsic::StaticIntrinsicOperation::NumberAdd
+                    {
+                        return Err(referential("checked static intrinsic authorization disagrees with the binary expression"));
+                    }
+                    StaticBinaryOp::Add
+                }
+                _ => return Err(referential("binary operation has no checked static intrinsic authorization")),
             };
             let left = lower_binary_value_operand_with_path(&b.left, body, values, types, iteration_path)?;
             let right = lower_binary_value_operand_with_path(&b.right, body, values, types, iteration_path)?;
@@ -357,11 +400,10 @@ fn lower_expr_with_path(
             })
         }
         Expr::Unary(u) => {
+            let (_, analysis) = checked_expression_for_lowering(body, expr.range(), iteration_path)?;
             let op = match u.op {
-                UnaryOp::Minus => StaticUnaryOp::Neg,
-                UnaryOp::Not => StaticUnaryOp::Not,
-                UnaryOp::BitNot => StaticUnaryOp::BitNot,
-                _ => return Err(referential(format!("unsupported unary op {:?}", u.op))),
+                UnaryOp::Not if analysis.callable.is_none() => StaticUnaryOp::Not,
+                _ => return Err(referential("unary operation has no checked static intrinsic authorization")),
             };
             let operand = lower_expr_with_path(&u.expr, body, values, types, iteration_path)?;
             Ok(OperationalNode::Unary {

@@ -312,16 +312,30 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   fingerprints; specialization substitutes and validates the context. The
   existing escape/join and independent-result tests cover non-escape. The
   package artifact test is still required to establish source-denied parity.
-- Static-loop parity finding (2026-11-05; separate P0 prerequisite): canonical
-  lowering preserves exact integer loop-index operands in binary comparisons
-  and the final expression of a static block. The two-row canonical regression
-  passes, and a direct canonical run of the 27-row fixture returns `true`. In
-  the same 27-row fixture, publishing `const valid: Bool = Validate<>` through
-  the source-backed path stops at `UnsupportedOperation(ExpressionId { owner:
-  BodyId(0), local: LocalExpressionId(3) })`. The static intrinsic registry
-  currently authorizes `NumberAdd` only; source-side relational execution was
-  not added under P2. Keep this loop-execution issue separate from the
-  `LineMap.init` source-binding prerequisite and the P2 artifact gate.
+- P2 checked-operation authority correction (2026-11-05): canonical static
+  lowering now requires a unique ready checked expression and the exact
+  `StaticOperationResolution` for arithmetic. The only authorized arithmetic
+  intrinsic remains `NumberAdd`; checked logical `and`/`or` are lowered as
+  structural forms only when ready and undispatched, and unsupported unary
+  syntax is rejected. Source evaluation now routes an exactly authorized
+  intrinsic to its existing `ApplyBinary` path rather than attempting to call
+  a native operation with no static body. The NumberAdd source and canonical
+  regressions pass; unapproved unary rejection passes.
+- Static-loop authority finding (2026-11-05; separate P0 prerequisite): in the
+  two-row fixture, `i < j` is ready and has a selected callable but no checked
+  static-operation row, so canonical lowering now rejects it; source-backed
+  evaluation still returns the fixture's `true` result. In the 27-row fixture,
+  `i < j` is `DynamicBoundary` with no callable or static-operation row;
+  canonical lowering rejects the non-ready expression and source-backed
+  evaluation reports `UnsupportedOperation`. The previous canonical `true`
+  result came from lowering comparison syntax without checked authority and is
+  no longer accepted. Relational static execution and source/canonical parity
+  remain P0 work; do not add them under P2.
+- Focused P2 authority checks (2026-11-05) pass: the two nested-iteration
+  authority regressions (2/2), canonical NumberAdd lowering (1/1), unary
+  rejection (1/1), the checked static-body evaluator regression (1/1), and
+  checked/canonical resolver parity (1/1). These do not establish the
+  source-denied provider/artifact gate.
 - P2 source-denied exit gate (2026-11-04):
   `RUSTFLAGS='' cargo test -p telos-core --test core
   open_proof_resolver_specializes_from_source_denied_provider_artifact -j 2 --
@@ -346,8 +360,10 @@ the selector conflicts requires an out-of-scope collection/API decision. The
 contract. Keep G1 strict and do not run artifact currentness. Resume P1 after
 the required prerequisite work or an explicit scope/specification amendment.
 
-P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, and dependency tests
-passing. Its source-denied acceptance gate is blocked before provider build by
-the separate canonical source-binding publication defect in `LineMap.init`.
-Resume P2's exit gate after that prerequisite is repaired; do not fold the
-repair into P2.
+P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, dependency, and
+checked-operation-authority tests passing. Its source-denied acceptance gate is
+blocked before provider build by the separate canonical source-binding
+publication defect in `LineMap.init`. The 27-row relational static-loop case
+also remains a separate P0 prerequisite. Resume P2's source-denied exit gate
+after the binding prerequisite is repaired; do not fold either prerequisite
+into P2.

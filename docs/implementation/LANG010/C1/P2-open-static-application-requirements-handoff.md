@@ -7,7 +7,7 @@ verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 source_test_base_head: 4d029b722e32bc9cd96107ac9c562ca5fecbcf23
 previous_handoff_head: 07f87db0f242702a3984962ade725cd38c170070
-continuation_base_head: 603cf3bd145415e91b56651d7bf9b5fe8aa40718
+continuation_base_head: b08807a4fbcfedcfddc177f2a1820d2142dab484
 ---
 
 # P2 handoff — source-binding prerequisite remains separate
@@ -62,15 +62,23 @@ still needed to prove that the full artifact path preserves the same behavior.
   proof predicate, its stable owner, its result kind, and relocated type IDs.
   This is a codec-level check; full package validation and source-denied
   consumer execution remain unverified.
-- Canonical static lowering now converts exact integer `TypeForm` operands in
-  binary-value positions and retains a static block's final expression. The
-  two-row nested-loop canonical regression passes. Direct canonical execution
-  of the 27-row scaling fixture also returns `true`; its source-backed
-  `const valid` evaluation still stops with
-  `UnsupportedOperation(ExpressionId { owner: BodyId(0), local:
-  LocalExpressionId(3) })`. The static intrinsic registry authorizes
-  `NumberAdd` only. Source-side relational execution is a separate P0
-  prerequisite and was not added to P2.
+- Canonical static lowering now requires a unique ready checked expression and
+  exact checked static-operation authority for arithmetic. Only the existing
+  `NumberAdd` intrinsic is accepted. Ready undispatched `and`/`or` remain
+  structural short-circuit forms; unary operations without a compiler-owned
+  authorization are rejected. Source evaluation routes an exact registered
+  intrinsic to its existing `ApplyBinary` path instead of trying to execute a
+  native callable with no static body. Focused NumberAdd source/canonical
+  regressions pass, as does focused unary rejection.
+- The former canonical relational-loop result was syntax-authorized and is no
+  longer accepted. In the two-row fixture, `i < j` is Ready with a selected
+  callable but has no static-operation row: source evaluation produces the
+  expected result, while canonical lowering rejects it. In the 27-row fixture,
+  `i < j` is `DynamicBoundary`, with no callable or static-operation row;
+  lowering rejects the non-ready expression and source-backed evaluation
+  reports `UnsupportedOperation`. The focused authority group passes 2/2.
+  Relational static execution and source/canonical parity remain separate P0
+  work and were not added to P2.
 - The source-denied gate has not reached provider build or source-denied
   consumer execution.
 
@@ -88,9 +96,12 @@ G1 is nonzero.
 - Worktree: `/Users/altunhasanli/.codex/worktrees/proof-refinement-measure/telos`
 - Branch: `codex/proof-refinement-measure-integration`
 - Source test base HEAD: `4d029b722e32bc9cd96107ac9c562ca5fecbcf23`
-- Current branch tip before this continuation: `603cf3bd145415e91b56651d7bf9b5fe8aa40718`.
-- The P2 source/tests and this continuation's lifecycle-record updates are
-  uncommitted. Only the P2 scope and its records are in this working diff.
+- This continuation started from `b08807a4fbcfedcfddc177f2a1820d2142dab484`.
+- The requested Buildwork probe set is a separate commit:
+  `6c737258c` (`docs(buildwork): add typed prototype probe set`).
+- The P2 authority correction and its checkpoint/handoff evidence are included
+  in the branch-tip commit containing this handoff. At publication, verify a
+  clean worktree and parity with the branch's origin tracking ref.
 - `main` has not been changed or merged, and `artifacts/universe.telosc`
   remains untouched.
 
@@ -98,9 +109,10 @@ G1 is nonzero.
 
 1. Track and complete the canonical formal source-binding attachment repair as
    a separate prerequisite.
-2. Keep the static-loop source/canonical mismatch as a separate P0 item. Any
-   source-side `<` support must use a checked canonical callable and an
-   explicitly authorized static intrinsic; do not infer it from syntax.
+2. Keep relational static-loop execution and source/canonical parity as a
+   separate P0 item. Any source-side `<` support must use a checked canonical
+   callable and an explicitly authorized static intrinsic; do not infer it
+   from syntax.
 3. After the binding-publication prerequisite changes, rerun the exact P2
    source-denied gate once. It must establish provider export, source removal,
    consumer specialization, source-free loading, and execution.

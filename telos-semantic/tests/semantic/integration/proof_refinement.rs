@@ -709,7 +709,7 @@ let selected: Lookup<Input> = Output()
 }
 
 #[test]
-fn nested_static_tuple_iteration_compares_indices_and_rows() {
+fn nested_static_tuple_iteration_rejects_unapproved_comparison_in_canonical_lowering() {
     let source = r#"
 data A()
 data B()
@@ -740,24 +740,25 @@ const valid: Bool = Validate<>
     let snapshot = &fixture.analysis.snapshot;
     let definition = snapshot.static_definition(&fixture.decl("main", "Validate")).expect("validation definition");
     let body = definition.checked_body.as_ref().expect("checked validation body");
+    let comparison = body
+        .expressions
+        .values()
+        .find(|analysis| source.get(analysis.range.start..analysis.range.end) == Some("i < j"))
+        .expect("checked i < j expression");
+    assert!(matches!(comparison.status, telos_semantic::checker::analysis::AnalysisStatus::Ready));
+    assert!(comparison.callable.is_some(), "formal checking selects the comparison callable");
+    assert!(!body.static_operations.contains_key(&comparison.id));
     let mut values = (**snapshot.static_values()).clone();
-    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
-        .expect("validation canonical program");
-    let mut types = std::sync::Arc::clone(&snapshot.store);
-    let mut budget = QueryBudget::default();
-    let cancellation = CancellationToken::new();
-    let mut evaluator = StaticEvaluator::for_canonical_definition(&definition.definition, &program, &mut values, &mut budget, &cancellation, &[])
-        .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
-        .with_static_definitions(snapshot.static_definitions())
-        .with_static_constants(snapshot.static_constants())
-        .with_hierarchy(snapshot.hierarchy().as_ref());
-    let result = evaluator.evaluate();
-    let StaticEvalOutcome::Reduced(value) = result else { panic!("canonical validation did not reduce: {result:?}") };
-    assert_eq!(values.get(value), Ok(&StaticValueData::Bool(true)));
+    let lowering_error = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+        .expect_err("canonical lowering must reject a comparison without a checked static intrinsic");
+    assert!(
+        lowering_error.to_string().contains("checked static intrinsic authorization"),
+        "unexpected canonical lowering failure: {lowering_error}"
+    );
 }
 
 #[test]
-fn nested_static_tuple_iteration_scales_past_single_digit_indices() {
+fn nested_static_tuple_iteration_reports_unsupported_relation_without_canonical_bypass() {
     let mut source = String::new();
     for i in 0..27 {
         source.push_str(&format!("data K{i}()\n"));
@@ -766,7 +767,8 @@ fn nested_static_tuple_iteration_scales_past_single_digit_indices() {
     for i in 0..27 {
         source.push_str(&format!("  (K{i}, K{i}),\n"));
     }
-    source.push_str(")\n\
+    source.push_str(
+        ")\n\
 type Validate: Bool {\n\
   for left at i in Rows {\n\
     for right at j in Rows {\n\
@@ -775,36 +777,38 @@ type Validate: Bool {\n\
   }\n\
   true\n\
 }\n\
-const valid: Bool = Validate<>\n");
+const valid: Bool = Validate<>\n",
+    );
     let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
     let snapshot = &fixture.analysis.snapshot;
     let definition = snapshot.static_definition(&fixture.decl("main", "Validate")).expect("validation definition");
     let body = definition.checked_body.as_ref().expect("validation checked body");
+    let comparison = body
+        .expressions
+        .values()
+        .find(|analysis| source.get(analysis.range.start..analysis.range.end) == Some("i < j"))
+        .expect("checked i < j expression");
+    assert!(matches!(
+        comparison.status,
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(_)
+    ));
+    assert!(comparison.callable.is_none());
+    assert!(!body.static_operations.contains_key(&comparison.id));
     let mut canonical_values = (**snapshot.static_values()).clone();
-    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut canonical_values, snapshot.store())
-        .expect("validation canonical program");
-    let mut canonical_types = std::sync::Arc::clone(&snapshot.store);
-    let mut budget = QueryBudget::default();
-    let cancellation = CancellationToken::new();
-    let mut evaluator = StaticEvaluator::for_canonical_definition(&definition.definition, &program, &mut canonical_values, &mut budget, &cancellation, &[])
-        .with_semantic_tables_mut(
-            std::sync::Arc::make_mut(&mut canonical_types),
-            &snapshot.data_semantics,
-            &snapshot.enum_semantics,
-        )
-        .with_static_definitions(snapshot.static_definitions())
-        .with_static_constants(snapshot.static_constants())
-        .with_hierarchy(snapshot.hierarchy().as_ref());
-    let canonical_result = evaluator.evaluate();
-    let StaticEvalOutcome::Reduced(canonical_value) = canonical_result else {
-        panic!("canonical validation did not reduce: {canonical_result:?}")
-    };
-    assert_eq!(canonical_values.get(canonical_value), Ok(&StaticValueData::Bool(true)));
+    let lowering_error = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut canonical_values, snapshot.store())
+        .expect_err("canonical lowering must reject a comparison without a checked static intrinsic");
+    assert!(
+        lowering_error.to_string().contains("semantically ready"),
+        "unexpected canonical lowering failure: {lowering_error}"
+    );
 
     let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
     let constant = fixture.analysis.snapshot.static_constant(&id).expect("validation constant");
-    let value = constant.value.unwrap_or_else(|| panic!("validation must reduce: {:?}", constant.outcome));
-    assert_eq!(fixture.analysis.snapshot.static_values().get(value), Ok(&StaticValueData::Bool(true)));
+    assert!(
+        matches!(constant.outcome, StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedOperation(_))),
+        "expected checked source evaluation to report the unapproved relation, got {:?}",
+        constant.outcome
+    );
     assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
 }
 

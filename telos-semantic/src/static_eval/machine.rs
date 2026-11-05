@@ -5301,6 +5301,23 @@ impl<'a> StaticEvaluator<'a> {
         let Some(analysis) = body.expressions().get(&id) else {
             return Ok(false);
         };
+        if matches!(expression, Expr::Binary(binary) if !matches!(binary.op, BinaryOp::And | BinaryOp::Or))
+            && let Some(resolution) = body.static_operations().get(&id)
+            && resolution.expression == id
+            && analysis.callable.as_ref() == Some(&resolution.callable)
+        {
+            // The checked static intrinsic path below validates this exact row
+            // before execution. Do not divert it into ordinary callable
+            // lowering, which may have no static callable body for the same
+            // canonical operation.
+            return Ok(false);
+        }
+        if matches!(expression, Expr::Binary(binary) if !matches!(binary.op, BinaryOp::And | BinaryOp::Or)) && self.definitions.is_none() {
+            // Without a static-definition table there is no executable body
+            // for a checked operator call. Let the intrinsic evaluator reject
+            // the site unless its exact operation row authorized execution.
+            return Ok(false);
+        }
         if let Some(resolution) = body.associated_resolutions().get(&id)
             && let crate::checker::associated::AssociatedResolutionKind::ExactValue {
                 member: crate::associated::AssociatedMemberId::DataComponent(component),
