@@ -170,7 +170,14 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   conformances invalid even when explicit witnesses are present. The user ruled
   out collection API redesign in P1. Runtime `Testable<B>` checking and general
   complete-type-pack constructor inference also remain outside P1. Keep this
-  implementation bounded and keep G1 strict.
+  implementation bounded and keep G1 strict. Current source confirms the
+  exact conflicts: `Map.contains(K)` at `packages/universe/src/collections/map.telos:90`
+  versus its conformance's `contains((key: K, value: V))` at line 198;
+  `IndexedDict.contains(K)` at `packages/universe/src/collections/indexed_dict.telos:41`
+  versus the pair witness at line 198; and
+  `StringByteSequence.each((Option<Int>) -> Unit)` at
+  `packages/universe/src/scalar/string.telos:966` versus the conformance's
+  `each((Int) -> Unit)` at line 1024.
 - Live owner-path confirmation for consultation: `build_conformance_witness_plan`
   in `telos-semantic/src/impls.rs` checks inherent selector mismatches before
   selecting explicit witnesses, then identifies explicit witnesses by selector
