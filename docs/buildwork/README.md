@@ -4,9 +4,10 @@ Bounded architectural specification work.
 
 - `considering/` holds experimented, undecided proposals.
 - `ratified/` holds decided, concise specs.
+- `probes/` holds specified experiments and open hypotheses. It decides nothing.
 
-**Authority.** Files in `buildwork/` override the canonical specs under
-`docs/specs` wherever they disagree.
+**Authority.** Files in `ratified/` and this README override the canonical specs
+under `docs/specs` wherever they disagree.
 
 ## Principles
 
