@@ -70,6 +70,16 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   backing fields. (3) Next stop, layer runtime bootstrap/Universe code:
   `canonical Universe runtime bootstrap failed: None does not understand
   'isNone'`. Not triaged further.
+- P2.T9 cap and bootstrap (2026-11-05, user-approved): `max_decoded_section_bytes`
+  raised 320 -> 512 MiB (`telos-compiler-artifact/src/limits.rs`). T9 and
+  `canonical-bootstrap-stack` both now stop at the runtime bootstrap failure
+  `None does not understand 'isNone'` (reproduced via `telos dev run`, which
+  tries to refresh the stale pinned artifact and panics without writing it; hash
+  unchanged). Universe source analysis shows only the 4 known PR1/PR2
+  `impl.conformance.incomplete` errors, so PR4 added no diagnostics and no
+  dropped stored-property products. Likeliest owner: Track B (PR1/PR2) because
+  bootstrap runs Universe code whose conformances are incomplete; unconfirmed.
+  Do not run `telos dev` against the pinned artifact in this worktree.
 - PR4 continuation blocker (2026-11-05, superseded above): generated accessor membership cannot
   be reconstructed safely from query dependency edges. Freeze can reject a
   callable-signature child while retaining its surface, and explicit signatures
