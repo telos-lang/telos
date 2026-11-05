@@ -189,3 +189,54 @@ let result: Pick<Input> = FirstChoice()
         "incremental type application diagnostics must match cold analysis"
     );
 }
+
+#[test]
+fn nested_static_definition_body_change_invalidates_outer_application() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(105),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("nested_static").unwrap()]),
+    );
+    let source_first = r#"
+data Input()
+data First()
+data Second()
+
+type Inner<T: Type>: Type {
+  return First
+}
+
+type Outer<T: Type>: Type {
+  return Inner<T>
+}
+
+let selected: Outer<Input> = First()
+"#;
+    let source_second = source_first.replace("  return First\n}", "  return Second\n}");
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let first = incremental
+        .update(single_module_input(module.clone(), source_first, 1))
+        .expect("initial nested resolver update should succeed");
+    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
+
+    let second = incremental
+        .update(single_module_input(module.clone(), &source_second, 2))
+        .expect("nested resolver body update should succeed");
+    let incremental_diagnostics = second.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert!(
+        incremental_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::BindingInitializerMismatch),
+        "changing Inner's body must invalidate Outer<Input> and reject the unchanged First() initializer: {incremental_diagnostics:#?}"
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_final = cold
+        .update(single_module_input(module, &source_second, 1))
+        .expect("cold nested resolver update should succeed");
+    let cold_diagnostics = cold_final.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert_eq!(
+        incremental_diagnostics, cold_diagnostics,
+        "incremental nested static-application diagnostics must match cold analysis"
+    );
+}

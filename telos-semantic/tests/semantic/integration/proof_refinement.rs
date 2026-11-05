@@ -3,7 +3,7 @@ use telos_semantic::{
     db::{CancellationToken, QueryBudget},
     diagnostic::DiagnosticCode,
     identity::DispatchSide,
-    static_eval::{StaticEvalOutcome, StaticEvaluator},
+    static_eval::{StaticArgument, StaticEvalError, StaticEvalOutcome, StaticEvaluator},
     static_value::StaticValueData,
     types::id::TypeId,
 };
@@ -74,6 +74,124 @@ fn projection_in_proven_conformance_branch_checks_and_reduces() {
     let expected = evaluate_type(&fixture, "Expected").expect("Bool type value");
     let product = evaluate_type(&fixture, "ConcreteProduct").expect("proven branch reduces to the law output");
     assert_eq!(product, expected, "Product<Int, String> must reduce to ProductLaw output Bool");
+}
+
+#[test]
+fn checked_and_canonical_static_resolver_agree_on_proof_branch_and_missing_law() {
+    let source = r#"
+data A()
+data B()
+data C()
+data D()
+data Output()
+
+trait ProductLaw<Rhs: Type> {
+  type Output
+}
+
+impl ProductLaw<B> for A {
+  type Output = Output
+}
+
+type Resolve<X: Type, Y: Type>: Type {
+  if Conforms<X, ProductLaw<Y>> {
+    return (<X as ProductLaw<Y>>::Output)
+  }
+  throw Error.new("MissingProductLaw")
+}
+
+type Exact: Type = Resolve<A, B>
+type Missing: Type = Resolve<C, D>
+type Expected: Type = Output
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+
+    let snapshot = &fixture.analysis.snapshot;
+    let resolve = snapshot
+        .static_definition(&fixture.decl("main", "Resolve"))
+        .expect("checked Resolve definition");
+    let body = resolve.checked_body.as_ref().expect("checked Resolve body");
+    let resolve_id = fixture.decl("main", "Resolve");
+    let arguments_for = |alias_name: &str| {
+        let alias = snapshot
+            .static_definition(&fixture.decl("main", alias_name))
+            .and_then(|definition| definition.checked_body.as_ref())
+            .unwrap_or_else(|| panic!("checked {alias_name} body"));
+        let application = alias
+            .static_applications
+            .iter()
+            .find(|application| application.target == resolve_id)
+            .unwrap_or_else(|| panic!("checked Resolve application in {alias_name}"));
+        application
+            .arguments
+            .iter()
+            .map(|argument| match argument {
+                telos_semantic::static_definition::CheckedStaticApplicationArgument::Kinded { term, .. } => StaticArgument::Kinded(*term),
+                other => panic!("expected canonical kinded argument, got {other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let evaluate = |canonical: bool, arguments: &[StaticArgument]| {
+        let mut values = (**snapshot.static_values()).clone();
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut types = std::sync::Arc::clone(&snapshot.store);
+        if canonical {
+            let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, snapshot.store())
+                .expect("canonical Resolve program");
+            let mut evaluator = StaticEvaluator::for_canonical_definition(&resolve.definition, &program, &mut values, &mut budget, &cancellation, arguments)
+                .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+                .with_hierarchy(snapshot.hierarchy().as_ref())
+                .with_conformance(
+                    &snapshot.conformance_index,
+                    &snapshot.conformance_witness_plans,
+                    &snapshot.trait_surfaces,
+                    &snapshot.declarations,
+                )
+                .with_static_definitions(snapshot.static_definitions())
+                .with_static_constants(snapshot.static_constants());
+            evaluator.evaluate()
+        } else {
+            let mut evaluator = StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, arguments)
+                .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+                .with_hierarchy(snapshot.hierarchy().as_ref())
+                .with_conformance(
+                    &snapshot.conformance_index,
+                    &snapshot.conformance_witness_plans,
+                    &snapshot.trait_surfaces,
+                    &snapshot.declarations,
+                )
+                .with_static_definitions(snapshot.static_definitions())
+                .with_static_constants(snapshot.static_constants());
+            evaluator.evaluate()
+        }
+    };
+
+    let expected = evaluate_type(&fixture, "Expected").expect("Output type");
+    let exact_arguments = arguments_for("Exact");
+    let checked_exact = evaluate(false, &exact_arguments);
+    let canonical_exact = evaluate(true, &exact_arguments);
+    let result_type = |outcome, mode| match outcome {
+        StaticEvalOutcome::ReducedKinded(ty) => ty,
+        other => panic!("{mode} resolver did not reduce to a kinded type: {other:?}"),
+    };
+    let checked_type = result_type(checked_exact, "checked-source");
+    let canonical_type = result_type(canonical_exact, "canonical");
+    assert_eq!(checked_type, expected, "checked source must select the proven associated Output");
+    assert_eq!(canonical_type, checked_type, "canonical execution must match the checked-source result");
+
+    let missing_arguments = arguments_for("Missing");
+    let checked_missing = evaluate(false, &missing_arguments);
+    let canonical_missing = evaluate(true, &missing_arguments);
+    assert!(
+        matches!(checked_missing, StaticEvalOutcome::Invalid(StaticEvalError::StaticRaise { .. })),
+        "closed unsupported source application must retain its static-raise class: {checked_missing:?}"
+    );
+    assert!(
+        matches!(canonical_missing, StaticEvalOutcome::Invalid(StaticEvalError::StaticRaise { .. })),
+        "closed unsupported canonical application must retain its static-raise class: {canonical_missing:?}"
+    );
 }
 
 #[test]
@@ -659,6 +777,30 @@ type Validate: Bool {\n\
 }\n\
 const valid: Bool = Validate<>\n");
     let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let definition = snapshot.static_definition(&fixture.decl("main", "Validate")).expect("validation definition");
+    let body = definition.checked_body.as_ref().expect("validation checked body");
+    let mut canonical_values = (**snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut canonical_values, snapshot.store())
+        .expect("validation canonical program");
+    let mut canonical_types = std::sync::Arc::clone(&snapshot.store);
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut evaluator = StaticEvaluator::for_canonical_definition(&definition.definition, &program, &mut canonical_values, &mut budget, &cancellation, &[])
+        .with_semantic_tables_mut(
+            std::sync::Arc::make_mut(&mut canonical_types),
+            &snapshot.data_semantics,
+            &snapshot.enum_semantics,
+        )
+        .with_static_definitions(snapshot.static_definitions())
+        .with_static_constants(snapshot.static_constants())
+        .with_hierarchy(snapshot.hierarchy().as_ref());
+    let canonical_result = evaluator.evaluate();
+    let StaticEvalOutcome::Reduced(canonical_value) = canonical_result else {
+        panic!("canonical validation did not reduce: {canonical_result:?}")
+    };
+    assert_eq!(canonical_values.get(canonical_value), Ok(&StaticValueData::Bool(true)));
+
     let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
     let constant = fixture.analysis.snapshot.static_constant(&id).expect("validation constant");
     let value = constant.value.unwrap_or_else(|| panic!("validation must reduce: {:?}", constant.outcome));

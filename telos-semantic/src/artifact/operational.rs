@@ -348,8 +348,8 @@ fn lower_expr_with_path(
                 BinaryOp::Or => StaticBinaryOp::Or,
                 _ => return Err(referential(format!("unsupported binary op {:?}", b.op))),
             };
-            let left = lower_expr_with_path(&b.left, body, values, types, iteration_path)?;
-            let right = lower_expr_with_path(&b.right, body, values, types, iteration_path)?;
+            let left = lower_binary_value_operand_with_path(&b.left, body, values, types, iteration_path)?;
+            let right = lower_binary_value_operand_with_path(&b.right, body, values, types, iteration_path)?;
             Ok(OperationalNode::Binary {
                 op,
                 left: Box::new(left),
@@ -477,6 +477,24 @@ fn lower_block(block: &LexicalBlock, body: &CheckedStaticBody, values: &mut Stat
     lower_block_with_path(block, body, values, types, &[])
 }
 
+fn lower_binary_value_operand_with_path(
+    expr: &Expr,
+    body: &CheckedStaticBody,
+    values: &mut StaticValueStore,
+    types: &TypeStore,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<OperationalNode, ArtifactError> {
+    if matches!(expr, Expr::Var { .. })
+        && let Some(analysis) = find_expression_analysis(body, expr.range(), iteration_path)
+        && let Some(crate::types::denotation::SemanticDenotation::TypeForm(form) | crate::types::denotation::SemanticDenotation::StaticTerm(form)) =
+            analysis.denotation.as_ref()
+        && let Some(value) = types.exact_int_value(*form)
+    {
+        return Ok(OperationalNode::Constant(values.intern_int(value.to_bigint())));
+    }
+    lower_expr_with_path(expr, body, values, types, iteration_path)
+}
+
 fn lower_block_with_path(
     block: &LexicalBlock,
     body: &CheckedStaticBody,
@@ -484,12 +502,19 @@ fn lower_block_with_path(
     types: &TypeStore,
     iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
 ) -> Result<OperationalNode, ArtifactError> {
-    let statements = lower_statements_with_path(&block.body, body, values, types, iteration_path)?;
+    let (statement_body, result_expr) = match block.body.last() {
+        Some(Statement::Expr { expr, .. }) => (&block.body[..block.body.len() - 1], Some(expr)),
+        _ => (block.body.as_slice(), None),
+    };
+    let statements = lower_statements_with_path(statement_body, body, values, types, iteration_path)?;
+    let result = result_expr
+        .map(|expr| lower_expr_with_path(expr, body, values, types, iteration_path).map(Box::new))
+        .transpose()?;
     let local_count = body.local_slots.len() as u32;
     Ok(OperationalNode::Block {
         local_count,
         statements,
-        result: None,
+        result,
     })
 }
 
@@ -1562,4 +1587,102 @@ pub(crate) fn import_canonical_static_program(
         input_fingerprint: crate::db::key::InputFingerprint::new(program.input_fingerprint),
         module_binding_fingerprint: program.module_binding_fingerprint.map(crate::db::ProductFingerprint::new),
     })
+}
+
+#[cfg(test)]
+mod proof_predicate_round_trip_tests {
+    use super::{export_canonical_static_program, import_canonical_static_program};
+    use crate::checker::proof_predicate::ProofPredicateGoal;
+    use crate::data_semantics::DataSemanticTable;
+    use crate::db::InputFingerprint;
+    use crate::enum_semantics::EnumSemanticTable;
+    use crate::generic_evidence::GenericConformanceKey;
+    use crate::identity::DeclarationId;
+    use crate::metadata::stable_identity::StableIdentityContext;
+    use crate::static_definition::{CanonicalStaticProgram, OperationalNode, StaticBodyId};
+    use crate::static_domain::StaticValueDomain;
+    use crate::static_value::{StaticExportContext, StaticValueStore, import_static_value_graph};
+    use crate::traits::TraitRef;
+    use crate::types::id::KindId;
+    use crate::types::parameter::TypeTerm;
+    use crate::types::store::TypeStore;
+    use crate::types::store::artifact::TypeExportContext;
+    use std::sync::Arc;
+    use telos_compiler_artifact::{ValidationError, ValidationLimits};
+    use telos_modules::{ModuleId, ProjectUniverse};
+    use telos_type_meta::allocation::AllocationBudget;
+
+    #[test]
+    fn canonical_program_artifact_round_trip_preserves_conformance_predicate() {
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let types = TypeStore::new();
+        let unit = types.unit();
+        let type_export = TypeExportContext::new_full(&types, identity).expect("full type export context");
+        let type_graph = type_export.project_graph(&types, &limits).expect("portable type graph");
+
+        let values = StaticValueStore::new();
+        let mut static_export = StaticExportContext::new(&values);
+        static_export
+            .close_graph(&values, &type_export, &limits)
+            .expect("empty static-value graph closes");
+        let static_graph = static_export
+            .project_graph(&values, &type_export, &limits)
+            .expect("portable empty static-value graph");
+
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Resolve".into());
+        let trait_id = DeclarationId::new(ModuleId::universe_root(), "ProductLaw".into());
+        let predicate = GenericConformanceKey::new(TypeTerm::Canonical(unit), TraitRef::new(trait_id.clone(), []));
+        let source_program = CanonicalStaticProgram {
+            owner: StaticBodyId(owner.clone()),
+            parameter_count: 0,
+            local_count: 0,
+            root: OperationalNode::ProofPredicate {
+                goal: ProofPredicateGoal::Conforms { key: predicate },
+                result_type: unit,
+            },
+            applications: Arc::new([]),
+            kinded_parameters: Arc::new([]),
+            static_constant_reads: Arc::new([]),
+            dependencies: Arc::new([]),
+            result: StaticValueDomain::Kind(KindId::TYPE),
+            input_fingerprint: InputFingerprint::ZERO,
+            module_binding_fingerprint: None,
+        };
+
+        let portable = export_canonical_static_program(&source_program, &static_export, &type_export, Vec::new())
+            .expect("canonical program export retains checked proof goal");
+        let (imported_types, type_relocation) = TypeStore::import_type_graph(&type_graph, &limits).expect("fresh type graph import");
+        let (_imported_values, static_relocation) = import_static_value_graph(
+            &static_graph,
+            &imported_types,
+            &type_relocation,
+            &DataSemanticTable::new(),
+            &EnumSemanticTable::new(),
+            &|_| Err(ValidationError::ReferentialIntegrity("empty static graph unexpectedly references a declaration".into()).into()),
+            &|_| Err(ValidationError::ReferentialIntegrity("empty static graph unexpectedly references a variant".into()).into()),
+            &limits,
+        )
+        .expect("fresh empty static graph import");
+        let mut allocations = AllocationBudget::new(limits.max_decoded_section_bytes as usize);
+        let imported = import_canonical_static_program(&portable, &static_relocation, &type_relocation, &imported_types, Vec::new(), &mut allocations)
+            .expect("canonical program import preserves checked proof goal");
+
+        let imported_unit = type_relocation
+            .ty(type_export.ty(unit).expect("unit type id exports"))
+            .expect("unit type id relocates");
+        assert_eq!(
+            imported.root,
+            OperationalNode::ProofPredicate {
+                goal: ProofPredicateGoal::Conforms {
+                    key: GenericConformanceKey::new(TypeTerm::Canonical(imported_unit), TraitRef::new(trait_id, [])),
+                },
+                result_type: imported_unit,
+            },
+            "artifact import must preserve the exact conformance goal and relocated type identities"
+        );
+        assert_eq!(imported.owner, StaticBodyId(owner));
+        assert_eq!(imported.result, StaticValueDomain::Kind(KindId::TYPE));
+    }
 }

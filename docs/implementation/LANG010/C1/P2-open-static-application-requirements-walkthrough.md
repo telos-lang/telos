@@ -5,7 +5,8 @@ completion: PARTIAL
 verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 source_test_base_head: 4d029b722e32bc9cd96107ac9c562ca5fecbcf23
-handoff_head: 07f87db0f242702a3984962ade725cd38c170070
+previous_handoff_head: 07f87db0f242702a3984962ade725cd38c170070
+continuation_base_head: 603cf3bd145415e91b56651d7bf9b5fe8aa40718
 ---
 
 # P2 walkthrough — partial execution
@@ -19,6 +20,28 @@ cannot attach a formal identity to the body-local `sub` binding in
 `LineMap.init`. The user directed that this source-binding repair remain a
 separate prerequisite, so it was not included in P2.
 
+The continuation added focused evidence for nested static-definition
+invalidation, checked/canonical resolver parity, trusted-proof fingerprinting,
+and canonical-program proof-predicate export/import. These checks do not unblock
+the full provider gate.
+
+The result-publication audit found that canonical programs retain the checked
+predicate, while consumed condition evidence stays in evaluator-local
+`StaticTrustedBranchContext`. Residuals, application memo identities, and
+query fingerprints retain that context. Specialization substitutes and
+validates it before reuse. Existing escape and join tests cover non-escape;
+the source-denied package gate is still needed to verify this boundary after
+artifact publication.
+
+Canonical static lowering also now keeps exact integer `TypeForm` operands in
+binary value positions and includes the final expression in static blocks. The
+two-row nested-loop canonical test passes. A direct canonical run of the
+27-row scaling fixture returns `true`, then the fixture's source-backed
+`const valid` evaluation fails with `UnsupportedOperation` at expression
+`BodyId(0)/LocalExpressionId(3)`. The source path currently does not authorize
+the relational operation through the static intrinsic registry, which only
+contains `NumberAdd`; this P0 issue remains separate from P2.
+
 ## Changes present in the worktree
 
 - Canonical and scoped artifact import now reconstructs
@@ -28,7 +51,11 @@ separate prerequisite, so it was not included in P2.
 - Regression coverage checks static-application substitution identity,
   canonical/scoped artifact round-trip, trusted proof context in application
   and residual identities, proof substitution and conflicting-binding
-  invalidation, and the closed resolver missing-law diagnostic.
+  invalidation, and the closed resolver missing-law diagnostic. New
+  continuation coverage also checks canonical-program artifact round-trip of a
+  `Conforms` predicate, nested static-definition invalidation, source/canonical
+  result and failure parity, and trusted-proof retention in residual
+  fingerprints.
 - Source-backed static evaluation now maps `throw` to the same static-raise
   failure class used by canonical lowering.
 - The two tuple iterator construction sites use explicit
@@ -62,6 +89,26 @@ closed_false_equivalence_selects_the_next_branch
 
 `exported_const_value_change_invalidates_importer` also passed.
 
+The continuation's focused checks passed:
+
+```sh
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic nested_static_definition_body_change_invalidates_outer_application -j 2 -- --test-threads=1 --nocapture
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic checked_and_canonical_static_resolver_agree_on_proof_branch_and_missing_law -j 2 -- --test-threads=1 --nocapture
+RUSTFLAGS='' cargo test -p telos-semantic --lib residual_fingerprint_preserves_trusted_proof_dependency -j 2 -- --test-threads=1 --nocapture
+RUSTFLAGS='' cargo test -p telos-semantic --lib canonical_program_artifact_round_trip_preserves_conformance_predicate -j 2 -- --test-threads=1 --nocapture
+```
+
+All four selected exactly one test and passed. The artifact regression covers
+the canonical-program type/operation codec in process; it does not construct a
+validated package artifact or exercise source-denied loading.
+
+The focused nested-loop command selected two regressions. The two-row
+canonical test passed. In the 27-row test, the added direct canonical check
+passed, while the existing source-backed constant assertion failed with
+`UnsupportedOperation(ExpressionId { owner: BodyId(0), local:
+LocalExpressionId(3) })`. This is recorded as a separate static-loop parity
+prerequisite, not as proof of source-denied artifact behavior.
+
 ## Blocked acceptance evidence
 
 The P2 exit command selected one test and failed before provider construction:
@@ -76,15 +123,11 @@ attachment is for `LineMap.init`'s body-local `sub`, `BindingId(1)`, source rang
 `1405..1408`. The gate did not reach provider artifact construction, source
 deletion, or consumer execution.
 
-The strict P1 G1 source gate was also refreshed after the tuple syntax repair.
-It selected one test and failed with six diagnostics: three incompatible
-`Iterable` conformances, one incomplete `TypeTest` conformance, and two
-`type.generic.underconstrained` diagnostics at the explicit tuple iterator
-factory calls. No tuple parse error remains. The full census is recorded in
-`CHECKPOINT.md`.
+The latest strict P1 G1 source gate selected one test and failed with four
+diagnostics: three incompatible `Iterable` conformances and one incomplete
+`TypeTest` conformance. The two tuple inference diagnostics were removed by the
+bounded source repair; the remaining census is recorded in `CHECKPOINT.md`.
 
-No artifact currentness test or artifact refresh was performed. The worktree
-contains unrelated staged and untracked changes; none were staged or altered
-during this work. The branch tip also advanced to `07f87db0f` during this pass
-through the separate documentation commit `BW-053/BW-054`; that commit changes
-only `docs/buildwork/` files and does not overlap the tested semantic sources.
+No artifact currentness test or artifact refresh was performed. The committed
+artifact remains untouched. At the start of this continuation the branch tip
+was `603cf3bd1`; no merge into `main` was performed.

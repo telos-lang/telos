@@ -52,8 +52,10 @@ use telos_ast::ast::{
 use telos_common::range::SourceRange;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Condition witnesses remain gated until their dependencies are attached to
-/// residual results and validated at publication boundaries (D7).
+/// Condition evidence may refine a checked branch because escaped residuals
+/// retain trusted context, memo/residual identities include it, and
+/// specialization validates it after substitution. The context stays
+/// evaluator-local; canonical programs retain the checked predicate itself.
 const CONDITION_EVIDENCE_ESCAPE_CHECKED: bool = true;
 
 /// One argument aligned with the checked static definition parameter order.

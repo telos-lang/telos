@@ -633,3 +633,55 @@ impl<'a> StaticSemanticFingerprinter<'a> {
         Ok(hash.finish())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::StaticSemanticFingerprinter;
+    use crate::generic_evidence::GenericConformanceKey;
+    use crate::identity::DeclarationId;
+    use crate::static_domain::StaticValueDomain;
+    use crate::static_eval::application::{CanonicalStaticProofFact, StaticTrustedBranchContext};
+    use crate::static_eval::residual::{StaticResidualData, StaticResidualParameter, StaticResidualStore};
+    use crate::static_value::StaticValueStore;
+    use crate::traits::TraitRef;
+    use crate::types::id::KindId;
+    use crate::types::outcome::QueryBudget;
+    use crate::types::parameter::TypeTerm;
+    use crate::types::store::TypeStore;
+    use telos_modules::identity::ModuleId;
+    use telos_modules::project::ProjectUniverse;
+
+    #[test]
+    fn residual_fingerprint_preserves_trusted_proof_dependency() {
+        let module = ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "Resolve".into());
+        let mut types = TypeStore::new();
+        let subject = types.nominal(DeclarationId::new(module.clone(), "Subject".into()));
+
+        let proof = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(DeclarationId::new(module, "Proof".into()), []));
+        let context = StaticTrustedBranchContext::from_parts([], [CanonicalStaticProofFact::Conforms { key: proof }]);
+        let data = StaticResidualData::Parameter {
+            parameter: StaticResidualParameter {
+                owner,
+                index: 0,
+                domain: StaticValueDomain::Kind(KindId::TYPE),
+            },
+        };
+        let mut residuals = StaticResidualStore::new();
+        let mut budget = QueryBudget::new(1024);
+        let ordinary = residuals.intern(data.clone(), &mut budget).expect("ordinary residual");
+        let proof_dependent = residuals
+            .intern_with_trusted_context(data, context, &mut budget)
+            .expect("proof-dependent residual");
+
+        let values = StaticValueStore::new();
+        let projects = ProjectUniverse::new();
+        let mut fingerprinter = StaticSemanticFingerprinter::new(&types, &values, Some(&residuals), &projects);
+        let ordinary_fingerprint = fingerprinter.residual(ordinary).expect("ordinary residual fingerprint");
+        let proof_fingerprint = fingerprinter.residual(proof_dependent).expect("proof-dependent residual fingerprint");
+        assert_ne!(
+            ordinary_fingerprint, proof_fingerprint,
+            "a published query fingerprint must retain the trusted proof dependency"
+        );
+    }
+}

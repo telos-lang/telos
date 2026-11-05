@@ -290,6 +290,38 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   regression passed (1/1); `static_type_application` passed (5/5); eight named
   proof-refinement/projection regressions passed (8/8); and imported-constant
   invalidation passed (1/1).
+- P2 continuation evidence (2026-11-05): three focused regressions pass:
+  `nested_static_definition_body_change_invalidates_outer_application`
+  confirms an edit to `Inner<T>` invalidates `Outer<Input>` and yields the same
+  diagnostics as cold analysis;
+  `checked_and_canonical_static_resolver_agree_on_proof_branch_and_missing_law`
+  confirms source and canonical execution agree on a proven associated-type
+  result and the closed missing-law `StaticRaise`; and
+  `residual_fingerprint_preserves_trusted_proof_dependency` confirms that
+  otherwise identical residuals with different trusted proof context have
+  distinct published fingerprints. The focused
+  `canonical_program_artifact_round_trip_preserves_conformance_predicate`
+  regression also passes, preserving the `Conforms` goal, owner identity,
+  result kind, and relocated type through canonical-program export/import.
+  This exercises the semantic codec directly; it does not establish a complete
+  validated package artifact or source-denied provider acceptance.
+- P2 result-publication audit (2026-11-05): checked and canonical programs
+  publish the proof predicate, while consumed branch evidence remains in the
+  evaluator-local trusted context. When that evidence refines a projection,
+  the exact proof goal flows into residual/application identity and query
+  fingerprints; specialization substitutes and validates the context. The
+  existing escape/join and independent-result tests cover non-escape. The
+  package artifact test is still required to establish source-denied parity.
+- Static-loop parity finding (2026-11-05; separate P0 prerequisite): canonical
+  lowering preserves exact integer loop-index operands in binary comparisons
+  and the final expression of a static block. The two-row canonical regression
+  passes, and a direct canonical run of the 27-row fixture returns `true`. In
+  the same 27-row fixture, publishing `const valid: Bool = Validate<>` through
+  the source-backed path stops at `UnsupportedOperation(ExpressionId { owner:
+  BodyId(0), local: LocalExpressionId(3) })`. The static intrinsic registry
+  currently authorizes `NumberAdd` only; source-side relational execution was
+  not added under P2. Keep this loop-execution issue separate from the
+  `LineMap.init` source-binding prerequisite and the P2 artifact gate.
 - P2 source-denied exit gate (2026-11-04):
   `RUSTFLAGS='' cargo test -p telos-core --test core
   open_proof_resolver_specializes_from_source_denied_provider_artifact -j 2 --

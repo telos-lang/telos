@@ -286,8 +286,9 @@ pub enum StaticSpecializationEnvironmentError {
 
 /// Canonical ambient environment for static application identity (cycles & memoization).
 ///
-/// Contains only ambient type bindings and constraints that can affect evaluation,
-/// strictly excluding exact formal argument bindings of caller activations.
+/// Contains ambient type bindings, proof constraints, and evaluator-local
+/// trusted branch context that can affect evaluation. Exact formal argument
+/// bindings of caller activations remain in the application arguments.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StaticApplicationEnvironmentKey {
     type_bindings: Box<[(TypeParameterId, TypeId)]>,
