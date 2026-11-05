@@ -177,6 +177,19 @@ fn finish_expression_analysis(
                     },
                     None => crate::explain::ExplanationStep::UnresolvedCall { call: expr_id, return_ty: ty },
                 },
+                // `Type(...)` and `function(...)` select a callable just as a
+                // qualified send does, so they keep the same return evidence.
+                Expr::UnqualifiedCall(_) => match typed.callable.clone() {
+                    Some(callable) => crate::explain::ExplanationStep::MethodCall {
+                        call: expr_id,
+                        callable,
+                        return_ty: ty,
+                    },
+                    None => crate::explain::ExplanationStep::ExpressionResult {
+                        expression: expr_id,
+                        knowledge: typed.knowledge.clone(),
+                    },
+                },
                 Expr::BracketLiteral(_) => match ctx.sequence_local_resolution(expr_id) {
                     Some(resolution) => crate::explain::ExplanationStep::CollectionSynthesis {
                         expression: expr_id,
