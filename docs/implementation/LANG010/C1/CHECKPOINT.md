@@ -231,7 +231,10 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 - Both tuple ranges are now syntactically valid explicit primary-factory calls;
   each still lacks sufficient inference for the `CompleteTypePack` argument.
   The refreshed census contains no tuple parse error and no inference-conflict
-  diagnostic.
+  diagnostic. Source inspection confirms both expressions already use
+  `TupleIterator<***Es>.call(self)` (at lines 201 and 279); clearing them
+  requires `CompleteTypePack` inference through primary class factories, which
+  remains outside P1 scope.
 - Current G1 confirmation (2026-11-05), after the latest P2 semantic changes:
   `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
   -p telos-core --test core universe_source_analyzes_without_error_diagnostics
@@ -241,6 +244,12 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `IndexedDict`, `Map`, and `StringByteSequence`; `TypeTest` for `Testable<B>`)
   and two underconstrained `CompleteTypePack` constructor calls in the tuple
   module. No new diagnostic family appeared.
+- Artifact guard confirmation (2026-11-05):
+  `shasum -a 256 artifacts/universe.telosc` reports
+  `0b5600383dba69963f2756d2387d23e196657b33fe658cb6b6699ecfcc34150c`, matching
+  the pinned baseline hash; `git diff --quiet -- artifacts/universe.telosc`
+  succeeds. This confirms the artifact remained untouched; it does not establish
+  source/artifact currentness, whose gate remains deferred until G1 is clean.
 - P2 focused evidence (2026-11-04): the open-application substitution and
   canonical/scoped artifact-import tests passed (2/2); trusted-condition memo,
   substitution, and residual-identity tests passed (3/3); the closed missing-law
