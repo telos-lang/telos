@@ -7,7 +7,7 @@ verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 source_test_base_head: 4d029b722e32bc9cd96107ac9c562ca5fecbcf23
 previous_handoff_head: 07f87db0f242702a3984962ade725cd38c170070
-continuation_base_head: b08807a4fbcfedcfddc177f2a1820d2142dab484
+continuation_base_head: f84176103e12d34b904683069e91e98d6267e038
 ---
 
 # P2 handoff — source-binding prerequisite remains separate
@@ -79,6 +79,11 @@ still needed to prove that the full artifact path preserves the same behavior.
   reports `UnsupportedOperation`. The focused authority group passes 2/2.
   Relational static execution and source/canonical parity remain separate P0
   work and were not added to P2.
+- User ruling (2026-11-05): keep P2 bounded. Do not restore syntax-authorized
+  comparison evaluation or widen this plan to add relational callable or
+  intrinsic authority. Track relational comparison semantics and matching
+  source/canonical behavior as separate P0 work. P2 remains blocked on the
+  independent `LineMap.init` body-local binding attachment prerequisite.
 - The source-denied gate has not reached provider build or source-denied
   consumer execution.
 
@@ -107,12 +112,12 @@ G1 is nonzero.
 
 ## Next steps
 
-1. Track and complete the canonical formal source-binding attachment repair as
-   a separate prerequisite.
-2. Keep relational static-loop execution and source/canonical parity as a
-   separate P0 item. Any source-side `<` support must use a checked canonical
-   callable and an explicitly authorized static intrinsic; do not infer it
+1. Keep relational static-loop execution and source/canonical parity in
+   separate P0 work. Any source-side `<` support must use a checked canonical
+   callable and explicitly authorized static operation; do not infer authority
    from syntax.
+2. Track and complete the canonical formal source-binding attachment repair as
+   a separate prerequisite.
 3. After the binding-publication prerequisite changes, rerun the exact P2
    source-denied gate once. It must establish provider export, source removal,
    consumer specialization, source-free loading, and execution.

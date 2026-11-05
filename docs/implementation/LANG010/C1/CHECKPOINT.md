@@ -91,6 +91,14 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `LineMap.init`'s missing canonical attachment as part of open static
   applications; track it as a separate prerequisite before retrying P2's
   source-denied provider acceptance gate.
+- P2 checked-operation authority ruling (2026-11-05; user-directed): keep P2
+  bounded and leave relational comparison execution and source/canonical parity
+  to separate P0 work. The 27-row `i < j` expression has no checked callable or
+  static-operation authority and is a `DynamicBoundary`; source-backed static
+  evaluation reports `UnsupportedOperation`, and canonical lowering rejects
+  it. Do not restore syntax-authorized comparison lowering. Keep the P2 exit
+  gate blocked on the separate `LineMap.init` source-binding attachment and
+  retry it only after that prerequisite is resolved.
 - Tuple source repair (2026-11-05): replace the `CompleteTypePack`-parameterized
   private `TupleIterator` with `TupleIterator<Source, ItemType>`, passing the
   tuple size and typed `rawAt` accessor. This keeps the published iterator item
@@ -363,7 +371,8 @@ the required prerequisite work or an explicit scope/specification amendment.
 P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, dependency, and
 checked-operation-authority tests passing. Its source-denied acceptance gate is
 blocked before provider build by the separate canonical source-binding
-publication defect in `LineMap.init`. The 27-row relational static-loop case
-also remains a separate P0 prerequisite. Resume P2's source-denied exit gate
-after the binding prerequisite is repaired; do not fold either prerequisite
-into P2.
+publication defect in `LineMap.init`. Per the 2026-11-05 scope ruling, the
+27-row relational static-loop case and source/canonical parity remain separate
+P0 work; P2 must not restore syntax-authorized comparison lowering. Resume
+P2's source-denied exit gate after the binding prerequisite is repaired; do
+not fold either prerequisite into P2.
