@@ -4537,10 +4537,12 @@ fn synthesize_control_method_call(
         })
     };
 
-    let receiver_is_bool = ctx
-        .core_type(&ctx.core_ids.bool_.clone())
-        .zip(receiver_typed.knowledge.ty())
-        .is_some_and(|(bool_ty, receiver_ty)| bool_ty == receiver_ty);
+    // Classifying a send must not read Bool's shell: only a real Bool receiver
+    // depends on Bool, and that receiver has already recorded the dependency.
+    let receiver_is_bool = receiver_typed
+        .knowledge
+        .ty()
+        .is_some_and(|receiver_ty| matches!(ctx.store.get(receiver_ty), TypeData::Nominal { declaration } if *declaration == ctx.core_ids.bool_));
     let receiver_is_literal_block = matches!(&call.object, Expr::Block(_));
 
     match call.method.as_str() {
