@@ -427,25 +427,25 @@ pub struct StaticEvaluator<'a> {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct StaticMemoEntry<T> {
-    result: T,
-    cost: StaticEvalCost,
+pub struct StaticMemoEntry<T> {
+    pub result: T,
+    pub cost: StaticEvalCost,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-enum StaticApplicationMemoAuthority {
+pub enum StaticApplicationMemoAuthority {
     CheckedSource,
     Canonical,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct StaticApplicationMemoKey {
-    application: StaticApplicationKey,
-    authority: StaticApplicationMemoAuthority,
+pub struct StaticApplicationMemoKey {
+    pub application: StaticApplicationKey,
+    pub authority: StaticApplicationMemoAuthority,
 }
 
 impl StaticApplicationMemoKey {
-    fn new(application: &StaticApplicationKey, canonical: bool) -> Self {
+    pub fn new(application: &StaticApplicationKey, canonical: bool) -> Self {
         Self {
             application: application.clone(),
             authority: if canonical {
@@ -844,7 +844,7 @@ enum Work<'a> {
     StoreStaticArgument(StaticApplicationId, u32),
     StoreStaticKindedArgument(StaticApplicationId, u32),
     EnterStaticApplication(&'a CheckedStaticApplication),
-    FinishStaticApplication(StaticApplicationId, StaticApplicationKey, usize),
+    FinishStaticApplication(StaticApplicationId, StaticApplicationMemoKey, usize),
     AbortStaticApplication(StaticApplicationId),
     /// Receiver (when present) and arguments are on the stack; enter the call.
     EnterStaticCall(std::borrow::Cow<'a, crate::static_callable::StaticCallSite>, bool, usize),
@@ -1259,6 +1259,18 @@ impl<'a> StaticEvaluator<'a> {
 
     pub fn with_specialization_environment(self, environment: StaticSpecializationEnvironmentKey) -> Self {
         self.with_specialization_context(environment, StaticTrustedBranchContext::default())
+    }
+
+    pub fn take_application_memo(&mut self) -> BTreeMap<StaticApplicationMemoKey, StaticMemoEntry<StaticMemoResult>> {
+        std::mem::take(&mut self.application_memo)
+    }
+
+    pub fn with_application_memo(
+        mut self,
+        memo: BTreeMap<StaticApplicationMemoKey, StaticMemoEntry<StaticMemoResult>>,
+    ) -> Self {
+        self.application_memo = memo;
+        self
     }
 
     pub(crate) fn with_specialization_context(mut self, environment: StaticSpecializationEnvironmentKey, trusted_context: StaticTrustedBranchContext) -> Self {
@@ -4523,7 +4535,7 @@ impl<'a> StaticEvaluator<'a> {
                     self.current_application_key = Some(key.clone());
                     self.inherited_specialization_environment = key.environment.to_specialization_key();
                     self.push_trace(StaticEvalTraceFrame::Definition(application.target.clone()))?;
-                    work.push(Work::FinishStaticApplication(application.id.clone(), key, stack_base));
+                    work.push(Work::FinishStaticApplication(application.id.clone(), memo_key, stack_base));
                     if let Some(program) = target_program {
                         work.push(Work::EvaluateOperational(&program.root));
                     } else if let Some(body) = target_body {
@@ -4535,8 +4547,8 @@ impl<'a> StaticEvaluator<'a> {
                         }
                     }
                 }
-                Work::FinishStaticApplication(application, key, stack_base) => {
-                    let memo_key = StaticApplicationMemoKey::new(&key, self.body.canonical_definition().is_some());
+                Work::FinishStaticApplication(application, memo_key, stack_base) => {
+                    let key = memo_key.application.clone();
                     let pending_arguments = self.pending_application_arguments.contains_key(&application);
                     let control = pending_control.take();
                     let disposition = control.map(|control| control_disposition(ControlBoundary::StaticApplication, control));
@@ -6389,7 +6401,7 @@ impl<'a> StaticEvaluator<'a> {
         self.current_application_key = Some(key.clone());
         self.inherited_specialization_environment = key.environment.to_specialization_key();
         self.push_trace(StaticEvalTraceFrame::Definition(target.clone()))?;
-        work.push(Work::FinishStaticApplication(application.id.clone(), key, stack_base));
+        work.push(Work::FinishStaticApplication(application.id.clone(), memo_key, stack_base));
         work.push(nested_work);
         Ok(())
     }

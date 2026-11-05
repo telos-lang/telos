@@ -13,7 +13,9 @@ pub use application::{
     StaticCycleFrame, StaticMemoResult, StaticSpecializationArgument, StaticSpecializationEnvironmentError, StaticSpecializationEnvironmentKey,
 };
 pub use error::{StaticEvalError, StaticEvalOutcome, StaticEvalTraceFrame};
-pub use machine::{StaticArgument, StaticEvalMetrics, StaticEvaluator};
+pub use machine::{
+    StaticApplicationMemoAuthority, StaticApplicationMemoKey, StaticArgument, StaticEvalMetrics, StaticEvaluator, StaticMemoEntry,
+};
 pub use residual::{
     StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualId, StaticResidualMatch, StaticResidualMatchArm, StaticResidualParameter,
     StaticResidualRef, StaticResidualStore, StaticResidualStoreError, StaticResidualStoreId, StaticResidualTerm,
