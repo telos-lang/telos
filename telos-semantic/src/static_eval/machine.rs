@@ -385,7 +385,7 @@ pub struct StaticEvaluator<'a> {
     active_applications: Vec<StaticApplicationKey>,
     active_application_ranges: Vec<Option<SourceRange>>,
     active_application_index: BTreeMap<StaticApplicationKey, usize>,
-    application_memo: BTreeMap<StaticApplicationKey, StaticMemoEntry<StaticMemoResult>>,
+    application_memo: BTreeMap<StaticApplicationMemoKey, StaticMemoEntry<StaticMemoResult>>,
     memo_hits: usize,
     memo_replayed_fuel: u64,
     const_native_fuel: u64,
@@ -430,6 +430,31 @@ pub struct StaticEvaluator<'a> {
 struct StaticMemoEntry<T> {
     result: T,
     cost: StaticEvalCost,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StaticApplicationMemoAuthority {
+    CheckedSource,
+    Canonical,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct StaticApplicationMemoKey {
+    application: StaticApplicationKey,
+    authority: StaticApplicationMemoAuthority,
+}
+
+impl StaticApplicationMemoKey {
+    fn new(application: &StaticApplicationKey, canonical: bool) -> Self {
+        Self {
+            application: application.clone(),
+            authority: if canonical {
+                StaticApplicationMemoAuthority::Canonical
+            } else {
+                StaticApplicationMemoAuthority::CheckedSource
+            },
+        }
+    }
 }
 
 /// Execution frame of one static callable program.
@@ -2299,12 +2324,30 @@ impl<'a> StaticEvaluator<'a> {
         args: &[StaticArgument],
         environment: StaticSpecializationEnvironmentKey,
     ) -> Result<StaticEvalTerm, Stop> {
-        let definitions = self.definitions.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let product = definitions.get(&target).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let target_body = product
-            .checked_body
-            .as_ref()
-            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let definitions = self
+            .definitions
+            .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(target.clone())))?;
+        let product = definitions
+            .get(&target)
+            .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(target.clone())))?;
+        let canonical_parent = self.body.canonical_definition().is_some();
+        let (target_program, target_body) = if canonical_parent {
+            (
+                Some(
+                    product
+                        .canonical_program
+                        .as_deref()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(target.clone())))?,
+                ),
+                None,
+            )
+        } else if let Some(body) = product.checked_body.as_deref() {
+            (None, Some(body))
+        } else if let Some(program) = product.canonical_program.as_deref() {
+            (Some(program), None)
+        } else {
+            return Err(Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(target.clone())));
+        };
 
         self.validate_application_arguments(&product.definition.signature, args)?;
 
@@ -2313,11 +2356,12 @@ impl<'a> StaticEvaluator<'a> {
             .application_identity_projection()
             .with_trusted_branch_context(trusted_context.clone());
         let key = StaticApplicationKey::new(target.clone(), args.iter().copied(), application_env);
+        let memo_key = StaticApplicationMemoKey::new(&key, target_program.is_some());
 
         if let Some(&cycle_start) = self.active_application_index.get(&key) {
             return Err(Stop::Recursive(self.make_cycle(&key, None, cycle_start)));
         }
-        if let Some(memoized) = self.application_memo.get(&key).cloned() {
+        if let Some(memoized) = self.application_memo.get(&memo_key).cloned() {
             if self.static_budget.can_charge_cost(memoized.cost).is_ok() {
                 self.memo_hits = self.memo_hits.saturating_add(1);
                 self.replay_memo_cost(memoized.cost)?;
@@ -2329,8 +2373,19 @@ impl<'a> StaticEvaluator<'a> {
         }
 
         self.begin_memo_scope()?;
-        let mut sub_evaluator =
-            StaticEvaluator::new(target_body, self.values, self.budget, self.cancellation, args).with_specialization_context(environment, trusted_context);
+        let mut sub_evaluator = match (target_program, target_body) {
+            (Some(program), _) => StaticEvaluator::for_canonical_definition(
+                &product.definition,
+                program,
+                self.values,
+                self.budget,
+                self.cancellation,
+                args,
+            ),
+            (None, Some(body)) => StaticEvaluator::new(body, self.values, self.budget, self.cancellation, args),
+            (None, None) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+        .with_specialization_context(environment, trusted_context);
         // SEB-SHARED-ROOT: specialization is a nested reduction, not a new
         // resource pool. Move the meter for the duration of the sub-evaluation.
         sub_evaluator.static_budget = std::mem::take(&mut self.static_budget);
@@ -2406,16 +2461,16 @@ impl<'a> StaticEvaluator<'a> {
         match outcome {
             StaticEvalOutcome::Reduced(v) => {
                 let term = StaticEvalTerm::Value(v);
-                if let Some(cost) = cost { self.application_memo.insert(key, StaticMemoEntry { result: StaticMemoResult::Reduced(term), cost }); }
+                if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Reduced(term), cost }); }
                 Ok(term)
             }
             StaticEvalOutcome::ReducedKinded(ty) => {
                 let term = StaticEvalTerm::Kinded(ty);
-                if let Some(cost) = cost { self.application_memo.insert(key, StaticMemoEntry { result: StaticMemoResult::Reduced(term), cost }); }
+                if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Reduced(term), cost }); }
                 Ok(term)
             }
             StaticEvalOutcome::Symbolic(r) => {
-                if let Some(cost) = cost { self.application_memo.insert(key, StaticMemoEntry { result: StaticMemoResult::Symbolic(r), cost }); }
+                if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Symbolic(r), cost }); }
                 Ok(StaticEvalTerm::Residual(r))
             }
             StaticEvalOutcome::Invalid(err) => Err(Stop::invalid(err)),
@@ -4331,18 +4386,33 @@ impl<'a> StaticEvaluator<'a> {
                     *slot = Some(argument);
                 }
                 Work::EnterStaticApplication(application) => {
-                    let definitions = self.definitions.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let definitions = self.definitions.ok_or_else(|| {
+                        Stop::invalid(StaticEvalError::MissingStaticDefinition(application.target.clone()))
+                    })?;
                     let product = definitions
                         .get(&application.target)
-                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(application.target.clone())))?;
                     if product.definition.signature != application.signature {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     }
-                    let target_program = product.canonical_program.as_deref();
-                    let target_body = product.checked_body.as_deref();
-                    if target_program.is_none() && target_body.is_none() {
-                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-                    }
+                    let canonical_parent = self.body.canonical_definition().is_some();
+                    let (target_program, target_body) = if canonical_parent {
+                        (
+                            Some(
+                                product
+                                    .canonical_program
+                                    .as_deref()
+                                    .ok_or_else(|| Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(application.target.clone())))?,
+                            ),
+                            None,
+                        )
+                    } else if let Some(body) = product.checked_body.as_deref() {
+                        (None, Some(body))
+                    } else if let Some(program) = product.canonical_program.as_deref() {
+                        (Some(program), None)
+                    } else {
+                        return Err(Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(application.target.clone())));
+                    };
                     let args = self
                         .pending_application_arguments
                         .remove(&application.id)
@@ -4371,10 +4441,11 @@ impl<'a> StaticEvaluator<'a> {
                         .application_identity_projection()
                         .with_trusted_branch_context(trusted_context.clone());
                     let key = StaticApplicationKey::new(application.target.clone(), args.iter().copied(), application_env);
+                    let memo_key = StaticApplicationMemoKey::new(&key, target_program.is_some());
                     if let Some(&cycle_start) = self.active_application_index.get(&key) {
                         return Err(Stop::Recursive(self.make_cycle(&key, Some(application.source_range), cycle_start)));
                     }
-                    if let Some(memoized) = self.application_memo.get(&key).cloned() {
+                    if let Some(memoized) = self.application_memo.get(&memo_key).cloned() {
                         if self.static_budget.can_charge_cost(memoized.cost).is_ok() {
                             self.memo_hits = self.memo_hits.saturating_add(1);
                             self.replay_memo_cost(memoized.cost)?;
@@ -4428,7 +4499,7 @@ impl<'a> StaticEvaluator<'a> {
                                 .map_err(Stop::from)?
                         };
                         let cost = self.finish_memo_scope()?;
-                        if let Some(cost) = cost { self.application_memo.insert(key, StaticMemoEntry { result: StaticMemoResult::Symbolic(residual), cost }); }
+                        if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Symbolic(residual), cost }); }
                         self.trace.pop();
                         self.complete_residual_result(residual)?;
                         continue;
@@ -4465,6 +4536,7 @@ impl<'a> StaticEvaluator<'a> {
                     }
                 }
                 Work::FinishStaticApplication(application, key, stack_base) => {
+                    let memo_key = StaticApplicationMemoKey::new(&key, self.body.canonical_definition().is_some());
                     let pending_arguments = self.pending_application_arguments.contains_key(&application);
                     let control = pending_control.take();
                     let disposition = control.map(|control| control_disposition(ControlBoundary::StaticApplication, control));
@@ -4511,7 +4583,7 @@ impl<'a> StaticEvaluator<'a> {
                                 StaticMemoResult::Symbolic(residual)
                             }
                         };
-                        if let Some(cost) = cost { self.application_memo.insert(key, StaticMemoEntry { result: memoized, cost }); }
+                        if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: memoized, cost }); }
                     }
                     if matches!(disposition, Some(ControlDisposition::Invalid)) {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -6132,13 +6204,31 @@ impl<'a> StaticEvaluator<'a> {
         work: &mut Vec<Work<'a>>,
         stack: &mut Vec<StaticValueRef>,
     ) -> Result<(), Stop> {
-        let definitions = self.definitions.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let definitions = self
+            .definitions
+            .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(application.target.clone())))?;
         let target = &application.target;
-        let product = definitions.get(target).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let program = product
-            .canonical_program
-            .as_deref()
-            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let product = definitions
+            .get(target)
+            .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(target.clone())))?;
+        let canonical_parent = self.body.canonical_definition().is_some();
+        let (target_program, target_body) = if canonical_parent {
+            (
+                Some(
+                    product
+                        .canonical_program
+                        .as_deref()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(target.clone())))?,
+                ),
+                None,
+            )
+        } else if let Some(body) = product.checked_body.as_deref() {
+            (None, Some(body))
+        } else if let Some(program) = product.canonical_program.as_deref() {
+            (Some(program), None)
+        } else {
+            return Err(Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(target.clone())));
+        };
         let registered_application = self.canonical_application_for_current_body(application.id.ordinal)?;
         if registered_application != application
             || product.definition.signature != application.signature
@@ -6188,8 +6278,15 @@ impl<'a> StaticEvaluator<'a> {
         }
         self.residualize_open_type_arguments(&mut args)?;
         self.validate_application_arguments(&product.definition.signature, &args)?;
-        if canonical_definition_layout_error(&product.definition, program, &args).is_some() {
-            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        match (target_program, target_body) {
+            (Some(program), _) if canonical_definition_layout_error(&product.definition, program, &args).is_some() => {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            }
+            (None, Some(body)) if body.result != product.definition.signature.result_domain => {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            }
+            (Some(_), _) | (None, Some(_)) => {}
+            (None, None) => return Err(Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(target.clone()))),
         }
         let environment = self.capture_residual_environment()?;
         let trusted_context = self.capture_trusted_branch_context();
@@ -6197,10 +6294,11 @@ impl<'a> StaticEvaluator<'a> {
             .application_identity_projection()
             .with_trusted_branch_context(trusted_context.clone());
         let key = StaticApplicationKey::new(target.clone(), args.iter().copied(), application_env);
+        let memo_key = StaticApplicationMemoKey::new(&key, target_program.is_some());
         if let Some(&cycle_start) = self.active_application_index.get(&key) {
             return Err(Stop::Recursive(self.make_cycle(&key, None, cycle_start)));
         }
-        if let Some(memoized) = self.application_memo.get(&key).cloned() {
+        if let Some(memoized) = self.application_memo.get(&memo_key).cloned() {
             if self.static_budget.can_charge_cost(memoized.cost).is_ok() {
                 self.memo_hits = self.memo_hits.saturating_add(1);
                 self.replay_memo_cost(memoized.cost)?;
@@ -6252,16 +6350,38 @@ impl<'a> StaticEvaluator<'a> {
                     .map_err(Stop::from)?
             };
             let cost = self.finish_memo_scope()?;
-            if let Some(cost) = cost { self.application_memo.insert(key, StaticMemoEntry { result: StaticMemoResult::Symbolic(residual), cost }); }
+            if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Symbolic(residual), cost }); }
             self.complete_residual_result(residual)?;
             return Ok(());
         }
         let stack_base = stack.len();
         self.save_current_frame();
-        if let Err(error) = self.load_canonical_frame(&product.definition, program, &args) {
-            self.restore_frame()?;
-            return Err(error);
-        }
+        let nested_work = match (target_program, target_body) {
+            (Some(program), _) => {
+                if let Err(error) = self.load_canonical_frame(&product.definition, program, &args) {
+                    self.restore_frame()?;
+                    return Err(error);
+                }
+                Work::EvaluateOperational(&program.root)
+            }
+            (None, Some(body)) => {
+                let root_work = match EvaluatorBody::Definition(body).root_work() {
+                    EvaluatorRootWork::Expression(expression) => Work::Evaluate(expression),
+                    EvaluatorRootWork::Block(block) => Work::EvaluateBlock(block),
+                    EvaluatorRootWork::TypeForm(annotation) => Work::EvaluateTypeForm(annotation),
+                    EvaluatorRootWork::Operational(program) => Work::EvaluateOperational(&program.root),
+                };
+                if let Err(error) = self.load_frame(body, &args) {
+                    self.restore_frame()?;
+                    return Err(error);
+                }
+                root_work
+            }
+            (None, None) => {
+                self.restore_frame()?;
+                return Err(Stop::invalid(StaticEvalError::MissingCanonicalStaticProgram(target.clone())));
+            }
+        };
         let active_index = self.active_applications.len();
         self.active_application_index.insert(key.clone(), active_index);
         self.active_applications.push(key.clone());
@@ -6270,7 +6390,7 @@ impl<'a> StaticEvaluator<'a> {
         self.inherited_specialization_environment = key.environment.to_specialization_key();
         self.push_trace(StaticEvalTraceFrame::Definition(target.clone()))?;
         work.push(Work::FinishStaticApplication(application.id.clone(), key, stack_base));
-        work.push(Work::EvaluateOperational(&program.root));
+        work.push(nested_work);
         Ok(())
     }
 

@@ -54,9 +54,12 @@ provider construction on a separate source-binding publication defect.
   products. Focused coverage checks formal target/result, advisory expression,
   and binding projection. Generic primary construction preserves
   `Box<Int>` when `Box(10)` infers `T = Int`.
-- Updated the tuple iterator source to call its primary factory explicitly as
-  `TupleIterator<***Es>.call(self)`. This removed the two generic-inference
-  diagnostics without expanding general `CompleteTypePack` inference.
+- Reworked the private tuple iterator from
+  `TupleIterator<***Es>` to `TupleIterator<Source, ItemType>`. Tuple
+  construction supplies `Tuple<***Es>` as the source,
+  `Tuple<***Es>::Element` as the item type, the tuple size, and a typed
+  `rawAt` accessor. This removed both constructor-inference diagnostics
+  without adding general `CompleteTypePack` primary-constructor inference.
 - The recorded constructor probes pass for empty and resolved-module classes,
   parent primary initialization, and ordinary methods named `new`. The
   `applied_class_side` group passes 5/5, including `Box<Int>` inference; the

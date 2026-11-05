@@ -609,6 +609,230 @@ let exact: Product<KindA, KindB> = KindA()
 }
 
 #[test]
+fn canonical_static_application_requires_imported_program_authority() {
+    let source = r#"
+type Inner<T: Type>: Type {
+  return T
+}
+type Middle<T: Type>: Type {
+  return Inner<T>
+}
+type Outer: Type {
+  return Middle<Int>
+}
+"#;
+    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+
+    let snapshot = &fixture.analysis.snapshot;
+    let outer = snapshot
+        .static_definition(&fixture.decl("main", "Outer"))
+        .expect("checked Outer static definition");
+    let body = outer.checked_body.as_ref().expect("checked Outer body");
+    let inner_id = fixture.decl("main", "Inner");
+    let middle_id = fixture.decl("main", "Middle");
+    let source_inner_product = snapshot.static_definition(&inner_id).expect("source Inner definition");
+    let source_middle_product = snapshot.static_definition(&middle_id).expect("source Middle definition");
+    assert!(source_inner_product.checked_body.is_some(), "the fixture retains source authority for Inner");
+    assert!(source_middle_product.checked_body.is_some(), "the fixture retains source authority for Middle");
+
+    let mut program_values = (**snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut program_values, snapshot.store())
+        .expect("canonical Outer program");
+    let inner_body = source_inner_product.checked_body.as_ref().expect("checked Inner body");
+    let inner_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(inner_body, &mut program_values, snapshot.store())
+        .expect("canonical Inner program");
+    let middle_body = source_middle_product.checked_body.as_ref().expect("checked Middle body");
+    let middle_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(middle_body, &mut program_values, snapshot.store())
+        .expect("canonical Middle program");
+    assert!(
+        program.applications.iter().any(|application| application.target == middle_id),
+        "Outer canonical program must retain its checked Middle application"
+    );
+    assert!(
+        middle_program.applications.iter().any(|application| application.target == inner_id),
+        "Middle canonical program must retain its checked Inner application"
+    );
+    let mut inner_with_program = (**source_inner_product).clone();
+    inner_with_program.canonical_program = Some(std::sync::Arc::new(inner_program));
+    let source_inner = std::sync::Arc::new(inner_with_program);
+    let mut middle_with_program = (**source_middle_product).clone();
+    middle_with_program.canonical_program = Some(std::sync::Arc::new(middle_program));
+    let source_middle = std::sync::Arc::new(middle_with_program);
+    let mut outer_with_program = (**outer).clone();
+    outer_with_program.canonical_program = Some(std::sync::Arc::new(program.clone()));
+    let source_outer = std::sync::Arc::new(outer_with_program);
+
+    let evaluate_with = |definitions: &telos_semantic::static_definition::StaticDefinitionTable| {
+        let mut values = (**snapshot.static_values()).clone();
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut types = std::sync::Arc::clone(&snapshot.store);
+        let mut evaluator =
+            StaticEvaluator::for_canonical_definition(&outer.definition, &program, &mut values, &mut budget, &cancellation, &[])
+                .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+                .with_hierarchy(snapshot.hierarchy().as_ref())
+                .with_conformance(
+                    &snapshot.conformance_index,
+                    &snapshot.conformance_witness_plans,
+                    &snapshot.trait_surfaces,
+                    &snapshot.declarations,
+                )
+                .with_static_definitions(definitions)
+                .with_static_constants(snapshot.static_constants());
+        evaluator.evaluate()
+    };
+
+    let missing_definition = evaluate_with(&telos_semantic::static_definition::StaticDefinitionTable::new());
+    assert!(
+        matches!(&missing_definition, StaticEvalOutcome::Invalid(StaticEvalError::MissingStaticDefinition(id)) if id == &middle_id),
+        "missing canonical target must name its authority failure, got {missing_definition:?}"
+    );
+
+    let mut definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
+    definitions.insert(std::sync::Arc::clone(&source_middle));
+    let missing_nested_definition = evaluate_with(&definitions);
+    assert!(
+        matches!(&missing_nested_definition, StaticEvalOutcome::Invalid(StaticEvalError::MissingStaticDefinition(id)) if id == &inner_id),
+        "transitive canonical evaluation must name a missing nested target, got {missing_nested_definition:?}"
+    );
+
+    let mut source_product_without_program = (*source_inner).clone();
+    source_product_without_program.canonical_program = None;
+    let mut definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
+    definitions.insert(std::sync::Arc::clone(&source_middle));
+    definitions.insert(std::sync::Arc::new(source_product_without_program));
+    let missing_program = evaluate_with(&definitions);
+    assert!(
+        matches!(&missing_program, StaticEvalOutcome::Invalid(StaticEvalError::MissingCanonicalStaticProgram(id)) if id == &inner_id),
+        "canonical evaluation must not fall back to the still-present source body, got {missing_program:?}"
+    );
+
+    let mut source_middle_without_program = (*source_middle).clone();
+    source_middle_without_program.canonical_program = None;
+    let mut source_definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
+    source_definitions.insert(std::sync::Arc::clone(&source_outer));
+    source_definitions.insert(std::sync::Arc::new(source_middle_without_program));
+    let mut source_inner_without_program = (*source_inner).clone();
+    source_inner_without_program.canonical_program = None;
+    source_definitions.insert(std::sync::Arc::new(source_inner_without_program));
+    let mut values = (**snapshot.static_values()).clone();
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut types = std::sync::Arc::clone(&snapshot.store);
+    let mut source_evaluator = StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, &[])
+        .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref())
+        .with_conformance(
+            &snapshot.conformance_index,
+            &snapshot.conformance_witness_plans,
+            &snapshot.trait_surfaces,
+            &snapshot.declarations,
+        )
+        .with_static_definitions(&source_definitions)
+        .with_static_constants(snapshot.static_constants());
+    let source_result = source_evaluator.evaluate();
+    assert!(
+        matches!(&source_result, StaticEvalOutcome::ReducedKinded(_)),
+        "source-backed nested evaluation should retain checked-body fallback, got {source_result:?}"
+    );
+
+    let mut imported_middle = (*source_middle).clone();
+    imported_middle.checked_body = None;
+    let mut imported_definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
+    imported_definitions.insert(std::sync::Arc::clone(&source_outer));
+    imported_definitions.insert(std::sync::Arc::new(imported_middle));
+    imported_definitions.insert(std::sync::Arc::clone(&source_inner));
+    let mut values = (**snapshot.static_values()).clone();
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut types = std::sync::Arc::clone(&snapshot.store);
+    let mut imported_evaluator = StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, &[])
+        .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_hierarchy(snapshot.hierarchy().as_ref())
+        .with_conformance(
+            &snapshot.conformance_index,
+            &snapshot.conformance_witness_plans,
+            &snapshot.trait_surfaces,
+            &snapshot.declarations,
+        )
+        .with_static_definitions(&imported_definitions)
+        .with_static_constants(snapshot.static_constants());
+    let imported_result = imported_evaluator.evaluate();
+    assert!(
+        matches!(&imported_result, StaticEvalOutcome::ReducedKinded(_)),
+        "source-backed evaluation should still call a canonical-only imported definition, got {imported_result:?}"
+    );
+
+    let mut residuals = telos_semantic::static_eval::residual::StaticResidualStore::new();
+    let int_type = snapshot
+        .declarations
+        .form(&telos_semantic::core_surface::identity::CoreDeclarationIds::default().int)
+        .expect("canonical Int type");
+    let mut residual_budget = QueryBudget::default();
+    let apply_residual = residuals
+        .apply(
+            telos_semantic::static_eval::residual::StaticResidualApplication {
+                definition: middle_id.clone(),
+                arguments: vec![telos_semantic::static_eval::residual::StaticEvalTerm::Kinded(int_type)].into_boxed_slice(),
+                environment: telos_semantic::static_eval::application::StaticSpecializationEnvironmentKey::default(),
+            },
+            source_middle.definition.signature.result_domain,
+            &mut residual_budget,
+        )
+        .expect("intern closed static-definition Apply residual");
+    assert!(
+        matches!(
+            residuals.get(apply_residual),
+            Ok(telos_semantic::static_eval::residual::StaticResidualData::Apply { application, .. })
+                if application.definition == middle_id && application.arguments.as_ref()
+                    == [telos_semantic::static_eval::residual::StaticEvalTerm::Kinded(int_type)]
+        ),
+        "the specialization discriminator must be an Apply residual for Middle<Int>"
+    );
+    let empty_environment = telos_semantic::static_eval::application::StaticSpecializationEnvironmentKey::default();
+    let specialize_with = |definitions: &telos_semantic::static_definition::StaticDefinitionTable,
+                           residuals: &mut telos_semantic::static_eval::residual::StaticResidualStore| {
+        let mut values = (**snapshot.static_values()).clone();
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut types = std::sync::Arc::clone(&snapshot.store);
+        let mut evaluator =
+            StaticEvaluator::for_canonical_definition(&outer.definition, &program, &mut values, &mut budget, &cancellation, &[])
+                .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+                .with_hierarchy(snapshot.hierarchy().as_ref())
+                .with_conformance(
+                    &snapshot.conformance_index,
+                    &snapshot.conformance_witness_plans,
+                    &snapshot.trait_surfaces,
+                    &snapshot.declarations,
+                )
+                .with_static_definitions(definitions)
+                .with_static_constants(snapshot.static_constants())
+                .with_residuals(residuals);
+        evaluator.specialize_residual(apply_residual, &empty_environment)
+    };
+    let missing_definition = specialize_with(&telos_semantic::static_definition::StaticDefinitionTable::new(), &mut residuals);
+    assert!(
+        matches!(&missing_definition, StaticEvalOutcome::Invalid(StaticEvalError::MissingStaticDefinition(id)) if id == &middle_id),
+        "canonical Apply specialization must preserve a missing-target error, got {missing_definition:?}"
+    );
+
+    let mut middle_without_program = (*source_middle).clone();
+    middle_without_program.canonical_program = None;
+    let mut specialization_definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
+    specialization_definitions.insert(std::sync::Arc::new(middle_without_program));
+    let missing_program = specialize_with(&specialization_definitions, &mut residuals);
+    assert!(
+        matches!(
+            &missing_program,
+            StaticEvalOutcome::Invalid(StaticEvalError::MissingCanonicalStaticProgram(id)) if id == &middle_id
+        ),
+        "canonical Apply specialization must preserve a missing-program error despite the source body, got {missing_program:?}"
+    );
+}
+
+#[test]
 fn concrete_static_type_application_reads_checked_constant_in_binding_annotation() {
     let source = r#"
 data Input()

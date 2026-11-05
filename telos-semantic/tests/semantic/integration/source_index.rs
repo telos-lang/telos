@@ -12,7 +12,8 @@ use telos_semantic::source_index::{resolve_type_member_projection_targets, resol
 use telos_semantic::types::annotation::SimpleTypeResolver;
 use telos_semantic::types::evidence::{TypeKnowledge, UnknownReason};
 use telos_semantic::{
-    FormalFactRef, FormalSemanticProjection, ModuleId, OccurrenceHint, OccurrenceIndex, OccurrenceKind, OccurrenceRole, SemanticOccurrence, SemanticRevision,
+    CallableParameterId, FormalFactRef, FormalSemanticProjection, ModuleId, OccurrenceHint, OccurrenceIndex, OccurrenceKind, OccurrenceRole,
+    SemanticOccurrence, SemanticRevision,
     SemanticTargetId, SnapshotId, SourceBindingKind, SourceCallableKind, SourceIndexContext, SourceNameResolution, SourceReceiverKind, SourceSemanticIndex,
     TypeStoreId, WorkspaceId, build_source_scope_index,
 };
@@ -346,7 +347,7 @@ fn canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface() 
 }
 
 #[test]
-fn constructor_body_bindings_attach_through_the_canonical_declaration_owner() {
+fn constructor_body_bindings_attach_to_their_hidden_source_identity() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         "class Widget {\n  init Self(_ input: Int) {\n    let mut i = 0\n    i = input\n    i\n  }\n  read() -> Int { 1 }\n  Self.read() -> Int { 2 }\n}\n",
@@ -360,11 +361,13 @@ fn constructor_body_bindings_attach_through_the_canonical_declaration_owner() {
     let declaration_callable = CallableId::new(declaration.clone(), factory_selector, DispatchSide::Class);
     let body_selector = Selector::method("init call", vec![telos_common::selector::SelectorSlot::Positional]).unwrap();
     let body_callable = CallableId::new(declaration.clone(), body_selector, DispatchSide::Instance);
-    assert_eq!(
-        result.snapshot.callable_signatures.id_for_body(&body_callable),
-        Some(declaration_callable.clone()),
-        "constructor body authority must retain the canonical declaration owner"
-    );
+    let construction = result
+        .snapshot
+        .constructor_initializations()
+        .get(&declaration_callable)
+        .expect("canonical factory-to-initializer product");
+    assert_eq!(construction.factory, declaration_callable);
+    assert_eq!(construction.initializer, body_callable);
 
     let body = result
         .snapshot
@@ -378,7 +381,7 @@ fn constructor_body_bindings_attach_through_the_canonical_declaration_owner() {
         .expect("body binding must attach to its authored declaration");
     let declaration_start = source.find("let mut i").expect("local declaration") + "let mut ".len();
     assert_eq!(binding_site.range, (declaration_start..declaration_start + 1).into());
-    assert_eq!(binding_site.id.owner, SourceOwner::Callable(declaration_callable.clone()));
+    assert_eq!(binding_site.id.owner, SourceOwner::Callable(body_callable.clone()));
     assert_eq!(&source[binding_site.range.start..binding_site.range.end], "i");
 
     let reads = body
@@ -405,6 +408,11 @@ fn constructor_body_bindings_attach_through_the_canonical_declaration_owner() {
     let parameter = body.bindings.values().find(|binding| binding.name == "input").expect("constructor parameter");
     let parameter_id = parameter.parameter.as_ref().expect("formal parameter identity");
     assert_eq!(parameter_id.callable, declaration_callable);
+    let parameter_site = source_index
+        .source_site_for_binding(&body_callable, parameter.binding)
+        .expect("constructor parameter must attach to its hidden source callable");
+    assert_eq!(parameter_site.id.owner, SourceOwner::Callable(body_callable.clone()));
+    assert_eq!(&source[parameter_site.range.start..parameter_site.range.end], "input");
 
     let read_selector = Selector::method("read", Vec::new()).unwrap();
     let instance_read = CallableId::new(declaration.clone(), read_selector.clone(), DispatchSide::Instance);
@@ -412,6 +420,144 @@ fn constructor_body_bindings_attach_through_the_canonical_declaration_owner() {
     assert!(result.snapshot.callable_analyses.get(&instance_read).is_some());
     assert!(result.snapshot.callable_analyses.get(&class_read).is_some());
     assert_eq!(result.snapshot.callable_signatures.id_for_body(&instance_read), Some(instance_read));
+}
+
+#[test]
+fn resolved_module_source_callables_publish_exact_formal_attachments() {
+    let project = ResolvedProjectId::from_raw(721);
+    let module = ModuleId::resolved(
+        project,
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("initializer_probe").unwrap()]),
+    );
+    let source: Arc<str> = Arc::from(
+        "class Probe {\n  init Self(_ value: Int) {\n    let first = value\n    if true { let value = first; let nested = value; nested }\n    first\n  }\n  init Self.named(_ value: Int) { let namedLocal = value; namedLocal }\n  instanceRead(_ value: Int) -> Int { let methodLocal = value; let receiver = self; methodLocal }\n  Self.classRead(_ value: Int) -> Int { let classLocal = value; classLocal }\n}\n",
+    );
+    let parsed = parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+    let result = telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program))
+        .expect("resolved-module initializer fixture should analyze");
+
+    let declaration = DeclarationId::new(module.clone(), "Probe".into());
+    let source_index = &result.snapshot.source_index;
+    let module_index = source_index.module(&module).expect("published module source index");
+    let primary_factory = CallableId::new(
+        declaration.clone(),
+        Selector::method("call", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let named_factory = CallableId::new(
+        declaration.clone(),
+        Selector::method("named", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let primary_body = CallableId::new(
+        declaration.clone(),
+        Selector::method("init call", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let named_body = CallableId::new(
+        declaration.clone(),
+        Selector::method("init named", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    for (factory, body) in [(&primary_factory, &primary_body), (&named_factory, &named_body)] {
+        let construction = result
+            .snapshot
+            .constructor_initializations()
+            .get(factory)
+            .expect("canonical factory-to-initializer product");
+        assert_eq!(&construction.factory, factory);
+        assert_eq!(&construction.initializer, body);
+    }
+
+    let instance_method = CallableId::new(
+        declaration.clone(),
+        Selector::method("instanceRead", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let class_method = CallableId::new(
+        declaration,
+        Selector::method("classRead", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    for (callable, expected_binding_names, expected_parameter_callable) in [
+        (&primary_body, &["first", "nested", "value", "value"][..], &primary_factory),
+        (&named_body, &["namedLocal", "value"][..], &named_factory),
+        (&instance_method, &["methodLocal", "receiver", "value"][..], &instance_method),
+        (&class_method, &["classLocal", "value"][..], &class_method),
+    ] {
+        let analysis = result.snapshot.callable_analyses.get(callable).expect("published source callable analysis");
+        assert!(
+            module_index.attachments.contains_key(callable),
+            "source callable is missing its attachment: {callable:?}; attachment keys={:?}; incidents={:?}",
+            module_index.attachments.keys().collect::<Vec<_>>(),
+            source_index.incidents(),
+        );
+        let attachment = source_index.formal_attachment(callable).expect("canonical formal attachment");
+        let source_callable = module_index
+            .structure
+            .callable_sources
+            .get(callable)
+            .expect("source callable metadata");
+        assert_eq!(source_callable.id, *callable);
+
+        let mut actual_local_names = analysis
+            .bindings
+            .iter()
+            .filter_map(|(binding, state)| {
+                (analysis.binding_origins.get(binding) == Some(&CallableBindingOrigin::BodyLocal)).then_some(state.name.as_str())
+            })
+            .collect::<Vec<_>>();
+        actual_local_names.sort_unstable();
+        let mut expected_binding_names = expected_binding_names.to_vec();
+        expected_binding_names.sort_unstable();
+        assert_eq!(actual_local_names, expected_binding_names, "body-local binding inventory for {callable:?}");
+
+        for (binding, state) in &analysis.bindings {
+            if analysis.binding_origins.get(binding) != Some(&CallableBindingOrigin::BodyLocal) {
+                continue;
+            }
+            let site = attachment
+                .source_site_for_binding(*binding)
+                .and_then(|site| source_index.source_site(site))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "body-local `{}` is not attached for {callable:?}: binding={binding:?}, parameter={:?}, range={:?}, parameter_sites={:?}, formal_bindings={:?}, incidents={:?}",
+                        state.name,
+                        state.parameter,
+                        state.range,
+                        source_callable.parameter_sites,
+                        attachment.formal_bindings,
+                        source_index.incidents(),
+                    )
+                });
+            assert_eq!(site.range, state.range, "body-local `{}` range", state.name);
+            assert_eq!(site.id.owner, SourceOwner::Callable(callable.clone()), "body-local `{}` owner", state.name);
+            assert_eq!(&source[site.range.start..site.range.end], state.name.as_str());
+        }
+
+        for state in analysis.bindings.values().filter(|state| state.parameter.is_some()) {
+            let parameter = state.parameter.as_ref().expect("filtered source parameter");
+            assert_eq!(&parameter.callable, expected_parameter_callable, "declaration parameter owner for `{}`", state.name);
+            let site = attachment
+                .source_site_for_binding(state.binding)
+                .and_then(|site| source_index.source_site(site))
+                .unwrap_or_else(|| panic!("source parameter `{}` is not attached for {callable:?}", state.name));
+            assert_eq!(site.range, state.range, "source parameter `{}` range", state.name);
+            assert_eq!(site.id.owner, SourceOwner::Callable(callable.clone()), "source parameter `{}` owner", state.name);
+            let source_parameter = CallableParameterId::new(callable.clone(), parameter.index);
+            assert!(
+                source_callable.parameter_sites.contains_key(&source_parameter),
+                "parameter index {} must resolve through source callable {callable:?}",
+                parameter.index,
+            );
+        }
+        assert_eq!(
+            analysis.bindings.values().filter(|state| state.parameter.is_some()).map(|state| state.name.as_str()).collect::<Vec<_>>(),
+            ["value"],
+            "source parameter inventory for {callable:?}"
+        );
+    }
 }
 
 #[test]

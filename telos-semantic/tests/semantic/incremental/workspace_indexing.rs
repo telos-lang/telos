@@ -1,7 +1,8 @@
 //! Incremental indexing, reference publication, formal projection retention,
 //! and workspace-symbol verification.
 
-use super::support::multi_module_input;
+use super::support::{multi_module_input, single_module_input};
+use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
@@ -9,7 +10,7 @@ use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
 use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::editor::ReferenceDomain;
-use telos_semantic::identity::{DeclarationId, SemanticTargetId};
+use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, SemanticTargetId, SourceOwner};
 use telos_semantic::presentation::FormalFactSite;
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
@@ -91,6 +92,74 @@ fn editor_snapshot_projection(snapshot: &telos_semantic::SemanticSnapshot) -> Ed
         formal_facts,
         workspace_symbols,
     }
+}
+
+#[test]
+fn constructor_parameter_attachment_rebases_after_source_shift() {
+    let module = module("initializer_attachment");
+    let source = "class Probe {\n  init Self(_ value: Int) {\n    let first = value\n    first\n  }\n}\n";
+    let shifted_source = format!("// leading shift\n\n{source}");
+    let mut session = SemanticWorkspaceSession::new();
+
+    let initial = session
+        .update(single_module_input(module.clone(), source, 1))
+        .expect("initial initializer source publication");
+    let updated = session
+        .update(single_module_input(module.clone(), &shifted_source, 2))
+        .expect("shifted initializer source publication");
+
+    let declaration = DeclarationId::new(module.clone(), "Probe".into());
+    let factory = CallableId::new(
+        declaration.clone(),
+        Selector::method("call", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let initializer = CallableId::new(
+        declaration,
+        Selector::method("init call", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+
+    let attachment_range = |snapshot: &telos_semantic::SemanticSnapshot, expected_source: &str| {
+        let analysis = snapshot
+            .callable_analyses
+            .get(&initializer)
+            .expect("hidden initializer analysis");
+        let parameter = analysis
+            .bindings
+            .values()
+            .find(|binding| binding.parameter.is_some())
+            .expect("initializer parameter binding");
+        assert_eq!(parameter.parameter.as_ref().unwrap().callable, factory);
+        let site = snapshot
+            .source_index()
+            .source_site_for_binding(&initializer, parameter.binding)
+            .expect("initializer parameter source attachment");
+        assert_eq!(site.id.owner, SourceOwner::Callable(initializer.clone()));
+        assert_eq!(&expected_source[site.range.start..site.range.end], "value");
+        (site.id.clone(), site.range, parameter.range)
+    };
+
+    let (initial_site_id, initial_site_range, initial_binding_range) = attachment_range(&initial.snapshot, source);
+    let (updated_site_id, updated_site_range, updated_binding_range) = attachment_range(&updated.snapshot, &shifted_source);
+    assert_eq!(initial_site_range, initial_binding_range, "initial source and analysis ranges agree");
+    assert_eq!(updated_binding_range, initial_binding_range, "presentation-only movement should retain the analysis binding range");
+    assert_eq!(initial_site_id, updated_site_id, "incremental source-site identity must survive the source shift");
+    assert_ne!(
+        updated_site_range, updated_binding_range,
+        "shifted source attachment must tolerate the retained analysis range"
+    );
+    assert_eq!(updated_site_range.start - initial_site_range.start, shifted_source.len() - source.len());
+
+    let mut cold_session = SemanticWorkspaceSession::new();
+    let cold = cold_session
+        .update(single_module_input(module, &shifted_source, 1))
+        .expect("cold shifted initializer publication");
+    let (cold_site_id, cold_site_range, cold_binding_range) = attachment_range(&cold.snapshot, &shifted_source);
+    assert_eq!(updated_site_id, cold_site_id, "incremental source-site identity must match cold analysis");
+    assert_eq!(updated_site_range, cold_site_range, "incremental source-site range must match cold analysis");
+    assert_eq!(updated_site_id.owner, SourceOwner::Callable(initializer));
+    assert_eq!(cold_site_range, cold_binding_range, "cold analysis has current parameter coordinates");
 }
 
 fn module(name: &str) -> ModuleId {

@@ -23,6 +23,10 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 |---|---|---|---|---|---|
 | LANG010.C1.P1 | Universe zero-diagnostic source authority and artifact currentness | BLOCKED | PARTIAL | BASELINE_BLOCKED | Latest G1 has 4 out-of-scope errors after the tuple iterator source repair; artifact currentness deferred |
 | PROOF-REFINEMENT-MEASURE.P2 | Open static applications, proof evidence, dependency, and artifact stability | BLOCKED | PARTIAL | BASELINE_BLOCKED | Focused semantic gates pass; source-denied acceptance stops before provider build at missing `LineMap.init` local-binding attachment |
+| LANG010.C1.PR1 | [Collection selector resolution](PR1-collection-selector-resolution.md) | PROPOSED | NOT_STARTED | UNVERIFIED | API/trait decision and implementation plan required |
+| LANG010.C1.PR2 | [`Testable<B>` membership](PR2-testable-membership.md) | PROPOSED | NOT_STARTED | UNVERIFIED | Runtime capability design and implementation plan required |
+| LANG010.C1.PR3 | Canonical initializer-local source attachment prerequisite | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Source and artifact regressions pass; P2.T9 advanced to a separate Universe publication failure |
+| LANG010.C1.PR4 | [Stored-property accessor signature publication](PR4-stored-property-signature-publication.md) | IN_PROGRESS | PARTIAL | UNVERIFIED | Reproduce and repair missing generated accessor signature authority separately from P2 |
 
 ## Established constraints
 
@@ -101,10 +105,50 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   retry it only after that prerequisite is resolved.
 - P2 condition-evidence escape consultation (2026-11-05):
   [P2-condition-evidence-escape-consultation.md](P2-condition-evidence-escape-consultation.md)
-  records the unresolved relationship between `CONDITION_EVIDENCE_ESCAPE_CHECKED`
-  and P2.T9's source-denied artifact proof. No implementation disposition is
-  made pending the requested architectural decision; P2 remains
-  BLOCKED/PARTIAL.
+  and the supplied adviser decision retain `CONDITION_EVIDENCE_ESCAPE_CHECKED =
+  true`. Proof-sensitive application and residual identities retain trusted
+  branch context, fingerprints include it, and specialization substitutes and
+  validates it. Focused evidence supports retention, but does not establish
+  portable package-level proof preservation. P2.T9 remains mandatory and P2
+  remains BLOCKED/PARTIAL/BASELINE_BLOCKED. Its previous failure occurred
+  before provider construction on the independent source-binding defect.
+  Repair that defect separately without weakening artifact validation, then
+  rerun the complete source-denied test.
+- Prerequisite ordering (2026-11-05; adviser decision): collection selector
+  conflicts and runtime `Testable<B>` membership require separate PR1 and PR2
+  decisions before P1's strict G1 can pass. Only a zero-error G1 permits the
+  artifact-currentness check. PR3 owns source/formal attachment independently
+  of P2; its completion permits one P2.T9 retry. Relational execution remains
+  separate P0 work.
+- P2.T11 canonical authority decision (2026-11-05): canonical evaluator mode
+  propagates through nested static applications. Each target must have its own
+  canonical program; a checked source body is not a substitute. Source-backed
+  evaluation continues to use checked bodies. Report missing definitions and
+  missing canonical programs distinctly so the authority failure is explicit.
+  This clarifies T11's existing no-fallback contract rather than changing the
+  source-denied acceptance gate. Authority follows evaluator entry provenance:
+  a checked source body may execute its own derived operational form without
+  becoming source-denied; an imported canonical-only call enters canonical
+  authority and its descendants must retain it. Independent review found that
+  application memoization must also distinguish source from canonical target
+  authority; a source-derived result cannot satisfy a canonical child call.
+- PR3 investigation (2026-11-05): the minimal resolved-module initializer has
+  the correct hidden-body source owner and exact local source site, but the
+  published shard contains only the module-body attachment. The initializer
+  analysis exists in the snapshot and was omitted from the source-index
+  attachment inventory. The adviser-suggested owner mismatch is not the cause
+  in this reproducer. Include source-authored callable bodies in that inventory
+  and preserve the existing candidates and incremental publication semantics.
+  A second focused failure identifies a constructor parameter whose checker
+  identity belongs to the public factory while its source parameter site belongs
+  to the hidden initializer. The canonical constructor product must authorize
+  any index-preserving bridge; do not remap arbitrary callable owners or
+  conflate a generated receiver with an authored parameter.
+- Consultation requested (2026-11-05):
+  [P2-PR3-PR4-publication-authority-consultation.md](P2-PR3-PR4-publication-authority-consultation.md)
+  records the unresolved mixed-authority memo test, PR4 signature-publication
+  design, and PR3 API and incremental-cost questions. The current memo edit
+  passed `cargo check` but has not been regression-tested.
 - P1/P2 progress consultation (2026-11-05):
   [P1-P2-progress-consultation.md](P1-P2-progress-consultation.md) records the
   current gate results, completed work, settled scope decisions, and remaining
@@ -120,6 +164,44 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 
 ## Baseline and verification
 
+- PR3 artifact-boundary regression (2026-11-05):
+  `RUSTFLAGS='' cargo test -p telos-semantic --lib
+  initializer_local_source_authority_survives_scoped_semantic_export_and_import
+  -j 2 -- --nocapture` selected one test and passed. A source initializer's
+  local retains its source owner, site ID, and declaration range through scoped
+  semantic-world export and binding-row import. This is not a full package
+  artifact or source-denied execution test.
+- PR3 source-index regression (2026-11-05):
+  `resolved_module_source_callables_publish_exact_formal_attachments` passed
+  (1 selected), covering primary and named initializer parameters and locals,
+  method parameters, and the receiver binding. The constructor identity test
+  and incremental source-shift regression also passed individually; the latter
+  compares the rebased source site ID, owner, and range with cold analysis.
+  The batch publication path scans the visible constructor table to reject
+  duplicate initializer products; a module-scoped index could reduce that
+  incremental cost. The separately exposed single-attachment API does not
+  accept constructor products and continues to fail closed for this bridge;
+  no production in-repository caller uses it. Neither limitation weakens the
+  tested batch attachment authority.
+- P2.T11 authority regression (2026-11-05):
+  `canonical_static_application_requires_imported_program_authority` passed
+  (1 selected). It checks distinct missing-definition and missing-program
+  errors for nested canonical execution and Apply specialization, checked-source
+  execution, and calls to canonical-only imported definitions. This does not
+  establish P2.T9's package acceptance. The existing
+  `checked_and_canonical_static_resolver_agree_on_proof_branch_and_missing_law`
+  regression also passed (1 selected).
+- P2.T9 retry after the source-attachment repair (2026-11-05): the named
+  source-denied test selected one test and failed in canonical Universe
+  publication, before provider construction. The previous `LineMap.init`
+  attachment failure did not recur. Publication now reports a declaration
+  dispatch callable without a canonical semantic signature:
+  `universe:collections.bytes::OpenMode.name` (instance getter). This result
+  does not exercise provider export or source-denied consumer specialization.
+  Source inspection identifies a separate stored-property publication gap:
+  the class surface includes the generated getter, while the declaration
+  callable query path does not publish its canonical signature. Export rejects
+  the missing authority. P2 remains BLOCKED/PARTIAL/BASELINE_BLOCKED.
 - Branch: `codex/proof-refinement-measure-integration`
 - Starting revision: `0f2d2f7b8e204e1e103ca2d01dae550d11d95cc8`
 - Pre-restoration strict G1 run: 8 errors. Three are
@@ -385,11 +467,12 @@ the selector conflicts requires an out-of-scope collection/API decision. The
 contract. Keep G1 strict and do not run artifact currentness. Resume P1 after
 the required prerequisite work or an explicit scope/specification amendment.
 
-P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, dependency, and
-checked-operation-authority tests passing. Its source-denied acceptance gate is
-blocked before provider build by the separate canonical source-binding
-publication defect in `LineMap.init`. Per the 2026-11-05 scope ruling, the
+P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, dependency, T11, and
+checked-operation-authority tests passing. The source-binding prerequisite
+PR3 is focused-tested. The source-denied acceptance retry did not report the
+previous `LineMap.init` error and stopped before provider build at the separate
+`OpenMode.name` canonical signature publication failure; classify that failure
+before retrying. Per the 2026-11-05 scope ruling, the
 27-row relational static-loop case and source/canonical parity remain separate
-P0 work; P2 must not restore syntax-authorized comparison lowering. Resume
-P2's source-denied exit gate after the binding prerequisite is repaired; do
-not fold either prerequisite into P2.
+P0 work; P2 must not restore syntax-authorized comparison lowering. Do not
+fold unrelated prerequisites into P2.

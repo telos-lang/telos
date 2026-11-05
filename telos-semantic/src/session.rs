@@ -9193,6 +9193,7 @@ impl SemanticWorkspaceSession {
                 && self.db.immutable_query_authority().is_none(),
             callable_analyses: &callable_analyses,
             callable_signatures: &callable_signatures,
+            constructor_initializations: &constructor_initializations,
             import_products: &input.import_products,
             require_canonical_import_products: input.require_canonical_import_products,
             linked: input.linked.as_ref(),
@@ -13163,6 +13164,7 @@ struct SourceSemanticIndexInputs<'a> {
     include_canonical_presentation_sources: bool,
     callable_analyses: &'a HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
     callable_signatures: &'a CallableSignatureTable,
+    constructor_initializations: &'a crate::signature::ConstructorInitializationTable,
     import_products: &'a BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>,
     require_canonical_import_products: bool,
     linked: &'a LinkedProgram,
@@ -13186,6 +13188,7 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         include_canonical_presentation_sources,
         callable_analyses,
         callable_signatures,
+        constructor_initializations,
         import_products,
         require_canonical_import_products,
         linked,
@@ -13199,6 +13202,13 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         import_sites_by_module,
         trait_surfaces,
     } = inputs;
+    let mut seen_constructor_initializers = BTreeSet::new();
+    let mut ambiguous_constructor_initializers = BTreeSet::new();
+    for (_, product) in constructor_initializations.iter() {
+        if !seen_constructor_initializers.insert(product.initializer.clone()) {
+            ambiguous_constructor_initializers.insert(product.initializer.clone());
+        }
+    }
     // Canonical Universe modules are source-owned presentation inputs: index
     // their declarations for navigation without linking or deeply analyzing
     // their bodies as part of an ordinary workspace update. On an incremental
@@ -13431,10 +13441,18 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         let Some(source) = index_sources.get(&module) else {
             continue;
         };
-        let mut module_analyses = analysis_callables
-            .get(&module)
-            .into_iter()
-            .flat_map(|callables| callables.iter())
+        // Source-authored callable identities are the canonical inventory for
+        // source/formal attachment. Some body analyses, notably initializer
+        // bodies, are not represented by a semantic-structure signature/body
+        // fingerprint key, even though the source scope and published
+        // analysis both use the exact same body identity. Retain the existing
+        // structure inventory for generated bodies, closures, and module
+        // entry points, and union the authored source callables before
+        // selecting their matching published analyses.
+        let mut candidate_callables = analysis_callables.get(&module).cloned().unwrap_or_default();
+        candidate_callables.extend(scope.callable_sources.keys().cloned());
+        let mut module_analyses = candidate_callables
+            .iter()
             .filter_map(|callable| {
                 callable_analyses.get(callable).or_else(|| {
                     let alternate_side = match callable.side {
@@ -13464,7 +13482,14 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                     .insert(analysis.callable.clone(), crate::identity::SourceOwner::Callable(source_callable));
             }
         }
-        let (shard, incidents) = crate::source_index::ModuleSourceIndex::from_scope_index_with_formal(scope, source, Some(&context), &module_analyses);
+        let (shard, incidents) = crate::source_index::ModuleSourceIndex::from_scope_index_with_formal(
+            scope,
+            source,
+            Some(&context),
+            &module_analyses,
+            constructor_initializations,
+            &ambiguous_constructor_initializers,
+        );
         index.replace_module_incidents(module.clone(), incidents);
         index.replace_module_shard(module, Arc::new(shard));
     }

@@ -5127,6 +5127,14 @@ fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &
             expected.hash(hasher);
             actual.hash(hasher);
         }
+        E::MissingStaticDefinition(id) => {
+            21u8.hash(hasher);
+            id.hash(hasher);
+        }
+        E::MissingCanonicalStaticProgram(id) => {
+            22u8.hash(hasher);
+            id.hash(hasher);
+        }
         E::UnsupportedOperation(id) => {
             9u8.hash(hasher);
             id.hash(hasher);

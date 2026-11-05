@@ -61,10 +61,9 @@ contains `NumberAdd`; this P0 issue remains separate from P2.
   and binder positions.
 - Source-backed static evaluation now maps `throw` to the same static-raise
   failure class used by canonical lowering.
-- The two tuple iterator construction sites use explicit
-  `TupleIterator<***Es>.call(self)` calls. This restores parseable Universe
-  source while preserving the intended primary `call` selector; complete-pack
-  inference remains unresolved and outside P1.
+- The private tuple iterator uses `TupleIterator<Source, ItemType>`, with the
+  tuple size and typed accessor supplied at construction. This removes the
+  complete-pack factory inference requirement without generalizing inference.
 
 ## Focused verification
 

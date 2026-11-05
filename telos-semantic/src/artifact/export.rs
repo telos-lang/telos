@@ -7969,6 +7969,55 @@ mod package_owned_identity_tests {
     use std::sync::Arc;
 
     #[test]
+    fn initializer_local_source_authority_survives_scoped_semantic_export_and_import() {
+        use crate::artifact::import::{ImportedCallableBindingSourceAuthority, import_callable_binding_rows, import_stable_callable_with_allocation_budget};
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("initializer_probe").unwrap()]));
+        let source: Arc<str> = Arc::from("class Probe { init Self(_ value) { let first = value } }\n");
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed)).unwrap().snapshot;
+        let (callable, binding) = snapshot.callable_analyses.iter().find_map(|(callable, analysis)| {
+            analysis.bindings.values().find(|binding| binding.name == "first").map(|binding| (callable, binding))
+        }).expect("initializer local exists");
+        let source_site = snapshot.source_index.source_site_for_binding(callable, binding.binding)
+            .expect("initializer local has exact source authority");
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
+            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
+            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
+            .expect("initializer local must have source authority at export");
+        let record = world.callable_analyses.iter().find(|record| record.bindings.iter().any(|binding| binding.name == "first"))
+            .expect("initializer analysis contains its local");
+        let (_, relocation) = TypeStore::import_type_graph(&world.type_graph, &limits).unwrap();
+        let rows = import_callable_binding_rows(record, &relocation, &mut AllocationBudget::new(1 << 20)).unwrap();
+        let local = rows.iter().find(|row| row.state.name == "first").expect("imported local");
+        let ImportedCallableBindingSourceAuthority::Source(imported_site) = &local.source_authority else {
+            panic!("imported local must retain source authority");
+        };
+        assert_eq!(imported_site.local, source_site.id.local);
+        let crate::identity::SourceOwner::Callable(source_owner) = &source_site.id.owner else {
+            panic!("initializer local must belong to its source callable");
+        };
+        let stable_owner = crate::metadata::stable_identity::to_stable_callable_with_context(source_owner, &identity);
+        let imported_owner = import_stable_callable_with_allocation_budget(&stable_owner, &mut AllocationBudget::new(1 << 20)).unwrap();
+        assert_eq!(imported_site.owner, crate::identity::SourceOwner::Callable(imported_owner));
+        let start = source.find("first").unwrap();
+        assert_eq!(local.formal_range, Some((start..start + "first".len()).into()));
+    }
+
+    #[test]
     fn scoped_package_semantic_and_query_exports_use_publishing_identity() {
         let project = ResolvedProjectId::from_raw(721);
         let module = ModuleId::resolved(

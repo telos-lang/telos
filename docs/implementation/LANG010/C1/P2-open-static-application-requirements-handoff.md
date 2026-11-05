@@ -15,23 +15,20 @@ continuation_base_head: f8c8d92368a3ddffb23dd22ab6146ac23bd0ebae
 ## Current state
 
 P2 is partial and blocked at its source-denied provider acceptance gate. The
-user decided to keep source-binding publication repair outside P2. Do not add
-that repair to P2 or weaken the acceptance test.
+source-binding publication repair was completed separately as LANG010.C1.PR3;
+do not weaken the acceptance test.
 
-The gate fails while building the full canonical Universe image, before it
-builds the provider package:
+The 2026-11-05 retry did not report the former `LineMap.init` failure. It
+failed while publishing the full canonical Universe image, before provider build:
 
 ```text
-callable: universe:text.line_map::LineMap.init
-binding: BindingId(1), name `sub`, range 1405..1408, origin BodyLocal
-failure: callable source binding lacks its canonical formal attachment
+callable: universe:collections.bytes::OpenMode.name (instance getter)
+failure: declaration dispatch callable has no canonical semantic signature
 ```
 
-The ownership question for this separate prerequisite is canonical formal
-binding attachment/publication for body locals. After that prerequisite is
-resolved, rerun the P2 source-denied gate once. Only then can provider artifact
-round-trip, provider source removal, consumer specialization, and source-free
-execution be evaluated.
+Classify the new publication failure separately. The retry did not evaluate
+provider artifact round-trip, provider source removal, consumer specialization,
+or source-free execution.
 
 ## Result-publication boundary
 
@@ -90,13 +87,16 @@ still needed to prove that the full artifact path preserves the same behavior.
   intrinsic authority. Track relational comparison semantics and matching
   source/canonical behavior as separate P0 work. P2 remains blocked on the
   independent `LineMap.init` body-local binding attachment prerequisite.
-- The source-denied gate has not reached provider build or source-denied
-  consumer execution.
+- T11 now propagates canonical authority through nested calls and residual
+  specialization, with explicit missing-definition and missing-program errors.
+  Its focused regression and the existing checked/canonical parity regression
+  passed. The source-denied gate has not reached provider build or consumer
+  execution.
 
 ## P1 state relevant to the shared worktree
 
-The tuple source now parses and expresses both iterator factories as explicit
-`TupleIterator<***Es>.call(self)` calls. The latest strict G1 census has four
+The private tuple iterator now uses `TupleIterator<Source, ItemType>` with a
+typed accessor, removing complete-pack inference from its factory. The latest strict G1 census has four
 errors: three `Iterable` conformance conflicts and one incomplete `TypeTest`
 conformance. The two tuple inference diagnostics are gone. These remaining
 errors are outside the accepted P1 scope; do not run artifact currentness while
@@ -122,10 +122,10 @@ G1 is nonzero.
    separate P0 work. Any source-side `<` support must use a checked canonical
    callable and explicitly authorized static operation; do not infer authority
    from syntax.
-2. Track and complete the canonical formal source-binding attachment repair as
-   a separate prerequisite.
-3. After the binding-publication prerequisite changes, rerun the exact P2
-   source-denied gate once. It must establish provider export, source removal,
-   consumer specialization, source-free loading, and execution.
+2. Classify the new `OpenMode.name` canonical signature publication failure;
+   keep it separate from P2 unless its ownership is established otherwise.
+3. Once its prerequisite is resolved, the P2 source-denied gate must establish
+   provider export, source removal, consumer specialization, source-free
+   loading, and execution.
 4. Keep P1's four-error G1 census and both P2/P0 blockers separate. Do not
    refresh the Universe artifact or claim P2 completion.
