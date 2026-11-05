@@ -198,7 +198,12 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
   }
 
-  iterator -> TupleIterator<***Es> = TupleIterator<***Es>.call(self)
+  iterator -> TupleIterator<Tuple<***Es>, Tuple<***Es>::Element> =
+    TupleIterator<Tuple<***Es>, Tuple<***Es>::Element>.call(
+      self,
+      self.size,
+      |source, index| source.rawAt(index)
+    )
 
   zipped -> TupleZipView = TupleZipView(self)
 
@@ -243,25 +248,30 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
   }
 }
 
-class TupleIterator<***Es: CompleteTypePack> {
-  mut _source: Tuple<***Es>
+// Keep the factory generic over ordinary source/item types so it does not
+// need to infer Tuple's CompleteTypePack; the accessor preserves Element.
+class TupleIterator<Source, ItemType> {
+  mut _source: Source
+  mut _size: Int
+  mut _at: (Source, Int) -> ItemType
   mut _index: Int
   mut _done: Bool
 
-
-  init Self(_ source: Tuple<***Es>) {
+  init Self(_ source: Source, _ size: Int, _ at: (Source, Int) -> ItemType) {
     _source = source
+    _size = size
+    _at = at
     _index = 0
     _done = false
   }
 
-  next -> Option<Tuple<***Es>::Element> {
+  next -> Option<ItemType> {
     if _done { return None }
-    if _index >= _source.size {
+    if _index >= _size {
       _done = true
       return None
     }
-    let mut value = _source[_index]
+    let mut value = _at.call(_source, _index)
     _index = _index + 1
     Some(value)
   }
@@ -269,14 +279,19 @@ class TupleIterator<***Es: CompleteTypePack> {
   iterator -> Self = self
 }
 
-impl<***Es: CompleteTypePack> CanonicalIterator for TupleIterator<***Es> {
-  type Item = Tuple<***Es>::Element
+impl<Source, ItemType> CanonicalIterator for TupleIterator<Source, ItemType> {
+  type Item = ItemType
 }
 
 impl<***Es: CompleteTypePack> CanonicalIterable for Tuple<***Es> {
   type Item = Tuple<***Es>::Element
-  type Iterator = TupleIterator<***Es>
-  iterator -> TupleIterator<***Es> = TupleIterator<***Es>.call(self)
+  type Iterator = TupleIterator<Tuple<***Es>, Tuple<***Es>::Element>
+  iterator -> TupleIterator<Tuple<***Es>, Tuple<***Es>::Element> =
+    TupleIterator<Tuple<***Es>, Tuple<***Es>::Element>.call(
+      self,
+      self.size,
+      |source, index| source.rawAt(index)
+    )
 }
 
 /// Strict zip produces runtime-shaped tuples because the input lane count is known only at runtime.

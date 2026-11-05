@@ -21,7 +21,7 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
-| LANG010.C1.P1 | Universe zero-diagnostic source authority and artifact currentness | BLOCKED | PARTIAL | BASELINE_BLOCKED | Latest G1 has 6 errors; artifact currentness deferred |
+| LANG010.C1.P1 | Universe zero-diagnostic source authority and artifact currentness | BLOCKED | PARTIAL | BASELINE_BLOCKED | Latest G1 has 4 out-of-scope errors after the tuple iterator source repair; artifact currentness deferred |
 | PROOF-REFINEMENT-MEASURE.P2 | Open static applications, proof evidence, dependency, and artifact stability | BLOCKED | PARTIAL | BASELINE_BLOCKED | Focused semantic gates pass; source-denied acceptance stops before provider build at missing `LineMap.init` local-binding attachment |
 
 ## Established constraints
@@ -75,9 +75,11 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `telos-semantic/tests/semantic/impls/queries.rs:1048` locks that behavior.
   The consultation's incompatible witness-precedence proposal remains
   rejected under the current specification.
-  The existing regression passes. The latest G1 has 6 errors whose compliant
-  repairs are outside the current P1 scope. P1 is therefore BLOCKED/PARTIAL;
-  keep G1 unchanged and defer artifact currentness.
+  The existing regression passes. At that point G1 had 6 errors; the two tuple
+  inference diagnostics were later removed by the bounded source repair below.
+  Four diagnostics remain whose compliant repairs are outside the current P1
+  scope. P1 is therefore BLOCKED/PARTIAL; keep G1 unchanged and defer artifact
+  currentness.
 - Native surface correction (2026-11-04): the migration had renamed the
   pre-existing ordinary `Selector.new(_)` and `SelectorPattern.new(_)` methods
   to a second `call(_)`, creating duplicate class-side selectors. Restore those
@@ -89,6 +91,14 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `LineMap.init`'s missing canonical attachment as part of open static
   applications; track it as a separate prerequisite before retrying P2's
   source-denied provider acceptance gate.
+- Tuple source repair (2026-11-05): replace the `CompleteTypePack`-parameterized
+  private `TupleIterator` with `TupleIterator<Source, ItemType>`, passing the
+  tuple size and typed `rawAt` accessor. This keeps the published iterator item
+  as `Tuple<***Es>::Element` and removes constructor inference for the pack
+  without changing checker inference. The existing runtime iteration test
+  consumes the committed artifact, so it does not exercise this source change;
+  a source-backed runtime check remains unavailable while artifact construction
+  is blocked by the separate source-binding prerequisite.
 
 ## Baseline and verification
 
@@ -220,7 +230,7 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   selected tests stop before fixture execution because the committed artifact's
   native-catalog fingerprint does not match this branch. Strict mode prevented
   regeneration, and `artifacts/universe.telosc` was not modified.
-- Latest strict G1 run (2026-11-04), after changing both tuple iterator
+- Earlier strict G1 run (2026-11-04), after changing both tuple iterator
   construction sites to explicit `TupleIterator<***Es>.call(self)` calls:
   `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
   -p telos-core --test core universe_source_analyzes_without_error_diagnostics
@@ -242,7 +252,8 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `TupleIterator<***Es>.call(self)` (at lines 201 and 279); clearing them
   requires `CompleteTypePack` inference through primary class factories, which
   remains outside P1 scope.
-- Current G1 confirmation (2026-11-05), after the latest P2 semantic changes:
+- Prior G1 confirmation (2026-11-05, before the tuple source repair), after
+  the latest P2 semantic changes:
   `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
   -p telos-core --test core universe_source_analyzes_without_error_diagnostics
   -j 2 -- --test-threads=1 --nocapture` selected one test and failed (0 passed,
@@ -251,6 +262,22 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `IndexedDict`, `Map`, and `StringByteSequence`; `TypeTest` for `Testable<B>`)
   and two underconstrained `CompleteTypePack` constructor calls in the tuple
   module. No new diagnostic family appeared.
+- Latest strict G1 after the tuple source repair (2026-11-05):
+  `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
+  -p telos-core --test core universe_source_analyzes_without_error_diagnostics
+  -j 2 -- --test-threads=1 --nocapture` selected one test and failed with four
+  errors; the two tuple `type.generic.underconstrained` diagnostics are gone:
+
+  | Module | Range | Code | Message |
+  |---|---:|---|---|
+  | `universe:collections.indexed_dict` | `6524..6896` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:collections.map` | `5214..5721` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:scalar.string` | `28432..28784` | `impl.conformance.incomplete` | conformance for `Iterable` does not satisfy all requirements |
+  | `universe:typing.types` | `801..839` | `impl.conformance.incomplete` | conformance for `TypeTest` does not satisfy all requirements |
+
+  G1 still fails because these four diagnostics remain. Their compliant repairs
+  require collection API/conformance work or runtime `Testable<B>` checker
+  migration, all explicitly excluded from the current P1 scope.
 - Artifact guard confirmation (2026-11-05):
   `shasum -a 256 artifacts/universe.telosc` reports
   `0b5600383dba69963f2756d2387d23e196657b33fe658cb6b6699ecfcc34150c`, matching
@@ -278,13 +305,13 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 
 ## Next action
 
-P1 is BLOCKED/PARTIAL with G1 FAIL at 6 errors. The three collection
-conformance diagnostics cannot be cleared by changing witness precedence under
-the accepted trait rule; resolving the selector conflicts requires an
-out-of-scope collection/API decision. The `TypeTest` conformance depends on the
-deferred runtime `Testable<B>` membership contract, and tuple construction
-still requires `CompleteTypePack` inference beyond this bounded explicit-call
-repair. Keep G1 unchanged and do not run artifact currentness. Resume P1 after
+P1 is BLOCKED/PARTIAL with G1 FAIL at 4 errors. The bounded tuple iterator
+source repair removed both `CompleteTypePack` inference errors without changing
+checker inference. The three collection conformance diagnostics cannot be
+cleared by changing witness precedence under the accepted trait rule; resolving
+the selector conflicts requires an out-of-scope collection/API decision. The
+`TypeTest` conformance depends on the deferred runtime `Testable<B>` membership
+contract. Keep G1 strict and do not run artifact currentness. Resume P1 after
 the required prerequisite work or an explicit scope/specification amendment.
 
 P2 is BLOCKED/PARTIAL with focused semantic, proof-scope, and dependency tests
