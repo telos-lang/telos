@@ -52,7 +52,9 @@ disagree.
 | [ratified/methods.md](ratified/methods.md) | L6 | typed `Method<H, Sel>`, `DynamicMethod`, `MethodTable`, typed attributes |
 | [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier |
 | [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
-| [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map |
+| [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map, operator decline |
+| [ratified/ellipsis.md](ratified/ellipsis.md) | — | `Ellipsis` as nullary `data`, the expression `...` |
+| [ratified/reflection-metadata.md](ratified/reflection-metadata.md) | L6 | module, package and project metadata as `data`, which reflection types stay live classes, `Attribute` as a trait |
 | [ratified/closure-labels.md](ratified/closure-labels.md) | — | labeled closure parameters |
 | [ratified/class-tower.md](ratified/class-tower.md) | — | `Any`, `Object`, `Value` and `Data`, what `===` means per stratum, kernel placement |
 | [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as traits, `Enum`, the `Variant` descriptor, variant classes and vocabulary |
@@ -161,6 +163,18 @@ disagree.
 | BW-073 | 2026-11-05 | `Live.of` is the one constructor, replacing `Live.abstract`. An object becomes concrete at its first `object()` or `build()`. |
 | BW-074 | 2026-11-05 | PROTO-NO-ASCEND: a handle gives no access to its parent's handle. PROTO-NO-CYCLE: `setParent` rejects cycles. |
 | BW-075 | 2026-11-05 | PROTO-OPEN-TYPE: proto surfaces and reified rows are always open, so `is Exact<…>` is false. New `Routed<D>` filters forwarded entries. |
+| BW-076 | 2026-11-05 | OP-DECLINE-NEVER, OP-DECLINE-INTERNAL: `unsupported()` is `Never`. It declines in a bilateral probe frame and raises elsewhere. The decline marker is VM-internal and `SemanticRoots.unsupported` is removed. Completes BW-049. |
+| BW-077 | 2026-11-05 | `Unsupported` becomes a sum, `Member(receiver, selector)` and `Operands(operator, left, right)`. `UnsupportedOperation` maps to `Operands` (OP-DECLINE-EXHAUSTED). Amends core-errors.md. |
+| BW-078 | 2026-11-05 | UNIMPL-HOLDER: `Unimplemented.holder` is the declaring type. UNIMPL-SEPARATE: it stays a separate type from `Unsupported`. |
+| BW-079 | 2026-11-05 | ELL-NULLARY-DATA, ELL-NO-ROOT: `Ellipsis` is nullary `data`. The `ellipsis` global, `Ellipsis.instance` and `SemanticRoots.ellipsis` are removed. |
+| BW-080 | 2026-11-05 | ELL-VALUE-ONLY: only the expression `...` evaluates to `Ellipsis()`. Pattern and type-level ellipses are not reified as it. |
+| BW-081 | 2026-11-05 | REFL-CLASS-TEST: a reflection type is a class only if it is a live handle. `Module`, `Package` and `Project` stay classes. Everything else is `data`. |
+| BW-082 | 2026-11-05 | REFL-VALUE-DATA: module, package and project metadata is `native data`. `Uri` is one canonical text component. New `UriSyntaxError`. |
+| BW-083 | 2026-11-05 | REFL-IDENTITY-OPAQUE: `ModuleIdentity`, `PackageIdentity` and `ProjectIdentity` are `data` with an `internal` constructor and no public components. `ProjectIdentity` exposes `isStable`. |
+| BW-084 | 2026-11-05 | REFL-EXPORT-SPLIT: `Export` is a descriptor without a value. `Module#export(_:)` reads the live value. `ExportTable` and `ChildModuleTable` become `Map`s. |
+| BW-085 | 2026-11-05 | REFL-DEP-ENUMS: `DependencyPhase` and `DependencyReason` replace the hardcoded `#runtime` and `#selectiveValueImport` symbols. |
+| BW-086 | 2026-11-05 | REFL-ATTRIBUTE-TRAIT: `Attribute` is a marker trait, so `data` types can be attributes. |
+| BW-087 | 2026-11-05 | REFL-NO-INTERNAL-RESULT: typing result sums drop the internal-failure cases. The rest of `typing/` is deferred behind probe 06. |
 | BW-088 | 2026-11-05 | TOWER-ROOT, TOWER-STRATA: `Any` is the root class, with kernel strata `Object` and `Value`. TOWER-NO-CROSS: superclass edges never cross strata. |
 | BW-089 | 2026-11-05 | VALUE-EGAL: `===` is allocation identity on `Object` and structural on `Value`. VALUE-NO-MUTATION, VALUE-NO-COPY: values have no in-place mutation, `copy` or `clone`. |
 | BW-090 | 2026-11-05 | DATA-MEMBERSHIP: `Data` holds every `data` declaration whose declared components are its complete state. DATA-DERIVED: the compiler derives metadata, and `==`, `hash` and `toString` are inherited natives. DATA-NO-CLASS: `data class` is not a category. |
@@ -176,6 +190,9 @@ disagree.
 
 ## Open
 
+- **`typing/` reflection types.** Blocked on probe 06: `Type` versus
+  `TypeDescriptor`, and the missing `Dynamic`, type-lambda and `Self` cases.
+  See [reflection-metadata.md](ratified/reflection-metadata.md#deferred).
 - **`Proto.of<T>()` interface-first mode.** It would remove `self` annotations
   and allow self-returning methods, if a protocol mentioning itself doesn't
   threaten `<:` decidability.

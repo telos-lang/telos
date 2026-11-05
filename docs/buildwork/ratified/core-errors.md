@@ -4,6 +4,10 @@ Status: ratified 2026-11-04. Closes G5. Completes [errors.md](errors.md) by
 converting every remaining universe error class to `data`, and by classifying
 each VM `RuntimeError` variant (`telos-core/src/error.rs`).
 
+Amended 2026-11-05 (BW-076 to BW-078): `Unsupported` becomes a two-case sum,
+`Unimplemented.holder` is pinned to the declaring type, and the bilateral
+operator decline marker becomes VM-internal (OP-DECLINE-NEVER).
+
 ## Conversion rules
 
 - **ERR-SUBCLASS-TO-TRAIT.** An old error subclass hierarchy that callers
@@ -18,7 +22,8 @@ each VM `RuntimeError` variant (`telos-core/src/error.rs`).
   per-case payloads.
 - **ERR-NO-SINGLETONS.** Sentinel singletons (`Unimplemented.instance`, the
   `unsupported` constant) are removed. Each raise builds a value carrying its
-  context. `data` equality makes identity sentinels unnecessary.
+  context. `data` equality makes identity sentinels unnecessary. The bilateral
+  operator decline marker is not a surface value either (OP-DECLINE-NEVER).
 - **ERR-FATAL-NOT-ERROR.** A VM internal-invariant failure is not an `Error`.
   It is not catchable, and it aborts the fiber with a diagnostic. Only
   `Error` values unwind through `on(_)`.
@@ -141,6 +146,12 @@ data SelectorFormationError {
 }
 ```
 
+```telos
+/// URI text did not parse (reflection-metadata.md).
+data UriSyntaxError(position: TextPosition, reason: String)
+impl Error + ParseFailure for UriSyntaxError { message -> String { … } }
+```
+
 `IntParseError`, `FloatParseError` and `BoolParseError` become
 `ValueParseError`. Catch with `on(ValueParseError)` and match on `target`, or
 with `on(ParseFailure)`.
@@ -184,10 +195,30 @@ data ContractKind { Precondition, Postcondition, Invariant }
 
 ```telos
 /// A declared member has no implementation yet.
+/// `holder` is the type that *declares* the member, not the receiver's type
+/// (UNIMPL-HOLDER), matching the holder of `Method<H, Sel>` (methods.md).
 data Unimplemented(holder: TypeDescriptor, selector: Selector)
+impl Error for Unimplemented {
+  message -> String { "\(holder).\(selector) is not implemented" }
+}
 
 /// The receiver intentionally does not support the operation.
-data Unsupported(receiver: TypeDescriptor, selector: Selector)
+data Unsupported {
+  /// A member the receiver's type deliberately lacks. `receiver` is the
+  /// receiver's runtime type.
+  Member(receiver: TypeDescriptor, selector: Selector)
+  /// A bilateral operator whose direct and reflected candidates both declined.
+  /// The reflected selector is derivable from `operator`.
+  Operands(operator: Selector, left: TypeDescriptor, right: TypeDescriptor)
+}
+impl Error for Unsupported {
+  message -> String {
+    match self {
+      Unsupported::Member(r, s)      => "\(r) does not support \(s)"
+      Unsupported::Operands(o, l, r) => "unsupported operands for \(o): \(l) and \(r)"
+    }
+  }
+}
 
 /// An operation exceeded its time budget.
 data Timeout(after: Duration, operation: Option<Selector>)
@@ -209,8 +240,43 @@ data ResourceExhausted {
 data EntropyError(osCode: Option<Int>)
 ```
 
-- `unimplemented()` and `unsupported()` become intrinsic helpers. They raise
-  with `holder`, `receiver` and `selector` filled from the raising frame.
+- `unimplemented()` and `unsupported()` become intrinsic helpers of type
+  `Never`. They fill `holder`, `receiver` and `selector` from the raising
+  frame (REIFY-FRAME). Neither type has an instance, `call` or global.
+- `Unimplemented` and `Unsupported` stay separate types (UNIMPL-SEPARATE):
+  tests and tooling catch the first to skip stubs, while the second is a
+  legitimate runtime answer. Neither joins a grouping trait, since nothing
+  catches them hierarchically.
+- `IoErrorKind::Unsupported` (errors.md) is a platform kind of `IoError`. It
+  is not caught by `on(Unsupported)`.
+
+### Operator decline
+
+Bilateral operators (`+`, `<=>` and the like) let a candidate decline an
+operand pair so the VM tries the reflected candidate. The decline signal is
+not a surface value.
+
+- **OP-DECLINE-NEVER.** `unsupported()` behaves like a `return` from the
+  enclosing method and has type `Never`. Its effect depends on how the frame
+  was entered:
+
+  | Entry | Effect of `unsupported()` |
+  |---|---|
+  | Bilateral probe (`TryInvokeExact`) | The frame returns the VM-internal decline marker. `JumpIfUnsupported` branches on it. |
+  | Any other send, e.g. `a.+(b)` | Raises `Unsupported::Member(receiver, selector)`, filled from the frame. |
+
+- **OP-DECLINE-INTERNAL.** The decline marker has no class and cannot be
+  named, stored, returned, or compared by user code. The VM root
+  `SemanticRoots.unsupported` is removed. Native primitives decline through
+  the same internal channel. A decline that reaches a non-probe return
+  boundary is converted to `Unsupported::Member`.
+- **OP-DECLINE-EXHAUSTED.** When both candidates decline or are absent,
+  `RaiseUnsupported` raises `Unsupported::Operands(operator, left, right)`.
+- A closure inside an operator body that calls `unsupported()` uses the
+  existing non-local `return` path to the enclosing method.
+
+Gate: `scripts/bench.sh vm` and the Wren comparisons, because native return
+paths and operator dispatch change.
 - `UseAfterCloseError` and the stream errors already live in `StreamError`
   (errors.md).
 
@@ -226,7 +292,7 @@ data EntropyError(osCode: Option<Int>)
 | `SelectorPatternMismatch` | `DynamicFamily` only: `TypeError(site: Argument(…))` |
 | `StrictZipLengthMismatch` | `ZipLengthMismatch` |
 | `PatternMismatch` | `MatchError` |
-| `UnsupportedOperation` | `Unsupported` |
+| `UnsupportedOperation` | `Unsupported::Operands` |
 | `ResourceLimit`, `ListCapacityLimit`, `ListAllocationFailure`, `ByteBufferLimit`, `ByteBufferAllocation`, `DepthExceeded`, `OptionNestingLimit`, `SendArityExceedsLimit` | `ResourceExhausted` cases |
 | `UndefinedVariable`, `UninitializedBinding`, `UninitializedField` | compile-time in typed code. Under `Dynamic` or tooling, they are fatal (ERR-FATAL-NOT-ERROR). |
 | `InvalidSetSuper`, `InvalidSetClass`, `FrozenNamespace`, `NotAllowed`, `InvalidSuperClass`, `IncompatibleMethodLayout`, `DuplicateRestMethodFamily` | tooling or declaration time: raised as `AccessError` under tooling authority, otherwise rejected at compile or link time |
@@ -267,3 +333,8 @@ migration.
 | ERR-NO-SINGLETONS | no sentinel error singletons; every raise carries context |
 | ERR-FATAL-NOT-ERROR | internal VM faults are fatal, never `Error` values |
 | ERR-TYPED-AWAY | failures impossible in typed code surface only on Dynamic paths, as `TypeError`, `ArgumentError` or `MessageNotUnderstood` |
+| OP-DECLINE-NEVER | `unsupported()` is `Never`: it declines in a bilateral probe frame and raises `Unsupported::Member` elsewhere |
+| OP-DECLINE-INTERNAL | the decline marker is VM-internal and never a surface value |
+| OP-DECLINE-EXHAUSTED | both candidates declining raises `Unsupported::Operands` |
+| UNIMPL-HOLDER | `Unimplemented.holder` is the declaring type |
+| UNIMPL-SEPARATE | `Unimplemented` and `Unsupported` stay separate types |
