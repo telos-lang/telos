@@ -40,6 +40,33 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
 
 ## Consultation / amendment ledger
 
+- PR4 fingerprint consultation (2026-11-05): the existing declaration-surface
+  fingerprint omits stored-property backing relationships and hashes only the
+  projected callable signatures. The full generated signatures carry additional
+  semantic fields. Amend PR4 T3 to fingerprint the surface, including stored
+  property relationships, and the sorted generated signatures. Canonical-image
+  reconciliation must verify the same product against final snapshot signatures;
+  portable callable-signature rows remain the source-free authority. Cover
+  backing changes, projection collisions, and incremental/cold parity. Do not
+  publish the expanded product under the old surface-only fingerprint.
+- PR4 closed (2026-11-05): portable identity design resolved by deriving
+  generated stored-property accessor ids from `surface.stored_properties`
+  (now fingerprinted) and fingerprinting the full signatures through them;
+  see the PR4 plan resolution. P2.T9
+  (`telos-core/tests/core/modules/static_callable_artifact.rs`) now passes
+  `OpenMode.name` and stops at a new artifact-export blocker:
+  `build full Universe artifact: Artifact(Allocation(Exhausted))` from
+  `package_chain_support::full_universe`. Owning layer: artifact export
+  (allocation/validation limits). Not patched; Track B not started.
+- PR4 continuation blocker (2026-11-05, superseded above): generated accessor membership cannot
+  be reconstructed safely from query dependency edges. Freeze can reject a
+  callable-signature child while retaining its surface, and explicit signatures
+  can also depend on surfaces. The adviser recommends validating every generated
+  child before retaining its parent and explicitly carrying the generated IDs
+  in the portable product or another canonical snapshot-owned representation.
+  The portable representation and migration remain to be designed. PR4 remains
+  partial and unverified; the worktree contains unfinished, non-compiling PR4
+  edits and draft tests. Do not proceed to P2.T9 or Track B until PR4 is closed.
 - P1.A1 (2026-11-04; user-directed): finish the primary `call(...)` migration
   end to end. This includes native primitive selector bindings and the focused
   runtime/editor fixtures that depend on them. Preserve `call(...)` as the
