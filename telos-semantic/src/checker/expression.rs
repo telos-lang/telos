@@ -381,6 +381,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         Expr::Var { value, range } => {
             if let Some(fact) = ctx.lookup_local(value) {
                 let mut typed = TypedExpression::new(fact.knowledge.clone().with_range(*range));
+                // Reading a `Dynamic` binding crosses no boundary. The send or
+                // relation that later relies on the value records its own.
+                typed.status = AnalysisStatus::Ready;
                 typed.denotation = fact.denotation;
                 if let Some(info) = ctx.lookup_binding_info(value) {
                     let binding_id = info.id;
