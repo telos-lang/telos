@@ -313,6 +313,13 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   result kind, and relocated type through canonical-program export/import.
   This exercises the semantic codec directly; it does not establish a complete
   validated package artifact or source-denied provider acceptance.
+- P2 open-application type-graph export/import (2026-11-05):
+  `open_static_application_survives_export_and_import_in_generic_signature`
+  passes (1/1). It exports and reconstructs canonical and scoped
+  `StaticApplication` forms in a generic type-lambda signature, preserving the
+  static-definition identity, ordered parameters, Type result kind, and binder
+  positions. This closes a focused type-graph codec gap but does not establish
+  callable-signature package import or source-denied provider acceptance.
 - P2 result-publication audit (2026-11-05): checked and canonical programs
   publish the proof predicate, while consumed branch evidence remains in the
   evaluator-local trusted context. When that evidence refines a projection,

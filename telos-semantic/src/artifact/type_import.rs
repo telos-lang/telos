@@ -1666,6 +1666,136 @@ mod tests {
     }
 
     #[test]
+    fn open_static_application_survives_export_and_import_in_generic_signature() {
+        use crate::identity::{DeclarationId, ModuleId};
+        use telos_type_meta::identity::StableProjectRef;
+
+        let definition = DeclarationId::new(ModuleId::universe_root(), "Pick".into());
+        let mut source = TypeStore::new();
+        let first_parameter = source.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(definition.clone()),
+            0,
+            "A",
+            KindId::TYPE,
+        ));
+        let second_parameter = source.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(definition.clone()),
+            1,
+            "B",
+            KindId::TYPE,
+        ));
+        let first_argument = source.parameter_form(first_parameter);
+        let second_argument = source.parameter_form(second_parameter);
+        source.intern_with_kind(
+            TypeData::StaticApplication {
+                definition: definition.clone(),
+                arguments: vec![first_argument, second_argument].into_boxed_slice(),
+                result_kind: KindId::TYPE,
+            },
+            KindId::TYPE,
+        );
+
+        let first_bound = source
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let second_bound = source
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::Bound { depth: 0, index: 1 });
+        let signature_body = source.arena_mut().intern_scoped(ScopedTypeData::StaticApplication {
+            definition: definition.clone(),
+            arguments: vec![first_bound, second_bound].into_boxed_slice(),
+            result_kind: KindId::TYPE,
+        });
+        source.lambda(
+            vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(),
+            signature_body,
+            KindId::TYPE,
+        );
+
+        let stable_definition = crate::metadata::stable_identity::to_stable_declaration(&definition);
+        let StableProjectRef::Builtin { .. } = &stable_definition.module.project else {
+            panic!("Universe declaration should have a builtin stable project identity");
+        };
+        let mut module_world = super::super::identity::empty_owner_inputs().0;
+        module_world.external_projects.push(stable_definition.module.project.clone());
+        let projects = telos_modules::ProjectUniverse::new();
+        let graph = source
+            .project_artifact(
+                &Default::default(),
+                crate::metadata::stable_identity::StableIdentityContext::new(&projects),
+            )
+            .expect("export open static application");
+        let owners = StableOwnerCatalog::new(&module_world, &projects).expect("allowed Universe owner");
+        let mut budget = AllocationBudget::new(1024 * 1024);
+        let imported = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget)
+            .expect("import open static application");
+
+        let application_index = graph
+            .types
+            .iter()
+            .position(|entry| matches!(
+                &entry.form,
+                TypeV1::StaticApplication { definition: owner, arguments, .. }
+                    if owner == &stable_definition && arguments.len() == 2
+            ))
+            .expect("exported canonical StaticApplication");
+        let application = imported.types[application_index];
+        let TypeData::StaticApplication {
+            definition: imported_definition,
+            arguments,
+            result_kind,
+        } = imported.store.get(application)
+        else {
+            panic!("expected imported canonical StaticApplication");
+        };
+        assert_eq!(imported_definition, &definition);
+        assert_eq!(*result_kind, KindId::TYPE);
+        let parameter_indices = arguments
+            .iter()
+            .map(|argument| {
+                let TypeData::Parameter(parameter) = imported.store.get(*argument) else {
+                    panic!("static application argument must remain a type parameter");
+                };
+                let parameter = imported.store.type_parameter(*parameter);
+                assert_eq!(parameter.owner, TypeParameterOwner::Declaration(definition.clone()));
+                parameter.index
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(parameter_indices, [0, 1], "argument order must survive export/import");
+
+        let signature_index = graph
+            .types
+            .iter()
+            .position(|entry| matches!(&entry.form, TypeV1::Lambda { .. }))
+            .expect("exported generic signature lambda");
+        let TypeData::Lambda(lambda_id) = imported.store.get(imported.types[signature_index]) else {
+            panic!("expected imported generic signature lambda");
+        };
+        let lambda = imported.store.arena().get_lambda(*lambda_id);
+        assert_eq!(lambda.parameter_kinds.as_ref(), &[KindId::TYPE, KindId::TYPE]);
+        assert_eq!(lambda.result_kind, KindId::TYPE);
+        let ScopedTypeData::StaticApplication {
+            definition: imported_definition,
+            arguments,
+            result_kind,
+        } = imported.store.arena().get_scoped(lambda.body)
+        else {
+            panic!("expected StaticApplication in imported generic signature");
+        };
+        assert_eq!(imported_definition, &definition);
+        assert_eq!(*result_kind, KindId::TYPE);
+        assert_eq!(arguments.len(), 2);
+        assert!(matches!(
+            imported.store.arena().get_scoped(arguments[0]),
+            ScopedTypeData::Bound { depth: 0, index: 0 }
+        ));
+        assert!(matches!(
+            imported.store.arena().get_scoped(arguments[1]),
+            ScopedTypeData::Bound { depth: 0, index: 1 }
+        ));
+    }
+
+    #[test]
     fn reconstructs_exact_types_from_the_paired_value_graph() {
         use crate::static_value::StaticValueData;
 

@@ -6,7 +6,7 @@ verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 source_test_base_head: 4d029b722e32bc9cd96107ac9c562ca5fecbcf23
 previous_handoff_head: 07f87db0f242702a3984962ade725cd38c170070
-continuation_base_head: 603cf3bd145415e91b56651d7bf9b5fe8aa40718
+continuation_base_head: f8c8d92368a3ddffb23dd22ab6146ac23bd0ebae
 ---
 
 # P2 walkthrough — partial execution
@@ -55,7 +55,10 @@ contains `NumberAdd`; this P0 issue remains separate from P2.
   continuation coverage also checks canonical-program artifact round-trip of a
   `Conforms` predicate, nested static-definition invalidation, source/canonical
   result and failure parity, and trusted-proof retention in residual
-  fingerprints.
+  fingerprints. A type-graph export/import regression also covers an open
+  `StaticApplication` in canonical and scoped forms inside a generic type-lambda
+  signature, preserving declaration identity, ordered arguments, result kind,
+  and binder positions.
 - Source-backed static evaluation now maps `throw` to the same static-raise
   failure class used by canonical lowering.
 - The two tuple iterator construction sites use explicit
@@ -97,6 +100,16 @@ RUSTFLAGS='' cargo test -p telos-semantic --test semantic checked_and_canonical_
 RUSTFLAGS='' cargo test -p telos-semantic --lib residual_fingerprint_preserves_trusted_proof_dependency -j 2 -- --test-threads=1 --nocapture
 RUSTFLAGS='' cargo test -p telos-semantic --lib canonical_program_artifact_round_trip_preserves_conformance_predicate -j 2 -- --test-threads=1 --nocapture
 ```
+
+The generic-signature type-graph round-trip check passed:
+
+```sh
+RUSTFLAGS='' cargo test -p telos-semantic --lib open_static_application_survives_export_and_import_in_generic_signature -j 2 -- --test-threads=1 --nocapture
+```
+
+It selected one test and passed. This verifies type-graph export/import only;
+callable-signature package import and source-denied consumer execution remain
+unverified.
 
 All four selected exactly one test and passed. The artifact regression covers
 the canonical-program type/operation codec in process; it does not construct a

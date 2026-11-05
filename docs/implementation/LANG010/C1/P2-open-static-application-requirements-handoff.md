@@ -7,7 +7,7 @@ verification: BASELINE_BLOCKED
 branch: codex/proof-refinement-measure-integration
 source_test_base_head: 4d029b722e32bc9cd96107ac9c562ca5fecbcf23
 previous_handoff_head: 07f87db0f242702a3984962ade725cd38c170070
-continuation_base_head: f84176103e12d34b904683069e91e98d6267e038
+continuation_base_head: f8c8d92368a3ddffb23dd22ab6146ac23bd0ebae
 ---
 
 # P2 handoff — source-binding prerequisite remains separate
@@ -62,6 +62,12 @@ still needed to prove that the full artifact path preserves the same behavior.
   proof predicate, its stable owner, its result kind, and relocated type IDs.
   This is a codec-level check; full package validation and source-denied
   consumer execution remain unverified.
+- `open_static_application_survives_export_and_import_in_generic_signature`
+  passes (1/1). It exercises `TypeStore::project_artifact` followed by type
+  graph reconstruction and checks canonical application identity, ordered
+  parameter arguments, Type result kind, and scoped binder positions in a
+  generic type-lambda signature. Callable-signature package import and the
+  source-denied consumer path remain unverified.
 - Canonical static lowering now requires a unique ready checked expression and
   exact checked static-operation authority for arithmetic. Only the existing
   `NumberAdd` intrinsic is accepted. Ready undispatched `and`/`or` remain
