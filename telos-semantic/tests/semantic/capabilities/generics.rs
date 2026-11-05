@@ -99,6 +99,31 @@ class Probe {
     f.assert_no_error_diagnostics();
 }
 
+/// LAW: an expected sequence family reaches a bracket literal through a generic
+/// parameter, and the phase default still applies without one (TDR-0091).
+#[test]
+fn expected_result_family_selects_bracket_literal_through_generic_parameter() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  Self.id<T>(_ value: T) -> T { value }
+
+  Self.run() -> Unit {
+    let viaList: List<Int> = Probe.id([1])
+    let viaArray: Array<Int> = Probe.id([1])
+    let unexpected = Probe.id([1])
+  }
+}
+"#,
+    );
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    let of_int = |family: &str| crate::semantic::support::applied(family, [crate::semantic::support::nominal("Int")]);
+    f.assert_type(f.binding(run, "viaList").current.ty().expect("list"), of_int("List"));
+    f.assert_type(f.binding(run, "viaArray").current.ty().expect("array"), of_int("Array"));
+    f.assert_type(f.binding(run, "unexpected").current.ty().expect("default"), of_int("Array"));
+    f.assert_no_error_diagnostics();
+}
+
 /// A genuinely blocked argument still blocks the containing generic call,
 /// even when another argument fully determines its result parameter.
 #[test]

@@ -1867,6 +1867,9 @@ fn apply_generic_callable_in_context(
     // result carries no callable payload (`Rule<Text, T>.new |cursor| ...`):
     // otherwise its parameters bind untyped, and sends through them lose the
     // conformance evidence their callees' `where` clauses require.
+    // A bracket literal needs it when the result names a sequence family:
+    // TDR-0091 lets an expected family select the literal's family, and without
+    // the seed `keep([1])` against `List<Int>` defaults to Array and conflicts.
     let expected_result_seeded = if row_session.is_none() {
         let is_variant_constructor = target
             .target
@@ -1876,7 +1879,8 @@ fn apply_generic_callable_in_context(
             && (is_variant_constructor
                 || target.data_constructor_shape.is_some()
                 || expected_type_contains_callable_payload(ctx.store, expected_ty)
-                || arguments_contain_contextual_block(args))
+                || arguments_contain_contextual_block(args)
+                || (arguments_contain_contextual_sequence(args) && ctx.is_sequence_family_type(expected_ty)))
         {
             let lexically_equivalent = session_handle
                 .borrow()
@@ -3114,6 +3118,12 @@ fn arguments_contain_contextual_block(arguments: &[ApplicationArgument<'_>]) -> 
         }
         _ => false,
     })
+}
+
+fn arguments_contain_contextual_sequence(arguments: &[ApplicationArgument<'_>]) -> bool {
+    arguments
+        .iter()
+        .any(|argument| matches!(argument.expression(), Some(Expr::BracketLiteral(literal)) if literal.head.is_none()))
 }
 
 fn expected_type_contains_callable_payload(store: &TypeStore, ty: TypeId) -> bool {

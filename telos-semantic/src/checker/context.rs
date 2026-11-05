@@ -2421,6 +2421,13 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    /// Returns whether `ty` applies the `List`, `Array`, or `Vector` family.
+    pub(crate) fn is_sequence_family_type(&self, ty: TypeId) -> bool {
+        self.store.applied_nominal_static_parts(ty).is_some_and(|(declaration, arguments)| {
+            !arguments.is_empty() && (declaration == self.core_ids.list || declaration == self.core_ids.array || declaration == self.core_ids.vector)
+        })
+    }
+
     /// Resolves one expression type form without enforcing proper `Type` kind.
     ///
     /// Type-form expressions may denote constructors or lambdas. Their value
