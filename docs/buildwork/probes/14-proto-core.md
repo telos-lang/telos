@@ -229,7 +229,7 @@ class P { Self.bad(_ b: B<String>) -> Int { b.need() } }
 | f | `S <: R` with structural `R`, `S` | `Box<{x: Int}, {y: Int}>.open()` through aliases | **accepted**, no diagnostic (*observed*) |
 
 So only the `<:` form is unenforced, and only for a member's `where` over owner parameters. The
-same gap affects `build()` and `object()` in [proto.md](../ratified/proto.md), whose
+same gap affects `build()` and `object()` in [proto.md](../proto/proto.md), whose
 `where P <: Q` has this form.
 
 Then measure the damage. This variant relies on the bound in its body.

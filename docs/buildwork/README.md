@@ -6,8 +6,9 @@ Bounded architectural specification work.
 - `ratified/` holds decided, concise specs.
 - `probes/` holds specified experiments and open hypotheses. It decides nothing.
 
-**Authority.** Files in `ratified/` and this README override the canonical specs
-under `docs/specs` wherever they disagree.
+**Authority.** Files in `ratified/`, the ratified proto text at `proto/proto.md`,
+and this README override the canonical specs under `docs/specs` wherever they
+disagree.
 
 ## Principles
 
@@ -52,7 +53,7 @@ under `docs/specs` wherever they disagree.
 | [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
 | [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map |
 | [ratified/closure-labels.md](ratified/closure-labels.md) | — | labeled closure parameters |
-| [ratified/proto.md](ratified/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
+| [proto/proto.md](proto/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
 
 ## Implementation order
 

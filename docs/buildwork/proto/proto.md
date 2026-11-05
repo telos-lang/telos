@@ -1,9 +1,12 @@
 # `proto`: prototype-based inheritance
 
 Status: ratified 2026-11-05. Target package: `packages/proto`. Builds on
-[surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md),
-[typed-interception.md](typed-interception.md), [reified-types.md](reified-types.md)
-and [closure-labels.md](closure-labels.md). Nothing here has been compiled, and the
+[../ratified/surfaces.md](../ratified/surfaces.md),
+[../ratified/typed-dispatch.md](../ratified/typed-dispatch.md),
+[../ratified/typed-interception.md](../ratified/typed-interception.md),
+[../ratified/reified-types.md](../ratified/reified-types.md)
+and [../ratified/closure-labels.md](../ratified/closure-labels.md). Nothing here
+has been compiled, and the
 soundness argument below is a sketch, not a proof.
 
 Prototypes with live object delegation, in two layers:
@@ -289,7 +292,7 @@ Failures therefore happen at mutation points, never at sends.
 
 | Addition | Purpose |
 |---|---|
-| Closure labels ([closure-labels.md](closure-labels.md)) | labeled routes as closures |
+| Closure labels ([../ratified/closure-labels.md](../ratified/closure-labels.md)) | labeled routes as closures |
 | `Entry<Sel, R>` | one-entry row with a computed key |
 | `SetterOf<Sel>` | type-level selector function, possibly a `const` |
 | `Tr::Provided` | the provided part of a trait's surface |
