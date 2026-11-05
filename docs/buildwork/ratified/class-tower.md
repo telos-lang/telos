@@ -1,0 +1,186 @@
+# Class tower
+
+Status: ratified 2026-11-05. Requires amendments to TDR-0035 (the root class)
+and TDR-0080 §1 (the category table). Built on by
+[sums-and-variants.md](sums-and-variants.md) and
+[recognized-products.md](recognized-products.md).
+
+One dispatch model covers every value. Two strata differ in what sameness means.
+
+```text
+Any                                  answers the universal protocol
+├── Object                           identity is the allocation
+│   ├── Behavior
+│   │   ├── Class
+│   │   └── Metaclass
+│   └── every `class` declaration, except KERNEL-VALUE
+└── Value                            identity is structure; immutable
+    ├── Number (Int, Float)          kernel opaque values
+    ├── String, Symbol
+    └── Data                         state is exactly the declared components
+        ├── Tuple, Record, Pack      recognized products
+        ├── Point, Rational …        product declarations
+        └── Enum                     every sum root
+            └── Option<T>
+                ├── Option::Some     variant classes
+                └── Option::None
+```
+
+## Where a fact lives
+
+| Fact | Lives in | Because |
+|---|---|---|
+| Unconditional law about every instance | the hierarchy | fixed at declaration, so the runtime can rely on it at construction |
+| Opt-in capability | a trait | can be added later by `impl` |
+| Property of an applied type (deep immutability, derivable `Hash`) | a derived trait | varies with type arguments |
+
+- **TOWER-LAWS.** A superclass edge asserts that every law of the parent holds
+  for the child, so laws only get stronger going down. A node exists only if it
+  carries a law, or a protocol defined by that law, that no sibling shares.
+
+## Roots
+
+- **TOWER-ROOT.** `Any` is both the root class and the top type. A
+  `native primitive class Any` replaces `intrinsic data Any` in
+  `typing/types.telos`, and `TypeDescriptor::Top` still denotes it. `Object`'s
+  superclass becomes `Any`, and `Any class`'s superclass is `Class`. `Never`
+  stays a classifier with no instances.
+- **TOWER-STRATA.** Only the kernel declares direct subclasses of `Any`: today
+  `Object` and `Value`. As types, `Any = Object ⊎ Value` and
+  `Object ⊓ Value = Never`. A further stratum needs an amendment.
+- **TOWER-NO-CROSS.** Superclass edges never cross strata. A class written under
+  the object laws may mutate `self` or key on its identity, which a value can't
+  honor. An identity class under a value would break its closed state. Traits
+  share behavior across strata.
+- **TOWER-IMPLICIT.** Declarations never name these roots. `class` defaults to
+  `Object`, product `data` sits under `Data`, and sum `data` sits under `Enum`.
+  `data` takes no `is`. `Value`, `Data` and `Enum` have no source subclasses:
+  the compiler parents them.
+- **TOWER-DEPTH.** A variant class is at most five edges below `Any`, so subtype
+  tests in the Value stratum use a constant-size display.
+
+Classes are objects, so every metaclass chain reaches `Object` through `Class`:
+
+```text
+Option class → Enum class → Data class → Value class → Any class → Class → Behavior → Object → Any
+Account class →                         Object class → Any class → Class → Behavior → Object → Any
+```
+
+## Identity
+
+- **VALUE-EGAL.** `===` holds exactly when no operation can tell its operands
+  apart. It can't be overridden.
+
+  ```text
+  x === y  ⟺  stratum(x) = stratum(y) ∧
+              Object:  same allocation
+              Value:   same exact type ∧ corresponding components are ===
+                       (kernel opaque values: same canonical representation)
+  ```
+
+  `==` stays semantic and overridable. `Float` keeps IEEE `==`, while `===`
+  compares bits, so `+0.0 === -0.0` is false and a NaN is `===` to itself.
+- **VALUE-WELL-FOUNDED.** Value-to-value edges have no cycles, and structural
+  `===` and `hash` stop at `Object` components. They need no cycle detection, and
+  run iteratively to respect TDR-0059.
+- **VALUE-NO-MUTATION.** A value has no in-place mutation visible through an
+  alias. TDR-0080 §8 lets the implementation share or copy, so such a mutation
+  would make representation observable. Any future `p.x = v` on a value place
+  means rebinding the place to an updated value. Shared mutable state inside a
+  value is a component holding an `Object`.
+- **VALUE-NO-COPY.** Values have no `copy` or `clone`, because `x.copy()` couldn't
+  be told apart from `x`.
+- **OBJECT-ONLY.** Identity hashes, weak references, identity collections,
+  finalizers, dynamic attributes and class reassignment exist only on `Object`,
+  and are typed `T: Object`.
+
+## `Data`
+
+```telos
+native primitive class Value is Any {}
+
+native primitive class Data is Value {
+  native toString -> String
+  native hash -> Int
+  const native ==(_ other: Any) -> Bool
+}
+```
+
+- **DATA-MEMBERSHIP.** A `data` declaration sits under `Data` when its declared
+  components, after type-argument substitution, are the value's complete state.
+  - Covered: ordinary, `native` and `intrinsic` products and sums, including
+    `Tuple`, `Record`, `Pack`, the descriptors and errors.
+  - Not covered: `Any`, `Never`, and the classifier forms in
+    `typing/types.telos` (`TypeForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`).
+    These declare no components while their values vary. Probe 06 places them.
+- **DATA-TRANSPARENT.** Transparent means no hidden state, not public components.
+  `data Rational private(…)` is `Data`, so opaque user values need no category of
+  their own.
+- **DATA-DERIVED.** The compiler derives metadata, not methods. `==`, `hash` and
+  `toString` are each one inherited native over the logical product view, and
+  `impl` may override them. `===` is excluded (VALUE-EGAL).
+- **DATA-NO-CLASS.** `data class` is not a category. `@data class` migrates to
+  `data`, or to `class` when it needs identity or mutation. No mechanism for
+  deriving members on a `class` is specified. TDR-0072, which proposal 5 cited,
+  is retired.
+- **DATA-NO-ABSTRACT.** Users can't declare abstract nodes under `Value`. Traits
+  cover open value families, and sums cover closed ones.
+
+## Placement
+
+- **KERNEL-VALUE.** `Number`, `Int`, `Float`, `String` and `Symbol` stay
+  `native primitive class` but sit under `Value`. Their state is opaque, so they
+  fail DATA-MEMBERSHIP. This is the only exception to `class` meaning `Object`.
+
+| Declaration | Position |
+|---|---|
+| `Number`, `Int`, `Float`, `String`, `Symbol` | `Value` |
+| `Tuple`, `Record`, `Pack`, and so `Unit` | `Data` |
+| Product `data`, including descriptors and errors | `Data` |
+| Sum `data`, including `Option`, `Result` and `Ordering` | `Enum` |
+| `Behavior`, `Class`, `Metaclass`, `Module`, `Package`, `Project`, `object` singletons | `Object` |
+| `Function`, `Fiber`, `Future`, resource handles | `Object` |
+| `Collection` and its subclasses | `Object` |
+| `Bool`, `Nil` | `Object`, unchanged |
+
+The current `Object` surface splits as follows:
+
+| Members | Home |
+|---|---|
+| `class`, `toString`, `hash`, `==`, `!=`, `===`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor`, `is`, `<`, `<=`, `>`, `>=`, `name` | `Any` |
+| `class=(_)`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
+
+## Amendments
+
+- **TDR-0035.** `Any`, not `Object`, is the root class.
+- **`surfaces.md`.** The `data` row also includes members inherited through the
+  tower.
+
+## Implementation
+
+- `telos-core/src/universe/core_classes.rs`: create `Any`, `Value`, `Data` and
+  `Enum`. Re-parent `Object`, `Number`, `String` and `Symbol`.
+- `telos-core/src/vm/data.rs:27`: product classes take `Data` as their parent.
+- `packages/universe/src/object/object.telos` and `typing/types.telos`: apply the
+  surface split and the `Any` change.
+- Annotations that use `Object` to mean "anything" become `Any`.
+- Regenerate `artifacts/universe.telosc`.
+- Check `TypeDescriptor::Top` and `Testable` against the class `Any`.
+- Add a stratum bit to the class descriptor. Immediates answer by tag.
+- Gate on `scripts/bench.sh vm` and the Wren comparison benchmarks, because
+  lookup chains get longer.
+
+## Open
+
+- **`Bool` as a sum.** Moving it under `Enum` with variants `True` and `False`
+  amends TDR-0004 and needs a check against the sacred-selector inliner
+  (TDR-0016).
+- **Immutable `native class` collections.** `Range` and `Bag` document themselves
+  as immutable but sit under `Collection`.
+- **`Object#name`.** It collides with components that are named `name`, and
+  `x.class.name` already exists.
+- **Functional update.** `with` isn't a copy. It may need a signature per
+  declaration, and applies only to an exact variant, never to a sum root.
+- **`Hash` on mutable collections.** Structural `==` with no `Hash` keeps derived
+  `Hash` on `data` sound.
+- **Default inheritability of `class`.**

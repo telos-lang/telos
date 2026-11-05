@@ -25,6 +25,7 @@ disagree.
   - `Behavioral`, and the row primitives in `Protocol`;
   - `CallShape`, `Responds`, `Understands`, `Accepts`, `Call` and `CallKey`;
   - the descriptor `data` types;
+  - the tower roots `Any`, `Value`, `Data` and `Enum`;
   - `Message`, `Proceed`, `Proxy` and `Capability`;
   - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
     `BoundMethodFamily` and `FamilySpec`;
@@ -53,6 +54,9 @@ disagree.
 | [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
 | [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map |
 | [ratified/closure-labels.md](ratified/closure-labels.md) | — | labeled closure parameters |
+| [ratified/class-tower.md](ratified/class-tower.md) | — | `Any`, `Object`, `Value` and `Data`, what `===` means per stratum, kernel placement |
+| [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as traits, `Enum`, the `Variant` descriptor, variant classes and vocabulary |
+| [ratified/recognized-products.md](ratified/recognized-products.md) | — | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order |
 | [proto/proto.md](proto/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
 
 ## Implementation order
@@ -60,17 +64,23 @@ disagree.
 1. **Errors:** `final`, `trait Error`, `Result::Err`, and the first `data`
    errors. This is also the first real use of supertraits, `any` and
    `impl A + B`.
-2. **Reified types and descriptors.** Gate on `scripts/bench.sh vm` and the
+2. **Class tower:** the roots `Any`, `Value`, `Data` and `Enum`, re-parenting,
+   variant metaclasses and recognized products. Gate on `scripts/bench.sh vm`
+   and the Wren comparison benchmarks, because lookup chains change.
+3. **Reified types and descriptors.** Gate on `scripts/bench.sh vm` and the
    Wren comparison benchmarks, because object layout and inline-cache keys
-   change.
-3. **Selectors as data.**
-4. **Surfaces:** `Accepts`, call keys and protocols.
-5. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks,
+   change. `TypeDescriptor::Variant` is keyed on the selector from the start,
+   using the interned selector symbol until step 4.
+4. **Selectors as data.**
+5. **Variants:** `Variant`, `Enum#variant` and `Enum.variants`, which need steps
+   3 and 4.
+6. **Surfaces:** `Accepts`, call keys and protocols.
+7. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks,
    typed `perform`.
-6. **Families:** typed references and activation, then the typed snapshots.
-7. **Interception:** `Invocation`, proxies, `forward` and capabilities.
-8. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
-   `Live` on benchmarks for megamorphic sites and mutation cost.
+8. **Families:** typed references and activation, then the typed snapshots.
+9. **Interception:** `Invocation`, proxies, `forward` and capabilities.
+10. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
+    `Live` on benchmarks for megamorphic sites and mutation cost.
 
 ## Decision log
 
@@ -151,6 +161,18 @@ disagree.
 | BW-073 | 2026-11-05 | `Live.of` is the one constructor, replacing `Live.abstract`. An object becomes concrete at its first `object()` or `build()`. |
 | BW-074 | 2026-11-05 | PROTO-NO-ASCEND: a handle gives no access to its parent's handle. PROTO-NO-CYCLE: `setParent` rejects cycles. |
 | BW-075 | 2026-11-05 | PROTO-OPEN-TYPE: proto surfaces and reified rows are always open, so `is Exact<…>` is false. New `Routed<D>` filters forwarded entries. |
+| BW-088 | 2026-11-05 | TOWER-ROOT, TOWER-STRATA: `Any` is the root class, with kernel strata `Object` and `Value`. TOWER-NO-CROSS: superclass edges never cross strata. |
+| BW-089 | 2026-11-05 | VALUE-EGAL: `===` is allocation identity on `Object` and structural on `Value`. VALUE-NO-MUTATION, VALUE-NO-COPY: values have no in-place mutation, `copy` or `clone`. |
+| BW-090 | 2026-11-05 | DATA-MEMBERSHIP: `Data` holds every `data` declaration whose declared components are its complete state. DATA-DERIVED: the compiler derives metadata, and `==`, `hash` and `toString` are inherited natives. DATA-NO-CLASS: `data class` is not a category. |
+| BW-091 | 2026-11-05 | SUM-SEALED, SUM-DISJOINT: `Product` and `Sum` are both sealed traits and never overlap. SUM-ROOT-CLASS: `Enum` is the base class of every sum root. |
+| BW-092 | 2026-11-05 | VARIANT-WORD: `variant` replaces `case` on the surface and in specs. |
+| BW-093 | 2026-11-05 | ENUM-ENTRY, VARIANT-NO-GEN: `Enum#variant` and `Enum.variants` are the only runtime entry points. Metadata lives on `Variant`, and nothing reflective is generated per sum or variant. |
+| BW-094 | 2026-11-05 | VARIANT-ID: a `Variant` is `(owner, selector)`. VARIANT-INDEX: `index` is the declaration position, not a discriminant. `TypeDescriptor::Case` becomes `TypeDescriptor::Variant(sum, selector)`. Amends reified-types.md. |
+| BW-095 | 2026-11-05 | VARIANT-METACLASS: variant classes get ordinary metaclasses, so the parallel rule has no exception. |
+| BW-096 | 2026-11-05 | RECOG-DATA, RECOG-OWNER: `Tuple`, `Record` and `Pack` are `data` under `Data`, recognized by owner identity. "Anonymous" is not a category. RECOG-NO-COLLECTION removes `Tuple`'s `Collection` edge. |
+| BW-097 | 2026-11-05 | RECOG-CONFORMANCE: closed and generic applications of recognized products are ordinary conformance targets. Open forms aren't. |
+| BW-098 | 2026-11-05 | RECORD-CANONICAL-ORDER: records observe canonical `FieldKey` order at runtime, which keeps VALUE-EGAL sound. |
+| BW-099 | 2026-11-05 | The class tower is implemented before reified types. `Variant` follows selectors as data. |
 
 ## Open
 
@@ -162,3 +184,8 @@ disagree.
 - **Thread safety of live mutation.** Only fiber atomicity is assumed.
 - **Closure `**rest` and `***rest`**, which typed function decorators need
   (probe US-1).
+- **Class tower.** `Bool` as a sum, immutable collection classes, `Object#name`,
+  functional update, `Hash` on mutable collections and default inheritability.
+  See [class-tower.md](ratified/class-tower.md#open).
+- **Variants.** The type of `owner`, record-shaped variant selectors, and `Product`
+  on opaque data. See [sums-and-variants.md](ratified/sums-and-variants.md#open).

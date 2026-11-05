@@ -127,7 +127,7 @@ System.print(a.class)
 | Outcome | Meaning |
 |---|---|
 | `true`, `false` | Reified. Find where it is stored, then revise the cost section. |
-| `type-test.erased-specialization` | Not reified. Implementation order step 2 is larger than it looks. |
+| `type-test.erased-specialization` | Not reified. Implementation order step 3 (reified types) is larger than it looks. |
 | `true`, `true` | Unsound today. Report at once. |
 
 Result: not run.
