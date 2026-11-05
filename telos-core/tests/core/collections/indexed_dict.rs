@@ -103,7 +103,7 @@ let moveRes = dict.move(2, to: 0)
 let moveOk = moveRes.isOk and dict.size == 3 and dict.indexOfKey(C).unwrapOr(-1) == 0 and dict.indexOfKey(A).unwrapOr(-1) == 1 and dict.indexOfKey(B).unwrapOr(-1) == 2
 
 dict.remove(A)
-let removeOk = dict.size == 2 and dict.indexOfKey(C).unwrapOr(-1) == 0 and dict.indexOfKey(B).unwrapOr(-1) == 1 and not dict.contains(A)
+let removeOk = dict.size == 2 and dict.indexOfKey(C).unwrapOr(-1) == 0 and dict.indexOfKey(B).unwrapOr(-1) == 1 and not dict.hasKey(A)
 
 let insertRes = dict.insert((key: D, value: 400), at: 1)
 let insertOk = insertRes.isOk and dict.size == 3 and dict[D] == 400 and dict.indexOfKey(C).unwrapOr(-1) == 0 and dict.indexOfKey(D).unwrapOr(-1) == 1 and dict.indexOfKey(B).unwrapOr(-1) == 2

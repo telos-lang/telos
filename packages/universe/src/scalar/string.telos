@@ -963,7 +963,7 @@ class StringByteSequence {
 
   internal rawByteAt(_ i: Int) -> Option<Int> = _string.rawByteAt(i)
 
-  each(_ f: (Option<Int>) -> Unit) -> Unit {
+  eachOptionalByte(_ f: (Option<Int>) -> Unit) -> Unit {
     let mut i = 0
     while i < size {
       f.call(at(i))

@@ -1,9 +1,9 @@
 ---
 id: LANG010.C1.PR1
 kind: prerequisite-planning-brief
-status: PROPOSED
-completion: NOT_STARTED
-verification: UNVERIFIED
+status: IN_PROGRESS
+completion: PARTIAL
+verification: FOCUSED_TESTED
 blocks: LANG010.C1.P1 G1
 ---
 
@@ -65,3 +65,19 @@ coverage must exercise each affected conformance and approved compatibility
 behavior. PR1 is complete for P1 only when the exact strict G1 gate reports no
 remaining `CanonicalIterable` errors; P1's artifact-currentness gate still
 waits for zero errors overall.
+
+## Decision and result (2026-11-05, user-approved)
+
+- `Map` and `IndexedDict` key membership is now `hasKey(_)`; the inherent
+  `contains(K)` (both) and `includes(K)` (`Map`) are removed so the
+  `CanonicalIterable` entry-membership witnesses no longer collide. Breaking
+  API change; Map/IndexedDict fixtures in `telos-core/tests/fixtures/language`
+  and `core/collections/indexed_dict.rs` were migrated by receiver name.
+- `StringByteSequence`'s inherent `each((Option<Int>) -> Unit)` is renamed
+  `eachOptionalByte(_)` (Telos has no nil; absence is `Option`). The trait
+  witness `each((Int) -> Unit)` is now the only `each`.
+- Evidence: the strict Universe analysis gate dropped from 4 to 1 error; the
+  three `Iterable` conformance errors are gone, none added.
+- Not verified: migrated fixtures and the language corpus cannot run until the
+  Universe bootstrap works (blocked by PR2). Other callers and docs that use
+  `Map.contains/includes` may remain; grep docs/examples before closing.

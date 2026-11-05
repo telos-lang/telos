@@ -87,10 +87,7 @@ native class Map<K, V> is Collection {
   [_ k: K]=(_ val: V) -> Dynamic = self.rawPut(k, val)
 
   /// Reports whether `k` has an association.
-  contains(_ k: K) -> Bool = self.rawHas(k)
-
-  /// Reports whether `k` has an association.
-  includes(_ k: K) -> Bool = self.contains(k)
+  hasKey(_ k: K) -> Bool = self.rawHas(k)
 
   /// Removes `k` and returns the map.
   remove(_ k: K) -> Self {

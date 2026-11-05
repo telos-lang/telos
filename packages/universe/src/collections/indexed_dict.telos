@@ -38,7 +38,7 @@ native class IndexedDict<K, V> is Collection {
       none: || { KeyError("IndexedDict key not found").raise() }
     )
   }
-  contains(_ key: K) -> Bool = self.rawIndexOfKey(key).isSome
+  hasKey(_ key: K) -> Bool = self.rawIndexOfKey(key).isSome
 
   insert(_ value: V, for key: K) -> Option<V> = self.rawPut(key, value)
   remove(_ key: K) -> IndexedDict<K, V> {
