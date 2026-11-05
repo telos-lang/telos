@@ -58,6 +58,18 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   `build full Universe artifact: Artifact(Allocation(Exhausted))` from
   `package_chain_support::full_universe`. Owning layer: artifact export
   (allocation/validation limits). Not patched; Track B not started.
+- P2.T9 blocker triage (2026-11-05): (1) `Allocation(Exhausted)` is the semantic
+  import budget `ValidationLimits::max_decoded_section_bytes` (320 MiB):
+  `validate_and_import_semantic_world` had requested ~335 MB of a 32 MB
+  artifact when `arc_slice<RuntimeDependencyRequirement>` failed. Whether PR4
+  rows or Universe growth tipped it is unmeasured; raising the cap is a policy
+  decision and was not committed. With the cap temporarily at 512 MiB, T9 moves
+  on. (2) First stop after that was `stored_property.semantic_product_missing:
+  key` (Universe `mut _key` + `key via _key`); fixed by narrowing the PR4
+  `DelegationFieldTypeRequired` check to immutable, untyped, uninitialized
+  backing fields. (3) Next stop, layer runtime bootstrap/Universe code:
+  `canonical Universe runtime bootstrap failed: None does not understand
+  'isNone'`. Not triaged further.
 - PR4 continuation blocker (2026-11-05, superseded above): generated accessor membership cannot
   be reconstructed safely from query dependency edges. Freeze can reject a
   callable-signature child while retaining its surface, and explicit signatures

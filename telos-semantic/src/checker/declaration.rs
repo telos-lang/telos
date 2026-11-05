@@ -500,7 +500,7 @@ pub fn build_declared_class_surface(
                 };
                 if let telos_ast::ast::PropertyBackingSyntax::Existing { field, field_range, .. } = &property.backing
                     && class_def.members.iter().any(|member| {
-                        matches!(member, ClassMember::Field(candidate) if candidate.name == *field && candidate.annotation.is_none() && candidate.default.is_none())
+                        matches!(member, ClassMember::Field(candidate) if candidate.name == *field && !candidate.mutable && candidate.annotation.is_none() && candidate.default.is_none())
                     })
                 {
                     ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
