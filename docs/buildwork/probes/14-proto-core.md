@@ -71,13 +71,10 @@ class Knot<T> {
 data Proto<Me, S>(build: (Late<Me>) -> S)
 
 class Protos {
-  // Class-side because of PC-05. The let upcast is there because of PC-06.
+  // Class-side because of PC-05. This body is rejected until PC-06 is fixed.
   Self.make<Me, S>(_ p: Proto<Me, S>) -> S where S <: Me {
     let knot = Knot<S>()
-    let object = p.build.call(|| {
-      let upcast: Me = knot.get()
-      upcast
-    })
+    let object = p.build.call(|| { knot.get() })
     knot.tie(object)
     object
   }
@@ -182,7 +179,10 @@ class Demo {
 System.print(Demo.run())
 ```
 
-Result: @@PC03@@
+Result (*observed*): rejected at the `withGreet` call with
+`type.record.row_inference_underconstrained` and `type.generic.inference_conflict`. The definition
+of `withGreet` raised no diagnostic. The cause is isolated in PC-19. The prelude's `make` is also
+rejected, by PC-06. Not run.
 
 ### PC-04. Requirement unmet
 
@@ -199,7 +199,9 @@ class Demo {
 }
 ```
 
-Result: @@PC04@@
+Result (*observed*): rejected at the `make` call with `type.generic.inference_conflict`, "generic
+argument constraints conflict". The requirement on the diagnostic isn't met, because it doesn't
+name `name`. The same file also shows the prelude's PC-06 error.
 
 ### PC-05. `where` over owner parameters
 
@@ -219,12 +221,16 @@ class P { Self.bad(_ b: B<String>) -> Int { b.need() } }
 
 | Row | Bound | Call | Result |
 |---|---|---|---|
-| a | `T <: Int` | `B<String>.need()` | @@PC05a@@ |
-| b | `T == Int` | `B<String>.need()` | @@PC05b@@ |
-| c | `T \|= Tag` | `B<String>.need()` | @@PC05c@@ |
-| d | `S <: R` on `B<R, S>` | `B<Int, String>.need()` | @@PC05d@@ |
-| e | `S <: R` on a class-side generic | `Ops.need(b)` with `B<Int, String>` | @@PC05e@@ |
-| f | `S <: R` with structural `R`, `S` | `Box<{x: Int}, {y: Int}>.open()` through aliases | accepted, no diagnostic (*observed*) |
+| a | `T <: Int` | `B<String>.need()` | **accepted**, no diagnostic (*observed*) |
+| b | `T == Int` | `B<String>.need()` | rejected, `type.generic.constraint_unsatisfied` (*observed*) |
+| c | `T \|= Tag` | `B<String>.need()` | rejected, `type.generic.constraint_unsatisfied` (*observed*) |
+| d | `S <: R` on `B<R, S>` | `B<Int, String>.need()` | **accepted**, no diagnostic (*observed*) |
+| e | `S <: R` on a class-side generic | `Ops.need(b)` with `B<Int, String>` | rejected, `type.generic.inference_conflict` (*observed*) |
+| f | `S <: R` with structural `R`, `S` | `Box<{x: Int}, {y: Int}>.open()` through aliases | **accepted**, no diagnostic (*observed*) |
+
+So only the `<:` form is unenforced, and only for a member's `where` over owner parameters. The
+same gap affects `build()` and `object()` in [proto.md](../ratified/proto.md), whose
+`where P <: Q` has this form.
 
 Then measure the damage. This variant relies on the bound in its body.
 
@@ -283,6 +289,17 @@ Result (*observed*): `up` and the baseline accepted. `thunk` rejected with
 assumption is used at the top level but not below it, so the relation seems to lose its
 environment in nested positions.
 
+Three workarounds for `make`'s thunk also failed (*observed*):
+
+| Thunk body | Diagnostic |
+|---|---|
+| `let upcast: Me = knot.get(); upcast` | `type.call.argument_mismatch`: still `() -> S` against `() -> Me` |
+| `Protos.up(knot.get())` | `type.generic.inference_conflict`: the assumed `S <: Me` doesn't discharge `up`'s own bound |
+| `Protos.up<Me, S>(knot.get())` | `type.annotation.unresolved`, "unresolved type `Protos`" (see PC-16) |
+
+So **`make` with `Me` distinct from `S` can't be typed on today's checker.** Probes using the prelude
+need this fixed first. A `make` over `Proto<S, S>` needs no bound, and may serve meanwhile (not checked).
+
 ### PC-07. A layer asking for less
 
 - **Gate:** C, `dev check`
@@ -298,7 +315,7 @@ class P {
 }
 ```
 
-Result: @@PC07@@
+Result (*observed*): accepted.
 
 ### PC-08. `Proto` is invariant
 
@@ -363,7 +380,8 @@ class Demo {
 }
 ```
 
-Result: @@PC10@@
+Result (*observed*): rejected, but for the wrong reason. It gives the same row-inference errors as
+PC-03 and doesn't name `greet`. Re-run after PC-19 is fixed.
 
 A plain record of the same shape, `C.add({ x: 1, y: 2 })` against `{ x: Int, y: String, **R }`,
 was rejected with `type.record.row_lacks_violation` (*observed*, and the shape of RR-04). It also
@@ -434,7 +452,8 @@ System.print(P.make(1).bumped.call().count)
 Required: the first accepted, or a located diagnostic. The second prints `2`.
 
 Result (*observed*): the first stops with `Check error: semantic update blocked:
-SuppressedDependency`, with no source location. That is not a usable answer. The second: @@PC13@@
+SuppressedDependency`, with no source location. That is not a usable answer. The second stops with the same error. So recursive structural aliases
+can't currently be checked at all.
 
 ### PC-14. Baselines
 
@@ -498,16 +517,25 @@ Result (*observed*): the second form, with a `let` annotation in place of a retu
 ### PC-16. Generic arguments in expressions
 
 - **Gate:** C, `dev check`
-- **Tests:** a side finding. Record types as explicit generic arguments fail to parse in an
-  expression, though they work through an alias.
-- **Required:** accepted.
+- **Tests:** two side findings on explicit generic arguments. Record types fail to parse in an
+  expression, though they work through an alias. A class-side call with explicit arguments, made
+  from inside its own class, fails to resolve the class.
+- **Required:** both accepted.
 
 ```telos
 data Box<R, S>(value: S)
 System.print(Box<{ x: Int }, { x: Int }>(value: { x: 1 }))
 ```
 
-Result (*observed*): `syntax.unrecognized_token`, `expected ";" or newline`, found `,`.
+```telos
+class P {
+  Self.up<R, S>(_ x: S) -> R where S <: R { x }
+  Self.a<R, S>(_ x: S) -> R where S <: R { P.up<R, S>(x) }
+}
+```
+
+Result (*observed*): the first gives `syntax.unrecognized_token`, `expected ";" or newline`, found `,`.
+An equivalent of the second, inside a closure, gives `type.annotation.unresolved`, "unresolved type".
 
 ### PC-17. Reification baseline
 
@@ -542,3 +570,24 @@ Yet `docs/specs/typing/type/type.intersection.md` is normative, while
 `docs/specs/generic-constraints.md:866` lists intersection types as excluded, and `TypeDescriptor`
 has no variant. **The specs disagree.** The candidate avoids `&`, but this needs a decision either
 way.
+
+### PC-19. Row inference through a generic argument
+
+- **Gate:** C, `dev check`
+- **Tests:** whether a row variable is solved when it sits inside a type argument. Every row-polymorphic
+  signature over `Proto<_, { **S }>` needs this.
+- **Required:** accepted.
+
+```telos
+data Box<T>(value: T)
+type XR = { x: Int }
+class C {
+  Self.direct<**S>(_ r: { **S }) -> { **S } { r }
+  Self.nested<**S>(_ b: Box<{ **S }>) -> Box<{ **S }> { b }
+  Self.a(_ r: XR) -> XR { C.direct(r) }
+  Self.b(_ b: Box<XR>) -> Box<XR> { C.nested(b) }
+}
+```
+
+Result (*observed*): `a` accepted. `b` rejected with `type.record.row_inference_underconstrained` and
+`type.generic.inference_conflict`. The definitions raised no diagnostic.
