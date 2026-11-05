@@ -99,6 +99,16 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   it. Do not restore syntax-authorized comparison lowering. Keep the P2 exit
   gate blocked on the separate `LineMap.init` source-binding attachment and
   retry it only after that prerequisite is resolved.
+- P2 condition-evidence escape consultation (2026-11-05):
+  [P2-condition-evidence-escape-consultation.md](P2-condition-evidence-escape-consultation.md)
+  records the unresolved relationship between `CONDITION_EVIDENCE_ESCAPE_CHECKED`
+  and P2.T9's source-denied artifact proof. No implementation disposition is
+  made pending the requested architectural decision; P2 remains
+  BLOCKED/PARTIAL.
+- P1/P2 progress consultation (2026-11-05):
+  [P1-P2-progress-consultation.md](P1-P2-progress-consultation.md) records the
+  current gate results, completed work, settled scope decisions, and remaining
+  prerequisites for adviser review.
 - Tuple source repair (2026-11-05): replace the `CompleteTypePack`-parameterized
   private `TupleIterator` with `TupleIterator<Source, ItemType>`, passing the
   tuple size and typed `rawAt` accessor. This keeps the published iterator item
