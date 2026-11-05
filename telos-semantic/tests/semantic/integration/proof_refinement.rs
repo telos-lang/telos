@@ -836,7 +836,7 @@ type Outer: Type {
 fn checked_application_memo_does_not_satisfy_canonical_descendant() {
     let source = r#"
 type Target<N: Int>: Int {
-  return N + 1
+  return N
 }
 type Bridge<N: Int>: Int {
   return Target<N>
@@ -865,6 +865,7 @@ type Second: Int {
     let first_body = source_first.checked_body.as_ref().expect("checked First body");
     let second_body = source_second.checked_body.as_ref().expect("checked Second body");
     let bridge_body = source_bridge.checked_body.as_ref().expect("checked Bridge body");
+    let target_body = source_target.checked_body.as_ref().expect("checked Target body");
 
     let mut program_values = (**snapshot.static_values()).clone();
     let bridge_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(
@@ -873,17 +874,24 @@ type Second: Int {
         snapshot.store(),
     )
     .expect("canonical Bridge program");
+    let target_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(
+        target_body,
+        &mut program_values,
+        snapshot.store(),
+    )
+    .expect("canonical Target program");
 
-    // Bridge has a canonical program, but no checked_body (canonical-only imported definition).
-    // Target has only checked_body (no canonical program).
+    // Bridge is canonical-only to force the descendant call through canonical authority.
     let mut bridge_with_program = (**source_bridge).clone();
     bridge_with_program.canonical_program = Some(std::sync::Arc::new(bridge_program));
     bridge_with_program.checked_body = None;
     let bridge_product = std::sync::Arc::new(bridge_with_program);
 
-    let mut target_without_program = (**source_target).clone();
-    target_without_program.canonical_program = None;
-    let target_product = std::sync::Arc::new(target_without_program);
+    // Target keeps both forms. Its source and canonical bodies are semantically equivalent,
+    // so the public memo-hit metric below is the discriminator for accidental cross-authority reuse.
+    let mut target_with_program = (**source_target).clone();
+    target_with_program.canonical_program = Some(std::sync::Arc::new(target_program));
+    let target_product = std::sync::Arc::new(target_with_program);
 
     let mut definitions = telos_semantic::static_definition::StaticDefinitionTable::new();
     definitions.insert(std::sync::Arc::clone(&source_first));
@@ -917,18 +925,20 @@ type Second: Int {
 
     // Verify that Target<42> was memoized under CheckedSource authority.
     let memo = evaluator.take_application_memo();
-    assert!(
-        memo.keys().any(|k| k.application.definition == target_id && k.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::CheckedSource),
-        "First evaluation must memoize Target under CheckedSource authority"
-    );
+    let checked_target_application = memo
+        .keys()
+        .find(|key| {
+            key.application.definition == target_id
+                && key.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::CheckedSource
+        })
+        .map(|key| key.application.clone())
+        .expect("First evaluation must memoize Target under CheckedSource authority");
 
     // 2. Evaluate Second in an evaluator that inherits the memo table from step 1.
     // Second calls Bridge<42>. Bridge has a canonical program, so execution enters
     // Bridge under canonical authority. Inside Bridge, Target<N> is called.
-    // Because Bridge is a canonical program, target evaluation requires canonical authority.
-    // Target has no canonical program. If the memo lookup allowed checked-source entries to satisfy
-    // canonical descendants, it would hit the memoized entry and succeed.
-    // With authority-partitioned memoization, it misses and must produce MissingCanonicalStaticProgram(target_id).
+    // Target also has a canonical program, so this reaches the memo lookup with the same application
+    // identity under Canonical authority. Reusing the CheckedSource entry would increment memo_hits.
     let mut second_evaluator = StaticEvaluator::new(second_body, &mut values, &mut budget, &cancellation, &[])
         .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
         .with_hierarchy(snapshot.hierarchy().as_ref())
@@ -944,11 +954,22 @@ type Second: Int {
 
     let second_outcome = second_evaluator.evaluate();
     assert!(
-        matches!(
-            &second_outcome,
-            StaticEvalOutcome::Invalid(StaticEvalError::MissingCanonicalStaticProgram(id)) if id == &target_id
-        ),
-        "checked-source memo must not satisfy canonical descendant; expected MissingCanonicalStaticProgram, got: {second_outcome:?}"
+        matches!(&second_outcome, StaticEvalOutcome::Reduced(_)),
+        "canonical descendant evaluation must succeed with Target's canonical program, got: {second_outcome:?}"
+    );
+    assert_eq!(
+        second_evaluator.static_metrics().memo_hits,
+        0,
+        "canonical Target evaluation must not hit the inherited CheckedSource memo entry"
+    );
+
+    let second_memo = second_evaluator.take_application_memo();
+    assert!(
+        second_memo.keys().any(|key| {
+            key.application == checked_target_application
+                && key.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::Canonical
+        }),
+        "canonical Target evaluation must create a Canonical memo entry for the same application"
     );
 }
 
