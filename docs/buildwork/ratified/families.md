@@ -7,9 +7,10 @@ Status: ratified 2026-11-04 (revised). Closes G4. Builds on
 
 ## What is static
 
-Telos has no monkey-patching: classes are closed, and `class=` is
-tooling-only and only moves to a subtype. So "runtime resolution" in a family
-is never a *search*. It is only *late binding*, meaning the choice among
+Telos has no monkey-patching: declared classes are closed, and `class=` is
+tooling-only and only moves to a subtype. Proto objects change only
+monotonically (PROTO-MONOTONE, [proto.md](proto.md)), which keeps every rule
+below true for them. So "runtime resolution" in a family is never a *search*. It is only *late binding*, meaning the choice among
 subclass overrides. Three questions are answered separately:
 
 | Question | Answered | How |
@@ -127,9 +128,9 @@ literal `#render(_)` and the documentation convention `Shape#area`.
 
   There are no family-specific lookup semantics. Whatever ordinary sends
   observe, families observe too, including dev and REPL redefinition.
-- **FAM-TYPED-NO-MISS.** Typed virtual activations never reach dNU. Classes
-  are closed and `class=` is monotone, so the fragment's entries always
-  resolve to routes that are subtypes.
+- **FAM-TYPED-NO-MISS.** Typed virtual activations never reach dNU. Declared
+  classes are closed, and both `class=` and proto objects are monotone, so the
+  fragment's entries always resolve to routes that are subtypes.
 - **FAM-NO-RECEIVER.** No family exposes its receiver.
 - **FAM-UNBOUND-AS-FUNCTION.** An `UnboundFamily<S, P>` whose fragment has
   exactly one Method or Getter entry with route `(A…) -> R` is also a

@@ -132,8 +132,10 @@ native primitive class Behavior is Object {
 ```
 
 - **REFL-NO-SUPERCLASS-SET.** `superclass=(_)` is removed from the public
-  surface. Classes are closed, and changing a superclass invalidates surfaces
-  and caches. Tooling keeps it under debug authority.
+  surface. Declared classes are closed, and changing a superclass invalidates
+  surfaces and caches. Tooling keeps it under debug authority. `Live#setParent`
+  changes the superclass of a synthesized proto class, only after its checks
+  pass ([proto.md](proto.md)).
 - `Object#class -> Behavior` is unchanged. `Object#class=(_)` is tooling-only
   (REIFY-CLASS-CHANGE).
 - `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.

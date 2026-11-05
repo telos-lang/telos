@@ -14,6 +14,7 @@ under `docs/specs` wherever they disagree.
 - **P1. Typing describes sends; it never adds a dispatch path.** Every typed
   feature lowers to ordinary message sends:
   - proxies are real classes;
+  - proto objects delegate through real class chains;
   - `forward` emits real methods;
   - typed `perform` is a proven send;
   - dNU only ever handles a terminal miss.
@@ -26,7 +27,9 @@ under `docs/specs` wherever they disagree.
   - `Message`, `Proceed`, `Proxy` and `Capability`;
   - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
     `BoundMethodFamily` and `FamilySpec`;
-  - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`.
+  - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`;
+  - for `proto`: `Entry`, `Routed`, `Tr::Provided`, `Live`, `Resend` and class
+    synthesis.
 
   Each new intrinsic must justify itself against this list.
 - **P3. Sound by construction.** Every route is either proven statically or
@@ -48,6 +51,8 @@ under `docs/specs` wherever they disagree.
 | [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier |
 | [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
 | [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map |
+| [ratified/closure-labels.md](ratified/closure-labels.md) | — | labeled closure parameters |
+| [ratified/proto.md](ratified/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
 
 ## Implementation order
 
@@ -63,6 +68,8 @@ under `docs/specs` wherever they disagree.
    typed `perform`.
 6. **Families:** typed references and activation, then the typed snapshots.
 7. **Interception:** `Invocation`, proxies, `forward` and capabilities.
+8. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
+   `Live` on benchmarks for megamorphic sites and mutation cost.
 
 ## Decision log
 
@@ -130,7 +137,27 @@ under `docs/specs` wherever they disagree.
 | BW-060 | 2026-11-05 | Unbound families are activated through `bind`, or directly when single-entry. The `on:` activation forms are removed. |
 | BW-061 | 2026-11-05 | Patterns match base names exactly (SEL-BASE-EXACT). Members are discovered by attribute. |
 | BW-062 | 2026-11-05 | `Message<A, R>` is indexed by the caller's types, with `AnyMessage` as its top. dNU is generic and returns `R` (DNU-RESULT-TYPED). `SendSignature` is removed as a Telos type and becomes a VM send-site constant. A setter's value lives in the pack. Adds PACK-SUB. Supersedes BW-012, BW-015 and BW-027, and the signature part of BW-059. |
+| BW-063 | 2026-11-05 | Closures gain labeled parameters. |
+| BW-064 | 2026-11-05 | Labeled closure parameters use the two-word `label name: T` form, since `\|x: T\|` is already positional. |
+| BW-065 | 2026-11-05 | `proto` is layered: immutable `Proto` for authoring, live `Live` for delegation, with Self's mirror split. |
+| BW-066 | 2026-11-05 | Live objects grow monotonically. Mutations are atomic and checked against actual rows; failures raise `ShapeConflict`, and sends can't fail. |
+| BW-067 | 2026-11-05 | `mutable` slots shadow on write, and `shared` slots write through. Both `clone` and `spawn` create instances. |
+| BW-068 | 2026-11-05 | No general deletion. `clearOwn` needs equal routes. |
+| BW-069 | 2026-11-05 | One parent plus trait mixins in this version. Multiple parents are deferred. |
+| BW-070 | 2026-11-05 | Delegation is class inheritance over synthesized classes, keyed by parent object, own shape and body code. |
+| BW-071 | 2026-11-05 | `object` declarations can't be delegation parents. The `object: T { … }` expression form is withdrawn. |
+| BW-072 | 2026-11-05 | `Proto` has a third row `U`, what bodies need from the parent, so `Resend` is checked statically at `spawn` and `extend`. |
+| BW-073 | 2026-11-05 | `Live.of` is the one constructor, replacing `Live.abstract`. An object becomes concrete at its first `object()` or `build()`. |
+| BW-074 | 2026-11-05 | PROTO-NO-ASCEND: a handle gives no access to its parent's handle. PROTO-NO-CYCLE: `setParent` rejects cycles. |
+| BW-075 | 2026-11-05 | PROTO-OPEN-TYPE: proto surfaces and reified rows are always open, so `is Exact<…>` is false. New `Routed<D>` filters forwarded entries. |
 
 ## Open
 
-None. Every gap from G1 to G7 is closed.
+- **`Proto.of<T>()` interface-first mode.** It would remove `self` annotations
+  and allow self-returning methods, if a protocol mentioning itself doesn't
+  threaten `<:` decidability.
+- **Multiple parents** (BW-069).
+- **Rebuilding `Proxy` on the class synthesis primitive.**
+- **Thread safety of live mutation.** Only fiber atomicity is assumed.
+- **Closure `**rest` and `***rest`**, which typed function decorators need
+  (probe US-1).

@@ -106,6 +106,9 @@ and their bounds.
   there it is allowed only when the new reified type is a subtype of the old
   one; otherwise it raises `TypeError`. Without this guard,
   VALUE-TYPE-STABLE, surface-typed references and inline caches would break.
+  The VM also moves proto objects between synthesized classes, under the same
+  subtype guard (PROTO-MONOTONE, [proto.md](proto.md)). So a proto object's
+  reified type can change over time, but only to a subtype.
 - **Conversion is explicit.** A `List<Any>` that happens to hold only `Int`s
   is not a `List<Int>`. Use a checked conversion such as
   `List<Int>.from(_:)`. Nothing is re-typed implicitly.
