@@ -131,9 +131,9 @@ class Dog is Animal { init Self() {} }
 class Probe {
   Self.run(_ flag: Bool) -> Unit {
     let x: Animal = if flag {
-      Cat.new()
+      Cat()
     } else {
-      Dog.new()
+      Dog()
     }
   }
 }
@@ -410,9 +410,9 @@ class Bird is Animal { init Self() {} }
 class Probe {
   Self.run(_ a: Bool, _ b: Bool) -> Unit {
     let x = if a {
-      if b { Cat.new() } else { Dog.new() }
+      if b { Cat() } else { Dog() }
     } else {
-      Bird.new()
+      Bird()
     }
   }
 }

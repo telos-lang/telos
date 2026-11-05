@@ -24,7 +24,7 @@ class Counter {
 
 class Probe {
   Self.run() -> Int {
-    let counter = Counter.new(4)
+    let counter = Counter(4)
     let after = counter.increment()
     counter.read()
   }
@@ -130,7 +130,7 @@ class Child is ParentThing {
 }
 "#,
     );
-    let child = f.callable("Child", "new", DispatchSide::Instance);
+    let child = f.callable("Child", "init call", DispatchSide::Instance);
     assert_eq!(child.constructor_super_initializer, None);
     f.assert_diagnostic(telos_semantic::diagnostic::DiagnosticCode::ConstructorSuperRequired, 1);
 }
@@ -217,7 +217,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let read = f.callable("Cell", "read", DispatchSide::Instance);
     let string_ty = f.ty("String");
     let int_ty = f.ty("Int");
@@ -253,7 +253,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let int_ty = f.ty("Int");
 
     let exit = constructor.exits.normal_returns.first().expect("constructor normal exit");
@@ -511,7 +511,7 @@ class Box {
 "#,
     );
 
-    let constructor = f.callable("Box", "new", DispatchSide::Instance);
+    let constructor = f.callable("Box", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
     assert_eq!(
@@ -544,7 +544,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
     assert_eq!(
@@ -577,7 +577,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
     assert_eq!(
@@ -678,14 +678,14 @@ class Cell {
 
 class Probe {
   Self.run() -> Int {
-    Cell.new().get()
+    Cell().get()
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let get_call = f.expression(run, "Cell.new().get()");
+    let get_call = f.expression(run, "Cell().get()");
     f.assert_expression_established(get_call, f.ty("Int"));
 }
 
@@ -705,14 +705,14 @@ class Cell {
 
 class Probe {
   Self.run() -> Int {
-    Cell.new().get()
+    Cell().get()
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let get_call = f.expression(run, "Cell.new().get()");
+    let get_call = f.expression(run, "Cell().get()");
     assert!(!get_call.knowledge.is_established());
 }
 

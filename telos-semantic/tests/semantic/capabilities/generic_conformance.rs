@@ -454,7 +454,7 @@ class Discharger {
   }
 
   Self.run -> String {
-    let u = User.new()
+    let u = User()
     Discharger.display(u)
   }
 }
@@ -925,7 +925,7 @@ fn trait_default_method_forwards_evidence_to_bounded_constructor() {
         r#"
 trait Iterator {
   type Item
-  skip(_ n: Int) -> SkipIterator<Self> { SkipIterator.new(self, n) }
+  skip(_ n: Int) -> SkipIterator<Self> { SkipIterator(self, n) }
 }
 class SkipIterator<I> {
   init Self(_ upstream: I, _ n: Int) where I |= Iterator {}
@@ -934,7 +934,7 @@ class SkipIterator<I> {
     );
     positive.assert_no_error_diagnostics();
     let skip = positive.callable("Iterator", "skip", DispatchSide::Instance);
-    let call = positive.expression(skip, "SkipIterator.new(self, n)");
+    let call = positive.expression(skip, "SkipIterator(self, n)");
     let specialization = call
         .call_specialization
         .as_ref()
@@ -953,7 +953,7 @@ class SkipIterator<I> {
         "constructor constraint must remain in its canonical signature: {canonical_signature:#?}"
     );
     let constructor_selector =
-        telos_common::selector::Selector::method("new", vec![telos_common::selector::SelectorSlot::Positional; 2]).expect("constructor selector");
+        telos_common::selector::Selector::method("call", vec![telos_common::selector::SelectorSlot::Positional; 2]).expect("constructor selector");
     let dispatch_signature = positive.analysis.snapshot.dispatch.resolve_dispatch_on_owner(
         positive.analysis.snapshot.hierarchy.as_ref(),
         &positive.decl("SkipIterator"),
@@ -991,13 +991,13 @@ class SkipIterator<I> {
   init Self(_ upstream: I) where I |= Iterator {}
 }
 class Probe {
-  Self.run<T>(_ upstream: T) -> SkipIterator<T> { SkipIterator.new(upstream) }
+  Self.run<T>(_ upstream: T) -> SkipIterator<T> { SkipIterator(upstream) }
 }
 "#,
     );
     negative.assert_diagnostic(DiagnosticCode::GenericConstraintUnsatisfied, 1);
     let run = negative.callable("Probe", "run", DispatchSide::Class);
-    let call = negative.expression(run, "SkipIterator.new(upstream)");
+    let call = negative.expression(run, "SkipIterator(upstream)");
     assert!(
         call.call_specialization.is_none(),
         "unproved constructor constraint must not publish runtime evidence: {call:#?}"
@@ -1113,7 +1113,7 @@ class Discharger {
 
 class Probe {
   Self.run() -> String {
-    let item = NonPrintable.new()
+    let item = NonPrintable()
     Discharger.display(item)
   }
 }
@@ -1148,9 +1148,9 @@ class Discharger {
 
 class Probe {
   Self.run() -> String {
-    let bad = NonPrintable.new()
+    let bad = NonPrintable()
     let _ = Discharger.display(bad)
-    let good = ValidPrintable.new()
+    let good = ValidPrintable()
     Discharger.display(good)
   }
 }
@@ -1176,9 +1176,9 @@ class Container<T> where T |= Printable {
 }
 class Runner {
   Self.run() -> String {
-    const c = Container.new(User.new())
+    const c = Container(User())
     let first = c.show()
-    c.combine(User.new())
+    c.combine(User())
   }
   Self.forward<U>(_ c: Container<U>) -> String where U |= Printable { c.show() }
 }

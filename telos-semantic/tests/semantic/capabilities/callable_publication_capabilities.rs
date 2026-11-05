@@ -13,7 +13,7 @@ class Cat is Animal { init Self() {} }
 class Dog is Animal { init Self() {} }
 class Factory {
   Self.make(_ flag: Bool) {
-    if flag { Cat.new() } else { Dog.new() }
+    if flag { Cat() } else { Dog() }
   }
 }
 class Probe {
@@ -37,7 +37,7 @@ class Cat is Animal { init Self() {} }
 class Dog is Animal { init Self() {} }
 class Factory {
   Self.make(_ flag: Bool) -> Animal {
-    if flag { Cat.new() } else { Dog.new() }
+    if flag { Cat() } else { Dog() }
   }
 }
 "#,
@@ -50,8 +50,8 @@ class Factory {
     let signature = surface.get_callable(DispatchSide::Class, &make_id.selector).expect("Factory.make signature");
     assert_eq!(signature.return_type.ty(), Some(animal), "public return contract must remain Animal");
     let make = f.callable("Factory", "make", DispatchSide::Class);
-    f.assert_expression_established(f.expression(make, "Cat.new()"), cat);
-    f.assert_expression_established(f.expression(make, "Dog.new()"), dog);
+    f.assert_expression_established(f.expression(make, "Cat()"), cat);
+    f.assert_expression_established(f.expression(make, "Dog()"), dog);
     f.assert_no_diagnostic(DiagnosticCode::ReturnMismatch);
     f.assert_normal_return(
         make,
@@ -70,7 +70,7 @@ class Animal {}
 class Cat is Animal { init Self() {} }
 class Factory {
   Self.make(_ flag: Bool) -> Animal {
-    if flag { Cat.new() } else { "bad" }
+    if flag { Cat() } else { "bad" }
   }
 }
 "#,
@@ -78,7 +78,7 @@ class Factory {
     let cat = f.ty("Cat");
     let string_ty = f.ty("String");
     let make = f.callable("Factory", "make", DispatchSide::Class);
-    f.assert_expression_established(f.expression(make, "Cat.new()"), cat);
+    f.assert_expression_established(f.expression(make, "Cat()"), cat);
     f.assert_expression_established(f.expression(make, "\"bad\""), string_ty);
     assert_eq!(f.diagnostics(DiagnosticCode::ReturnMismatch).len(), 1);
 }

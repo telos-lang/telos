@@ -11,7 +11,7 @@ fn nested_tuple_composes_exact_constituent_facts() {
 class CellNum { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let x = (1, ("hello", CellNum.new()))
+    let x = (1, ("hello", CellNum()))
   }
 }
 "#,
@@ -46,7 +46,7 @@ class Choice {}
 class Present is Choice { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let x: (Number, Choice) = (1, Present.new())
+    let x: (Number, Choice) = (1, Present())
   }
 }
 "#,
@@ -74,7 +74,7 @@ class Choice {}
 class Present is Choice { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let x: (Number, Choice) = ("bad", Present.new())
+    let x: (Number, Choice) = ("bad", Present())
   }
 }
 "#,
@@ -271,7 +271,7 @@ class Choice {}
 class Present is Choice { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let pair: (Number, Choice) = (1, Present.new())
+    let pair: (Number, Choice) = (1, Present())
     let (x, y) = pair
   }
 }

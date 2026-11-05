@@ -83,7 +83,7 @@ class Rule<S, T> {
 
 class Probe {
   Self.make() -> Rule<Source, Bool> {
-    Rule.new |cursor| { cursor.atEnd }
+    Rule(|cursor| { cursor.atEnd })
   }
 }
 "#,
@@ -282,7 +282,7 @@ class Result {
 }
 class Probe {
   Self.fixed<T>(_ value: T) -> Result {
-    Result.new()
+    Result()
   }
 
   Self.run(_ value: Int) -> Unit {
@@ -364,7 +364,7 @@ class Probe {
   Self.identity<T>(_ value: T) -> T { value }
 
   Self.run() -> Unit {
-    let value: Animal = Probe.identity(Cat.new())
+    let value: Animal = Probe.identity(Cat())
     let observed = value
   }
 }
@@ -495,13 +495,13 @@ class GenericFutureProbe {
   Self.run() -> Unit {
     const created = Future.async(|| { 42 })
     const fromValue = Future.value(42)
-    const pending: Future<Int> = Future.new()
+    const pending: Future<Int> = Future()
     const awaited = created.await
     const mapped = created.map(|value| { "mapped" })
     const chained = created.then(|value| { Future.async(|| { "chained" }) })
     const nested = created.map(|value| { Future.async(|| { 7 }) })
     const unit = Future.async(|| { () })
-    const cs: CompletionSource<Int> = CompletionSource.new()
+    const cs: CompletionSource<Int> = CompletionSource()
     const csFuture = cs.future
     const resolved = cs.tryResolve(100)
     const allProbe = Future.all([created, fromValue])

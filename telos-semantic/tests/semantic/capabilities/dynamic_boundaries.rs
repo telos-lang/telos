@@ -47,7 +47,7 @@ fn reflective_dynamic_pack_stays_conservative_but_keeps_known_fact() {
 class Probe {
   Self.run(_ target: Object, args: Dynamic) -> Int {
     let known = 42
-    let reflected = target.perform(Symbol.new("add(_,_)"), ***args)
+    let reflected = target.perform(Symbol("add(_,_)"), ***args)
     known
   }
 }
@@ -55,7 +55,7 @@ class Probe {
     );
     let int_ty = f.ty("Int");
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let reflected = f.expression(run, "target.perform(Symbol.new(\"add(_,_)\"), ***args)");
+    let reflected = f.expression(run, "target.perform(Symbol(\"add(_,_)\"), ***args)");
 
     assert!(
         matches!(

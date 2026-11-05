@@ -53,7 +53,7 @@ class Dog is Animal {}
 class C {
     Self.accept(*args: *(Animal, String)) -> Unit {}
     Self.run() -> Unit {
-        C.accept(Dog.new(), "ok")
+        C.accept(Dog(), "ok")
     }
 }
 "#,

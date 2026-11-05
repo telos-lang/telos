@@ -303,7 +303,7 @@ class Tools {
   }
 
   Self.testCall() -> Unit {
-    let it = UserIterator.new()
+    let it = UserIterator()
     let res = Tools.first(it)
   }
 }
@@ -338,8 +338,8 @@ class Tools {
   }
 
   Self.testCall() -> Unit {
-    let it = UserIterator.new()
-    let u = User.new()
+    let it = UserIterator()
+    let u = User()
     let res = Tools.consume(it, u)
   }
 }
@@ -370,7 +370,7 @@ class Tools {
   Self.produce<I>(_ dummy: Int) -> I::Item
     where I |= Iterator
   {
-    User.new()
+    User()
   }
 
   Self.testCall() -> Unit {
@@ -763,7 +763,7 @@ class ChainIterator<I, J> {
 
 class Probe {
   Self.build() -> ChainIterator<LeftIterator, RightIterator> {
-    ChainIterator<LeftIterator, RightIterator>.new(LeftIterator.new(), RightIterator.new())
+    ChainIterator<LeftIterator, RightIterator>(LeftIterator(), RightIterator())
   }
 }
 "#,
@@ -776,7 +776,7 @@ class Probe {
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
     let constructor_call = fixture.expression(
         callable,
-        "ChainIterator<LeftIterator, RightIterator>.new(LeftIterator.new(), RightIterator.new())",
+        "ChainIterator<LeftIterator, RightIterator>(LeftIterator(), RightIterator())",
     );
     assert!(
         constructor_call.call_specialization.is_some(),
@@ -792,7 +792,7 @@ trait Iterator {
   type Item
   chain<J>(_ other: J) -> ChainIterator<Self, J>
     where J |= Iterator, <J as Iterator>::Item == Self::Item
-  { ChainIterator.new(self, other) }
+  { ChainIterator(self, other) }
 }
 
 class ChainIterator<I, J> {
@@ -808,7 +808,7 @@ class ChainIterator<I, J> {
         fixture.analysis.snapshot.diagnostics
     );
     let chain = fixture.callable("Iterator", "chain", DispatchSide::Instance);
-    let call = fixture.expression(chain, "ChainIterator.new(self, other)");
+    let call = fixture.expression(chain, "ChainIterator(self, other)");
     let specialization = call.call_specialization.as_ref().expect("chain constructor specialization");
     assert_eq!(
         specialization.bindings.len(),
@@ -898,13 +898,13 @@ class ChainIterator<I, J> {
 class Probe {
   Self.build<I, J>(_ first: I, _ second: J) -> ChainIterator<I, J>
     where I |= Iterator, J |= Iterator
-  { ChainIterator<I, J>.new(first, second) }
+  { ChainIterator<I, J>(first, second) }
 }
 "#,
     );
 
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
-    let constructor_call = fixture.expression(callable, "ChainIterator<I, J>.new(first, second)");
+    let constructor_call = fixture.expression(callable, "ChainIterator<I, J>(first, second)");
     assert!(
         constructor_call.call_specialization.is_none(),
         "rejected constructor must not publish specialization: {constructor_call:#?}"

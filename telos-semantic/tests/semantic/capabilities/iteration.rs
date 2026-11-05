@@ -38,9 +38,9 @@ class Dog is Animal { init Self() {} }
 class Probe {
   Self.run(_ flag: Bool) -> Unit {
     let xs = if flag {
-      [Cat.new()]
+      [Cat()]
     } else {
-      [Dog.new()]
+      [Dog()]
     }
   }
 }
@@ -171,16 +171,16 @@ fn iterator_adapter_fixture_preserves_item_projections_and_chain_equality() {
 trait Iterator {
   type Item
   next -> Option<Self::Item>
-  flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIterator<Self, S> where S |= Iterable { FlatMapIterator.new(self, f) }
-  flatten -> FlattenIterator<Self> where Self::Item |= Iterable { FlattenIterator.new(self) }
-  chain<J>(_ other: J) -> ChainIterator<Self, J> where J |= Iterator, <J as Iterator>::Item == Self::Item { ChainIterator.new(self, other) }
-  zip<J>(_ other: J) -> StrictZipIterator<Self, J> where J |= Iterator { StrictZipIterator.new(self, other) }
+  flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIterator<Self, S> where S |= Iterable { FlatMapIterator(self, f) }
+  flatten -> FlattenIterator<Self> where Self::Item |= Iterable { FlattenIterator(self) }
+  chain<J>(_ other: J) -> ChainIterator<Self, J> where J |= Iterator, <J as Iterator>::Item == Self::Item { ChainIterator(self, other) }
+  zip<J>(_ other: J) -> StrictZipIterator<Self, J> where J |= Iterator { StrictZipIterator(self, other) }
 }
 trait Iterable {
   type Item
   type Iterator
   iterator -> Self::Iterator
-  indexed -> IndexedIterator<Self::Iterator> { IndexedIterator.new(self.iterator) }
+  indexed -> IndexedIterator<Self::Iterator> { IndexedIterator(self.iterator) }
 }
 class NumberValue {}
 class TextValue {}
@@ -199,7 +199,7 @@ impl Iterator for TextIterator { type Item = TextValue
 class TextValues { init Self() {} }
 impl Iterable for TextValues { type Item = TextValue
   type Iterator = TextIterator
-  iterator -> TextIterator { TextIterator.new }
+  iterator -> TextIterator { TextIterator() }
 }
 class FlatMapIterator<I, S> {
   init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> S) where I |= Iterator, S |= Iterable {}
@@ -307,7 +307,7 @@ class Probe {
 trait Iterator {
   type Item
   next -> Option<Self::Item>
-  chain<J>(_ other: J) -> ChainIterator<Self, J> where J |= Iterator, <J as Iterator>::Item == Self::Item { ChainIterator.new(self, other) }
+  chain<J>(_ other: J) -> ChainIterator<Self, J> where J |= Iterator, <J as Iterator>::Item == Self::Item { ChainIterator(self, other) }
 }
 class NumberValue {}
 class TextValue {}

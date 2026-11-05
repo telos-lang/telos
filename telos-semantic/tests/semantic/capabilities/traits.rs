@@ -29,7 +29,7 @@ trait SourceGenerator {
   nextBool -> Bool { self.nextU64 > 0 }
 }
 class SourceSequence {
-  Self.seed(_ value: Int) -> SourceSequence { SourceSequence.new() }
+  Self.seed(_ value: Int) -> SourceSequence { SourceSequence() }
   nextU64 -> Int { WORD_MASK }
 }
 impl SourceGenerator for SourceSequence {}
@@ -84,7 +84,7 @@ class Caller {
   Self.run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) }
 }
 
-let result = Worker.new().apply(Input.new())
+let result = Worker().apply(Input())
 "#;
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
     let snapshot = &fixture.analysis.snapshot;
@@ -137,7 +137,7 @@ trait Apply { apply<A>(_ input: A) -> Int where A |= Supplies }
 class Worker {}
 impl Apply for Worker { apply<B>(_ input: B) -> Int where B |= Supplies { input.value } }
 class Missing {}
-let rejected = Worker.new().apply(Missing.new())
+let rejected = Worker().apply(Missing())
 "#,
         )
         .analyze();

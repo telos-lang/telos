@@ -12,7 +12,7 @@ class Base {
   init Self() {}
 
   Self.ordinary() -> Base {
-    Base.new()
+    Base()
   }
 }
 
@@ -20,8 +20,8 @@ class Derived is Base {}
 
 class Client {
   Self.test() -> Unit {
-    let b = Base.new()
-    let d = Derived.new()
+    let b = Base()
+    let d = Derived()
     let o = Derived.ordinary()
   }
 }
@@ -53,10 +53,10 @@ class Client {
     let o_binding = test_analysis.bindings.values().find(|b| b.name == "o").expect("o binding");
 
     // Section 17.5 assertions:
-    // Base.new() -> Base
-    assert_eq!(b_binding.current.ty(), Some(base_form), "Base.new() must return Base");
-    // Derived.new() -> Derived (inherited constructor returns specialized Self)
-    assert_eq!(d_binding.current.ty(), Some(derived_form), "Derived.new() must return Derived");
+    // Base() -> Base
+    assert_eq!(b_binding.current.ty(), Some(base_form), "Base() must return Base");
+    // Derived() -> Derived (inherited constructor returns specialized Self)
+    assert_eq!(d_binding.current.ty(), Some(derived_form), "Derived() must return Derived");
     // Derived.ordinary() -> Base (ordinary method with explicit Base return must NOT be rewritten)
     assert_eq!(o_binding.current.ty(), Some(base_form), "Derived.ordinary() counterexample must return Base");
 }
