@@ -560,3 +560,21 @@ fold unrelated prerequisites into P2.
   factories duplicate it. Heuristic scan flags ~24 sites (buffer, bytes, fiber,
   string, string_index, text/builder, text/errors, text/line_map,
   text/substring); some may be same-file different-class false positives.
+
+- Duplicate `Self.call` removal (2026-11-05, user-approved): removed 19 pure
+  forwarders (`Class(args)`) that duplicated the implicit `call` of
+  `init Self(...)` in `scalar/string_index`, `text/builder`, `text/errors`,
+  `text/line_map`, `text/substring` (class-scoped scan; `native Self.call`
+  declarations are unaffected). `canonical-bootstrap-stack` now passes. Note:
+  running it with changed Universe sources rewrites `artifacts/universe.telosc`;
+  it was restored with `git checkout` (SHA-256 `0b560038...150c`). Always
+  restore after bootstrap-stack runs.
+- P2.T9 state (2026-11-05): the test now reaches the consumer compile (stages
+  1-4 pass). It fails at the consumer: `const answer: Product<Int, String> =
+  true` gives `BindingInitializerMismatch`, i.e. the provider's open
+  `Product<Int, String>` does not reduce to `Bool` from artifact data. This is
+  the P2 behavior itself, not infrastructure. Sibling failures in
+  `static_callable_artifact.rs` are unrelated: `const_entry_executes_...`
+  fails on fixture syntax (`const` field syntax), and
+  `measure_static_algebra_reduces_...` reports an extra leading observation
+  (`15000`).

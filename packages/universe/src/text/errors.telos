@@ -22,14 +22,6 @@ class Utf8Error is Error {
   }
 
 
-  Self.call(validUpTo: Int, errorLength: Option<Int>) -> Utf8Error {
-    Utf8Error(validUpTo, errorLength)
-  }
-
-
-  Self.call(_ validUpTo: Int, _ errorLength: Option<Int>) -> Utf8Error {
-    Utf8Error(validUpTo, errorLength)
-  }
 
   /// Byte count of the valid prefix before the first invalid sequence.
   validUpTo -> Int = _validUpTo
@@ -65,19 +57,7 @@ class IntParseError is Error {
   }
 
 
-  Self.call(message: String, index: Option<Int>) -> IntParseError {
-    IntParseError(message, index)
-  }
 
-
-  Self.call(message: String) -> IntParseError {
-    IntParseError(message)
-  }
-
-
-  Self.call(_ message: String) -> IntParseError {
-    IntParseError(message)
-  }
 
   message -> String = _message
   index -> Option<Int> = _index
@@ -110,19 +90,7 @@ class FloatParseError is Error {
   }
 
 
-  Self.call(message: String, index: Option<Int>) -> FloatParseError {
-    FloatParseError(message, index)
-  }
 
-
-  Self.call(message: String) -> FloatParseError {
-    FloatParseError(message)
-  }
-
-
-  Self.call(_ message: String) -> FloatParseError {
-    FloatParseError(message)
-  }
 
   message -> String = _message
   index -> Option<Int> = _index
@@ -155,19 +123,7 @@ class BoolParseError is Error {
   }
 
 
-  Self.call(message: String, index: Option<Int>) -> BoolParseError {
-    BoolParseError(message, index)
-  }
 
-
-  Self.call(message: String) -> BoolParseError {
-    BoolParseError(message)
-  }
-
-
-  Self.call(_ message: String) -> BoolParseError {
-    BoolParseError(message)
-  }
 
   message -> String = _message
   index -> Option<Int> = _index

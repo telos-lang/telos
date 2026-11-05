@@ -22,10 +22,6 @@ class SourceLocation {
   }
 
 
-  Self.call(_ line: Int, _ column: Int) -> SourceLocation {
-    SourceLocation(line, column)
-  }
-
 
   Self.call(line: Int, column: Int) -> SourceLocation {
     SourceLocation(line, column)
@@ -79,10 +75,6 @@ class LineMap {
     _lineStarts = starts
   }
 
-
-  Self.call(_ source: Dynamic) -> LineMap {
-    LineMap(source)
-  }
 
   /// Translates a [`StringIndex`] or byte offset into a 1-indexed [`SourceLocation`].
   ///

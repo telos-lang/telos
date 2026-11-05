@@ -34,10 +34,6 @@ class Substring {
   }
 
 
-  Self.call(_ string: String, _ start: Int, _ end: Int) -> Substring {
-    Substring(string, start, end)
-  }
-
   /// The underlying string storage.
   string -> String = _string
 
@@ -714,10 +710,6 @@ class Split {
   }
 
 
-  Self.call(_ source: Substring, _ pattern: Dynamic) -> Split {
-    Split(source, pattern)
-  }
-
   source -> Substring = _source
   pattern -> Dynamic = _pattern
 
@@ -823,10 +815,6 @@ class SplitWhitespace {
     _source = source
   }
 
-
-  Self.call(_ source: Substring) -> SplitWhitespace {
-    SplitWhitespace(source)
-  }
 
   source -> Substring = _source
 
