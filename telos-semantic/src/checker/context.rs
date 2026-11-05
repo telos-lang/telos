@@ -2451,9 +2451,13 @@ impl<'a> CheckingContext<'a> {
         let Some(product) = self.resolver.resolve_static_definition(definition) else {
             return None;
         };
-        let Some(checked_body) = product.checked_body.as_ref() else {
+        // A source-denied import carries only its canonical program; source
+        // definitions keep the checked body as their authority.
+        let checked_body = product.checked_body.as_ref();
+        let canonical_program = product.canonical_program.as_deref();
+        if checked_body.is_none() && canonical_program.is_none() {
             return None;
-        };
+        }
         let Some(defs) = self.resolver.static_definitions_table() else {
             return None;
         };
@@ -2464,13 +2468,18 @@ impl<'a> CheckingContext<'a> {
         let mut budget = crate::types::outcome::QueryBudget::default();
         let cancellation = crate::types::outcome::CancellationToken::new();
 
-        let mut evaluator = crate::static_eval::StaticEvaluator::new(
-            checked_body,
-            &mut values,
-            &mut budget,
-            &cancellation,
-            &static_args,
-        )
+        let mut evaluator = match (checked_body, canonical_program) {
+            (Some(body), _) => crate::static_eval::StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, &static_args),
+            (None, Some(program)) => crate::static_eval::StaticEvaluator::for_canonical_definition(
+                &product.definition,
+                program,
+                &mut values,
+                &mut budget,
+                &cancellation,
+                &static_args,
+            ),
+            (None, None) => return None,
+        }
         .with_static_definitions(&defs);
 
         if let (Some(data_table), Some(enum_table)) = (self.data_table, self.enum_table) {

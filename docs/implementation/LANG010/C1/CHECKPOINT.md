@@ -578,3 +578,15 @@ fold unrelated prerequisites into P2.
   fails on fixture syntax (`const` field syntax), and
   `measure_static_algebra_reduces_...` reports an extra leading observation
   (`15000`).
+
+- P2.T9 reduction debug (2026-11-05): `CheckingContext::evaluate_static_type_application`
+  (`telos-semantic/src/checker/context.rs`) returned `None` whenever a static
+  definition had no `checked_body`, which is always true for a source-denied
+  import (only `canonical_program`). It now falls back to
+  `StaticEvaluator::for_canonical_definition`. Result: the T9 consumer compile
+  succeeds (no `BindingInitializerMismatch`); 23 `integration::proof_refinement`
+  tests pass. T9 now fails at `static_callable_artifact.rs:64` because the
+  exported constant `answer` keeps `result_type` = unreduced
+  `StaticApplication { Product, [Int, String] }`; the test expects a nominal
+  `Bool`. Next: normalize the constant's declared/result type
+  (`normalize_static_type_applications_deep`) before it is published/exported.
