@@ -182,7 +182,11 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   require the not-yet-migrated value-target semantics. The earlier
   `TypeTest.narrow` inference conflict disappeared when the source returned to
   the bodyless capability surface; the current remaining error is an incomplete
-  `TypeTest` conformance.
+  `TypeTest` conformance. The maintained `types.telos` source declares
+  `Testable<B>` without `admits`/`narrow` members and gives the canonical
+  conformance an empty body; the normative native operations and shared-kernel
+  behavior are not implemented in the source/native surface. Supplying that
+  behavior would enter the runtime type-test work explicitly deferred from P1.
 - Generic primary-call targets start as exact callables without a dispatch
   specialization, and `fixed_generics` stores only `TypeId`. This does not
   prevent the fully applied `Map<Dynamic, Dynamic>()` call from producing its
@@ -228,6 +232,15 @@ artifact refresh, Measure-specific fixes, or broad workspace verification.
   each still lacks sufficient inference for the `CompleteTypePack` argument.
   The refreshed census contains no tuple parse error and no inference-conflict
   diagnostic.
+- Current G1 confirmation (2026-11-05), after the latest P2 semantic changes:
+  `RUSTFLAGS='' RUST_TEST_THREADS=2 TELOS_UNIVERSE_ARTIFACT_STRICT=1 cargo test
+  -p telos-core --test core universe_source_analyzes_without_error_diagnostics
+  -j 2 -- --test-threads=1 --nocapture` selected one test and failed (0 passed,
+  1 failed; 1059 filtered out; 46.24s). It reproduced the same six errors in
+  the census above: three incomplete conformances (`Iterable` for
+  `IndexedDict`, `Map`, and `StringByteSequence`; `TypeTest` for `Testable<B>`)
+  and two underconstrained `CompleteTypePack` constructor calls in the tuple
+  module. No new diagnostic family appeared.
 - P2 focused evidence (2026-11-04): the open-application substitution and
   canonical/scoped artifact-import tests passed (2/2); trusted-condition memo,
   substitution, and residual-identity tests passed (3/3); the closed missing-law
