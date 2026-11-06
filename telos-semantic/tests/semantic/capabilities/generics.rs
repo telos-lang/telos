@@ -680,7 +680,7 @@ fn generic_pack_query_constructor_preserves_abstract_field_lane() {
         r#"
 data PackQuery<*Goals> { goals: Pack<*Goals> }
 impl<*Goals> PackQuery<*Goals> {
-  Self.of(*goals: Pack<*Goals>) -> Self { PackQuery { goals: goals } }
+  Self.of(*goals: *Goals) -> Self { PackQuery { goals: goals } }
 }
 "#,
     );
@@ -698,13 +698,53 @@ data PackRelationship<*Ts> {
   args: Pack<*(Ts::Map<Wrap>)>,
 }
 impl<*Ts> PackPredicate<*Ts> {
-  call(*args: Pack<*(Ts::Map<Wrap>)>) -> PackRelationship<*Ts> {
+  call(*args: *(Ts::Map<Wrap>)) -> PackRelationship<*Ts> {
     PackRelationship { predicate: self, args: args }
   }
 }
 "#,
     );
     f.assert_no_error_diagnostics();
+}
+
+/// Builds a predicate whose rest parameter uses `lane` as an element contract
+/// while the constructed relationship stores `lane` as a whole Pack lane.
+fn pack_element_contract_fixture(lane: &str) -> Fixture {
+    Fixture::new(&format!(
+        r#"
+type Wrap<T> = List<T>
+data PackPredicate<*Ts>(_ tag: Int)
+data PackRelationship<*Ts> {{
+  predicate: PackPredicate<*Ts>,
+  args: Pack<{lane}>,
+}}
+impl<*Ts> PackPredicate<*Ts> {{
+  call(*args: Pack<{lane}>) -> PackRelationship<*Ts> {{
+    PackRelationship {{ predicate: self, args: args }}
+  }}
+}}
+"#
+    ))
+}
+
+/// LAW: `*args: Pack<...>` declares each entry to be a Pack, so the captured
+/// binding is not the whole lane.
+#[test]
+fn rest_pack_element_contract_is_not_a_whole_lane() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let f = pack_element_contract_fixture("*Ts");
+    assert!(!f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty());
+}
+
+/// LAW: the element-contract rule holds when the lane is a mapped projection.
+#[test]
+#[ignore = "known bug: a mapped lane is accepted where the plain lane is rejected"]
+fn rest_pack_element_contract_is_not_a_whole_mapped_lane() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let f = pack_element_contract_fixture("*(Ts::Map<Wrap>)");
+    assert!(!f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty());
 }
 
 #[test]
@@ -734,7 +774,7 @@ type Wrap<T> = T | PackVariable<T>
 data OrderedPredicate<*Ts>(_ marker: Int)
 data OrderedRelationship<*Ts> {{ {fields} }}
 impl<*Ts> OrderedPredicate<*Ts> {{
-  call(*args: Pack<*(Ts::Map<Wrap>)>) -> OrderedRelationship<*Ts> {{
+  call(*args: *(Ts::Map<Wrap>)) -> OrderedRelationship<*Ts> {{
     OrderedRelationship {{ {values} }}
   }}
 }}
