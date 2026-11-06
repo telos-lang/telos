@@ -17,8 +17,7 @@ type Late<T> = () -> T
 
 /// Forwarding union. B's entries go to `over`; every other entry of A goes to `base`.
 /// `forward` emits one real method per entry (P1). Sealed, so its surface is closed.
-@sealed
-class Composite<A, B> {
+sealed class Composite<A, B> {
   _base: A
   _over: B
   init Self(base: A, over: B) { _base = base; _over = over }
@@ -93,8 +92,7 @@ impl<Me, S> Proto<Me, S> {
 }
 
 /// Typed dynamic parent: same surface, so the parent may change.
-@sealed
-class Switch<P> {
+sealed class Switch<P> {
   mut _target: P
   init Self(_ target: P) { _target = target }
   become(_ target: P) -> Unit { _target = target }
@@ -143,8 +141,7 @@ same typing. That costs one intrinsic, and everything else stands.
 - **Required output:** `rex`, `true`.
 
 ```telos
-@sealed
-class Logged<S> {
+sealed class Logged<S> {
   _target: S
   init Self(_ target: S) { _target = target }
   forward S to _target
@@ -170,11 +167,11 @@ Result: not run.
 - **Required:** both rejected at the declaration.
 
 ```telos
-@sealed class K<A> { _next: K<List<A>>; forward K<List<A>> to _next }
+sealed class K<A> { _next: K<List<A>>; forward K<List<A>> to _next }
 ```
 
 ```telos
-@sealed class J<A> { _next: J<A>; forward J<A> to _next }
+sealed class J<A> { _next: J<A>; forward J<A> to _next }
 ```
 
 Result: not run.
@@ -285,8 +282,7 @@ Is lacks implied by the formation of a signature's types? Today's record form su
   classes and `data`.
 
 ```telos
-@sealed
-class Account {
+sealed class Account {
   mut _balance: Int
   init Self() { _balance = 0 }
   balance -> Int = _balance
@@ -305,12 +301,12 @@ Result: not run.
 
 ```telos
 protocol R { render() -> Int; name -> String }
-@sealed class F { _t: R; init Self(_ t: R) { _t = t }; forward Pick<R, #render()> to _t }
+sealed class F { _t: R; init Self(_ t: R) { _t = t }; forward Pick<R, #render()> to _t }
 ```
 
 ```telos
 protocol R { render() -> Int; name -> String }
-@sealed class F { _t: R; init Self(_ t: R) { _t = t }; forward Pick<R, #render...> to _t }
+sealed class F { _t: R; init Self(_ t: R) { _t = t }; forward Pick<R, #render...> to _t }
 ```
 
 Result: not run.

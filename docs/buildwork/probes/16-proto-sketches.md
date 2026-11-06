@@ -43,8 +43,7 @@ Gaps:
 ### PU-2. A mixin over the rest of a surface
 
 ```telos
-@sealed
-class Counted {
+sealed class Counted {
   _base: protocol { run() -> Int }
   mut _runs: Int
   init Self(_ base: protocol { run() -> Int }) { _base = base; _runs = 0 }
@@ -109,8 +108,7 @@ type-parameterized layer class. Test that this reads acceptably.
 ```telos
 protocol Auditing { audit(_ message: String) -> Unit }
 
-@sealed
-class Vault {
+sealed class Vault {
   _me: Late<Auditing>
   _store: Store
   init Self(_ me: Late<Auditing>, _ store: Store) { _me = me; _store = store }
@@ -159,8 +157,7 @@ Gap: if `Conn` declares `become`, `Switch`'s own member takes the stub's place. 
 ### PU-7. Fresh and shared state
 
 ```telos
-@sealed
-class Counter {
+sealed class Counter {
   mut _n: Int
   init Self() { _n = 0 }
   bump() -> Int { _n = _n + 1; _n }
@@ -193,8 +190,7 @@ stub. A target-less mock is `new { … }` alone. Gap: the `_` type hole in the a
 Proxies conform to no trait (`INT-RESULT-IS-SURFACE`), and prototype objects are in the same position.
 
 ```telos
-@sealed
-class IterableAdapter<S> {
+sealed class IterableAdapter<S> {
   _o: S
   init Self(_ o: S) { _o = o }
   forward S to _o
@@ -221,8 +217,7 @@ says a one-entry bound family is a `() -> S`. Either state that, or closures are
 ```telos
 protocol Point { x -> Int; x=(_ v: Int) -> Unit; clone() -> Point }
 
-@sealed
-class XSlot {
+sealed class XSlot {
   mut _x: Int
   init Self(_ x: Int) { _x = x }
   x -> Int = _x

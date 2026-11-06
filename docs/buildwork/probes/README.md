@@ -128,7 +128,7 @@ Only one result exists, from a stale binary built 2026-11-04. Re-run it.
 ## Side finding
 
 `telos-semantic/tests/semantic/capabilities/rest_contracts.rs` lost method bodies
-in `9bb74b723`. For example, `@class test_elem(*xs: Int) { const local_xs = xs }`
+in `9bb74b723`. For example, `Self.test_elem(*xs: Int) { const local_xs = xs }`
 became `Self.test_elem(*xs: Int) -> Unit {` with no body or closing brace. These
 tests assert things the probes cite, so the probes cite them for intent only and
 re-establish the behavior themselves.
