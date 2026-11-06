@@ -1,0 +1,110 @@
+//! Scoped value.
+
+from universe.errors import Error
+
+/// One active or expired dynamic scope, linked to the previous scope.
+class ScopedFrame<T> {
+  /// The value supplied for this scope.
+  private _value: T
+
+  /// The frame that preceded this one, if present.
+  private _previous: Option<ScopedFrame<T>>
+
+  /// Whether the scope has not yet completed.
+  private mut _active: Bool
+
+  /// Creates an active frame linked to its predecessor.
+  init Self.new(_ value: T, _ previous: Option<ScopedFrame<T>>) {
+    _value = value
+    _previous = previous
+    _active = true
+  }
+
+  /// The value installed by this frame.
+  value -> T {
+    _value
+  }
+
+  /// The previous frame in the scope chain.
+  previous -> Option<ScopedFrame<T>> {
+    _previous
+  }
+
+  /// Whether this scope is still active.
+  isActive -> Bool {
+    _active
+  }
+
+  /// Marks this scope complete without altering newer scopes.
+  expire() -> Unit {
+    _active = false
+  }
+}
+
+/// An identity-bearing value temporarily overridden for callback scopes. Nested
+/// scopes expose the most recently entered active value and restore the previous
+/// active value on exit, including abnormal exit through ensure. Overlapping
+/// scopes can finish out of order: an expired frame is skipped when later frames
+/// finish. This object is shared, not fiber-local; a suspended callback may see
+/// another fiber's more recently entered value. It provides no synchronization.
+class ScopedValue<T> {
+  /// The value visible when no scope is active.
+  private _base: T
+
+  /// The most recently entered frame, possibly with expired predecessors.
+  private mut _top: Option<ScopedFrame<T>>
+
+  /// Creates a scoped value with a permanent base value.
+  init Self.new(_ initial: T) {
+    _base = initial
+    _top = Option::None
+  }
+
+  /// The most recently entered active scope's value, or the base value.
+  value -> T {
+    match _top {
+      Option::Some(frame) => frame.value
+      Option::None => _base
+    }
+  }
+
+  /// Runs action while its temporary value is active. The value remains active
+  /// across suspension until the callback exits; exceptions propagate after
+  /// cleanup. This does not roll back mutations inside a referenced object.
+  with<R>(_ value: T, _ action: () -> R) -> R {
+    let frame = ScopedFrame<T>.new(value, _top)
+    _top = Option::Some(frame)
+    let mut result: Option<R> = Option::None
+    try {
+      result = Option::Some(action.call())
+    } ensure {
+      frame.expire()
+      self.discardExpiredFrames()
+    }
+    match result {
+      Option::Some(value) => value
+      Option::None => throw Error.new("scoped callback did not complete")
+    }
+  }
+
+  /// Removes expired top frames while preserving any newer active scope.
+  private discardExpiredFrames() -> Unit {
+    let mut searching = true
+    while searching {
+      match _top {
+        Option::Some(frame) => {
+          if frame.isActive {
+            searching = false
+          } else {
+            _top = frame.previous
+          }
+        }
+        Option::None => {
+          searching = false
+        }
+      }
+    }
+  }
+}
+
+export ScopedValue

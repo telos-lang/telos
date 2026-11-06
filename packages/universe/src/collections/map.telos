@@ -83,7 +83,9 @@ native class Map<K, V> is Collection {
   }
 
   /// Stores a value for `k` through the subscript protocol.
-  [_ k: K]=(_ val: V) -> Dynamic = self.rawPut(k, val)
+  [_ k: K]=(_ val: V) -> Dynamic {
+    return self.rawPut(k, val)
+  }
 
   /// Reports whether `k` has an association.
   contains(_ k: K) -> Bool = self.rawHas(k)

@@ -1,0 +1,5 @@
+//! Compatibility exports for the dispatcher module.
+
+from .model.dispatcher import Dispatcher
+
+export Dispatcher

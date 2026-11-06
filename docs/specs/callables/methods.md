@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** reified exact behavior, Method identity, exact invocation, binding, receiver semantics, lexical ownership, access, and Method-specific reflection.  
-> **Related specifications:** [Selectors](selectors.md), [Arguments and Parameters](arguments.md), [Dispatch](dispatch.md), [Execution Contexts](execution-contexts.md), [Bound Methods](bound-methods.md), [Reflection](reflection.md), [Callable Values and Function](callable-values.md).
+> **Related specifications:** [Selectors](selectors.md), [Arguments and Parameters](arguments.md), [Dispatch](specs/callables/dispatch.md), [Execution Contexts](execution-contexts.md), [Bound Methods](bound-methods.md), [Reflection](reflection.md), [Callable Values and Function](callable-values.md).
 
 A `Method` is one reified exact behavior owned by a behavioral definition context.
 

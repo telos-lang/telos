@@ -1,0 +1,5 @@
+//! Compatibility exports for the versioned_value module.
+
+from .versioning.versioned_value import VersionedValue
+
+export VersionedValue

@@ -1,0 +1,5 @@
+//! Compatibility exports for the history module.
+
+from .coordination.history import HistorySnapshot, HistoryCell
+
+export HistorySnapshot, HistoryCell

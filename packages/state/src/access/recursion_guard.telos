@@ -1,0 +1,50 @@
+//! Recursion guard.
+
+from universe.collections.set import Set
+from ..errors import RecursionError
+
+/// Rejects nested entry for an active key while allowing other keys to nest.
+/// Keys must obey the equality and hashing requirements of Set and stay stable
+/// during the callback. The active key remains registered across suspension.
+class RecursionGuard<K> {
+  /// The keys currently entered by callbacks.
+  private _active: Set<K>
+
+  /// Creates an instance with its initial state.
+  init Self.new() {
+    _active = Set<K>.new()
+  }
+
+  /// Whether key is currently active.
+  contains(_ key: K) -> Bool {
+    _active.contains(key)
+  }
+
+  /// Runs action or raises RecursionError when key is already active.
+  with<R>(_ key: K, _ action: (K) -> R) -> R {
+    match self.tryWith(key, action) {
+      Result::Ok(value) => value
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Returns an entry error without invoking action on a cycle.
+  tryWith<R>(_ key: K, _ action: (K) -> R) -> Result<R, RecursionError> {
+    if _active.contains(key) {
+      return Result::Error(RecursionError.new("recursive key: \(key)"))
+    }
+    _active.add(key)
+    let mut result: Option<R> = Option::None
+    try {
+      result = Option::Some(action.call(key))
+    } ensure {
+      _active.remove(key)
+    }
+    match result {
+      Option::Some(value) => Result::Ok(value)
+      Option::None => throw RecursionError.new("guarded operation did not complete")
+    }
+  }
+}
+
+export RecursionGuard

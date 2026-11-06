@@ -1,0 +1,179 @@
+//! Watch cell.
+
+from universe.collections.list import List
+from ..versioning.versioned_cell import VersionedCell
+from ..versioning.versioned_value import VersionedValue
+from .change import Change
+from .signal import Signal
+from .subscription import Subscription
+
+/// One observer and its cancellation state.
+class WatchRegistration<T> {
+  /// The registered observer.
+  _observer: (Change<T>) -> Unit
+
+  /// Whether this object still owns its access.
+  mut _active: Bool
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ observer: (Change<T>) -> Unit) {
+    _observer = observer
+    _active = true
+  }
+
+  /// Whether this registration can be selected for a new event.
+  isActive -> Bool {
+    _active
+  }
+
+  /// The callback selected for notification.
+  observer -> (Change<T>) -> Unit {
+    _observer
+  }
+
+  /// Marks this registration inactive.
+  cancel() -> Unit {
+    _active = false
+  }
+}
+
+/// A change and the callbacks selected when it was committed.
+class WatchEvent<T> {
+  /// The change delivered by this event.
+  _change: Change<T>
+
+  /// The ordered observer registrations or selected callbacks.
+  _observers: List<(Change<T>) -> Unit>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ change: Change<T>, _ observers: List<(Change<T>) -> Unit>) {
+    _change = change
+    _observers = observers
+  }
+
+  /// Calls the selected observers in registration order.
+  deliver() -> Unit {
+    let mut i = 0
+    while i < _observers.size {
+      _observers.at(i).call(_change)
+      i = i + 1
+    }
+  }
+}
+
+/// A versioned slot with ordered observation. Each mutation commits and selects
+/// currently active observers in registration order before dispatch. Nested
+/// mutations queue events and never recursively dispatch. Cancellation does not
+/// retract a callback already selected; new observers see only later events.
+/// An observer error propagates, abandons the remaining selected and queued
+/// notifications, and restores dispatch state. Committed values remain changed.
+/// Callback suspension keeps dispatch active; this is not a thread lock.
+class WatchCell<T> {
+  /// The underlying state cell.
+  private _cell: VersionedCell<T>
+
+  /// The ordered observer registrations or selected callbacks.
+  private mut _observers: List<WatchRegistration<T>>
+
+  /// The pending notification events.
+  private mut _queue: List<WatchEvent<T>>
+
+  /// Whether notification dispatch is active.
+  private mut _dispatching: Bool
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _cell = VersionedCell<T>.new(value)
+    _observers = List<WatchRegistration<T>>.new()
+    _queue = List<WatchEvent<T>>.new()
+    _dispatching = false
+  }
+
+  /// The current value, which is not deeply frozen.
+  value -> T {
+    _cell.value
+  }
+
+  /// The current mutation generation.
+  version -> Int {
+    _cell.version
+  }
+
+  /// A shallow value/generation snapshot.
+  snapshot -> VersionedValue<T> {
+    _cell.snapshot
+  }
+
+  /// Replaces the value and publishes one change, even for an equal value.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Replaces the value and returns the previous value after dispatch.
+  replace(_ value: T) -> T {
+    let previous = _cell.replace(value)
+    let change = Change<T>(previous: previous, current: value, version: _cell.version)
+    let selected = List<(Change<T>) -> Unit>.new()
+    let mut retained = List<WatchRegistration<T>>.new()
+    let mut i = 0
+    while i < _observers.size {
+      let registration = _observers.at(i)
+      if registration.isActive {
+        selected.append(registration.observer)
+        retained.append(registration)
+      }
+      i = i + 1
+    }
+    _observers = retained
+    _queue.append(WatchEvent<T>.new(change, selected))
+    if not _dispatching {
+      self.dispatch()
+    }
+    previous
+  }
+
+  /// Registers an observer and returns a handle for explicit cancellation.
+  subscribe(_ observer: (Change<T>) -> Unit) -> Subscription {
+    let registration = WatchRegistration<T>.new(observer)
+    _observers.append(registration)
+    Subscription.create(|| {
+      registration.cancel()
+      self.pruneObservers()
+    })
+  }
+
+  /// Removes cancelled registrations without changing already selected events.
+  private pruneObservers() -> Unit {
+    let retained = List<WatchRegistration<T>>.new()
+    let mut i = 0
+    while i < _observers.size {
+      let registration = _observers.at(i)
+      if registration.isActive {
+        retained.append(registration)
+      }
+      i = i + 1
+    }
+    _observers = retained
+  }
+
+  /// Drains queued events and restores the dispatcher on exit.
+  private dispatch() -> Unit {
+    _dispatching = true
+    let mut i = 0
+    try {
+      while i < _queue.size {
+        let event = _queue.at(i)
+        i = i + 1
+        event.deliver()
+      }
+    } ensure {
+      _queue = List<WatchEvent<T>>.new()
+      _dispatching = false
+    }
+  }
+}
+
+impl<T> Signal<T> for WatchCell<T> {}
+
+export WatchCell

@@ -1,0 +1,45 @@
+//! An explicitly replaceable slot.
+
+/// An identity-bearing slot containing one value. Aliases observe replacements.
+/// A fixed component of a data value can hold a Cell while its contents change.
+/// Mutable objects held in the slot retain their own mutation capabilities.
+class Cell<T> {
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _value = value
+  }
+
+  /// The value currently in the slot.
+  value -> T {
+    _value
+  }
+
+  /// Replaces the value in the slot.
+  set(_ value: T) -> Unit {
+    _value = value
+  }
+
+  /// Replaces the value and returns the previous value.
+  replace(_ value: T) -> T {
+    let previous = _value
+    _value = value
+    previous
+  }
+
+  /// Exchanges the contents of two cells, including when both are the same cell.
+  swap(_ other: Cell<T>) -> Unit {
+    let previous = other.replace(_value)
+    _value = previous
+  }
+
+  /// Calls action with the value read before the callback. Changes made to this
+  /// cell by the callback are retained; no value is written after it returns.
+  with<R>(_ action: (T) -> R) -> R {
+    action.call(_value)
+  }
+}
+
+export Cell

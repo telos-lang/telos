@@ -1,0 +1,5 @@
+//! Compatibility exports for the scan module.
+
+from .observation.scan import ScannedSignal
+
+export ScannedSignal

@@ -419,7 +419,7 @@ impl ProofImport<'_> {
                     Ok(native::ResolvedTuplePatternEntry {
                         coordinate,
                         component_index: entry.component_index.map(usize::try_from).transpose().map_err(|_| referential("tuple pattern component index overflows host index"))?,
-                        child: import.allocations.boxed(child).map_err(allocation_error)?,
+                        child,
                     })
                 })?)
             }

@@ -1,0 +1,18 @@
+//! Revision.
+
+/// A logical mutation generation, not a shared-memory atomic value.
+data Revision(
+  /// The generation number.
+  value: Int
+)
+
+/// The expected and actual generations of a rejected replacement.
+data RevisionMismatch(
+  /// The revision required by the caller.
+  expected: Revision,
+
+  /// The revision observed by the cell.
+  actual: Revision
+)
+
+export Revision, RevisionMismatch

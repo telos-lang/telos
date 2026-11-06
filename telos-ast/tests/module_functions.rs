@@ -31,8 +31,7 @@ fn parse_top_level_function_reuses_method_signature_and_body() {
     assert_eq!(function.method.params[1].label.as_deref(), Some("min"));
     assert_eq!(function.method.implementation, ImplementationKind::Telos);
     assert!(matches!(function.method.body, MemberBody::Block(_)));
-    assert!(!function.method.is_static);
-    assert!(!function.method.is_constructor);
+    assert_eq!(function.method.side, telos_ast::ast::MemberSideSyntax::Instance);
     assert!(!function.method.is_primitive);
     assert_eq!(&source[function.fn_range.start..function.fn_range.end], "fn");
 }

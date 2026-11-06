@@ -1,0 +1,5 @@
+//! Compatibility exports for the watch_cell module.
+
+from .observation.watch_cell import WatchCell
+
+export WatchCell

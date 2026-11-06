@@ -1,0 +1,5 @@
+//! Compatibility exports for the versioned_cell module.
+
+from .versioning.versioned_cell import VersionedCell
+
+export VersionedCell

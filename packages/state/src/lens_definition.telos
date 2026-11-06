@@ -1,0 +1,5 @@
+//! Compatibility exports for the lens_definition module.
+
+from .views.lens_definition import Lens
+
+export Lens

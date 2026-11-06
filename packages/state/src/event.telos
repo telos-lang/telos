@@ -1,0 +1,7 @@
+//! Compatibility exports for the event module.
+
+from .event_protocol import Event
+from .emitter import Emitter
+
+export Event
+export Emitter

@@ -1,0 +1,5 @@
+//! Compatibility exports for the composite_disposable module.
+
+from .resources.composite_disposable import CompositeDisposable
+
+export CompositeDisposable

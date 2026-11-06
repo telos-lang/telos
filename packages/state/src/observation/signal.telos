@@ -1,0 +1,15 @@
+//! Signal.
+
+from .change import Change
+from .subscription import Subscription
+
+/// Read and observe state without a mutation selector on this capability.
+trait Signal<T> {
+  /// Reads the current value.
+  value -> T
+
+  /// Registers an observer and returns its cancellation handle.
+  subscribe(_ observer: (Change<T>) -> Unit) -> Subscription
+}
+
+export Signal

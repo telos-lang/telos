@@ -1,0 +1,127 @@
+//! State batch.
+
+from universe.collections.list import List
+from universe.errors import Error
+
+/// One deferred publication and its cleanup action.
+class BatchJob {
+  /// Publishes the source's pending change.
+  private _publish: () -> Unit
+
+  /// Discards the source's pending change without publishing it.
+  private _discard: () -> Unit
+
+  /// Creates a deferred publication.
+  init Self.new(_ publish: () -> Unit, _ discard: () -> Unit) {
+    _publish = publish
+    _discard = discard
+  }
+
+  /// Publishes the queued change.
+  publish() -> Unit {
+    _publish.call()
+  }
+
+  /// Clears the queued change after an interrupted batch or flush.
+  discard() -> Unit {
+    _discard.call()
+  }
+}
+
+/// An explicit, reusable batching coordinator. Only BatchedCell instances bound
+/// to this coordinator participate. Values commit immediately. The outermost
+/// successful scope publishes each pending source in first-change order; each
+/// source coalesces its first previous value and latest current value. A failed
+/// outer scope discards pending notifications, not committed values. A flush
+/// error propagates and discards undelivered notifications. Nested scopes share
+/// the outer scope. No global context, rollback, blocking, or thread lock exists.
+class StateBatch {
+  /// The number of active callback scopes.
+  private mut _depth: Int
+
+  /// Whether pending jobs are currently being delivered.
+  private mut _flushing: Bool
+
+  /// Pending publications in first-change order.
+  private mut _jobs: List<BatchJob>
+
+  /// Creates an independent coordinator.
+  init Self.new() {
+    _depth = 0
+    _flushing = false
+    _jobs = List<BatchJob>.new()
+  }
+
+  /// Whether a callback scope is active.
+  isActive -> Bool {
+    _depth > 0
+  }
+
+  /// Runs a scope, flushing on successful outermost exit. On exceptional exit
+  /// of the outer scope, pending notifications are discarded and state remains
+  /// committed. If a nested error is caught within the outer callback, normal
+  /// outer completion still publishes the accumulated changes.
+  run<R>(_ action: () -> R) -> R {
+    _depth = _depth + 1
+    let mut result: Option<R> = Option::None
+    let mut completed = false
+    try {
+      result = Option::Some(action.call())
+      completed = true
+    } ensure {
+      _depth = _depth - 1
+      if _depth == 0 and not _flushing {
+        if completed {
+          self.flush()
+        } else {
+          self.discardPending()
+        }
+      }
+    }
+    match result {
+      Option::Some(value) => value
+      Option::None => throw Error.new("batch callback did not complete")
+    }
+  }
+
+  /// Adds a source once it becomes pending, delivering immediately outside a
+  /// scope. Jobs added during a flush are processed after earlier queued jobs.
+  package enqueue(_ publish: () -> Unit, _ discard: () -> Unit) -> Unit {
+    _jobs.append(BatchJob.new(publish, discard))
+    if _depth == 0 and not _flushing {
+      self.flush()
+    }
+  }
+
+  /// Discards pending publications without reverting their committed state.
+  private discardPending() -> Unit {
+    let mut index = 0
+    while index < _jobs.size {
+      _jobs.at(index).discard()
+      index = index + 1
+    }
+    _jobs = List<BatchJob>.new()
+  }
+
+  /// Delivers queued jobs; on failure clears all remaining source pending state.
+  private flush() -> Unit {
+    _flushing = true
+    let mut index = 0
+    try {
+      while index < _jobs.size {
+        let job = _jobs.at(index)
+        index = index + 1
+        job.publish()
+      }
+    } ensure {
+      while index < _jobs.size {
+        _jobs.at(index).discard()
+        index = index + 1
+      }
+      _jobs = List<BatchJob>.new()
+      _flushing = false
+    }
+  }
+}
+
+export StateBatch

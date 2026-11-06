@@ -1,0 +1,104 @@
+//! Batched cell.
+
+from .state_batch import StateBatch
+from ..observation.emitter import Emitter
+from ..versioning.versioned_cell import VersionedCell
+from ..versioning.versioned_value import VersionedValue
+from ..observation.change import Change
+from ..observation.signal import Signal
+from ..observation.subscription import Subscription
+
+/// A versioned observable slot participating in one explicit StateBatch. Reads
+/// see committed values even inside a batch. Each set advances its version;
+/// publication coalesces to the first previous value, latest value, and latest
+/// version. Observers are selected at flush time. Occurrences in Emitter do not
+/// participate and are never coalesced. Payloads are shallow values.
+class BatchedCell<T> {
+  /// Current committed state and mutation generation.
+  private _state: VersionedCell<T>
+
+  /// The coordinator for deferred publication.
+  private _batch: StateBatch
+
+  /// The shared ordered event-delivery engine.
+  private _events: Emitter<Change<T>>
+
+  /// The coalesced change awaiting publication, if any.
+  private mut _pending: Option<Change<T>>
+
+  /// Creates a cell participating in the supplied coordinator.
+  init Self.new(_ initial: T, _ batch: StateBatch) {
+    _state = VersionedCell<T>.new(initial)
+    _batch = batch
+    _events = Emitter<Change<T>>.new()
+    _pending = Option::None
+  }
+
+  /// The current committed value.
+  value -> T {
+    _state.value
+  }
+
+  /// The current mutation generation.
+  version -> Int {
+    _state.version
+  }
+
+  /// A shallow snapshot of the current value and generation.
+  snapshot -> VersionedValue<T> {
+    _state.snapshot
+  }
+
+  /// Replaces the value and schedules a coalesced notification.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Replaces the value, returning the previous value.
+  replace(_ value: T) -> T {
+    let previous = _state.replace(value)
+    match _pending {
+      Option::Some(change) => {
+        _pending = Option::Some(Change<T>(
+          previous: change.previous,
+          current: value,
+          version: _state.version
+        ))
+      }
+      Option::None => {
+        _pending = Option::Some(Change<T>(
+          previous: previous,
+          current: value,
+          version: _state.version
+        ))
+        _batch.enqueue(|| { self.publish() }, || { self.discard() })
+      }
+    }
+    previous
+  }
+
+  /// Registers for later published changes; no current value is replayed.
+  subscribe(_ observer: (Change<T>) -> Unit) -> Subscription {
+    _events.subscribe(observer)
+  }
+
+  /// Publishes and clears this source's currently pending change.
+  private publish() -> Unit {
+    let pending = _pending
+    _pending = Option::None
+    match pending {
+      Option::Some(change) => _events.emit(change)
+      Option::None => ()
+    }
+  }
+
+  /// Drops the pending notification without changing the committed value.
+  private discard() -> Unit {
+    _pending = Option::None
+  }
+}
+
+impl<T> Signal<T> for BatchedCell<T> {}
+
+export BatchedCell

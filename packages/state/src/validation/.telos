@@ -1,0 +1,10 @@
+//! Validation state abstractions.
+
+expose .validated_cell
+expose .guarded_cell
+
+from .validated_cell import ValidatedCell
+from .guarded_cell import GuardedCell
+
+export ValidatedCell
+export GuardedCell

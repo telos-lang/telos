@@ -1,0 +1,5 @@
+//! Compatibility exports for the cell_view module.
+
+from .views.cell_view import CellView
+
+export CellView

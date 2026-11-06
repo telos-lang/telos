@@ -1,0 +1,5 @@
+//! Compatibility exports for the revision module.
+
+from .versioning.revision import Revision, RevisionMismatch
+
+export Revision, RevisionMismatch

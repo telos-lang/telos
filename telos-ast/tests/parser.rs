@@ -322,7 +322,7 @@ fn parser_retains_exact_written_binding_and_parameter_ranges() {
     let ClassMember::Method(method) = &class.members[0] else {
         panic!("expected method");
     };
-    assert_eq!(source_slice(source, method.params[0].name_range), "value");
+    assert_eq!(source_slice(source, method.params[0].name_range.expect("authored local name")), "value");
     assert_eq!(source_slice(source, method.params[0].label_range.expect("external label")), "to");
 }
 
@@ -1930,6 +1930,21 @@ class Box {
 }
 
 #[test]
+fn class_setter_with_typed_local_parameter_is_not_parsed_as_a_property() {
+    let source = "class Box { value=(_ newValue: Dynamic) -> Dynamic }\n";
+    let program = parse_source(source, 0).expect("typed setter declaration should parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Setter(setter) = &class.members[0] else {
+        panic!("expected setter");
+    };
+    assert_eq!(setter.name, "value");
+    assert_eq!(setter.param.name, "newValue");
+    assert!(setter.param.annotation.is_some());
+}
+
+#[test]
 fn generic_index_getter_and_setter_preserve_index_shape() {
     let source = r#"
 class Store {
@@ -2498,7 +2513,7 @@ class BuiltinBox {
     let ClassMember::Method(m1) = &class.members[3] else { panic!() };
     assert_eq!(m1.name, "get");
     assert_eq!(m1.implementation, ImplementationKind::Intrinsic);
-    assert!(!m1.is_static);
+    assert_eq!(m1.side, telos_ast::ast::MemberSideSyntax::Instance);
 }
 
 #[test]

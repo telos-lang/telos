@@ -15,7 +15,7 @@ use crate::db::key::{InputFingerprint, ProductFingerprint};
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate, TypeDeclarationShell};
 use crate::diagnostic::{DiagnosticFix, SemanticDiagnostic, SemanticSourceSpan};
-use crate::identity::{CallableId, DeclarationId, ModuleId};
+use crate::identity::{CallableId, DeclarationId, DispatchSide, ModuleId};
 use crate::signature::{CallableSemanticSignature, FieldSemanticSignature, ReturnContractValidation};
 use crate::source::ParsedModuleUnit;
 use crate::surface::DeclarationSurface;

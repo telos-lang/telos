@@ -1,0 +1,5 @@
+//! Compatibility exports for the lazy module.
+
+from .cache.lazy import Lazy
+
+export Lazy

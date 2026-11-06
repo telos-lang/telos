@@ -1,0 +1,46 @@
+//! Subscription.
+
+from ..resources.disposable import Disposable
+
+/// An explicitly cancellable observer registration. Cancellation is idempotent;
+/// dropping the handle does not cancel the registration.
+class Subscription {
+  /// Whether this object still owns its access.
+  private mut _active: Bool
+
+  /// The cancellation action.
+  private _cancel: () -> Unit
+
+  /// Creates an instance for the owning operation.
+  package init Self.create(_ cancel: () -> Unit) {
+    _active = true
+    _cancel = cancel
+  }
+
+  /// Whether cancellation has not yet been requested.
+  isActive -> Bool {
+    _active
+  }
+
+  /// Cancels future event selection. Already selected callbacks still run.
+  cancel() -> Unit {
+    if _active {
+      _active = false
+      _cancel.call()
+    }
+  }
+}
+
+impl Disposable for Subscription {
+  /// Cancels this observer registration.
+  dispose() -> Unit {
+    self.cancel()
+  }
+
+  /// Whether the registration has been cancelled.
+  isDisposed -> Bool {
+    not self.isActive
+  }
+}
+
+export Subscription

@@ -1,0 +1,5 @@
+//! Compatibility exports for the late_init module.
+
+from .cells.late_init import LateInit
+
+export LateInit

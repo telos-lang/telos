@@ -1,0 +1,44 @@
+//! A slot that can be initialized once.
+
+/// An identity-bearing slot that changes from empty to initialized at most once.
+/// The stored object may itself be mutable; the slot cannot be replaced.
+class OnceCell<T> {
+  /// The value stored by this object.
+  private mut _value: Option<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new() {
+    _value = Option::None
+  }
+
+  /// The initialized value, or None while empty.
+  value -> Option<T> {
+    _value
+  }
+
+  /// Whether the slot has been initialized.
+  isInitialized -> Bool {
+    _value.isSome
+  }
+
+  /// Initializes an empty slot. Returns false if it already held a value.
+  set(_ value: T) -> Bool {
+    match self.trySet(value) {
+      Result::Ok(_) => true
+      Result::Error(_) => false
+    }
+  }
+
+  /// Initializes an empty slot, or returns the rejected value in Error.
+  trySet(_ value: T) -> Result<Unit, T> {
+    match _value {
+      Option::None => {
+        _value = Option::Some(value)
+        Result::Ok(())
+      }
+      Option::Some(_) => Result::Error(value)
+    }
+  }
+}
+
+export OnceCell

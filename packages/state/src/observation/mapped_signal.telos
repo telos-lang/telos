@@ -1,0 +1,69 @@
+//! Mapped signal.
+
+from ..resources.disposable import Disposable
+from .change import Change
+from .signal import Signal
+from .subscription import Subscription
+from .watch_cell import WatchCell
+
+/// A mapped signal with an explicit upstream subscription. The transform must
+/// be deterministic, side-effect free, and must not mutate the source. Reads
+/// evaluate the transform against the latest source value. Notifications are
+/// produced lazily when source notifications are delivered; they are not an
+/// initial subscription replay. Queued source changes can collapse to the latest
+/// source value. Dispose to cancel the upstream subscription.
+/// After disposal, reads still project the source. A callback already selected
+/// by the source before cancellation can still publish after disposal.
+class MappedSignal<A, B> {
+  /// The upstream readable signal.
+  private _source: Signal<A>
+
+  /// The pure projection callback.
+  private _transform: (A) -> B
+
+  /// The last published projection and its generation.
+  private _changes: WatchCell<B>
+
+  /// The registration that connects upstream notifications to this projection.
+  private _upstream: Subscription
+
+  /// Creates an active projection of the source.
+  init Self.new(_ source: Signal<A>, _ transform: (A) -> B) {
+    let initial = transform.call(source.value)
+    let changes = WatchCell<B>.new(initial)
+    let subscription = source.subscribe(|change| {
+      let current = transform.call(source.value)
+      changes.set(current)
+    })
+    _source = source
+    _transform = transform
+    _changes = changes
+    _upstream = subscription
+  }
+
+  /// Projects the source's latest value without relying on cached publication.
+  value -> B {
+    _transform.call(_source.value)
+  }
+
+  /// Registers for later projected changes; no value is replayed on subscribe.
+  subscribe(_ observer: (Change<B>) -> Unit) -> Subscription {
+    _changes.subscribe(observer)
+  }
+
+  /// Disconnects the upstream subscription, idempotently.
+  dispose() -> Unit {
+    _upstream.cancel()
+  }
+
+  /// Whether the upstream subscription has been cancelled.
+  isDisposed -> Bool {
+    not _upstream.isActive
+  }
+}
+
+impl<A, B> Signal<B> for MappedSignal<A, B> {}
+
+impl<A, B> Disposable for MappedSignal<A, B> {}
+
+export MappedSignal

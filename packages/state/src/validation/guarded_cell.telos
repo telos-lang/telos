@@ -1,0 +1,61 @@
+//! Guarded cell.
+
+from ..access.reentrancy_guard import ReentrancyGuard
+
+/// A slot that accepts replacements only when its old-to-new transition passes
+/// the guard. Reentrant validation or mutation raises ReentrancyError; reads
+/// see the old value. Payload aliases may mutate independently of this policy.
+class GuardedCell<T, E> {
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// The validation callback.
+  private _validator: (T, T) -> Result<Unit, E>
+
+  /// The guard for callback reentry.
+  private _guard: ReentrancyGuard
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ initial: T, _ validator: (T, T) -> Result<Unit, E>) {
+    _value = initial
+    _validator = validator
+    _guard = ReentrancyGuard.new()
+  }
+
+  /// The current value.
+  value -> T {
+    _value
+  }
+
+  /// Checks the transition from the current value without replacing it.
+  validateTransition(_ value: T) -> Result<Unit, E> {
+    _guard.run(|| { _validator.call(_value, value) })
+  }
+
+  /// Whether the current transition is accepted; callback exceptions propagate.
+  canSet(_ value: T) -> Bool {
+    self.validateTransition(value).isOk
+  }
+
+  /// Validates and replaces, or returns the validation error.
+  set(_ value: T) -> Result<Unit, E> {
+    match self.replace(value) {
+      Result::Ok(_) => Result::Ok(())
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+
+  /// Validates and replaces, returning the previous value on success.
+  replace(_ value: T) -> Result<T, E> {
+    match self.validateTransition(value) {
+      Result::Ok(_) => {
+        let previous = _value
+        _value = value
+        Result::Ok(previous)
+      }
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+}
+
+export GuardedCell

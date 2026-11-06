@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** first-class `Family` capabilities produced by callable references: exact and pattern Families, bound and associated routing, live lookup, Method/Getter/Setter/Subscript activation, accessor aliases, Tuple-shaped subscript APIs, failure behavior, and the distinction from reflective `MethodFamily` snapshots.  
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](dispatch.md), [References](references.md).
+> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [References](references.md).
 
 A **Family** is a first-class callable capability representing a selector specification together with the receiver or associated context required to perform it later.
 
@@ -716,7 +716,7 @@ getter[index] = value      // SubscriptSet kind excluded
 
 These are capability-shape failures. The Family is not allowed to broaden itself to a different selector pattern merely to make the invocation succeed.
 
-If the activation *does* satisfy the retained exact selector or pattern but ordinary target dispatch finds no current implementation, the failure is a normal target message miss and follows [Dispatch](dispatch.md), including `doesNotUnderstand`.
+If the activation *does* satisfy the retained exact selector or pattern but ordinary target dispatch finds no current implementation, the failure is a normal target message miss and follows [Dispatch](specs/callables/dispatch.md), including `doesNotUnderstand`.
 
 This distinction matters:
 
@@ -779,7 +779,7 @@ An inaccessible selected Method therefore produces an access violation under `DS
 
 Once a bound Family has selected and activated a Method, `self` is the Family's stored receiver.
 
-Ordinary sends executed inside the selected Method dispatch dynamically on that receiver according to [Dispatch](dispatch.md).
+Ordinary sends executed inside the selected Method dispatch dynamically on that receiver according to [Dispatch](specs/callables/dispatch.md).
 
 A Family does not freeze the receiver's entire behavior graph merely because it has selected one Method.
 
@@ -1129,7 +1129,7 @@ const route = &object.route(_)
 route(value)
 ```
 
-The exact operation is routed to the target and reaches the ordinary miss semantics specified in [Dispatch](dispatch.md).
+The exact operation is routed to the target and reaches the ordinary miss semantics specified in [Dispatch](specs/callables/dispatch.md).
 
 ### Access violation
 
@@ -1227,7 +1227,7 @@ family(***arguments)
 
 does not enter a separate selector model merely because the argument shape was assembled dynamically.
 
-The candidate selector must still satisfy the retained Family capability, and target dispatch then follows the ordinary rules in [Dispatch](dispatch.md).
+The candidate selector must still satisfy the retained Family capability, and target dispatch then follows the ordinary rules in [Dispatch](specs/callables/dispatch.md).
 
 Likewise, a dynamically assembled SubscriptSet preserves the distinction between structural subscript arguments and the assigned value under `SEL-SETTER-VALUE-EXTERNAL`.
 

@@ -1,0 +1,5 @@
+//! Compatibility exports for the subscription module.
+
+from .observation.subscription import Subscription
+
+export Subscription

@@ -4,6 +4,7 @@
 //! operations on contiguous byte buffers.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.concurrency.fiber import Future
 
 /// Mutable sequence of octets with byte-oriented operations.
 native class Bytes is Collection {

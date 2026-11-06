@@ -1,0 +1,5 @@
+//! Compatibility exports for the distinct_signal module.
+
+from .observation.distinct_signal import DistinctSignal
+
+export DistinctSignal

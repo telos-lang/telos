@@ -1,0 +1,5 @@
+//! Compatibility exports for the scoped_value module.
+
+from .access.scoped_value import ScopedValue
+
+export ScopedValue

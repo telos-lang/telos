@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** selector identity, selector kinds, structural argument shape, exact selectors, selector patterns, and canonical selector notation.  
-> **Related specifications:** [Dispatch](dispatch.md), [References](references.md), [Families](families.md).
+> **Related specifications:** [Dispatch](specs/callables/dispatch.md), [References](references.md), [Families](families.md).
 
 A **selector** is Telos's structural identity for an operation that can participate in behavioral lookup. A selector identifies *which operation is meant*; it does not identify the receiver that will perform it, the implementation that will run, the values supplied as arguments, or the place where the operation was declared.
 
@@ -1075,7 +1075,7 @@ call(...)
 
 means “Method selectors with base `call` whose structural slots satisfy this pattern.” It does not mean that the target declaration has a rest parameter.
 
-Conversely, a rest-capable Method is still part of a named selector family, but the rules by which an actual argument shape is accepted by a rest-capable Method belong to [Dispatch](dispatch.md). Selector patterns do not perform rest-parameter binding.
+Conversely, a rest-capable Method is still part of a named selector family, but the rules by which an actual argument shape is accepted by a rest-capable Method belong to [Dispatch](specs/callables/dispatch.md). Selector patterns do not perform rest-parameter binding.
 
 ## Selector notation and operation syntax
 
@@ -1133,7 +1133,7 @@ performs a SubscriptSet operation whose selector is:
 [_,default]=(_)
 ```
 
-This specification stops at selector identity. Receiver evaluation, argument evaluation, lookup, visibility, setter execution, failure, and the value produced by an assignment expression are defined in [Dispatch](dispatch.md).
+This specification stops at selector identity. Receiver evaluation, argument evaluation, lookup, visibility, setter execution, failure, and the value produced by an assignment expression are defined in [Dispatch](specs/callables/dispatch.md).
 
 Likewise, syntax such as:
 

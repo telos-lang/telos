@@ -1,0 +1,363 @@
+//! Ref cell.
+
+from ..errors import BorrowError, BorrowMutError, ReleasedBorrowError
+
+/// A closed snapshot of the shared or exclusive access state.
+data AccessState {
+  /// No access is active.
+  Free
+
+  /// One or more shared handles are active.
+  Shared(_ count: Int)
+
+  /// One exclusive handle is active.
+  Exclusive
+}
+
+/// The authority for access transitions and the protected slot.
+class AccessSlot<T> {
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// The current state of the internal protocol.
+  private mut _state: AccessState
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _value = value
+    _state = AccessState::Free
+  }
+
+  /// Acquires one shared access if no exclusive access is active.
+  acquireShared() -> Bool {
+    match _state {
+      AccessState::Free => {
+        _state = AccessState::Shared(1)
+        true
+      }
+      AccessState::Shared(count) => {
+        _state = AccessState::Shared(count + 1)
+        true
+      }
+      AccessState::Exclusive => false
+    }
+  }
+
+  /// Acquires exclusive access if no other access is active.
+  acquireExclusive() -> Bool {
+    match _state {
+      AccessState::Free => {
+        _state = AccessState::Exclusive
+        true
+      }
+      _ => false
+    }
+  }
+
+  /// Releases one shared access or raises on an invalid transition.
+  releaseShared() -> Unit {
+    match _state {
+      AccessState::Shared(count) => {
+        if count == 1 {
+          _state = AccessState::Free
+        } else {
+          _state = AccessState::Shared(count - 1)
+        }
+      }
+      _ => throw ReleasedBorrowError.new("invalid shared release")
+    }
+  }
+
+  /// Releases exclusive access or raises on an invalid transition.
+  releaseExclusive() -> Unit {
+    match _state {
+      AccessState::Exclusive => {
+        _state = AccessState::Free
+      }
+      _ => throw ReleasedBorrowError.new("invalid exclusive release")
+    }
+  }
+
+  /// Reads the protected value for an active handle.
+  value -> T {
+    _value
+  }
+
+  /// Replaces the protected value for an active exclusive handle.
+  replace(_ value: T) -> T {
+    let previous = _value
+    _value = value
+    previous
+  }
+
+  /// Returns the number of active shared handles.
+  borrowCount -> Int {
+    match _state {
+      AccessState::Shared(count) => count
+      _ => 0
+    }
+  }
+
+  /// Whether exclusive access is active.
+  isExclusive -> Bool {
+    match _state {
+      AccessState::Exclusive => true
+      _ => false
+    }
+  }
+
+  /// Whether any access is active.
+  isBorrowed -> Bool {
+    match _state {
+      AccessState::Free => false
+      _ => true
+    }
+  }
+}
+
+/// An explicitly managed shared access to a RefCell. Call release exactly once.
+/// The handle is an ordinary object, not a language reference. The returned value
+/// may itself be mutable; the access protocol only governs the containing slot.
+class Ref<T> {
+  /// The originating slot and access-state authority.
+  private _slot: AccessSlot<T>
+
+  /// Whether this object still owns its access.
+  private mut _active: Bool
+
+  /// Creates an instance for the owning operation.
+  package init Self.create(_ slot: AccessSlot<T>) {
+    _slot = slot
+    _active = true
+  }
+
+  /// Whether this handle still owns its shared access.
+  isActive -> Bool {
+    _active
+  }
+
+  /// Returns the slot value; raises ReleasedBorrowError after release.
+  value -> T {
+    if not _active {
+      throw ReleasedBorrowError.new("shared handle is inactive")
+    }
+    _slot.value
+  }
+
+  /// Releases this handle. A second release raises ReleasedBorrowError.
+  release() -> Unit {
+    if not _active {
+      throw ReleasedBorrowError.new("shared handle is inactive")
+    }
+    _slot.releaseShared()
+    _active = false
+  }
+}
+
+/// An explicitly managed exclusive access to a RefCell. Call release exactly once.
+/// Aliases of this handle share its active state; it is not a language reference.
+class RefMut<T> {
+  /// The originating slot and access-state authority.
+  private _slot: AccessSlot<T>
+
+  /// Whether this object still owns its access.
+  private mut _active: Bool
+
+  /// Creates an instance for the owning operation.
+  package init Self.create(_ slot: AccessSlot<T>) {
+    _slot = slot
+    _active = true
+  }
+
+  /// Whether this handle still owns its exclusive access.
+  isActive -> Bool {
+    _active
+  }
+
+  /// Returns the current value, or raises ReleasedBorrowError after release.
+  value -> T {
+    if not _active {
+      throw ReleasedBorrowError.new("exclusive handle is inactive")
+    }
+    _slot.value
+  }
+
+  /// Replaces the slot's value while this handle is active.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Replaces the value and returns the previous value.
+  replace(_ value: T) -> T {
+    if not _active {
+      throw ReleasedBorrowError.new("exclusive handle is inactive")
+    }
+    _slot.replace(value)
+  }
+
+  /// Releases this handle. A second release raises ReleasedBorrowError.
+  release() -> Unit {
+    if not _active {
+      throw ReleasedBorrowError.new("exclusive handle is inactive")
+    }
+    _slot.releaseExclusive()
+    _active = false
+  }
+}
+
+/// An identity-bearing slot with explicit dynamic shared and exclusive access.
+/// Many shared handles or one exclusive handle may be active at a time. Handles
+/// must be released explicitly; no deterministic destruction is assumed. The
+/// protocol cannot restrict mutation through aliases of a stored mutable object.
+/// Scoped callbacks release access on every exit. A suspended callback retains
+/// access until it exits; conflicting access fails instead of waiting.
+class RefCell<T> {
+  /// The originating slot and access-state authority.
+  private _slot: AccessSlot<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _slot = AccessSlot<T>.new(value)
+  }
+
+  /// Acquires shared access, raising BorrowError on a conflict.
+  borrow() -> Ref<T> {
+    match self.tryBorrow() {
+      Result::Ok(handle) => handle
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Acquires shared access or returns BorrowError without changing the state.
+  tryBorrow() -> Result<Ref<T>, BorrowError> {
+    if _slot.acquireShared() {
+      Result::Ok(Ref<T>.create(_slot))
+    } else {
+      Result::Error(BorrowError.new("exclusive access is active"))
+    }
+  }
+
+  /// Acquires exclusive access, raising BorrowMutError on a conflict.
+  borrowMut() -> RefMut<T> {
+    match self.tryBorrowMut() {
+      Result::Ok(handle) => handle
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Acquires exclusive access or returns BorrowMutError without changing state.
+  tryBorrowMut() -> Result<RefMut<T>, BorrowMutError> {
+    if _slot.acquireExclusive() {
+      Result::Ok(RefMut<T>.create(_slot))
+    } else {
+      Result::Error(BorrowMutError.new("access is already active"))
+    }
+  }
+
+  /// Whether any access is active, for diagnostics only.
+  isBorrowed -> Bool {
+    _slot.isBorrowed
+  }
+
+  /// Whether exclusive access is active, for diagnostics only.
+  isBorrowedMutably -> Bool {
+    _slot.isExclusive
+  }
+
+  /// Number of active shared handles, for diagnostics only.
+  borrowCount -> Int {
+    _slot.borrowCount
+  }
+
+  /// Invokes action with the current value, or raises BorrowError on conflict.
+  with<R>(_ action: (T) -> R) -> R {
+    match self.tryWith(action) {
+      Result::Ok(result) => result
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Invokes action with shared access, returning a conflict without calling it.
+  /// Errors raised by action propagate after cleanup.
+  tryWith<R>(_ action: (T) -> R) -> Result<R, BorrowError> {
+    match self.tryBorrow() {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(handle) => {
+        let mut result: Option<R> = Option::None
+        try {
+          result = Option::Some(action.call(handle.value))
+        } ensure {
+          handle.release()
+        }
+        match result {
+          Option::Some(value) => Result::Ok(value)
+          Option::None => throw ReleasedBorrowError.new("scoped action did not complete")
+        }
+      }
+    }
+  }
+
+  /// Invokes action with exclusive slot access, raising BorrowMutError on conflict.
+  withMut<R>(_ action: (BorrowedMut<T>) -> R) -> R {
+    match self.tryWithMut(action) {
+      Result::Ok(result) => result
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Invokes action with exclusive access, returning a conflict without calling it.
+  /// The access object expires on all exits, including exceptions.
+  tryWithMut<R>(_ action: (BorrowedMut<T>) -> R) -> Result<R, BorrowMutError> {
+    match self.tryBorrowMut() {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(handle) => {
+        let access = BorrowedMut<T>.create(handle)
+        let mut result: Option<R> = Option::None
+        try {
+          result = Option::Some(action.call(access))
+        } ensure {
+          handle.release()
+        }
+        match result {
+          Option::Some(value) => Result::Ok(value)
+          Option::None => throw ReleasedBorrowError.new("scoped action did not complete")
+        }
+      }
+    }
+  }
+}
+
+/// Exclusive slot access valid only during a RefCell.withMut callback.
+/// An escaped object raises ReleasedBorrowError when used after the scope ends.
+class BorrowedMut<T> {
+  /// The exclusive handle for this scope.
+  private _handle: RefMut<T>
+
+  /// Creates an instance for the owning operation.
+  package init Self.create(_ handle: RefMut<T>) {
+    _handle = handle
+  }
+
+  /// Whether the callback's access remains active.
+  isActive -> Bool {
+    _handle.isActive
+  }
+
+  /// The current slot value; raises ReleasedBorrowError after the scope ends.
+  value -> T {
+    _handle.value
+  }
+
+  /// Replaces the slot value while the scope is active.
+  set(_ value: T) -> Unit {
+    _handle.set(value)
+  }
+
+  /// Replaces the slot value and returns the previous value.
+  replace(_ value: T) -> T {
+    _handle.replace(value)
+  }
+}
+
+export RefCell, Ref, RefMut, BorrowedMut

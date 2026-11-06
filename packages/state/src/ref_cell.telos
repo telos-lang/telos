@@ -1,0 +1,5 @@
+//! Compatibility exports for the ref_cell module.
+
+from .access.ref_cell import RefCell, Ref, RefMut, BorrowedMut
+
+export RefCell, Ref, RefMut, BorrowedMut

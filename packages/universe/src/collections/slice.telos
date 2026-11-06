@@ -34,7 +34,9 @@ native class Slice<T> is Collection {
     None
   }
 
-  [_ index: Int] -> T = self.rawAt(index)
+  [_ index: Int] -> T {
+    self.rawAt(index)
+  }
 
   iterator -> SliceIterator<T> = SliceIterator<T>.new(self)
 

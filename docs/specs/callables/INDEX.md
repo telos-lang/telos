@@ -12,7 +12,7 @@ The specifications describe observable language semantics. VM stack layout, byte
 | --- | --- |
 | What is a selector and what makes two selectors identical? | [Selectors](selectors.md) |
 | What argument shape does a call supply? What do `*`, `**`, and `***` mean? | [Arguments and Parameters](arguments.md) |
-| How is a message resolved and dispatched? | [Dispatch](dispatch.md) |
+| How is a message resolved and dispatched? | [Dispatch](specs/callables/dispatch.md) |
 | What does applying a value mean? What is `Function`? | [Callable Values and Function](callable-values.md) |
 | What is one exact reified behavior? | [Methods](methods.md) |
 | What is a top-level `fn`, and how are module functions held and called? | [Module Functions](functions.md) |

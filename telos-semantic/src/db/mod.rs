@@ -20,6 +20,7 @@ pub use product::SemanticProduct;
 pub use query::{
     CallableBodyQuery, DeclarationSurfaceQuery, FormalQueryInputs, bootstrap_advisory_callable, query_advisory_callable, query_advisory_module,
     query_attribute_argument, query_bootstrap_trait_header, query_bootstrap_trait_surface, query_callable_body, query_callable_body_with_formal_inputs,
+    query_callable_expression_body,
     query_callable_signature, query_declaration_shell, query_declaration_surface, query_hierarchy_edge, query_signatureless_callable_body,
     query_source_formal_attachment, query_source_structure, query_type_member_declaration,
 };

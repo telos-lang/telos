@@ -1,0 +1,11 @@
+//! Event.
+
+from .subscription import Subscription
+
+/// Read-only authority to subscribe to occurrences.
+trait Event<T> {
+  /// Registers a callback; no event is emitted at subscription time.
+  subscribe(_ observer: (T) -> Unit) -> Subscription
+}
+
+export Event

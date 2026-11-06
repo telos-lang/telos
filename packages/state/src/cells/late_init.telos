@@ -1,0 +1,48 @@
+//! Late init.
+
+from .once_cell import OnceCell
+from ..errors import UninitializedAccessError, LateInitializationError
+
+/// A required, single-assignment slot. Its identity is stable; stored objects
+/// remain mutable through their own aliases.
+class LateInit<T> {
+  /// The underlying state cell.
+  private _cell: OnceCell<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new() {
+    _cell = OnceCell<T>.new()
+  }
+
+  /// Returns the initialized value; raises UninitializedAccessError if empty.
+  value -> T {
+    match _cell.value {
+      Option::Some(value) => value
+      Option::None => throw UninitializedAccessError.new("late value is not initialized")
+    }
+  }
+
+  /// Returns the value if initialized.
+  valueOrNone -> Option<T> {
+    _cell.value
+  }
+
+  /// Whether initialization succeeded.
+  isInitialized -> Bool {
+    _cell.isInitialized
+  }
+
+  /// Initializes the slot; raises LateInitializationError on a second assignment.
+  set(_ value: T) -> Unit {
+    if not _cell.set(value) {
+      throw LateInitializationError.new("late value is already initialized")
+    }
+  }
+
+  /// Initializes the slot or returns the rejected value.
+  trySet(_ value: T) -> Result<Unit, T> {
+    _cell.trySet(value)
+  }
+}
+
+export LateInit

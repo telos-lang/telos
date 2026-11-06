@@ -1,0 +1,7 @@
+//! Compatibility exports for the scoped module.
+
+from .dirty_cell import DirtyCell
+from .scoped_value import ScopedValue
+
+export DirtyCell
+export ScopedValue

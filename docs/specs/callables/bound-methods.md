@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** reusable exact Method binding: construction, stored receiver, exact activation, mutation behavior, access, and relation to Method and Family.  
-> **Related specifications:** [Methods](methods.md), [Callable Values and Function](callable-values.md), [Dispatch](dispatch.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Families](families.md).
+> **Related specifications:** [Methods](methods.md), [Callable Values and Function](callable-values.md), [Dispatch](specs/callables/dispatch.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Families](families.md).
 
 A `BoundMethod` is a complete Function consisting of:
 

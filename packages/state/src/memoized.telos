@@ -1,0 +1,5 @@
+//! Compatibility exports for the memoized module.
+
+from .cache.memoized import Memoized
+
+export Memoized

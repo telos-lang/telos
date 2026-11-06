@@ -1,0 +1,5 @@
+//! Compatibility exports for the take_cell module.
+
+from .cells.take_cell import TakeCell
+
+export TakeCell

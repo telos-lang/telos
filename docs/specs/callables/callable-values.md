@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** value application, the open `call` protocol, the abstract `Function` runtime hierarchy, the complete Function call gateway, concrete Function categories, `callWith`, and the distinction between complete callable values and reified behavior that still requires a receiver.  
-> **Related specifications:** [Arguments and Parameters](arguments.md), [Dispatch](dispatch.md), [Methods](methods.md), [References](references.md), [Families](families.md).
+> **Related specifications:** [Arguments and Parameters](arguments.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [References](references.md), [Families](families.md).
 
 Telos distinguishes **callability** from the runtime class `Function`.
 
@@ -68,7 +68,7 @@ Name resolution may resolve `helper` to a lexical or module value, in which case
 
 Where no value binding resolves and the surrounding context provides an implicit receiver, the expression may instead denote an implicit receiver Method send.
 
-That distinction belongs to [Dispatch](dispatch.md).
+That distinction belongs to [Dispatch](specs/callables/dispatch.md).
 
 `FUN-APPLICATION-CALL` applies after the callee expression has resolved as a value.
 
@@ -619,7 +619,7 @@ Structured callable reflection belongs to the reflection and Method specificatio
 
 The common Function gateway is routing machinery, not an authority boundary that grants new privileges.
 
-Where a concrete Function ultimately enters a Method or target send, the access rules of [Dispatch](dispatch.md) apply.
+Where a concrete Function ultimately enters a Method or target send, the access rules of [Dispatch](specs/callables/dispatch.md) apply.
 
 In particular:
 

@@ -1,0 +1,33 @@
+//! Cancellation token.
+
+from ..observation.subscription import Subscription
+from ..observation.watch_cell import WatchCell
+
+/// Read-only access to a monotonic cancellation state. Cancellation callbacks
+/// are not replayed to late subscribers; inspect isCancelled after subscribing.
+/// This is cooperative signalling, not thread interruption or synchronization.
+class CancellationToken {
+  /// The state shared with the cancellation source.
+  private _state: WatchCell<Bool>
+
+  /// Creates a token for the owning cancellation source.
+  package init Self.create(_ state: WatchCell<Bool>) {
+    _state = state
+  }
+
+  /// Whether cancellation has been requested.
+  isCancelled -> Bool {
+    _state.value
+  }
+
+  /// Registers for a future cancellation transition without replay.
+  subscribe(_ observer: () -> Unit) -> Subscription {
+    _state.subscribe(|change| {
+      if change.current {
+        observer.call()
+      }
+    })
+  }
+}
+
+export CancellationToken

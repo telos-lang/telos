@@ -1,0 +1,75 @@
+//! Scan.
+
+from .event_protocol import Event
+from ..access.reentrancy_guard import ReentrancyGuard
+from ..resources.disposable import Disposable
+from .change import Change
+from .signal import Signal
+from .subscription import Subscription
+from .watch_cell import WatchCell
+
+/// An identity-bearing accumulator driven by an event source. Each delivered
+/// occurrence invokes the step callback once and publishes its result through
+/// WatchCell, even when equal to the previous result. The initial accumulator
+/// is readable immediately but is not replayed to new subscribers. A step
+/// should be deterministic and side-effect free; recursive step execution is
+/// rejected. Observer-triggered events follow the source's delivery policy.
+/// Disposal explicitly cancels the upstream subscription; a callback already
+/// selected by the source may still run afterward. A raised step leaves the
+/// accumulator unchanged, while an observer error occurs after its commit.
+/// Callback scopes remain active across suspension. Values are shallow and this
+/// abstraction does not provide thread synchronization.
+class ScannedSignal<A, S> {
+  /// The current accumulator and queued observation machinery.
+  private _state: WatchCell<S>
+
+  /// The upstream registration feeding event occurrences into the accumulator.
+  private _upstream: Subscription
+
+  /// Creates an accumulator from an event source, initial value, and step.
+  /// The source should not synchronously replay an event during subscription.
+  init Self.new(_ source: Event<A>, _ initial: S, _ step: (S, A) -> S) {
+    let state = WatchCell<S>.new(initial)
+    let guard = ReentrancyGuard.new()
+    let upstream = source.subscribe(|event| {
+      let next = guard.run(|| {
+        let current = state.value
+        step.call(current, event)
+      })
+      state.set(next)
+    })
+    _state = state
+    _upstream = upstream
+  }
+
+  /// The current committed accumulator.
+  value -> S {
+    _state.value
+  }
+
+  /// The current accumulator generation.
+  version -> Int {
+    _state.version
+  }
+
+  /// Registers for later accumulator changes without replaying the initial value.
+  subscribe(_ observer: (Change<S>) -> Unit) -> Subscription {
+    _state.subscribe(observer)
+  }
+
+  /// Cancels the upstream registration. Already selected callbacks can still run.
+  dispose() -> Unit {
+    _upstream.cancel()
+  }
+
+  /// Whether the upstream registration has been cancelled.
+  isDisposed -> Bool {
+    not _upstream.isActive
+  }
+}
+
+impl<A, S> Signal<S> for ScannedSignal<A, S> {}
+
+impl<A, S> Disposable for ScannedSignal<A, S> {}
+
+export ScannedSignal

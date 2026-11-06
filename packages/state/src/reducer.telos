@@ -1,0 +1,5 @@
+//! Compatibility exports for the reducer module.
+
+from .model.reducer import Reducer
+
+export Reducer

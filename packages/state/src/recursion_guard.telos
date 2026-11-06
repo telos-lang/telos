@@ -1,0 +1,5 @@
+//! Compatibility exports for the recursion_guard module.
+
+from .access.recursion_guard import RecursionGuard
+
+export RecursionGuard

@@ -1,0 +1,70 @@
+//! Validated cell.
+
+from ..access.reentrancy_guard import ReentrancyGuard
+
+/// A slot whose initial value and every replacement pass a value validator.
+/// Validation failures return E without replacing the slot. Validators may read
+/// the cell but reentrant validation or mutation raises ReentrancyError; this
+/// remains true while a validator suspends. The payload is not deeply frozen.
+class ValidatedCell<T, E> {
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// The validation callback.
+  private _validator: (T) -> Result<Unit, E>
+
+  /// The guard for callback reentry.
+  private _guard: ReentrancyGuard
+
+  /// Creates a cell after validation has succeeded.
+  private init Self.createChecked(_ value: T, _ validator: (T) -> Result<Unit, E>) {
+    _value = value
+    _validator = validator
+    _guard = ReentrancyGuard.new()
+  }
+
+  /// Validates the initial value before creating the cell.
+  Self.create(_ value: T, _ validator: (T) -> Result<Unit, E>) -> Result<ValidatedCell<T, E>, E> {
+    match validator.call(value) {
+      Result::Ok(_) => Result::Ok(ValidatedCell<T, E>.createChecked(value, validator))
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+
+  /// The currently stored value.
+  value -> T {
+    _value
+  }
+
+  /// Validates a candidate without changing the slot.
+  validate(_ value: T) -> Result<Unit, E> {
+    _guard.run(|| { _validator.call(value) })
+  }
+
+  /// Whether the validator accepts a candidate; callback exceptions propagate.
+  isValid(_ value: T) -> Bool {
+    self.validate(value).isOk
+  }
+
+  /// Validates and replaces, or returns the validation error.
+  set(_ value: T) -> Result<Unit, E> {
+    match self.replace(value) {
+      Result::Ok(_) => Result::Ok(())
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+
+  /// Validates and replaces, returning the previous value on success.
+  replace(_ value: T) -> Result<T, E> {
+    match self.validate(value) {
+      Result::Ok(_) => {
+        let previous = _value
+        _value = value
+        Result::Ok(previous)
+      }
+      Result::Error(error) => Result::Error(error)
+    }
+  }
+}
+
+export ValidatedCell

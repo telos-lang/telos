@@ -1,0 +1,89 @@
+//! Memo.
+
+from ..errors import ComputationCycleError, ReentrancyError
+
+/// The lifecycle of an invalidatable cached value.
+data MemoState<T> {
+  /// No result is cached.
+  Empty
+
+  /// The computation is active.
+  Computing
+
+  /// A successful result is cached.
+  Ready(_ value: T)
+}
+
+/// An identity-bearing, lazily filled cache. Invalidation removes a cached
+/// value; recursive reads raise ComputationCycleError. A failed computation is
+/// retried on the next read. Invalidation while computing raises ReentrancyError
+/// so a callback cannot silently publish a result after invalidating itself.
+class Memo<T> {
+  /// The computation used to fill the cache.
+  private _compute: () -> T
+
+  /// The current state of the internal protocol.
+  private mut _state: MemoState<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ compute: () -> T) {
+    _compute = compute
+    _state = MemoState::Empty
+  }
+
+  /// Computes once per invalidation or returns the cached value.
+  value -> T {
+    match _state {
+      MemoState::Ready(value) => value
+      MemoState::Computing => throw ComputationCycleError.new("recursive memo computation")
+      MemoState::Empty => {
+        _state = MemoState::Computing
+        try {
+          let value = _compute.call()
+          _state = MemoState::Ready(value)
+        } ensure {
+          match _state {
+            MemoState::Computing => {
+              _state = MemoState::Empty
+            }
+            _ => {}
+          }
+        }
+        match _state {
+          MemoState::Ready(value) => value
+          _ => throw ComputationCycleError.new("memo computation did not complete")
+        }
+      }
+    }
+  }
+
+  /// Whether a completed value is cached.
+  isCached -> Bool {
+    match _state {
+      MemoState::Ready(_) => true
+      _ => false
+    }
+  }
+
+  /// Returns the cached value without invoking the computation.
+  cachedValue -> Option<T> {
+    match _state {
+      MemoState::Ready(value) => Option::Some(value)
+      _ => Option::None
+    }
+  }
+
+  /// Removes a cached value and reports whether one existed.
+  invalidate() -> Bool {
+    match _state {
+      MemoState::Ready(_) => {
+        _state = MemoState::Empty
+        true
+      }
+      MemoState::Empty => false
+      MemoState::Computing => throw ReentrancyError.new("cannot invalidate an active computation")
+    }
+  }
+}
+
+export Memo

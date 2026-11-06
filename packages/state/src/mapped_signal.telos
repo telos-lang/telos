@@ -1,0 +1,5 @@
+//! Compatibility exports for the mapped_signal module.
+
+from .observation.mapped_signal import MappedSignal
+
+export MappedSignal

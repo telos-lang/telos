@@ -1,0 +1,42 @@
+//! Cancellation source.
+
+from ..observation.watch_cell import WatchCell
+from .cancellation_token import CancellationToken
+
+/// The authority to request a single cooperative cancellation transition.
+class CancellationSource {
+  /// Cancellation state shared with the token.
+  private _state: WatchCell<Bool>
+
+  /// The read-only token returned to consumers.
+  private _token: CancellationToken
+
+  /// Creates an active cancellation source and its token.
+  init Self.new() {
+    let state = WatchCell<Bool>.new(false)
+    _state = state
+    _token = CancellationToken.create(state)
+  }
+
+  /// The token, which does not expose cancellation authority.
+  token -> CancellationToken {
+    _token
+  }
+
+  /// Whether the source has already transitioned to cancelled.
+  isCancelled -> Bool {
+    _state.value
+  }
+
+  /// Cancels once and reports whether this call made the transition. Observer
+  /// errors propagate after cancellation has committed.
+  cancel() -> Bool {
+    if _state.value {
+      return false
+    }
+    _state.set(true)
+    true
+  }
+}
+
+export CancellationSource

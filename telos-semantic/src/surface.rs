@@ -431,6 +431,7 @@ impl FrozenMemberSurfaceBuilder {
             callable_signatures: SurfaceMap::from_frozen_entries_with_allocation_budget(self.callable_signatures, allocations)?,
             callables_by_selector: SurfaceMap::from_frozen_entries_with_allocation_budget(self.callables_by_selector, allocations)?,
             callable_visibility: SurfaceMap::from_frozen_entries_with_allocation_budget(self.callable_visibility, allocations)?,
+            stored_properties: SurfaceMap::default(),
         })
     }
 }

@@ -1,0 +1,5 @@
+//! Compatibility exports for the state_machine module.
+
+from .model.state_machine import InvalidTransition, StateMachine
+
+export InvalidTransition, StateMachine

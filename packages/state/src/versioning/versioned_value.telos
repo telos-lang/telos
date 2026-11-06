@@ -1,0 +1,21 @@
+//! Versioned value.
+
+from .revision import Revision
+
+/// A shallow snapshot of a value and the generation at which it was read.
+data VersionedValue<T>(
+  /// The value at the recorded generation.
+  value: T,
+
+  /// The generation at which the value was read.
+  version: Int
+)
+
+impl<T> VersionedValue<T> {
+  /// The recorded generation as a typed revision.
+  revision -> Revision {
+    Revision(value: self.version)
+  }
+}
+
+export VersionedValue

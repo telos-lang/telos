@@ -1,0 +1,86 @@
+//! Store.
+
+from ..access.reentrancy_guard import ReentrancyGuard
+from ..versioning.versioned_value import VersionedValue
+from ..observation.change import Change
+from ..observation.signal import Signal
+from ..observation.subscription import Subscription
+from ..observation.watch_cell import WatchCell
+from .dispatcher import Dispatcher
+from .reducer import Reducer
+
+/// An identity-bearing owner of reducer-driven state. Every successful dispatch
+/// commits one reducer result, even if equal to the previous value. A reducer
+/// cannot recursively dispatch into the same store. Observer-triggered dispatch
+/// is permitted after commit and follows WatchCell's queued notification policy.
+/// Payloads remain shallow values; this object is not a synchronization lock.
+class Store<S, A> {
+  /// The committed value and its observation machinery.
+  private _state: WatchCell<S>
+
+  /// The state transition calculation.
+  private _reducer: Reducer<S, A>
+
+  /// Rejects reentry while the reducer callback is active.
+  private _guard: ReentrancyGuard
+
+  /// Creates a store with the supplied initial value and reducer.
+  init Self.new(_ initial: S, _ reducer: Reducer<S, A>) {
+    _state = WatchCell<S>.new(initial)
+    _reducer = reducer
+    _guard = ReentrancyGuard.new()
+  }
+
+  /// Creates a store directly from a transition callback.
+  Self.reducing(_ initial: S, _ reduce: (S, A) -> S) -> Store<S, A> {
+    Store<S, A>.new(initial, Reducer<S, A>.new(reduce))
+  }
+
+  /// The current committed state.
+  state -> S {
+    _state.value
+  }
+
+  /// The current committed state, as a Signal getter.
+  value -> S {
+    _state.value
+  }
+
+  /// The current mutation generation.
+  version -> Int {
+    _state.version
+  }
+
+  /// A shallow snapshot of the current state and generation.
+  snapshot -> VersionedValue<S> {
+    _state.snapshot
+  }
+
+  /// Calculates and commits a new state for the action.
+  dispatch(_ action: A) -> Unit {
+    self.dispatchAndGet(action)
+    ()
+  }
+
+  /// Returns the state produced by this action. An observer may dispatch another
+  /// action before this call returns, so the current state can then differ.
+  dispatchAndGet(_ action: A) -> S {
+    let next = _guard.run(|| {
+      let current = _state.value
+      _reducer.reduce(current, action)
+    })
+    _state.set(next)
+    next
+  }
+
+  /// Observes committed changes; cancellation follows Subscription semantics.
+  subscribe(_ observer: (Change<S>) -> Unit) -> Subscription {
+    _state.subscribe(observer)
+  }
+}
+
+impl<S, A> Dispatcher<A> for Store<S, A> {}
+
+impl<S, A> Signal<S> for Store<S, A> {}
+
+export Store

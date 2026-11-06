@@ -4,7 +4,7 @@
 //! backend-facing lowering specifications attached by `LoweringSite` keys.
 
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
-use telos_ast::ast::InterpolationSiteId;
+use telos_ast::ast::{InterpolationSiteId, MemberBody};
 use telos_common::range::SourceRange;
 use telos_modules::{DeclarationId, ModuleId, SourceId};
 use telos_semantic::associated::AssociatedMemberId;
@@ -14,7 +14,7 @@ use telos_semantic::checker::associated::{
 };
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::{
-    BindingId, CallableId, DataComponentId, DataConstructorId, DeclarationId, ExpressionId, ImplId, InvocationTargetId, SemanticTargetId,
+    BindingId, CallableId, DataComponentId, DataConstructorId, ExpressionId, ImplId, InvocationTargetId, SemanticTargetId,
     VariantFieldId, VariantId,
 };
 use telos_semantic::snapshot::SemanticSnapshot;
@@ -1890,9 +1890,11 @@ pub(crate) fn project_module_lowering_with_source(
             (owner.module == *module).then_some((owner.clone(), surface))
         })
         .flat_map(|(owner, surface)| {
+            let owner = owner.clone();
             [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class]
                 .into_iter()
                 .flat_map(move |side| {
+                    let owner = owner.clone();
                     surface
                         .surface(side)
                         .stored_properties
@@ -2773,7 +2775,7 @@ fn collect_anonymous_product_pack(items: &[telos_ast::ast::PackItem], out: &mut 
 
 #[allow(deprecated)]
 fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement], out: &mut Vec<AnonymousProductSource>) {
-    use telos_ast::ast::{ClassMember, MemberBody, Statement};
+    use telos_ast::ast::{ClassMember, Statement};
     for statement in statements {
         match statement {
             Statement::Let(binding) => {

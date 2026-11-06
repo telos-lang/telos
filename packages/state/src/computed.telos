@@ -1,0 +1,5 @@
+//! Compatibility exports for the computed module.
+
+from .cache.computed import Computed
+
+export Computed

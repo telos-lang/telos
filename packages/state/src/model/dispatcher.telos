@@ -1,0 +1,9 @@
+//! Dispatcher.
+
+/// Authority to submit an action, without a state-reading selector.
+trait Dispatcher<A> {
+  /// Submits an action to the receiver.
+  dispatch(_ action: A) -> Unit
+}
+
+export Dispatcher

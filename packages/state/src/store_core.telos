@@ -1,0 +1,5 @@
+//! Compatibility exports for the store_core module.
+
+from .model.store_core import Store
+
+export Store

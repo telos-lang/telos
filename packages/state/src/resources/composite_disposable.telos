@@ -1,0 +1,78 @@
+//! Composite disposable.
+
+from universe.collections.list import List
+from universe.errors import Error
+from .disposable import Disposable
+
+/// Owns a collection of explicitly disposable resources. Disposal marks this
+/// composite disposed first, then attempts each resource in insertion order.
+/// The first raised error is propagated after all resources have been attempted.
+/// Adding after disposal immediately disposes the new resource. Reentrant
+/// disposal is safe and does not restart the original traversal. A non-error
+/// control transfer can interrupt traversal; remaining resources are released
+/// from the composite without a further disposal attempt.
+class CompositeDisposable {
+  /// Resources not yet transferred to a disposal traversal.
+  private _resources: List<Disposable>
+
+  /// Whether this composite has been disposed.
+  private mut _disposed: Bool
+
+  /// Creates an empty, active composite.
+  init Self.new() {
+    _resources = List<Disposable>.new()
+    _disposed = false
+  }
+
+  /// Whether disposal has begun.
+  isDisposed -> Bool {
+    _disposed
+  }
+
+  /// Number of owned resources before disposal.
+  size -> Int {
+    _resources.size
+  }
+
+  /// Adds a resource, or disposes it immediately if already disposed.
+  add(_ resource: Disposable) -> Unit {
+    if _disposed {
+      resource.dispose()
+    } else {
+      _resources.append(resource)
+    }
+  }
+
+  /// Attempts to dispose every owned resource and propagates the first error.
+  dispose() -> Unit {
+    if _disposed {
+      return ()
+    }
+    _disposed = true
+    let mut firstError: Option<Error> = Option::None
+    let mut index = 0
+    try {
+      while index < _resources.size {
+        let resource = _resources.at(index)
+        index = index + 1
+        try {
+          resource.dispose()
+        } catch error {
+          if firstError.isNone {
+            firstError = Option::Some(error)
+          }
+        }
+      }
+    } ensure {
+      _resources.clear
+    }
+    match firstError {
+      Option::Some(error) => throw error
+      Option::None => ()
+    }
+  }
+}
+
+impl Disposable for CompositeDisposable {}
+
+export CompositeDisposable

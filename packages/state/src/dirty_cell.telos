@@ -1,0 +1,5 @@
+//! Compatibility exports for the dirty_cell module.
+
+from .cells.dirty_cell import DirtyCell
+
+export DirtyCell

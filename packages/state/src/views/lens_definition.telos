@@ -1,0 +1,47 @@
+//! Lens.
+
+/// A read and replacement relation between a source and one of its parts.
+/// For a lawful lens, reading after setting returns the replacement; setting
+/// the current part preserves the source; and the last of two sets wins.
+/// Callbacks should be deterministic, side-effect free, and must not mutate
+/// their source through an alias. These laws are not enforced at runtime.
+class Lens<S, T> {
+  /// Reads a part from a source.
+  private _get: (S) -> T
+
+  /// Produces a source containing a replacement part.
+  private _set: (S, T) -> S
+
+  /// Creates a projection and replacement relation.
+  init Self.new(_ get: (S) -> T, _ set: (S, T) -> S) {
+    _get = get
+    _set = set
+  }
+
+  /// Reads the projected part.
+  get(_ source: S) -> T {
+    _get.call(source)
+  }
+
+  /// Produces a source containing the replacement.
+  set(_ source: S, _ value: T) -> S {
+    _set.call(source, value)
+  }
+
+  /// Composes this projection with a projection of its part.
+  then<U>(_ inner: Lens<T, U>) -> Lens<S, U> {
+    Lens<S, U>.new(
+      |source| {
+        let part = self.get(source)
+        inner.get(part)
+      },
+      |source, value| {
+        let part = self.get(source)
+        let updated = inner.set(part, value)
+        self.set(source, updated)
+      }
+    )
+  }
+}
+
+export Lens

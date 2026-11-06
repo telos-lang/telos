@@ -1,0 +1,12 @@
+//! Disposable.
+
+/// An explicitly terminated resource. Disposal is idempotent.
+trait Disposable {
+  /// Releases the resource or does nothing if already disposed.
+  dispose() -> Unit
+
+  /// Whether disposal has been requested.
+  isDisposed -> Bool
+}
+
+export Disposable

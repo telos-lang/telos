@@ -1,0 +1,46 @@
+//! Reset cell.
+
+/// A replaceable slot that remembers its initial value. Reset restores the
+/// original object identity when T is mutable; it does not make a deep copy.
+class ResetCell<T> {
+  /// The value restored by reset.
+  private _initial: T
+
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ initial: T) {
+    _initial = initial
+    _value = initial
+  }
+
+  /// The original value.
+  initial -> T {
+    _initial
+  }
+
+  /// The current value.
+  value -> T {
+    _value
+  }
+
+  /// Replaces the current value.
+  set(_ value: T) -> Unit {
+    _value = value
+  }
+
+  /// Replaces the current value and returns the previous value.
+  replace(_ value: T) -> T {
+    let previous = _value
+    _value = value
+    previous
+  }
+
+  /// Restores the original value and returns the previous current value.
+  reset() -> T {
+    self.replace(_initial)
+  }
+}
+
+export ResetCell

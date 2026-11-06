@@ -1,0 +1,110 @@
+//! History.
+
+from universe.collections.list import List
+
+/// Current value and history depths. The value is a shallow reference/value.
+data HistorySnapshot<T>(
+  /// The current shallow value.
+  current: T,
+
+  /// The number of available undo operations.
+  undoDepth: Int,
+
+  /// The number of available redo operations.
+  redoDepth: Int
+)
+
+/// An identity-bearing slot with unbounded undo and redo history. Each explicit
+/// replacement records the old value even when values compare equal. A new
+/// replacement after undo clears redo. Mutable payloads are retained by
+/// identity, not copied; callers needing deep history should store snapshots.
+class HistoryCell<T> {
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// The values available for undo.
+  private _past: List<T>
+
+  /// The values available for redo.
+  private _future: List<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _value = value
+    _past = List<T>.new()
+    _future = List<T>.new()
+  }
+
+  /// The current value.
+  value -> T {
+    _value
+  }
+
+  /// Whether undo is available.
+  canUndo -> Bool {
+    _past.size > 0
+  }
+
+  /// Whether redo is available.
+  canRedo -> Bool {
+    _future.size > 0
+  }
+
+  /// Current value and counts without exposing internal lists.
+  snapshot -> HistorySnapshot<T> {
+    HistorySnapshot<T>(current: _value, undoDepth: _past.size, redoDepth: _future.size)
+  }
+
+  /// Records and replaces the current value, clearing redo history.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Records and replaces the current value, returning the previous value.
+  replace(_ value: T) -> T {
+    let previous = _value
+    _past.append(previous)
+    _future.clear
+    _value = value
+    previous
+  }
+
+  /// Restores and returns the previous value, or None when unavailable.
+  undo() -> Option<T> {
+    if not self.canUndo {
+      return Option::None
+    }
+    match _past.remove(at: _past.size - 1) {
+      Result::Ok(value) => {
+        _future.append(_value)
+        _value = value
+        Option::Some(value)
+      }
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Restores and returns the next value, or None when unavailable.
+  redo() -> Option<T> {
+    if not self.canRedo {
+      return Option::None
+    }
+    match _future.remove(at: _future.size - 1) {
+      Result::Ok(value) => {
+        _past.append(_value)
+        _value = value
+        Option::Some(value)
+      }
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Discards both undo and redo history without changing the current value.
+  clearHistory() -> Unit {
+    _past.clear
+    _future.clear
+  }
+}
+
+export HistorySnapshot, HistoryCell

@@ -1,0 +1,15 @@
+//! Change.
+
+/// A shallow record of one explicit mutation and its new generation.
+data Change<T>(
+  /// The value before the mutation.
+  previous: T,
+
+  /// The value installed by the mutation.
+  current: T,
+
+  /// The generation assigned to the mutation.
+  version: Int
+)
+
+export Change

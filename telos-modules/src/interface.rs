@@ -4,7 +4,7 @@ use crate::error::InterfaceError;
 use crate::identity::{ModuleComponent, ModuleId};
 use crate::metadata::ModuleMetadata;
 use crate::source::ModuleKind;
-use telos_ast::ast::{BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, Pattern, Program, ReExportDecl, SelectiveImportDecl, Statement};
+use telos_ast::ast::{BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, Pattern, Program, ReExportDecl, SelectiveImportDecl, Statement, TuplePatternEntry};
 use telos_common::range::SourceRange;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::{BTreeMap, BTreeSet};
@@ -507,8 +507,11 @@ impl InterfaceBuilder {
                 Self::validate_dunder(name, DunderRole::Binding, *range)?;
                 Self::collect_declaration(name, semantics, *range, namespace, declarations)
             }
-            Pattern::Tuple { elements, .. } => {
-                for elem in elements {
+            Pattern::Tuple { entries, .. } => {
+                for entry in entries {
+                    let elem = match entry {
+                        TuplePatternEntry::Positional { pattern, .. } | TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                    };
                     Self::collect_pattern_declarations(elem, semantics, namespace, declarations)?;
                 }
                 Ok(())

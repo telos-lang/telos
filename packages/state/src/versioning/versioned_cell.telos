@@ -1,0 +1,86 @@
+//! Versioned cell.
+
+from .revision import Revision, RevisionMismatch
+from .versioned_value import VersionedValue
+
+/// An identity-bearing slot with a generation initially zero. Each explicit
+/// set or replace increments once, even when the new value compares equal.
+class VersionedCell<T> {
+  /// The value stored by this object.
+  private mut _value: T
+
+  /// The generation of the stored value.
+  private mut _version: Int
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _value = value
+    _version = 0
+  }
+
+  /// Current value, whose own mutable state is not frozen.
+  value -> T {
+    _value
+  }
+
+  /// Current generation.
+  version -> Int {
+    _version
+  }
+
+  /// The current generation as a typed logical revision.
+  revision -> Revision {
+    Revision(value: _version)
+  }
+
+  /// A shallow value/generation pair.
+  snapshot -> VersionedValue<T> {
+    VersionedValue<T>(value: _value, version: _version)
+  }
+
+  /// Replaces the value and increments the generation.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Replaces the value, increments the generation, and returns the old value.
+  replace(_ value: T) -> T {
+    let old = _value
+    _value = value
+    _version = _version + 1
+    old
+  }
+
+  /// Replaces only at the expected revision, returning the new revision.
+  /// A mismatch leaves the value and revision unchanged.
+  setIfRevision(_ expected: Revision, _ value: T) -> Result<Revision, RevisionMismatch> {
+    let actual = self.revision
+    if expected.value != actual.value {
+      return Result::Error(RevisionMismatch(expected: expected, actual: actual))
+    }
+    self.set(value)
+    Result::Ok(self.revision)
+  }
+
+  /// Replaces only at the expected revision, returning the previous value.
+  replaceIfRevision(_ expected: Revision, _ value: T) -> Result<T, RevisionMismatch> {
+    let actual = self.revision
+    if expected.value != actual.value {
+      return Result::Error(RevisionMismatch(expected: expected, actual: actual))
+    }
+    Result::Ok(self.replace(value))
+  }
+
+  /// Whether the current generation differs from the supplied generation.
+  hasChangedSince(_ version: Int) -> Bool {
+    _version != version
+  }
+
+  /// Whether the current generation equals the supplied generation.
+  matchesVersion(_ version: Int) -> Bool {
+    _version == version
+  }
+}
+
+export VersionedCell

@@ -1,0 +1,5 @@
+//! Compatibility exports for the batched_cell module.
+
+from .coordination.batched_cell import BatchedCell
+
+export BatchedCell

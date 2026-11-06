@@ -1,0 +1,5 @@
+//! Compatibility exports for the once_cell module.
+
+from .cells.once_cell import OnceCell
+
+export OnceCell

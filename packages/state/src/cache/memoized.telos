@@ -1,0 +1,88 @@
+//! Memoized.
+
+from universe.collections.map import Map
+from ..errors import ComputationCycleError, ReentrancyError
+from ..access.recursion_guard import RecursionGuard
+
+/// Per-key memoization. Same-key recursion raises RecursionError; different keys
+/// can nest. Keys must satisfy Map/Set hashing and remain stable while active.
+/// Invalidating a key being computed raises ReentrancyError, and clear is
+/// rejected while any computation is active. Failures leave no cached result.
+class Memoized<K, V> {
+  /// The computation used to fill the cache.
+  private _compute: (K) -> V
+
+  /// The cached values indexed by key.
+  private _values: Map<K, V>
+
+  /// The guard for callback reentry.
+  private _guard: RecursionGuard<K>
+
+  /// The number of active keyed computations.
+  private mut _activeCount: Int
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ compute: (K) -> V) {
+    _compute = compute
+    _values = Map<K, V>.new()
+    _guard = RecursionGuard<K>.new()
+    _activeCount = 0
+  }
+
+  /// Returns a cached value or computes and caches one for key.
+  get(_ key: K) -> V {
+    match _values.get(key) {
+      Option::Some(value) => value
+      Option::None => _guard.with(key, |activeKey| {
+        _activeCount = _activeCount + 1
+        let mut result: Option<V> = Option::None
+        try {
+          let value = _compute.call(activeKey)
+          _values.insert(value, for: activeKey)
+          result = Option::Some(value)
+        } ensure {
+          _activeCount = _activeCount - 1
+        }
+        match result {
+          Option::Some(value) => value
+          Option::None => throw ComputationCycleError.new("memo computation did not complete")
+        }
+      })
+    }
+  }
+
+  /// Returns a cached result without computing it.
+  cached(_ key: K) -> Option<V> {
+    _values.get(key)
+  }
+
+  /// Whether the key has a cached result.
+  contains(_ key: K) -> Bool {
+    _values.contains(key)
+  }
+
+  /// Number of cached results, excluding active computations.
+  size -> Int {
+    _values.size
+  }
+
+  /// Removes a cached result; raises if that key is being computed.
+  invalidate(_ key: K) -> Bool {
+    if _guard.contains(key) {
+      throw ReentrancyError.new("key is being computed")
+    }
+    let hadValue = _values.contains(key)
+    _values.remove(key)
+    hadValue
+  }
+
+  /// Removes all cached results; raises while any computation is active.
+  clear() -> Unit {
+    if _activeCount > 0 {
+      throw ReentrancyError.new("computation is active")
+    }
+    _values.clear
+  }
+}
+
+export Memoized

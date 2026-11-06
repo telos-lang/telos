@@ -1,0 +1,166 @@
+//! Explicit runtime state, observation, caching, and dynamically checked access.
+
+expose .cells
+expose .access
+expose .validation
+expose .versioning
+expose .observation
+expose .cache
+expose .model
+expose .views
+expose .resources
+expose .coordination
+
+expose .cell
+expose .once_cell
+expose .lazy
+expose .errors
+expose .late_init
+expose .reset_cell
+expose .take_cell
+expose .reentrancy_guard
+expose .recursion_guard
+expose .validated_cell
+expose .guarded_cell
+expose .revision
+expose .versioned_value
+expose .versioned_cell
+expose .change
+expose .subscription
+expose .signal
+expose .watch_cell
+expose .memo_cell
+expose .computed
+expose .memoized
+expose .transaction
+expose .history
+expose .reducer
+expose .dispatcher
+expose .store_core
+expose .state_machine
+expose .lens_definition
+expose .cell_view
+expose .mapped_cell
+expose .event_protocol
+expose .emitter
+expose .disposable
+expose .composite_disposable
+expose .cancellation_token
+expose .cancellation_source
+expose .mapped_signal
+expose .distinct_signal
+expose .combined_signal
+expose .state_batch
+expose .batched_cell
+expose .dirty_cell
+expose .scoped_value
+expose .scan
+expose .ref_cell
+
+expose .basic
+expose .guard
+expose .validated
+expose .versioned
+expose .watch
+expose .lifecycle
+expose .derived
+expose .batch
+expose .scoped
+expose .borrow
+
+expose .event
+expose .lens
+expose .memo
+expose .store
+
+from .cells import Cell
+from .cells import OnceCell
+from .cells import LateInit
+from .cells import ResetCell
+from .cells import TakeCell
+from .cells import DirtyCell
+from .access import RefCell, Ref, RefMut, BorrowedMut
+from .access import ReentrancyGuard
+from .access import RecursionGuard
+from .access import ScopedValue
+from .validation import ValidatedCell
+from .validation import GuardedCell
+from .versioning import Revision, RevisionMismatch
+from .versioning import VersionedValue
+from .versioning import VersionedCell
+from .observation import Change
+from .observation import Subscription
+from .observation import Signal
+from .observation import WatchCell
+from .observation import Event
+from .observation import Emitter
+from .observation import MappedSignal
+from .observation import DistinctSignal
+from .observation import CombinedSignal
+from .observation import ScannedSignal
+from .cache import Lazy
+from .cache import Memo
+from .cache import Computed
+from .cache import Memoized
+from .model import Reducer
+from .model import Dispatcher
+from .model import Store
+from .model import InvalidTransition, StateMachine
+from .views import Lens
+from .views import CellView
+from .views import MappedCell
+from .resources import Disposable
+from .resources import CompositeDisposable
+from .resources import CancellationToken
+from .resources import CancellationSource
+from .coordination import StateBatch
+from .coordination import BatchedCell
+from .coordination import Transaction, TransactionalCell
+from .coordination import HistorySnapshot, HistoryCell
+from .errors import BorrowError, BorrowMutError, ReleasedBorrowError, LazyInitializationCycleError, UninitializedAccessError, LateInitializationError, ReentrancyError, RecursionError, ComputationCycleError, InactiveTransactionError
+
+export Cell
+export OnceCell
+export LateInit
+export ResetCell
+export TakeCell
+export DirtyCell
+export RefCell, Ref, RefMut, BorrowedMut
+export ReentrancyGuard
+export RecursionGuard
+export ScopedValue
+export ValidatedCell
+export GuardedCell
+export Revision, RevisionMismatch
+export VersionedValue
+export VersionedCell
+export Change
+export Subscription
+export Signal
+export WatchCell
+export Event
+export Emitter
+export MappedSignal
+export DistinctSignal
+export CombinedSignal
+export ScannedSignal
+export Lazy
+export Memo
+export Computed
+export Memoized
+export Reducer
+export Dispatcher
+export Store
+export InvalidTransition, StateMachine
+export Lens
+export CellView
+export MappedCell
+export Disposable
+export CompositeDisposable
+export CancellationToken
+export CancellationSource
+export StateBatch
+export BatchedCell
+export Transaction, TransactionalCell
+export HistorySnapshot, HistoryCell
+export BorrowError, BorrowMutError, ReleasedBorrowError, LazyInitializationCycleError, UninitializedAccessError, LateInitializationError, ReentrancyError, RecursionError, ComputationCycleError, InactiveTransactionError

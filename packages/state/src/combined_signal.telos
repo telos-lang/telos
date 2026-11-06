@@ -1,0 +1,5 @@
+//! Compatibility exports for the combined_signal module.
+
+from .observation.combined_signal import CombinedSignal
+
+export CombinedSignal

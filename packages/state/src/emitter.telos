@@ -1,0 +1,5 @@
+//! Compatibility exports for the emitter module.
+
+from .observation.emitter import Emitter
+
+export Emitter

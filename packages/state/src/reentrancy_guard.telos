@@ -1,0 +1,5 @@
+//! Compatibility exports for the reentrancy_guard module.
+
+from .access.reentrancy_guard import ReentrancyGuard
+
+export ReentrancyGuard

@@ -1,0 +1,132 @@
+//! Transaction.
+
+from ..cells.cell import Cell
+from ..access.reentrancy_guard import ReentrancyGuard
+from ..errors import InactiveTransactionError, ReentrancyError
+
+/// A dynamically scoped working slot. Commit publishes once; rollback discards
+/// it. Both end the handle, and any use afterward raises InactiveTransactionError.
+/// Stored objects are shared values, so in-place changes through their aliases
+/// cannot be rolled back.
+class Transaction<T> {
+  /// The destination for a committed value.
+  private _target: Cell<T>
+
+  /// The tentative transaction value.
+  private mut _working: T
+
+  /// Whether this object still owns its access.
+  private mut _active: Bool
+
+  /// Creates an instance for the owning operation.
+  package init Self.create(_ target: Cell<T>) {
+    _target = target
+    _working = target.value
+    _active = true
+  }
+
+  /// Whether the transaction can still be used.
+  isActive -> Bool {
+    _active
+  }
+
+  /// Rejects use of a transaction after its scope or decision.
+  private requireActive() -> Unit {
+    if not _active {
+      throw InactiveTransactionError.new("transaction is inactive")
+    }
+  }
+
+  /// The tentative value.
+  value -> T {
+    self.requireActive()
+    _working
+  }
+
+  /// Changes the tentative value without publishing it.
+  set(_ value: T) -> Unit {
+    self.requireActive()
+    _working = value
+  }
+
+  /// Changes the tentative value and returns its previous value.
+  replace(_ value: T) -> T {
+    self.requireActive()
+    let previous = _working
+    _working = value
+    previous
+  }
+
+  /// Publishes the tentative value immediately and ends the handle.
+  commit() -> Unit {
+    self.requireActive()
+    _target.set(_working)
+    _active = false
+  }
+
+  /// Discards the tentative value and ends the handle.
+  rollback() -> Unit {
+    self.requireActive()
+    _active = false
+  }
+
+  /// Invalidates an unfinished or escaped handle at scope exit.
+  package expire() -> Unit {
+    _active = false
+  }
+}
+
+/// An identity-bearing slot supporting one scoped transaction at a time.
+/// An unfinished transaction rolls back on callback exit, including unwinding.
+/// An explicit commit remains committed if the callback later fails. Nested
+/// transactions raise ReentrancyError; a suspended callback retains its scope.
+class TransactionalCell<T> {
+  /// The underlying state cell.
+  private _cell: Cell<T>
+
+  /// The guard for callback reentry.
+  private _guard: ReentrancyGuard
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _cell = Cell<T>.new(value)
+    _guard = ReentrancyGuard.new()
+  }
+
+  /// The published value; object payloads retain their normal mutability.
+  value -> T {
+    _cell.value
+  }
+
+  /// Whether a transaction callback is active.
+  isTransactionActive -> Bool {
+    _guard.isEntered
+  }
+
+  /// Runs a transaction or raises ReentrancyError when already active.
+  transaction<R>(_ action: (Transaction<T>) -> R) -> R {
+    match self.tryTransaction(action) {
+      Result::Ok(value) => value
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Returns a conflict without calling action. Exceptions from action propagate.
+  tryTransaction<R>(_ action: (Transaction<T>) -> R) -> Result<R, ReentrancyError> {
+    _guard.tryRun(|| {
+      let tx = Transaction<T>.create(_cell)
+      let mut result: Option<R> = Option::None
+      try {
+        result = Option::Some(action.call(tx))
+      } ensure {
+        tx.expire()
+      }
+      match result {
+        Option::Some(value) => value
+        Option::None => throw InactiveTransactionError.new("transaction did not complete")
+      }
+    })
+  }
+}
+
+export Transaction, TransactionalCell

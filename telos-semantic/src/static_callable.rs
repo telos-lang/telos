@@ -252,7 +252,6 @@ pub fn index_callable_bodies(statements: &[Statement]) -> BTreeMap<(usize, usize
             MemberBody::Declaration => return,
         };
         index.insert((range.start, range.end), CallableBodySyntax { body, is_constructor });
-        }
     }
     fn behavior<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'s>>, member: &'s BehaviorMember) {
         match member {

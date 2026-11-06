@@ -13,7 +13,8 @@ use crate::source_index::{OccurrenceHint, OccurrenceRole, SourceDeclarationKind,
 use crate::static_constant::StaticConstantTable;
 use crate::types::store::TypeStore;
 use telos_ast::ast::{
-    AttrKind, Attribute, BehaviorMember, CasePayloadSyntax, ClassMember, Expr, GenericArgumentSyntax, GenericConstraintSyntax, ImplKind, Statement,
+    AttrKind, Attribute, BehaviorMember, CasePayloadSyntax, ClassMember, Expr, GenericArgumentSyntax, GenericConstraintSyntax, ImplKind, MemberBody,
+    Statement,
     TraitMember, TraitRequirementSyntax, TypeAnnotation, TypeAnnotationExpr, TypeCallableItem, TypeTupleItem, WhereClauseSyntax,
 };
 use telos_modules::graph::{DependencyPhase, ReferenceKind, RuntimeDependencyReason};
@@ -1339,11 +1340,29 @@ fn add_lowering_runtime_requirements(
                 for member in &class.members {
                     match member {
                         ClassMember::Method(method) => collect_body(&method.body, &mut roots, &mut ignored_complete),
+                        ClassMember::Initializer(initializer) => collect_body(&initializer.body, &mut roots, &mut ignored_complete),
                         ClassMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut ignored_complete),
                         ClassMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut ignored_complete),
                         ClassMember::Index(index) => collect_body(&index.body, &mut roots, &mut ignored_complete),
                         ClassMember::Field(field) => {
                             if let Some(default) = &field.default {
+                                let mut found_roots = Vec::new();
+                                collect_attribute_expr_roots(default, &mut found_roots, &mut ignored_complete);
+                                roots.extend(
+                                    found_roots
+                                        .into_iter()
+                                        .filter(|root| matches!(root.as_str(), "Error" | "ZipLengthMismatchError" | "Tuple" | "List" | "Record" | "Map"))
+                                        .map(|root| (root, default.range())),
+                                );
+                                roots.extend(
+                                    collect_materialized_loop_control_trap_ranges_in_expr(default)
+                                        .into_iter()
+                                        .map(|range| ("Error".to_owned(), range)),
+                                );
+                            }
+                        }
+                        ClassMember::StoredProperty(property) => {
+                            if let Some(default) = &property.default {
                                 let mut found_roots = Vec::new();
                                 collect_attribute_expr_roots(default, &mut found_roots, &mut ignored_complete);
                                 roots.extend(
@@ -1449,6 +1468,7 @@ fn statement_attributes(statement: &Statement) -> Vec<&Attribute> {
                 }
                 match member {
                     telos_ast::ast::ImplMember::Delegation(delegation) => attributes.extend(delegation.attributes.iter()),
+                    telos_ast::ast::ImplMember::StoredProperty(_) => {}
                     telos_ast::ast::ImplMember::AssociatedTypeBinding(binding) => attributes.extend(binding.attributes.iter()),
                     telos_ast::ast::ImplMember::TypeMember(type_member) => attributes.extend(type_member.attributes.iter()),
                     telos_ast::ast::ImplMember::Behavior(_) => {}

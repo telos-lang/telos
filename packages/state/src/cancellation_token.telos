@@ -1,0 +1,5 @@
+//! Compatibility exports for the cancellation_token module.
+
+from .resources.cancellation_token import CancellationToken
+
+export CancellationToken

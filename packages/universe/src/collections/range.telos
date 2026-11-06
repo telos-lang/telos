@@ -4,6 +4,7 @@
 //! `start..=end`, `..end`, `start..`, etc.) used in iteration and collection slicing.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable, TakeIterator
+from universe.errors import SliceError
 
 export Range
 

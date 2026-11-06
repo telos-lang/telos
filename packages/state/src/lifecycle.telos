@@ -1,0 +1,11 @@
+//! Compatibility exports for the lifecycle module.
+
+from .disposable import Disposable
+from .composite_disposable import CompositeDisposable
+from .cancellation_token import CancellationToken
+from .cancellation_source import CancellationSource
+
+export Disposable
+export CompositeDisposable
+export CancellationToken
+export CancellationSource

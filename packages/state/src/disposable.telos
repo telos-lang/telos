@@ -1,0 +1,5 @@
+//! Compatibility exports for the disposable module.
+
+from .resources.disposable import Disposable
+
+export Disposable

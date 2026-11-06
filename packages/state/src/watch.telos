@@ -1,0 +1,11 @@
+//! Compatibility exports for the watch module.
+
+from .change import Change
+from .subscription import Subscription
+from .signal import Signal
+from .watch_cell import WatchCell
+
+export Change
+export Subscription
+export Signal
+export WatchCell

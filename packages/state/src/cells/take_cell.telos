@@ -1,0 +1,59 @@
+//! Take cell.
+
+/// A slot that can be emptied and filled again without implicit overwrites.
+class TakeCell<T> {
+  /// The value stored by this object.
+  private mut _value: Option<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ value: T) {
+    _value = Option::Some(value)
+  }
+
+  /// Creates an empty instance.
+  init Self.empty() {
+    _value = Option::None
+  }
+
+  /// The current value, if present.
+  value -> Option<T> {
+    _value
+  }
+
+  /// Whether no value is stored.
+  isEmpty -> Bool {
+    _value.isNone
+  }
+
+  /// Whether a value is stored.
+  isFull -> Bool {
+    _value.isSome
+  }
+
+  /// Removes and returns the current value, if present.
+  take() -> Option<T> {
+    let previous = _value
+    _value = Option::None
+    previous
+  }
+
+  /// Fills an empty slot, or returns the rejected value without overwriting.
+  put(_ value: T) -> Result<Unit, T> {
+    match _value {
+      Option::None => {
+        _value = Option::Some(value)
+        Result::Ok(())
+      }
+      Option::Some(_) => Result::Error(value)
+    }
+  }
+
+  /// Stores a value and returns the prior value, if any.
+  replace(_ value: T) -> Option<T> {
+    let previous = _value
+    _value = Option::Some(value)
+    previous
+  }
+}
+
+export TakeCell

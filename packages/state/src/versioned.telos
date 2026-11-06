@@ -1,0 +1,9 @@
+//! Compatibility exports for the versioned module.
+
+from .revision import Revision, RevisionMismatch
+from .versioned_value import VersionedValue
+from .versioned_cell import VersionedCell
+
+export Revision, RevisionMismatch
+export VersionedValue
+export VersionedCell

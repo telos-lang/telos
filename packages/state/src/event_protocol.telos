@@ -1,0 +1,5 @@
+//! Compatibility exports for the event_protocol module.
+
+from .observation.event_protocol import Event
+
+export Event

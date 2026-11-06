@@ -5507,7 +5507,7 @@ impl SemanticWorkspaceSession {
                                 && !matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }) =>
                         {
                             crate::checker::declaration_signature::field_id_for_member(&owner, member).map(|field_id| ConstructorFieldInput {
-                                name: field_id.name.clone().into_boxed_str(),
+                                name: field_id.name.clone(),
                                 default: property.default.as_ref(),
                                 range: property.range,
                                 field: field_id,
@@ -13035,6 +13035,11 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                             telos_ast::ast::ImplMember::Behavior(behavior) => {
                                 collect_associated_projection_targets_from_behavior(behavior, module, surface, &mut context.associated_projection_targets);
                             }
+                            telos_ast::ast::ImplMember::StoredProperty(property) => {
+                                if let Some(annotation) = &property.annotation {
+                                    collect_associated_projection_targets(annotation, module, surface, &mut context.associated_projection_targets);
+                                }
+                            }
                             telos_ast::ast::ImplMember::Delegation(_) | telos_ast::ast::ImplMember::TypeMember(_) => {}
                         }
                     }
@@ -13176,6 +13181,20 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
             .map(Arc::as_ref)
             .collect::<Vec<_>>();
         module_analyses.sort_by_key(|analysis| analysis.callable.clone());
+        if std::env::var_os("TELOS_DEBUG_SOURCE_BINDINGS").is_some() && module.to_string().contains("collections.iteration") {
+            for analysis in &module_analyses {
+                if !matches!(&analysis.callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "init call") {
+                    continue;
+                }
+                for state in analysis.bindings.values() {
+                    let Some(parameter) = state.parameter.as_ref() else { continue };
+                    let indexed = scope.callable_sources.get(&parameter.callable).map(|source| {
+                        (source.kind, source.parameter_sites.len(), source.parameter_sites.contains_key(parameter))
+                    });
+                    eprintln!("source-binding-debug module={module} body={:?} parameter={parameter:?} source={indexed:?}", analysis.callable);
+                }
+            }
+        }
         for analysis in &module_analyses {
             if matches!(&analysis.callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "<main>") {
                 context.body_source_owners.insert(
@@ -13184,7 +13203,30 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                 );
                 continue;
             }
-            let source_callable = callable_signatures.id_for_body(&analysis.callable).unwrap_or_else(|| analysis.callable.clone());
+            // Source initializers are indexed under their class-side factory,
+            // while their executable body has an instance-side `init <name>`
+            // identity. Resolve that pairing only when the source index has
+            // the corresponding constructor declaration.
+            let source_callable = analysis
+                .callable
+                .try_declaration_owner()
+                .and_then(|_| {
+                    let telos_common::selector::SelectorBase::Named(body_name) = &analysis.callable.selector.base else { return None };
+                    let factory_name = body_name.strip_prefix("init ")?;
+                    let factory_selector = Selector::method(factory_name, analysis.callable.selector.slots.to_vec()).ok()?;
+                    let factory = crate::identity::CallableId::new(
+                        analysis.callable.owner.clone(),
+                        factory_selector,
+                        DispatchSide::Class,
+                    );
+                    scope
+                        .callable_sources
+                        .get(&factory)
+                        .is_some_and(|source| source.kind == crate::source_index::SourceCallableKind::Constructor)
+                        .then_some(factory)
+                })
+                .or_else(|| callable_signatures.id_for_body(&analysis.callable))
+                .unwrap_or_else(|| analysis.callable.clone());
             if source_callable != analysis.callable {
                 context
                     .body_source_owners
@@ -14081,7 +14123,7 @@ fn revalidate_downstream_callable_body(
         db,
         callable,
         unit,
-        Some(formal_inputs.constructor_initializations),
+        formal_inputs.constructor_initializations,
     )
     .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
     let canonical_signature = callable_signatures
@@ -14764,7 +14806,10 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                         };
                     let body_request = crate::checker::body::CallableBodyRequest {
                             callable: callable.clone(),
-                            body,
+                            body: match body {
+                                crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                                crate::checker::body::CallableBodyContent::Expression(_) => &[],
+                            },
                             body_range: range,
                             owner_generic_signature: None,
                             receiver_value_override: None,

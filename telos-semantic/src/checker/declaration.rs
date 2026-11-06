@@ -511,7 +511,7 @@ pub fn build_declared_class_surface(
                 surface.add_field_with_visibility(product.side, product.backing_field.name.as_ref(),
                     ctx.resolve_field_signature(&decl_id, product.side, &product.backing_field.name)
                         .map(super::declaration_signature::project_field_signature)
-                        .unwrap_or_else(|| TypeKnowledge::unknown(UnknownReason::NoTypeEvidence)),
+                        .unwrap_or_else(|| TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)),
                     visibility);
                 surface.add_stored_property(product,);
                 for signature in generated {
@@ -675,10 +675,15 @@ fn check_stored_property_initializer(
 /// re-running every method/getter/setter/index body after query evaluation.
 pub fn check_class_field_initializers(ctx: &mut CheckingContext<'_>, class_def: &ClassDef) {
     let decl_id = DeclarationId::new(ctx.current_module.clone(), class_def.name.clone().into());
+    let parent_resolver = ctx.resolver.clone();
     let old_class = ctx.current_class.replace(decl_id.clone());
 
     for member in &class_def.members {
         let side = member_side(member);
+        let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
+            parent: &parent_resolver,
+            type_parameters: super::declaration_signature::declaration_type_level_bindings_for_side(ctx, &decl_id, side),
+        };
         let old_side = ctx.current_side;
         ctx.current_side = side;
         match member {

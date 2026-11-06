@@ -1,0 +1,7 @@
+//! Compatibility exports for the batch module.
+
+from .state_batch import StateBatch
+from .batched_cell import BatchedCell
+
+export StateBatch
+export BatchedCell

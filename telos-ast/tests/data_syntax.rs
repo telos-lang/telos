@@ -235,6 +235,15 @@ fn intrinsic_type_data_facade_has_no_algebraic_shape() {
 }
 
 #[test]
+fn intrinsic_type_data_facade_preserves_its_newline_before_the_next_declaration() {
+    let source = "intrinsic type data RecordFields\n\ntype FieldKey = Symbol\n";
+    let program = parse_source(source, 0).expect("adjacent declarations should parse");
+    assert_eq!(program.statements.len(), 2);
+    assert!(matches!(program.statements[0], Statement::Data(_)));
+    assert!(matches!(program.statements[1], Statement::TypeDefinition(_)));
+}
+
+#[test]
 fn ordinary_bodiless_data_is_rejected() {
     assert!(parse_source("data NotIntrinsic\n", 0).is_err());
 }

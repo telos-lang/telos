@@ -275,7 +275,7 @@ impl<'vm> Compiler<'vm> {
                             self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range)?;
                         }
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { label } => {
-                            let child = self.emit_labeled_tuple_value_temp_at_depth(frame, depth, value_slot, label, range)?;
+                            let child = self.emit_labeled_tuple_value_temp_at_depth(frame, depth, value_slot, label, failures, range)?;
                             self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 2, range)?;
                         }
                     }
@@ -416,6 +416,7 @@ impl<'vm> Compiler<'vm> {
         depth: usize,
         tuple_slot: u16,
         label: &str,
+        failures: &mut Vec<usize>,
         range: SourceRange,
     ) -> Result<u16, CompilerError> {
         let index_slot = frame
@@ -445,7 +446,10 @@ impl<'vm> Compiler<'vm> {
         let label_constant = self.add_constant(Value::symbol(label_symbol), range)?;
         self.emit(Bytecode::Constant(label_constant), range);
         self.emit(Bytecode::Same, range);
-        let found = self.emit_forward_jump(Bytecode::JumpIfTrue, range);
+        let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+        let found = self.emit_forward_jump(Bytecode::Jump, range);
+        let not_found_label = self.chunk_len();
+        self.patch_forward_jump_to(not_found, not_found_label);
 
         self.emit(Bytecode::GetLocal(index_slot), range);
         let one = self.add_constant(Value::int(1), range)?;
@@ -866,10 +870,14 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::GetLocal(tuple_slot), range);
         self.emit(Bytecode::GetLocal(index_slot), range);
         self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
-        let label_constant = self.add_constant(Value::symbol(self.vm.interner.intern(label)), range)?;
+        let label_symbol = self.vm.interner.intern(label);
+        let label_constant = self.add_constant(Value::symbol(label_symbol), range)?;
         self.emit(Bytecode::Constant(label_constant), range);
         self.emit(Bytecode::Same, range);
-        let found = self.emit_forward_jump(Bytecode::JumpIfTrue, range);
+        let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+        let found = self.emit_forward_jump(Bytecode::Jump, range);
+        let not_found_label = self.chunk_len();
+        self.patch_forward_jump_to(not_found, not_found_label);
 
         self.emit(Bytecode::GetLocal(index_slot), range);
         let one = self.add_constant(Value::int(1), range)?;

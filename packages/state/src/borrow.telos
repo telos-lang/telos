@@ -1,0 +1,5 @@
+//! Compatibility exports for the borrow module.
+
+from .ref_cell import RefCell, Ref, RefMut, BorrowedMut
+
+export RefCell, Ref, RefMut, BorrowedMut

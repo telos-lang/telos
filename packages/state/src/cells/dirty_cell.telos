@@ -1,0 +1,69 @@
+//! Dirty cell.
+
+/// An identity-bearing slot with a movable clean baseline. Each explicit set or
+/// replace marks it dirty, even if the new value compares equal. markClean
+/// adopts the current value as the baseline; revert restores that baseline and
+/// clears the flag. Baselines are shallow: mutable objects retain their identity
+/// and changes through their aliases neither set the flag nor get undone.
+class DirtyCell<T> {
+  /// The current slot value.
+  private mut _value: T
+
+  /// The most recently established clean value.
+  private mut _baseline: T
+
+  /// Whether an explicit replacement occurred since the last clean operation.
+  private mut _dirty: Bool
+
+  /// Creates a clean cell with the supplied initial value as its baseline.
+  init Self.new(_ initial: T) {
+    _value = initial
+    _baseline = initial
+    _dirty = false
+  }
+
+  /// The current value.
+  value -> T {
+    _value
+  }
+
+  /// The value that revert will restore.
+  baseline -> T {
+    _baseline
+  }
+
+  /// Whether an explicit replacement has occurred since the last clean point.
+  isDirty -> Bool {
+    _dirty
+  }
+
+  /// Replaces the current value and marks the cell dirty.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Replaces the current value, marks the cell dirty, and returns the old value.
+  replace(_ value: T) -> T {
+    let previous = _value
+    _value = value
+    _dirty = true
+    previous
+  }
+
+  /// Adopts the current value as the clean baseline.
+  markClean() -> Unit {
+    _baseline = _value
+    _dirty = false
+  }
+
+  /// Restores the clean baseline, clears the flag, and returns the old value.
+  revert() -> T {
+    let previous = _value
+    _value = _baseline
+    _dirty = false
+    previous
+  }
+}
+
+export DirtyCell

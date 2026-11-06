@@ -1,0 +1,5 @@
+//! Compatibility exports for the cancellation_source module.
+
+from .resources.cancellation_source import CancellationSource
+
+export CancellationSource

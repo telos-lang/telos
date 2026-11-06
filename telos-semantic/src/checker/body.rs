@@ -350,7 +350,7 @@ fn analyze_callable_body_with_attribute_context(
             && signature.callable == *signature_id
             && signature.owner == *owner
             && &product.factory == signature_id
-            && &product.initializer == callable
+            && product.initializer == callable
             && signature.selector == signature_id.selector
             && signature_id.selector == signature.selector
             && signature_id.try_declaration_owner() == Some(&signature.owner)

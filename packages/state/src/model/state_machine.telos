@@ -1,0 +1,95 @@
+//! State machine.
+
+from ..access.reentrancy_guard import ReentrancyGuard
+from ..versioning.versioned_value import VersionedValue
+from ..observation.change import Change
+from ..observation.signal import Signal
+from ..observation.subscription import Subscription
+from ..observation.watch_cell import WatchCell
+
+/// A rejected event together with the state in which it was evaluated.
+data InvalidTransition<S, E>(
+  /// The state used by the transition calculation.
+  state: S,
+
+  /// The rejected event.
+  event: E
+)
+
+/// An identity-bearing state owner whose transition callback may reject events.
+/// The callback computes transitions and should be deterministic and free of
+/// side effects: preview, canSend, and send can evaluate it separately. Same-
+/// machine transition reentry is rejected; observers may send after commit.
+class StateMachine<S, E> {
+  /// The committed state and its observation machinery.
+  private _state: WatchCell<S>
+
+  /// Computes an accepted next state, or None for an invalid event.
+  private _transition: (S, E) -> Option<S>
+
+  /// Rejects nested transition calculations.
+  private _guard: ReentrancyGuard
+
+  /// Creates a machine with its initial state and transition callback.
+  init Self.new(_ initial: S, _ transition: (S, E) -> Option<S>) {
+    _state = WatchCell<S>.new(initial)
+    _transition = transition
+    _guard = ReentrancyGuard.new()
+  }
+
+  /// The current committed state.
+  state -> S {
+    _state.value
+  }
+
+  /// The current committed state, as a Signal getter.
+  value -> S {
+    _state.value
+  }
+
+  /// The current mutation generation.
+  version -> Int {
+    _state.version
+  }
+
+  /// A shallow snapshot of the current state and generation.
+  snapshot -> VersionedValue<S> {
+    _state.snapshot
+  }
+
+  /// Evaluates an event without committing its result.
+  preview(_ event: E) -> Option<S> {
+    _guard.run(|| {
+      let current = _state.value
+      _transition.call(current, event)
+    })
+  }
+
+  /// Whether an independently evaluated preview accepts the event.
+  canSend(_ event: E) -> Bool {
+    self.preview(event).isSome
+  }
+
+  /// Commits an accepted result, or returns the rejected state and event.
+  /// An observer error propagates after the commit has already taken place.
+  send(_ event: E) -> Result<S, InvalidTransition<S, E>> {
+    let current = _state.value
+    let candidate = _guard.run(|| { _transition.call(current, event) })
+    match candidate {
+      Option::Some(next) => {
+        _state.set(next)
+        Result::Ok(next)
+      }
+      Option::None => Result::Error(InvalidTransition<S, E>(state: current, event: event))
+    }
+  }
+
+  /// Observes accepted, committed transitions.
+  subscribe(_ observer: (Change<S>) -> Unit) -> Subscription {
+    _state.subscribe(observer)
+  }
+}
+
+impl<S, E> Signal<S> for StateMachine<S, E> {}
+
+export InvalidTransition, StateMachine

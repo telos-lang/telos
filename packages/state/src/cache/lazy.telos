@@ -1,0 +1,72 @@
+//! Deferred runtime initialization.
+
+from ..errors import LazyInitializationCycleError
+
+/// Initialization states retained by a lazy value.
+data LazyState<T> {
+  /// The initializer has not completed.
+  Pending(_ initialize: () -> T)
+
+  /// The initializer is currently running.
+  Evaluating
+
+  /// Initialization completed successfully.
+  Ready(_ value: T)
+}
+
+/// An identity-bearing runtime cache initialized on first access.
+/// Recursive access raises LazyInitializationCycleError. If the initializer
+/// exits abnormally, the initializer is restored and a later access may retry.
+class Lazy<T> {
+  /// The current state of the internal protocol.
+  mut _state: LazyState<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ initialize: () -> T) {
+    _state = LazyState::Pending(initialize)
+  }
+
+  /// Computes and caches the value, or returns the cached value.
+  value -> T {
+    match _state {
+      LazyState::Ready(value) => value
+      LazyState::Evaluating => throw LazyInitializationCycleError.new("recursive lazy initialization")
+      LazyState::Pending(initialize) => {
+        _state = LazyState::Evaluating
+        try {
+          let result = initialize.call()
+          _state = LazyState::Ready(result)
+        } ensure {
+          match _state {
+            LazyState::Evaluating => {
+              _state = LazyState::Pending(initialize)
+            }
+            _ => {}
+          }
+        }
+        match _state {
+          LazyState::Ready(value) => value
+          _ => throw LazyInitializationCycleError.new("lazy initialization did not complete")
+        }
+      }
+    }
+  }
+
+  /// Whether initialization has completed successfully.
+  isInitialized -> Bool {
+    match _state {
+      LazyState::Ready(_) => true
+      _ => false
+    }
+  }
+
+  /// Returns the cached value without invoking the initializer.
+  initializedValue -> Option<T> {
+    match _state {
+      LazyState::Ready(value) => Option::Some(value)
+      _ => Option::None
+    }
+  }
+}
+
+export Lazy

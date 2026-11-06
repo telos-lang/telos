@@ -1,0 +1,5 @@
+//! Compatibility exports for the state_batch module.
+
+from .coordination.state_batch import StateBatch
+
+export StateBatch

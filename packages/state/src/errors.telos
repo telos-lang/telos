@@ -1,0 +1,37 @@
+//! Failures of state access protocols.
+
+from universe.errors import Error
+
+/// Shared access was requested while exclusive access was active.
+class BorrowError is Error {}
+
+/// Exclusive access was requested while another access was active.
+class BorrowMutError is Error {}
+
+/// A released handle or expired scoped access was used or released again.
+class ReleasedBorrowError is Error {}
+
+/// A lazy initializer requested the same lazy value while it was evaluating.
+class LazyInitializationCycleError is Error {}
+
+export BorrowError, BorrowMutError, ReleasedBorrowError, LazyInitializationCycleError
+
+/// A required late value was read before initialization.
+class UninitializedAccessError is Error {}
+
+/// A late value was assigned more than once.
+class LateInitializationError is Error {}
+
+/// A guarded operation was entered while it was already active.
+class ReentrancyError is Error {}
+
+/// A key was entered recursively in the same guard.
+class RecursionError is Error {}
+
+/// A cached computation recursively requested its own value.
+class ComputationCycleError is Error {}
+
+/// A transaction was used after it completed or its scope ended.
+class InactiveTransactionError is Error {}
+
+export UninitializedAccessError, LateInitializationError, ReentrancyError, RecursionError, ComputationCycleError, InactiveTransactionError

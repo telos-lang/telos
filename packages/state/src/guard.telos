@@ -1,0 +1,7 @@
+//! Compatibility exports for the guard module.
+
+from .reentrancy_guard import ReentrancyGuard
+from .recursion_guard import RecursionGuard
+
+export ReentrancyGuard
+export RecursionGuard

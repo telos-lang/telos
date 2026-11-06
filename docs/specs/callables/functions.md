@@ -6,7 +6,7 @@
 >
 > **Decisions:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md), [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md).
 >
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](dispatch.md), [Methods](methods.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Static Evaluation](../static-evaluation.md).
+> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Static Evaluation](../static-evaluation.md).
 
 A **module function** is a method held by a module's class and activated without a
 receiver. It is the language's free-function form: callable by bare name, with method

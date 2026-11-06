@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** structural callable reflection: exact Method probes, capability probes, Behavior extraction, MethodFamily snapshots, BoundMethodFamily, reflective dynamic sends, and the distinction between reflection and execution.  
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](dispatch.md), [Methods](methods.md), [Bound Methods](bound-methods.md), [References](references.md), [Families](families.md), [Callable Values and Function](callable-values.md).
+> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [Bound Methods](bound-methods.md), [References](references.md), [Families](families.md), [Callable Values and Function](callable-values.md).
 
 Callable reflection observes or reifies existing behavior without changing the fundamental distinction among:
 

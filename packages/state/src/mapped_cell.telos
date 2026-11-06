@@ -1,0 +1,5 @@
+//! Compatibility exports for the mapped_cell module.
+
+from .views.mapped_cell import MappedCell
+
+export MappedCell

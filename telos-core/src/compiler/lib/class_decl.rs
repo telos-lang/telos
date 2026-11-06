@@ -1141,6 +1141,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::Method(selector_idx, false), range);
                 }
                 ClassMember::Method(_) => unreachable!("method was classified as a normal method or initializer projection"),
+                ClassMember::Initializer(_) => unreachable!("source initializers are expanded into paired method projections before codegen"),
                 // A declared field is layout-only (U-ANNOT-LAYOUT §3.1): it
                 // already fed `own_instance_fields`/`field_slots` above and
                 // emits no bytecode of its own. Its `default` expression, if

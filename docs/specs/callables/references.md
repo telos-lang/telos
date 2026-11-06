@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** callable-reference expressions introduced by `&`: target selection, bound versus associated references, receiver evaluation, exact and pattern reference forms, and the relationship between selector specifications and the resulting callable capability.  
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](dispatch.md), [Families](families.md).
+> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Families](families.md).
 
 A **callable reference** names behavior without performing that behavior.
 
@@ -274,7 +274,7 @@ does not, merely by constructing the reference:
 - execute user code to probe whether `notDefined(_)` exists;
 - resolve and capture a concrete Method implementation.
 
-Whether later activation succeeds is a separate question governed by [Families](families.md) and [Dispatch](dispatch.md).
+Whether later activation succeeds is a separate question governed by [Families](families.md) and [Dispatch](specs/callables/dispatch.md).
 
 **Invariant — `REF-CONSTRUCTION-NONPERFORMING`**
 
@@ -500,7 +500,7 @@ A binary operator expression such as:
 a + b
 ```
 
-may participate in bilateral operator semantics defined by [Dispatch](dispatch.md), but:
+may participate in bilateral operator semantics defined by [Dispatch](specs/callables/dispatch.md), but:
 
 ```telos
 &a.+(_)
@@ -767,7 +767,7 @@ Generic inference, constructor-local generics, GADT result refinement, and calla
 
 A bound reference does not authorize or select a concrete target Method at construction time merely because the referenced selector exists.
 
-Access control is enforced when behavior is selected or activated according to [Dispatch](dispatch.md) and the specific Family route.
+Access control is enforced when behavior is selected or activated according to [Dispatch](specs/callables/dispatch.md) and the specific Family route.
 
 Associated references may be subject to declaration-level visibility or semantic accessibility during associated resolution. Such static resolution does not violate `REF-CONSTRUCTION-NONPERFORMING`: checking whether an associated declaration is available is not the same as invoking the referenced callable.
 

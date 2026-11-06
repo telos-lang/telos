@@ -1,0 +1,25 @@
+//! Reducer.
+
+/// A non-owning state transition function. Reducers should be deterministic and
+/// side-effect free; Telos does not enforce either property.
+class Reducer<S, A> {
+  /// The transition calculation.
+  private _reduce: (S, A) -> S
+
+  /// Creates a reducer around a transition callback.
+  init Self.new(_ reduce: (S, A) -> S) {
+    _reduce = reduce
+  }
+
+  /// Computes the next state without storing it.
+  reduce(_ state: S, _ action: A) -> S {
+    _reduce.call(state, action)
+  }
+
+  /// Invokes the transition calculation.
+  call(_ state: S, _ action: A) -> S {
+    self.reduce(state, action)
+  }
+}
+
+export Reducer

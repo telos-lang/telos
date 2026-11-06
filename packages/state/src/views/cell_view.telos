@@ -1,0 +1,51 @@
+//! Cell view.
+
+from ..cells.cell import Cell
+from ..access.reentrancy_guard import ReentrancyGuard
+from .lens_definition import Lens
+
+/// A live projection of a Cell through a lens. No projected value is cached.
+/// A write rejects reentry through this view while lens callbacks run. The lens
+/// callbacks must not mutate the source through another alias, including while
+/// suspended, because Cell does not provide revision-checked replacement.
+class CellView<S, T> {
+  /// The slot whose value is projected.
+  private _source: Cell<S>
+
+  /// The projection and replacement relation.
+  private _lens: Lens<S, T>
+
+  /// Guards view writes from callback reentry.
+  private _guard: ReentrancyGuard
+
+  /// Binds a projection to a source cell.
+  init Self.new(_ source: Cell<S>, _ lens: Lens<S, T>) {
+    _source = source
+    _lens = lens
+    _guard = ReentrancyGuard.new()
+  }
+
+  /// Reads the projection of the source's current value.
+  value -> T {
+    _lens.get(_source.value)
+  }
+
+  /// Replaces the projected part in the source.
+  set(_ value: T) -> Unit {
+    self.replace(value)
+    ()
+  }
+
+  /// Replaces the projected part and returns its previous value.
+  replace(_ value: T) -> T {
+    _guard.run(|| {
+      let current = _source.value
+      let previous = _lens.get(current)
+      let next = _lens.set(current, value)
+      _source.set(next)
+      previous
+    })
+  }
+}
+
+export CellView

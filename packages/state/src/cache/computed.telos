@@ -1,0 +1,34 @@
+//! Computed.
+
+from .memo_cell import Memo
+
+/// A lazily recomputed derived value with explicit invalidation. Dependencies
+/// are not tracked implicitly, and invalidation does not notify observers.
+/// Recursive reads and invalidation during computation fail as in Memo.
+class Computed<T> {
+  /// The cache backing this derived value.
+  private _memo: Memo<T>
+
+  /// Creates an instance with its initial state.
+  init Self.new(_ compute: () -> T) {
+    _memo = Memo<T>.new(compute)
+  }
+
+  /// Computes or returns the cached value.
+  value -> T {
+    _memo.value
+  }
+
+  /// Whether the current derived value is cached.
+  isComputed -> Bool {
+    _memo.isCached
+  }
+
+  /// Marks a completed result stale; raises during computation.
+  invalidate() -> Unit {
+    _memo.invalidate()
+    ()
+  }
+}
+
+export Computed

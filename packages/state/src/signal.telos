@@ -1,0 +1,5 @@
+//! Compatibility exports for the signal module.
+
+from .observation.signal import Signal
+
+export Signal

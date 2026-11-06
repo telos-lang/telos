@@ -994,7 +994,7 @@ fn constructor_parameters(ctx: &ExpandCtx<'_>, product: &ConstructorInitializati
             let parameter_range = parameter.source.as_ref().map(|source| source.range).unwrap_or(range);
             Ok(ParameterDef {
                 name: parameter.local_name.to_string(),
-                name_range: parameter_range,
+                name_range: Some(parameter_range),
                 label: parameter.external_label.as_ref().map(ToString::to_string),
                 label_range: None,
                 rest_mode: parameter.rest,
@@ -1229,8 +1229,11 @@ fn derive_construct(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: Sourc
     register_constructor_product(ctx, attr_range, product)?;
 
     class.members.push(ClassMember::Initializer(telos_ast::ast::InitializerDef {
+        init_range: attr_range,
         factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: attr_range },
+        generic_parameters: Vec::new(),
         params,
+        where_clause: None,
         attributes: Vec::new(),
         visibility: Visibility::Public,
         visibility_range: None,
@@ -1328,6 +1331,7 @@ fn storage_fields_for_members(
                     name_range: property.name_range,
                     mutable,
                     side: property.side,
+                    class_side_range: property.class_side_range,
                     visibility: property.visibility,
                     visibility_range: property.visibility_range,
                     implementation: property.implementation,
@@ -1385,6 +1389,7 @@ pub(crate) fn stored_property_accessors(
                 range: property.range,
             }),
             side,
+            class_side_range: property.class_side_range,
             attributes: Vec::new(),
             range: property.range,
             name_range: property.name_range,
@@ -1436,6 +1441,7 @@ pub(crate) fn stored_property_accessors(
                     range: property.range,
                 }))),
                 side,
+                class_side_range: property.class_side_range,
                 attributes: Vec::new(),
                 range: property.range,
                 name_range: property.name_range,
@@ -1536,6 +1542,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                         range: attr.range,
                     }]),
                     side: telos_ast::ast::MemberSideSyntax::Instance,
+                    class_side_range: None,
                     attributes: Vec::new(),
                     visibility: field.visibility,
                     visibility_range: field.visibility_range,
@@ -1554,7 +1561,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                     generic_parameters: Vec::new(),
                     param: ParameterDef {
                         name: "value".to_string(),
-                        name_range: attr.range,
+                        name_range: Some(attr.range),
                         label: None,
                         label_range: None,
                         rest_mode: RestMode::None,
@@ -1572,6 +1579,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                         attr.range,
                     )]),
                     side: telos_ast::ast::MemberSideSyntax::Instance,
+                    class_side_range: None,
                     attributes: Vec::new(),
                     visibility: field.visibility,
                     visibility_range: field.visibility_range,
@@ -1960,6 +1968,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                         range: attr_range,
                     }]),
                     side: telos_ast::ast::MemberSideSyntax::Instance,
+                    class_side_range: None,
                     attributes: Vec::new(),
                     visibility: f.visibility,
                     visibility_range: f.visibility_range,
@@ -1980,7 +1989,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
             generic_parameters: Vec::new(),
             params: vec![ParameterDef {
                 name: "other".to_string(),
-                name_range: attr_range,
+                name_range: Some(attr_range),
                 label: None,
                 label_range: None,
                 rest_mode: RestMode::None,
@@ -1994,6 +2003,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 range: attr_range,
             })]),
             side: telos_ast::ast::MemberSideSyntax::Instance,
+            class_side_range: None,
             attributes: Vec::new(),
             visibility: Visibility::Public,
             visibility_range: None,
@@ -2017,6 +2027,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 range: attr_range,
             })]),
             side: telos_ast::ast::MemberSideSyntax::Instance,
+            class_side_range: None,
             attributes: Vec::new(),
             visibility: Visibility::Public,
             visibility_range: None,
@@ -2043,6 +2054,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                 range: attr_range,
             })]),
             side: telos_ast::ast::MemberSideSyntax::Instance,
+            class_side_range: None,
             attributes: Vec::new(),
             visibility: Visibility::Public,
             visibility_range: None,
@@ -2069,7 +2081,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                     let pname = strip_leading_underscore(&f.name);
                     ParameterDef {
                         name: pname.clone(),
-                        name_range: f.range,
+                        name_range: Some(f.range),
                         label: Some(pname),
                         label_range: None,
                         rest_mode: RestMode::None,
@@ -2089,6 +2101,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                     range: attr_range,
                 })]),
                 side: telos_ast::ast::MemberSideSyntax::Instance,
+                class_side_range: None,
                     attributes: Vec::new(),
                 visibility: Visibility::Public,
                 visibility_range: None,
@@ -2369,8 +2382,13 @@ pub fn expand_class_attributes(
         }
     }
 
-    if let Some(derivation) = class.derivations.iter().find(|derivation| derivation.target.leaf_name() == "Init") {
-        derive_construct(&mut class, ctx, derivation.range, ConstructorOrigin::DerivedFields)?;
+    if let Some(range) = class
+        .derivations
+        .iter()
+        .find(|derivation| derivation.target.leaf_name() == "Init")
+        .map(|derivation| derivation.range)
+    {
+        derive_construct(&mut class, ctx, range, ConstructorOrigin::DerivedFields)?;
     }
 
     let class_has_constructor = class.members.iter().any(|member| matches!(member, ClassMember::Initializer(_)));
@@ -2390,8 +2408,11 @@ pub fn expand_class_attributes(
             let params = constructor_parameters(ctx, &product, class.range)?;
             register_constructor_product(ctx, class.range, product)?;
             class.members.push(ClassMember::Initializer(telos_ast::ast::InitializerDef {
+                init_range: class.range,
                 factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: class.range },
+                generic_parameters: Vec::new(),
                 params,
+                where_clause: None,
                 body: MemberBody::Block(Vec::new()),
                 attributes: Vec::new(),
                 visibility: Visibility::Public,
@@ -2700,6 +2721,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
             where_clause: None,
             body: MemberBody::Block(factory_body),
             side: telos_ast::ast::MemberSideSyntax::Class,
+            class_side_range: Some(initializer.factory.class_side_range()),
             attributes: Vec::new(),
             visibility: initializer.visibility,
             visibility_range: initializer.visibility_range,
@@ -2720,6 +2742,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
             where_clause: None,
             body: MemberBody::Block(initializer_body),
             side: telos_ast::ast::MemberSideSyntax::Instance,
+            class_side_range: None,
             attributes: initializer.attributes,
             visibility: initializer.visibility,
             visibility_range: initializer.visibility_range,

@@ -1,0 +1,9 @@
+//! Compatibility exports for the derived module.
+
+from .mapped_signal import MappedSignal
+from .distinct_signal import DistinctSignal
+from .combined_signal import CombinedSignal
+
+export MappedSignal
+export DistinctSignal
+export CombinedSignal

@@ -1,0 +1,35 @@
+//! Mapped cell.
+
+from ..cells.cell import Cell
+from .lens_definition import Lens
+from .cell_view import CellView
+
+/// A writable mapping over a source cell, backed by a CellView and its lens.
+/// Its callbacks have the same purity and reentrancy requirements as Lens.
+class MappedCell<A, B> {
+  /// The live source-bound projection.
+  private _view: CellView<A, B>
+
+  /// Binds read and replacement callbacks to the source cell.
+  init Self.new(_ source: Cell<A>, _ read: (A) -> B, _ write: (A, B) -> A) {
+    let lens = Lens<A, B>.new(read, write)
+    _view = CellView<A, B>.new(source, lens)
+  }
+
+  /// Reads the current mapped value.
+  value -> B {
+    _view.value
+  }
+
+  /// Replaces the mapped value through the source.
+  set(_ value: B) -> Unit {
+    _view.set(value)
+  }
+
+  /// Replaces the mapped value and returns the previous projection.
+  replace(_ value: B) -> B {
+    _view.replace(value)
+  }
+}
+
+export MappedCell

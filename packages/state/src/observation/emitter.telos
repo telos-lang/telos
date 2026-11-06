@@ -1,0 +1,38 @@
+//! Emitter.
+
+from .event_protocol import Event
+from .subscription import Subscription
+from .watch_cell import WatchCell
+
+/// An identity-bearing synchronous event producer. Every emit is an occurrence,
+/// including equal values. It uses WatchCell's registration snapshots, ordered
+/// delivery, queued reentry, cancellation, and observer failure policy. Observer
+/// errors abandon the remaining notifications; they are never swallowed.
+class Emitter<T> {
+  /// Reuses the existing queued observation engine without exposing its value.
+  private _events: WatchCell<Option<T>>
+
+  /// Creates an emitter with no previous occurrence.
+  init Self.new() {
+    _events = WatchCell<Option<T>>.new(Option::None)
+  }
+
+  /// Publishes one occurrence to the observers selected at this call.
+  emit(_ value: T) -> Unit {
+    _events.set(Option::Some(value))
+  }
+
+  /// Registers an observer and returns an explicit cancellation handle.
+  subscribe(_ observer: (T) -> Unit) -> Subscription {
+    _events.subscribe(|change| {
+      match change.current {
+        Option::Some(value) => observer.call(value)
+        Option::None => ()
+      }
+    })
+  }
+}
+
+impl<T> Event<T> for Emitter<T> {}
+
+export Emitter

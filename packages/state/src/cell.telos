@@ -1,0 +1,5 @@
+//! Compatibility exports for the cell module.
+
+from .cells.cell import Cell
+
+export Cell

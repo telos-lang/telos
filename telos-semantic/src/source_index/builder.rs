@@ -251,6 +251,11 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &class_bound);
                             }
                         }
+                        ClassMember::StoredProperty(property) => {
+                            if let Some(annotation) = &property.annotation {
+                                self.annotation(annotation, &class_bound);
+                            }
+                        }
                         ClassMember::Index(index) => {
                             let index_bound = self.generic_parameters(&class_bound, &index.generic_parameters);
                             for parameter in &index.params {
@@ -1374,7 +1379,7 @@ impl SourceScopeBuilder<'_> {
                         let field = VariantFieldId::new(variant_id.clone(), index as u32);
                         let site = self.allocate_site(
                             SourceOwner::Module(self.index.module.clone()),
-                            parameter.name_range,
+                            parameter.name_range.unwrap_or(parameter.range),
                             SourceSiteKind::VariantField(field.clone()),
                         );
                         self.index.register_target(site, SemanticTargetId::VariantField(field));
@@ -1609,7 +1614,7 @@ impl SourceScopeBuilder<'_> {
                 });
             }
             ClassMember::Initializer(initializer) => {
-                let Some(callable) = crate::checker::declaration_signature::initializer_body_id(declaration, initializer) else { return };
+                let Some(callable) = crate::checker::declaration_signature::initializer_factory_id(declaration, initializer) else { return };
                 self.visit_callable(CallableVisit {
                     parent,
                     callable,
@@ -2174,7 +2179,7 @@ impl SourceScopeBuilder<'_> {
                 scope,
                 parameter.name.clone(),
                 SourceBindingKind::MethodParameter,
-                parameter.name_range,
+                parameter.name_range.unwrap_or(parameter.range),
                 false,
                 parameter.annotation.is_some(),
             );

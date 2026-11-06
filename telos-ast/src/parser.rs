@@ -1675,7 +1675,7 @@ impl<'source> Parser<'source> {
         let fn_range: SourceRange = (fn_start..self.prev_end).into();
         let name_start = self.cur_start();
         let name = self.parse_method_name()?;
-        let name_range = (name_start..self.prev_end).into();
+        let name_range: SourceRange = (name_start..self.prev_end).into();
         let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::Callable)?;
 
         let (params, selector_form) = if self.eat(&Token::LParen) {
@@ -5211,7 +5211,7 @@ impl<'source> Parser<'source> {
             || self.skip_newlines_if_followed_by(&Token::Internal);
         let (constructor_visibility, constructor_visibility_range) = self.parse_data_constructor_visibility()?;
 
-        self.skip_newlines();
+        self.skip_newlines_if_followed_by(&Token::Identifier("deriving".to_string()));
         let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
 
         self.skip_newlines_if_followed_by(&Token::Where);
@@ -6362,7 +6362,7 @@ impl<'source> Parser<'source> {
                 || (matches!(self.peek(), Token::Identifier(_)) && matches!(self.peek_next(), Token::Colon))
                 || (matches!(self.peek(), Token::Identifier(_))
                     && matches!(self.peek_next(), Token::Equal)
-                    && !self.setter_head_ahead()))
+                    && !self.setter_head_ahead_at(self.pos + 1)))
         {
             return Err(self.error_message_here("impl declarations cannot introduce stored-property backing storage"));
         }
@@ -6735,7 +6735,7 @@ impl<'source> Parser<'source> {
         } else {
             Vec::new()
         };
-        let range = (start..self.prev_end).into();
+        let range: SourceRange = (start..self.prev_end).into();
         let migration = match name.as_str() {
             "class" => Some("attr.retired: `@class` is retired; write a `Self.` declaration head"),
             "constructor" => Some("attr.retired: `@constructor` is retired; write `init Self(...)` or `init Self.name(...)`"),
@@ -7175,7 +7175,7 @@ impl<'source> Parser<'source> {
         }
         if matches!(self.peek(), Token::Identifier(_))
             && (matches!(self.peek_next(), Token::Colon)
-                || (matches!(self.peek_next(), Token::Equal) && !self.setter_head_ahead()))
+                || (matches!(self.peek_next(), Token::Equal) && !self.setter_head_ahead_at(self.pos + 1)))
         {
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
@@ -7456,7 +7456,7 @@ impl<'source> Parser<'source> {
         }
         self.expect(&Token::RBracket, &["\"]\""])?;
         self.require_typed_method_params(&params)?;
-        let name_range = (name_start..self.prev_end).into();
+        let name_range: SourceRange = (name_start..self.prev_end).into();
         let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::Callable)?;
         let accessor = if self.eat(&Token::Equal) {
             self.skip_newlines();

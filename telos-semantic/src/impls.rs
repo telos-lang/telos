@@ -6588,7 +6588,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     source_member: source_member_idx,
                     is_requirement: false,
                     body_provenance: CallableDefinitionBodyProvenance::GeneratedDelegation {
-                        target_field: product.backing_field.name.clone().into_boxed_str(),
+                        target_field: product.backing_field.name.clone(),
                     },
                 });
             }
@@ -6657,7 +6657,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         };
 
         if is_exact_case {
-            if is_class_side {
+            if side == DispatchSide::Class {
                 diagnostics.push(SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),
                     DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
@@ -6686,7 +6686,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     && native_anchor_record.is_none();
                 match enum_root_bodyless_member_policy(syntax.implementation(), native_anchor_record.is_some(), native_catalog_owns) {
                     EnumRootBodylessMemberPolicy::Requirement => {
-                        if is_class_side {
+                        if side == DispatchSide::Class {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 ctx.current_module.clone(),
                                 DiagnosticCode::EnumCaseStaticBehaviorUnsupported,

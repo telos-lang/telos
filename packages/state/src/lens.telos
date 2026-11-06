@@ -1,0 +1,9 @@
+//! Compatibility exports for the lens module.
+
+from .lens_definition import Lens
+from .cell_view import CellView
+from .mapped_cell import MappedCell
+
+export Lens
+export CellView
+export MappedCell

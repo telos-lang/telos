@@ -562,7 +562,10 @@ fn parameter_fact(
         contract.declared_type(),
     )
     .with_contract(contract)
-    .with_source(crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), parameter.name_range));
+    .with_source(crate::diagnostic::SemanticSourceSpan::new(
+        ctx.current_module.clone(),
+        parameter.name_range.unwrap_or(parameter.range),
+    ));
 
     if let Some(label) = &parameter.label {
         semantic = semantic.with_label(label.clone());
@@ -726,9 +729,9 @@ pub(crate) fn semantic_signature_for_initializer(
         .into_iter()
         .map(|parameter_id| {
             let name = ctx.store.type_parameter(parameter_id).name.to_string();
-            (name, parameter_id)
+            let binding = type_level_binding_for_parameter(ctx.store, parameter_id);
+            (name, binding)
         })
-        .map(|(name, parameter_id)| (name, type_level_binding_for_parameter(ctx.store, parameter_id)))
         .collect();
     let resolver = crate::types::annotation::ScopedTypeResolver {
         parent: &declaration_resolver,
@@ -1424,13 +1427,17 @@ fn resolve_callable_local_generics(
 }
 
 pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<CallableSemanticSignature> {
+    if let ClassMember::Initializer(initializer) = member {
+        return semantic_signature_for_initializer(ctx, owner, initializer);
+    }
+
     let declared_side = super::declaration::member_side(member);
     let syntax = match member {
         ClassMember::Method(m) => CallableSyntaxRef::Method(m),
         ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
         ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
         ClassMember::Index(i) => CallableSyntaxRef::Index(i),
-        ClassMember::Field(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return None,
+        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return None,
     };
     semantic_signature_for_syntax(ctx, &CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
 }

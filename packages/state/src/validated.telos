@@ -1,0 +1,7 @@
+//! Compatibility exports for the validated module.
+
+from .validated_cell import ValidatedCell
+from .guarded_cell import GuardedCell
+
+export ValidatedCell
+export GuardedCell

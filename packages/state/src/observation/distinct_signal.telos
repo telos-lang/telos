@@ -1,0 +1,65 @@
+//! Distinct signal.
+
+from ..resources.disposable import Disposable
+from .change import Change
+from .signal import Signal
+from .subscription import Subscription
+from .watch_cell import WatchCell
+
+/// A signal that publishes only values unequal to its last published value.
+/// The supplied equality callback must be deterministic and side-effect free.
+/// Subscriptions do not replay the initial value. Reads always return the
+/// latest source value. Dispose explicitly to disconnect from the source; an
+/// upstream callback selected before cancellation can still publish afterward.
+/// Queued changes are compared using the latest source value, so intermediate
+/// values can be skipped when the source has already advanced.
+class DistinctSignal<T> {
+  /// The upstream readable signal.
+  private _source: Signal<T>
+
+  /// The last published distinct value and its generation.
+  private _changes: WatchCell<T>
+
+  /// The active upstream registration.
+  private _upstream: Subscription
+
+  /// Creates a distinct projection using the supplied equivalence callback.
+  init Self.new(_ source: Signal<T>, _ equal: (T, T) -> Bool) {
+    let changes = WatchCell<T>.new(source.value)
+    let subscription = source.subscribe(|change| {
+      let current = source.value
+      if not equal.call(changes.value, current) {
+        changes.set(current)
+      }
+    })
+    _source = source
+    _changes = changes
+    _upstream = subscription
+  }
+
+  /// Returns the source's latest value.
+  value -> T {
+    _source.value
+  }
+
+  /// Registers for future distinct changes without replaying an initial value.
+  subscribe(_ observer: (Change<T>) -> Unit) -> Subscription {
+    _changes.subscribe(observer)
+  }
+
+  /// Disconnects the upstream subscription, idempotently.
+  dispose() -> Unit {
+    _upstream.cancel()
+  }
+
+  /// Whether the upstream subscription has been cancelled.
+  isDisposed -> Bool {
+    not _upstream.isActive
+  }
+}
+
+impl<T> Signal<T> for DistinctSignal<T> {}
+
+impl<T> Disposable for DistinctSignal<T> {}
+
+export DistinctSignal

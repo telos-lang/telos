@@ -1,0 +1,48 @@
+//! Reentrancy guard.
+
+from ..errors import ReentrancyError
+
+/// An identity-bearing guard that rejects nested entry until the callback exits.
+/// Entry remains active across suspension; ensure releases it on unwinding.
+class ReentrancyGuard {
+  /// Whether the guarded callback is active.
+  private mut _entered: Bool
+
+  /// Creates an instance with its initial state.
+  init Self.new() {
+    _entered = false
+  }
+
+  /// Whether a callback is currently inside the guard.
+  isEntered -> Bool {
+    _entered
+  }
+
+  /// Runs action or raises ReentrancyError for nested entry.
+  run<R>(_ action: () -> R) -> R {
+    match self.tryRun(action) {
+      Result::Ok(value) => value
+      Result::Error(error) => throw error
+    }
+  }
+
+  /// Returns an entry error without invoking action on conflict. Action errors propagate.
+  tryRun<R>(_ action: () -> R) -> Result<R, ReentrancyError> {
+    if _entered {
+      return Result::Error(ReentrancyError.new("operation is already active"))
+    }
+    _entered = true
+    let mut result: Option<R> = Option::None
+    try {
+      result = Option::Some(action.call())
+    } ensure {
+      _entered = false
+    }
+    match result {
+      Option::Some(value) => Result::Ok(value)
+      Option::None => throw ReentrancyError.new("guarded operation did not complete")
+    }
+  }
+}
+
+export ReentrancyGuard

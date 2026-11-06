@@ -293,7 +293,7 @@ impl StructuralHash for MetadataLiteral {
     }
 }
 
-structure!(ClassDef { name, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive ; implementation_range, range, name_range });
+structure!(ClassDef { name, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive ; deriving_range, implementation_range, range, name_range });
 #[allow(deprecated)]
 impl StructuralHash for AlgebraicShapeSyntax {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -388,7 +388,7 @@ impl StructuralHash for CasePayloadSyntax {
 }
 
 structure!(AlgebraicCaseSyntax { name, generic_parameters, where_clause, payload, result_annotation, attributes ; name_range, range });
-structure!(AlgebraicDef { name, domain_facade, implementation, generic_parameters, derivations, where_clause, shape, attributes ; name_range, implementation_range, range });
+structure!(AlgebraicDef { name, domain_facade, implementation, generic_parameters, derivations, where_clause, shape, attributes ; name_range, implementation_range, deriving_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BehaviorMember {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -510,15 +510,6 @@ impl StructuralHash for BuiltinAttr {
     fn hash_structure(&self, state: &mut impl Hasher) {
         "BuiltinAttr".hash_structure(state);
         match self {
-            Self::Construct => {
-                0u16.hash_structure(state);
-            }
-            Self::Constructor => {
-                1u16.hash_structure(state);
-            }
-            Self::Class => {
-                2u16.hash_structure(state);
-            }
             Self::Get => {
                 3u16.hash_structure(state);
             }
@@ -1109,9 +1100,9 @@ impl StructuralHash for IndexAccessor {
 }
 
 structure!(IndexMethodDef { params, generic_parameters, accessor, side, visibility, implementation, is_primitive, return_annotation, where_clause, body, is_const, attributes ; visibility_range, implementation_range, const_range, range, name_range });
-structure!(FieldDef { name, mutable, side, visibility, implementation, annotation, default, attributes ; name_range, visibility_range, implementation_range, range });
+structure!(FieldDef { name, mutable, side, visibility, implementation, annotation, default, attributes ; name_range, class_side_range, visibility_range, implementation_range, range });
 structure!(InitializerDef { factory, generic_parameters, params, where_clause, visibility, implementation, body, attributes ; init_range, visibility_range, implementation_range, range });
-structure!(StoredPropertyDef { side, name, writable, annotation, default, backing, visibility, implementation, attributes ; name_range, visibility_range, implementation_range, range });
+structure!(StoredPropertyDef { side, name, writable, annotation, default, backing, visibility, implementation, attributes ; class_side_range, name_range, visibility_range, implementation_range, range });
 structure!(DerivationSyntax { target ; range });
 
 #[allow(deprecated)]
@@ -1228,7 +1219,7 @@ impl StructuralHash for MemberBody {
     }
 }
 
-structure!(MethodDef { name, generic_parameters, params, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, range, name_range });
+structure!(MethodDef { name, generic_parameters, params, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, class_side_range, range, name_range });
 structure!(FunctionDef { method, selector_form ; fn_range });
 impl StructuralHash for FunctionSelectorForm {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -1239,8 +1230,8 @@ impl StructuralHash for FunctionSelectorForm {
         }
     }
 }
-structure!(GetterDef { name, generic_parameters, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, range, name_range });
-structure!(SetterDef { name, generic_parameters, param, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, range, name_range });
+structure!(GetterDef { name, generic_parameters, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, class_side_range, range, name_range });
+structure!(SetterDef { name, generic_parameters, param, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, class_side_range, range, name_range });
 #[allow(deprecated)]
 impl StructuralHash for BindingPhase {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -2343,6 +2334,7 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             where_clause,
             body,
             side,
+            class_side_range: _,
             is_const,
             attributes,
             visibility_range: _,
@@ -2375,6 +2367,7 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             where_clause,
             body,
             side,
+            class_side_range: _,
             is_const,
             attributes,
             visibility_range: _,
@@ -2407,6 +2400,7 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             where_clause,
             body,
             side,
+            class_side_range: _,
             is_const,
             attributes,
             visibility_range: _,
