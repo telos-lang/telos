@@ -17,6 +17,9 @@ wrappers on runtime paths.
 ## Declarations and parameters
 
 ```telos
+/// Opaque identity of a source-less generated runtime type.
+intrinsic data GeneratedTypeIdentity internal
+
 /// Interned handle of a nominal declaration.
 intrinsic data TypeConstructor internal(
   name: Symbol,
@@ -96,7 +99,7 @@ intrinsic data SurfaceEntry(
   routes: PositionalPack<RouteDescriptor>,
   /// False for sacred selectors: never stubbed by `forward` or `Proxy.of`.
   routable: Bool,
-  /// FIN-SURFACE: proxy synthesis bypasses interception for final entries.
+  /// Visible finality only; target-effective finality governs proxy bypass.
   isFinal: Bool,
 )
 
@@ -141,7 +144,8 @@ collide with the `const` and `final` keywords.
 ```telos
 native primitive class Behavior is Object {
   native name -> String
-  native constructor -> TypeConstructor
+  /// Source declaration constructor, absent for source-less generated behavior.
+  native constructor -> Option<TypeConstructor>
   native superclass -> Option<Behavior>
   /// Declared implementations (methods.md).
   native methods -> MethodTable
@@ -162,9 +166,12 @@ native primitive class Behavior is Object {
     where P |= Protocol
   /// Typed attribute query (MTH-TYPED-ATTRIBUTES).
   native attributes<A>() -> PositionalPack<A>
-  hasInstance(_ value: Any) -> Bool { TypeDescriptor.of(value) <: TypeDescriptor.reflect<Self>() }
+  /// Membership against this behavior's exact instance type, including generated types.
+  native hasInstance(_ value: Any) -> Bool
 }
 ```
+
+- **PROXY-CLASS-AGREES.** A proxy's `class` is its generated behavior, `TypeDescriptor.of(proxy)` denotes that exact generated type, and `proxy.class.hasInstance(proxy)` is true. Protocol membership follows its safe exposed surface; nominal target membership is false. Reflection exposes only generated identity and stubs, never the target or captures.
 
 - **REFL-NO-SUPERCLASS-SET.** `superclass=(_)` is removed from the public
   surface. Declared classes are closed, and changing a superclass invalidates

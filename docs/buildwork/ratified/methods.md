@@ -7,7 +7,9 @@ proposal. Proposes replacing the untyped `Method`, `BoundMethod` and
 
 A `Method` is a reified concrete implementation. It is the exact, unbound,
 single-entry corner of the family matrix ([families.md](families.md)), and it
-also carries the reflective metadata of a declaration.
+also carries the reflective metadata of a declaration. A `Method` or `DynamicMethod`
+retains its exact acquired implementation across later world publication
+(WORLD-METHOD-FROZEN). Ordinary sends inside that implementation remain live.
 
 ## Typed `Method`
 
@@ -34,7 +36,7 @@ native primitive class Method<H, Sel: Selector, F> where H |= Responds<Sel> {
   ) -> Instantiated<Sel, F, G>::Result
 
   /// Never checks the receiver (MTH-HOLDER-BOUND).
-  native bind(_ receiver: H) -> BoundMethod<Sel, F>
+  native bind(_ receiver: H) -> BoundMethod<H, Sel, F>
 
   /// Typed attribute query. A reified type test filters the declaration's attributes.
   native attributes<T>() -> PositionalPack<T>
@@ -128,6 +130,10 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
 - **MTH-REFLECT-ONLY-METADATA.** A `Method` exposes descriptors and
   attributes, not its bytecode or its captured environment. Bytecode
   inspection is tooling authority.
+
+## Exact bound methods
+
+`BoundMethod<H, Sel, F>` stores the receiver, the exact Method/arm identity and any required captured environment. `F` is the complete selected arm route, including its argument pack `A`; neither `A` nor the result is widened to a selector family. Activation instantiates that Method's generic arguments, checks against its exact route and invokes its captured implementation. It performs no selector lookup, subclass redispatch or route selection (MTH-BIND-EXACT, MTH-BOUND-EXACT-ENTRY, MTH-BOUND-A). It is one Callable in reflection. Publication cannot replace the captured Method (MTH-BOUND-WORLD). `MethodFamily.bind` instead returns `BoundMethodFamily`, which may select among frozen arms (MTH-BOUND-FAMILY-SEPARATE).
 
 ## Checked handle: `DynamicMethod`
 

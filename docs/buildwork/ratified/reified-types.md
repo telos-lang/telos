@@ -52,6 +52,7 @@ intrinsic data TypeDescriptor {
   Routes(_ arms: PositionalPack<CallableSignature>)   // two or more arms (ROUTE-DESC-ONE)
   Intersection(_ members: PositionalPack<TypeDescriptor>)   // two or more canonical members
   Surface(_ surface: SurfaceDescriptor)
+  Generated(_ identity: GeneratedTypeIdentity, _ surface: SurfaceDescriptor)
   Union(_ members: PositionalPack<TypeDescriptor>)
   Singleton(_ value: Any)                    // admitted canonical static values only
   Meta(_ instance: TypeDescriptor)
@@ -81,11 +82,13 @@ Canonical descriptor formation is specified by
 
 - **REIFY-CANONICAL-CONSTRUCTION.** No subsystem directly allocates a raw
   composite descriptor node, including `Union`, `Intersection`, `Callable`,
-  `Routes`, `Surface`, or `Singleton`. Compiler semantics, runtime reification,
+  `Routes`, `Surface`, `Generated`, or `Singleton`. Compiler semantics, runtime reification,
   reflection, artifact loading, and VM generic instantiation all use the
   canonical descriptor factory/type-algebra authority before interning.
 - `Singleton` is restricted by `DESC-SINGLETON-*`; the conceptual field type
   does not admit arbitrary runtime values.
+
+- **PROXY-GENERATED-TYPE.** `GeneratedTypeIdentity` is an opaque, runtime-created canonical identity; clients cannot construct or use it to recover the target. `Generated` descriptors are constructed only through the canonical descriptor factory. A generated proxy has an opaque canonical generated identity and safe stub surface. Equivalent synthesis inputs share a type; target object identity is excluded. The generated descriptor is a subtype of its promised protocol, not the target's nominal type. Its identity participates in canonical descriptor construction and world-safe caches.
 
 `TypeConstructor` is the interned handle of a nominal declaration (a class,
 `data` type or trait), together with its declared parameters, their variance
@@ -137,8 +140,8 @@ and their bounds.
   `TypingResult` stay only for tooling queries over non-ground or unresolved
   source types.
 - **REFL-NO-UNWRAP.** Totality has one deliberate exception. Reflection on a
-  proxy or capability sees only its surface type and its stubs, never its
-  target, interceptor or continuation captures
+  proxy sees its exact generated identity and safe stubs, never its
+  target, interceptor or continuation captures; a capability exposes only its authorized surface
   ([typed-interception.md](typed-interception.md)). Without it, total
   reflection would defeat attenuation.
 - Descriptor types are defined in [reflection.md](reflection.md).

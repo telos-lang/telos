@@ -59,8 +59,18 @@ trait Hash {
 - **EQ-LAW.** `Eq` adds a law, not a route: `Any#==` already answers every value.
   So Telos has no `PartialEq`. A witness takes `Any`, as DSP-OVERRIDE-VARIANCE
   requires of any override of `Any#==`.
-- **HASH-AGREE.** `a ≈ b` implies `a.hash == b.hash`. `≈` is `==`, except for numbers,
-  where it is the SameValueZero key relation of `docs/specs/numeric-types.md:53`.
+- **KEY-EQUIVALENCE / KEY-HASH-WITNESS.** Every `Hash` conformance carries canonical key-equivalence and key-hash evidence. The relation is total, reflexive, symmetric and transitive (KEY-EQUIVALENCE-LAW); equivalent keys have equal key hashes (KEY-HASH-AGREE / HASH-AGREE). Collections consume this witness rather than guessing from runtime categories. Key equivalence is distinct from public `==` and `===` (KEY-NO-EQ-CONFLATION).
+- **KEY-NUMERIC-SVZ.** Numeric evidence implements SameValueZero across Int, Float and LargeInt: all NaNs form one key class, signed zeros form one class, and exactly equal integral representations form one class. Each class has one matching hash.
+- **KEY-DATA-COMPOSES.** Derived Data key equivalence compares corresponding component witnesses recursively, with different exact data types or cases unequal; key hash combines their hashes. Ordinary structural `==` remains unchanged. Identity-derived keys use identity and identity hash.
+- **KEY-CUSTOM-WITNESS.** The semantic `Hash` witness carries the paired operations. A user-defined `Hash` with lawful `Eq` may use its `Eq` as key equivalence. A user-defined `Hash` without `Eq` supplies a companion `KeyEq` conformance:
+
+  ```telos
+  trait KeyEq {
+    keyEquivalent(_ other: Any) -> Bool
+  }
+  ```
+
+  The compiler attaches that operation to the canonical `Hash` witness; `Hash` has no `KeyEq` supertrait. The implementation must return false for values outside its key domain, except for explicitly shared key domains whose participants agree symmetrically and transitively on comparison and hashing. A hash-only conformance without derived or explicit key evidence is rejected. As with `Eq`, the compiler checks the witness exists but does not claim to prove its laws.
 - **HASH-NO-EQ-SUPER.** `Hash` has no `Eq` supertrait, which is what lets `Float`
   be `Hash` without being `Eq`.
 - **HASH-NO-MUTABLE.** Mutable collections keep structural `==` and never conform to
@@ -70,7 +80,7 @@ trait Hash {
 - **HASH-KERNEL.** `Number`, `String`, `Symbol`, `Bool` and `Nil` keep native `hash`
   and conform explicitly.
 - **HASH-DATA.** `Data` holds one shared internal native, `structuralHash`. A `data`
-  declaration that is eligible for derived `Hash` gets a guarded `hash` entry that targets it
+  declaration that is eligible for derived `Hash` gets a guarded `hash` entry and component-wise key-equivalence evidence; the entry targets `structuralHash`
   (COND-ENTRY, [route-sets.md](route-sets.md)), and the guard is the derivation's component
   conditions. No per-class code is generated. So `Pair<Int, List<Int>>` has no `hash` member,
   statically (SURF-CONDITIONAL) and at runtime (COND-DYNAMIC).
@@ -82,7 +92,7 @@ trait Hash {
   witness or doesn't conform.
 - **HASH-NO-BLANKET.** No blanket conformance exists on `Value`, `Data` or `Object`.
   - On `Value` or `Data`: `Pair<Int, Int>` and `Pair<Int, List<Int>>` share one class,
-    but only the first has a stable hash that agrees with `==`.
+    but only the first has complete key-equivalence and hash evidence.
   - On `Object`: it would make `List |= Hash`, and no negative impl can remove that. It
     would also assert a law `List` doesn't keep (TOWER-LAWS).
 
@@ -332,8 +342,7 @@ native class Set<T> is Collection where T |= Hash { … }
 - **ANY-HASH.** `any Hash` is the explicit type for heterogeneous keys. It meets the
   criterion at `errors.md:16`.
   - **ANY-HASH-SELF.** `any Hash |= Hash`.
-  - **ANY-KEY-RELATION.** Numeric keys held as `any Hash` keep SameValueZero, so `1` and
-    `1.0` are one key.
+  - **ANY-KEY-RELATION / KEY-EXISTENTIAL.** `any Hash` retains a heterogeneous key witness capable of comparing exact values and hashing them. Numeric keys retain SameValueZero, so `1` and `1.0` are one key. Incompatible key domains compare unequal; cross-type numeric evidence agrees on the shared numeric key classes.
   - A `Dynamic` value enters through a visible check: `if d is any Hash { … }`.
 - **GEN-INFER-ANY.** Under DSP-DYNAMIC-GENERIC-INFER, an unmatched parameter bounded by
   `T |= Tr`, with `Tr` dispatchable, takes `any Tr`.
@@ -348,8 +357,7 @@ compiler and never written by hand. The `data` rules apply to every `data`, incl
 recognized products (RECOG-DATA).
 
 - **DERIVE-EQ.** `D |= Eq` when every component is `Eq` and `==` isn't overridden.
-- **DERIVE-HASH.** `D |= Hash` when every component is `Hash` and neither `==` nor `hash`
-  is overridden.
+- **DERIVE-HASH.** `D |= Hash` when every component provides a complete `Hash` key witness and neither `==` nor `hash` is overridden. Both key equivalence and hash compose recursively.
 - **DERIVE-OVERRIDE-EXPLICIT.** A `data` that overrides `==` or `hash` states its own
   conformance: `impl Hash for Rational {}`.
 - **DERIVE-IDENTITY.** A class derives `Eq` and `Hash` when its effective `==` is the root
@@ -511,7 +519,7 @@ stand either way. Each result only sets how urgent the matching fix is.
 | NAME-NO-INTO | names state the capability, not a conversion |
 | NAME-NO-LAW-CLAIM | a trait claims no law its instances break |
 | EQ-LAW | `Eq` adds a law to `Any#==`; there is no `PartialEq` |
-| HASH-AGREE | equivalent keys hash equally, with SameValueZero for numbers |
+| HASH-AGREE | key-witness-equivalent keys hash equally |
 | HASH-NO-EQ-SUPER | `Hash` has no `Eq` supertrait |
 | HASH-NO-MUTABLE | mutable collections never conform to `Hash` |
 | HASH-NOT-UNIVERSAL | `hash` is not on `Any` |

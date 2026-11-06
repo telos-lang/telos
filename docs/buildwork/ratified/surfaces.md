@@ -142,7 +142,7 @@ What `T::Surface` projects for each kind of type:
 | protocol form | itself | as declared |
 
 - **SURF-CONDITIONAL.** For an applied type, the surface includes exactly
-  those conditional members whose `where` clauses hold at its arguments.
+  conditional entries whose advertised contracts are certified for every admissible exact receiver subtype (COND-UNIFORM-CONTRACT).
   `List<Int>::Surface` has `sum` when `Int |= Add + Zero`; `List<String>::Surface`
   doesn't have it.
   - Only impls visible to the viewing module contribute to a *static* surface. That narrows
@@ -152,12 +152,12 @@ What `T::Surface` projects for each kind of type:
     single answer.
 - **SURF-ACCESS-RELATIVE.** A surface is computed relative to the viewing
   module. Inaccessible members are absent, never present-but-failing.
-- **SURF-REIFIED-AGREES.** For a ground type `T` and a module `m` the query has authority over
-  (REFL-VIEWER), the runtime `TypeDescriptor.reflect<T>().surface(viewedFrom: m)` has the same
-  accessible entries as the static `T::Surface` seen from `m`. The static conditional members
-  are a subset of the runtime ones: the runtime surface also holds conditional members whose
-  impls `m` can't see (ROUTE-GLOBAL-ARMS), so anything proven statically stays true at runtime.
-  Without that authority the query sees public members only.
+- **SURF-REIFIED-AGREES.** For the same semantic/world snapshot, ground `T` and authorized viewer `m`, static `T::Surface` and runtime surface reflection for `m` return the same certified accessible entries. A ground type need not denote one exact runtime specialization.
+- **COND-UNIFORM-CONTRACT.** Static availability of a conditional route contract requires canonical proof that every admissible exact receiver `S <: T` has an effective entry satisfying that contract in the relevant world, including argument coverage, results, access and generic bounds. A uniform fallback may establish coverage. Unknown is not proof: omit the uncertified entry or reject the call. The proof must cover future admissible specializations, not only loaded ones. An inhabited `Option<Never>` participates; it is not the class-side `Never` exception.
+- **COND-EXACT-RECEIVER / COND-VIEW-NOT-SELECTION.** The exact receiver specialization and captured world determine executable behavior. Viewer-relative proof and reflection do not select runtime arms. Class identity locates candidates; it does not establish conditional applicability.
+- **COND-ONE-AUTHORITY / COND-PROVEN-CARRIES-EVIDENCE.** Static proof, lowering, runtime guard recipes and reflection derive from canonical conditional-domain and conformance products. A proven send carries its certified contract and dependencies, not an instruction to call a fixed impl. The runtime does not rerun source proof search.
+- **COND-DYNAMIC-GUARD / COND-GUARD-BEFORE-ROUTE.** Runtime-safe, deterministic guard recipes execute no arbitrary user code and filter candidates for the exact ground receiver before generic inference and arm selection. Reject forms whose required guard cannot be represented safely.
+- **COND-ABSENT-IS-MISS / COND-CACHE-EXACT.** An absent contribution allows inherited or unconditional fallback; if none remains, the result is a terminal selector miss. An existing entry with no admitting arm yields `TypeError`. Cache applicability by world, exact receiver type and selector.
 
 ### Viewers
 
@@ -290,7 +290,7 @@ intrinsic trait Call<S> {
   type Result                            // = ResultFor<S, Sel, Generics, Pack>
 }
 
-/// Compiler-derived refinement: keys of entries that are neither final nor sacred.
+/// Compiler-derived refinement: keys that may reach the handler; exact target finality can bypass it.
 /// These are the only keys a proxy stub passes to a handler.
 intrinsic trait Intercepted<S> |= Call<S> {}
 
@@ -407,9 +407,9 @@ x.flush?()                                 // optional send; the result is Optio
 | PROT-OPEN | protocols are open unless `exact` |
 | PROT-STRUCTURAL-EQ | equal rows are the same type |
 | PROT-NOT-CONFORMANCE | protocols relate only through `<:` |
-| SURF-CONDITIONAL | surfaces of applied types contain exactly the conditional members that hold |
+| SURF-CONDITIONAL | conditional surfaces contain contracts certified over admissible exact receiver subtypes |
 | SURF-ACCESS-RELATIVE | surfaces are relative to the viewing module |
-| SURF-REIFIED-AGREES | the runtime surface has the static surface's accessible entries, plus conditional members the viewer can't see |
+| SURF-REIFIED-AGREES | static and reflected surfaces agree for the same viewer and snapshot |
 | VIEW-ACCESS-ONLY | a viewer decides access only; impl visibility narrows static proof |
 | VIEW-EVALUATED | a `Surface(…)` descriptor compares with no viewer |
 | VIEW-KEY | `<:` memoizes per `(A, B, V)`, with `V` collapsed to `Public` when nothing reached is non-public |

@@ -7,6 +7,10 @@ Builds on [surfaces.md](surfaces.md), [selectors.md](selectors.md) and
 Goal: every route is either proven at compile time or checked exactly at the
 boundary. No path delivers a value of the wrong type.
 
+An ordinary or other live send captures one latest published `DispatchWorld` at
+its boundary. All behavior-sensitive steps use that world; a nested send is a
+new operation ([WORLD-ONE-SEND](route-sets.md#dispatch-worlds)).
+
 ## Send kinds
 
 | Kind | Condition | Guarantee | Runtime cost |
@@ -14,7 +18,7 @@ boundary. No path delivers a value of the wrong type.
 | Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
 | Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
 | Selecting | proven send to a multi-arm set ([route-sets.md](route-sets.md)) | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
-| Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | one cached verdict per (receiver `TypeId`, send site) |
+| Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | a world-guarded cached verdict per (receiver `TypeId`, send site) |
 
 Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 
@@ -173,23 +177,35 @@ let port: Int = config.server.port     // `.server` has R = Any; `.port` has R =
 
 These are always on: they are part of the semantics, not a debug aid.
 
-- **DSP-DYNAMIC-GENERIC-INFER.** A Dynamic send to a generic route fixes `G`
-  by exact first-order matching of the declared parameter types against the
-  arguments' reified types:
-  - a type parameter matched at exactly one type takes that type
-    (`List<T>` against `List<Int>` gives `T = Int`);
-  - a type parameter that is unmatched, or matched at two different types,
-    takes its bound, and a bound `T |= Tr` with a dispatchable `Tr` means `any Tr`
-    (GEN-INFER-ANY, [core-traits.md](core-traits.md));
-  - unions are never synthesized.
+- **DSP-DYNAMIC-GENERIC-INFER.** A Dynamic generic send infers one `G` for
+  the effective route set, after conditional filtering and before arm selection.
+  The shared kernel uses the captured world and exact runtime argument types:
+  1. Structurally match each surviving arm's uninstantiated parameter templates
+     against the arguments. Collect exact observations for each parameter only
+     through matching outer constructors: `List<T>` against `List<Int>` observes
+     `T = Int`; `Set<T>` against `List<Int>` observes nothing. Bare `T` observes
+     the whole argument type. Apply the same rule recursively to supported slot
+     shapes, including labels and rest packs.
+  2. Aggregate observations across the set. One unique observed type becomes the
+     argument; no observation or conflicting observations use the parameter's
+     bound. A dispatchable trait bound `T |= Tr` falls back to `any Tr`
+     (GEN-INFER-ANY). Never synthesize a union.
+  3. Validate the uniform bounds. Failure is an entry failure; do not try another
+     `G`. Substitute the same `G` into every surviving arm, then use ordinary
+     least-arm selection. No admitting arm is a route `TypeError`; no effective
+     selector after conditional filtering is a terminal miss.
 
-  The result is deterministic and cacheable per (receiver `TypeId`, argument
-  `TypeId`s). The usual entry and result checks then run against the
-  substituted types.
-- **DSP-DYNAMIC-INFER-SHARED.** This generic-inference operation is shared by
-  Dynamic sends, `MethodTable.resolveDynamic`, and reflective queries that
-  report which Dynamic route would run. Reflection does not reproduce the
-  algorithm independently.
+  **DYN-G-SET-LEVEL**, **DYN-G-BEFORE-SELECT**, **DYN-G-ORDER-INDEPENDENT**,
+  **DYN-G-OBSERVE**, **DYN-G-AGGREGATE**, **DYN-G-ONE-SUBSTITUTION** and
+  **DYN-G-NO-BACKTRACK** name these requirements. Source and canonical traversal
+  order cannot change the result. Cache verdicts only under WORLD-CACHE with the
+  exact receiver, argument types and any relevant send-site context.
+
+  For example, across a hypothetical well-formed set, `List<T>` against `List<Int>` observes `Int`, while an incompatible `Set<T>` template contributes no observation. If distinct surviving observations for `T` are `Int` and `String`, use the bound once; do not try either observation as a fallback. A filtered-out conditional arm contributes nothing.
+- **DSP-DYNAMIC-INFER-SHARED / DYN-G-SHARED-KERNEL.** Dynamic sends,
+  `Message#sendTo`, `MethodTable.resolveDynamic`, Dynamic family activation,
+  proxy generic stubs and reflective queries use the same kernel. Reflection
+  does not reproduce the algorithm independently.
 - **DSP-DYNAMIC-ENTRY-CHECKED.** A Dynamic send checks each argument and any
   assigned value against the declared parameter types, after substituting the
   receiver's reified type arguments and the route's `G` (REIFY-ENTRY-SUBST).
@@ -213,7 +229,7 @@ checking wrappers and no deferred re-checks.
 - **DSP-NEVER-CLASS-SIDE.** A class-side send whose receiver is a type parameter reified as
   `Never` raises `TypeError`, since there is no class value to receive it (COND-NEVER-CLASS,
   [route-sets.md](route-sets.md)). It is the only way a proven send fails.
-- For a Dynamic send, the inline-cache entry keyed on (receiver `TypeId`,
+- For a Dynamic send, the world-guarded inline-cache entry keyed on (receiver `TypeId`,
   send site) stores a route-set head/effective entry. A selected arm is cached
   only when the key or a secondary guard includes the runtime argument-type
   information needed to distinguish arms. One permitted arrangement is a

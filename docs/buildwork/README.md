@@ -262,8 +262,21 @@ the current specifications until adopted by their owners.
 | BW-146 | 2026-11-06 | PROJECT-ID-* scope ephemeral `ProjectIdentity` equality by session; session-local identities are nonportable, while stable identities may cross sessions. Amends BW-083. |
 | BW-147 | 2026-11-06 | SURF-MULTIARM-TYPING: multi-arm sends use `Applies`/`RouteFor`/`ResultFor`; `RouteAt` is used only for one arm. |
 | BW-148 | 2026-11-06 | REIFY-CANONICAL-CONSTRUCTION: every composite descriptor is constructed through one canonical descriptor/type-algebra authority before interning. |
+| BW-149 | 2026-11-07 | WORLD-* define immutable dispatch worlds, atomic validated publication, one world per live send, world-guarded caches, and frozen versus live callable behavior within the future proposal. |
+| BW-150 | 2026-11-07 | DYN-G-* fix one Dynamic generic argument pack from observations across the conditionally applicable route set, before selection; arm traversal order is nonsemantic. Amends BW-127. |
+| BW-151 | 2026-11-07 | COND-* separate certified viewer surfaces from exact-receiver effective behavior; a static conditional contract must hold uniformly over admissible exact receiver subtypes. Amends BW-024 and BW-126. |
+| BW-152 | 2026-11-07 | KEY-* make key equivalence and compatible hashing compositional `Hash` evidence, including numeric SameValueZero, derived Data and `any Hash`. Amends BW-106, BW-109 and BW-110. |
+| BW-153 | 2026-11-07 | FIN-* use exact target effective finality through all views; transformers preserve target-final routes and world publication maintains that obligation. |
+| BW-154 | 2026-11-07 | PROXY-* preserve the static surface while reifying the exact opaque generated proxy type and preventing target unwrap. Amends BW-029. |
+| BW-155 | 2026-11-07 | MTH-BIND-EXACT separates a single captured Method from a bound family; its complete route retains the selected argument pack. |
+
 
 ### Supersession and amendments
+
+- **BW-024/BW-126.** BW-151 requires uniform static conditional contracts and exact-receiver runtime selection; a nominal class alone does not determine conditional behavior.
+- **BW-106/BW-109/BW-110.** BW-152 replaces the `==`-except-numbers shortcut with complete compositional key witnesses.
+- **BW-029.** BW-154 retains no-unwrap while exposing an opaque generated proxy identity, rather than equating exact type with the static surface.
+- **BW-127.** BW-150 replaces per-arm Dynamic generic inference with one set-level inference.
 
 - **BW-121.** FROM-TOTAL is replaced by FROM-TERMINATES, FROM-NO-RAISE and
   FROM-PURE. FROM-EXACT-WITNESS is superseded by CONV-AS-STATIC-ADMISSION and

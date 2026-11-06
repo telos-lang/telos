@@ -43,7 +43,8 @@ impl<S, C> Invocation<S, C> where C |= Call<S> {
 - `selector` and `typeArguments` are derived from `C`, never stored.
 - `Invocation` is invariant in `S` and `C`.
 - `Proceed` may be called zero or more times and may escape. Each call is a
-  proven send to the target.
+  proven send to the target, capturing the world current when called
+  (WORLD-PROCEED-LIVE). `forward(to:)` also starts a live send.
 - **INT-REIFIED.** Inside a handler, `S` and `C` are ground at runtime
   (REIFY-FRAME), so `TypeDescriptor.reflect<S>()` and similar calls are total.
 
@@ -71,9 +72,7 @@ trait Transformer<S, T> {
 - **INT-TRANSFORM-KEYS.** For a `Transformer<S, T>`, `T` has exactly the
   selectors of `S`, with the same generic arity, and one corresponding arm per `S` arm
   (ROUTE-TRANSFORM-KEYS). A mapped entry must stay well-formed (ROUTE-MAP).
-  - Only the routes of `Intercepted` entries may differ. Final and sacred
-    entries have identical routes in `S` and `T`, because their stubs bypass
-    the handler.
+  - Only the routes of potentially `Intercepted` entries may differ. Surface-final and sacred entries remain unchanged. A hidden target-final entry also requires identical mapping, checked at construction and preserved across publication (FIN-TRANSFORM-PRESERVES).
   - An example is `Async<S> = MapResults<S, Task>` (SURF-MAP-SKIPS).
   - `Proxy.transforming` checks this, which discharges
     `Rekey<C, T> |= Call<T>` for every stub.
@@ -116,6 +115,10 @@ impl Interceptor<Renderer> for RedactDebug {
 
 ## Proxies
 
+A proxy retains its creation-time exposed stub shape. Its target sends use
+the world current at invocation, without expanding that shape
+(WORLD-PROXY-SHAPE). World-dependent proxy caches obey WORLD-CACHE.
+
 ```telos
 native class Proxy {
   native Self.of<T, I>(_ target: T, via interceptor: I) -> T::Surface
@@ -130,26 +133,17 @@ native class Proxy {
   and it keys by the selected arm (ROUTE-STUB-ENTRY, [route-sets.md](route-sets.md)).
   A proxy is a synthesized, non-inheritable class with
   one real method per routable entry of `T::Surface`. `T` is ground at
-  runtime, so the class is cached per (`TypeId` of `T::Surface`, viewing
-  module).
+  runtime. The generated type is cached by the requested surface, viewing authority, stub shape and synthesis mode, plus any world-sensitive structural inputs. Target allocation identity is not part of the key.
   - A monomorphic one-arm stub uses the fixed key `CallKey<S, sel, (), A>`.
   - A generic stub forms `CallKey<S, sel, G, A>` from the send's type arguments
     (from the send site, or by DSP-DYNAMIC-GENERIC-INFER).
   - `respondsTo`, `methodFor` and inline caches all see the stubs.
 - **INT-RESULT-IS-SURFACE.** The result type is `T::Surface` (or `U`), never
   the nominal `T`. A proxy is not an instance of `T`'s class and conforms to
-  none of `T`'s traits.
-- **REFL-NO-UNWRAP.** A proxy reflects only as its surface type:
-  - `TypeDescriptor.of(proxy)` is `Surface(…)`;
-  - its synthesized class exposes only its stubs;
-  - no reflective path reaches the target, the interceptor, or a `Proceed`'s
-    captures.
-
-  A miss on a proxy reports the proxy as `receiver`.
-- **FIN-NOT-INTERCEPTED.** A stub for a final member sends it straight to the
-  target ([final-members.md](final-members.md)). The handler's bound
-  `C |= Intercepted<S>` states this in the types. Finality is read from `T`'s
-  surface: a target typed by a protocol has no final entries.
+  none of `T`'s nominal traits solely because the target has them; it satisfies the promised protocol surface.
+- **PROXY-EXACT-GENERATED / REFL-NO-UNWRAP.** `TypeDescriptor.of(proxy)` is the exact generated proxy type, not its static surface. Reflection exposes its opaque generated identity and safe stub surface, never target, interceptor or continuation captures. A miss reports the proxy as receiver.
+- **FIN-NOT-INTERCEPTED / FIN-HANDLER-POTENTIAL.** Each stub checks exact target effective finality in the target-send world. A final entry bypasses the handler; a nonfinal entry may reach it. `Intercepted<S>` describes possible handler calls, not a delivery guarantee. A protocol view cannot erase finality.
+- **FIN-TRANSFORM-PRESERVES.** Construction of a transforming proxy rejects any exact target-final entry whose mapped route is not semantically identical. World publication preserves this requirement for existing proxies or fails closed. Finality decisions and invocation of the resolved target entry use the same world.
 - **Sacred selectors.** Identity selectors are never stubbed or intercepted.
 - **`is` and `===`.** These have no surface entry (FIN-INTRINSIC-ABSENT), so no stub exists.
   They test the proxy itself: `p === p` holds, and `p is T` reaches nothing in the target.

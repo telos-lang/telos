@@ -9,7 +9,7 @@ Status: ratified within the future proposal on 2026-11-06. Builds on
 changes listed under [Amendments](#amendments).
 
 A selector may have several typed **arms**. Together they form its **route set**, the type of
-its one surface entry. The receiver's class fixes the route set, and the reified types of the
+its one surface entry. The exact receiver specialization and world fix the effective route set, and the reified types of the
 arguments choose the arm. Arm choice lowers to one real method, so no dispatch path is added
 (P1).
 
@@ -27,6 +27,55 @@ let d: Dynamic = next()
 builder.add(d)                // same arm choice; no admitting arm raises TypeError
 ```
 
+## Dispatch worlds
+
+A `DispatchWorld` is the coherent behavior snapshot used by one live send.
+It contains, or refers to, the behavior tables, route sets, conditional
+applicability, finality, trait-provided behavior and proxy metadata needed to
+resolve that send. It is a runtime authority, distinct from a viewer's static
+surface and from a compiler analysis snapshot.
+
+- **WORLD-IMMUTABLE.** A published world and its behavior indexes do not change.
+- **WORLD-ATOMIC-PUBLISH.** A loader builds and validates a candidate world
+  before publishing it as one operation. Failure leaves the previous world active.
+- **WORLD-SEND-LATEST.** An ordinary or other live send captures the latest
+  published world at its send boundary. A nested send is a new operation and
+  captures its own latest world.
+- **WORLD-ONE-SEND.** Every behavior-sensitive step of that send uses its
+  captured world, including lookup, conditional applicability, route selection,
+  access and target finality. No helper substitutes a newer world mid-send.
+- **WORLD-STATIC-COMPAT.** Publication without recompilation must preserve
+  already-loaded static contracts: required selector coverage, route contract
+  subtyping, result covariance, monotonicity, and guarded final/direct-binding
+  assumptions and certificates relied on by existing proxies and loaded code. If this cannot be established, reject the candidate and require
+  recompilation or restart. Route coherence, finality and conditional metadata
+  are validated before publication as well. Candidate validation must not expose
+  partially installed behavior; it does not promise rollback of arbitrary user
+  initialization side effects. A loader unable to stage an atomic compatible
+  update safely rejects that update.
+- **WORLD-GLOBAL-ARM.** Linked arms are those present in the captured world;
+  a later world may add compatible arms without changing an in-flight send.
+- **WORLD-METHOD-FROZEN.** An exact `Method`, `DynamicMethod` or exact bound
+  method retains its acquired implementation across publication. Ordinary sends
+  inside its body remain live sends.
+- **WORLD-FAMILY-SNAPSHOT.** `MethodFamily` and `BoundMethodFamily` retain
+  their acquired arms and implementation references across publication.
+- **WORLD-FAMILY-LIVE.** Activating an ordinary virtual family is a live send
+  and captures the latest world at activation.
+- **WORLD-PROCEED-LIVE.** Each `Proceed` call and `forward(to:)` starts a live
+  target send. An escaped `Proceed` therefore uses the world current at its call.
+- **WORLD-PROXY-SHAPE.** A proxy's exposed stub shape is fixed at creation;
+  each live target send uses its own invocation-time world. Publication must
+  not silently expand an existing proxy's exposed shape.
+- **WORLD-CACHE.** Behavior-sensitive caches are owned by, keyed by, or guarded
+  by the world. This includes positive and negative lookups, route selection,
+  conditional applicability, generic inference, proxy policy and reflection.
+  A direct or final binding must also remain guarded or be covered by a proven
+  compatible publication. World-local identifiers are not portable identities.
+
+These are proposed semantics, not a claim that the current VM implements
+immutable worlds or compatible live publication.
+
 ## Terms
 
 | Term | Meaning |
@@ -43,7 +92,7 @@ The levels of callable resolution are:
 |---|---|---|
 | Pattern | `#add(...)` | Static reference syntax |
 | Selector | `#add(_)` | Send shape, statically |
-| Route set | `{Expr → ExprId, Stmt → StmtId}` | Receiver class, late-bound |
+| Route set | `{Expr → ExprId, Stmt → StmtId}` | Exact receiver and world, late-bound |
 | Arm | `add(_: Expr)` | Reified argument types |
 
 - **ROUTE-CONCEPTUAL.** An arm is not a selector. `add(_: Expr)` has no selector literal,
@@ -53,16 +102,14 @@ The levels of callable resolution are:
 
 - **ROUTE-ENTRY.** A selector has one row entry. Its route is a callable intersection:
   `((Expr) -> ExprId) & ((Stmt) -> StmtId)`. Row key uniqueness and every row law stand.
-- **ROUTE-RECEIVER-FIRST.** Ordinary dispatch finds the route set from the receiver's class.
-  Arm choice happens only afterwards. A subclass's set therefore beats a superclass's set, even
+- **ROUTE-RECEIVER-FIRST.** The receiver's nominal class locates candidates; its exact specialization and captured world fix the effective route set before arm choice. A subclass's set therefore beats a superclass's set, even
   if the superclass has a more specific arm for those arguments, unless that arm is inherited
   into the subclass's set.
 - **ROUTE-RUNTIME-SELECT.** Every send kind runs the least arm admitting the reified argument
   types. Static types never change which arm runs; they only prove and optimize. Adding an
   annotation or an import can't change the arm.
 - **ROUTE-NO-USER-CODE.** Admission is REIFY-TYPETEST on each slot. Selection runs no Telos code.
-  An `any Tr` argument is tested as its underlying value. A proxy is tested as its surface type,
-  so nominal arms don't admit it, and protocol arms may.
+  An `any Tr` argument is tested as its underlying value. A proxy is tested as its exact generated type; its promised protocol may admit it, while the nominal target does not.
 - **ROUTE-ARGUMENT-ORDER.** Arguments are evaluated once, left to right, before selection.
 - **ROUTE-NO-RESULT-SELECT.** Results and expected types never select an arm. Arms with equal
   packs are duplicates and a compile error.
@@ -114,37 +161,15 @@ type is a supertype of its `V`. Substitution uses the receiver's reified type ar
 
 ### Conditional members at runtime
 
-`Pair<Int, Int>` and `Pair<Int, List<Int>>` share one class, but only the first may answer
-`hash`. Dispatch is keyed on the class, so the class's entry carries a guard.
+`Pair<Int, Int>` and `Pair<Int, List<Int>>` may share a nominal class while having different effective entries. The nominal dictionary indexes candidates; exact receiver specialization and the captured world determine applicability.
 
-- **COND-ENTRY.** A conditional member's dictionary entry holds `(guard, target)`. The guard is
-  the impl's `where` clause, or for derived members the derivation's conditions (HASH-DATA). An
-  entry with no guard is unconditional, and is the only kind the rest of this document
-  describes.
-- **COND-DYNAMIC.** A dynamic lookup evaluates the guard at the receiver's reified `TypeId`. If
-  it is false, the entry is treated as absent and lookup continues up the superclass chain. A
-  terminal miss goes to dNU, so `Pair<Int, List<Int>>` answers `hash` with
-  `MessageNotUnderstood` (HASH-NOT-UNIVERSAL).
-- **COND-PROVEN.** A proven send doesn't evaluate the guard, because its static receiver type
-  already proves it. A proven send stays free.
-- **COND-MEMO.** Guard results are memoized per `(entry, TypeId)`. An inline cache keys on the
-  `TypeId` only for guarded entries, and on the class otherwise, so ordinary generic receivers
-  keep one cache entry per class.
-- **COND-RESPONDS.** `respondsTo` and `understands` honor guards: a false guard means the
-  selector is absent. `MethodTable` and `MethodFamily` list a guarded method together with the
-  fact that it is guarded (`DynamicMethod#isConditional`), and `DynamicMethod#invoke` evaluates
-  the guard at the receiver's `TypeId` (MTH-DYNAMIC-CHECKED).
-- **COND-NEVER-CLASS.** A class-side send whose receiver is a type parameter reified as `Never`
-  raises `TypeError`, because `Never` has no class value to receive it (`T.zero` with `T = Never`).
-  This is the one exception to "a proven send can't fail", and `typed-dispatch.md` records it
-  (DSP-NEVER-CLASS-SIDE).
+- **COND-ENTRY / COND-DYNAMIC.** Evaluate precompiled canonical guards against the exact receiver in the send's world. A false guard removes that contribution; inherited and unconditional fallbacks remain eligible. Only a terminal absence reaches dNU.
+- **COND-PROVEN.** A typed send carries the certified uniform contract and canonical evidence described by COND-UNIFORM-CONTRACT. It selects the same effective entry as a Dynamic send on the same value and world. Guard elision requires proof that it preserves that selection; static proof does not force a particular body.
+- **COND-MEMO.** Guard and selection caches include world, exact receiver specialization and selector, plus generic and argument types where needed (COND-CACHE-EXACT, WORLD-CACHE).
+- **COND-RESPONDS.** Ground runtime queries consume the same applicability authority. Reflection of a static surface uses its viewer-relative uniform certificate; an effective-behavior query describes the exact receiver.
+- **COND-NEVER-CLASS.** A class-side send whose receiver itself is `Never` raises `TypeError`. An inhabited generic value specialized with `Never` remains subject to the ordinary uniform-contract rule.
 
-Open: covariance separates a static proof from the reified arguments. A static `Option<Shape>`
-can hold a reified `Option<Never>::None` or `Option<Circle>`, where `Circle` doesn't inherit
-`Shape`'s conformance. Instance requirements still work, through inherited behavior. But a
-Dynamic send on the `Option<Circle>` evaluates the guard at `Circle` and can miss where the typed
-send succeeds. COND-NEVER-CLASS handles only the empty case. Banning class-side use of covariant
-parameters is the alternative, but it removes `Complex<T>` and `Plane<T>`.
+For example, if `Option<Circle> <: Option<Shape>` but only `Shape` satisfies a conditional bound, the bound on `Shape` alone cannot certify a conditional method on `Option<Shape>`. A typed call is rejected unless another effective route uniformly covers the advertised contract. `Option<Never>::None` is included in the proof domain even though `Never` itself has no values. A Dynamic send to an exact value evaluates its exact guards and uses an applicable fallback if one exists.
 
 ## Well-formedness
 
@@ -209,8 +234,10 @@ Disjointness is conservative. Whatever is not listed overlaps.
   runs on the monomorphic arms.
   - Typed send: `G` is explicit or inferred from the covering arms, and recorded at the send site. If
     a split's covering arms infer different `G`, the send is a compile error.
-  - Dynamic send: arms are tried in canonical order (ROUTE-CANONICAL), each with
-    DSP-DYNAMIC-GENERIC-INFER, and the first that admits runs. That is the least admitted arm.
+  - Dynamic send: filter conditional contributions, infer one `G` from the entire
+    effective set with DSP-DYNAMIC-GENERIC-INFER, substitute it in every surviving
+    arm, then select the least admitting arm. No arm is retried with a different `G`.
+    Canonical order is for representation, not inference or selection semantics.
 - **ROUTE-NO-G-SELECT.** Type arguments never discriminate arms. Packs must differ.
 
 ## Typing a send
@@ -334,8 +361,9 @@ class B is Base { overload f(_ x: Disc) -> Circle { … } }    // adds an arm; D
   trait, the receiver, or a type argument. An inherent `impl` of a foreign type is rejected.
 - **ROUTE-LINK-CHECK.** The resolved world, or the loader in `telos dev` and the REPL, rechecks every
   merged set. A violation between independent modules is a link or load error naming both.
-- **ROUTE-GLOBAL-ARMS.** All linked arms are candidates at runtime. Impl visibility narrows only what a
-  viewer can prove (SURF-CONDITIONAL). ROUTE-MONOTONE keeps an unseen arm sound.
+- **ROUTE-GLOBAL-ARMS.** All arms linked in the send's captured world are candidates, subject to
+  conditional applicability. Impl visibility narrows only what a viewer can prove
+  (SURF-CONDITIONAL). ROUTE-MONOTONE and WORLD-STATIC-COMPAT keep an unseen arm sound.
 - **ROUTE-MODULE-OWNED.** A module function's set lives in one module. Imports never merge sets, and
   name conflicts stay conflicts.
 
@@ -437,8 +465,7 @@ Families are sets of selectors, each with its route set. A `Method` is one arm.
     arms of one set can have different holders.
   - `invokeOn` never selects, since its arguments are typed by `F`.
   - `MethodFamily#methodFor` and `DynamicMethod#typed` take `F` from the arm under the same rules.
-- **ROUTE-BOUND-METHOD.** `BoundMethod<Sel, F>` is the bound one-entry family of one arm's route
-  (`Method#bind`). A bound family of a multi-arm selector selects among frozen arms.
+- **ROUTE-BOUND-METHOD.** A `BoundMethodFamily` may select among its frozen arms. An exact `BoundMethod` retains one selected Method and never route-selects.
 
 ## Reflection
 
@@ -705,9 +732,21 @@ rules above stand either way. Each result affects only the implementation.
 
 | ID | Statement |
 |---|---|
+| WORLD-IMMUTABLE | published behavior snapshots are immutable |
+| WORLD-ATOMIC-PUBLISH | validate a candidate before atomic publication; failure preserves the old world |
+| WORLD-SEND-LATEST | each live send captures the latest world at its boundary |
+| WORLD-ONE-SEND | one send uses one captured world for behavior-sensitive steps |
+| WORLD-STATIC-COMPAT | reject updates that cannot preserve loaded static contracts |
+| WORLD-GLOBAL-ARM | linked arms belong to the captured world |
+| WORLD-METHOD-FROZEN | exact method handles retain their acquired implementations |
+| WORLD-FAMILY-SNAPSHOT | exact family arms and implementations remain frozen |
+| WORLD-FAMILY-LIVE | virtual family activation captures the latest world |
+| WORLD-PROCEED-LIVE | each continuation or forward starts a live target send |
+| WORLD-PROXY-SHAPE | proxy shape is fixed while target sends remain live |
+| WORLD-CACHE | behavior-sensitive cache entries are world-safe |
 | ROUTE-CONCEPTUAL | an arm is never a selector |
 | ROUTE-ENTRY | one selector has one entry, whose route is an intersection of arms |
-| ROUTE-RECEIVER-FIRST | the receiver's class fixes the set before arguments matter |
+| ROUTE-RECEIVER-FIRST | exact receiver specialization and world fix the set before arguments matter |
 | ROUTE-RUNTIME-SELECT | every send kind runs the least admitting arm by reified types |
 | ROUTE-NO-USER-CODE | selection runs only membership tests |
 | ROUTE-ARGUMENT-ORDER | arguments are evaluated once, left to right, before selection |
@@ -724,8 +763,8 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-MISS-TYPEERROR | candidates that don't admit raise `TypeError` and never reach dNU; no candidate left is a selector miss |
 | COND-ENTRY | a conditional member's entry holds `(guard, target)`; a single-arm one has a guard but no head |
 | COND-DYNAMIC | a dynamic lookup evaluates the guard at the receiver's `TypeId`, and a false guard means absent |
-| COND-PROVEN | a proven send doesn't evaluate the guard |
-| COND-MEMO | guard results memoize per `(entry, TypeId)`; caches key on `TypeId` only for guarded entries |
+| COND-PROVEN | proven sends carry a uniform contract and select the same exact-receiver entry as Dynamic sends |
+| COND-MEMO | caches guard world, exact receiver and selector, plus argument types where needed |
 | COND-RESPONDS | `respondsTo`, `understands` and `invoke` honor guards; reflection shows them |
 | COND-NEVER-CLASS | a class-side send on a `Never`-reified parameter raises `TypeError` |
 | ROUTE-UNAMBIGUOUS | arms are ordered, disjoint, or have a meet arm |
@@ -763,7 +802,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-COHERENT | one pack has one explicit declaration per class |
 | ROUTE-ORPHAN | adding an arm requires owning the trait, receiver or a type argument |
 | ROUTE-LINK-CHECK | merged sets are rechecked at link or load |
-| ROUTE-GLOBAL-ARMS | all linked arms are candidates; visibility narrows only proofs |
+| ROUTE-GLOBAL-ARMS | arms linked in the captured world are candidates subject to applicability; visibility narrows only proofs |
 | ROUTE-MODULE-OWNED | module function sets never merge across modules |
 | ROUTE-SUB | set subtyping is per-arm coverage with atom splitting |
 | ROUTE-TAIL | a subtype may have more arms in a known entry |
@@ -780,7 +819,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-SNAPSHOT | snapshots freeze arms and select among them |
 | ROUTE-UNBOUND-FUNCTION | a multi-arm family becomes a function only at an expected supertype |
 | ROUTE-METHOD-ARM | a `Method` is one arm, typed by that arm's route |
-| ROUTE-BOUND-METHOD | a multi-arm `BoundMethod` selects among frozen arms |
+| ROUTE-BOUND-METHOD | only a bound family selects among frozen arms; an exact bound method never selects |
 | ROUTE-CANONICAL | arm order is canonical and ignores source order |
 | ROUTE-DESC-ONE | one arm is always `Callable` |
 | ROUTE-DYNAMIC-METHOD | a `DynamicMethod` is one arm |

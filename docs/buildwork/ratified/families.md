@@ -54,7 +54,7 @@ A single selector is the one-entry case of a pattern.
 |  | Virtual | Exact |
 |---|---|---|
 | **Unbound** | `UnboundFamily<S, P>` from `&S#render(...)` | `MethodFamily<S, P>` from `S >> #render(...)`; `Method<H, Sel, F>` ([methods.md](methods.md)) |
-| **Bound** | `Family<P>` from `&x.render(...)` | `BoundMethodFamily<P>` from `methodFamily.bind(x)`; `BoundMethod<Sel, F>` |
+| **Bound** | `Family<P>` from `&x.render(...)` | `BoundMethodFamily<P>` from `methodFamily.bind(x)`; `BoundMethod<H, Sel, F>` |
 | **Checked (Dynamic)** | `DynamicFamily` from `&d.render(...)` | `DynamicMethod` ([methods.md](methods.md)) |
 
 Uses:
@@ -131,7 +131,8 @@ literal `#render(_)` and the documentation convention `Shape#area`.
   - final members bind directly.
 
   There are no family-specific lookup semantics. Whatever ordinary sends
-  observe, families observe too, including dev and REPL redefinition.
+  observe, families observe too, including dev and REPL redefinition. Each
+  activation captures the latest world (WORLD-FAMILY-LIVE).
 - **FAM-TYPED-NO-MISS.** Typed virtual activations never reach dNU. Declared
   classes are closed, and both `class=` and proto objects are monotone, so the
   fragment's entries always resolve to routes that are subtypes.
@@ -169,9 +170,9 @@ native primitive class BoundMethodFamily<P> is Function where P |= Protocol {
 /// SURF-PICK-EXACT-CLOSED, and the one row primitive added for typed methods (MTH-ROUTE).
 intrinsic type OneEntry<Sel: Selector, F>: Protocol
 
-/// Single-entry form, typed by the captured arm's route. It is not `Pick<H, …>`: that would
-/// answer with whatever `H`'s class declares, not with the arm that runs (MTH-ROUTE).
-type BoundMethod<Sel: Selector, F> = BoundMethodFamily<OneEntry<Sel, F>>
+/// Exact bound Method: one receiver and one captured arm, not a family.
+native primitive class BoundMethod<H, Sel: Selector, F> is Function {}
+
 ```
 
 `Behavior#>>` is one `final const intrinsic native` member
@@ -242,7 +243,8 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
   Overrides are resolved as seen from the owner.
 - **FAM-SNAPSHOT-FROZEN.** Activation never dispatches on the receiver's class,
   though it selects among frozen arms (ROUTE-SNAPSHOT). It calls the captured
-  implementation, even on an instance of a subclass that overrides it.
+  implementation, even on an instance of a subclass that overrides it. The captured
+  arms and implementations remain fixed after publication (WORLD-FAMILY-SNAPSHOT).
 - **FAM-OWNER-BOUND.** In `MethodFamily<S, P>`, `S` is always a subtype of
   `owner`.
   - **Consequence:** `bind` and `methodFor` never check at runtime, since any

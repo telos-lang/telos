@@ -121,6 +121,7 @@ native primitive class Data is Value {
 - **DATA-TRANSPARENT.** Transparent means no hidden state, not public components.
   `data Rational private(…)` is `Data`, so opaque user values need no category of
   their own.
+- **DATA-KEY-RELATION.** Public structural `==`, derived key equivalence and derived key hash are distinct operations. The latter two recursively use component `Hash` key witnesses (KEY-DATA-COMPOSES), including for Float components.
 - **DATA-DERIVED.** The compiler derives metadata, not methods. `==` and `toString` are
   inherited natives over the logical product view, and `impl` may override them. `hash` is not
   inherited: each eligible `data` declaration gets a guarded entry that targets

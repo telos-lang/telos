@@ -83,8 +83,7 @@ equivalent capabilities rather than families alone.
 - final and sacred member rules remain separate and govern interception
   eligibility.
 
-This authority model does not settle proxy physical runtime type or finality
-through protocol erasure; those remain separate proposal questions.
+The exact generated proxy type and target-effective finality follow PROXY-GENERATED-TYPE and FIN-TARGET-EFFECTIVE. Authority to observe a safe stub does not grant access to target state.
 
 ## Examples and future tests
 

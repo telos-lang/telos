@@ -30,15 +30,12 @@ trait Error {
 - **FIN-FORWARD.** `forward T to m` stubs may route to a final member of `m`'s
   type. That's allowed because forwarding reaches the final implementation
   unchanged.
-- **FIN-NOT-INTERCEPTED.** Proxy synthesis never routes a final member through
-  an interceptor or transformer. The stub sends it straight to the target, and
-  surface maps leave it unchanged (SURF-MAP-SKIPS), so its route stays
-  accurate. See [typed-interception.md](typed-interception.md).
+- **FIN-NOT-INTERCEPTED / FIN-TARGET-EFFECTIVE.** A proxy checks finality against the exact target's effective entry in the current target-send world and bypasses the handler for final behavior. A nominal, protocol, existential or structural view cannot erase finality (FIN-VIEW-CANNOT-ERASE). Direct bindings and cached policy obey WORLD-CACHE.
+- **FIN-TRANSFORM-PRESERVES.** A transforming proxy is constructed only if every target-final route is preserved identically by its mapped route. Reject construction otherwise. Later worlds must preserve this obligation or publication fails (FIN-PROXY-WORLD).
 - **FIN-SURFACE.** Final members other than bodyless `final intrinsic` members
   (FIN-INTRINSIC-ABSENT) are ordinary entries of `T::Surface`, flagged in the row
   (SURF-ENTRY-FINAL).
-  - `SurfaceEntry` carries `isFinal: Bool` ([reflection.md](reflection.md))
-    so that runtime proxy synthesis can apply FIN-NOT-INTERCEPTED.
+  - `SurfaceEntry` carries `isFinal: Bool` ([reflection.md](reflection.md)) for visible surface information; it is not the authority for exact target finality.
   - Protocol forms cannot declare `final`. Finality is a property of an
     implementation, not of required behavior.
 - **FIN-ROUTE-SET.** `final` marks every arm of a route set or none, and a final set
