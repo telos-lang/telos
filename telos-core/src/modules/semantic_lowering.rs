@@ -1023,9 +1023,7 @@ fn build_data_construction_spec_with_info(
     let mut shape_store = (*snapshot.store).clone();
     let materialized_shape = telos_semantic::data_semantics::materialize_data_product_shape(&mut shape_store, info, result_type)
         .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
-    if materialized_shape.state != telos_semantic::data_semantics::DataProductShapeState::Concrete
-        || materialized_shape.components.iter().any(|component| component.ty.is_none())
-    {
+    if materialized_shape.state != telos_semantic::data_semantics::DataProductShapeState::Concrete {
         return Err(ProjectionError::SymbolicDataProductShape {
             constructor: constructor.clone(),
         });
@@ -1098,7 +1096,10 @@ fn build_data_construction_spec_with_info(
                 .enumerate()
                 .map(|(logical_index, component)| crate::product::ProductComponentSpec {
                     logical_index: logical_index as u32,
-                    repr: project_slot_repr_type(component.ty.expect("shape completeness checked above"), &shape_store),
+                    // A concrete shape leaves `ty` empty only for a `Dynamic` component.
+                    repr: component
+                        .ty
+                        .map_or(crate::product::ProductSlotRepr::Value, |ty| project_slot_repr_type(ty, &shape_store)),
                 })
                 .collect(),
         ),

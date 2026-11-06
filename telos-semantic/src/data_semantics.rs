@@ -158,6 +158,7 @@ pub struct DataProductMaterializedComponent {
     pub component: Option<DataComponentId>,
     pub local_name: Option<Box<str>>,
     pub label: Option<Box<str>>,
+    /// Canonical component type. In a concrete shape, `None` means `Dynamic`.
     pub ty: Option<TypeId>,
     pub source: Option<SemanticSourceSpan>,
     pub expansion_source: Option<SemanticSourceSpan>,
@@ -221,6 +222,9 @@ pub fn materialize_data_product_shape(
                         &instantiation,
                         crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
                     )?),
+                    // A `Dynamic` component has no canonical type but is still one
+                    // exact runtime slot, so it does not make the layout symbolic.
+                    None if component.declared_type.is_dynamic() => None,
                     None => {
                         state = DataProductShapeState::Symbolic;
                         None
