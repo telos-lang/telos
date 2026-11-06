@@ -7,13 +7,13 @@
 /// and changes through their aliases neither set the flag nor get undone.
 class DirtyCell<T> {
   /// The current slot value.
-  private mut _value: T
+  mut _value: T
 
   /// The most recently established clean value.
-  private mut _baseline: T
+  mut _baseline: T
 
   /// Whether an explicit replacement occurred since the last clean operation.
-  private mut _dirty: Bool
+  mut _dirty: Bool
 
   /// Creates a clean cell with the supplied initial value as its baseline.
   init Self.new(_ initial: T) {

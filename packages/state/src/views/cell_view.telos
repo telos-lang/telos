@@ -10,13 +10,13 @@ from .lens_definition import Lens
 /// suspended, because Cell does not provide revision-checked replacement.
 class CellView<S, T> {
   /// The slot whose value is projected.
-  private _source: Cell<S>
+  _source: Cell<S>
 
   /// The projection and replacement relation.
-  private _lens: Lens<S, T>
+  _lens: Lens<S, T>
 
   /// Guards view writes from callback reentry.
-  private _guard: ReentrancyGuard
+  _guard: ReentrancyGuard
 
   /// Binds a projection to a source cell.
   init Self.new(_ source: Cell<S>, _ lens: Lens<S, T>) {

@@ -7,7 +7,7 @@ from .memo_cell import Memo
 /// Recursive reads and invalidation during computation fail as in Memo.
 class Computed<T> {
   /// The cache backing this derived value.
-  private _memo: Memo<T>
+  _memo: Memo<T>
 
   /// Creates an instance with its initial state.
   init Self.new(_ compute: () -> T) {

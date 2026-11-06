@@ -70,22 +70,22 @@ class WatchEvent<T> {
 /// Callback suspension keeps dispatch active; this is not a thread lock.
 class WatchCell<T> {
   /// The underlying state cell.
-  private _cell: VersionedCell<T>
+  _cell: VersionedCell<T>
 
   /// The ordered observer registrations or selected callbacks.
-  private mut _observers: List<WatchRegistration<T>>
+  mut _observers: List<WatchRegistration<T>>
 
   /// The pending notification events.
-  private mut _queue: List<WatchEvent<T>>
+  mut _queue: List<WatchEvent<T>>
 
   /// Whether notification dispatch is active.
-  private mut _dispatching: Bool
+  mut _dispatching: Bool
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {
     _cell = VersionedCell<T>.new(value)
-    _observers = List<WatchRegistration<T>>.new()
-    _queue = List<WatchEvent<T>>.new()
+    _observers = List<WatchRegistration<T>>()
+    _queue = List<WatchEvent<T>>()
     _dispatching = false
   }
 
@@ -114,8 +114,8 @@ class WatchCell<T> {
   replace(_ value: T) -> T {
     let previous = _cell.replace(value)
     let change = Change<T>(previous: previous, current: value, version: _cell.version)
-    let selected = List<(Change<T>) -> Unit>.new()
-    let mut retained = List<WatchRegistration<T>>.new()
+    let selected = List<(Change<T>) -> Unit>()
+    let mut retained = List<WatchRegistration<T>>()
     let mut i = 0
     while i < _observers.size {
       let registration = _observers.at(i)
@@ -145,7 +145,7 @@ class WatchCell<T> {
 
   /// Removes cancelled registrations without changing already selected events.
   private pruneObservers() -> Unit {
-    let retained = List<WatchRegistration<T>>.new()
+    let retained = List<WatchRegistration<T>>()
     let mut i = 0
     while i < _observers.size {
       let registration = _observers.at(i)
@@ -168,7 +168,7 @@ class WatchCell<T> {
         event.deliver()
       }
     } ensure {
-      _queue = List<WatchEvent<T>>.new()
+      _queue = List<WatchEvent<T>>()
       _dispatching = false
     }
   }

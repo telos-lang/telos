@@ -10,7 +10,7 @@ from .watch_cell import WatchCell
 /// errors abandon the remaining notifications; they are never swallowed.
 class Emitter<T> {
   /// Reuses the existing queued observation engine without exposing its value.
-  private _events: WatchCell<Option<T>>
+  _events: WatchCell<Option<T>>
 
   /// Creates an emitter with no previous occurrence.
   init Self.new() {

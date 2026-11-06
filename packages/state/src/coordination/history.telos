@@ -20,19 +20,19 @@ data HistorySnapshot<T>(
 /// identity, not copied; callers needing deep history should store snapshots.
 class HistoryCell<T> {
   /// The value stored by this object.
-  private mut _value: T
+  mut _value: T
 
   /// The values available for undo.
-  private _past: List<T>
+  _past: List<T>
 
   /// The values available for redo.
-  private _future: List<T>
+  _future: List<T>
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {
     _value = value
-    _past = List<T>.new()
-    _future = List<T>.new()
+    _past = List<T>()
+    _future = List<T>()
   }
 
   /// The current value.

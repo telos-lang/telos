@@ -7,10 +7,10 @@ from .versioned_value import VersionedValue
 /// set or replace increments once, even when the new value compares equal.
 class VersionedCell<T> {
   /// The value stored by this object.
-  private mut _value: T
+  mut _value: T
 
   /// The generation of the stored value.
-  private mut _version: Int
+  mut _version: Int
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {

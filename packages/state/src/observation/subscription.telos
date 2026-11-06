@@ -6,10 +6,10 @@ from ..resources.disposable import Disposable
 /// dropping the handle does not cancel the registration.
 class Subscription {
   /// Whether this object still owns its access.
-  private mut _active: Bool
+  mut _active: Bool
 
   /// The cancellation action.
-  private _cancel: () -> Unit
+  _cancel: () -> Unit
 
   /// Creates an instance for the owning operation.
   package init Self.create(_ cancel: () -> Unit) {

@@ -1,17 +1,15 @@
 //! Scoped value.
 
-from universe.errors import Error
-
 /// One active or expired dynamic scope, linked to the previous scope.
 class ScopedFrame<T> {
   /// The value supplied for this scope.
-  private _value: T
+  _value: T
 
   /// The frame that preceded this one, if present.
-  private _previous: Option<ScopedFrame<T>>
+  _previous: Option<ScopedFrame<T>>
 
   /// Whether the scope has not yet completed.
-  private mut _active: Bool
+  mut _active: Bool
 
   /// Creates an active frame linked to its predecessor.
   init Self.new(_ value: T, _ previous: Option<ScopedFrame<T>>) {
@@ -49,10 +47,10 @@ class ScopedFrame<T> {
 /// another fiber's more recently entered value. It provides no synchronization.
 class ScopedValue<T> {
   /// The value visible when no scope is active.
-  private _base: T
+  _base: T
 
   /// The most recently entered frame, possibly with expired predecessors.
-  private mut _top: Option<ScopedFrame<T>>
+  mut _top: Option<ScopedFrame<T>>
 
   /// Creates a scoped value with a permanent base value.
   init Self.new(_ initial: T) {
@@ -83,7 +81,7 @@ class ScopedValue<T> {
     }
     match result {
       Option::Some(value) => value
-      Option::None => throw Error.new("scoped callback did not complete")
+      Option::None => throw Error("scoped callback did not complete")
     }
   }
 

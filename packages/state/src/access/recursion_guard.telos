@@ -8,11 +8,11 @@ from ..errors import RecursionError
 /// during the callback. The active key remains registered across suspension.
 class RecursionGuard<K> {
   /// The keys currently entered by callbacks.
-  private _active: Set<K>
+  _active: Set<K>
 
   /// Creates an instance with its initial state.
   init Self.new() {
-    _active = Set<K>.new()
+    _active = Set<K>()
   }
 
   /// Whether key is currently active.
@@ -31,7 +31,7 @@ class RecursionGuard<K> {
   /// Returns an entry error without invoking action on a cycle.
   tryWith<R>(_ key: K, _ action: (K) -> R) -> Result<R, RecursionError> {
     if _active.contains(key) {
-      return Result::Error(RecursionError.new("recursive key: \(key)"))
+      return Result::Error(RecursionError("recursive key: \(key)"))
     }
     _active.add(key)
     let mut result: Option<R> = Option::None
@@ -42,7 +42,7 @@ class RecursionGuard<K> {
     }
     match result {
       Option::Some(value) => Result::Ok(value)
-      Option::None => throw RecursionError.new("guarded operation did not complete")
+      Option::None => throw RecursionError("guarded operation did not complete")
     }
   }
 }

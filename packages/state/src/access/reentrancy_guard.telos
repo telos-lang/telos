@@ -6,7 +6,7 @@ from ..errors import ReentrancyError
 /// Entry remains active across suspension; ensure releases it on unwinding.
 class ReentrancyGuard {
   /// Whether the guarded callback is active.
-  private mut _entered: Bool
+  mut _entered: Bool
 
   /// Creates an instance with its initial state.
   init Self.new() {
@@ -29,7 +29,7 @@ class ReentrancyGuard {
   /// Returns an entry error without invoking action on conflict. Action errors propagate.
   tryRun<R>(_ action: () -> R) -> Result<R, ReentrancyError> {
     if _entered {
-      return Result::Error(ReentrancyError.new("operation is already active"))
+      return Result::Error(ReentrancyError("operation is already active"))
     }
     _entered = true
     let mut result: Option<R> = Option::None
@@ -40,7 +40,7 @@ class ReentrancyGuard {
     }
     match result {
       Option::Some(value) => Result::Ok(value)
-      Option::None => throw ReentrancyError.new("guarded operation did not complete")
+      Option::None => throw ReentrancyError("guarded operation did not complete")
     }
   }
 }

@@ -1,15 +1,14 @@
 //! State batch.
 
 from universe.collections.list import List
-from universe.errors import Error
 
 /// One deferred publication and its cleanup action.
 class BatchJob {
   /// Publishes the source's pending change.
-  private _publish: () -> Unit
+  _publish: () -> Unit
 
   /// Discards the source's pending change without publishing it.
-  private _discard: () -> Unit
+  _discard: () -> Unit
 
   /// Creates a deferred publication.
   init Self.new(_ publish: () -> Unit, _ discard: () -> Unit) {
@@ -37,19 +36,19 @@ class BatchJob {
 /// the outer scope. No global context, rollback, blocking, or thread lock exists.
 class StateBatch {
   /// The number of active callback scopes.
-  private mut _depth: Int
+  mut _depth: Int
 
   /// Whether pending jobs are currently being delivered.
-  private mut _flushing: Bool
+  mut _flushing: Bool
 
   /// Pending publications in first-change order.
-  private mut _jobs: List<BatchJob>
+  mut _jobs: List<BatchJob>
 
   /// Creates an independent coordinator.
   init Self.new() {
     _depth = 0
     _flushing = false
-    _jobs = List<BatchJob>.new()
+    _jobs = List<BatchJob>()
   }
 
   /// Whether a callback scope is active.
@@ -80,7 +79,7 @@ class StateBatch {
     }
     match result {
       Option::Some(value) => value
-      Option::None => throw Error.new("batch callback did not complete")
+      Option::None => throw Error("batch callback did not complete")
     }
   }
 
@@ -100,7 +99,7 @@ class StateBatch {
       _jobs.at(index).discard()
       index = index + 1
     }
-    _jobs = List<BatchJob>.new()
+    _jobs = List<BatchJob>()
   }
 
   /// Delivers queued jobs; on failure clears all remaining source pending state.
@@ -118,7 +117,7 @@ class StateBatch {
         _jobs.at(index).discard()
         index = index + 1
       }
-      _jobs = List<BatchJob>.new()
+      _jobs = List<BatchJob>()
       _flushing = false
     }
   }

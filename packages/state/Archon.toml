@@ -4,3 +4,14 @@ namespace = "state"
 version = "0.1.0"
 
 [lib]
+
+[tests]
+namespace = "state_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "state_tests.main"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

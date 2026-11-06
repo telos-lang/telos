@@ -16,16 +16,16 @@ from .watch_cell import WatchCell
 /// by the source before cancellation can still publish after disposal.
 class MappedSignal<A, B> {
   /// The upstream readable signal.
-  private _source: Signal<A>
+  _source: Signal<A>
 
   /// The pure projection callback.
-  private _transform: (A) -> B
+  _transform: (A) -> B
 
   /// The last published projection and its generation.
-  private _changes: WatchCell<B>
+  _changes: WatchCell<B>
 
   /// The registration that connects upstream notifications to this projection.
-  private _upstream: Subscription
+  _upstream: Subscription
 
   /// Creates an active projection of the source.
   init Self.new(_ source: Signal<A>, _ transform: (A) -> B) {

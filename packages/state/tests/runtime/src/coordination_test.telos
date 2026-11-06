@@ -1,0 +1,83 @@
+from state import TransactionalCell, HistoryCell, StateBatch, BatchedCell
+from .support import Test
+from testkit import Suite
+from universe.collections.list import List
+
+let suite = Suite.new("state-coordination")
+
+suite.case("transaction commit rollback and escaped handle") || {
+  let state = TransactionalCell<Int>.new(1)
+  state.transaction(|tx| {
+    tx.set(2)
+    17
+  })
+  Test.expectEqual(state.value, 1)
+
+  let result = state.transaction(|tx| {
+    tx.set(3)
+    tx.commit()
+    23
+  })
+  Test.expectEqual(result, 23)
+  Test.expectEqual(state.value, 3)
+
+  let escaped = state.transaction(|tx| { tx })
+  Test.expect(not escaped.isActive, "transaction handles expire after the callback")
+}
+
+suite.case("history undo redo and new branch") || {
+  let history = HistoryCell<String>.new("a")
+  history.set("b")
+  history.set("c")
+  Test.expectEqual(history.undo(), Option::Some("b"))
+  Test.expectEqual(history.value, "b")
+  Test.expectEqual(history.redo(), Option::Some("c"))
+  Test.expectEqual(history.value, "c")
+  Test.expectEqual(history.undo(), Option::Some("b"))
+  history.set("branch")
+  Test.expect(not history.canRedo, "a new edit clears redo history")
+  Test.expectEqual(history.value, "branch")
+}
+
+suite.case("batch coalesces each changed cell in first change order") || {
+  let batch = StateBatch.new()
+  let first = BatchedCell<Int>.new(0, batch)
+  let second = BatchedCell<Int>.new(10, batch)
+  let order = List<String>()
+  let firstChanges = List<Int>()
+  let secondChanges = List<Int>()
+  let firstSubscription = first.subscribe(|change| {
+    order.append("first")
+    firstChanges.append(change.previous)
+    firstChanges.append(change.current)
+    firstChanges.append(change.version)
+  })
+  let secondSubscription = second.subscribe(|change| {
+    order.append("second")
+    secondChanges.append(change.previous)
+    secondChanges.append(change.current)
+    secondChanges.append(change.version)
+  })
+
+  batch.run(|| {
+    first.set(1)
+    first.set(2)
+    second.set(11)
+  })
+
+  Test.expectEqual(first.value, 2)
+  Test.expectEqual(first.version, 2)
+  Test.expectEqual(firstChanges.size, 3)
+  Test.expectEqual(firstChanges.at(0), 0)
+  Test.expectEqual(firstChanges.at(1), 2)
+  Test.expectEqual(firstChanges.at(2), 2)
+  Test.expectEqual(secondChanges.at(0), 10)
+  Test.expectEqual(secondChanges.at(1), 11)
+  Test.expectEqual(secondChanges.at(2), 1)
+  Test.expectEqual(order.at(0), "first")
+  Test.expectEqual(order.at(1), "second")
+  firstSubscription.cancel()
+  secondSubscription.cancel()
+}
+
+export suite

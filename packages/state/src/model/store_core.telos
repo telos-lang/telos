@@ -16,13 +16,13 @@ from .reducer import Reducer
 /// Payloads remain shallow values; this object is not a synchronization lock.
 class Store<S, A> {
   /// The committed value and its observation machinery.
-  private _state: WatchCell<S>
+  _state: WatchCell<S>
 
   /// The state transition calculation.
-  private _reducer: Reducer<S, A>
+  _reducer: Reducer<S, A>
 
   /// Rejects reentry while the reducer callback is active.
-  private _guard: ReentrancyGuard
+  _guard: ReentrancyGuard
 
   /// Creates a store with the supplied initial value and reducer.
   init Self.new(_ initial: S, _ reducer: Reducer<S, A>) {

@@ -22,13 +22,13 @@ data InvalidTransition<S, E>(
 /// machine transition reentry is rejected; observers may send after commit.
 class StateMachine<S, E> {
   /// The committed state and its observation machinery.
-  private _state: WatchCell<S>
+  _state: WatchCell<S>
 
   /// Computes an accepted next state, or None for an invalid event.
-  private _transition: (S, E) -> Option<S>
+  _transition: (S, E) -> Option<S>
 
   /// Rejects nested transition calculations.
-  private _guard: ReentrancyGuard
+  _guard: ReentrancyGuard
 
   /// Creates a machine with its initial state and transition callback.
   init Self.new(_ initial: S, _ transition: (S, E) -> Option<S>) {

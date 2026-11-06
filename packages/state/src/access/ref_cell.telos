@@ -17,10 +17,10 @@ data AccessState {
 /// The authority for access transitions and the protected slot.
 class AccessSlot<T> {
   /// The value stored by this object.
-  private mut _value: T
+  mut _value: T
 
   /// The current state of the internal protocol.
-  private mut _state: AccessState
+  mut _state: AccessState
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {
@@ -64,7 +64,7 @@ class AccessSlot<T> {
           _state = AccessState::Shared(count - 1)
         }
       }
-      _ => throw ReleasedBorrowError.new("invalid shared release")
+      _ => throw ReleasedBorrowError("invalid shared release")
     }
   }
 
@@ -74,7 +74,7 @@ class AccessSlot<T> {
       AccessState::Exclusive => {
         _state = AccessState::Free
       }
-      _ => throw ReleasedBorrowError.new("invalid exclusive release")
+      _ => throw ReleasedBorrowError("invalid exclusive release")
     }
   }
 
@@ -120,10 +120,10 @@ class AccessSlot<T> {
 /// may itself be mutable; the access protocol only governs the containing slot.
 class Ref<T> {
   /// The originating slot and access-state authority.
-  private _slot: AccessSlot<T>
+  _slot: AccessSlot<T>
 
   /// Whether this object still owns its access.
-  private mut _active: Bool
+  mut _active: Bool
 
   /// Creates an instance for the owning operation.
   package init Self.create(_ slot: AccessSlot<T>) {
@@ -139,7 +139,7 @@ class Ref<T> {
   /// Returns the slot value; raises ReleasedBorrowError after release.
   value -> T {
     if not _active {
-      throw ReleasedBorrowError.new("shared handle is inactive")
+      throw ReleasedBorrowError("shared handle is inactive")
     }
     _slot.value
   }
@@ -147,7 +147,7 @@ class Ref<T> {
   /// Releases this handle. A second release raises ReleasedBorrowError.
   release() -> Unit {
     if not _active {
-      throw ReleasedBorrowError.new("shared handle is inactive")
+      throw ReleasedBorrowError("shared handle is inactive")
     }
     _slot.releaseShared()
     _active = false
@@ -158,10 +158,10 @@ class Ref<T> {
 /// Aliases of this handle share its active state; it is not a language reference.
 class RefMut<T> {
   /// The originating slot and access-state authority.
-  private _slot: AccessSlot<T>
+  _slot: AccessSlot<T>
 
   /// Whether this object still owns its access.
-  private mut _active: Bool
+  mut _active: Bool
 
   /// Creates an instance for the owning operation.
   package init Self.create(_ slot: AccessSlot<T>) {
@@ -177,7 +177,7 @@ class RefMut<T> {
   /// Returns the current value, or raises ReleasedBorrowError after release.
   value -> T {
     if not _active {
-      throw ReleasedBorrowError.new("exclusive handle is inactive")
+      throw ReleasedBorrowError("exclusive handle is inactive")
     }
     _slot.value
   }
@@ -191,7 +191,7 @@ class RefMut<T> {
   /// Replaces the value and returns the previous value.
   replace(_ value: T) -> T {
     if not _active {
-      throw ReleasedBorrowError.new("exclusive handle is inactive")
+      throw ReleasedBorrowError("exclusive handle is inactive")
     }
     _slot.replace(value)
   }
@@ -199,7 +199,7 @@ class RefMut<T> {
   /// Releases this handle. A second release raises ReleasedBorrowError.
   release() -> Unit {
     if not _active {
-      throw ReleasedBorrowError.new("exclusive handle is inactive")
+      throw ReleasedBorrowError("exclusive handle is inactive")
     }
     _slot.releaseExclusive()
     _active = false
@@ -214,7 +214,7 @@ class RefMut<T> {
 /// access until it exits; conflicting access fails instead of waiting.
 class RefCell<T> {
   /// The originating slot and access-state authority.
-  private _slot: AccessSlot<T>
+  _slot: AccessSlot<T>
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {
@@ -234,7 +234,7 @@ class RefCell<T> {
     if _slot.acquireShared() {
       Result::Ok(Ref<T>.create(_slot))
     } else {
-      Result::Error(BorrowError.new("exclusive access is active"))
+      Result::Error(BorrowError("exclusive access is active"))
     }
   }
 
@@ -251,7 +251,7 @@ class RefCell<T> {
     if _slot.acquireExclusive() {
       Result::Ok(RefMut<T>.create(_slot))
     } else {
-      Result::Error(BorrowMutError.new("access is already active"))
+      Result::Error(BorrowMutError("access is already active"))
     }
   }
 
@@ -292,7 +292,7 @@ class RefCell<T> {
         }
         match result {
           Option::Some(value) => Result::Ok(value)
-          Option::None => throw ReleasedBorrowError.new("scoped action did not complete")
+          Option::None => throw ReleasedBorrowError("scoped action did not complete")
         }
       }
     }
@@ -321,7 +321,7 @@ class RefCell<T> {
         }
         match result {
           Option::Some(value) => Result::Ok(value)
-          Option::None => throw ReleasedBorrowError.new("scoped action did not complete")
+          Option::None => throw ReleasedBorrowError("scoped action did not complete")
         }
       }
     }
@@ -332,7 +332,7 @@ class RefCell<T> {
 /// An escaped object raises ReleasedBorrowError when used after the scope ends.
 class BorrowedMut<T> {
   /// The exclusive handle for this scope.
-  private _handle: RefMut<T>
+  _handle: RefMut<T>
 
   /// Creates an instance for the owning operation.
   package init Self.create(_ handle: RefMut<T>) {

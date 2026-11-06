@@ -7,13 +7,13 @@ from ..access.reentrancy_guard import ReentrancyGuard
 /// see the old value. Payload aliases may mutate independently of this policy.
 class GuardedCell<T, E> {
   /// The value stored by this object.
-  private mut _value: T
+  mut _value: T
 
   /// The validation callback.
-  private _validator: (T, T) -> Result<Unit, E>
+  _validator: (T, T) -> Result<Unit, E>
 
   /// The guard for callback reentry.
-  private _guard: ReentrancyGuard
+  _guard: ReentrancyGuard
 
   /// Creates an instance with its initial state.
   init Self.new(_ initial: T, _ validator: (T, T) -> Result<Unit, E>) {

@@ -1,0 +1,17 @@
+class Test {
+  Self.expect(_ condition: Bool, _ message: String) -> Unit {
+    if not condition {
+      throw Error("test failure: \(message)")
+    }
+    ()
+  }
+
+  Self.expectEqual<T>(_ actual: T, _ expected: T) -> Unit {
+    if actual != expected {
+      throw Error("test failure: expected \(expected), got \(actual)")
+    }
+    ()
+  }
+}
+
+export Test

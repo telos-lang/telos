@@ -8,7 +8,7 @@ from .cell_view import CellView
 /// Its callbacks have the same purity and reentrancy requirements as Lens.
 class MappedCell<A, B> {
   /// The live source-bound projection.
-  private _view: CellView<A, B>
+  _view: CellView<A, B>
 
   /// Binds read and replacement callbacks to the source cell.
   init Self.new(_ source: Cell<A>, _ read: (A) -> B, _ write: (A, B) -> A) {

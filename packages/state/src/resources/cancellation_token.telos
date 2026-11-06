@@ -8,7 +8,7 @@ from ..observation.watch_cell import WatchCell
 /// This is cooperative signalling, not thread interruption or synchronization.
 class CancellationToken {
   /// The state shared with the cancellation source.
-  private _state: WatchCell<Bool>
+  _state: WatchCell<Bool>
 
   /// Creates a token for the owning cancellation source.
   package init Self.create(_ state: WatchCell<Bool>) {

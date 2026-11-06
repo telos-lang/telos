@@ -7,10 +7,10 @@
 /// their source through an alias. These laws are not enforced at runtime.
 class Lens<S, T> {
   /// Reads a part from a source.
-  private _get: (S) -> T
+  _get: (S) -> T
 
   /// Produces a source containing a replacement part.
-  private _set: (S, T) -> S
+  _set: (S, T) -> S
 
   /// Creates a projection and replacement relation.
   init Self.new(_ get: (S) -> T, _ set: (S, T) -> S) {

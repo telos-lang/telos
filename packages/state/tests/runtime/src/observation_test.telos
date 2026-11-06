@@ -1,0 +1,90 @@
+from state import WatchCell, Emitter, MappedSignal, DistinctSignal, CombinedSignal, ScannedSignal
+from .support import Test
+from testkit import Suite
+from universe.collections.list import List
+
+let suite = Suite.new("state-observation")
+
+suite.case("watch dispatch queues reentrant changes and cancellation") || {
+  let cell = WatchCell<Int>.new(0)
+  let seen = List<Int>()
+  let subscription = cell.subscribe(|change| {
+    seen.append(change.current)
+    if change.current == 1 {
+      cell.set(2)
+    }
+  })
+  cell.set(1)
+  Test.expectEqual(seen.size, 2)
+  Test.expectEqual(seen.at(0), 1)
+  Test.expectEqual(seen.at(1), 2)
+  Test.expectEqual(cell.version, 2)
+  subscription.cancel()
+  cell.set(3)
+  Test.expectEqual(seen.size, 2)
+}
+
+suite.case("events preserve occurrences and do not replay") || {
+  let events = Emitter<Int>.new()
+  events.emit(4)
+  let seen = List<Int>()
+  let subscription = events.subscribe(|value| { seen.append(value) })
+  events.emit(4)
+  events.emit(4)
+  Test.expectEqual(seen.size, 2)
+  Test.expectEqual(seen.at(0), 4)
+  Test.expectEqual(seen.at(1), 4)
+  subscription.dispose()
+  events.emit(5)
+  Test.expectEqual(seen.size, 2)
+}
+
+suite.case("derived signals transform distinct combine and scan") || {
+  let source = WatchCell<Int>.new(1)
+  let mapped = MappedSignal<Int, Int>.new(source, |value| { value * 2 })
+  let mappedValues = List<Int>()
+  let mappedSubscription = mapped.subscribe(|change| { mappedValues.append(change.current) })
+  source.set(2)
+  Test.expectEqual(mapped.value, 4)
+  Test.expectEqual(mappedValues.size, 1)
+  Test.expectEqual(mappedValues.at(0), 4)
+
+  let distinctSource = WatchCell<Int>.new(3)
+  let distinct = DistinctSignal<Int>.new(distinctSource, |left, right| { left == right })
+  let distinctValues = List<Int>()
+  let distinctSubscription = distinct.subscribe(|change| { distinctValues.append(change.current) })
+  distinctSource.set(3)
+  distinctSource.set(4)
+  Test.expectEqual(distinctValues.size, 1)
+  Test.expectEqual(distinctValues.at(0), 4)
+
+  let other = WatchCell<Int>.new(10)
+  let combined = CombinedSignal<Int, Int, Int>.new(source, other, |left, right| { left + right })
+  let combinedValues = List<Int>()
+  let combinedSubscription = combined.subscribe(|change| { combinedValues.append(change.current) })
+  source.set(5)
+  Test.expectEqual(combined.value, 15)
+  Test.expectEqual(combinedValues.at(0), 15)
+
+  let emitter = Emitter<Int>.new()
+  let scanned = ScannedSignal<Int, Int>.new(emitter, 0, |sum, value| { sum + value })
+  let scannedValues = List<Int>()
+  let scannedSubscription = scanned.subscribe(|change| { scannedValues.append(change.current) })
+  emitter.emit(2)
+  emitter.emit(3)
+  Test.expectEqual(scanned.value, 5)
+  Test.expectEqual(scannedValues.size, 2)
+  Test.expectEqual(scannedValues.at(0), 2)
+  Test.expectEqual(scannedValues.at(1), 5)
+
+  mappedSubscription.cancel()
+  distinctSubscription.cancel()
+  combinedSubscription.cancel()
+  scannedSubscription.cancel()
+  mapped.dispose()
+  distinct.dispose()
+  combined.dispose()
+  scanned.dispose()
+}
+
+export suite

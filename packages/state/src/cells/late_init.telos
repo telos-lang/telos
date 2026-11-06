@@ -7,7 +7,7 @@ from ..errors import UninitializedAccessError, LateInitializationError
 /// remain mutable through their own aliases.
 class LateInit<T> {
   /// The underlying state cell.
-  private _cell: OnceCell<T>
+  _cell: OnceCell<T>
 
   /// Creates an instance with its initial state.
   init Self.new() {
@@ -18,7 +18,7 @@ class LateInit<T> {
   value -> T {
     match _cell.value {
       Option::Some(value) => value
-      Option::None => throw UninitializedAccessError.new("late value is not initialized")
+      Option::None => throw UninitializedAccessError("late value is not initialized")
     }
   }
 
@@ -35,7 +35,7 @@ class LateInit<T> {
   /// Initializes the slot; raises LateInitializationError on a second assignment.
   set(_ value: T) -> Unit {
     if not _cell.set(value) {
-      throw LateInitializationError.new("late value is already initialized")
+      throw LateInitializationError("late value is already initialized")
     }
   }
 

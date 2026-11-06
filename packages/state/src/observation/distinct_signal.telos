@@ -15,13 +15,13 @@ from .watch_cell import WatchCell
 /// values can be skipped when the source has already advanced.
 class DistinctSignal<T> {
   /// The upstream readable signal.
-  private _source: Signal<T>
+  _source: Signal<T>
 
   /// The last published distinct value and its generation.
-  private _changes: WatchCell<T>
+  _changes: WatchCell<T>
 
   /// The active upstream registration.
-  private _upstream: Subscription
+  _upstream: Subscription
 
   /// Creates a distinct projection using the supplied equivalence callback.
   init Self.new(_ source: Signal<T>, _ equal: (T, T) -> Bool) {

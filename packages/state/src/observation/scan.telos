@@ -21,10 +21,10 @@ from .watch_cell import WatchCell
 /// abstraction does not provide thread synchronization.
 class ScannedSignal<A, S> {
   /// The current accumulator and queued observation machinery.
-  private _state: WatchCell<S>
+  _state: WatchCell<S>
 
   /// The upstream registration feeding event occurrences into the accumulator.
-  private _upstream: Subscription
+  _upstream: Subscription
 
   /// Creates an accumulator from an event source, initial value, and step.
   /// The source should not synchronously replay an event during subscription.

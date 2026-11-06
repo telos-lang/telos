@@ -1,0 +1,79 @@
+from state import Cell, OnceCell, LateInit, ResetCell, TakeCell, DirtyCell
+from .support import Test
+from testkit import Suite
+
+let suite = Suite.new("state-cells")
+
+suite.case("cell aliases and reentrant replacement") || {
+  let cell = Cell<Int>.new(1)
+  let alias = cell
+  Test.expectEqual(alias.value, 1)
+  Test.expectEqual(cell.replace(2), 1)
+
+  let observed = cell.with(|value| {
+    cell.set(value + 1)
+    value
+  })
+  Test.expectEqual(observed, 2)
+  Test.expectEqual(alias.value, 3)
+
+  let other = Cell<Int>.new(8)
+  cell.swap(other)
+  Test.expectEqual(cell.value, 8)
+  Test.expectEqual(other.value, 3)
+}
+
+suite.case("once and late initialization reject replacement") || {
+  let once = OnceCell<String>.new()
+  Test.expect(not once.isInitialized, "once cell begins empty")
+  Test.expect(once.set("first"), "first assignment succeeds")
+  Test.expect(not once.set("second"), "second assignment is rejected")
+  Test.expectEqual(once.value, Option::Some("first"))
+
+  match once.trySet("third") {
+    Result::Ok(_) => Test.expect(false, "trySet must reject an initialized cell")
+    Result::Error(value) => Test.expectEqual(value, "third")
+  }
+
+  let late = LateInit<Int>.new()
+  Test.expectEqual(late.valueOrNone, Option<Int>::None)
+  late.set(4)
+  Test.expect(late.isInitialized, "late cell records initialization")
+  Test.expectEqual(late.value, 4)
+  match late.trySet(5) {
+    Result::Ok(_) => Test.expect(false, "late cell must remain single assignment")
+    Result::Error(value) => Test.expectEqual(value, 5)
+  }
+}
+
+suite.case("reset take and dirty state transitions") || {
+  let reset = ResetCell<Int>.new(1)
+  reset.set(4)
+  Test.expectEqual(reset.reset(), 4)
+  Test.expectEqual(reset.value, 1)
+
+  let taken = TakeCell<String>.new("held")
+  Test.expectEqual(taken.take(), Option::Some("held"))
+  Test.expect(taken.isEmpty, "take leaves the slot empty")
+  match taken.put("refilled") {
+    Result::Ok(_) => Test.expect(true, "empty slot accepts a value")
+    Result::Error(_) => Test.expect(false, "empty slot should accept a value")
+  }
+  Test.expectEqual(taken.value, Option::Some("refilled"))
+
+  let dirty = DirtyCell<Int>.new(7)
+  Test.expect(not dirty.isDirty, "new cell starts clean")
+  dirty.set(7)
+  Test.expect(dirty.isDirty, "an equal replacement is still a write")
+  dirty.set(9)
+  Test.expectEqual(dirty.revert(), 9)
+  Test.expectEqual(dirty.value, 7)
+  Test.expect(not dirty.isDirty, "revert restores the clean baseline")
+  dirty.set(11)
+  dirty.markClean()
+  dirty.set(12)
+  Test.expectEqual(dirty.revert(), 12)
+  Test.expectEqual(dirty.value, 11)
+}
+
+export suite

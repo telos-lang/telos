@@ -1,7 +1,5 @@
 //! Failures of state access protocols.
 
-from universe.errors import Error
-
 /// Shared access was requested while exclusive access was active.
 class BorrowError is Error {}
 

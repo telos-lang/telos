@@ -4,7 +4,7 @@
 /// The stored object may itself be mutable; the slot cannot be replaced.
 class OnceCell<T> {
   /// The value stored by this object.
-  private mut _value: Option<T>
+  mut _value: Option<T>
 
   /// Creates an instance with its initial state.
   init Self.new() {

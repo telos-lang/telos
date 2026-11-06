@@ -10,13 +10,13 @@ from ..errors import InactiveTransactionError, ReentrancyError
 /// cannot be rolled back.
 class Transaction<T> {
   /// The destination for a committed value.
-  private _target: Cell<T>
+  _target: Cell<T>
 
   /// The tentative transaction value.
-  private mut _working: T
+  mut _working: T
 
   /// Whether this object still owns its access.
-  private mut _active: Bool
+  mut _active: Bool
 
   /// Creates an instance for the owning operation.
   package init Self.create(_ target: Cell<T>) {
@@ -33,7 +33,7 @@ class Transaction<T> {
   /// Rejects use of a transaction after its scope or decision.
   private requireActive() -> Unit {
     if not _active {
-      throw InactiveTransactionError.new("transaction is inactive")
+      throw InactiveTransactionError("transaction is inactive")
     }
   }
 
@@ -82,10 +82,10 @@ class Transaction<T> {
 /// transactions raise ReentrancyError; a suspended callback retains its scope.
 class TransactionalCell<T> {
   /// The underlying state cell.
-  private _cell: Cell<T>
+  _cell: Cell<T>
 
   /// The guard for callback reentry.
-  private _guard: ReentrancyGuard
+  _guard: ReentrancyGuard
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {
@@ -123,7 +123,7 @@ class TransactionalCell<T> {
       }
       match result {
         Option::Some(value) => value
-        Option::None => throw InactiveTransactionError.new("transaction did not complete")
+        Option::None => throw InactiveTransactionError("transaction did not complete")
       }
     })
   }

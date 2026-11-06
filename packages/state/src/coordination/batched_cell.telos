@@ -15,16 +15,16 @@ from ..observation.subscription import Subscription
 /// participate and are never coalesced. Payloads are shallow values.
 class BatchedCell<T> {
   /// Current committed state and mutation generation.
-  private _state: VersionedCell<T>
+  _state: VersionedCell<T>
 
   /// The coordinator for deferred publication.
-  private _batch: StateBatch
+  _batch: StateBatch
 
   /// The shared ordered event-delivery engine.
-  private _events: Emitter<Change<T>>
+  _events: Emitter<Change<T>>
 
   /// The coalesced change awaiting publication, if any.
-  private mut _pending: Option<Change<T>>
+  mut _pending: Option<Change<T>>
 
   /// Creates a cell participating in the supplied coordinator.
   init Self.new(_ initial: T, _ batch: StateBatch) {

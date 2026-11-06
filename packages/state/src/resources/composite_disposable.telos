@@ -1,7 +1,6 @@
 //! Composite disposable.
 
 from universe.collections.list import List
-from universe.errors import Error
 from .disposable import Disposable
 
 /// Owns a collection of explicitly disposable resources. Disposal marks this
@@ -13,14 +12,14 @@ from .disposable import Disposable
 /// from the composite without a further disposal attempt.
 class CompositeDisposable {
   /// Resources not yet transferred to a disposal traversal.
-  private _resources: List<Disposable>
+  _resources: List<Disposable>
 
   /// Whether this composite has been disposed.
-  private mut _disposed: Bool
+  mut _disposed: Bool
 
   /// Creates an empty, active composite.
   init Self.new() {
-    _resources = List<Disposable>.new()
+    _resources = List<Disposable>()
     _disposed = false
   }
 

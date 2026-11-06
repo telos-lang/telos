@@ -30,23 +30,22 @@ class Lazy<T> {
   value -> T {
     match _state {
       LazyState::Ready(value) => value
-      LazyState::Evaluating => throw LazyInitializationCycleError.new("recursive lazy initialization")
+      LazyState::Evaluating => throw LazyInitializationCycleError("recursive lazy initialization")
       LazyState::Pending(initialize) => {
         _state = LazyState::Evaluating
+        let mut initialized = false
         try {
           let result = initialize.call()
           _state = LazyState::Ready(result)
+          initialized = true
         } ensure {
-          match _state {
-            LazyState::Evaluating => {
-              _state = LazyState::Pending(initialize)
-            }
-            _ => {}
+          if not initialized {
+            _state = LazyState::Pending(initialize)
           }
         }
         match _state {
           LazyState::Ready(value) => value
-          _ => throw LazyInitializationCycleError.new("lazy initialization did not complete")
+          _ => throw LazyInitializationCycleError("lazy initialization did not complete")
         }
       }
     }

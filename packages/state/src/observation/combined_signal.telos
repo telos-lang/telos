@@ -13,22 +13,22 @@ from .watch_cell import WatchCell
 /// An upstream callback already selected before disposal can still publish.
 class CombinedSignal<A, B, R> {
   /// The left source.
-  private _left: Signal<A>
+  _left: Signal<A>
 
   /// The right source.
-  private _right: Signal<B>
+  _right: Signal<B>
 
   /// The pure combination callback.
-  private _combine: (A, B) -> R
+  _combine: (A, B) -> R
 
   /// The last published combination and its generation.
-  private _changes: WatchCell<R>
+  _changes: WatchCell<R>
 
   /// The left registration.
-  private _leftSubscription: Subscription
+  _leftSubscription: Subscription
 
   /// The right registration.
-  private _rightSubscription: Subscription
+  _rightSubscription: Subscription
 
   /// Creates a live combination of two signals.
   init Self.new(_ left: Signal<A>, _ right: Signal<B>, _ combine: (A, B) -> R) {

@@ -8,13 +8,13 @@ from ..access.reentrancy_guard import ReentrancyGuard
 /// remains true while a validator suspends. The payload is not deeply frozen.
 class ValidatedCell<T, E> {
   /// The value stored by this object.
-  private mut _value: T
+  mut _value: T
 
   /// The validation callback.
-  private _validator: (T) -> Result<Unit, E>
+  _validator: (T) -> Result<Unit, E>
 
   /// The guard for callback reentry.
-  private _guard: ReentrancyGuard
+  _guard: ReentrancyGuard
 
   /// Creates a cell after validation has succeeded.
   private init Self.createChecked(_ value: T, _ validator: (T) -> Result<Unit, E>) {

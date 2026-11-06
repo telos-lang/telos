@@ -6,10 +6,10 @@ from .cancellation_token import CancellationToken
 /// The authority to request a single cooperative cancellation transition.
 class CancellationSource {
   /// Cancellation state shared with the token.
-  private _state: WatchCell<Bool>
+  _state: WatchCell<Bool>
 
   /// The read-only token returned to consumers.
-  private _token: CancellationToken
+  _token: CancellationToken
 
   /// Creates an active cancellation source and its token.
   init Self.new() {

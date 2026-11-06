@@ -20,10 +20,10 @@ data MemoState<T> {
 /// so a callback cannot silently publish a result after invalidating itself.
 class Memo<T> {
   /// The computation used to fill the cache.
-  private _compute: () -> T
+  _compute: () -> T
 
   /// The current state of the internal protocol.
-  private mut _state: MemoState<T>
+  mut _state: MemoState<T>
 
   /// Creates an instance with its initial state.
   init Self.new(_ compute: () -> T) {
@@ -35,23 +35,22 @@ class Memo<T> {
   value -> T {
     match _state {
       MemoState::Ready(value) => value
-      MemoState::Computing => throw ComputationCycleError.new("recursive memo computation")
+      MemoState::Computing => throw ComputationCycleError("recursive memo computation")
       MemoState::Empty => {
         _state = MemoState::Computing
+        let mut computed = false
         try {
           let value = _compute.call()
           _state = MemoState::Ready(value)
+          computed = true
         } ensure {
-          match _state {
-            MemoState::Computing => {
-              _state = MemoState::Empty
-            }
-            _ => {}
+          if not computed {
+            _state = MemoState::Empty
           }
         }
         match _state {
           MemoState::Ready(value) => value
-          _ => throw ComputationCycleError.new("memo computation did not complete")
+          _ => throw ComputationCycleError("memo computation did not complete")
         }
       }
     }
@@ -81,7 +80,7 @@ class Memo<T> {
         true
       }
       MemoState::Empty => false
-      MemoState::Computing => throw ReentrancyError.new("cannot invalidate an active computation")
+      MemoState::Computing => throw ReentrancyError("cannot invalidate an active computation")
     }
   }
 }

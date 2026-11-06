@@ -5,7 +5,7 @@
 /// Mutable objects held in the slot retain their own mutation capabilities.
 class Cell<T> {
   /// The value stored by this object.
-  private mut _value: T
+  mut _value: T
 
   /// Creates an instance with its initial state.
   init Self.new(_ value: T) {

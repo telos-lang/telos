@@ -4,7 +4,7 @@
 /// side-effect free; Telos does not enforce either property.
 class Reducer<S, A> {
   /// The transition calculation.
-  private _reduce: (S, A) -> S
+  _reduce: (S, A) -> S
 
   /// Creates a reducer around a transition callback.
   init Self.new(_ reduce: (S, A) -> S) {

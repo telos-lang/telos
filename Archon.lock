@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:58ed3681c2acf296797ce9c1d1609a83b23922f12a8ddaae85bce9171f82afa0"
+resolution-digest = "blake3:6ef6a69463d5439e794404c0ad1c2e0a89c522d5583805603d6ec6a380fb9b80"
 
 [[member]]
 name = "experiments"
@@ -88,6 +88,13 @@ namespace = "snowflake"
 version = "0.1.0"
 path = "packages/snowflake"
 resolution-digest = "blake3:e16d8629b6e84c17abb36c93c2e5c5f50109f5969318f958cb637216d55be063"
+
+[[member]]
+name = "state"
+namespace = "state"
+version = "0.1.0"
+path = "packages/state"
+resolution-digest = "blake3:423d9b626316a5da7404b4718afcfd72c8f8e529df803e4220828654cc443fe7"
 
 [[member]]
 name = "testkit"
