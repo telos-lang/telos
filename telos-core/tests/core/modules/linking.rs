@@ -38,6 +38,34 @@ fn fixture_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modules_linker").join(name)
 }
 
+/// A runtime type test reads the class it compares against. That read has one
+/// owner, so a class from another module must not reach the linker twice.
+#[test]
+fn runtime_type_test_against_foreign_class_links_with_one_read_owner() {
+    let temporary = tempfile::TempDir::new().expect("temporary type test project");
+    let root = temporary.path();
+    std::fs::create_dir_all(root.join("src")).expect("create temporary project source directory");
+    std::fs::write(
+        root.join("Archon.toml"),
+        "[package]\nname = \"type_test_link\"\nnamespace = \"type_test_link\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"type_test_link\"\nentry = \"type_test_link.main\"\n",
+    )
+    .expect("write temporary project manifest");
+    std::fs::write(root.join("src/.telos"), "expose .main\n").expect("write temporary package manifest");
+    std::fs::write(
+        root.join("src/main.telos"),
+        r#"
+class Probe {
+  Self.of(_ value: Dynamic) -> Bool {
+    value is Int or value is Float
+  }
+}
+"#,
+    )
+    .expect("write temporary entry module");
+
+    ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("foreign class type tests should link");
+}
+
 fn raised_class(error: &PhError, vm: &VM) -> Option<telos_core::heap::ClassId> {
     match error {
         PhError::Runtime(RuntimeError::Raise { error, .. }) => Some(error.class(vm)),

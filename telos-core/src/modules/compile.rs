@@ -644,35 +644,6 @@ fn contextual_receiver_read_requirement(
     })
 }
 
-/// Builds the linked-read requirement for one class operand of a certified
-/// nominal type test owned by another module. Compiled `is` reads the class
-/// with `GetLinked`, so the finalized link must carry that read.
-fn type_test_class_read_requirement(importer: &ModuleId, class: &telos_modules::DeclarationId, range: SourceRange) -> Option<RuntimeDependencyRequirement> {
-    (&class.module != importer).then(|| {
-        let target = RuntimeRequirementTarget::Binding {
-            module: class.module.clone(),
-            name: class.name.clone(),
-        };
-        RuntimeDependencyRequirement {
-            importer: importer.clone(),
-            dependency: class.module.clone(),
-            range,
-            reason: RuntimeDependencyReason::RuntimeDeclarationReference,
-            read_target: Some(LinkedReadSpec::Binding(SymbolId {
-                module: class.module.clone(),
-                name: class.name.clone(),
-            })),
-            provenance: RuntimeRequirementProvenance {
-                consumer: importer.clone(),
-                producer: RuntimeRequirementProducer::CompilerGeneratedRead,
-                product: target.conservative_product(),
-                target,
-                timing: RuntimeRequirementTiming::DuringModuleInitializer,
-            },
-        }
-    })
-}
-
 /// Projects the same runtime reification/type roots consumed by metadata
 /// export into graph-only owner requirements before executable finalization.
 pub(super) fn runtime_metadata_type_requirements(
@@ -763,18 +734,6 @@ pub(super) fn runtime_metadata_type_requirements(
                             }
                         }
                     }
-                }
-            }
-            for test in analysis.type_tests.values() {
-                if let telos_semantic::checker::type_test::TypeTestClassification::Runtime(
-                    telos_semantic::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry { classes },
-                ) = &test.classification
-                {
-                    contextual_receiver_requirements.extend(
-                        classes
-                            .iter()
-                            .filter_map(|class| type_test_class_read_requirement(module, class, test.source_range)),
-                    );
                 }
             }
             for lane in analysis.for_iteration_lanes.values() {
