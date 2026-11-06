@@ -874,6 +874,21 @@ impl<'vm> Compiler<'vm> {
 
     #[allow(deprecated)]
     pub(crate) fn compile_statement_with_pop_control(&mut self, statement: Statement, emit_pop: bool) -> Result<(), CompilerError> {
+        // The checker never analyzes statements control flow cannot reach, so
+        // they carry no lowering facts. Keep only what the surrounding stack
+        // discipline expects: dead code is never executed.
+        if self.lowering().is_some_and(|lowering| lowering.unreachable_statements.contains(&statement.range())) {
+            let range = statement.range();
+            match statement {
+                Statement::Return(_) => {
+                    self.emit(Bytecode::Nil, range);
+                    self.emit(Bytecode::Return, range);
+                }
+                Statement::Expr { .. } if !emit_pop => self.emit(Bytecode::Nil, range),
+                _ => {}
+            }
+            return Ok(());
+        }
         match statement {
             Statement::Expr { expr, range } => {
                 // A bare-statement expression whose value is about to be

@@ -551,6 +551,9 @@ fn hash_type_alias_info(info: &TypeAliasInfo, digest: &impl IdentityDigest, hash
         }
         None => 0u8.hash(hasher),
     }
+    // `structural_form` is display text; a lambda prints without its body, so the
+    // canonical form itself must participate or body edits would go unnoticed.
+    digest.hash_ty(info.form, hasher);
     info.structural_form.hash(hasher);
     info.dependencies.len().hash(hasher);
     hash_sorted_slice_without_allocation(&info.dependencies, hasher);

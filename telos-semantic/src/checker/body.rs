@@ -480,8 +480,10 @@ fn analyze_callable_body_with_attribute_context(
         }
 
         if !ctx.flow.is_reachable() {
+            ctx.record_statements_skipped_as_unreachable(&statements[statement_index..]);
             break;
         }
+        ctx.record_statement_reached(stmt);
 
         if let Err(report) = ctx.charge_step() {
             ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::warning_in(
@@ -502,9 +504,9 @@ fn analyze_callable_body_with_attribute_context(
                 } else {
                     ctx.expected_return
                         .as_ref()
+                        .filter(|contract| !contract.is_dynamic)
                         .map(|contract| {
                             crate::checker::expected::ExpectedType::proper_from(contract.ty, crate::checker::expected::ExpectationOrigin::ReturnContract)
-                        .filter(|contract| !contract.is_dynamic)
                         })
                         .unwrap_or_default()
                 };
@@ -625,9 +627,9 @@ fn analyze_callable_body_with_attribute_context(
             } else {
                 ctx.expected_return
                     .as_ref()
+                    .filter(|contract| !contract.is_dynamic)
                     .map(|contract| crate::checker::expected::ExpectedType::proper_from(
                         contract.ty,
-                    .filter(|contract| !contract.is_dynamic)
                         crate::checker::expected::ExpectationOrigin::ReturnContract,
                     ))
                     .unwrap_or_default()

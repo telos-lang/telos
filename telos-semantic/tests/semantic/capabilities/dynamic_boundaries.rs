@@ -98,3 +98,40 @@ impl Holder {
     );
     f.assert_no_error_diagnostics();
 }
+
+/// LAW: statements control flow cannot reach are published as unreachable, so
+/// lowering never demands facts for code the checker did not analyze; a
+/// statement reached in any pass is never published as unreachable.
+#[test]
+fn statements_after_abrupt_exit_are_published_unreachable() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  afterReturn() -> Int {
+    return 1
+    let dead = 2
+  }
+  live(_ flag: Bool) -> Int {
+    if flag {
+      return 1
+    }
+    let alive = 3
+    alive
+  }
+}
+"#,
+    );
+    let after_return = f.callable("Probe", "afterReturn", DispatchSide::Instance);
+    let live = f.callable("Probe", "live", DispatchSide::Instance);
+    let texts = |analysis: &telos_semantic::checker::CallableAnalysis| {
+        analysis
+            .unreachable_statements
+            .iter()
+            .map(|range| f.source[range.start..range.end].to_string())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(texts(after_return), vec!["let dead = 2".to_string()]);
+    assert!(texts(live).is_empty(), "reachable statements must not be published unreachable: {:?}", texts(live));
+    f.assert_no_error_diagnostics();
+}

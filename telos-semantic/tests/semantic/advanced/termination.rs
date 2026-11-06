@@ -30,6 +30,7 @@ fn test_expr_id(local: u32) -> ExpressionId {
 fn mock_callable(id: CallableId, expressions: BTreeMap<ExpressionId, ExpressionAnalysis>, dependencies: Vec<CallableId>) -> CallableAnalysis {
     CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: id,
         body_source_owner: None,
         body_range: RANGE,

@@ -31,12 +31,10 @@ impl QuantityKind for GridVelocity {
 
 impl ProductKind<GridLength> for GridLength {
   type Output = GridArea
-  productKind(_ other: GridLength) -> GridArea = GridArea()
 }
 
 impl ProductKind<ElapsedTime> for GridVelocity {
   type Output = GridLength
-  productKind(_ other: ElapsedTime) -> GridLength = GridLength()
 }
 
 let tile = LinearUnit<GridLength>.base(GridLength(), "tile")

@@ -6792,6 +6792,7 @@ mod callable_analysis_status_tests {
         let initializer = CallableId::method(owner.clone(), Selector::getter("initialize").unwrap(), DispatchSide::Instance);
         let mut analysis = CallableAnalysis {
             type_tests: Default::default(),
+            unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
             callable: callable.clone(),
             body_source_owner: None,
@@ -7207,6 +7208,7 @@ mod callable_analysis_status_tests {
 
         CallableAnalysis {
             type_tests: Default::default(),
+            unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
             callable,
             body_range: SourceRange::default(),

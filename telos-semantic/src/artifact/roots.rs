@@ -1813,6 +1813,7 @@ mod tests {
     fn callable_analysis(callable: CallableId) -> CallableAnalysis {
         CallableAnalysis {
             type_tests: Default::default(),
+            unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
             callable,
             body_range: SourceRange::default(),

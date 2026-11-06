@@ -1,5 +1,3 @@
-use telos_semantic::types::kind::KindData;
-
 use crate::semantic::support::Fixture;
 
 #[test]
@@ -20,17 +18,13 @@ class Container {
     let value_type = binding
         .declared_type()
         .unwrap_or_else(|| panic!("declared type missing; diagnostics={:?}", fixture.analysis.snapshot.diagnostics));
-    let (_, arguments) = fixture.analysis.snapshot.store.applied_nominal_parts(value_type).expect("Sized application");
+    let store = &fixture.analysis.snapshot.store;
+    let (_, arguments) = store.applied_nominal_static_parts(value_type).expect("Sized application");
 
     assert_eq!(arguments.len(), 2);
-    assert_eq!(arguments[0], fixture.ty("Int"));
-    assert!(
-        matches!(fixture.analysis.snapshot.store.get(arguments[1]), telos_semantic::types::store::TypeData::ConstInt(value) if value.to_bigint() == 3.into())
-    );
-    assert!(matches!(
-        fixture.analysis.snapshot.store.get_kind(fixture.analysis.snapshot.store.kind_of(arguments[1])),
-        KindData::StaticDomain(_)
-    ));
+    assert_eq!(arguments[0], telos_semantic::types::store::StaticArgument::Term(fixture.ty("Int")));
+    assert!(matches!(arguments[1], telos_semantic::types::store::StaticArgument::Value(_)));
+    assert_eq!(store.int_argument_value(arguments[1]).unwrap().to_bigint(), 3.into());
 }
 
 #[test]
@@ -55,7 +49,7 @@ class Container {
 }
 
 #[test]
-fn static_domain_generic_binder_is_published_with_static_int_kind() {
+fn static_value_generic_binder_is_published_with_int_classifier() {
     let fixture = Fixture::new_allowing_internal_incidents(
         r#"
 class Sized<T: Type, N: Int> {}
@@ -73,14 +67,8 @@ class Sized<T: Type, N: Int> {}
         fixture.analysis.snapshot.store.type_parameter(signature.parameters[0]).kind,
         telos_semantic::types::id::KindId::TYPE
     );
-    assert!(matches!(
-        fixture
-            .analysis
-            .snapshot
-            .store
-            .get_kind(fixture.analysis.snapshot.store.type_parameter(signature.parameters[1]).kind),
-        KindData::StaticDomain(_)
-    ));
+    let parameter = fixture.analysis.snapshot.store.type_parameter(signature.parameters[1]);
+    assert_eq!(parameter.value_classifier, Some(fixture.ty("Int")));
 }
 
 #[test]
@@ -142,10 +130,10 @@ class Container {
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     for (name, expected) in [("first", "100000000000000000000"), ("second", "-100000000000000000000")] {
         let ty = fixture.binding(callable, name).current.ty().expect("parameter type");
-        let (_, arguments) = fixture.analysis.snapshot.store.applied_nominal_parts(ty).expect("Sized application");
-        assert!(
-            matches!(fixture.analysis.snapshot.store.get(arguments[1]), telos_semantic::types::store::TypeData::ConstInt(value) if value.to_string() == expected)
-        );
+        let store = &fixture.analysis.snapshot.store;
+        let (_, arguments) = store.applied_nominal_static_parts(ty).expect("Sized application");
+        assert!(matches!(arguments[1], telos_semantic::types::store::StaticArgument::Value(_)));
+        assert_eq!(store.int_argument_value(arguments[1]).unwrap().to_string(), expected);
     }
 }
 
@@ -177,9 +165,7 @@ class Container {
     for resolution in callable.sequence_literals.values() {
         assert_eq!(resolution.family, telos_semantic::checker::SequenceLiteralFamily::Vector);
         assert_eq!(resolution.result_type, first);
-        assert!(
-            matches!(fixture.analysis.snapshot.store.get(resolution.extent.expect("extent")), telos_semantic::types::store::TypeData::ConstInt(value) if value.to_bigint() == 3.into())
-        );
+        assert_eq!(fixture.analysis.snapshot.store.exact_int_value(resolution.extent.expect("extent")).unwrap().to_bigint(), 3.into());
     }
 }
 

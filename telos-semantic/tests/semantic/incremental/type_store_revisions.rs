@@ -515,7 +515,7 @@ fn alias_incremental_result_matches_cold_final_analysis() {
 }
 
 #[test]
-fn type_data_case_edit_matches_cold_static_domain_analysis() {
+fn data_case_edit_matches_cold_analysis() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(107),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("type_data_edit").unwrap()]),
@@ -536,7 +536,7 @@ fn type_data_case_edit_matches_cold_static_domain_analysis() {
         .expect("initial type-data declaration fingerprint");
     let first_form = first.snapshot.declarations.form(&owner).expect("initial Shape form");
     let first_kind = first.snapshot.store.format_kind(first.snapshot.store.kind_of(first_form));
-    let first_constructor_count = first.snapshot.store.static_constructor_count();
+    let first_variant_count = first.snapshot.enum_semantics.enum_info(&owner).expect("initial Shape semantics").variants.len();
 
     let second = incremental
         .update(single_module_input(module.clone(), final_source, 2))
@@ -559,23 +559,15 @@ fn type_data_case_edit_matches_cold_static_domain_analysis() {
     let cold_form = cold_final.snapshot.declarations.form(&owner).expect("cold Shape form");
     let cold_kind = cold_final.snapshot.store.format_kind(cold_final.snapshot.store.kind_of(cold_form));
 
-    assert_ne!(first_fp, second_fp, "adding a type-data case must change the declaration product");
-    assert_eq!(first_kind, second_kind, "case edits must preserve the nominal static-domain kind");
-    assert!(
-        first_constructor_count < second.snapshot.store.static_constructor_count(),
-        "adding a type-data case must extend the static constructor registry"
-    );
-    assert_eq!(second_info, cold_info, "incremental and cold type-data semantics must agree");
-    assert_eq!(second_kind, cold_kind, "incremental and cold static-domain kinds must agree");
-    assert_eq!(
-        second.snapshot.store.static_constructor_count(),
-        cold_final.snapshot.store.static_constructor_count(),
-        "incremental and cold static constructor registries must agree"
-    );
+    assert_ne!(first_fp, second_fp, "adding a data case must change the declaration product");
+    assert_eq!(first_kind, second_kind, "case edits must preserve the nominal kind");
+    assert_eq!(first_variant_count + 1, second_info.variants.len());
+    assert_eq!(second_info, cold_info, "incremental and cold data semantics must agree");
+    assert_eq!(second_kind, cold_kind, "incremental and cold kinds must agree");
 }
 
 #[test]
-fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
+fn snapshot_metadata_does_not_publish_data_cases_as_static_domains() {
     use telos_semantic::metadata::MetadataExporter;
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::header::MetadataProfile;
@@ -596,7 +588,7 @@ fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
         revision_a.snapshot.diagnostics
     );
     let old_info = revision_a.snapshot.enum_semantics.enum_info(&owner).expect("revision A Shape");
-    let old_constructor = old_info.static_data.as_ref().expect("revision A static domain").constructors[0];
+    assert_eq!(old_info.variants[0].selector, Selector::getter("Old").unwrap());
 
     let revision_b = session
         .update(single_module_input(module, "data Shape { New }\n", 2))
@@ -606,12 +598,10 @@ fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
         "revision B diagnostics: {:?}",
         revision_b.snapshot.diagnostics
     );
-    let live_old_constructor = revision_b
-        .snapshot
-        .store
-        .static_constructor(old_constructor)
-        .expect("old constructor remains interned in TypeStore history");
-    assert_eq!(live_old_constructor.case_name.as_ref(), "Old");
+    let current_info = revision_b.snapshot.enum_semantics.enum_info(&owner).expect("revision B Shape");
+    assert_eq!(current_info.variants.len(), 1);
+    assert_eq!(current_info.variants[0].selector, Selector::getter("New").unwrap());
+    assert_eq!(old_info.variants[0].selector, Selector::getter("Old").unwrap(), "old snapshots remain valid");
 
     let bundle = MetadataExporter::new(
         &revision_b.snapshot.store,
@@ -626,18 +616,14 @@ fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
     .build_bundle(&[])
     .expect("revision B snapshot metadata");
 
-    let catalog = bundle
+    assert!(bundle
         .static_domains
         .iter()
-        .find(|record| {
-            matches!(&record.declaration,
+        .all(|record| {
+            !matches!(&record.declaration,
             StableStaticDomainDeclarationRef::Nominal(declaration)
                 if declaration.path.last().is_some_and(|name| name.as_ref() == "Shape"))
-        })
-        .expect("current Shape static-domain catalog entry");
-    assert_eq!(catalog.cases.len(), 1);
-    assert_eq!(catalog.cases[0].name.as_ref(), "New");
-    assert!(!catalog.cases.iter().any(|case| case.name.as_ref() == "Old"));
+        }), "ordinary data must not be exported as a static-only domain");
     validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("revision B metadata validates");
 
     let json = encode_metadata_json(&bundle).expect("encode snapshot metadata");
@@ -646,8 +632,8 @@ fn snapshot_metadata_catalog_excludes_stale_static_case_history() {
 }
 
 #[test]
-fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelated_member() {
-    use telos_semantic::identity::{CallableId, DispatchSide, SemanticTargetId, StaticCaseId, StaticDomainDeclarationId};
+fn data_case_rename_invalidates_source_selection_and_preserves_unrelated_member() {
+    use telos_semantic::identity::{CallableId, DispatchSide, SemanticTargetId, VariantId};
     use telos_semantic::types::type_member::{TypeMemberDeclarationId, TypeMemberSelector};
 
     let module = ModuleId::resolved(
@@ -660,12 +646,7 @@ fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelat
     let first = incremental
         .update(single_module_input(module.clone(), initial, 1))
         .expect("semantic test update should succeed");
-    assert!(
-        first
-            .snapshot
-            .all_diagnostics()
-            .any(|diagnostic| { diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::TypeOnlyRuntimeValue })
-    );
+    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
     let geometry = DeclarationId::new(module.clone(), "Geometry".into());
     let keep = TypeMemberDeclarationId::new(geometry, TypeMemberSelector::named("Keep"));
     let first_keep = first.snapshot.type_member_declarations.get(&keep).expect("Keep declaration product");
@@ -677,12 +658,7 @@ fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelat
     let updated = incremental
         .update(single_module_input(module.clone(), final_source, 2))
         .expect("semantic test update should succeed");
-    assert!(
-        updated
-            .snapshot
-            .all_diagnostics()
-            .any(|diagnostic| { diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::TypeOnlyRuntimeValue })
-    );
+    assert!(!updated.snapshot.has_errors(), "updated diagnostics: {:?}", updated.snapshot.diagnostics);
     let second_body_fingerprint = incremental.db().ready_product_fingerprint(&body_key).expect("updated body product");
     assert_ne!(
         first_body_fingerprint, second_body_fingerprint,
@@ -698,24 +674,6 @@ fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelat
         .occurrences
         .occurrence_at(final_source.find("Shape::Atom").expect("updated case") + "Shape::".len())
         .and_then(|occurrence| occurrence.target.cloned());
-    assert_eq!(
-        updated_case_target,
-        Some(SemanticTargetId::StaticCase(StaticCaseId::new(
-            StaticDomainDeclarationId::Nominal(DeclarationId::new(module.clone(), "Shape".into())),
-            "Atom",
-        )))
-    );
-    assert!(
-        !index.occurrences.exact_targets().values().any(|target| {
-            target
-                == &SemanticTargetId::StaticCase(StaticCaseId::new(
-                    StaticDomainDeclarationId::Nominal(DeclarationId::new(module.clone(), "Shape".into())),
-                    "Scalar",
-                ))
-        }),
-        "removed case target must not survive the edit"
-    );
-
     let mut cold = SemanticWorkspaceSession::new();
     let cold_final = cold
         .update(single_module_input(module.clone(), final_source, 1))
@@ -726,6 +684,23 @@ fn nominal_static_case_rename_invalidates_source_selection_and_preserves_unrelat
         .occurrence_at(final_source.find("Shape::Atom").expect("cold case") + "Shape::".len())
         .and_then(|occurrence| occurrence.target.cloned());
     assert_eq!(updated_case_target, cold_target, "incremental target must match cold analysis");
+    assert_eq!(
+        updated_case_target,
+        Some(SemanticTargetId::Variant(VariantId::new(
+            DeclarationId::new(module.clone(), "Shape".into()),
+            Selector::getter("Atom").unwrap(),
+        )))
+    );
+    assert!(
+        !index.occurrences.exact_targets().values().any(|target| {
+            target
+                == &SemanticTargetId::Variant(VariantId::new(
+                    DeclarationId::new(module.clone(), "Shape".into()),
+                    Selector::getter("Scalar").unwrap(),
+                ))
+        }),
+        "removed case target must not survive the edit"
+    );
 }
 
 #[test]

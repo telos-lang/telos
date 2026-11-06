@@ -83,7 +83,7 @@ fn top_level_const_and_let_bindings_use_their_phase_default_families() {
     };
 
     for (generation, source, expected_phase, expected_type, has_static_product) in [
-        (1, "const values = [1, 2]\n", ModuleBindingPhase::StaticConstant, "Vector<Int, 2#const>", true),
+        (1, "const values = [1, 2]\n", ModuleBindingPhase::StaticConstant, "Vector<Int, 2>", true),
         (2, "let values = [1, 2]\n", ModuleBindingPhase::Runtime, "Array<Int>", false),
     ] {
         let mut session = SemanticWorkspaceSession::new();

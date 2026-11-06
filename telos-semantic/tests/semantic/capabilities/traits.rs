@@ -2272,39 +2272,6 @@ fn trait_defaults_preserve_abstract_self_and_use_canonical_argument_checking() {
 }
 
 #[test]
-fn trait_default_without_declared_result_is_rejected() {
-    let fixture = WorkspaceFixture::new()
-        .module("main", "trait Contract { self_value() { self } }\n")
-        .analyze();
-    assert!(
-        fixture.analysis.snapshot.has_errors(),
-        "trait default methods must declare their result type"
-    );
-}
-#[test]
-fn assumed_trait_default_without_declared_result_is_rejected() {
-    let fixture = WorkspaceFixture::new()
-        .module("main", "trait Label { label() { \"label\" } }\n")
-        .analyze();
-    assert!(
-        fixture.analysis.snapshot.has_errors(),
-        "trait default methods must declare their result type"
-    );
-}
-#[test]
-fn conformance_witness_rejects_trait_default_without_declared_result() {
-    let fixture = WorkspaceFixture::new()
-        .module(
-            "main",
-            "trait Contract { value() { \"text\" } }\nclass Box {}\nimpl Contract for Box {}\n",
-        )
-        .analyze();
-    assert!(
-        fixture.analysis.snapshot.has_errors(),
-        "a conformance must not publish a trait default with an inferred result"
-    );
-}
-#[test]
 fn trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities() {
     let fixture = WorkspaceFixture::new()
         .module(

@@ -30,7 +30,7 @@ const copied: Vector<_, _> = [*source]
         .next()
         .expect("committed spread resolution");
     assert_eq!(resolution.family, SequenceLiteralFamily::Vector);
-    assert_eq!(accepted.analysis.snapshot.store.format_type(resolution.result_type), "Vector<Int, 2#const>");
+    assert_eq!(accepted.analysis.snapshot.store.format_type(resolution.result_type), "Vector<Int, 2>");
 
     let rejected = Fixture::new(
         r#"

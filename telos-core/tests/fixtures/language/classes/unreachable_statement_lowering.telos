@@ -1,0 +1,29 @@
+// area: classes
+// spec: control-flow.md; the checker never analyzes statements control flow cannot reach
+// status: PASS
+// Statements after `return`, or after a `while true` that cannot exit normally,
+// carry no lowering facts. They compile as dead code; reachable code is unchanged.
+
+class C {
+  afterReturn() -> Option<Int> {
+    return Option<Int>::None
+    Option<Int>::None
+  }
+  afterLoop() -> Option<Int> {
+    while true {
+      return Option<Int>::None
+    }
+    Option<Int>::None
+  }
+  live(_ flag: Bool) -> Option<Int> {
+    if flag {
+      return Option<Int>::None
+    }
+    Option<Int>::Some(7)
+  }
+}
+
+System.print(C().afterReturn().isNone)
+System.print(C().afterLoop().isNone)
+System.print(C().live(true).isNone)
+System.print(C().live(false).isNone)

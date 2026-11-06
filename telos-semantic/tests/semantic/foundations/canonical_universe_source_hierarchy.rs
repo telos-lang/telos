@@ -173,3 +173,16 @@ class Probe {
         .collect::<Vec<_>>();
     assert!(!errors.is_empty(), "unrelated Error assignment and Result payload should be rejected");
 }
+
+/// LAW: a superclass declared later in the same module still publishes its
+/// hierarchy edge before the subclass edge that depends on it, so the update
+/// succeeds instead of failing with an internal `is not Ready` error.
+#[test]
+fn superclass_declared_later_in_the_module_publishes_before_its_subclass() {
+    let f = Fixture::new("class Child is Parent {}\nclass Parent {}\n");
+    f.assert_no_internal_incidents();
+    let child = f.ty("Child");
+    let parent = f.ty("Parent");
+    let mut store = (*f.analysis.snapshot.store).clone();
+    assert!(is_subtype(&mut store, f.analysis.snapshot.hierarchy.as_ref(), child, parent), "Child must be a subtype of Parent");
+}

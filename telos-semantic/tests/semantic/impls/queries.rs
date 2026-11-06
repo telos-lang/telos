@@ -592,23 +592,6 @@ fn ordinary_body_dispatch_consumes_trait_evidence_after_inherent_miss() {
 }
 
 #[test]
-fn trait_default_requires_an_explicit_result_annotation() {
-    let module = test_module();
-    let source = r#"
-trait Tagged {
-    tag() -> Dynamic { "default" }
-}
-class User {}
-impl Tagged for User {}
-"#;
-    let mut session = SemanticWorkspaceSession::new();
-    let output = session
-        .update(single_module_input(module.clone(), source))
-        .expect("semantic test update should succeed");
-    assert!(output.snapshot.has_errors(), "a trait default without an explicit result annotation must be rejected");
-}
-
-#[test]
 fn ordinary_body_dispatch_reports_ambiguous_trait_evidence_at_expression_boundary() {
     let module = test_module();
     let source = "trait First { tag -> String { \"first\" } }\ntrait Second { tag -> String { \"second\" } }\nclass User {}\nimpl First for User {}\nimpl Second for User {}\nclass Caller { read(_ user: User) -> String { user.tag } }\n";

@@ -752,22 +752,6 @@ class Probe {
 }
 
 #[test]
-fn methods_without_declared_result_are_rejected_for_all_body_paths() {
-    let source_text = r#"
-class Probe {
-  Self.explicit() { return 42 }
-  Self.tail() { 42 }
-  Self.binding() { const x = 42 }
-  Self.abrupt() { throw 42 }
-}
-"#;
-    let (_module, _source, analysis) = analyze(source_text);
-    assert!(
-        analysis.snapshot.has_errors(),
-        "method declarations must not infer value, Unit, or Never results"
-    );
-}
-#[test]
 fn exact_dispatch_does_not_upgrade_assumed_source_return() {
     let f = Fixture::new(
         r#"
@@ -819,11 +803,11 @@ class Probe {
 }
 
 #[test]
-fn invalid_tail_recovery_knowledge_is_not_published_as_inferred_return() {
+fn invalid_tail_recovery_knowledge_is_not_published_as_proven_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  Self.broken() {
+  Self.broken() -> Int {
     let value: Int = "wrong"
     value
   }

@@ -139,7 +139,7 @@ class Probe {
 }
 
 #[test]
-fn comparison_chain_missing_operator_fails_closed() {
+fn comparison_chain_uses_inherited_object_operator() {
     let f = Fixture::new(
         r#"
 class NoOps {
@@ -157,7 +157,8 @@ class Probe {
     );
     let run = f.callable("Probe", "run", DispatchSide::Class);
     let res_binding = f.binding(run, "res");
-    assert!(matches!(res_binding.current, TypeKnowledge::Unknown(_)));
+    assert_eq!(res_binding.current.ty(), Some(f.ty("Bool")));
+    assert_eq!(res_binding.current.status(), Some(EvidenceStatus::Assumed));
 }
 
 #[test]

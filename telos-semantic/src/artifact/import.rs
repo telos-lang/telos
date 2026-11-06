@@ -6108,6 +6108,8 @@ pub(super) fn import_callable_analysis_records(
             positional_expansions: resolutions.positional_expansions,
             known_invalid_positional_expansions: resolutions.known_invalid_positional_expansions,
             type_tests: resolutions.type_tests,
+            // Reachability is source-only evidence; artifacts carry none.
+            unreachable_statements: Default::default(),
             proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
             sequence_literals: resolutions.sequence_literals,
             associated_resolutions: resolutions.associated_resolutions,

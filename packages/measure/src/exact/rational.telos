@@ -189,7 +189,7 @@ impl Rational {
   }
 
   toFloat -> Float {
-    Float.new(self.numerator) / Float.new(self.denominator)
+    Float(self.numerator) / Float(self.denominator)
   }
 
   const toString -> String {

@@ -980,7 +980,15 @@ pub fn query_hierarchy_edge(
             }
             QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
         }
-        if let Err(error) = db.record_dependency(&mut recorder, semantic_dependency_query_key(&dependency)) {
+        let dependency_key = semantic_dependency_query_key(&dependency);
+        // Callers publish superclass edges before subclass edges, so a superclass
+        // edge that is not current here belongs to an inheritance cycle: its own
+        // query depends on this one. The cycle is diagnosed from the published
+        // hierarchy, and this edge's reuse still keys on its syntax and shells.
+        if matches!(dependency, crate::checker::analysis::SemanticDependency::HierarchyEdge(_)) && !db.is_dependency_current(&dependency_key) {
+            continue;
+        }
+        if let Err(error) = db.record_dependency(&mut recorder, dependency_key) {
             return query_failure(db, key, error);
         }
     }

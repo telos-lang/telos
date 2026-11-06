@@ -807,6 +807,10 @@ pub struct CheckingContext<'a> {
     pub known_invalid_positional_expansions: crate::checker::analysis::KnownInvalidPositionalExpansionIndex,
     /// Checked type-test products consumed by flow refinement and core lowering.
     pub type_tests: crate::checker::type_test::TypeTestAnalysisIndex,
+    /// Statement ranges the checker analyzed in some pass.
+    pub(crate) reached_statements: std::collections::BTreeSet<SourceRange>,
+    /// Statement ranges the checker skipped because control flow cannot reach them.
+    pub(crate) skipped_unreachable_statements: std::collections::BTreeSet<SourceRange>,
     pub sequence_literals: crate::checker::analysis::SequenceLiteralResolutionIndex,
     pub(crate) sequence_publication: super::sequence_publication::SequencePublication,
     pub(crate) deferred_applications: BTreeMap<super::sequence_publication::PublicationOwner, super::sequence_publication::DeferredApplicationRequirements>,
@@ -996,6 +1000,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
+            reached_statements: Default::default(),
+            skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
@@ -1125,6 +1131,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
+            reached_statements: Default::default(),
+            skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
@@ -1233,6 +1241,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: self.positional_expansions.clone(),
             known_invalid_positional_expansions: self.known_invalid_positional_expansions.clone(),
             type_tests: self.type_tests.clone(),
+            reached_statements: self.reached_statements.clone(),
+            skipped_unreachable_statements: self.skipped_unreachable_statements.clone(),
             sequence_literals: self.sequence_literals.clone(),
             sequence_publication: self.sequence_publication.clone(),
             call_publication_owners: self.call_publication_owners.clone(),
@@ -1583,6 +1593,17 @@ impl<'a> CheckingContext<'a> {
         self.control.charge_step()
     }
 
+    /// Records that the checker analyzes `statement`. A statement analyzed in any
+    /// pass is never published as unreachable, even if an earlier pass skipped it.
+    pub(crate) fn record_statement_reached(&mut self, statement: &telos_ast::ast::Statement) {
+        self.reached_statements.insert(statement.range());
+    }
+
+    /// Records statements the checker skips because control flow cannot reach them.
+    pub(crate) fn record_statements_skipped_as_unreachable(&mut self, statements: &[telos_ast::ast::Statement]) {
+        self.skipped_unreachable_statements.extend(statements.iter().map(telos_ast::ast::Statement::range));
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.control.is_cancelled()
     }
@@ -1738,6 +1759,9 @@ impl<'a> CheckingContext<'a> {
                 Err(outcome) => return *outcome,
             }
         }
+        if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy) {
+            return *outcome;
+        }
         session.finish_frame(frame)
     }
 
@@ -1759,9 +1783,6 @@ impl<'a> CheckingContext<'a> {
 
     /// Returns a cloneable handle to an active query-local inference graph.
     pub(crate) fn inference_session(
-        if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy) {
-            return *outcome;
-        }
         &self,
         context: crate::checker::inference::InferenceContextId,
     ) -> Option<Rc<RefCell<crate::checker::inference::InferenceCoordinator>>> {
@@ -4988,6 +5009,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: std::sync::Arc::new(self.positional_expansions),
             known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
             type_tests: std::sync::Arc::new(self.type_tests),
+            unreachable_statements: std::sync::Arc::new(self.skipped_unreachable_statements.difference(&self.reached_statements).copied().collect()),
             proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
             bindings,

@@ -727,6 +727,9 @@ pub struct ModuleLoweringSemantics {
     pub sequence_literals: BTreeMap<SourceRange, SequenceLiteralLoweringSpec>,
     /// Certified type-test operations keyed by the test's source range.
     pub type_tests: BTreeMap<SourceRange, TypeTestLoweringSpec>,
+    /// Statements the checker proved unreachable and never analyzed. They carry
+    /// no lowering facts, so the compiler must not lower them.
+    pub unreachable_statements: BTreeSet<SourceRange>,
     pub detached_methods: BTreeMap<CallableId, DetachedMethodSpec>,
 }
 
@@ -849,6 +852,7 @@ impl ModuleLoweringSemantics {
             known_invalid_positional_expansions: BTreeMap::new(),
             sequence_literals: BTreeMap::new(),
             type_tests: BTreeMap::new(),
+            unreachable_statements: BTreeSet::new(),
             detached_methods: BTreeMap::new(),
         }
     }
@@ -1478,6 +1482,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut known_invalid_positional_expansions = BTreeMap::new();
     let mut sequence_literals = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
+    let mut unreachable_statements = BTreeSet::new();
     let mut detached_methods = BTreeMap::new();
 
     for definition in snapshot
@@ -1650,6 +1655,7 @@ pub(crate) fn project_module_lowering_with_source(
         for expansion in analysis.known_invalid_positional_expansions.values() {
             known_invalid_positional_expansions.insert(expansion.source_range, expansion.source_type);
         }
+        unreachable_statements.extend(analysis.unreachable_statements.iter().copied());
         for test in analysis.type_tests.values() {
             let spec = project_type_test(test);
             if type_tests.insert(test.source_range, spec.clone()).is_some_and(|previous| previous != spec) {
@@ -1927,6 +1933,7 @@ pub(crate) fn project_module_lowering_with_source(
         known_invalid_positional_expansions,
         sequence_literals,
         type_tests,
+        unreachable_statements,
         detached_methods,
     })
 }

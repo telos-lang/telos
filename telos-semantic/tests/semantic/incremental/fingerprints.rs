@@ -123,6 +123,7 @@ fn callable_analysis() -> CallableAnalysis {
     let callable = CallableId::new(declaration("Owner"), Selector::getter("value").expect("selector"), DispatchSide::Instance);
     CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable,
         body_source_owner: None,
         body_range: SourceRange { start: 0, end: 20 },

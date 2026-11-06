@@ -4900,7 +4900,7 @@ impl SemanticWorkspaceSession {
             let Some(super_decl) = resolver.resolve_type_name(&declaration.module, &super_ref.root, &members) else {
                 continue;
             };
-            if current_modules.contains(&super_decl.module) && hierarchy_query_work.insert(super_decl.clone()) {
+            if self.semantic_structure_shards.contains_key(&super_decl.module) && hierarchy_query_work.insert(super_decl.clone()) {
                 pending_hierarchy.push(super_decl);
             }
         }
@@ -4909,7 +4909,33 @@ impl SemanticWorkspaceSession {
             .iter()
             .map(|declaration| declaration.module.clone())
             .collect::<BTreeSet<_>>();
+        // A hierarchy edge records a dependency on its superclass's edge, so the
+        // superclass must publish first. Module-name order does not guarantee
+        // that, even inside one module (`class A is B` before `class B`).
+        let mut hierarchy_items = Vec::new();
         for module_id in &hierarchy_query_modules {
+            let Some(shard) = self.semantic_structure_shards.get(module_id) else {
+                continue;
+            };
+            for (statement_index, statement) in shard.source.program.statements.iter().enumerate() {
+                let (name, super_ref) = match statement {
+                    Statement::Class(class_def) => (class_def.name.clone(), class_def.superclass_ref()),
+                    Statement::Data(data_def) => (data_def.name.clone(), None),
+                    _ => continue,
+                };
+                let super_decl = super_ref.and_then(|super_ref| {
+                    let members = super_ref.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+                    resolver.resolve_type_name(module_id, &super_ref.root, &members)
+                });
+                hierarchy_items.push((module_id.clone(), statement_index, DeclarationId::new(module_id.clone(), name.into()), super_decl));
+            }
+        }
+        let hierarchy_order = superclass_first_order(&hierarchy_items.iter().map(|(_, _, decl, sup)| (decl.clone(), sup.clone())).collect::<Vec<_>>());
+        for (module_id, statement_index) in hierarchy_order.into_iter().map(|index| {
+            let (module_id, statement_index, _, _) = &hierarchy_items[index];
+            (module_id.clone(), *statement_index)
+        }) {
+            let module_id = &module_id;
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
                 continue;
             };
@@ -4921,7 +4947,8 @@ impl SemanticWorkspaceSession {
             };
             let linked_interface = Arc::new(linked_module.interface.clone());
 
-            for stmt in &parsed_unit.program.statements {
+            {
+                let stmt = &parsed_unit.program.statements[statement_index];
                 if let Statement::Class(class_def) = stmt {
                     let class_decl = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
                     if blocked_declarations.contains(&class_decl) || (previous_snapshot.is_some() && !hierarchy_query_work.contains(&class_decl)) {
@@ -15641,3 +15668,37 @@ mod tests {
 #[cfg(test)]
 #[path = "session/publication_tests.rs"]
 mod publication_tests;
+
+/// Orders hierarchy items so every declaration follows its superclass when that
+/// superclass is also in `items`. `items` pairs each declaration with its
+/// resolved superclass. Cycles are broken at the first revisited declaration, so
+/// every item appears exactly once and the cycle diagnostics stay with the checker.
+fn superclass_first_order(items: &[(DeclarationId, Option<DeclarationId>)]) -> Vec<usize> {
+    let position: BTreeMap<&DeclarationId, usize> = items.iter().enumerate().map(|(index, (decl, _))| (decl, index)).collect();
+    let mut state = vec![0u8; items.len()]; // 0 = unvisited, 1 = on the current path, 2 = emitted
+    let mut order = Vec::with_capacity(items.len());
+    for start in 0..items.len() {
+        let mut path = vec![start];
+        while let Some(&index) = path.last() {
+            match state[index] {
+                2 => {
+                    path.pop();
+                }
+                1 => {
+                    state[index] = 2;
+                    order.push(index);
+                    path.pop();
+                }
+                _ => {
+                    state[index] = 1;
+                    if let Some(&super_index) = items[index].1.as_ref().and_then(|super_decl| position.get(super_decl)) {
+                        if state[super_index] == 0 {
+                            path.push(super_index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    order
+}

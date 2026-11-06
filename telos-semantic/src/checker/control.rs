@@ -66,8 +66,10 @@ pub(crate) fn analyze_executable_region_with_prelude(
 
     for (index, statement) in statements.iter().enumerate() {
         if !ctx.flow.is_reachable() {
+            ctx.record_statements_skipped_as_unreachable(&statements[index..]);
             break;
         }
+        ctx.record_statement_reached(statement);
 
         let is_tail = index + 1 == statements.len();
         match statement {
@@ -82,6 +84,7 @@ pub(crate) fn analyze_executable_region_with_prelude(
                 let control = check_statement(ctx, statement);
                 if control.is_abrupt() || !ctx.flow.is_reachable() {
                     last = None;
+                    ctx.record_statements_skipped_as_unreachable(&statements[index + 1..]);
                     break;
                 }
                 if is_tail {

@@ -22,7 +22,6 @@ impl QuantityKind for GridArea {
 
 impl ProductKind<GridLength> for GridLength {
   type Output = GridArea
-  productKind(_ other: GridLength) -> GridArea = GridArea()
 }
 
 let tile = LinearUnit<GridLength>.base(GridLength(), "tile")
