@@ -68,3 +68,18 @@ class Probe {
     f.assert_binding_established(run, "known", int_ty);
     f.assert_no_error_diagnostics();
 }
+
+/// LAW: a `Dynamic` result accepts a known value from every kind of body exit.
+#[test]
+fn dynamic_result_accepts_known_values_from_every_body_form() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  expression -> Dynamic = 1
+  tail() -> Dynamic { 1 }
+  early() -> Dynamic { return 1 }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}

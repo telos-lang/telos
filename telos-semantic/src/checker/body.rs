@@ -504,6 +504,7 @@ fn analyze_callable_body_with_attribute_context(
                         .as_ref()
                         .map(|contract| {
                             crate::checker::expected::ExpectedType::proper_from(contract.ty, crate::checker::expected::ExpectationOrigin::ReturnContract)
+                        .filter(|contract| !contract.is_dynamic)
                         })
                         .unwrap_or_default()
                 };
@@ -513,7 +514,8 @@ fn analyze_callable_body_with_attribute_context(
                 // unconditional loop with no reachable break) deliberately leave the
                 // flow unreachable and must not be compared as an implicit Unit return.
                 if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable() {
-                    if let Some(expected_return) = ctx.expected_return.clone() {
+                    // A `Dynamic` result accepts any value, and its contract's `ty` is only a placeholder.
+                    if let Some(expected_return) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic) {
                         let relation = ctx.apply_knowledge_against_type(
                             &typed.knowledge,
                             expected_return.ty,
@@ -625,13 +627,14 @@ fn analyze_callable_body_with_attribute_context(
                     .as_ref()
                     .map(|contract| crate::checker::expected::ExpectedType::proper_from(
                         contract.ty,
+                    .filter(|contract| !contract.is_dynamic)
                         crate::checker::expected::ExpectationOrigin::ReturnContract,
                     ))
                     .unwrap_or_default()
             };
             let mut typed = crate::checker::expression::analyze_expression(&mut ctx, expression, &expected);
             if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable()
-                && let Some(expected_return) = ctx.expected_return.clone()
+                && let Some(expected_return) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic)
             {
                 let relation = ctx.apply_knowledge_against_type(
                     &typed.knowledge,
