@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::identity::{ModuleId, SemanticTargetId, SourceOwner, SourceSiteId};
-use crate::source_index::occurrence::OccurrenceRole;
-use crate::source_index::scope::{SourceBindingKind, SourceScopeIndex};
+use crate::source_index::occurrence::{OccurrenceHint, OccurrenceKind, OccurrenceRole};
+use crate::source_index::scope::{SourceBindingKind, SourceNameResolution, SourceScopeIndex};
 use crate::source_index::{CallableSourceAttachment, SourceIndexUpdateStats};
 
 /// Immutable set of declaration sites and reference sites for one canonical semantic target.
@@ -116,6 +116,15 @@ impl ModuleReferenceContribution {
                 continue;
             }
             let site = &occurrence.site;
+            // A use of an imported name targets the provider's symbol, yet its
+            // spelling refers to the local import binding, so it is both.
+            if occurrence.kind == OccurrenceKind::Binding
+                && let Some(OccurrenceHint::Name(name)) = &occurrence.hint
+                && let SourceNameResolution::Binding(binding) = structure.resolve_name(structure.scope_at(occurrence.range.start), name, occurrence.range.start)
+                && structure.import_origin(&binding).is_some()
+            {
+                lexical.entry(SemanticTargetId::Binding(binding)).or_default().push(site.clone());
+            }
             let target = target_map(site).or_else(|| structure.target_for(site).cloned());
             let Some(target) = target else { continue };
 
