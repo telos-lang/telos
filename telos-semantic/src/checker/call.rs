@@ -4615,8 +4615,8 @@ pub(crate) fn apply_resolved_callable(
     result
 }
 
-/// Reports whether `ty` is, or applies an argument that is, an associated
-/// projection that normalization may resolve.
+/// Reports whether `ty` is, or structurally contains, an associated projection
+/// that normalization may resolve.
 fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
     match store.get(ty) {
         crate::types::TypeData::AssociatedProjection(_) => true,
@@ -4624,6 +4624,12 @@ fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: Ty
             crate::types::store::StaticArgument::Term(argument_ty) => mentions_associated_projection(store, *argument_ty),
             _ => false,
         }),
+        crate::types::TypeData::Tuple(tuple) => tuple.elements.iter().any(|element| mentions_associated_projection(store, element.ty)),
+        crate::types::TypeData::Union(members) => members.iter().any(|&member| mentions_associated_projection(store, member)),
+        crate::types::TypeData::Callable(callable) => {
+            callable.parameters.iter().any(|parameter| mentions_associated_projection(store, parameter.ty))
+                || mentions_associated_projection(store, callable.return_type)
+        }
         _ => false,
     }
 }

@@ -974,3 +974,50 @@ class Probe {{
         "unequal items must still fail the equality clause"
     );
 }
+
+/// LAW: a call result publishes concrete associated projections in reduced form
+/// wherever they occur, including inside a tuple payload.
+#[test]
+fn call_result_reduces_projections_nested_in_tuple() {
+    let f = Fixture::new(
+        r#"
+trait Stepper {
+  type Item
+  step -> Option<Self::Item>
+}
+class Num {}
+class Text {}
+class Left { init Self() {} }
+impl Stepper for Left {
+  type Item = Num
+  step -> Option<Num> { None }
+}
+class Right { init Self() {} }
+impl Stepper for Right {
+  type Item = Text
+  step -> Option<Text> { None }
+}
+class Zipped<I, J> {
+  init Self(_ left: I, _ right: J) where I |= Stepper, J |= Stepper {}
+  step -> Option<(<I as Stepper>::Item, <J as Stepper>::Item)> { None }
+}
+class Probe {
+  Self.run(_ source: Zipped<Left, Right>) -> Unit {
+    let got = source.step
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    let got = f.binding(run, "got").current.ty().expect("step result is typed");
+    let TypeData::Applied { arguments, .. } = f.analysis.snapshot.store.get(got) else {
+        panic!("expected Option application");
+    };
+    let payload = arguments[0].as_type_id().expect("Option argument is a type");
+    let TypeData::Tuple(tuple) = f.analysis.snapshot.store.get(payload) else {
+        panic!("expected tuple payload");
+    };
+    assert_eq!(tuple.elements[0].ty, f.ty("Num"));
+    assert_eq!(tuple.elements[1].ty, f.ty("Text"));
+}
