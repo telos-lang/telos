@@ -68,11 +68,11 @@ fn formal_unknown_branch_with_declared_contract_remains_assumed_not_established(
     let f = Fixture::new(
         r#"
 class Probe {
-  Self.run(_ flag: Bool) -> Unit {
+  Self.run(_ flag: Bool, _ source: Dynamic) -> Unit {
     let x: Number = if flag {
       42
     } else {
-      mystery()
+      source.mystery()
     }
   }
 }
