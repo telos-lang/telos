@@ -741,7 +741,6 @@ fn rest_pack_element_contract_is_not_a_whole_lane() {
 
 /// LAW: the element-contract rule holds when the lane is a mapped projection.
 #[test]
-#[ignore = "known bug: a mapped lane is accepted where the plain lane is rejected"]
 fn rest_pack_element_contract_is_not_a_whole_mapped_lane() {
     use telos_semantic::diagnostic::DiagnosticCode;
 

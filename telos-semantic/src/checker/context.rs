@@ -1759,6 +1759,9 @@ impl<'a> CheckingContext<'a> {
 
     /// Returns a cloneable handle to an active query-local inference graph.
     pub(crate) fn inference_session(
+        if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy) {
+            return *outcome;
+        }
         &self,
         context: crate::checker::inference::InferenceContextId,
     ) -> Option<Rc<RefCell<crate::checker::inference::InferenceCoordinator>>> {

@@ -3353,6 +3353,45 @@ impl InferenceSession {
         })
     }
 
+    /// Refutes settled relations from a proper `Pack` to a symbolic lane.
+    ///
+    /// Propagation keeps a relation that mentions a projection pending, because
+    /// normalization may still reduce it. A proper `Pack` is atomic in the
+    /// solver, so nothing revisits such a relation once its variables are
+    /// solved, and it would otherwise be accepted without ever being decided.
+    ///
+    /// Callers run this after projection normalization reaches its fixpoint. A
+    /// `PackFromPacks` that survives normalization has a lane of unknown length,
+    /// which the canonical relation refutes for every proper `Pack`.
+    pub(crate) fn refute_settled_pack_lane_relations(&mut self, store: &mut TypeStore, hierarchy: &dyn TypeHierarchy) -> Result<(), Box<InferenceOutcome>> {
+        for (constraint_index, constraint) in self.constraints.clone().iter().enumerate() {
+            let InferenceRelation::Subtype(sub, sup) = &constraint.relation else {
+                continue;
+            };
+            if self.term_has_unresolved_variables(sub) || self.term_has_unresolved_variables(sup) || !self.term_has_projection(sup, store) {
+                continue;
+            }
+            let (Ok(sub_ty), Ok(sup_ty)) = (self.materialize(sub, store), self.materialize(sup, store)) else {
+                continue;
+            };
+            if !matches!((store.get(sub_ty), store.get(sup_ty)), (TypeData::Pack(_), TypeData::PackFromPacks { .. })) || is_subtype(store, hierarchy, sub_ty, sup_ty) {
+                continue;
+            }
+            let failure = InferenceFailureReason::StructuralMismatch {
+                left: Box::new(sub.clone()),
+                right: Box::new(sup.clone()),
+            };
+            let related = self.related_constraint_indices(&constraint.relation);
+            return Err(Box::new(self.failure_outcome_with_related(
+                failure,
+                Some(constraint_index as u32),
+                Some(constraint.origin.clone()),
+                &related,
+            )));
+        }
+        Ok(())
+    }
+
     #[allow(clippy::result_large_err)]
     fn propagate_subtype_edges(
         &mut self,
