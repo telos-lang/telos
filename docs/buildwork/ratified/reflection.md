@@ -67,7 +67,6 @@ intrinsic data ParameterDescriptor {
 ## Rows and surfaces
 
 ```telos
-intrinsic data Presence { Required, Optional }
 intrinsic data RowTail { Closed, Open }
 
 intrinsic data RecordFieldDescriptor(key: FieldKey, type: TypeDescriptor, presence: Presence)
@@ -99,6 +98,9 @@ impl SurfaceDescriptor {
   const resolve(_ selector: Selector) -> Option<SurfaceEntry> { … }
 }
 ```
+
+`Presence` is defined once in `structural.telos` and reused for record fields
+and surface rows.
 
 `isConst` and `isFinal` use an `is` prefix so the component names don't
 collide with the `const` and `final` keywords.
@@ -136,7 +138,7 @@ native primitive class Behavior is Object {
   surface. Declared classes are closed, and changing a superclass invalidates
   surfaces and caches. Tooling keeps it under debug authority. `Live#setParent`
   changes the superclass of a synthesized proto class, only after its checks
-  pass ([proto.md](proto.md)).
+  pass ([proto.md](../proto/proto.md)).
 - `Object#class -> Behavior` is unchanged. `Object#class=(_)` is tooling-only
   (REIFY-CLASS-CHANGE).
 - `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.

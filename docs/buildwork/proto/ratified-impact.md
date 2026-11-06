@@ -33,8 +33,9 @@ Unaffected as far as read: [selectors.md](../ratified/selectors.md),
 These amendments follow the owner's decision to drop growth from v1
 ([deferred.md](deferred.md)).
 
-**Broken links.** The ratified specs link `proto.md` as a sibling, but it lives in
-`proto/`. `proto.md` links its sources as siblings too. Fix on acceptance.
+**Links.** The ratified specs link to `proto.md` through `../proto/proto.md`.
+References within `proto/` use sibling paths because the proposal sources live
+in that directory.
 
 ## `proto.md` rules
 

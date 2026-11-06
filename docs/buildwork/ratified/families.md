@@ -12,9 +12,10 @@ the change.
 
 Telos has no monkey-patching: declared classes are closed, and `class=` is
 tooling-only and only moves to a subtype. Proto objects change only
-monotonically (PROTO-MONOTONE, [proto.md](proto.md)), which keeps every rule
-below true for them. So "runtime resolution" in a family is never a *search*. It is only *late binding*, meaning the choice among
-subclass overrides. Three questions are answered separately:
+monotonically (PROTO-MONOTONE, [proto.md](../proto/proto.md)), which keeps every
+rule below true for them. So "runtime resolution" in a family is never a
+*search*. It is only *late binding*, meaning the choice among subclass
+overrides. Three questions are answered separately:
 
 | Question | Answered | How |
 |---|---|---|

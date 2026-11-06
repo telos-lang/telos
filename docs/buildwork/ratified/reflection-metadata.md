@@ -200,9 +200,9 @@ not imply type equality. Fixed decisions that do not depend on it:
   (REFL-TOTAL).
 - `TypeUse` is tooling-only and leaves the universe.
 - `ReflectionCapability` stays a class, since it is an authority token.
-- `Presence` is defined in `structural.telos` and again in
-  [reflection.md](reflection.md). It should live in one place. Merging
-  `ProductField` with `RecordFieldDescriptor` waits on probe 06.
+- `Presence` is defined once in `structural.telos` and reused by reflection
+  descriptors. Merging `ProductField` with `RecordFieldDescriptor` waits on
+  probe 06.
 - Gaps against the ratified `TypeDescriptor`: it has no case for `Dynamic`,
   type-level lambdas or `Self`, and nothing replaces `FieldSignature`.
 
