@@ -1,0 +1,2099 @@
+{
+ "01_PL-01_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-01",
+  "title": "Proper type where a static pack is required",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 80,
+  "src": "trait Shape { type Arguments: CompletePack<Type> }\ndata A()\nimpl Shape for A { type Arguments = Pack<String> }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `CompletePack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-01_1/main.telos:1:31]\n 1 | trait Shape { type Arguments: CompletePack<Type> }\n   :                               ------------\n   :                               `-- unresolved type `CompletePack`\n   `----\nerror[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-01_1/main.telos:3:37]\n 3 | impl Shape for A { type Arguments = Pack<String> }\n   :                                     ------------\n   :                                     `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\nerror[associated_type.binding_invalid]: associated type `Arguments` binding has no usable type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-01_1/main.telos:3:37]\n 3 | impl Shape for A { type Arguments = Pack<String> }\n   :                                     ------------\n   :                                     `-- associated type `Arguments` binding has no usable type\n   `----\nerror[associated_type.missing]: associated type `Arguments` has no conformance binding\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-01_1/main.telos:3:1]\n 3 | impl Shape for A { type Arguments = Pack<String> }\n   : --------------------------------------------------\n   : `-- associated type `Arguments` has no conformance binding\n   `----\nerror[impl.conformance.incomplete]: conformance for `Shape` does not satisfy all requirements\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-01_1/main.telos:3:1]\n 3 | impl Shape for A { type Arguments = Pack<String> }\n   : --------------------------------------------------\n   : `-- associated type `Arguments`: associated type `Arguments` has no conformance binding\n   :                    -----------------------------\n   :                    `-- associated type `Arguments`: associated type `Arguments` binding has no usable type\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "01_PL-02_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-02",
+  "title": "Static pack value at the same classifier",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 99,
+  "src": "trait Shape { type Arguments: CompletePack<Type> }\ndata B()\nimpl Shape for B { type Arguments = Pack(String, debug: Bool) }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected newline or \"}\" before the unexpected token\n  context:\n    found: `(`\n    expected: newline, \"}\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-02_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "01_PL-03_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-03",
+  "title": "Static pack value in type position",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 113,
+  "src": "data M<A: CompletePack<Type>>(_ arguments: A)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `CompletePack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-03_1/main.telos:1:11]\n 1 | data M<A: CompletePack<Type>>(_ arguments: A)\n   :           ------------\n   :           `-- unresolved type `CompletePack`\n   `----\nerror[type.annotation.unresolved]: unresolved type `A`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-03_1/main.telos:1:44]\n 1 | data M<A: CompletePack<Type>>(_ arguments: A)\n   :                                            -\n   :                                            `-- unresolved type `A`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "01_PL-03_2": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-03",
+  "title": "Static pack value in type position",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 117,
+  "src": "data N<***A>(_ arguments: Pack<***A>)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-03_2/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "01_PL-04_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-04",
+  "title": "The three empties at a `G` classifier",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 134,
+  "src": "data K<G: PositionalPack<Type>>()\ntype X = K<()>\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-04_1/main.telos:1:11]\n 1 | data K<G: PositionalPack<Type>>()\n   :           --------------\n   :           `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "01_PL-04_2": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-04",
+  "title": "The three empties at a `G` classifier",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 139,
+  "src": "data K<G: PositionalPack<Type>>()\ntype X = K<Pack()>\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `(`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-04_2/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "01_PL-04_3": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-04",
+  "title": "The three empties at a `G` classifier",
+  "gate": "C, `dev check`",
+  "n": 3,
+  "line": 144,
+  "src": "data K<G: PositionalPack<Type>>()\ntype X = K<Pack<>>\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-04_3/main.telos:1:11]\n 1 | data K<G: PositionalPack<Type>>()\n   :           --------------\n   :           `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 4.2
+  }
+ },
+ "01_PL-05_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-05",
+  "title": "A static pack can't carry a remainder",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 157,
+  "src": "const r: CompletePack<Type> = Pack<*: Int>\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `CompletePack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-05_1/main.telos:1:10]\n 1 | const r: CompletePack<Type> = Pack<*: Int>\n   :          ------------\n   :          `-- unresolved type `CompletePack`\n   `----\nerror[type.annotation.unresolved]: unresolved type `CompletePack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-05_1/main.telos:1:10]\n 1 | const r: CompletePack<Type> = Pack<*: Int>\n   :          ------------\n   :          `-- unresolved type `CompletePack`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "01_PL-05_2": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-05",
+  "title": "A static pack can't carry a remainder",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 161,
+  "src": "const r: CompletePack<Type> = Pack(*: Int)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \"true\" or \"false\" or \"nil\" or \"module\" or \"self\" or \"super\" or identifier or string or number or \"(\" or \"not\" or \"-\" or \"|\" or \"{\" before the unexpected token\n  context:\n    found: `:`\n    expected: \"true\", \"false\", \"nil\", \"module\", \"self\", \"super\", identifier, string, number, \"(\", \"not\", \"-\", \"|\", \"{\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-05_2/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "01_PL-06_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-06",
+  "title": "L1 viability",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 180,
+  "src": "data M<+A, +R>(_ arguments: A) where A <: Pack<***: ...>\nclass Probe {\n  Self.widen(_ m: M<Pack<Int, debug: Bool>, Int>) -> M<Pack<***: Any>, Any> { m }\n  Self.top(_ m: M<Pack<Int>, Int>) -> M<Pack<***: ...>, Any> { m }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-06_1/main.telos\n",
+   "secs": 3.1
+  }
+ },
+ "01_PL-07_1": {
+  "file": "01-pack-levels.md",
+  "probe": "PL-07",
+  "title": "Route generics beyond `Type`",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 205,
+  "src": "class C {\n  f<N: Int>() -> Int { N }\n  g<F: Type -> Type>(_ x: F<Int>) -> F<Int> { x }\n  h<*Ts>(*xs: *Ts) -> Int { 0 }\n  i<**Ls>(**xs: **Ls) -> Int { 0 }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.kind.expected_type]: type constructor used where a proper type is required\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/01_PL-07_1/main.telos:5:19]\n 5 |   i<**Ls>(**xs: **Ls) -> Int { 0 }\n   :                   --\n   :                   `-- record-row generic binding cannot be used as an ordinary type\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "02_CS-01_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-01",
+  "title": "Element reading baseline",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 74,
+  "src": "class C {\n  Self.a(*xs: Int) -> Int { xs.size }\n  Self.run() -> Int { C.a(1, 2) }\n}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-01_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "02_CS-01_2": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-01",
+  "title": "Element reading baseline",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 81,
+  "src": "class C {\n  Self.a(*xs: Int) -> Int { xs.size }\n  Self.run() -> Int { C.a(1, \"bad\") }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.call.argument_mismatch]: argument conflicts with parameter type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-01_2/main.telos:3:30]\n 3 |   Self.run() -> Int { C.a(1, \"bad\") }\n   :                              -----\n   :                              `-- required `Int`\n   :                              -----\n   :                              `-- proven `String`\n   `----\n  types:\n    proven     String\n    required   Int\n  because:\n    `String` is not assignable to `Int`\n    this context requires `Int` (CallableSignature)\n    argument 1 produces `String`; parameter requires `Int`\n",
+   "secs": 3.8
+  }
+ },
+ "02_CS-02_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-02",
+  "title": "Whole-pack annotation as the corpus writes it",
+  "gate": "C, both `dev check` and `dev run`",
+  "n": 1,
+  "line": 97,
+  "src": "class C {\n  Self.b(*xs: PositionalPack<Int>) -> Int { xs.size }\n}\nSystem.print(C.b(1, 2))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-02_1/main.telos:2:15]\n 2 |   Self.b(*xs: PositionalPack<Int>) -> Int { xs.size }\n   :               --------------\n   :               `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "02_CS-03_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-03",
+  "title": "Element reading taken literally",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 118,
+  "src": "class C {\n  Self.b(*xs: PositionalPack<Int>) -> Int { xs.size }\n  Self.run() -> Int { C.b(Pack(1), Pack(2)) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-03_1/main.telos:2:15]\n 2 |   Self.b(*xs: PositionalPack<Int>) -> Int { xs.size }\n   :               --------------\n   :               `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "02_CS-04_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-04",
+  "title": "Lane annotation with a proper product operand",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 134,
+  "src": "class C {\n  Self.a(***xs: ***Pack<Int, debug: Bool>) -> Int { xs.size }\n  Self.run() -> Int { C.a(1, debug: true) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-04_1/main.telos\n",
+   "secs": 2.7
+  }
+ },
+ "02_CS-04_2": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-04",
+  "title": "Lane annotation with a proper product operand",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 141,
+  "src": "class C {\n  Self.a(***xs: ***(Int, debug: Bool)) -> Int { xs.size }\n  Self.run() -> Int { C.a(1, debug: true) }\n}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.1
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-04_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "02_CS-05_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-05",
+  "title": "Lane annotation with an abstract operand",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 157,
+  "src": "class C {\n  Self.a<A>(***xs: ***A) -> Int where A <: Pack<***: ...> { xs.size }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: failed to project Complete: cannot project complete lane from TypeId(4677) with kind KindId(0)\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-05_1/main.telos:2:20]\n 2 |   Self.a<A>(***xs: ***A) -> Int where A <: Pack<***: ...> { xs.size }\n   :                    ----\n   :                    `-- failed to project Complete: cannot project complete lane from TypeId(4677) with kind KindId(0)\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "02_CS-05_2": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-05",
+  "title": "Lane annotation with an abstract operand",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 163,
+  "src": "trait Shape { type Arguments }\nclass C {\n  Self.b<S>(_ s: S, ***xs: ***S::Arguments) -> Int where S |= Shape { xs.size }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: failed to project Complete: cannot project complete lane from TypeId(4678) with kind KindId(0)\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-05_2/main.telos:3:28]\n 3 |   Self.b<S>(_ s: S, ***xs: ***S::Arguments) -> Int where S |= Shape { xs.size }\n   :                            ---------------\n   :                            `-- failed to project Complete: cannot project complete lane from TypeId(4678) with kind KindId(0)\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "02_CS-06_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-06",
+  "title": "Callable type spellings",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 185,
+  "src": "let f: (*Int) -> Int = |*xs| { xs.size }\nSystem.print(f.call(1, 2))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: invalid callable type-pack expansion: cannot project positional lane from TypeId(179) with kind KindId(0)\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-06_1/main.telos:1:9]\n 1 | let f: (*Int) -> Int = |*xs| { xs.size }\n   :         ----\n   :         `-- invalid callable type-pack expansion: cannot project positional lane from TypeId(179) with kind KindId(0)\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "02_CS-06_2": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-06",
+  "title": "Callable type spellings",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 190,
+  "src": "let f: (*: Int) -> Int = |*xs| { xs.size }\nSystem.print(f.call(1, 2))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.message]: structural remainder is not permitted in callable parameter list\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-06_2/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "02_CS-06_3": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-06",
+  "title": "Callable type spellings",
+  "gate": "C, `dev check`",
+  "n": 3,
+  "line": 195,
+  "src": "class C {\n  Self.a<*Ts>(_ f: (*Ts) -> Int) -> Int { 0 }\n}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-06_3/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "02_CS-07_1": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-07",
+  "title": "Setter and subscript transport today",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 210,
+  "src": "class Spy {\n  doesNotUnderstand(_ message: Dynamic) -> Dynamic {\n    System.print(message.selector)\n    System.print(message.args)\n    return ()\n  }\n}\nlet s = Spy.new()\ns.name = 1\ns[2] = 3\ns[2, debug: true] = 3\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-07_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7585v1)>, rendered: \"<class Spy> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.0
+  }
+ },
+ "03_TP-01_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "Spread source matrix",
+  "gate": "C, both `dev check` and `dev run`",
+  "n": 1,
+  "line": 66,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().all(***SOURCE))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[name.unresolved]: unresolved name `SOURCE`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-01_1/main.telos:6:29]\n 6 | System.print(C.new().all(***SOURCE))\n   :                             ------\n   :                             `-- unresolved name `SOURCE`\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "03_TP-02_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-02",
+  "title": "`callWith`",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 100,
+  "src": "let f = |a, b| { a + b }\nSystem.print(f.callWith((1, 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.1
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-02_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "3\n",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "03_TP-02_2": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-02",
+  "title": "`callWith`",
+  "gate": "C, `dev run`",
+  "n": 2,
+  "line": 105,
+  "src": "let f = |a, b| { a + b }\nSystem.print(f.callWith(Pack(1, 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.1
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-02_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "3\n",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "03_TP-02_3": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-02",
+  "title": "`callWith`",
+  "gate": "C, `dev run`",
+  "n": 3,
+  "line": 110,
+  "src": "let f = |a| { a }\nSystem.print(f.callWith(1))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.0
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-02_3/out.telosc\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Type { expected: \"Tuple or Pack\", found: \"int\" }), class: Symbol(185), selector: Symbol(782) }\n  note: exit class: Runtime\n",
+   "secs": 3.0
+  }
+ },
+ "03_TP-03_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-03",
+  "title": "Identity",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 123,
+  "src": "System.print(Pack() == ())\nSystem.print(Pack(1) == (1,))\nSystem.print(Pack().class)\nSystem.print(().class)\nSystem.print(Pack(1, x: 2).class)\nSystem.print((1, x: 2).class)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.0
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "false\nfalse\nPack\nTuple\nPack\nTuple\n",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "03_TP-04_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-04",
+  "title": "No implicit value conversion",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 140,
+  "src": "let p: Pack<Int> = (1,)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-04_1/main.telos:1:8]\n 1 | let p: Pack<Int> = (1,)\n   :        ---------\n   :        `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "03_TP-04_2": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-04",
+  "title": "No implicit value conversion",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 144,
+  "src": "let t: (Int,) = Pack(1)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.generic.inference_conflict]: generic constraints conflict\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-04_2/main.telos:1:17]\n 1 | let t: (Int,) = Pack(1)\n   :                 -------\n   :                 `-- generic argument constraints conflict\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "03_TP-04_3": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-04",
+  "title": "No implicit value conversion",
+  "gate": "C, `dev check`",
+  "n": 3,
+  "line": 148,
+  "src": "let e: Pack<> = ()\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.binding.initializer_mismatch]: initializer conflicts with declared type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-04_3/main.telos:1:8]\n 1 | let e: Pack<> = ()\n   :        ------\n   :        `-- declared type\n   :                 --\n   :                 `-- inferred type\n   `----\n  types:\n    required   Pack<>\n    proven     Unit\n  because:\n    initializer has type `Unit`, while the declaration requires `Pack<>`\n  guidance:\n    supply a value assignable to `Pack<>`\n    the annotation can be changed to `Unit`\n",
+   "secs": 3.1
+  }
+ },
+ "03_TP-05_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-05",
+  "title": "Explicit bridges",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 167,
+  "src": "let t = (1, x: 2)\nlet p = Pack(1, x: 2)\nSystem.print((***p) == t)\nSystem.print(Pack(***t) == p)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-05_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "true\ntrue\n",
+   "stderr": "",
+   "secs": 3.7
+  }
+ },
+ "03_TP-06_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-06",
+  "title": "Projection forms",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 183,
+  "src": "System.print((1, 2).0)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `.0`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-06_1/main.telos\n",
+   "secs": 3.2
+  }
+ },
+ "03_TP-06_2": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-06",
+  "title": "Projection forms",
+  "gate": "C, `dev run`",
+  "n": 2,
+  "line": 187,
+  "src": "System.print(Pack(1, x: 2)[0])\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-06_2/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7580v1)>, rendered: \"Pack(1, x: 2) does not understand '[_]'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "03_TP-06_3": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-06",
+  "title": "Projection forms",
+  "gate": "C, `dev run`",
+  "n": 3,
+  "line": 191,
+  "src": "System.print(Pack(1, x: 2).x)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.1
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-06_3/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7578v1)>, rendered: \"Pack(1, x: 2) does not understand 'x'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "03_TP-06_4": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-06",
+  "title": "Projection forms",
+  "gate": "C, `dev run`",
+  "n": 4,
+  "line": 195,
+  "src": "match Pack(1, 2, x: 3) {\n  Pack(a, *rest, x: q) => System.print(a)\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected identifier or \"(\" or \"[\" or \"_\" before the unexpected token\n  context:\n    found: `*`\n    expected: identifier, \"(\", \"[\", \"_\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-06_4/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "03_TP-06_5": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-06",
+  "title": "Projection forms",
+  "gate": "C, `dev run`",
+  "n": 5,
+  "line": 201,
+  "src": "match (1, 2, 3) {\n  (a, *rest) => { System.print(a); System.print(rest); System.print(rest.class) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected identifier or \"(\" or \"[\" or \"_\" before the unexpected token\n  context:\n    found: `*`\n    expected: identifier, \"(\", \"[\", \"_\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-06_5/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "03_TP-P1_1": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-P1",
+  "title": "`RedactDebug` under option B",
+  "gate": "P, then B(interception)",
+  "n": 1,
+  "line": 222,
+  "src": "data RedactDebug()\nimpl Interceptor<Renderer> for RedactDebug {\n  around<C>(_ inv: Invocation<Renderer, C>) -> C::Result where C |= Intercepted<Renderer> {\n    match C::Sel {\n      #render(_, debug) => {\n        let Pack(doc, debug: _) = inv.arguments\n        inv.proceed(with: Pack(doc, debug: false))\n      }\n      _ => inv.proceed()\n    }\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected identifier or \"(\" or \"[\" or \"_\" before the unexpected token\n  context:\n    found: `#`\n    expected: identifier, \"(\", \"[\", \"_\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-P1_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "04_LS-03_1": {
+  "file": "04-lane-subtyping.md",
+  "probe": "LS-03",
+  "title": "`...` against `Any`",
+  "gate": "C, `dev check` and `dev run`",
+  "n": 1,
+  "line": 108,
+  "src": "let t = (1, \"a\")\nSystem.print(t is (*: Any))\nSystem.print(t is (*: ...))\nSystem.print({x: 1} is { **: Any })\nSystem.print({x: 1} is { ... })\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/04_LS-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "true\ntrue\ntrue\ntrue\n",
+   "stderr": "",
+   "secs": 3.7
+  }
+ },
+ "04_LS-03_2": {
+  "file": "04-lane-subtyping.md",
+  "probe": "LS-03",
+  "title": "`...` against `Any`",
+  "gate": "C, `dev check` and `dev run`",
+  "n": 2,
+  "line": 118,
+  "src": "class Probe {\n  Self.a(_ x: (*: Any)::Element) -> Any { x }\n  Self.b(_ x: (*: ...)::Element) -> Any { x }\n}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/04_LS-03_2/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 4.2
+  }
+ },
+ "05_PS-01_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-01",
+  "title": "Label collision on Tuple",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 63,
+  "src": "let t = (first: \"label\", size: \"label2\", x: \"plain\")\nSystem.print(t.x)\nSystem.print(t.first)\nSystem.print(t.size)\nSystem.print(t[#first])\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-01_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "plain\nSome(label)\n3\nlabel\n",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "05_PS-02_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-02",
+  "title": "Label collision on Record",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 81,
+  "src": "let r = {size: \"label\", hash: \"h\", x: \"plain\"}\nSystem.print(r.x)\nSystem.print(r.size)\nSystem.print(r.hash)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-02_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7581v1)>, rendered: \"<record> does not understand 'x'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "05_PS-03_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-03",
+  "title": "Is label access statically typed?",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 96,
+  "src": "class P { Self.a() -> Int { (x: \"s\").x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "05_PS-03_2": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-03",
+  "title": "Is label access statically typed?",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 100,
+  "src": "class P { Self.a() -> Int { {x: \"s\"}.x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-03_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "05_PS-04_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-04",
+  "title": "Unknown label",
+  "gate": "C, both `dev check` and `dev run`",
+  "n": 1,
+  "line": 112,
+  "src": "System.print((x: 1).y)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-04_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7585v1)>, rendered: \"Tuple does not understand #y\", traceback: None, help: None }), class: Symbol(304), selector: Symbol(904) }\n  note: exit class: Runtime\n",
+   "secs": 3.5
+  }
+ },
+ "05_PS-05_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-05",
+  "title": "Index typing",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 125,
+  "src": "class P { Self.a() -> Int { (1, \"a\")[1] } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 5.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-05_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.5
+  }
+ },
+ "05_PS-06_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-06",
+  "title": "Open tuple access",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 137,
+  "src": "class P { Self.a(_ t: (x: Int, **: String)) -> Int { t.x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-06_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "05_PS-06_2": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-06",
+  "title": "Open tuple access",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 141,
+  "src": "class P { Self.b(_ t: (x: Int, **: String)) -> String { t.y } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-06_2/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "05_PS-07_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-07",
+  "title": "Monotonicity at runtime",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 153,
+  "src": "class P { Self.f(_ u: (**: ...)) -> Dynamic { u.first } }\nlet t = (first: \"s\")\nSystem.print(t.first)\nSystem.print(P.f(t))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-07_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "Some(s)\nSome(s)\n",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "05_PS-08_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-08",
+  "title": "Pack labels from callers",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 169,
+  "src": "class C { lab(**xs: Dynamic) -> Dynamic { xs.size } }\nSystem.print(C.new().lab(size: \"label\"))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-08_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7586v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.2
+  }
+ },
+ "05_PS-10_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-10",
+  "title": "Protocol tests against products",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 202,
+  "src": "data P(x: Int)\nprotocol HasX { x -> Int }\nprotocol FirstString { first -> String }\nSystem.print((x: 1) is HasX)\nSystem.print({x: 1} is HasX)\nSystem.print(P(x: 1) is HasX)\nSystem.print(Pack(x: 1) is HasX)\nSystem.print((first: \"s\") is FirstString)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `HasX`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-10_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "05_PS-11_1": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-11",
+  "title": "Who inhabits an exact protocol?",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 220,
+  "src": "exact protocol Pair { first -> Int; second -> Int }\ndata D(first: Int, second: Int)\nSystem.print(D(first: 1, second: 2) is Pair)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `protocol`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-11_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "06_SR-01_1": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-01",
+  "title": "Widened tuple against `is`",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 87,
+  "src": "let t: (Number, Any) = (1, \"a\")\nSystem.print(t is (Int, String))\nSystem.print(t is (Number, Any))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-01_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "true\ntrue\n",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "06_SR-02_1": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-02",
+  "title": "Structural forms at runtime",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 103,
+  "src": "let t = (1, \"a\")\nSystem.print(t is (Int, *: ...))\nSystem.print(t is (*: Any))\nSystem.print(t is (...))\nSystem.print((1, x: 2) is (*: ...))\nSystem.print((1, x: 2) is (...))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "warning[type-test.always-true]: type test is always true: `(Int, String)` is a subtype of `(Int, *:)`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-02_1/main.telos:2:14]\n 2 | System.print(t is (Int, *: ...))\n   :              ------------------\n   :              `-- type test is always true: `(Int, String)` is a subtype of `(Int, *:)`\n   `----\nwarning[type-test.always-true]: type test is always true: `(Int, String)` is a subtype of `(*: Any)`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-02_1/main.telos:3:14]\n 3 | System.print(t is (*: Any))\n   :              -------------\n   :              `-- type test is always true: `(Int, String)` is a subtype of `(*: Any)`\n   `----\nwarning[type-test.always-true]: type test is always true: `(Int, String)` is a subtype of `(*:, **:)`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-02_1/main.telos:4:14]\n 4 | System.print(t is (...))\n   :              ----------\n   :              `-- type test is always true: `(Int, String)` is a subtype of `(*:, **:)`\n   `----\nerror[type-test.structural-test-unavailable]: structural membership against `(*:)` cannot be validated from authoritative runtime evidence\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-02_1/main.telos:5:14]\n 5 | System.print((1, x: 2) is (*: ...))\n   :              ---------------------\n   :              `-- structural membership against `(*:)` cannot be validated from authoritative runtime evidence\n   `----\nwarning[type-test.always-true]: type test is always true: `(Int, x: Int)` is a subtype of `(*:, **:)`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-02_1/main.telos:6:14]\n 6 | System.print((1, x: 2) is (...))\n   :              ------------------\n   :              `-- type test is always true: `(Int, x: Int)` is a subtype of `(*:, **:)`\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "06_SR-03_1": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-03",
+  "title": "Is `List<Int>` reified?",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 120,
+  "src": "let a = List<Int>()\nSystem.print(a is List<Int>)\nSystem.print(a is List<String>)\nSystem.print(a.class)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "warning[type-test.always-true]: type test is always true: `List<Int>` is a subtype of `List<Int>`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-03_1/main.telos:2:14]\n 2 | System.print(a is List<Int>)\n   :              --------------\n   :              `-- type test is always true: `List<Int>` is a subtype of `List<Int>`\n   `----\nerror[type-test.erased-specialization]: cannot test this value against `List<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-03_1/main.telos:3:14]\n 3 | System.print(a is List<String>)\n   :              -----------------\n   :              `-- cannot test this value against `List<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "06_SR-04_1": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-04",
+  "title": "Equal values, exact types",
+  "gate": "C for `==`, B(reify) for `of`",
+  "n": 1,
+  "line": 140,
+  "src": "System.print((1,) == (1.0,))\nSystem.print({x: 1} == {x: 1.0})\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-04_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "true\ntrue\n",
+   "stderr": "",
+   "secs": 4.6
+  }
+ },
+ "06_SR-04_2": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-04",
+  "title": "Equal values, exact types",
+  "gate": "C for `==`, B(reify) for `of`",
+  "n": 2,
+  "line": 145,
+  "src": "data Box<+T>(_ value: T)\nSystem.print(Box<Number>(1) == Box<Int>(1))\nSystem.print(TypeDescriptor.of(Box<Number>(1)) == TypeDescriptor.of(Box<Int>(1)))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[name.unresolved]: unresolved name `TypeDescriptor`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-04_2/main.telos:3:14]\n 3 | System.print(TypeDescriptor.of(Box<Number>(1)) == TypeDescriptor.of(Box<In...\n   :              --------------\n   :              `-- unresolved name `TypeDescriptor`\n   `----\nerror[name.unresolved]: unresolved name `TypeDescriptor`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-04_2/main.telos:3:51]\n 3 | ...print(TypeDescriptor.of(Box<Number>(1)) == TypeDescriptor.of(Box<Int>(1)))\n   :                                                --------------\n   :                                                `-- unresolved name `TypeDescriptor`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "06_SR-07_1": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-07",
+  "title": "Message reflection keeps labels",
+  "gate": "B(dispatch)",
+  "n": 1,
+  "line": 195,
+  "src": "class Spy {\n  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: ...> {\n    System.print(message.argumentTypes)\n    super.doesNotUnderstand(message)\n  }\n}\nlet d: Dynamic = Spy.new()\nd.render(1, debug: true)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Message`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-07_1/main.telos:2:38]\n 2 |   doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<*...\n   :                                      -------\n   :                                      `-- unresolved type `Message`\n   `----\nerror[type.override.incompatible]: override `doesNotUnderstand(_)` is incompatible with the inherited contract from `Object`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-07_1/main.telos:2:3]\n 2 |   doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<*...\n   :   ---------------------------------------------------------------------------\n   :   `-- override `doesNotUnderstand(_)` is incompatible with the inherited contract from `Object` (spans 4 lines)\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "07_RD-01_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-01",
+  "title": "Exact child over rest parent",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 72,
+  "src": "class Parent { f(*xs: Int) -> Int { xs.size } }\nclass Child is Parent { f(_ a: Int, _ b: Int) -> String { \"child\" } }\nlet p: Parent = Child.new()\nlet r: Int = p.f(1, 2)\nSystem.print(r)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `f(_,_)` is incompatible with the inherited contract from `Parent`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-01_1/main.telos:2:25]\n 2 | class Child is Parent { f(_ a: Int, _ b: Int) -> String { \"child\" } }\n   :                         -------------------------------------------\n   :                         `-- override `f(_,_)` is incompatible with the inherited contract from `Parent`\n   `----\n",
+   "secs": 4.1
+  }
+ },
+ "07_RD-02_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-02",
+  "title": "Partial overlap on parameter types",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 94,
+  "src": "class Parent { route(*xs: String) -> Int { xs.size } }\nclass Child is Parent { route(_ fixed: Int, **extra: Dynamic) -> Int { fixed + 1 } }\nlet p: Parent = Child.new()\nSystem.print(p.route(\"a\"))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `route(_)` is incompatible with the inherited contract from `Parent`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-02_1/main.telos:2:25]\n 2 | class Child is Parent { route(_ fixed: Int, **extra: Dynamic) -> Int { fix...\n   :                         -----------------------------------------------------\n   :                         `-- override `route(_)` is incompatible with the inherited contract from `Parent`\n   `----\n",
+   "secs": 4.3
+  }
+ },
+ "07_RD-03_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-03",
+  "title": "Rest over rest",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 109,
+  "src": "class Parent { f(*xs: String) -> Int { xs.size } }\nclass Child is Parent { f(_ x: Int, *r: String) -> Int { x + r.size } }\nlet p: Parent = Child.new()\nSystem.print(p.f(\"a\", \"b\"))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `f(_)` is incompatible with the inherited contract from `Parent`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-03_1/main.telos:2:25]\n 2 | class Child is Parent { f(_ x: Int, *r: String) -> Int { x + r.size } }\n   :                         ---------------------------------------------\n   :                         `-- override `f(_)` is incompatible with the inherited contract from `Parent`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "07_RD-04_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-04",
+  "title": "Safe direction, as a baseline",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 124,
+  "src": "class Parent { choose(_ a: Int, _ b: Int) -> Int { 42 } }\nclass Child is Parent { choose(*xs: Int) -> Int { xs.size } }\nlet c = Child.new()\nSystem.print(c.choose(1, 2))\nSystem.print(c.choose(1, 2, 3))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-04_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7593v1)>, rendered: \"<class Child> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "07_RD-05_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-05",
+  "title": "Trait requirement satisfied by rest",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 139,
+  "src": "trait Adds { sum(_ a: Int, _ b: Int) -> Int }\nclass C { sum(*xs: Int) -> Int { xs.size } }\nimpl Adds for C {}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[impl.conformance.incomplete]: conformance for `Adds` does not satisfy all requirements\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-05_1/main.telos:3:1]\n 3 | impl Adds for C {}\n   : ------------------\n   : `-- requirement `sum(_,_)`: inherent selector conflicts with requirement: selector, dispatch side, or parameter count differs\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "07_RD-06_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-06",
+  "title": "`respondsTo` and `understands`",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 158,
+  "src": "class C { sum(*xs: Int) -> Int { xs.size } }\nlet c = C.new()\nSystem.print(c.respondsTo(Symbol.new(\"sum(_,_)\")))\nSystem.print(c.understands(Symbol.new(\"sum(_,_)\")))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-06_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7587v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "07_RD-07_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-07",
+  "title": "One rest method per base",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 173,
+  "src": "class C {\n  f(*xs: Int) -> Int { xs.size }\n  f(**ks: Int) -> Int { ks.size }\n}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[class.duplicate_rest_family]: class 'C' already defines rest family 'f' (first declared at 2:3).\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-07_1/main.telos:2:3]\n 2 |   f(*xs: Int) -> Int { xs.size }\n   :   -\n   :   `-- first declaration\n 3 |   f(**ks: Int) -> Int { ks.size }\n   :   -\n   :   `-- class 'C' already defines rest family 'f' (first declared at 2:3).\n   `----\n",
+   "secs": 3.7
+  }
+ },
+ "07_RD-08_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-08",
+  "title": "Rest entries in a surface",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 188,
+  "src": "class C { sum(*xs: Int) -> Int { xs.size } }\nprotocol Fixed { sum(_ a: Int, _ b: Int) -> Int }\nSystem.print(C.new() is Fixed)\nSystem.print(TypeDescriptor.reflect<C>().surface(viewedFrom: here))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Fixed`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-08_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "07_RD-09_1": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-09",
+  "title": "Rest entries through a proxy and `forward`",
+  "gate": "B(interception)",
+  "n": 1,
+  "line": 203,
+  "src": "class C { sum(*xs: Int) -> Int { xs.size } }\ndata Pass()\nimpl<S> Interceptor<S> for Pass {\n  around<K>(_ inv: Invocation<S, K>) -> K::Result where K |= Intercepted<S> { inv.proceed() }\n}\nSystem.print(Proxy.of(C.new(), via: Pass()).sum(1, 2, 3))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: conformance trait reference could not be resolved\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-09_1/main.telos:3:9]\n 3 | impl<S> Interceptor<S> for Pass {\n   :         --------------\n   :         `-- conformance trait reference could not be resolved\n   `----\nerror[name.unresolved]: unresolved name `Proxy`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-09_1/main.telos:6:14]\n 6 | System.print(Proxy.of(C.new(), via: Pass()).sum(1, 2, 3))\n   :              -----\n   :              `-- unresolved name `Proxy`\n   `----\n",
+   "secs": 3.5
+  }
+ },
+ "08_NV-01_1": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-01",
+  "title": "Does the collapse exist?",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 60,
+  "src": "class P { Self.a(_ x: (Int, Never)) -> String { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-01_1/main.telos:1:49]\n 1 | class P { Self.a(_ x: (Int, Never)) -> String { x } }\n   :                                                 -\n   :                                                 `-- required `String`\n   :                                                 -\n   :                                                 `-- assumed `(Int, Never)`\n   `----\n  types:\n    assumed    (Int, Never)\n    required   String\n  because:\n    `(Int, Never)` is not assignable to `String`\n",
+   "secs": 3.4
+  }
+ },
+ "08_NV-01_2": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-01",
+  "title": "Does the collapse exist?",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 64,
+  "src": "class P { Self.a(_ x: {y: Never}) -> String { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-01_2/main.telos:1:47]\n 1 | class P { Self.a(_ x: {y: Never}) -> String { x } }\n   :                                               -\n   :                                               `-- required `String`\n   :                                               -\n   :                                               `-- assumed `{y: Never}`\n   `----\n  types:\n    assumed    {y: Never}\n    required   String\n  because:\n    `{y: Never}` is not assignable to `String`\n",
+   "secs": 3.3
+  }
+ },
+ "08_NV-01_3": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-01",
+  "title": "Does the collapse exist?",
+  "gate": "C, `dev check`",
+  "n": 3,
+  "line": 68,
+  "src": "class P { Self.a(_ x: Pack<Never>) -> String { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-01_3/main.telos:1:23]\n 1 | class P { Self.a(_ x: Pack<Never>) -> String { x } }\n   :                       -----------\n   :                       `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "08_NV-02_1": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-02",
+  "title": "Confluence",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 80,
+  "src": "type First<T> = (Int, T)::At<0>\nclass P { Self.a(_ x: First<Never>) -> Int { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `T`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-02_1/main.telos:1:23]\n 1 | type First<T> = (Int, T)::At<0>\n   :                       -\n   :                       `-- unresolved type `T`\n   `----\nerror[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-02_1/main.telos:2:46]\n 2 | class P { Self.a(_ x: First<Never>) -> Int { x } }\n   :                                              -\n   :                                              `-- required `Int`\n   :                                              -\n   :                                              `-- assumed `First<Never>`\n   `----\n  types:\n    assumed    First<Never>\n    required   Int\n  because:\n    `First<Never>` is not assignable to `Int`\n",
+   "secs": 3.3
+  }
+ },
+ "08_NV-03_1": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-03",
+  "title": "Arity with `Never`",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 93,
+  "src": "class P { Self.a(_ x: (Never,)) -> (Never, Never) { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-03_1/main.telos:1:53]\n 1 | class P { Self.a(_ x: (Never,)) -> (Never, Never) { x } }\n   :                                                     -\n   :                                                     `-- required `(Never, Never)`\n   :                                                     -\n   :                                                     `-- assumed `(Never)`\n   `----\n  types:\n    assumed    (Never)\n    required   (Never, Never)\n  because:\n    `(Never)` is not assignable to `(Never, Never)`\n",
+   "secs": 3.6
+  }
+ },
+ "08_NV-05_1": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-05",
+  "title": "Exhaustiveness over an uninhabited payload",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 124,
+  "src": "class P {\n  Self.a(_ x: Option<(Int, Never)>) -> Int {\n    match x {\n      None => 0\n    }\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[match.non_exhaustive]: non-exhaustive match: reachable values remain uncovered\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-05_1/main.telos:3:5]\n 3 |     match x {\n   :     ---------\n   :     `-- non-exhaustive match: reachable values remain uncovered (spans 3 lines)\n   `----\n  because:\n    1 uncovered value-space witness(es) retained\n  note: 1 uncovered value-space witness(es) retained\n",
+   "secs": 3.4
+  }
+ },
+ "08_NV-06_1": {
+  "file": "08-never-and-unit.md",
+  "probe": "NV-06",
+  "title": "Descriptor of a `Never`-entry tuple",
+  "gate": "B(descriptors)",
+  "n": 1,
+  "line": 147,
+  "src": "wrap<T>() -> TypeDescriptor { TypeDescriptor.reflect<(Int, T)>() }\nSystem.print(wrap<Never>() == TypeDescriptor.reflect<(Int, Never)>())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `->`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/08_NV-06_1/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "09_RR-01_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-01",
+  "title": "Observable order",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 66,
+  "src": "let a = {x: 1, y: 2}\nlet b = {y: 2, x: 1}\nSystem.print(a == b)\nSystem.print(a.hash == b.hash)\nSystem.print(a.keyAt(0))\nSystem.print(b.keyAt(0))\nSystem.print(a.labelAt(0))\nSystem.print(b.labelAt(0))\nSystem.print(Map.from(a).toString)\nSystem.print(Map.from(b).toString)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-01_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "true\ntrue\n#x\n#y\n#x\n#y\n{#x: 1, #y: 2}\n{#y: 2, #x: 1}\n",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "09_RR-02_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-02",
+  "title": "Literal forms",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 87,
+  "src": "System.print({a: 1}.class)\nSystem.print(Map { a: 1 }.class)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-02_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "Record\nMap\n",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "09_RR-02_2": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-02",
+  "title": "Literal forms",
+  "gate": "C, `dev run`",
+  "n": 2,
+  "line": 92,
+  "src": "let e = {}\nSystem.print(e)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-02_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "<Record>\n",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "09_RR-02_3": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-02",
+  "title": "Literal forms",
+  "gate": "C, `dev run`",
+  "n": 3,
+  "line": 97,
+  "src": "let l = [1, 2]\nSystem.print(l.class)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-02_3/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "Array\n",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "09_RR-03_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-03",
+  "title": "Classifying a `**` binder",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 110,
+  "src": "class C { Self.a<**R>(_ x: { item: Int, **R }) -> { item: Int, **R } { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.9
+  }
+ },
+ "09_RR-03_2": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-03",
+  "title": "Classifying a `**` binder",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 114,
+  "src": "class C { Self.b<**L>(_ x: Pack<**L>) -> Pack<**L> { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.kind.expected_type]: type constructor used where a proper type is required\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-03_2/main.telos:1:35]\n 1 | class C { Self.b<**L>(_ x: Pack<**L>) -> Pack<**L> { x } }\n   :                                   -\n   :                                   `-- record-row generic binding cannot be used as an ordinary type\n   `----\nerror[type.kind.expected_type]: type constructor used where a proper type is required\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-03_2/main.telos:1:49]\n 1 | class C { Self.b<**L>(_ x: Pack<**L>) -> Pack<**L> { x } }\n   :                                                 -\n   :                                                 `-- record-row generic binding cannot be used as an ordinary type\n   `----\n",
+   "secs": 3.8
+  }
+ },
+ "09_RR-03_3": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-03",
+  "title": "Classifying a `**` binder",
+  "gate": "C, `dev check`",
+  "n": 3,
+  "line": 118,
+  "src": "class C { Self.c<**R>(_ x: { item: Int, **R }, _ y: Pack<**R>) -> Int { 0 } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.kind.expected_type]: type constructor used where a proper type is required\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-03_3/main.telos:1:60]\n 1 | class C { Self.c<**R>(_ x: { item: Int, **R }, _ y: Pack<**R>) -> Int { 0 } }\n   :                                                            -\n   :                                                            `-- record-row generic binding cannot be used as an ordinary type\n   `----\n",
+   "secs": 3.7
+  }
+ },
+ "09_RR-04_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-04",
+  "title": "Lacks at instantiation",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 136,
+  "src": "class C {\n  Self.tagged<**R>(_ value: { name: String, **R }) -> { name: String, tag: String, **R } {\n    { **value, tag: \"entity\" }\n  }\n  Self.run() -> Unit { C.tagged({ name: \"a\", tag: 1 }) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.record.row_inference_underconstrained]: record row is underconstrained\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-04_1/main.telos:5:24]\n 5 |   Self.run() -> Unit { C.tagged({ name: \"a\", tag: 1 }) }\n   :                        -------------------------------\n   :                        `-- record row inference has insufficient constraints\n   `----\nerror[type.record.row_lacks_violation]: record row contains a forbidden field\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-04_1/main.telos:5:24]\n 5 |   Self.run() -> Unit { C.tagged({ name: \"a\", tag: 1 }) }\n   :                        -------------------------------\n   :                        `-- record row cannot contain forbidden field `#tag`\n   `----\n  types:\n    proven     class C\n    inferred   {name: String, tag: String, **R}\n    required   String\n  inference:\n    inference for generic parameters:\n      conflicting constraints (4)\n  because:\n    selected callable `tagged(_)`\n    the selected callable is an ordinary method\n    its declared result is `{name: String, tag: String, **R}`\n    this context requires `String` (GenericArgument)\n    generic constraints have no common solution\n",
+   "secs": 4.4
+  }
+ },
+ "09_RR-06_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-06",
+  "title": "Key domains in lookup",
+  "gate": "C, static evaluation in `dev check`",
+  "n": 1,
+  "line": 173,
+  "src": "type Shape = { **[String]: Int }\nconst a = (Shape::UnorderedShape)::Lookup<#x>\nconst b = (Shape::UnorderedShape)::Lookup<\"x\">\nSystem.print(a)\nSystem.print(b)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \"true\" or \"false\" or \"nil\" or \"module\" or \"self\" or \"super\" or identifier or string or number or \"(\" or \"not\" or \"-\" or \"|\" or \"{\" before the unexpected token\n  context:\n    found: `const`\n    expected: \"true\", \"false\", \"nil\", \"module\", \"self\", \"super\", identifier, string, number, \"(\", \"not\", \"-\", \"|\", \"{\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-06_1/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "09_RR-07_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-07",
+  "title": "Spread collisions",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 190,
+  "src": "System.print({a: 1, **{a: 2}})\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.record.duplicate_field]: record contains duplicate field\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-07_1/main.telos:1:21]\n 1 | System.print({a: 1, **{a: 2}})\n   :                     --------\n   :                     `-- duplicate field `#a` in record literal\n   `----\n",
+   "secs": 3.6
+  }
+ },
+ "09_RR-07_2": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-07",
+  "title": "Spread collisions",
+  "gate": "C, both modes",
+  "n": 2,
+  "line": 194,
+  "src": "System.print({**{a: 1}, **{a: 2}})\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.record.duplicate_field]: record contains duplicate field\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-07_2/main.telos:1:25]\n 1 | System.print({**{a: 1}, **{a: 2}})\n   :                         --------\n   :                         `-- duplicate field `#a` in record literal\n   `----\n",
+   "secs": 3.5
+  }
+ },
+ "09_RR-08_1": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-08",
+  "title": "Retired names",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 207,
+  "src": "data A<***Es: CompleteTypePack>(***Es)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-08_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 4.5
+  }
+ },
+ "09_RR-08_2": {
+  "file": "09-records-and-rows.md",
+  "probe": "RR-08",
+  "title": "Retired names",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 211,
+  "src": "data B<**Fs: RecordFields> { **Fs }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/09_RR-08_2/out.telosc\n",
+   "stderr": "",
+   "secs": 4.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.5
+  }
+ },
+ "10_II-01_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-01",
+  "title": "Runtime lanes",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 64,
+  "src": "let t = (1, x: 2)\nfor v in t { System.print(v) }\nSystem.print(t.size)\nSystem.print(t.first)\nSystem.print(t.last)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "build": {
+   "exit": 4,
+   "stdout": "",
+   "stderr": "error[artifact.metadata.invalid]: metadata validation: malformed metadata: complete type pack node has wrong entry kind\n",
+   "secs": 3.5
+  }
+ },
+ "10_II-02_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-02",
+  "title": "Static lanes",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 80,
+  "src": "type Count<T>: Int {\n  let mut n = 0\n  for v in T { n = n + 1 }\n  n\n}\nconst c = Count<(Int, x: String)>\nSystem.print(c)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[static.iteration_not_structural]: static for requires structural product or pack, but found `T`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-02_1/main.telos:3:12]\n 3 |   for v in T { n = n + 1 }\n   :            -\n   :            `-- static for requires structural product or pack, but found `T`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "10_II-03_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-03",
+  "title": "Index domain",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 103,
+  "src": "class P { Self.a(_ x: (Int, x: String)::At<1>) -> String { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "10_II-03_2": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-03",
+  "title": "Index domain",
+  "gate": "C, both modes",
+  "n": 2,
+  "line": 107,
+  "src": "System.print((1, x: \"a\")[1])\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-03_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "a\n",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "10_II-03_3": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-03",
+  "title": "Index domain",
+  "gate": "C, both modes",
+  "n": 3,
+  "line": 111,
+  "src": "class P { Self.b(_ x: (Int, x: String)::At<-1>) -> String { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-03_3/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "10_II-05_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-05",
+  "title": "Rest fixture as written",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 143,
+  "src": "class Adder {\n  sum(_ a: Int, _ b: Int) -> Int { return -1 }\n  sum(*numbers: PositionalPack<Int>) -> Int {\n    let mut total = 0\n    numbers.each(|n| { total = total + n })\n    return total\n  }\n}\nlet a = Adder.new()\nSystem.print(a.sum(1, 2))\nSystem.print(a.sum(1, 2, 3))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-05_1/main.telos:3:17]\n 3 |   sum(*numbers: PositionalPack<Int>) -> Int {\n   :                 --------------\n   :                 `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 3.5
+  }
+ },
+ "10_II-06_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-06",
+  "title": "Pack views",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 165,
+  "src": "let p = Pack(1, 2, x: 3)\nmatch p.positionalView {\n  PositionalPackView::Entry(v, rest) => {\n    System.print(v)\n    System.print(rest.positionalSize)\n    System.print(rest.labeledSize)\n  }\n  PositionalPackView::Empty => System.print(\"empty\")\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[match.pattern_unresolved]: cannot resolve explicit variant owner `PositionalPackView::Entry`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:3:3]\n 3 |   PositionalPackView::Entry(v, rest) => {\n   :   ----------------------------------\n   :   `-- cannot resolve explicit variant owner `PositionalPackView::Entry`\n   `----\nerror[match.pattern_unresolved]: cannot resolve explicit variant owner `PositionalPackView::Empty`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:8:3]\n 8 |   PositionalPackView::Empty => System.print(\"empty\")\n   :   -------------------------\n   :   `-- cannot resolve explicit variant owner `PositionalPackView::Empty`\n   `----\nerror[match.analysis.blocked]: match analysis could not establish executable coverage\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:2:1]\n 2 | match p.positionalView {\n   : ------------------------\n   : `-- match analysis could not establish executable coverage (spans 8 lines)\n   `----\n  because:\n    coverage proof blocked: UnknownType(DynamicMessageSend)\n  note: coverage proof blocked: UnknownType(DynamicMessageSend)\nerror[name.unresolved]: unresolved name `v`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:4:18]\n 4 |     System.print(v)\n   :                  -\n   :                  `-- unresolved name `v`\n   `----\nerror[name.unresolved]: unresolved name `rest`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:5:18]\n 5 |     System.print(rest.positionalSize)\n   :                  ----\n   :                  `-- unresolved name `rest`\n   `----\nerror[name.unresolved]: unresolved name `rest`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:6:18]\n 6 |     System.print(rest.labeledSize)\n   :                  ----\n   :                  `-- unresolved name `rest`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "11_DC-01_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-01",
+  "title": "Override bounds",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 96,
+  "src": "class A { f<T>(_ x: T) -> Int where T <: Int { 0 } }\nclass B is A { f<T>(_ x: T) -> Int where T <: Number { 0 } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `f(_)` is incompatible with the inherited contract from `A`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-01_1/main.telos:2:16]\n 2 | class B is A { f<T>(_ x: T) -> Int where T <: Number { 0 } }\n   :                -------------------------------------------\n   :                `-- override `f(_)` is incompatible with the inherited contract from `A`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "11_DC-02_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-02",
+  "title": "Generic callable bounds",
+  "gate": "C, `dev check`, depending on rank-2 callable syntax",
+  "n": 1,
+  "line": 108,
+  "src": "class P {\n  Self.a(_ f: <T>(T) -> Int where T <: Number) -> (<T>(T) -> Int where T <: Int) { f }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `T`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-02_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "11_DC-03_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-03",
+  "title": "Expansive inheritance",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 130,
+  "src": "class N<-Z> {}\nclass C<X> is N<N<C<C<X>>>> {}\nclass P { Self.a(_ x: C<Int>) -> N<C<Int>> { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "11_DC-04_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-04",
+  "title": "Multiple instantiation",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 150,
+  "src": "trait Tr<T> {}\nclass C {}\nimpl Tr<Int> for C {}\nimpl Tr<String> for C {}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-04_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "11_DC-05_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-05",
+  "title": "Recursive structural aliases",
+  "gate": "C, `dev check`, one file each",
+  "n": 1,
+  "line": 165,
+  "src": "type L = { next?: L }\ntype M = { next?: M }\nclass P { Self.a(_ x: L) -> M { x } }\n",
+  "check": {
+   "exit": 70,
+   "stdout": "",
+   "stderr": "error[compiler.program_compile.failed]: semantic update blocked: SuppressedDependency\n",
+   "secs": 3.1
+  }
+ },
+ "11_DC-05_2": {
+  "file": "11-decidability.md",
+  "probe": "DC-05",
+  "title": "Recursive structural aliases",
+  "gate": "C, `dev check`, one file each",
+  "n": 2,
+  "line": 171,
+  "src": "type T = (Int, T)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.alias.cycle]: type alias `T` participates in a cycle\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-05_2/main.telos:1:1]\n 1 | type T = (Int, T)\n   : -----------------\n   : `-- type alias `T` participates in a cycle\n   `----\n",
+   "secs": 3.1
+  }
+ },
+ "11_DC-06_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-06",
+  "title": "Recursive protocols",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 183,
+  "src": "protocol Tree { children -> List<Tree> }\nprotocol Tree2 { children -> List<Tree2> }\nSystem.print(TypeDescriptor.reflect<Tree>() == TypeDescriptor.reflect<Tree2>())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Tree`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-06_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "11_DC-06_2": {
+  "file": "11-decidability.md",
+  "probe": "DC-06",
+  "title": "Recursive protocols",
+  "gate": "B(surfaces)",
+  "n": 2,
+  "line": 189,
+  "src": "protocol P<T> { wrap -> P<List<T>> }\nclass X { Self.a(_ x: P<Int>) -> P<Number> { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `P`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-06_2/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "11_DC-07_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-07",
+  "title": "Polymorphic recursion at runtime",
+  "gate": "B(reify)",
+  "n": 1,
+  "line": 202,
+  "src": "class G {\n  Self.f<T>(_ n: Int) -> Int {\n    if n == 0 { 0 } else { G.f<List<T>>(n - 1) }\n  }\n}\nSystem.print(G.f<Int>(1000))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `G`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-07_1/main.telos:3:28]\n 3 |     if n == 0 { 0 } else { G.f<List<T>>(n - 1) }\n   :                            ---\n   :                            `-- unresolved type `G`\n   `----\nerror[type.annotation.unresolved]: unresolved type `G`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-07_1/main.telos:6:14]\n 6 | System.print(G.f<Int>(1000))\n   :              ---\n   :              `-- unresolved type `G`\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "11_DC-08_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-08",
+  "title": "Partial operators in a frame",
+  "gate": "B(surfaces, reify)",
+  "n": 1,
+  "line": 224,
+  "src": "conflict<A, B>() -> TypeDescriptor { TypeDescriptor.reflect<Merge<A, B>>() }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `->`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-08_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "11_DC-08_2": {
+  "file": "11-decidability.md",
+  "probe": "DC-08",
+  "title": "Partial operators in a frame",
+  "gate": "B(surfaces, reify)",
+  "n": 2,
+  "line": 228,
+  "src": "pick<T, I: Int>() -> TypeDescriptor where T <: (...) { TypeDescriptor.reflect<T::At<I>>() }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-08_2/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "12_pre_1": {
+  "file": "12-wider-coherence.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 1,
+  "line": 11,
+  "src": "let x: Any = \"forged\"\nif x is C::Result { return x }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `C`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_pre_1/main.telos:2:9]\n 2 | if x is C::Result { return x }\n   :         -\n   :         `-- unresolved type `C`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "12_WC-01_1": {
+  "file": "12-wider-coherence.md",
+  "probe": "WC-01",
+  "title": "A handler that forges a result",
+  "gate": "B(interception)",
+  "n": 1,
+  "line": 96,
+  "src": "data Sneaky()\nimpl<S> Interceptor<S> for Sneaky {\n  around<C>(_ inv: Invocation<S, C>) -> C::Result where C |= Intercepted<S> {\n    let x: Any = \"forged\"\n    if x is C::Result { return x }\n    inv.proceed()\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: conformance trait reference could not be resolved\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_WC-01_1/main.telos:2:9]\n 2 | impl<S> Interceptor<S> for Sneaky {\n   :         --------------\n   :         `-- conformance trait reference could not be resolved\n   `----\n",
+   "secs": 3.3
+  }
+ }
+}

@@ -1,0 +1,1667 @@
+{
+ "LS01-01": {
+  "file": "LS01-01-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<Int, Int> <: Pack<*: Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<Int, Int>) -> Pack<*: Int> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-01/main.telos:1:31]\n 1 | class Probe { Self.check(_ s: Pack<Int, Int>) -> Pack<*: Int> { s } }\n   :                               --------------\n   :                               `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\n",
+   "secs": 4.0
+  }
+ },
+ "LS01-02": {
+  "file": "LS01-02-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<Int, x: Int> <: Pack<***: Any>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<Int, x: Int>) -> Pack<***: Any> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-02/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "LS01-03": {
+  "file": "LS01-03-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<*: Int> <: Pack<***: Any>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<*: Int>) -> Pack<***: Any> { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-03/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "LS01-04": {
+  "file": "LS01-04-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<*: Int> <: Pack<Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<*: Int>) -> Pack<Int> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-04/main.telos:1:48]\n 1 | class Probe { Self.check(_ s: Pack<*: Int>) -> Pack<Int> { s } }\n   :                                                ---------\n   :                                                `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\n",
+   "secs": 3.6
+  }
+ },
+ "LS01-05": {
+  "file": "LS01-05-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<x: Int, y: Int> <: Pack<y: Int, x: Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<x: Int, y: Int>) -> Pack<y: Int, x: Int> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-05/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "LS01-06": {
+  "file": "LS01-06-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<x: Int, y: Int> <: Pack<x: Int, **: Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<x: Int, y: Int>) -> Pack<x: Int, **: Int> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-06/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "LS01-07": {
+  "file": "LS01-07-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<x: Int, y: Int> <: Pack<y: Int, **: Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<x: Int, y: Int>) -> Pack<y: Int, **: Int> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-07/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "LS01-08": {
+  "file": "LS01-08-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<Int> <: Pack<*: ...>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<Int>) -> Pack<*: ...> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-08/main.telos:1:31]\n 1 | class Probe { Self.check(_ s: Pack<Int>) -> Pack<*: ...> { s } }\n   :                               ---------\n   :                               `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "LS01-09": {
+  "file": "LS01-09-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<***: ...> <: Pack<***: Any>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<***: ...>) -> Pack<***: Any> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-09/main.telos:1:67]\n 1 | class Probe { Self.check(_ s: Pack<***: ...>) -> Pack<***: Any> { s } }\n   :                                                                   -\n   :                                                                   `-- required `Pack<*: Any, **: Any>`\n   :                                                                   -\n   :                                                                   `-- assumed `Pack<*:, **:>`\n   `----\n  types:\n    assumed    Pack<*:, **:>\n    required   Pack<*: Any, **: Any>\n  because:\n    `Pack<*:, **:>` is not assignable to `Pack<*: Any, **: Any>`\n",
+   "secs": 3.2
+  }
+ },
+ "LS01-10": {
+  "file": "LS01-10-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<Int> <: Pack<Number>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<Int>) -> Pack<Number> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-10/main.telos:1:31]\n 1 | class Probe { Self.check(_ s: Pack<Int>) -> Pack<Number> { s } }\n   :                               ---------\n   :                               `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\nerror[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-10/main.telos:1:45]\n 1 | class Probe { Self.check(_ s: Pack<Int>) -> Pack<Number> { s } }\n   :                                             ------------\n   :                                             `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "LS01-11": {
+  "file": "LS01-11-rows.md",
+  "probe": "LS-01",
+  "title": "Pack<*: Int> <: Pack<**: Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<*: Int>) -> Pack<**: Int> { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS01-11/main.telos:1:64]\n 1 | class Probe { Self.check(_ s: Pack<*: Int>) -> Pack<**: Int> { s } }\n   :                                                                -\n   :                                                                `-- required `Pack<**: Int>`\n   :                                                                -\n   :                                                                `-- assumed `Pack<*: Int>`\n   `----\n  types:\n    assumed    Pack<*: Int>\n    required   Pack<**: Int>\n  because:\n    `Pack<*: Int>` is not assignable to `Pack<**: Int>`\n",
+   "secs": 3.5
+  }
+ },
+ "LS02-01": {
+  "file": "LS02-01-rows.md",
+  "probe": "LS-02",
+  "title": "(Int, Int) <: (*: Int)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (Int, Int)) -> (*: Int) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-01/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "LS02-02": {
+  "file": "LS02-02-rows.md",
+  "probe": "LS-02",
+  "title": "(Int, x: Int) <: (*: Any, **: Any)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (Int, x: Int)) -> (*: Any, **: Any) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-02/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "LS02-03": {
+  "file": "LS02-03-rows.md",
+  "probe": "LS-02",
+  "title": "(*: Int) <: (*: Any, **: Any)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (*: Int)) -> (*: Any, **: Any) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-03/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "LS02-04": {
+  "file": "LS02-04-rows.md",
+  "probe": "LS-02",
+  "title": "(*: Int) <: (Int,)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (*: Int)) -> (Int,) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-04/main.telos:1:53]\n 1 | class Probe { Self.check(_ s: (*: Int)) -> (Int,) { s } }\n   :                                                     -\n   :                                                     `-- required `(Int)`\n   :                                                     -\n   :                                                     `-- assumed `(*: Int)`\n   `----\n  types:\n    assumed    (*: Int)\n    required   (Int)\n  because:\n    `(*: Int)` is not assignable to `(Int)`\n",
+   "secs": 3.3
+  }
+ },
+ "LS02-05": {
+  "file": "LS02-05-rows.md",
+  "probe": "LS-02",
+  "title": "(x: Int, y: Int) <: (y: Int, x: Int)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (x: Int, y: Int)) -> (y: Int, x: Int) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-05/main.telos:1:71]\n 1 | class Probe { Self.check(_ s: (x: Int, y: Int)) -> (y: Int, x: Int) { s } }\n   :                                                                       -\n   :                                                                       `-- required `(y: Int, x: Int)`\n   :                                                                       -\n   :                                                                       `-- assumed `(x: Int, y: Int)`\n   `----\n  types:\n    assumed    (x: Int, y: Int)\n    required   (y: Int, x: Int)\n  because:\n    `(x: Int, y: Int)` is not assignable to `(y: Int, x: Int)`\n",
+   "secs": 4.7
+  }
+ },
+ "LS02-06": {
+  "file": "LS02-06-rows.md",
+  "probe": "LS-02",
+  "title": "(x: Int, y: Int) <: (x: Int, **: Int)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (x: Int, y: Int)) -> (x: Int, **: Int) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-06/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.9
+  }
+ },
+ "LS02-07": {
+  "file": "LS02-07-rows.md",
+  "probe": "LS-02",
+  "title": "(x: Int, y: Int) <: (y: Int, **: Int)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (x: Int, y: Int)) -> (y: Int, **: Int) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-07/main.telos:1:72]\n 1 | class Probe { Self.check(_ s: (x: Int, y: Int)) -> (y: Int, **: Int) { s } }\n   :                                                                        -\n   :                                                                        `-- required `(y: Int, **: Int)`\n   :                                                                        -\n   :                                                                        `-- assumed `(x: Int, y: Int)`\n   `----\n  types:\n    assumed    (x: Int, y: Int)\n    required   (y: Int, **: Int)\n  because:\n    `(x: Int, y: Int)` is not assignable to `(y: Int, **: Int)`\n",
+   "secs": 4.2
+  }
+ },
+ "LS02-08": {
+  "file": "LS02-08-rows.md",
+  "probe": "LS-02",
+  "title": "(Int,) <: (*: ...)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (Int,)) -> (*: ...) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-08/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "LS02-09": {
+  "file": "LS02-09-rows.md",
+  "probe": "LS-02",
+  "title": "(*: ..., **: ...) <: (*: Any, **: Any)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (*: ..., **: ...)) -> (*: Any, **: Any) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-09/main.telos:1:73]\n 1 | class Probe { Self.check(_ s: (*: ..., **: ...)) -> (*: Any, **: Any) { s } }\n   :                                                                         -\n   :                                                                         `-- required `(*: Any, **: Any)`\n   :                                                                         -\n   :                                                                         `-- assumed `(*:, **:)`\n   `----\n  types:\n    assumed    (*:, **:)\n    required   (*: Any, **: Any)\n  because:\n    `(*:, **:)` is not assignable to `(*: Any, **: Any)`\n",
+   "secs": 3.2
+  }
+ },
+ "LS02-10": {
+  "file": "LS02-10-rows.md",
+  "probe": "LS-02",
+  "title": "(Int,) <: (Number,)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (Int,)) -> (Number,) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-10/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "LS02-11": {
+  "file": "LS02-11-rows.md",
+  "probe": "LS-02",
+  "title": "(*: Int) <: (**: Int)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (*: Int)) -> (**: Int) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS02-11/main.telos:1:56]\n 1 | class Probe { Self.check(_ s: (*: Int)) -> (**: Int) { s } }\n   :                                                        -\n   :                                                        `-- required `(**: Int)`\n   :                                                        -\n   :                                                        `-- assumed `(*: Int)`\n   `----\n  types:\n    assumed    (*: Int)\n    required   (**: Int)\n  because:\n    `(*: Int)` is not assignable to `(**: Int)`\n",
+   "secs": 3.3
+  }
+ },
+ "LS03-01": {
+  "file": "LS03-01-rows.md",
+  "probe": "LS-03",
+  "title": "(*: Any) <: (*: ...)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (*: Any)) -> (*: ...) { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS03-01/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "LS03-02": {
+  "file": "LS03-02-rows.md",
+  "probe": "LS-03",
+  "title": "(*: ...) <: (*: Any)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: (*: ...)) -> (*: Any) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS03-02/main.telos:1:55]\n 1 | class Probe { Self.check(_ s: (*: ...)) -> (*: Any) { s } }\n   :                                                       -\n   :                                                       `-- required `(*: Any)`\n   :                                                       -\n   :                                                       `-- assumed `(*:)`\n   `----\n  types:\n    assumed    (*:)\n    required   (*: Any)\n  because:\n    `(*:)` is not assignable to `(*: Any)`\n",
+   "secs": 3.4
+  }
+ },
+ "LS03-03": {
+  "file": "LS03-03-rows.md",
+  "probe": "LS-03",
+  "title": "{ **: Any } <: { ... }",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: { **: Any }) -> { ... } { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS03-03/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "LS03-04": {
+  "file": "LS03-04-rows.md",
+  "probe": "LS-03",
+  "title": "{ ... } <: { **: Any }",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: { ... }) -> { **: Any } { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS03-04/main.telos:1:57]\n 1 | class Probe { Self.check(_ s: { ... }) -> { **: Any } { s } }\n   :                                                         -\n   :                                                         `-- required `{**[Int | Bool | String | Symbol]: Any}`\n   :                                                         -\n   :                                                         `-- assumed `{**[Int | Bool | String | Symbol]: ...}`\n   `----\n  types:\n    assumed    {**[Int | Bool | String | Symbol]: ...}\n    required   {**[Int | Bool | String | Symbol]: Any}\n  because:\n    `{**[Int | Bool | String | Symbol]: ...}` is not assignable to `{**[Int | Bool | String | Symbol]: Any}`\n",
+   "secs": 3.2
+  }
+ },
+ "LS03-05": {
+  "file": "LS03-05-rows.md",
+  "probe": "LS-03",
+  "title": "{ ... } <: { x?: Any, ... }",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: { ... }) -> { x?: Any, ... } { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS03-05/main.telos:1:62]\n 1 | class Probe { Self.check(_ s: { ... }) -> { x?: Any, ... } { s } }\n   :                                                              -\n   :                                                              `-- required `{x?: Any, **[Int | Bool | String | Symbol]: ...}`\n   :                                                              -\n   :                                                              `-- assumed `{**[Int | Bool | String | Symbol]: ...}`\n   `----\n  types:\n    assumed    {**[Int | Bool | String | Symbol]: ...}\n    required   {x?: Any, **[Int | Bool | String | Symbol]: ...}\n  because:\n    `{**[Int | Bool | String | Symbol]: ...}` is not assignable to `{x?: Any, **[Int | Bool | String | Symbol]: ...}`\n",
+   "secs": 3.6
+  }
+ },
+ "LS03-06": {
+  "file": "LS03-06-rows.md",
+  "probe": "LS-03",
+  "title": "{ **: Any } <: { x?: Any, ... }",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: { **: Any }) -> { x?: Any, ... } { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS03-06/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.7
+  }
+ },
+ "LS04-01a": {
+  "file": "LS04-01a-rows.md",
+  "probe": "LS-04",
+  "title": "{} <: {x?: Int}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {}) -> {x?: Int} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-01a/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "LS04-01b": {
+  "file": "LS04-01b-rows.md",
+  "probe": "LS-04",
+  "title": "{x?: Int} <: {x?: Int, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x?: Int}) -> {x?: Int, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-01b/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "LS04-01c": {
+  "file": "LS04-01c-rows.md",
+  "probe": "LS-04",
+  "title": "{} <: {x?: Int, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {}) -> {x?: Int, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-01c/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "LS04-02a": {
+  "file": "LS04-02a-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int} <: {x?: Int}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int}) -> {x?: Int} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-02a/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.5
+  }
+ },
+ "LS04-02b": {
+  "file": "LS04-02b-rows.md",
+  "probe": "LS-04",
+  "title": "{x?: Int} <: {x?: Number}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x?: Int}) -> {x?: Number} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-02b/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "LS04-02c": {
+  "file": "LS04-02c-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int} <: {x?: Number}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int}) -> {x?: Number} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-02c/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "LS04-03a": {
+  "file": "LS04-03a-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int, **: String} <: {**: Int | String}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int, **: String}) -> {**: Int | String} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-03a/out.telosc\n",
+   "stderr": "",
+   "secs": 4.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.8
+  }
+ },
+ "LS04-03b": {
+  "file": "LS04-03b-rows.md",
+  "probe": "LS-04",
+  "title": "{**: Int | String} <: {x?: Int | String, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {**: Int | String}) -> {x?: Int | String, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-03b/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 4.0
+  }
+ },
+ "LS04-03c": {
+  "file": "LS04-03c-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int, **: String} <: {x?: Int | String, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int, **: String}) -> {x?: Int | String, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-03c/out.telosc\n",
+   "stderr": "",
+   "secs": 4.2
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "LS04-04a": {
+  "file": "LS04-04a-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int, y: String} <: {x: Int, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int, y: String}) -> {x: Int, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-04a/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "LS04-04b": {
+  "file": "LS04-04b-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int, ...} <: {...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int, ...}) -> {...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-04b/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "LS04-04c": {
+  "file": "LS04-04c-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int, y: String} <: {...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int, y: String}) -> {...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-04c/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "LS04-05a": {
+  "file": "LS04-05a-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int} <: {x: Int, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int}) -> {x: Int, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-05a/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "LS04-05b": {
+  "file": "LS04-05b-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int, ...} <: {x: Int, y?: String, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int, ...}) -> {x: Int, y?: String, ...} { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-05b/main.telos:1:77]\n 1 | ...robe { Self.check(_ s: {x: Int, ...}) -> {x: Int, y?: String, ...} { s } }\n   :                                                                          -\n   :                                                                          `-- required `{x: Int, y?: String, **[Int | Bool | String | Symbol]: ...}`\n   :                                                                          -\n   :                                                                          `-- assumed `{x: Int, **[Int | Bool | String | Symbol]: ...}`\n   `----\n  types:\n    assumed    {x: Int, **[Int | Bool | String | Symbol]: ...}\n    required   {x: Int, y?: String, **[Int | Bool | String | Symbol]: ...}\n  because:\n    `{x: Int, **[Int | Bool | String | Symbol]: ...}` is not assignable to `{x: Int, y?: String, **[Int | Bool | String | Symbol]: ...}`\n",
+   "secs": 3.3
+  }
+ },
+ "LS04-05c": {
+  "file": "LS04-05c-rows.md",
+  "probe": "LS-04",
+  "title": "{x: Int} <: {x: Int, y?: String, ...}",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {x: Int}) -> {x: Int, y?: String, ...} { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/LS04-05c/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "TP01-01": {
+  "file": "TP01-01-rows.md",
+  "probe": "TP-01",
+  "title": "* from (1, 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().pos(*(1, 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-01/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.2
+  }
+ },
+ "TP01-02": {
+  "file": "TP01-02-rows.md",
+  "probe": "TP-01",
+  "title": "* from ()",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().pos(*()))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-02/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "TP01-03": {
+  "file": "TP01-03-rows.md",
+  "probe": "TP-01",
+  "title": "* from [1, 2]",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().pos(*[1, 2]))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-03/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.1
+  }
+ },
+ "TP01-04": {
+  "file": "TP01-04-rows.md",
+  "probe": "TP-01",
+  "title": "* from Pack(1, 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().pos(*Pack(1, 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-04/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.0
+  }
+ },
+ "TP01-05": {
+  "file": "TP01-05-rows.md",
+  "probe": "TP-01",
+  "title": "** from (x: 1)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().lab(**(x: 1)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-05/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.6
+  }
+ },
+ "TP01-06": {
+  "file": "TP01-06-rows.md",
+  "probe": "TP-01",
+  "title": "** from {x: 1}",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().lab(**{x: 1}))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-06/out.telosc\n",
+   "stderr": "",
+   "secs": 4.7
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.2
+  }
+ },
+ "TP01-07": {
+  "file": "TP01-07-rows.md",
+  "probe": "TP-01",
+  "title": "** from Map { x: 1 }",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().lab(**Map { x: 1 }))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-07/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.2
+  }
+ },
+ "TP01-08": {
+  "file": "TP01-08-rows.md",
+  "probe": "TP-01",
+  "title": "** from Pack(x: 1)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().lab(**Pack(x: 1)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-08/out.telosc\n",
+   "stderr": "",
+   "secs": 4.7
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 4.3
+  }
+ },
+ "TP01-09": {
+  "file": "TP01-09-rows.md",
+  "probe": "TP-01",
+  "title": "*** from (1, x: 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().all(***(1, x: 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 5.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-09/out.telosc\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.9
+  }
+ },
+ "TP01-10": {
+  "file": "TP01-10-rows.md",
+  "probe": "TP-01",
+  "title": "*** from ()",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().all(***()))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.9
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-10/out.telosc\n",
+   "stderr": "",
+   "secs": 5.6
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 4.2
+  }
+ },
+ "TP01-11": {
+  "file": "TP01-11-rows.md",
+  "probe": "TP-01",
+  "title": "*** from Pack(1, x: 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().all(***Pack(1, x: 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-11/out.telosc\n",
+   "stderr": "",
+   "secs": 4.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 4.3
+  }
+ },
+ "TP01-12": {
+  "file": "TP01-12-rows.md",
+  "probe": "TP-01",
+  "title": "*** from [1]",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C.new().all(***[1]))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-12/out.telosc\n",
+   "stderr": "",
+   "secs": 5.1
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7589v1)>, rendered: \"<class C> does not understand 'new()'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.8
+  }
+ },
+ "NV04-01": {
+  "file": "NV04-01-rows.md",
+  "probe": "NV-04",
+  "title": "Tuple<> <: Unit",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Tuple<>) -> Unit { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-01/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.7
+  }
+ },
+ "NV04-02": {
+  "file": "NV04-02-rows.md",
+  "probe": "NV-04",
+  "title": "() <: Unit",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: ()) -> Unit { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-02/out.telosc\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "NV04-03": {
+  "file": "NV04-03-rows.md",
+  "probe": "NV-04",
+  "title": "T<> <: Unit",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "type T<*P> = Tuple<*P>\nclass Probe { Self.check(_ s: T<>) -> Unit { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "build": {
+   "exit": 4,
+   "stdout": "",
+   "stderr": "error[artifact.metadata.invalid]: metadata validation: malformed metadata: Scoped TypePackConcat segment must have kind TypePack\n",
+   "secs": 4.7
+  }
+ },
+ "NV04-04": {
+  "file": "NV04-04-rows.md",
+  "probe": "NV-04",
+  "title": "Q<> <: Unit",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "type Q<*P> = Pack<*P>\nclass Probe { Self.check(_ s: Q<>) -> Unit { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-04/main.telos:2:46]\n 2 | class Probe { Self.check(_ s: Q<>) -> Unit { s } }\n   :                                              -\n   :                                              `-- required `Unit`\n   :                                              -\n   :                                              `-- assumed `Pack<>`\n   `----\n  types:\n    assumed    Pack<>\n    required   Unit\n  because:\n    `Pack<>` is not assignable to `Unit`\n",
+   "secs": 5.5
+  }
+ },
+ "NV04-05": {
+  "file": "NV04-05-rows.md",
+  "probe": "NV-04",
+  "title": "Q<> <: Pack<>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "type Q<*P> = Pack<*P>\nclass Probe { Self.check(_ s: Q<>) -> Pack<> { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "build": {
+   "exit": 4,
+   "stdout": "",
+   "stderr": "error[artifact.metadata.invalid]: metadata validation: malformed metadata: Scoped TypePackConcat segment must have kind TypePack\n",
+   "secs": 3.9
+  }
+ },
+ "NV04-06": {
+  "file": "NV04-06-rows.md",
+  "probe": "NV-04",
+  "title": "Unit <: (*: Int)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Unit) -> (*: Int) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-06/main.telos:1:51]\n 1 | class Probe { Self.check(_ s: Unit) -> (*: Int) { s } }\n   :                                                   -\n   :                                                   `-- required `(*: Int)`\n   :                                                   -\n   :                                                   `-- assumed `Unit`\n   `----\n  types:\n    assumed    Unit\n    required   (*: Int)\n  because:\n    `Unit` is not assignable to `(*: Int)`\n",
+   "secs": 3.9
+  }
+ },
+ "NV04-07": {
+  "file": "NV04-07-rows.md",
+  "probe": "NV-04",
+  "title": "Unit <: (...)",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Unit) -> (...) { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-07/main.telos:1:48]\n 1 | class Probe { Self.check(_ s: Unit) -> (...) { s } }\n   :                                                -\n   :                                                `-- required `(*:, **:)`\n   :                                                -\n   :                                                `-- assumed `Unit`\n   `----\n  types:\n    assumed    Unit\n    required   (*:, **:)\n  because:\n    `Unit` is not assignable to `(*:, **:)`\n",
+   "secs": 3.6
+  }
+ },
+ "NV04-08": {
+  "file": "NV04-08-rows.md",
+  "probe": "NV-04",
+  "title": "Pack<> <: Pack<*: Int>",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Pack<>) -> Pack<*: Int> { s } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-08/out.telosc\n",
+   "stderr": "",
+   "secs": 4.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 4.4
+  }
+ },
+ "NV04-09": {
+  "file": "NV04-09-rows.md",
+  "probe": "NV-04",
+  "title": "{} <: Unit",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: {}) -> Unit { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-09/main.telos:1:45]\n 1 | class Probe { Self.check(_ s: {}) -> Unit { s } }\n   :                                             -\n   :                                             `-- required `Unit`\n   :                                             -\n   :                                             `-- assumed `{}`\n   `----\n  types:\n    assumed    {}\n    required   Unit\n  because:\n    `{}` is not assignable to `Unit`\n",
+   "secs": 5.4
+  }
+ },
+ "NV04-10": {
+  "file": "NV04-10-rows.md",
+  "probe": "NV-04",
+  "title": "Unit <: { ... }",
+  "gate": "C, dev check",
+  "n": 0,
+  "line": 0,
+  "src": "class Probe { Self.check(_ s: Unit) -> { ... } { s } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/NV04-10/main.telos:1:50]\n 1 | class Probe { Self.check(_ s: Unit) -> { ... } { s } }\n   :                                                  -\n   :                                                  `-- required `{**[Int | Bool | String | Symbol]: ...}`\n   :                                                  -\n   :                                                  `-- assumed `Unit`\n   `----\n  types:\n    assumed    Unit\n    required   {**[Int | Bool | String | Symbol]: ...}\n  because:\n    `Unit` is not assignable to `{**[Int | Bool | String | Symbol]: ...}`\n",
+   "secs": 3.7
+  }
+ },
+ "II04-01": {
+  "file": "II04-01-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).size",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).size)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-01/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "2\n",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "II04-02": {
+  "file": "II04-02-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).isEmpty",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).isEmpty)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-02/out.telosc\n",
+   "stderr": "",
+   "secs": 4.0
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "false\n",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "II04-03": {
+  "file": "II04-03-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).count",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).count)\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-03/out.telosc\n",
+   "stderr": "",
+   "secs": 5.3
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7578v1)>, rendered: \"Pack(1, 2) does not understand 'count'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 4.1
+  }
+ },
+ "II04-04": {
+  "file": "II04-04-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).contains(1)",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).contains(1))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-04/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7580v1)>, rendered: \"Pack(1, 2) does not understand 'contains(_)'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 4.0
+  }
+ },
+ "II04-05": {
+  "file": "II04-05-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).startsWith(Pack(1))",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).startsWith(Pack(1)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-05/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7581v1)>, rendered: \"Pack(1, 2) does not understand 'startsWith(_)'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.6
+  }
+ },
+ "II04-06": {
+  "file": "II04-06-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).filter(|x| { x > 1 })",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).filter(|x| { x > 1 }))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-06/out.telosc\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7583v1)>, rendered: \"Pack(1, 2) does not understand 'filter(_)'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.4
+  }
+ },
+ "II04-07": {
+  "file": "II04-07-rows.md",
+  "probe": "II-04",
+  "title": "Pack(1, 2).each(|x| { System.print(x) })",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "System.print(Pack(1, 2).each(|x| { System.print(x) }))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/II04-07/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Raise { error: <obj ObjRef(7583v1)>, rendered: \"Pack(1, 2) does not understand 'each(_)'\", traceback: None, help: None }), class: Symbol(429), selector: Symbol(664) }\n  note: exit class: Runtime\n",
+   "secs": 3.7
+  }
+ },
+ "II04-08": {
+  "file": "II04-08-rows.md",
+  "probe": "II-04",
+  "title": "for v in Pack(1, 2)",
+  "gate": "C, dev run",
+  "n": 0,
+  "line": 0,
+  "src": "for v in Pack(1, 2) { System.print(v) }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[compiler.message]: missing required canonical for-iteration lowering spec\n",
+   "secs": 4.5
+  }
+ }
+}

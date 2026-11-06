@@ -1,0 +1,326 @@
+{
+ "TP01-01_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] * from (1, 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().pos(*(1, 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-01_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "2\n",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "TP01-02_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] * from ()",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().pos(*()))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-02_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "0\n",
+   "stderr": "",
+   "secs": 3.5
+  }
+ },
+ "TP01-03_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] * from [1, 2]",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().pos(*[1, 2]))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-03_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "2\n",
+   "stderr": "",
+   "secs": 3.8
+  }
+ },
+ "TP01-04_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] * from Pack(1, 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().pos(*Pack(1, 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-04_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.6
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: Runtime(NonIterableStarOperand { found: \"object\" })\n  note: exit class: Runtime\n",
+   "secs": 3.3
+  }
+ },
+ "TP01-05_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] ** from (x: 1)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().lab(**(x: 1)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-05_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "1\n",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "TP01-06_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] ** from {x: 1}",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().lab(**{x: 1}))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-06_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "1\n",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "TP01-07_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] ** from Map { x: 1 }",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().lab(**Map { x: 1 }))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-07_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "1\n",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "TP01-08_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] ** from Pack(x: 1)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().lab(**Pack(x: 1)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-08_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "1\n",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "TP01-09_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] *** from (1, x: 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().all(***(1, x: 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-09_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.3
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "2\n",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "TP01-10_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] *** from ()",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().all(***()))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-10_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 3.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "0\n",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "TP01-11_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] *** from Pack(1, x: 2)",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().all(***Pack(1, x: 2)))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-11_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "2\n",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "TP01-12_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "[row] *** from [1]",
+  "gate": "C, dev check and dev run",
+  "n": 0,
+  "line": 0,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().all(***[1]))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/TP01-12_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 5.1
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: Runtime(InvalidStarStarStarOperand { found: \"object\" })\n  note: exit class: Runtime\n",
+   "secs": 3.7
+  }
+ }
+}

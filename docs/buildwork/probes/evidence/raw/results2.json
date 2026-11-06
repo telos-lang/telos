@@ -1,0 +1,1391 @@
+{
+ "10_II-03_2": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-03",
+  "title": "Index domain",
+  "gate": "C, both modes",
+  "n": 2,
+  "line": 107,
+  "src": "System.print((1, x: \"a\")[1])\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-03_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "a\n",
+   "stderr": "",
+   "secs": 3.0
+  }
+ },
+ "10_II-03_3": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-03",
+  "title": "Index domain",
+  "gate": "C, both modes",
+  "n": 3,
+  "line": 111,
+  "src": "class P { Self.b(_ x: (Int, x: String)::At<-1>) -> String { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-03_3/out.telosc\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "10_II-05_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-05",
+  "title": "Rest fixture as written",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 143,
+  "src": "class Adder {\n  sum(_ a: Int, _ b: Int) -> Int { return -1 }\n  sum(*numbers: PositionalPack<Int>) -> Int {\n    let mut total = 0\n    numbers.each(|n| { total = total + n })\n    return total\n  }\n}\nlet a = Adder.new()\nSystem.print(a.sum(1, 2))\nSystem.print(a.sum(1, 2, 3))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-05_1/main.telos:3:17]\n 3 |   sum(*numbers: PositionalPack<Int>) -> Int {\n   :                 --------------\n   :                 `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 3.5
+  }
+ },
+ "10_II-06_1": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-06",
+  "title": "Pack views",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 165,
+  "src": "let p = Pack(1, 2, x: 3)\nmatch p.positionalView {\n  PositionalPackView::Entry(v, rest) => {\n    System.print(v)\n    System.print(rest.positionalSize)\n    System.print(rest.labeledSize)\n  }\n  PositionalPackView::Empty => System.print(\"empty\")\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[match.pattern_unresolved]: cannot resolve explicit variant owner `PositionalPackView::Entry`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:3:3]\n 3 |   PositionalPackView::Entry(v, rest) => {\n   :   ----------------------------------\n   :   `-- cannot resolve explicit variant owner `PositionalPackView::Entry`\n   `----\nerror[match.pattern_unresolved]: cannot resolve explicit variant owner `PositionalPackView::Empty`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:8:3]\n 8 |   PositionalPackView::Empty => System.print(\"empty\")\n   :   -------------------------\n   :   `-- cannot resolve explicit variant owner `PositionalPackView::Empty`\n   `----\nerror[match.analysis.blocked]: match analysis could not establish executable coverage\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:2:1]\n 2 | match p.positionalView {\n   : ------------------------\n   : `-- match analysis could not establish executable coverage (spans 8 lines)\n   `----\n  because:\n    coverage proof blocked: UnknownType(DynamicMessageSend)\n  note: coverage proof blocked: UnknownType(DynamicMessageSend)\nerror[name.unresolved]: unresolved name `v`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:4:18]\n 4 |     System.print(v)\n   :                  -\n   :                  `-- unresolved name `v`\n   `----\nerror[name.unresolved]: unresolved name `rest`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:5:18]\n 5 |     System.print(rest.positionalSize)\n   :                  ----\n   :                  `-- unresolved name `rest`\n   `----\nerror[name.unresolved]: unresolved name `rest`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-06_1/main.telos:6:18]\n 6 |     System.print(rest.labeledSize)\n   :                  ----\n   :                  `-- unresolved name `rest`\n   `----\n",
+   "secs": 4.8
+  }
+ },
+ "11_DC-01_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-01",
+  "title": "Override bounds",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 96,
+  "src": "class A { f<T>(_ x: T) -> Int where T <: Int { 0 } }\nclass B is A { f<T>(_ x: T) -> Int where T <: Number { 0 } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `f(_)` is incompatible with the inherited contract from `A`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-01_1/main.telos:2:16]\n 2 | class B is A { f<T>(_ x: T) -> Int where T <: Number { 0 } }\n   :                -------------------------------------------\n   :                `-- override `f(_)` is incompatible with the inherited contract from `A`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "11_DC-02_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-02",
+  "title": "Generic callable bounds",
+  "gate": "C, `dev check`, depending on rank-2 callable syntax",
+  "n": 1,
+  "line": 108,
+  "src": "class P {\n  Self.a(_ f: <T>(T) -> Int where T <: Number) -> (<T>(T) -> Int where T <: Int) { f }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `T`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-02_1/main.telos\n",
+   "secs": 3.3
+  }
+ },
+ "11_DC-03_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-03",
+  "title": "Expansive inheritance",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 130,
+  "src": "class N<-Z> {}\nclass C<X> is N<N<C<C<X>>>> {}\nclass P { Self.a(_ x: C<Int>) -> N<C<Int>> { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.7
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-03_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.4
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.9
+  }
+ },
+ "11_DC-04_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-04",
+  "title": "Multiple instantiation",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 150,
+  "src": "trait Tr<T> {}\nclass C {}\nimpl Tr<Int> for C {}\nimpl Tr<String> for C {}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-04_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.7
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "11_DC-05_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-05",
+  "title": "Recursive structural aliases",
+  "gate": "C, `dev check`, one file each",
+  "n": 1,
+  "line": 165,
+  "src": "type L = { next?: L }\ntype M = { next?: M }\nclass P { Self.a(_ x: L) -> M { x } }\n",
+  "check": {
+   "exit": 70,
+   "stdout": "",
+   "stderr": "error[compiler.program_compile.failed]: semantic update blocked: SuppressedDependency\n",
+   "secs": 3.1
+  }
+ },
+ "11_DC-05_2": {
+  "file": "11-decidability.md",
+  "probe": "DC-05",
+  "title": "Recursive structural aliases",
+  "gate": "C, `dev check`, one file each",
+  "n": 2,
+  "line": 171,
+  "src": "type T = (Int, T)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.alias.cycle]: type alias `T` participates in a cycle\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-05_2/main.telos:1:1]\n 1 | type T = (Int, T)\n   : -----------------\n   : `-- type alias `T` participates in a cycle\n   `----\n",
+   "secs": 3.6
+  }
+ },
+ "11_DC-06_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-06",
+  "title": "Recursive protocols",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 183,
+  "src": "protocol Tree { children -> List<Tree> }\nprotocol Tree2 { children -> List<Tree2> }\nSystem.print(TypeDescriptor.reflect<Tree>() == TypeDescriptor.reflect<Tree2>())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Tree`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-06_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "11_DC-06_2": {
+  "file": "11-decidability.md",
+  "probe": "DC-06",
+  "title": "Recursive protocols",
+  "gate": "B(surfaces)",
+  "n": 2,
+  "line": 189,
+  "src": "protocol P<T> { wrap -> P<List<T>> }\nclass X { Self.a(_ x: P<Int>) -> P<Number> { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `P`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-06_2/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "11_DC-07_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-07",
+  "title": "Polymorphic recursion at runtime",
+  "gate": "B(reify)",
+  "n": 1,
+  "line": 202,
+  "src": "class G {\n  Self.f<T>(_ n: Int) -> Int {\n    if n == 0 { 0 } else { G.f<List<T>>(n - 1) }\n  }\n}\nSystem.print(G.f<Int>(1000))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `G`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-07_1/main.telos:3:28]\n 3 |     if n == 0 { 0 } else { G.f<List<T>>(n - 1) }\n   :                            ---\n   :                            `-- unresolved type `G`\n   `----\nerror[type.annotation.unresolved]: unresolved type `G`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-07_1/main.telos:6:14]\n 6 | System.print(G.f<Int>(1000))\n   :              ---\n   :              `-- unresolved type `G`\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "11_DC-08_1": {
+  "file": "11-decidability.md",
+  "probe": "DC-08",
+  "title": "Partial operators in a frame",
+  "gate": "B(surfaces, reify)",
+  "n": 1,
+  "line": 224,
+  "src": "conflict<A, B>() -> TypeDescriptor { TypeDescriptor.reflect<Merge<A, B>>() }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `->`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-08_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "11_DC-08_2": {
+  "file": "11-decidability.md",
+  "probe": "DC-08",
+  "title": "Partial operators in a frame",
+  "gate": "B(surfaces, reify)",
+  "n": 2,
+  "line": 228,
+  "src": "pick<T, I: Int>() -> TypeDescriptor where T <: (...) { TypeDescriptor.reflect<T::At<I>>() }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/11_DC-08_2/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "12_pre_1": {
+  "file": "12-wider-coherence.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 1,
+  "line": 11,
+  "src": "let x: Any = \"forged\"\nif x is C::Result { return x }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `C`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_pre_1/main.telos:2:9]\n 2 | if x is C::Result { return x }\n   :         -\n   :         `-- unresolved type `C`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "12_WC-01_1": {
+  "file": "12-wider-coherence.md",
+  "probe": "WC-01",
+  "title": "A handler that forges a result",
+  "gate": "B(interception)",
+  "n": 1,
+  "line": 96,
+  "src": "data Sneaky()\nimpl<S> Interceptor<S> for Sneaky {\n  around<C>(_ inv: Invocation<S, C>) -> C::Result where C |= Intercepted<S> {\n    let x: Any = \"forged\"\n    if x is C::Result { return x }\n    inv.proceed()\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: conformance trait reference could not be resolved\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_WC-01_1/main.telos:2:9]\n 2 | impl<S> Interceptor<S> for Sneaky {\n   :         --------------\n   :         `-- conformance trait reference could not be resolved\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "12_WC-07_1": {
+  "file": "12-wider-coherence.md",
+  "probe": "WC-07",
+  "title": "`None` under different expected types",
+  "gate": "B(reify)",
+  "n": 1,
+  "line": 213,
+  "src": "let a: Option<Int> = None\nlet b: Option<String> = None\nSystem.print(a == b)\nSystem.print(a is Option<String>)\nSystem.print(TypeDescriptor.of(a) == TypeDescriptor.of(b))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type-test.erased-specialization]: cannot test this value against `Option<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_WC-07_1/main.telos:4:14]\n 4 | System.print(a is Option<String>)\n   :              -------------------\n   :              `-- cannot test this value against `Option<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   `----\nerror[name.unresolved]: unresolved name `TypeDescriptor`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_WC-07_1/main.telos:5:14]\n 5 | System.print(TypeDescriptor.of(a) == TypeDescriptor.of(b))\n   :              --------------\n   :              `-- unresolved name `TypeDescriptor`\n   `----\nerror[name.unresolved]: unresolved name `TypeDescriptor`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_WC-07_1/main.telos:5:38]\n 5 | System.print(TypeDescriptor.of(a) == TypeDescriptor.of(b))\n   :                                      --------------\n   :                                      `-- unresolved name `TypeDescriptor`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "12_WC-08_1": {
+  "file": "12-wider-coherence.md",
+  "probe": "WC-08",
+  "title": "Narrowing against `Dynamic`",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 233,
+  "src": "class A { f(_ x: Dynamic) -> Dynamic { x } }\nclass B is A { f(_ x: Int) -> Int { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/12_WC-08_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "13_pre_1": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 1,
+  "line": 14,
+  "src": "logged<***A, R>(_ f: (***A) -> R) -> (***A) -> R {\n  |***args| {\n    System.print(\"call\")\n    f(***args)\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `f`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "13_pre_2": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 2,
+  "line": 38,
+  "src": "partial<A, *Rest, R>(_ f: (A, *Rest) -> R, _ a: A) -> (*Rest) -> R {\n  |*rest| { f(a, *rest) }\n}\n\nlet add3 = |x: Int, y: Int, z: Int| { x + y + z }\nlet add1 = partial(add3, 1)\nSystem.print(add1.call(2, 3))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `f`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_2/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "13_pre_3": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 3,
+  "line": 60,
+  "src": "data ForceFlag<L: Symbol>(_ value: Bool)\nimpl<S, L: Symbol> Interceptor<S> for ForceFlag<L> {\n  around<C>(_ inv: Invocation<S, C>) -> C::Result where C |= Intercepted<S> {\n    // rewrite label L to value, if this route has it\n    ???\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \"true\" or \"false\" or \"nil\" or \"module\" or \"self\" or \"super\" or identifier or string or number or \"(\" or \"not\" or \"-\" or \"|\" or \"{\" before the unexpected token\n  context:\n    found: `??`\n    expected: \"true\", \"false\", \"nil\", \"module\", \"self\", \"super\", identifier, string, number, \"(\", \"not\", \"-\", \"|\", \"{\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_3/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "13_pre_4": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 4,
+  "line": 84,
+  "src": "mapEntries<***Es, F: Type -> Type>(_ t: Tuple<***Es>, _ f: <T>(T) -> F<T>) -> Tuple<***Es>::Map<F> {\n  ???\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \">\" before the unexpected token\n  context:\n    found: `:`\n    expected: \">\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_4/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "13_pre_5": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 5,
+  "line": 103,
+  "src": "intrinsic data PackView<P> {\n  Empty where P == Pack<>\n  Entry<H, *Ts>(_ head: H, _ rest: Pack<*Ts>) where P == Pack<H, *Ts>\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unsupported]: generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_5/main.telos:3:58]\n 3 |   Entry<H, *Ts>(_ head: H, _ rest: Pack<*Ts>) where P == Pack<H, *Ts>\n   :                                                          ------------\n   :                                                          `-- generic pack contributions require an explicit `*`, `**`, or `***` expansion\n   `----\nerror[type.annotation.unresolved]: unresolved type `H`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_5/main.telos:3:25]\n 3 |   Entry<H, *Ts>(_ head: H, _ rest: Pack<*Ts>) where P == Pack<H, *Ts>\n   :                         -\n   :                         `-- unresolved type `H`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Ts`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_5/main.telos:3:42]\n 3 |   Entry<H, *Ts>(_ head: H, _ rest: Pack<*Ts>) where P == Pack<H, *Ts>\n   :                                          --\n   :                                          `-- unresolved type `Ts`\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "13_pre_6": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 6,
+  "line": 114,
+  "src": "withId<**R>(_ r: { **R }, _ id: Int) -> { id: Int, **R } {\n  { **r, id: id }\n}\n\ntype Partial<T> = T::Surface::AllOptional          // protocol only today\n\npatch<**R>(_ base: { **R }, _ changes: Partial<{ **R }>) -> { **R } { ??? }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `r`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_6/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "13_pre_7": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 7,
+  "line": 139,
+  "src": "class Remote {\n  private let client: Client\n\n  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: ...> {\n    match message.selector.kind {\n      SelectorKind::Setter => {\n        client.write(message.selector.toString, message.assigned.get())\n        ()                                          // ??? R\n      }\n      SelectorKind::Method => {\n        let args = message.decode<Pack<String, retries: Int>>().get()\n        client.call(message.selector, args).decode<R>().get()\n      }\n      _ => super.doesNotUnderstand(message)\n    }\n  }\n}\n\nlet r: Dynamic = Remote(client)\nr.timeout = 5\nlet v: Int = r.fetch(\"k\", retries: 2)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.message]: `let` is not field syntax; use `_field` for an immutable field or `mut _field` for a mutable field\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_7/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "13_pre_8": {
+  "file": "13-usage-sketches.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 8,
+  "line": 181,
+  "src": "zipAll<*Ts>(*sources: *(Ts::Map<List>)) -> List<Tuple<*Ts>> { ??? }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `:`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/13_pre_8/main.telos\n",
+   "secs": 4.3
+  }
+ },
+ "14_pre_1": {
+  "file": "14-proto-core.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 1,
+  "line": 61,
+  "src": "type Late<T> = () -> T\n\nclass Knot<T> {\n  mut _value: Option<T>\n  init Self() { _value = Option::None }\n  tie(_ value: T) -> Unit { _value = Option::Some(value) }\n  get() -> T { _value.unwrap }\n}\n\ndata Proto<Me, S>(build: (Late<Me>) -> S)\n\nclass Protos {\n  // Class-side because of PC-05. This body is rejected until PC-06 is fixed.\n  Self.make<Me, S>(_ p: Proto<Me, S>) -> S where S <: Me {\n    let knot = Knot<S>()\n    let object = p.build.call(|| { knot.get() })\n    knot.tie(object)\n    object\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.call.argument_mismatch]: argument conflicts with parameter type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_pre_1/main.telos:16:31]\n16 |     let object = p.build.call(|| { knot.get() })\n   :                               -----------------\n   :                               `-- required `() -> Me`\n   :                               -----------------\n   :                               `-- proven `() -> S`\n   `----\n  types:\n    proven     () -> S\n    required   () -> Me\n  because:\n    `() -> S` is not assignable to `() -> Me`\n    this context requires `() -> Me` (CallableSignature)\n    argument 1 produces `() -> S`; parameter requires `() -> Me`\n",
+   "secs": 3.5
+  }
+ },
+ "14_PC-01_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-01",
+  "title": "Late self and resend",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 93,
+  "src": "// prelude\ntype Greeter = { greet: () -> String, name: () -> String }\ntype NameR = { name: () -> String, ... }\nclass Demo {\n  Self.base(_ me: Late<NameR>) -> Greeter {\n    { greet: || { \"hello, \" + me().name.call() }, name: || { \"base\" } }\n  }\n  Self.child(_ me: Late<NameR>) -> Greeter {\n    let base = Demo.base(me)\n    { greet: base.greet, name: || { \"child, super=\" + base.name.call() } }\n  }\n}\nlet plain: Proto<Greeter, Greeter> = Proto(build: |me: Late<Greeter>| { Demo.base(me) })\nlet child: Proto<Greeter, Greeter> = Proto(build: |me: Late<Greeter>| { Demo.child(me) })\nSystem.print(Protos.make(plain).greet.call())\nSystem.print(Protos.make(child).greet.call())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:5:19]\n 5 |   Self.base(_ me: Late<NameR>) -> Greeter {\n   :                   ----\n   :                   `-- unresolved type `Late`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:8:20]\n 8 |   Self.child(_ me: Late<NameR>) -> Greeter {\n   :                    ----\n   :                    `-- unresolved type `Late`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:13:12]\n13 | let plain: Proto<Greeter, Greeter> = Proto(build: |me: Late<Greeter>| { De...\n   :            -----\n   :            `-- unresolved type `Proto`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:14:12]\n14 | let child: Proto<Greeter, Greeter> = Proto(build: |me: Late<Greeter>| { De...\n   :            -----\n   :            `-- unresolved type `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:13:38]\n13 | let plain: Proto<Greeter, Greeter> = Proto(build: |me: Late<Greeter>| { De...\n   :                                      -----\n   :                                      `-- unresolved name `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:14:38]\n14 | let child: Proto<Greeter, Greeter> = Proto(build: |me: Late<Greeter>| { De...\n   :                                      -----\n   :                                      `-- unresolved name `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Protos`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:15:14]\n15 | System.print(Protos.make(plain).greet.call())\n   :              ------\n   :              `-- unresolved name `Protos`\n   `----\nerror[name.unresolved]: unresolved name `Protos`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-01_1/main.telos:16:14]\n16 | System.print(Protos.make(child).greet.call())\n   :              ------\n   :              `-- unresolved name `Protos`\n   `----\n",
+   "secs": 3.6
+  }
+ },
+ "14_PC-02_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-02",
+  "title": "Forcing self during `make`",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 121,
+  "src": "// prelude\ntype G = { name: () -> String }\nlet eager: Proto<G, G> = Proto(build: |me: Late<G>| {\n  let forced = me().name.call()\n  { name: || { forced } }\n})\nSystem.print(Protos.make(eager).name.call())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_1/main.telos:3:12]\n 3 | let eager: Proto<G, G> = Proto(build: |me: Late<G>| {\n   :            -----\n   :            `-- unresolved type `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_1/main.telos:3:26]\n 3 | let eager: Proto<G, G> = Proto(build: |me: Late<G>| {\n   :                          -----\n   :                          `-- unresolved name `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Protos`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_1/main.telos:7:14]\n 7 | System.print(Protos.make(eager).name.call())\n   :              ------\n   :              `-- unresolved name `Protos`\n   `----\n",
+   "secs": 4.0
+  }
+ },
+ "14_PC-02_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-02",
+  "title": "Forcing self during `make`",
+  "gate": "C, `dev run`",
+  "n": 2,
+  "line": 131,
+  "src": "// prelude\ntype G = { name: () -> String }\nclass Stash { Self.saved: Option<Late<G>> = Option::None }\nlet leaky: Proto<G, G> = Proto(build: |me: Late<G>| {\n  Stash.saved = Option::Some(me)\n  panic(\"layer failed\")\n})\n// Run make under a catch, then force Stash.saved.\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_2/main.telos:3:34]\n 3 | class Stash { Self.saved: Option<Late<G>> = Option::None }\n   :                                  ----\n   :                                  `-- unresolved type `Late`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_2/main.telos:3:34]\n 3 | class Stash { Self.saved: Option<Late<G>> = Option::None }\n   :                                  ----\n   :                                  `-- unresolved type `Late`\n   `----\nerror[associated.generic.underconstrained]: associated generic value `ExactCase<Option::None, Option<T>>` is underconstrained; specify owner type arguments or provide contextual expected type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_2/main.telos:3:45]\n 3 | class Stash { Self.saved: Option<Late<G>> = Option::None }\n   :                                             ------------\n   :                                             `-- associated generic value `ExactCase<Option::None, Option<T>>` is underconstrained; specify owner type arguments or provide contextual expected type\n   `----\nerror[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_2/main.telos:4:12]\n 4 | let leaky: Proto<G, G> = Proto(build: |me: Late<G>| {\n   :            -----\n   :            `-- unresolved type `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-02_2/main.telos:4:26]\n 4 | let leaky: Proto<G, G> = Proto(build: |me: Late<G>| {\n   :                          -----\n   :                          `-- unresolved name `Proto`\n   `----\n",
+   "secs": 4.2
+  }
+ },
+ "14_PC-03_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-03",
+  "title": "Requirement met, with a row-variable mixin",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 157,
+  "src": "// prelude\ntype Needs = { name: () -> String, ... }\ntype NameP = { name: () -> String }\nclass Mix {\n  Self.withGreet<Me, **S>(_ p: Proto<Me, { **S }>, _ layer: (Late<Me>) -> () -> String)\n    -> Proto<Me, { greet: () -> String, **S }>\n  {\n    let built = |me: Late<Me>| { { **p.build.call(me), greet: layer.call(me) } }\n    Proto(build: built)\n  }\n}\nclass Demo {\n  Self.root() -> Proto<Needs, NameP> {\n    let built = |me: Late<Needs>| { { name: || { \"rex\" } } }\n    Proto(build: built)\n  }\n  Self.run() -> String {\n    let full = Mix.withGreet(Demo.root(), |me: Late<Needs>| { || { \"hello, \" + me().name.call() } })\n    Protos.make(full).greet.call()\n  }\n}\nSystem.print(Demo.run())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:5:32]\n 5 |   Self.withGreet<Me, **S>(_ p: Proto<Me, { **S }>, _ layer: (Late<Me>) -> ...\n   :                                -----\n   :                                `-- unresolved type `Proto`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:5:62]\n 5 | ...eet<Me, **S>(_ p: Proto<Me, { **S }>, _ layer: (Late<Me>) -> () -> String)\n   :                                                     ----\n   :                                                     `-- unresolved type `Late`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:6:8]\n 6 |     -> Proto<Me, { greet: () -> String, **S }>\n   :        -----\n   :        `-- unresolved type `Proto`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:13:18]\n13 |   Self.root() -> Proto<Needs, NameP> {\n   :                  -----\n   :                  `-- unresolved type `Proto`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:14:22]\n14 |     let built = |me: Late<Needs>| { { name: || { \"rex\" } } }\n   :                      ----\n   :                      `-- unresolved type `Late`\n   `----\nerror[name.unresolved]: unresolved name `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:15:5]\n15 |     Proto(build: built)\n   :     -----\n   :     `-- unresolved name `Proto`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:18:48]\n18 | ...ll = Mix.withGreet(Demo.root(), |me: Late<Needs>| { || { \"hello, \" + me()....\n   :                                          ----\n   :                                          `-- unresolved type `Late`\n   `----\nerror[name.unresolved]: unresolved name `Protos`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:19:5]\n19 |     Protos.make(full).greet.call()\n   :     ------\n   :     `-- unresolved name `Protos`\n   `----\nerror[type.annotation.unresolved]: unresolved type `Late`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:8:22]\n 8 |     let built = |me: Late<Me>| { { **p.build.call(me), greet: layer.call(me) } }\n   :                      ----\n   :                      `-- unresolved type `Late`\n   `----\nerror[name.unresolved]: unresolved name `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-03_1/main.telos:9:5]\n 9 |     Proto(build: built)\n   :     -----\n   :     `-- unresolved name `Proto`\n   `----\n",
+   "secs": 3.4
+  }
+ },
+ "14_PC-04_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-04",
+  "title": "Requirement unmet",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 193,
+  "src": "// prelude\ntype Needs = { name: () -> String, ... }\ntype GreetP = { greet: () -> String }\nclass Demo {\n  Self.bad(_ p: Proto<Needs, GreetP>) -> GreetP { Protos.make(p) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Proto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-04_1/main.telos:5:17]\n 5 |   Self.bad(_ p: Proto<Needs, GreetP>) -> GreetP { Protos.make(p) }\n   :                 -----\n   :                 `-- unresolved type `Proto`\n   `----\nerror[name.unresolved]: unresolved name `Protos`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-04_1/main.telos:5:51]\n 5 |   Self.bad(_ p: Proto<Needs, GreetP>) -> GreetP { Protos.make(p) }\n   :                                                   ------\n   :                                                   `-- unresolved name `Protos`\n   `----\n",
+   "secs": 3.2
+  }
+ },
+ "14_PC-05_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-05",
+  "title": "`where` over owner parameters",
+  "gate": "C, `dev check`, one file per row",
+  "n": 1,
+  "line": 214,
+  "src": "data B<T>(v: T)\nimpl<T> B<T> {\n  need() -> Int where T <: Int { 1 }\n}\nclass P { Self.bad(_ b: B<String>) -> Int { b.need() } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-05_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.1
+  }
+ },
+ "14_PC-05_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-05",
+  "title": "`where` over owner parameters",
+  "gate": "C, both modes",
+  "n": 2,
+  "line": 240,
+  "src": "data B<T>(v: T)\nimpl<T> B<T> {\n  inc() -> Int where T <: Int { v + 1 }\n}\nSystem.print(B<String>(v: \"s\").inc())\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-05_2/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: NativeOrigin { source: Runtime(Type { expected: \"String\", found: \"int\" }), class: Symbol(544), selector: Symbol(682) }\n  note: exit class: Runtime\n",
+   "secs": 3.2
+  }
+ },
+ "14_PC-06_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-06",
+  "title": "Lifting a bound through a callable",
+  "gate": "C, `dev check`, one file each",
+  "n": 1,
+  "line": 262,
+  "src": "class P { Self.up<R, S>(_ x: S) -> R where S <: R { x } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-06_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "14_PC-06_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-06",
+  "title": "Lifting a bound through a callable",
+  "gate": "C, `dev check`, one file each",
+  "n": 2,
+  "line": 266,
+  "src": "class P { Self.thunk<R, S>(_ x: () -> S) -> () -> R where S <: R { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-06_2/main.telos:1:68]\n 1 | class P { Self.thunk<R, S>(_ x: () -> S) -> () -> R where S <: R { x } }\n   :                                                                    -\n   :                                                                    `-- required `() -> R`\n   :                                                                    -\n   :                                                                    `-- assumed `() -> S`\n   `----\n  types:\n    assumed    () -> S\n    required   () -> R\n  because:\n    `() -> S` is not assignable to `() -> R`\n",
+   "secs": 3.4
+  }
+ },
+ "14_PC-06_3": {
+  "file": "14-proto-core.md",
+  "probe": "PC-06",
+  "title": "Lifting a bound through a callable",
+  "gate": "C, `dev check`, one file each",
+  "n": 3,
+  "line": 270,
+  "src": "class P { Self.param<R, S>(_ x: (R) -> Int) -> (S) -> Int where S <: R { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-06_3/main.telos:1:74]\n 1 | class P { Self.param<R, S>(_ x: (R) -> Int) -> (S) -> Int where S <: R { x } }\n   :                                                                          -\n   :                                                                          `-- required `(S) -> Int`\n   :                                                                          -\n   :                                                                          `-- assumed `(R) -> Int`\n   `----\n  types:\n    assumed    (R) -> Int\n    required   (S) -> Int\n  because:\n    `(R) -> Int` is not assignable to `(S) -> Int`\n",
+   "secs": 3.4
+  }
+ },
+ "14_PC-06_4": {
+  "file": "14-proto-core.md",
+  "probe": "PC-06",
+  "title": "Lifting a bound through a callable",
+  "gate": "C, `dev check`, one file each",
+  "n": 4,
+  "line": 274,
+  "src": "class Box<+T> { }\nclass P { Self.box<R, S>(_ x: Box<S>) -> Box<R> where S <: R { x } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-06_4/main.telos:2:64]\n 2 | class P { Self.box<R, S>(_ x: Box<S>) -> Box<R> where S <: R { x } }\n   :                                                                -\n   :                                                                `-- required `Box<R>`\n   :                                                                -\n   :                                                                `-- assumed `Box<S>`\n   `----\n  types:\n    assumed    Box<S>\n    required   Box<R>\n  because:\n    `Box<S>` is not assignable to `Box<R>`\n",
+   "secs": 3.2
+  }
+ },
+ "14_PC-06_5": {
+  "file": "14-proto-core.md",
+  "probe": "PC-06",
+  "title": "Lifting a bound through a callable",
+  "gate": "C, `dev check`, one file each",
+  "n": 5,
+  "line": 281,
+  "src": "type XY = { x: Int, y: Int }\ntype XO = { x: Int, ... }\nclass P { Self.thunk(_ f: () -> XY) -> () -> XO { f } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.3
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-06_5/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.6
+  }
+ },
+ "14_PC-07_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-07",
+  "title": "A layer asking for less",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 309,
+  "src": "type Late<T> = () -> T\ntype Wide = { a: Int, b: Int, ... }\ntype Narrow = { a: Int, ... }\nclass P {\n  Self.fit(_ layer: (Late<Narrow>) -> Int) -> (Late<Wide>) -> Int { layer }\n}\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.5
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-07_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.7
+  }
+ },
+ "14_PC-08_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-08",
+  "title": "`Proto` is invariant",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 326,
+  "src": "type Late<T> = () -> T\ndata Proto<Me, S>(build: (Late<Me>) -> S)\nclass P {\n  Self.widen(_ p: Proto<{ ... }, { x: Int, y: Int }>) -> Proto<{ ... }, { x: Int, ... }> { p }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.return.mismatch]: return value conflicts with declared return type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-08_1/main.telos:4:92]\n 4 | ...oto<{ ... }, { x: Int, y: Int }>) -> Proto<{ ... }, { x: Int, ... }> { p }\n   :                                                                            -\n   :                                                                            `-- required `Proto<{**[Int | Bool | String | Symbol]: ...}, {x: Int, **[Int | Bool | String | Symbol]: ...}>`\n   :                                                                            -\n   :                                                                            `-- assumed `Proto<{**[Int | Bool | String | Symbol]: ...}, {x: Int, y: Int}>`\n   `----\n  types:\n    assumed    Proto<{**[Int | Bool | String | Symbol]: ...}, {x: Int, y: Int}>\n    required   Proto<{**[Int | Bool | String | Symbol]: ...}, {x: Int, **[Int | Bool | String | Symbol]: ...}>\n  because:\n    `Proto<{**[Int | Bool | String | Symbol]: ...}, {x: Int, y: Int}>` is not assignable to `Proto<{**[Int | Bool | String | Symbol]: ...}, {x: Int, **[Int | Bool | String | Symbol]: ...}>`\n",
+   "secs": 3.5
+  }
+ },
+ "14_PC-10_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-10",
+  "title": "Mixin collision",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 364,
+  "src": "type Late<T> = () -> T\ndata Proto<Me, S>(build: (Late<Me>) -> S)\nclass Mix {\n  Self.withGreet<Me, **S>(_ p: Proto<Me, { **S }>, _ layer: (Late<Me>) -> () -> String)\n    -> Proto<Me, { greet: () -> String, **S }>\n  {\n    let built = |me: Late<Me>| { { **p.build.call(me), greet: layer.call(me) } }\n    Proto(build: built)\n  }\n}\ntype Base = { greet: () -> Int }\nclass Demo {\n  Self.bad(_ p: Proto<{ ... }, Base>, _ l: (Late<{ ... }>) -> () -> String) -> Unit {\n    Mix.withGreet(p, l)\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.record.row_inference_underconstrained]: record row is underconstrained\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-10_1/main.telos:14:5]\n14 |     Mix.withGreet(p, l)\n   :     -------------------\n   :     `-- record row inference has insufficient constraints\n   `----\nerror[type.generic.inference_conflict]: generic constraints conflict\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-10_1/main.telos:14:5]\n14 |     Mix.withGreet(p, l)\n   :     -------------------\n   :     `-- generic argument constraints conflict\n   `----\n  types:\n    proven     class Mix\n    inferred   Proto<Me, {greet: () -> String, **S}>\n    assumed    Proto<{**[Int | Bool | String | Symbol]: ...}, {greet: () -> Int}>\n    declared   Proto<{**[Int | Bool | String | Symbol]: ...}, {greet: () -> Int}>\n    assumed    (() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String\n    declared   (() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String\n    required   (() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String\n  inference:\n    inference for T546:\n      Argument { parameter_index: 0 }: is a supertype of Proto<{**[Int | Bool | String | Symbol]: ...}, {greet: () -> Int}>\n      Argument { parameter_index: 1 }: is a supertype of (() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String\n    inference for generic parameters:\n      conflicting constraints (5)\n  because:\n    selected callable `withGreet(_,_)`\n    the selected callable is an ordinary method\n    its declared result is `Proto<Me, {greet: () -> String, **S}>`\n    binding requires `Proto<{**[Int | Bool | String | Symbol]: ...}, {greet: () -> Int}>` and the value produces `Proto<{**[Int | Bool | String | Symbol]: ...}, {greet: () -> Int}>`\n    binding read produces `Proto<{**[Int | Bool | String | Symbol]: ...}, {greet: () -> Int}>`\n    generic parameter `T546` receives SupertypeOf(TypeId(4697)) evidence from Argument { parameter_index: 0 }\n    binding requires `(() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String` and the value produces `(() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String`\n    this context requires `(() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String` (GenericArgument)\n    binding read produces `(() -> {**[Int | Bool | String | Symbol]: ...}) -> () -> String`\n    generic parameter `T546` receives SupertypeOf(TypeId(4700)) evidence from Argument { parameter_index: 1 }\n    generic constraints have no common solution\n",
+   "secs": 3.5
+  }
+ },
+ "14_PC-11_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-11",
+  "title": "Concatenating two row variables",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 395,
+  "src": "type Late<T> = () -> T\ndata Proto<Me, S>(build: (Late<Me>) -> S)\nclass Protos {\n  Self.extend<Me, **S, **P>(_ p: Proto<Me, { **S }>, _ layer: (Late<Me>) -> { **P })\n    -> Proto<Me, { **S, **P }> { ??? }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.message]: record row tail or remainder must be the last entry in record type\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-11_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "14_PC-12_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-12",
+  "title": "Width subtyping, then spread",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 415,
+  "src": "class C {\n  Self.widen(_ r: { x: Int, y: Int }) -> { x: Int, ... } { r }\n  Self.add(_ r: { x: Int, ... }) -> { x: Int, y: String, ... } { { **r, y: \"s\" } }\n}\nSystem.print(C.add(C.widen({ x: 1, y: 2 })))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-12_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 5,
+   "stdout": "",
+   "stderr": "error[toolchain.error]: Runtime(DuplicateProductLabel { product: \"Record field\", label: \"#y\" })\n  note: exit class: Runtime\n",
+   "secs": 3.4
+  }
+ },
+ "14_PC-13_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-13",
+  "title": "Recursive structural types",
+  "gate": "C, `dev check`, one file each",
+  "n": 1,
+  "line": 438,
+  "src": "type L = { next: Option<L> }\ntype M = { next: Option<M> }\nclass P { Self.a(_ x: L) -> M { x } }\n",
+  "check": {
+   "exit": 70,
+   "stdout": "",
+   "stderr": "error[compiler.program_compile.failed]: semantic update blocked: SuppressedDependency\n",
+   "secs": 3.2
+  }
+ },
+ "14_PC-13_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-13",
+  "title": "Recursive structural types",
+  "gate": "C, `dev check`, one file each",
+  "n": 2,
+  "line": 444,
+  "src": "type Counter = { count: Int, bumped: () -> Counter }\nclass P {\n  Self.make(_ n: Int) -> Counter { { count: n, bumped: || { P.make(n + 1) } } }\n}\nSystem.print(P.make(1).bumped.call().count)\n",
+  "check": {
+   "exit": 70,
+   "stdout": "",
+   "stderr": "error[compiler.program_compile.failed]: semantic update blocked: SuppressedDependency\n",
+   "secs": 3.5
+  }
+ },
+ "14_PC-14_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-14",
+  "title": "Baselines",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 465,
+  "src": "trait Greeter {\n  name -> String\n  greet() -> String { \"hello, \" + self.name }\n}\nclass Dog {\n  _name: String\n  init Self(name: String) { _name = name }\n  name -> String = _name\n}\nimpl Greeter for Dog {}\nSystem.print(Dog(name: \"rex\").greet())\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.9
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-14_1/out.telosc\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "hello, rex\n",
+   "stderr": "",
+   "secs": 3.4
+  }
+ },
+ "14_PC-14_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-14",
+  "title": "Baselines",
+  "gate": "C, both modes",
+  "n": 2,
+  "line": 479,
+  "src": "class P { Self.run(_ me: () -> Int) -> Int { me() + 1 } }\nSystem.print(P.run(|| { 41 }))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-14_2/out.telosc\n",
+   "stderr": "",
+   "secs": 4.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "42\n",
+   "stderr": "",
+   "secs": 3.8
+  }
+ },
+ "14_PC-15_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-15",
+  "title": "Inference into layers",
+  "gate": "C, `dev check`, one file each",
+  "n": 1,
+  "line": 493,
+  "src": "type Late<T> = () -> T\nclass C<Me> {\n  ext<P>(_ layer: (Late<Me>) -> P) -> Int { 0 }\n}\nclass D { Self.run(_ c: C<Int>) -> Int { c.ext(|me| { me() + 1 }) } }\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-15_1/out.telosc\n",
+   "stderr": "",
+   "secs": 4.8
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "",
+   "secs": 3.3
+  }
+ },
+ "14_PC-15_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-15",
+  "title": "Inference into layers",
+  "gate": "C, `dev check`, one file each",
+  "n": 2,
+  "line": 501,
+  "src": "type Late<T> = () -> T\ndata Proto<Me, S>(build: (Late<Me>) -> S)\ntype Needs = { name: () -> String, ... }\ntype GreetP = { greet: () -> String }\nclass D {\n  Self.run() -> Proto<Needs, GreetP> {\n    Proto(build: |me: Late<Needs>| { { greet: || { me().name.call() } } })\n  }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.generic.underconstrained]: generic parameter is underconstrained\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-15_2/main.telos:7:5]\n 7 |     Proto(build: |me: Late<Needs>| { { greet: || { me().name.call() } } })\n   :     ----------------------------------------------------------------------\n   :     `-- generic inference has insufficient value-producing evidence\n   `----\n  because:\n    formal type evidence becomes unavailable here (UncheckedExpression)\n    formal type evidence becomes unavailable here (UnderconstrainedTypeVariable)\n  guidance:\n    provide value or contextual evidence for generic parameter `T544`\n  context:\n    analysis status: unknown (UncheckedExpression)\n    analysis status: unknown (UnderconstrainedTypeVariable)\nerror[type.generic.inference_conflict]: generic constraints conflict\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-15_2/main.telos:7:18]\n 7 |     Proto(build: |me: Late<Needs>| { { greet: || { me().name.call() } } })\n   :                  --------------------------------------------------------\n   :                  `-- generic argument constraints conflict\n   `----\n  types:\n    assumed    () -> {name: () -> String, **[Int | Bool | String | Symbol]: ...}\n    declared   () -> {name: () -> String, **[Int | Bool | String | Symbol]: ...}\n    assumed    {name: () -> String, **[Int | Bool | String | Symbol]: ...}\n  inference:\n    inference for T543:\n      ExpectedResult: is a supertype of Proto<{name: () -> String, **[Int | Bool | String | Symbol]: ...}, {greet: () -> String}>\n    inference for T544:\n      ExpectedResult: is a supertype of Proto<{name: () -> String, **[Int | Bool | String | Symbol]: ...}, {greet: () -> String}>\n    inference for generic parameters:\n      conflicting constraints (9)\n  because:\n    binding requires `() -> {name: () -> String, **[Int | Bool | String | Symbol]: ...}` and the value produces `() -> {name: () -> String, **[Int | Bool | String | Symbol]: ...}`\n    binding read produces `() -> {name: () -> String, **[Int | Bool | String | Symbol]: ...}`\n    formal type evidence becomes unavailable here (DynamicMessageSend)\n    formal type evidence becomes unavailable here (UncheckedExpression)\n    generic parameter `T543` receives SupertypeOf(TypeId(4687)) evidence from ExpectedResult\n    generic parameter `T544` receives SupertypeOf(TypeId(4687)) evidence from ExpectedResult\n    generic constraints have no common solution\n  context:\n    analysis status: unknown (DynamicMessageSend)\n    analysis status: unknown (UncheckedExpression)\n",
+   "secs": 3.5
+  }
+ },
+ "14_PC-16_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-16",
+  "title": "Generic arguments in expressions",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 525,
+  "src": "data Box<R, S>(value: S)\nSystem.print(Box<{ x: Int }, { x: Int }>(value: { x: 1 }))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "build": {
+   "exit": 4,
+   "stdout": "",
+   "stderr": "error[artifact.canonical_image.invalid]: canonical publication is incomplete: io error: metadata export error: non-exportable internal form: TypeId(547)\n",
+   "secs": 4.0
+  }
+ },
+ "14_PC-16_2": {
+  "file": "14-proto-core.md",
+  "probe": "PC-16",
+  "title": "Generic arguments in expressions",
+  "gate": "C, `dev check`",
+  "n": 2,
+  "line": 530,
+  "src": "class P {\n  Self.up<R, S>(_ x: S) -> R where S <: R { x }\n  Self.a<R, S>(_ x: S) -> R where S <: R { P.up<R, S>(x) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `P`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-16_2/main.telos:3:44]\n 3 |   Self.a<R, S>(_ x: S) -> R where S <: R { P.up<R, S>(x) }\n   :                                            ----\n   :                                            `-- unresolved type `P`\n   `----\n",
+   "secs": 3.7
+  }
+ },
+ "14_PC-17_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-17",
+  "title": "Reification baseline",
+  "gate": "C now, then B(reify)",
+  "n": 1,
+  "line": 545,
+  "src": "let a = List<Int>()\nSystem.print(a is List<Int>)\nSystem.print(a is List<String>)\nlet d: Dynamic = a\nSystem.print(d is List<String>)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "warning[type-test.always-true]: type test is always true: `List<Int>` is a subtype of `List<Int>`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-17_1/main.telos:2:14]\n 2 | System.print(a is List<Int>)\n   :              --------------\n   :              `-- type test is always true: `List<Int>` is a subtype of `List<Int>`\n   `----\nerror[type-test.erased-specialization]: cannot test this value against `List<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-17_1/main.telos:3:14]\n 3 | System.print(a is List<String>)\n   :              -----------------\n   :              `-- cannot test this value against `List<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   `----\nerror[type-test.erased-specialization]: cannot test this value against `List<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-17_1/main.telos:5:14]\n 5 | System.print(d is List<String>)\n   :              -----------------\n   :              `-- cannot test this value against `List<String>` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here\n   `----\n",
+   "secs": 4.8
+  }
+ },
+ "14_PC-18_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-18",
+  "title": "Intersection types",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 563,
+  "src": "class P { Self.f<A, B>(_ x: A) -> A & B { ??? } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \"{\" or newline or member terminator before the unexpected token\n  context:\n    found: `&`\n    expected: \"{\", newline or member terminator\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-18_1/main.telos\n",
+   "secs": 3.3
+  }
+ },
+ "14_PC-19_1": {
+  "file": "14-proto-core.md",
+  "probe": "PC-19",
+  "title": "Row inference through a generic argument",
+  "gate": "C, `dev check`",
+  "n": 1,
+  "line": 581,
+  "src": "data Box<T>(value: T)\ntype XR = { x: Int }\nclass C {\n  Self.direct<**S>(_ r: { **S }) -> { **S } { r }\n  Self.nested<**S>(_ b: Box<{ **S }>) -> Box<{ **S }> { b }\n  Self.a(_ r: XR) -> XR { C.direct(r) }\n  Self.b(_ b: Box<XR>) -> Box<XR> { C.nested(b) }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.record.row_inference_underconstrained]: record row is underconstrained\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-19_1/main.telos:7:37]\n 7 |   Self.b(_ b: Box<XR>) -> Box<XR> { C.nested(b) }\n   :                                     -----------\n   :                                     `-- record row inference has insufficient constraints\n   `----\nerror[type.generic.inference_conflict]: generic constraints conflict\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/14_PC-19_1/main.telos:7:37]\n 7 |   Self.b(_ b: Box<XR>) -> Box<XR> { C.nested(b) }\n   :                                     -----------\n   :                                     `-- generic argument constraints conflict\n   `----\n  types:\n    proven     class C\n    inferred   Box<{**S}>\n    assumed    Box<{x: Int}>\n    declared   Box<{x: Int}>\n  inference:\n    inference for generic parameters:\n      conflicting constraints (2)\n  because:\n    selected callable `nested(_)`\n    the selected callable is an ordinary method\n    its declared result is `Box<{**S}>`\n    binding requires `Box<{x: Int}>` and the value produces `Box<{x: Int}>`\n    binding read produces `Box<{x: Int}>`\n    generic constraints have no common solution\n",
+   "secs": 4.0
+  }
+ },
+ "15_pre_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": null,
+  "title": null,
+  "gate": null,
+  "n": 1,
+  "line": 13,
+  "src": "//! Candidate source: packages/proto/src/proto.telos. The name `proto` below refers to this.\n\ntype Late<T> = () -> T\n\n/// Forwarding union. B's entries go to `over`; every other entry of A goes to `base`.\n/// `forward` emits one real method per entry (P1). Sealed, so its surface is closed.\nsealed class Composite<A, B> {\n  _base: A\n  _over: B\n  init Self(base: A, over: B) { _base = base; _over = over }\n  forward A::Surface::Without<B::Surface> to _base\n  forward B to _over\n}\n\ntype Composed<A, B> = Composite<A, B>::Surface\n\ndata UntiedSelf()\nimpl Error for UntiedSelf { message -> String { \"me() forced before make() returned\" } }\n\nclass Knot<T> {\n  mut _value: Option<T>\n  init Self() { _value = Option::None }\n  tie(_ value: T) -> Unit { _value = Option::Some(value) }\n  get() -> T {\n    match _value {\n      Option::Some(value) => value\n      Option::None => UntiedSelf().raise()\n    }\n  }\n}\n\ndata Nothing()\n\n/// Immutable recipe. Me is the type of `me()`, S the surface so far. Invariant in both.\ndata Proto<Me, S> internal(_build: (Late<Me>) -> S) where S |= Protocol\n\nimpl<Me, S> Proto<Me, S> {\n  Self.of<M>() -> Proto<M, exact protocol {}> { Proto(|_| Nothing()) }\n\n  /// Adds entries, with late self. A key collision is a compile error.\n  extend<P>(_ layer: (Late<Me>) -> P) -> Proto<Me, Composed<S, P>>\n    where S::Surface::Without<P::Surface> == S::Surface\n  {\n    Proto(|me| Composite(base: _build.call(me), over: layer(me)))\n  }\n\n  /// Adds entries served by an existing object, with its own self and state.\n  forward<P>(to target: P) -> Proto<Me, Composed<S, P>>\n    where S::Surface::Without<P::Surface> == S::Surface\n  {\n    Proto(|me| Composite(base: _build.call(me), over: target))\n  }\n\n  /// Replaces entries. `base` is the object so far, so a send to it is a resend.\n  override<P>(_ layer: (Late<Me>, S) -> P) -> Proto<Me, Composed<S, P>> {\n    Proto(|me| {\n      let base = _build.call(me)\n      Composite(base: base, over: layer(me, base))\n    })\n  }\n\n  /// Wraps every route of the object so far.\n  around<I>(_ interceptor: I) -> Proto<Me, S> where I |= Interceptor<S> {\n    Proto(|me| Proxy.of(_build.call(me), via: interceptor))\n  }\n\n  /// Same layers, stronger self.\n  needing<M>() -> Proto<M, S> where M <: Me {\n    Proto(|me: Late<M>| _build.call(me))\n  }\n\n  /// Ties the knot. Absent until the surface meets Me.\n  make() -> S where S <: Me {\n    let knot = Knot<S>()\n    let object = _build.call(|| knot.get())\n    knot.tie(object)\n    object\n  }\n}\n\n/// Typed dynamic parent: same surface, so the parent may change.\nsealed class Switch<P> {\n  mut _target: P\n  init Self(_ target: P) { _target = target }\n  become(_ target: P) -> Unit { _target = target }\n  forward P to _target\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_pre_1/main.telos\n",
+   "secs": 3.3
+  }
+ },
+ "15_PF-01_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-01",
+  "title": "`forward` over a type parameter",
+  "gate": "B(interception)",
+  "n": 1,
+  "line": 143,
+  "src": "sealed class Logged<S> {\n  _target: S\n  init Self(_ target: S) { _target = target }\n  forward S to _target\n}\nprotocol Named { name -> String }\ndata Dog(name: String)\nlet l = Logged<Named>(Dog(name: \"rex\"))\nSystem.print(l.name)\nSystem.print(l.respondsTo(#name))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-01_1/main.telos\n",
+   "secs": 3.2
+  }
+ },
+ "15_PF-02_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-02",
+  "title": "Non-regular and self-mentioning `forward`",
+  "gate": "B(proto)",
+  "n": 1,
+  "line": 169,
+  "src": "sealed class K<A> { _next: K<List<A>>; forward K<List<A>> to _next }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-02_1/main.telos\n",
+   "secs": 3.3
+  }
+ },
+ "15_PF-02_2": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-02",
+  "title": "Non-regular and self-mentioning `forward`",
+  "gate": "B(proto)",
+  "n": 2,
+  "line": 173,
+  "src": "sealed class J<A> { _next: J<A>; forward J<A> to _next }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-02_2/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "15_PF-03_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-03",
+  "title": "Stubs follow static arguments, not the value's class",
+  "gate": "B(proto)",
+  "n": 1,
+  "line": 186,
+  "src": "protocol A { a -> Int }\ndata D(a: Int, b: Int)\nlet l = Logged<A>(D(a: 1, b: 2))\nlet d: Dynamic = l\nSystem.print(d.a)\nSystem.print(l is protocol { b -> Int })\nSystem.print(d.b)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `A`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-03_1/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "15_PF-07_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-07",
+  "title": "`extend` rejects any collision",
+  "gate": "B(proto)",
+  "n": 1,
+  "line": 248,
+  "src": "data A(x: Int)\ndata B(x: Int)\nlet p = Proto.of<protocol {}>().forward(to: A(x: 1)).forward(to: B(x: 2))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `{`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-07_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "15_PF-07_2": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-07",
+  "title": "`extend` rejects any collision",
+  "gate": "B(proto)",
+  "n": 2,
+  "line": 254,
+  "src": "data A(x: Int)\ndata B(x: String)\nlet p = Proto.of<protocol {}>().forward(to: A(x: 1)).forward(to: B(x: \"s\"))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `{`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-07_2/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "15_PF-09_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-09",
+  "title": "Views of a closed type",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 284,
+  "src": "sealed class Account {\n  mut _balance: Int\n  init Self() { _balance = 0 }\n  balance -> Int = _balance\n  balance=(_ value: Int) -> Unit { _balance = value }\n}\nclass P { Self.view(_ a: Account) -> Readonly<Account> { a } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-09_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "15_PF-10_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-10",
+  "title": "`forward` with a closed `Pick`",
+  "gate": "B(interception)",
+  "n": 1,
+  "line": 302,
+  "src": "protocol R { render() -> Int; name -> String }\nsealed class F { _t: R; init Self(_ t: R) { _t = t }; forward Pick<R, #render()> to _t }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `R`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-10_1/main.telos\n",
+   "secs": 2.8
+  }
+ },
+ "15_PF-10_2": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-10",
+  "title": "`forward` with a closed `Pick`",
+  "gate": "B(interception)",
+  "n": 2,
+  "line": 307,
+  "src": "protocol R { render() -> Int; name -> String }\nsealed class F { _t: R; init Self(_ t: R) { _t = t }; forward Pick<R, #render...> to _t }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `R`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-10_2/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "15_PF-15_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-15",
+  "title": "Trait-provided members",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 394,
+  "src": "trait Greeter { name -> String; greet() -> String { \"hello, \" + self.name } }\ndata Dog(name: String)\nimpl Greeter for Dog {}\nSystem.print(Dog(name: \"rex\") is protocol { greet() -> String })\nlet o = Proto.of<protocol {}>().forward(to: Dog(name: \"rex\")).make()\nSystem.print(o.greet())\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \"{\" or newline or member terminator before the unexpected token\n  context:\n    found: `;`\n    expected: \"{\", newline or member terminator\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-15_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "15_PF-17_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-17",
+  "title": "Generic routes",
+  "gate": "B(proto)",
+  "n": 1,
+  "line": 421,
+  "src": "protocol Doubler { map<U>(_ f: (Int) -> U) -> List<U> }\nclass L {\n  map<U>(_ f: (Int) -> U) -> List<U> { List<U>.from([f.call(1), f.call(2)]) }\n}\nlet o = Proto.of<protocol {}>().extend(|_| L()).make()\nSystem.print(o.map(|x| { x * 2 }))\nlet d: Dynamic = o\nSystem.print(d.map(|x| { x * 2 }))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Doubler`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-17_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "15_PF-22_1": {
+  "file": "15-proto-surfaces.md",
+  "probe": "PF-22",
+  "title": "Recursive surfaces",
+  "gate": "B(proto), with DC-05 and DC-06",
+  "n": 1,
+  "line": 494,
+  "src": "protocol Counter { count -> Int; bumped() -> Counter }\ndata CountSlot(count: Int)\nclass Make {\n  Self.at(_ n: Int) -> Counter {\n    Proto.of<protocol { count -> Int }>()\n      .forward(to: CountSlot(count: n))\n      .extend(|me| new { bumped() -> Counter { Make.at(me().count + 1) } })\n      .make()\n  }\n}\nSystem.print(Make.at(1).bumped().count)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Counter`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/15_PF-22_1/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "16_PU-1_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-1",
+  "title": "Differential inheritance, late self, resend",
+  "gate": null,
+  "n": 1,
+  "line": 13,
+  "src": "protocol Animal { name -> String; sound -> String; speak() -> String }\ndata Name(name: String)\ndata Sound(sound: String)\n\nlet animal = Proto.of<Animal>()\n  .forward(to: Name(name: \"?\"))\n  .extend(|me| new {\n    speak() -> String { \"\\(me().name) says \\(me().sound)\" }\n  })\n// animal.make() is a compile error: the surface lacks `sound`.\n\nlet dog = animal\n  .forward(to: Sound(sound: \"woof\"))\n  .override(|me, base| new {\n    speak() -> String { base.speak() + \"!\" }\n  })\n\nlet rex = dog.override(|_, _| Name(name: \"Rex\")).make()\nSystem.print(rex.speak())       // Rex says woof!\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Animal`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-1_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-2_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-2",
+  "title": "A mixin over the rest of a surface",
+  "gate": null,
+  "n": 1,
+  "line": 45,
+  "src": "sealed class Counted {\n  _base: protocol { run() -> Int }\n  mut _runs: Int\n  init Self(_ base: protocol { run() -> Int }) { _base = base; _runs = 0 }\n  run() -> Int { _runs = _runs + 1; _base.run() }\n  runs -> Int = _runs\n}\n\ncounted<Me, **Rest>(_ p: Proto<Me, exact protocol { run() -> Int, **Rest }>)\n  -> Proto<Me, exact protocol { run() -> Int, runs -> Int, **Rest }>\n{\n  p.override(|_, base| Counted(base))\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-2_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-3_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-3",
+  "title": "A method returning the object's own type",
+  "gate": null,
+  "n": 1,
+  "line": 72,
+  "src": "protocol Counter { count -> Int; bumped() -> Counter }\n\ndata CountSlot(count: Int)\n\ncounterAt(_ n: Int) -> Counter {\n  Proto.of<protocol { count -> Int }>()\n    .forward(to: CountSlot(count: n))\n    .extend(|me| new { bumped() -> Counter { counterAt(me().count + 1) } })\n    .make()\n}\n\n// Reuse at a richer final type, through a factory: F-bounded by hand.\nbumper<X>(_ next: (Int) -> X) -> (Late<protocol { count -> Int }>) -> protocol { bumped() -> X } {\n  |me| new { bumped() -> X { next(me().count + 1) } }\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Counter`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-3_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-4_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-4",
+  "title": "A binary method",
+  "gate": null,
+  "n": 1,
+  "line": 96,
+  "src": "protocol Point { x -> Int; plus(_ other: Point) -> Point }\nprotocol ColorPoint { x -> Int; color -> String; plus(_ other: ColorPoint) -> ColorPoint }\nclass P { Self.up(_ c: ColorPoint) -> Point { c } }\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Point`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-4_1/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "16_PU-5_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-5",
+  "title": "Integrity under override",
+  "gate": null,
+  "n": 1,
+  "line": 108,
+  "src": "protocol Auditing { audit(_ message: String) -> Unit }\n\nsealed class Vault {\n  _me: Late<Auditing>\n  _store: Store\n  init Self(_ me: Late<Auditing>, _ store: Store) { _me = me; _store = store }\n  allowed(_ user: User) -> Bool { user.isAdmin }\n  delete(_ user: User, _ key: String) -> Unit {\n    if self.allowed(user) {          // early-bound: an override can't change this\n      _store.delete(key)\n      _me().audit(\"deleted \\(key)\")  // late-bound: declared as a specialization point\n    }\n  }\n}\n\nlet vault = Proto.of<Auditing>()\n  .extend(|me| Vault(me, store))\n  .extend(|_| new { audit(_ message: String) -> Unit { log.write(message) } })\n\nlet forged = vault.override(|_, _| new { allowed(_ user: User) -> Bool { true } })\nforged.make().delete(mallory, \"x\")   // still denied\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Auditing`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-5_1/main.telos\n",
+   "secs": 3.0
+  }
+ },
+ "16_PU-6_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-6",
+  "title": "A typed dynamic parent",
+  "gate": null,
+  "n": 1,
+  "line": 141,
+  "src": "protocol Conn { send(_ bytes: Bytes) -> Unit }\nclass Closed { send(_ bytes: Bytes) -> Unit { ConnError().raise() } }\nclass Open { _socket: Socket; send(_ bytes: Bytes) -> Unit { _socket.write(bytes) } }\n\nlet parent = Switch<Conn>(Closed())\nlet conn = Proto.of<protocol {}>().forward<Conn>(to: parent).make()\nparent.become(Open(socket))\nconn.send(bytes)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Conn`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-6_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-7_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-7",
+  "title": "Fresh and shared state",
+  "gate": null,
+  "n": 1,
+  "line": 159,
+  "src": "sealed class Counter {\n  mut _n: Int\n  init Self() { _n = 0 }\n  bump() -> Int { _n = _n + 1; _n }\n}\nlet shared = Counter()\nlet a = Proto.of<protocol {}>().extend(|_| Counter())       // fresh per make\nlet b = Proto.of<protocol {}>().forward(to: shared)         // shared by every make\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-7_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-8_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-8",
+  "title": "A test double",
+  "gate": null,
+  "n": 1,
+  "line": 178,
+  "src": "protocol Fetcher { fetch(_ key: String) -> String; ttl -> Int }\n\nlet real: Proto<Fetcher, _> = \u2026\nlet stubbed = real.override(|_, _| new { fetch(_ key: String) -> String { \"stub\" } }).make()\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.invalid_token]: Invalid token\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-8_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-9_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-9",
+  "title": "Meeting a trait",
+  "gate": null,
+  "n": 1,
+  "line": 192,
+  "src": "sealed class IterableAdapter<S> {\n  _o: S\n  init Self(_ o: S) { _o = o }\n  forward S to _o\n}\nimpl<S> Iterable for IterableAdapter<S> where S <: protocol { iterator -> Iterator } {}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `class`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-9_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-10_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-10",
+  "title": "A list of recipes with different surfaces",
+  "gate": null,
+  "n": 1,
+  "line": 206,
+  "src": "let shapes: List<() -> Shape> = [&circleProto.make(), &squareProto.make()]\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Shape`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-10_1/main.telos:1:24]\n 1 | let shapes: List<() -> Shape> = [&circleProto.make(), &squareProto.make()]\n   :                        -----\n   :                        `-- unresolved type `Shape`\n   `----\nerror[name.unresolved]: unresolved name `circleProto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-10_1/main.telos:1:35]\n 1 | let shapes: List<() -> Shape> = [&circleProto.make(), &squareProto.make()]\n   :                                   -----------\n   :                                   `-- unresolved name `circleProto`\n   `----\nerror[name.unresolved]: unresolved name `squareProto`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-10_1/main.telos:1:56]\n 1 | let shapes: List<() -> Shape> = [&circleProto.make(), &squareProto.make()]\n   :                                                        -----------\n   :                                                        `-- unresolved name `squareProto`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "16_PU-11_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-11",
+  "title": "`clone` with current state",
+  "gate": null,
+  "n": 1,
+  "line": 217,
+  "src": "protocol Point { x -> Int; x=(_ v: Int) -> Unit; clone() -> Point }\n\nsealed class XSlot {\n  mut _x: Int\n  init Self(_ x: Int) { _x = x }\n  x -> Int = _x\n  x=(_ v: Int) -> Unit { _x = v }\n}\n\npointAt(_ x: Int) -> Point {\n  Proto.of<Point>()\n    .extend(|_| XSlot(x))\n    .extend(|me| new { clone() -> Point { pointAt(me().x) } })\n    .make()\n}\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Point`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-11_1/main.telos\n",
+   "secs": 2.9
+  }
+ },
+ "16_PU-12_1": {
+  "file": "16-proto-sketches.md",
+  "probe": "PU-12",
+  "title": "Recipes compose",
+  "gate": null,
+  "n": 1,
+  "line": 242,
+  "src": "let walker = Proto.of<Base>().extend(|me| new { walk() -> String { me().name } })\nlet swimmer = Proto.of<Base>().extend(|me| new { swim() -> String { me().name } })\nlet duck = walker.extend(swimmer.layer).forward(to: Name(name: \"duck\")).make()\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \")\" before the unexpected token\n  context:\n    found: `{`\n    expected: \")\"\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/16_PU-12_1/main.telos\n",
+   "secs": 3.0
+  }
+ }
+}

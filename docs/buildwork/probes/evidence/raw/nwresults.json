@@ -1,0 +1,230 @@
+{
+ "02_CS-07_1_nw": {
+  "file": "02-call-shapes.md",
+  "probe": "CS-07",
+  "title": "Setter and subscript transport today [variant: .new() replaced by ()]",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 210,
+  "src": "class Spy {\n  doesNotUnderstand(_ message: Dynamic) -> Dynamic {\n    System.print(message.selector)\n    System.print(message.args)\n    return ()\n  }\n}\nlet s = Spy()\ns.name = 1\ns[2] = 3\ns[2, debug: true] = 3\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/02_CS-07_1_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 3.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "#name=(_)\n(1)\n#[_]=(_)\n(2, 3)\n#[_,debug]=(_)\n(2, true, 3)\n",
+   "stderr": "",
+   "secs": 3.2
+  }
+ },
+ "03_TP-01_1_nw": {
+  "file": "03-tuple-and-pack.md",
+  "probe": "TP-01",
+  "title": "Spread source matrix [variant: .new() replaced by ()]",
+  "gate": "C, both `dev check` and `dev run`",
+  "n": 1,
+  "line": 66,
+  "src": "class C {\n  pos(*xs: Dynamic) -> Int { xs.size }\n  lab(**xs: Dynamic) -> Int { xs.size }\n  all(***xs: Dynamic) -> Int { xs.size }\n}\nSystem.print(C().all(***SOURCE))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[name.unresolved]: unresolved name `SOURCE`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/03_TP-01_1_nw/main.telos:6:25]\n 6 | System.print(C().all(***SOURCE))\n   :                         ------\n   :                         `-- unresolved name `SOURCE`\n   `----\n",
+   "secs": 3.3
+  }
+ },
+ "05_PS-08_1_nw": {
+  "file": "05-product-surfaces.md",
+  "probe": "PS-08",
+  "title": "Pack labels from callers [variant: .new() replaced by ()]",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 169,
+  "src": "class C { lab(**xs: Dynamic) -> Dynamic { xs.size } }\nSystem.print(C().lab(size: \"label\"))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 3.4
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/05_PS-08_1_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.6
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "1\n",
+   "stderr": "",
+   "secs": 3.7
+  }
+ },
+ "06_SR-07_1_nw": {
+  "file": "06-reification-and-descriptors.md",
+  "probe": "SR-07",
+  "title": "Message reflection keeps labels [variant: .new() replaced by ()]",
+  "gate": "B(dispatch)",
+  "n": 1,
+  "line": 195,
+  "src": "class Spy {\n  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: ...> {\n    System.print(message.argumentTypes)\n    super.doesNotUnderstand(message)\n  }\n}\nlet d: Dynamic = Spy()\nd.render(1, debug: true)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `Message`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-07_1_nw/main.telos:2:38]\n 2 |   doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<*...\n   :                                      -------\n   :                                      `-- unresolved type `Message`\n   `----\nerror[type.override.incompatible]: override `doesNotUnderstand(_)` is incompatible with the inherited contract from `Object`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/06_SR-07_1_nw/main.telos:2:3]\n 2 |   doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<*...\n   :   ---------------------------------------------------------------------------\n   :   `-- override `doesNotUnderstand(_)` is incompatible with the inherited contract from `Object` (spans 4 lines)\n   `----\n",
+   "secs": 4.8
+  }
+ },
+ "07_RD-01_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-01",
+  "title": "Exact child over rest parent [variant: .new() replaced by ()]",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 72,
+  "src": "class Parent { f(*xs: Int) -> Int { xs.size } }\nclass Child is Parent { f(_ a: Int, _ b: Int) -> String { \"child\" } }\nlet p: Parent = Child()\nlet r: Int = p.f(1, 2)\nSystem.print(r)\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `f(_,_)` is incompatible with the inherited contract from `Parent`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-01_1_nw/main.telos:2:25]\n 2 | class Child is Parent { f(_ a: Int, _ b: Int) -> String { \"child\" } }\n   :                         -------------------------------------------\n   :                         `-- override `f(_,_)` is incompatible with the inherited contract from `Parent`\n   `----\nerror[type.binding.initializer_mismatch]: initializer conflicts with declared type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-01_1_nw/main.telos:4:8]\n 4 | let r: Int = p.f(1, 2)\n   :        ---\n   :        `-- declared type\n   :              ---------\n   :              `-- inferred type\n   `----\n  types:\n    required   Int\n    proven     String\n  because:\n    initializer has type `String`, while the declaration requires `Int`\n  guidance:\n    supply a value assignable to `Int`\n    the annotation can be changed to `String`\n",
+   "secs": 5.0
+  }
+ },
+ "07_RD-02_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-02",
+  "title": "Partial overlap on parameter types [variant: .new() replaced by ()]",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 94,
+  "src": "class Parent { route(*xs: String) -> Int { xs.size } }\nclass Child is Parent { route(_ fixed: Int, **extra: Dynamic) -> Int { fixed + 1 } }\nlet p: Parent = Child()\nSystem.print(p.route(\"a\"))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `route(_)` is incompatible with the inherited contract from `Parent`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-02_1_nw/main.telos:2:25]\n 2 | class Child is Parent { route(_ fixed: Int, **extra: Dynamic) -> Int { fix...\n   :                         -----------------------------------------------------\n   :                         `-- override `route(_)` is incompatible with the inherited contract from `Parent`\n   `----\nerror[type.call.argument_mismatch]: argument conflicts with parameter type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-02_1_nw/main.telos:4:22]\n 4 | System.print(p.route(\"a\"))\n   :                      ---\n   :                      `-- argument at position 1 does not match expected parameter type `fixed`\n   `----\n",
+   "secs": 3.9
+  }
+ },
+ "07_RD-03_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-03",
+  "title": "Rest over rest [variant: .new() replaced by ()]",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 109,
+  "src": "class Parent { f(*xs: String) -> Int { xs.size } }\nclass Child is Parent { f(_ x: Int, *r: String) -> Int { x + r.size } }\nlet p: Parent = Child()\nSystem.print(p.f(\"a\", \"b\"))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.override.incompatible]: override `f(_)` is incompatible with the inherited contract from `Parent`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-03_1_nw/main.telos:2:25]\n 2 | class Child is Parent { f(_ x: Int, *r: String) -> Int { x + r.size } }\n   :                         ---------------------------------------------\n   :                         `-- override `f(_)` is incompatible with the inherited contract from `Parent`\n   `----\nerror[type.call.argument_mismatch]: argument conflicts with parameter type\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-03_1_nw/main.telos:4:18]\n 4 | System.print(p.f(\"a\", \"b\"))\n   :                  ---\n   :                  `-- argument at position 1 does not match expected parameter type `x`\n   `----\n",
+   "secs": 4.5
+  }
+ },
+ "07_RD-04_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-04",
+  "title": "Safe direction, as a baseline [variant: .new() replaced by ()]",
+  "gate": "C, both modes",
+  "n": 1,
+  "line": 124,
+  "src": "class Parent { choose(_ a: Int, _ b: Int) -> Int { 42 } }\nclass Child is Parent { choose(*xs: Int) -> Int { xs.size } }\nlet c = Child()\nSystem.print(c.choose(1, 2))\nSystem.print(c.choose(1, 2, 3))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.8
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-04_1_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 4.9
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "42\n3\n",
+   "stderr": "",
+   "secs": 4.2
+  }
+ },
+ "07_RD-06_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-06",
+  "title": "`respondsTo` and `understands` [variant: .new() replaced by ()]",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 158,
+  "src": "class C { sum(*xs: Int) -> Int { xs.size } }\nlet c = C()\nSystem.print(c.respondsTo(Symbol(\"sum(_,_)\")))\nSystem.print(c.understands(Symbol(\"sum(_,_)\")))\n",
+  "check": {
+   "exit": 0,
+   "stdout": "probe 0.1.0: no errors\n",
+   "stderr": "",
+   "secs": 4.2
+  },
+  "build": {
+   "exit": 0,
+   "stdout": "probe -> /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-06_1_nw/out.telosc\n",
+   "stderr": "",
+   "secs": 5.1
+  },
+  "run": {
+   "exit": 0,
+   "stdout": "false\ntrue\n",
+   "stderr": "",
+   "secs": 4.0
+  }
+ },
+ "07_RD-08_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-08",
+  "title": "Rest entries in a surface [variant: .new() replaced by ()]",
+  "gate": "B(surfaces)",
+  "n": 1,
+  "line": 188,
+  "src": "class C { sum(*xs: Int) -> Int { xs.size } }\nprotocol Fixed { sum(_ a: Int, _ b: Int) -> Int }\nSystem.print(C() is Fixed)\nSystem.print(TypeDescriptor.reflect<C>().surface(viewedFrom: here))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[syntax.unrecognized_token]: expected \";\" or newline before the unexpected token\n  context:\n    found: `Fixed`\n    expected: \";\", newline\n  context: source: /private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-08_1_nw/main.telos\n",
+   "secs": 4.2
+  }
+ },
+ "07_RD-09_1_nw": {
+  "file": "07-rest-dispatch.md",
+  "probe": "RD-09",
+  "title": "Rest entries through a proxy and `forward` [variant: .new() replaced by ()]",
+  "gate": "B(interception)",
+  "n": 1,
+  "line": 203,
+  "src": "class C { sum(*xs: Int) -> Int { xs.size } }\ndata Pass()\nimpl<S> Interceptor<S> for Pass {\n  around<K>(_ inv: Invocation<S, K>) -> K::Result where K |= Intercepted<S> { inv.proceed() }\n}\nSystem.print(Proxy.of(C(), via: Pass()).sum(1, 2, 3))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: conformance trait reference could not be resolved\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-09_1_nw/main.telos:3:9]\n 3 | impl<S> Interceptor<S> for Pass {\n   :         --------------\n   :         `-- conformance trait reference could not be resolved\n   `----\nerror[name.unresolved]: unresolved name `Proxy`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/07_RD-09_1_nw/main.telos:6:14]\n 6 | System.print(Proxy.of(C(), via: Pass()).sum(1, 2, 3))\n   :              -----\n   :              `-- unresolved name `Proxy`\n   `----\n",
+   "secs": 4.7
+  }
+ },
+ "10_II-05_1_nw": {
+  "file": "10-iteration-and-indexing.md",
+  "probe": "II-05",
+  "title": "Rest fixture as written [variant: .new() replaced by ()]",
+  "gate": "C, `dev run`",
+  "n": 1,
+  "line": 143,
+  "src": "class Adder {\n  sum(_ a: Int, _ b: Int) -> Int { return -1 }\n  sum(*numbers: PositionalPack<Int>) -> Int {\n    let mut total = 0\n    numbers.each(|n| { total = total + n })\n    return total\n  }\n}\nlet a = Adder()\nSystem.print(a.sum(1, 2))\nSystem.print(a.sum(1, 2, 3))\n",
+  "check": {
+   "exit": 3,
+   "stdout": "",
+   "stderr": "error[type.annotation.unresolved]: unresolved type `PositionalPack`\n   +-[/private/tmp/claude-501/-Users-altunhasanli-telos-lang-telos/44895582-fd72-4518-aa01-08b88a5a15ce/scratchpad/pkg/10_II-05_1_nw/main.telos:3:17]\n 3 |   sum(*numbers: PositionalPack<Int>) -> Int {\n   :                 --------------\n   :                 `-- unresolved type `PositionalPack`\n   `----\n",
+   "secs": 4.0
+  }
+ }
+}
