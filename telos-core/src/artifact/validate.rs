@@ -2879,8 +2879,8 @@ fn analyze_prototype_provenance(
                             child,
                             PrototypeActivationProvenance {
                                 receiver: child_authority,
-                                // Block frames do not capture the creator's conformance environment.
-                                conformance_caller: ProvenanceFact::Exact(None),
+                                // A lexical block retains the creator's active conformance environment.
+                                conformance_caller: activation.conformance_caller.clone(),
                                 upvalues: captures,
                             },
                         ));

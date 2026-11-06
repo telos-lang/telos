@@ -21,6 +21,141 @@ fn random_facade_client_has_complete_source_trait_evidence() {
 }
 
 #[test]
+fn constrained_generic_conformance_survives_closure_capture() {
+    let source = r#"
+trait Readable {
+  value -> Int
+}
+
+class Source {
+  value -> Int { 42 }
+}
+
+impl Readable for Source {}
+
+class Factory {
+  make<S>(_ source: S) -> () -> Int where S |= Readable {
+    || { source.value }
+  }
+}
+
+let read = Factory().make(Source())
+let result = read()
+"#;
+    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
+    let program = session
+        .compile_fixture(std::path::Path::new("generic-conformance-closure.telos"), source)
+        .expect("a constrained generic call in a closure must lower with its conformance evidence");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("captured trait call executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(named(&vm, module, "result").unwrap().to_string(&vm), "42");
+}
+
+#[test]
+fn initializer_local_conformances_survive_multiple_nested_closures() {
+    let source = r#"
+trait Readable {
+  value -> Int
+  subscribe(_ observer: () -> Unit) -> Unit
+}
+
+class Source {
+  _value: Int
+  init Self(_ value: Int) { _value = value }
+  value -> Int { _value }
+  subscribe(_ observer: () -> Unit) -> Unit { () }
+}
+
+impl Readable for Source {}
+
+class Pair {
+  _read: () -> Int
+
+  init Self<L, R>(_ left: L, _ right: R) where L |= Readable, R |= Readable {
+    let leftRegistration = left.subscribe(|| {
+      let current = left.value + right.value
+      ()
+    })
+    let rightRegistration = right.subscribe(|| {
+      let current = left.value + right.value
+      ()
+    })
+    _read = || { left.value + right.value }
+  }
+
+  value -> Int { _read.call() }
+}
+
+let result = Pair(Source(20), Source(22)).value
+"#;
+    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
+    let program = session
+        .compile_fixture(std::path::Path::new("initializer-conformance-closures.telos"), source)
+        .expect("initializer-local evidence must project into nested closures");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("nested trait calls execute with captured evidence");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(named(&vm, module, "result").unwrap().to_string(&vm), "42");
+}
+
+#[test]
+fn generic_disposable_erasure_runs_nested_closure() {
+    let source = r#"
+from universe.collections.list import List
+
+trait Disposable {
+  dispose() -> Unit
+}
+
+class DisposalEntry {
+  _dispose: () -> Unit
+  init Self(_ dispose: () -> Unit) { _dispose = dispose }
+  dispose() -> Unit { _dispose.call() }
+}
+
+class Probe {
+  _action: () -> Unit
+  init Self.new(_ action: () -> Unit) { _action = action }
+  dispose() -> Unit { _action.call() }
+}
+
+impl Disposable for Probe {}
+
+class Composite {
+  _resources: List<DisposalEntry>
+  init Self.new() { _resources = List<DisposalEntry>() }
+  add<D>(_ resource: D) -> Unit where D |= Disposable {
+    _resources.append(DisposalEntry(|| { resource.dispose() }))
+  }
+  dispose() -> Unit {
+    let mut index = 0
+    let resourceCount = _resources.size
+    while index < resourceCount {
+      let resource = _resources.at(index)
+      index = index + 1
+      resource.dispose()
+    }
+  }
+}
+
+let events = List<Int>()
+let composite = Composite.new()
+composite.add(Probe.new(|| { events.append(1) }))
+composite.dispose()
+let result = events.size
+"#;
+    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
+    let program = session
+        .compile_fixture(std::path::Path::new("generic-disposable-closure.telos"), source)
+        .expect("generic disposal closure source compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("generic disposal closure executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(named(&vm, module, "result").unwrap().to_string(&vm), "1");
+}
+
+#[test]
 fn random_secure_runtime_contract_is_not_a_generator() {
     let source = r#"
 from universe.random import SecureRandom, EntropyError

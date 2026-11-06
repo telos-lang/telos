@@ -215,6 +215,16 @@ pub fn block_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     }
 
     let (closure_id, home_frame_token) = resolve_callable(vm, receiver)?;
+    let (type_environment, conformance_environment) = receiver
+        .as_obj()
+        .and_then(|id| match vm.heap.get(id) {
+            Object::Block(block) => Some((block.type_environment, block.conformance_environment)),
+            _ => None,
+        })
+        .unwrap_or((
+            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        ));
     let shape = vm.heap.closure(closure_id).callable.parameter_shape.clone();
     let argument_shape = ArgumentShape::positional(args.len());
     if !shape.accepts(&argument_shape) {
@@ -254,6 +264,8 @@ pub fn block_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     // `CallFrame` is `Copy`.
     frame.home_frame_token = home_frame_token;
     frame.foreign_receiver_guard = vm.heap.closure(closure_id).foreign_receiver_guard;
+    frame.type_environment = type_environment;
+    frame.conformance_environment = conformance_environment;
     vm.push_frame(frame)?;
     // Re-entrant native frame — the crown-jewel hazard (ADR-0030 §4): a fiber
     // switch is forbidden while this recursive `run_until` is live on the

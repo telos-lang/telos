@@ -772,9 +772,9 @@ impl VM {
         let started = self.heap.fiber(callee_ref).started;
         let entry_call = if !started {
             let entry = self.heap.fiber(callee_ref).entry.expect("non-root fiber always has an entry");
-            let (closure_id, home_frame_token) = match self.heap.get(entry) {
-                Object::Block(block) => (block.closure, Some(block.home_frame_token)),
-                Object::Closure(_) => (entry, None),
+            let (closure_id, home_frame_token, conformance_environment) = match self.heap.get(entry) {
+                Object::Block(block) => (block.closure, Some(block.home_frame_token), block.conformance_environment),
+                Object::Closure(_) => (entry, None, crate::typing::RuntimeConformanceEnvironmentId::EMPTY),
                 _ => unreachable!("fiber_new only accepts Block/Closure entries"),
             };
             let shape = self.heap.closure(closure_id).callable.parameter_shape.clone();
@@ -787,12 +787,12 @@ impl VM {
                 .into());
             }
             let bound_args = Vec::new();
-            Some((entry, closure_id, home_frame_token, bound_args))
+            Some((entry, closure_id, home_frame_token, conformance_environment, bound_args))
         } else {
             None
         };
 
-        if let Some((entry, closure_id, home_frame_token, bound_args)) = entry_call {
+        if let Some((entry, closure_id, home_frame_token, conformance_environment, bound_args)) = entry_call {
             self.frames.clear();
             self.stack.clear();
             self.open_upvalues.clear();
@@ -803,6 +803,7 @@ impl VM {
             self.stack.extend_from_slice(&bound_args);
             let mut frame = self.new_call_frame(closure_id, crate::frame::CallContext::Instance { instance: entry }, 0, stack_offset, None);
             frame.home_frame_token = home_frame_token;
+            frame.conformance_environment = conformance_environment;
             self.push_frame(frame)?;
             self.heap.fiber_mut(callee_ref).started = true;
         } else {

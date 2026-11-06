@@ -9,6 +9,7 @@
 use crate::frame::FrameToken;
 use crate::heap::ObjRef;
 use crate::typing::environment::RuntimeTypeEnvironmentId;
+use crate::typing::RuntimeConformanceEnvironmentId;
 
 /// A first-class block (lexical closure) object.
 ///
@@ -23,6 +24,8 @@ pub struct BlockObject {
     pub home_frame_token: FrameToken,
     /// The runtime type environment of the activation in which this block was created.
     pub type_environment: RuntimeTypeEnvironmentId,
+    /// The runtime conformance environment of the activation in which this block was created.
+    pub conformance_environment: RuntimeConformanceEnvironmentId,
 }
 
 impl BlockObject {
@@ -32,15 +35,32 @@ impl BlockObject {
             closure,
             home_frame_token,
             type_environment: RuntimeTypeEnvironmentId::EMPTY,
+            conformance_environment: RuntimeConformanceEnvironmentId::EMPTY,
         }
     }
 
     /// Creates a new `BlockObject` wrapping `closure`, `home_frame_token`, and lexical `type_environment`.
     pub fn with_type_environment(closure: ObjRef, home_frame_token: FrameToken, type_environment: RuntimeTypeEnvironmentId) -> Self {
+        Self::with_environments(
+            closure,
+            home_frame_token,
+            type_environment,
+            RuntimeConformanceEnvironmentId::EMPTY,
+        )
+    }
+
+    /// Creates a block with the lexical type and conformance environments active at its creation.
+    pub fn with_environments(
+        closure: ObjRef,
+        home_frame_token: FrameToken,
+        type_environment: RuntimeTypeEnvironmentId,
+        conformance_environment: RuntimeConformanceEnvironmentId,
+    ) -> Self {
         BlockObject {
             closure,
             home_frame_token,
             type_environment,
+            conformance_environment,
         }
     }
 }

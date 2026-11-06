@@ -998,8 +998,24 @@ pub(crate) fn callable_generic_evidence(
             )));
         }
     }
-    if let Some(sig) = snapshot.callable_signatures.get(callable) {
-        if let Some(generics) = &sig.generics {
+    let callable_generics = snapshot
+        .callable_signatures
+        .get(callable)
+        .and_then(|signature| signature.generics.as_ref())
+        .or_else(|| {
+            // An initializer body is analyzed against its paired class-side
+            // factory signature, which owns the initializer-local binders.
+            // The initializer's executable signature intentionally omits
+            // those binders, so recover the canonical owner through the
+            // constructor product when building its lexical evidence layout.
+            let factory = snapshot
+                .constructor_initializations
+                .iter()
+                .find(|(_, product)| product.initializer == *callable)
+                .map(|(factory, _)| factory)?;
+            snapshot.callable_signatures.get(factory)?.generics.as_ref()
+        });
+    if let Some(generics) = callable_generics {
             let callable_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
                 &generics.constraints,
                 generics.owner.clone(),
@@ -1009,7 +1025,6 @@ pub(crate) fn callable_generic_evidence(
             caller_evidence = caller_evidence
                 .try_compose(&callable_env, &snapshot.trait_surfaces)
                 .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-        }
     }
     Ok(caller_evidence)
 }
@@ -2503,6 +2518,87 @@ impl ProgramCompiler {
                 }
             }
         }
+        // Source initializers are emitted as a generated factory that invokes
+        // a paired instance initializer. The initializer body is checked with
+        // the factory's generic binders, so this synthetic edge must forward
+        // both those type bindings and the factory's conformance slots.
+        let mut constructor_initializer_forwardings = Vec::new();
+        for (module, source) in &analyzed.sources {
+            if !analyzed.runtime_modules.contains(module) {
+                continue;
+            }
+            for statement in &source.program.statements {
+                let telos_ast::ast::Statement::Class(class) = statement else {
+                    continue;
+                };
+                let owner = telos_modules::DeclarationId::new(module.clone(), class.name.clone().into());
+                for member in &class.members {
+                    let telos_ast::ast::ClassMember::Initializer(initializer) = member else {
+                        continue;
+                    };
+                    let factory_name = match &initializer.factory {
+                        telos_ast::ast::InitializerFactorySyntax::Primary { .. } => "call",
+                        telos_ast::ast::InitializerFactorySyntax::Named { name, .. } => name,
+                    };
+                    let slots = initializer
+                        .params
+                        .iter()
+                        .filter(|parameter| parameter.rest_mode == telos_ast::ast::RestMode::None)
+                        .map(|parameter| {
+                            parameter.label.as_ref().filter(|label| label.as_str() != "_").map_or(
+                                telos_common::selector::SelectorSlot::Positional,
+                                |label| telos_common::selector::SelectorSlot::Label(label.clone()),
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    let selector = telos_common::selector::Selector::method(factory_name, slots)
+                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("invalid initializer factory selector: {error}")))?;
+                    let factory = telos_semantic::identity::CallableId::new(
+                        owner.clone(),
+                        selector,
+                        telos_semantic::identity::DispatchSide::Class,
+                    );
+                    let Some(product) = analyzed.semantic.constructor_initializations.get(&factory) else {
+                        continue;
+                    };
+                    let Some(factory_signature) = analyzed.semantic.callable_signatures.get(&factory) else {
+                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                            "constructor factory {factory:?} has no canonical signature"
+                        )));
+                    };
+                    let initializer_callable = product.initializer.clone();
+                    let call_site = CallEnvironmentSite::source_range(initializer.range);
+                    let mut forwarded_parameters = BTreeSet::new();
+                    if let Some(owner_signature) = analyzed.semantic.declarations.generic_signature(&owner) {
+                        forwarded_parameters.extend(owner_signature.parameters.iter().copied());
+                    }
+                    if let Some(generics) = factory_signature.generics.as_ref() {
+                        forwarded_parameters.extend(generics.parameters.iter().copied());
+                    }
+                    for parameter in forwarded_parameters {
+                        let ty = analyzed.semantic.store().find_parameter_form(parameter).ok_or_else(|| {
+                            ProgramCompileError::GenericEvidenceLayout(format!(
+                                "constructor initializer {initializer_callable:?} has no runtime type form for {parameter:?}"
+                            ))
+                        })?;
+                        runtime_call_root_specs.push((
+                            module.clone(),
+                            call_site,
+                            initializer_callable.clone(),
+                            parameter,
+                            ty,
+                            format!(
+                                "call-environment-constructor-forward-{}-{}-{}",
+                                call_site.stable_label(),
+                                initializer_callable.selector,
+                                parameter.index()
+                            ),
+                        ));
+                    }
+                    constructor_initializer_forwardings.push((module.clone(), call_site, factory, initializer_callable));
+                }
+            }
+        }
         let identity_context = package_projection.map_or_else(
             || telos_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
             |(_, context, _)| context,
@@ -3403,6 +3499,21 @@ impl ProgramCompiler {
                     .collect::<Result<Vec<_>, _>>()?;
                 call_conformance_slots.insert((callable.owner.module().clone(), call_site, callee.clone()), resolved_slots);
             }
+        }
+
+        for (module, site, factory, initializer) in &constructor_initializer_forwardings {
+            let caller_evidence = callable_generic_evidence(&analyzed.semantic, factory)?;
+            let forwarded_slots = (0..caller_evidence.len())
+                .map(|slot| {
+                    let slot = u16::try_from(slot).map_err(|_| {
+                        ProgramCompileError::GenericEvidenceLayout(format!(
+                            "constructor factory {factory:?} evidence layout exceeds executable slot capacity"
+                        ))
+                    })?;
+                    Ok(crate::typing::RuntimeConformanceSlotRecipe::Forwarded(slot))
+                })
+                .collect::<Result<Vec<_>, ProgramCompileError>>()?;
+            call_conformance_slots.insert((module.clone(), *site, initializer.clone()), forwarded_slots);
         }
 
         let mut all_call_keys = std::collections::BTreeSet::new();

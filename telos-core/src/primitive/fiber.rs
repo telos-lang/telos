@@ -559,9 +559,9 @@ fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsum
     let started = vm.heap.fiber(callee_ref).started;
     let entry_call = if !started {
         let entry = vm.heap.fiber(callee_ref).entry.expect("non-root fiber always has an entry");
-        let (closure_id, home_frame_token) = match vm.heap.get(entry) {
-            Object::Block(block) => (block.closure, Some(block.home_frame_token)),
-            Object::Closure(_) => (entry, None),
+        let (closure_id, home_frame_token, conformance_environment) = match vm.heap.get(entry) {
+            Object::Block(block) => (block.closure, Some(block.home_frame_token), block.conformance_environment),
+            Object::Closure(_) => (entry, None, crate::typing::RuntimeConformanceEnvironmentId::EMPTY),
             _ => unreachable!("fiber_new only accepts Block/Closure entries"),
         };
         let shape = vm.heap.closure(closure_id).callable.parameter_shape.clone();
@@ -582,7 +582,7 @@ fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsum
         if matches!(shape.rest, Some(RestKind::Positional)) {
             bound_args.push(vm.capture_positional_rest_pack(&args[shape.fixed_positionals..])?);
         }
-        Some((entry, closure_id, home_frame_token, bound_args))
+        Some((entry, closure_id, home_frame_token, conformance_environment, bound_args))
     } else {
         None
     };
@@ -596,12 +596,13 @@ fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsum
 
     vm.heap.fiber_mut(callee_ref).consumer = Some(FiberConsumer { fiber: caller_ref, mode });
 
-    if let Some((entry, closure_id, home_frame_token, bound_args)) = entry_call {
+    if let Some((entry, closure_id, home_frame_token, conformance_environment, bound_args)) = entry_call {
         let stack_offset = vm.stack.len();
         vm.stack.push(Value::obj(entry));
         vm.stack.extend_from_slice(&bound_args);
         let mut frame = vm.new_call_frame(closure_id, CallContext::Instance { instance: entry }, 0, stack_offset, None);
         frame.home_frame_token = home_frame_token;
+        frame.conformance_environment = conformance_environment;
         vm.push_frame(frame)?;
         vm.heap.fiber_mut(callee_ref).started = true;
     } else {

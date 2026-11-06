@@ -2204,7 +2204,17 @@ impl VM {
                         .last()
                         .map(|f| f.type_environment)
                         .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY);
-                    let block = self.heap.alloc(Object::Block(BlockObject::with_type_environment(new_closure, token, type_env)));
+                    let conformance_env = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.conformance_environment)
+                        .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                    let block = self.heap.alloc(Object::Block(BlockObject::with_environments(
+                        new_closure,
+                        token,
+                        type_env,
+                        conformance_env,
+                    )));
                     self.stack.push(Value::obj(block));
                 }
                 // `Bytecode::Nil` pushes immediate `None` (the surface

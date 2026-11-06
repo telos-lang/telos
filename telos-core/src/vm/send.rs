@@ -726,6 +726,7 @@ impl VM {
                 block.closure,
                 Some(block.home_frame_token),
                 block.type_environment,
+                block.conformance_environment,
                 view,
                 source_range,
             ),
@@ -734,6 +735,7 @@ impl VM {
                 id,
                 None,
                 crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                 view,
                 source_range,
             ),
@@ -754,6 +756,7 @@ impl VM {
         closure_id: ObjRef,
         home_frame_token: Option<crate::frame::FrameToken>,
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         view: ArgumentView,
         source_range: SourceRange,
     ) -> PhResult<CallOutcome> {
@@ -817,6 +820,7 @@ impl VM {
         frame.home_frame_token = home_frame_token;
         frame.foreign_receiver_guard = self.heap.closure(closure_id).foreign_receiver_guard;
         frame.type_environment = type_environment;
+        frame.conformance_environment = conformance_environment;
         self.push_frame(frame)?;
         Ok(CallOutcome::EnteredFrame)
     }
@@ -1874,6 +1878,7 @@ mod tests {
                 closure,
                 None,
                 crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                 view,
                 telos_common::range::SourceRange::default(),
             );
