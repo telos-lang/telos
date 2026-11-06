@@ -478,7 +478,14 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         let Ok(result_type) = ctx.store.apply_static_form(form, &arguments) else {
             return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
         };
-        let mut result = TypedExpression::established(result_type, EvidenceOrigin::Syntax, literal.range);
+        // A bare `[]` produces no element evidence: its type comes only from
+        // the contextual contract, so it must not publish as syntax evidence.
+        let contextual_only = literal.head.is_none() && inferred_element.is_none();
+        let mut result = if contextual_only {
+            TypedExpression::assumed(result_type, EvidenceOrigin::ContextualDerivation, literal.range)
+        } else {
+            TypedExpression::established(result_type, EvidenceOrigin::Syntax, literal.range)
+        };
         super::composition::propagate_required_dependencies(&mut result, &operands);
         result.local_type = super::expression::localize_composite_result(ctx, &result.knowledge, &operands);
         // Fixed slots in a partial outer annotation are contracts too. The
