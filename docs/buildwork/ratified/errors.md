@@ -1,8 +1,8 @@
 # Errors
 
-Status: ratified 2026-11-04. Supersedes the class-rooted model in
-`packages/universe/src/errors/error.telos`. Requires an amendment to ADR-0031
-(the raisable root).
+Status: ratified within the future proposal on 2026-11-04. Proposes replacing
+the class-rooted model in `packages/universe/src/errors/error.telos` and
+amending ADR-0031 (the raisable root) if adopted.
 
 Errors are `data` values that conform to the nominal trait `Error`. Error
 hierarchies are expressed with supertraits (`|=`). Closed families of errors
@@ -60,9 +60,10 @@ argument, so ADR-0036 is unaffected. For `final`, see
   (ADR-0062). The old `_kind` and `_displaced` slots are removed:
   - kind is the error's type or case;
   - displacement is envelope metadata.
-- **ERR-EXISTENTIAL-EQ.** Derived equality and hashing on an `AnyError`
-  component compare the reified types first, then dispatch `==`. `Error` has
-  no `Eq` supertrait.
+- **ERR-EXISTENTIAL-EQ.** Derived equality on an `AnyError` component compares the
+  reified types first, then dispatches `==`. `Error` has no `Eq` or `Hash` supertrait,
+  so a `data` with such a component derives neither `Eq` nor `Hash`
+  ([core-traits.md](core-traits.md#derived-conformance)).
 
 ## Raising and catching
 

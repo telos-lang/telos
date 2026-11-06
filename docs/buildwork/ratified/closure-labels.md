@@ -1,7 +1,8 @@
 # Closure labels
 
-Status: ratified 2026-11-05. Overrides the closure parameter restrictions in
-`docs/specs/callables/closures.md` and `arguments.md` where they disagree.
+Status: ratified within the future proposal on 2026-11-05. Proposes adding
+closure labels, which would change the restrictions in
+`docs/specs/callables/closures.md` and `arguments.md` if adopted.
 
 Closures gain labeled parameters, so a closure can implement any non-generic,
 non-rest route.

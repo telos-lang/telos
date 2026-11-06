@@ -1,7 +1,8 @@
 # Ellipsis
 
-Status: ratified 2026-11-05. Converts the `Ellipsis` singleton class
-(`packages/universe/src/object/ellipsis.telos`) to nullary `data`.
+Status: ratified within the future proposal on 2026-11-05. Proposes converting
+the `Ellipsis` singleton class (`packages/universe/src/object/ellipsis.telos`)
+to nullary `data`.
 
 ## The type
 

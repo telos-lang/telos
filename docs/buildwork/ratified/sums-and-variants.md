@@ -1,8 +1,9 @@
 # Sums and variants
 
-Status: ratified 2026-11-05. Extends [class-tower.md](class-tower.md). Amends
+Status: ratified within the future proposal on 2026-11-05. Extends
+[class-tower.md](class-tower.md). Proposes related changes to
 [reified-types.md](reified-types.md), [selectors.md](selectors.md),
-[surfaces.md](surfaces.md) and TDR-0080 §13.
+[surfaces.md](surfaces.md) and TDR-0080 §13 if adopted.
 
 The trait declares, the base class implements, and the descriptor carries.
 Nothing reflective is generated on a sum or variant class.
@@ -131,7 +132,7 @@ For `Shape::Rect(width: 2.0, height: 3.0)` in
 - **VARIANT-WORD.** The surface and specs say `variant`, never `case`. Declaration
   syntax doesn't change.
 
-| Current | New |
+| Current | Proposed |
 |---|---|
 | `TypeDescriptor::Case(sum, name)` | `TypeDescriptor::Variant(sum, selector)` |
 | exact-case type | exact variant type |
@@ -142,7 +143,7 @@ For `Shape::Rect(width: 2.0, height: 3.0)` in
 Rust internals such as `ExactCase`, `AdtCaseObject`, `CaseDiscriminant` and
 `AlgebraicCasePayloadKind` follow in a separate mechanical commit.
 
-## Amendments
+## Proposed amendments if adopted
 
 - **`reified-types.md`.** `Case(_ sum, _ name: Symbol)` becomes
   `Variant(_ sum: TypeDescriptor, _ selector: Selector)`, since a base name can't

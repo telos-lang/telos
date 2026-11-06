@@ -1,10 +1,11 @@
 # Core errors
 
-Status: ratified 2026-11-04. Closes G5. Completes [errors.md](errors.md) by
-converting every remaining universe error class to `data`, and by classifying
-each VM `RuntimeError` variant (`telos-core/src/error.rs`).
+Status: ratified within the future proposal on 2026-11-04. Closes G5 within the
+proposal. Proposes converting every remaining universe error class to `data`,
+and classifying each VM `RuntimeError` variant (`telos-core/src/error.rs`).
 
-Amended 2026-11-05 (BW-076 to BW-078): `Unsupported` becomes a two-case sum,
+Amended within the proposal on 2026-11-05 (BW-076 to BW-078): `Unsupported`
+becomes a two-case sum,
 `Unimplemented.holder` is pinned to the declaring type, and the bilateral
 operator decline marker becomes VM-internal (OP-DECLINE-NEVER).
 
@@ -27,7 +28,7 @@ operator decline marker becomes VM-internal (OP-DECLINE-NEVER).
 - **ERR-FATAL-NOT-ERROR.** A VM internal-invariant failure is not an `Error`.
   It is not catchable, and it aborts the fiber with a diagnostic. Only
   `Error` values unwind through `on(_)`.
-- **ERR-TYPED-AWAY.** A runtime failure that the ratified type rules make
+- **ERR-TYPED-AWAY.** A runtime failure that the proposal's ratified type rules make
   impossible in typed code survives only on Dynamic paths. There it raises
   `TypeError`, `ArgumentError` or `MessageNotUnderstood`, never a bespoke
   error.
@@ -41,7 +42,7 @@ add something beyond `message`.
 ```telos
 trait ArgumentFailure |= Error {}
 trait NumericFailure |= Error {}
-// Already ratified: NetworkError, ParseFailure (errors.md)
+// Already ratified within the proposal: NetworkError, ParseFailure (errors.md)
 ```
 
 ## Arguments
@@ -274,6 +275,8 @@ not a surface value.
   `RaiseUnsupported` raises `Unsupported::Operands(operator, left, right)`.
 - A closure inside an operator body that calls `unsupported()` uses the
   existing non-local `return` path to the enclosing method.
+- An entry-check failure in a probe frame also declines (OP-PROBE-ENTRY). The typing
+  of reflected candidates is in [core-traits.md](core-traits.md#reflected-operators).
 
 Gate: `scripts/bench.sh vm` and the Wren comparisons, because native return
 paths and operator dispatch change.

@@ -1,7 +1,7 @@
 # Class tower
 
-Status: ratified 2026-11-05. Requires amendments to TDR-0035 (the root class)
-and TDR-0080 §1 (the category table). Built on by
+Status: ratified within the future proposal on 2026-11-05. Proposes amendments
+to TDR-0035 (the root class) and TDR-0080 §1 (the category table). Built on by
 [sums-and-variants.md](sums-and-variants.md) and
 [recognized-products.md](recognized-products.md).
 
@@ -45,7 +45,8 @@ Any                                  answers the universal protocol
   `typing/types.telos`, and `TypeDescriptor::Top` still denotes it. `Object`'s
   superclass becomes `Any`, and `Any class`'s superclass is `Class`. `Never`
   stays a classifier with no instances.
-- **TOWER-STRATA.** Only the kernel declares direct subclasses of `Any`: today
+- **TOWER-STRATA.** Only the kernel declares direct subclasses of `Any`: in this
+  proposal,
   `Object` and `Value`. As types, `Any = Object ⊎ Value` and
   `Object ⊓ Value = Never`. A further stratum needs an amendment.
 - **TOWER-NO-CROSS.** Superclass edges never cross strata. A class written under
@@ -80,9 +81,11 @@ Account class →                         Object class → Any class → Class �
 
   `==` stays semantic and overridable. `Float` keeps IEEE `==`, while `===`
   compares bits, so `+0.0 === -0.0` is false and a NaN is `===` to itself.
-- **VALUE-WELL-FOUNDED.** Value-to-value edges have no cycles, and structural
-  `===` and `hash` stop at `Object` components. They need no cycle detection, and
-  run iteratively to respect TDR-0059.
+- **VALUE-WELL-FOUNDED.** Value-to-value edges have no cycles. Structural `===` stops
+  at `Object` components. Native structural `hash` doesn't traverse an `Object`
+  component: it sends `hash` to it ([core-traits.md](core-traits.md)), and a
+  user-written `hash` that cycles back is its author's responsibility. The native
+  traversals need no cycle detection, and run iteratively to respect TDR-0059.
 - **VALUE-NO-MUTATION.** A value has no in-place mutation visible through an
   alias. TDR-0080 §8 lets the implementation share or copy, so such a mutation
   would make representation observable. Any future `p.x = v` on a value place
@@ -101,7 +104,8 @@ native primitive class Value is Any {}
 
 native primitive class Data is Value {
   native toString -> String
-  native hash -> Int
+  /// Exposed as `hash` only where derived `Hash` holds (HASH-DATA, core-traits.md).
+  internal native structuralHash -> Int
   const native ==(_ other: Any) -> Bool
 }
 ```
@@ -118,11 +122,13 @@ native primitive class Data is Value {
   their own.
 - **DATA-DERIVED.** The compiler derives metadata, not methods. `==`, `hash` and
   `toString` are each one inherited native over the logical product view, and
-  `impl` may override them. `===` is excluded (VALUE-EGAL).
+  `impl` may override them. `hash` appears only where derived `Hash` holds
+  (HASH-DATA, [core-traits.md](core-traits.md)). `===` is excluded (VALUE-EGAL).
 - **DATA-NO-CLASS.** `data class` is not a category. `@data class` migrates to
   `data`, or to `class` when it needs identity or mutation. No mechanism for
-  deriving members on a `class` is specified. TDR-0072, which proposal 5 cited,
-  is retired.
+  deriving members on a `class` is specified, except identity `Eq` and `Hash`
+  (DERIVE-IDENTITY, [core-traits.md](core-traits.md)). TDR-0072, which proposal 5
+  cited, is retired.
 - **DATA-NO-ABSTRACT.** Users can't declare abstract nodes under `Value`. Traits
   cover open value families, and sums cover closed ones.
 
@@ -143,14 +149,16 @@ native primitive class Data is Value {
 | `Collection` and its subclasses | `Object` |
 | `Bool`, `Nil` | `Object`, unchanged |
 
-The current `Object` surface splits as follows:
+The proposed `Object` surface splits as follows:
 
 | Members | Home |
 |---|---|
-| `class`, `toString`, `hash`, `==`, `!=`, `===`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor`, `is`, `<`, `<=`, `>`, `>=`, `name` | `Any` |
-| `class=(_)`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
+| `class`, `toString`, `==`, `!=`, `===`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor`, `is`, `name` | `Any` |
+| `class=(_)`, `identityHash`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
+| `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, [core-traits.md](core-traits.md)) |
+| `hash` | `Hash` (HASH-NOT-UNIVERSAL). It stays on `Any` until surfaces land. |
 
-## Amendments
+## Proposed amendments if adopted
 
 - **TDR-0035.** `Any`, not `Object`, is the root class.
 - **`surfaces.md`.** The `data` row also includes members inherited through the
@@ -181,6 +189,4 @@ The current `Object` surface splits as follows:
   `x.class.name` already exists.
 - **Functional update.** `with` isn't a copy. It may need a signature per
   declaration, and applies only to an exact variant, never to a sum root.
-- **`Hash` on mutable collections.** Structural `==` with no `Hash` keeps derived
-  `Hash` on `data` sound.
 - **Default inheritability of `class`.**

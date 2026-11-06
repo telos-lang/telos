@@ -1,6 +1,7 @@
 # `proto`: prototype-based inheritance
 
-Status: ratified 2026-11-05. Target package: `packages/proto`. Builds on
+Status: ratified within the future proposal on 2026-11-05. Proposed target
+package: `packages/proto`. Builds on
 [../ratified/surfaces.md](../ratified/surfaces.md),
 [../ratified/typed-dispatch.md](../ratified/typed-dispatch.md),
 [../ratified/typed-interception.md](../ratified/typed-interception.md),

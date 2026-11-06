@@ -1,7 +1,8 @@
 # Typed invocation and interception
 
-Status: ratified 2026-11-04. Builds on [surfaces.md](surfaces.md) (including
-its call keys), [typed-dispatch.md](typed-dispatch.md) and
+Status: ratified within the future proposal on 2026-11-04. Builds on
+[surfaces.md](surfaces.md) (including its call keys),
+[typed-dispatch.md](typed-dispatch.md) and
 [reified-types.md](reified-types.md).
 
 Interception is fully typed, generic routes included. No interception path

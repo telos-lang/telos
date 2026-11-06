@@ -1,7 +1,7 @@
 # Surfaces and protocols
 
-Status: ratified 2026-11-04 (G2, layers L0, L2 and L3). Adopted from
-`considering/proposal-4.md` §3 and §5, with these changes:
+Status: ratified within the future proposal on 2026-11-04 (G2, layers L0, L2 and
+L3). Adapts `considering/proposal-4.md` §3 and §5, with these changes:
 - generic routes and `Accepts<Sel, G>`;
 - sound subtyping for optional entries;
 - conditional members;
@@ -136,7 +136,7 @@ What `T::Surface` projects for each kind of type:
 
 - **SURF-CONDITIONAL.** For an applied type, the surface includes exactly
   those conditional members whose `where` clauses hold at its arguments.
-  `List<Int>::Surface` has `sum` when `Int |= Additive`; `List<String>::Surface`
+  `List<Int>::Surface` has `sum` when `Int |= Add + Zero`; `List<String>::Surface`
   doesn't have it.
   - Only impls visible to the viewing module contribute.
   - Coherence guarantees at most one contributing impl per selector, so the
@@ -175,7 +175,9 @@ What `T::Surface` projects for each kind of type:
   - if `Q` is exact, `P` has no entries beyond `Q`'s and is exact itself.
 - **SURF-ROUTE-VARIANCE.** Routes compare by callable subtyping: parameters
   contravariant, results covariant. Generic routes compare under alpha-renamed
-  binders with bounds contravariant.
+  binders with bounds contravariant. An erased generic route is also a subtype of a
+  monomorphic route that one instantiation satisfies (WIT-SURFACE,
+  [core-traits.md](core-traits.md)).
 - **SURF-OPTIONAL-SOUND.** An optional entry `sel?` in `Q` is satisfied when
   either:
   - `P` has `sel`, required or optional, with a route that is a subtype; or
@@ -311,7 +313,7 @@ For `x.m(args)` with `x: T`:
 - **SURF-TYPING-MATCHES-DISPATCH.** These steps are the dispatch phases, so
   static typing and runtime dispatch cannot disagree.
 - Every reified `G` is recorded in the send site's constant
-  ([typed-dispatch.md](typed-dispatch.md)).
+  ([typed-dispatch.md](typed-dispatch.md)). An erased `G` is not (WIT-ERASED-NO-SITE).
 
 Narrowing for optional entries:
 

@@ -49,7 +49,7 @@ substance, even when a value is returned.
 
 **Two reflection ontologies now exist.**
 
-| Concept | Canonical | Buildwork |
+| Concept | Current specification | Buildwork proposal |
 |---|---|---|
 | A reified type | `Type` value; `reify(Int) === Int` (`type-values.md:102`) | `TypeDescriptor` |
 | Its structure | `TypeShape`, one level, `Type` in recursive positions (`type-values.md:251-267`) | `TypeDescriptor` cases, structurally recursive |
@@ -57,11 +57,11 @@ substance, even when a value is returned.
 | Presence | `Presence` (`structural.telos:81`) | `Presence` again (`reflection.md:69`) |
 | Type arguments | `G: PositionalPack<Type>` | `typeArguments: PositionalPack<TypeDescriptor>` |
 
-Buildwork overrides canonical, but it never says what happens to `Type`, and
-`docs/specs/typing/runtime-reflection.md:40` calls `TypeDescriptor` internal. There is
-also a real technical cost. A structurally interned recursive descriptor needs a
-binder for recursive protocols, while `REFLECTION-SHALLOW` avoids this by holding
-`Type` references.
+The proposal differs from the current specification, but it never says what
+happens to `Type`, and `docs/specs/typing/runtime-reflection.md:40` calls
+`TypeDescriptor` internal. There is also a real technical cost. A structurally
+interned recursive descriptor needs a binder for recursive protocols, while
+`REFLECTION-SHALLOW` avoids this by holding `Type` references.
 
 **Candidate (undecided):** `Type` stays the one reified type term, and the
 `TypeDescriptor` enum becomes its one-level `shape`, reusing `OrderedShape` and
