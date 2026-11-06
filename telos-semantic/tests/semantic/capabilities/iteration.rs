@@ -166,7 +166,7 @@ class Probe {
 }
 
 #[test]
-fn iterator_adapter_fixture_preserves_item_projections_and_chain_equality() {
+fn iterator_adapter_fixture_reduces_item_projections_and_chain_equality() {
     let source = r##"
 trait Iterator {
   type Item
@@ -180,7 +180,7 @@ trait Iterable {
   type Item
   type Iterator
   iterator -> Self::Iterator
-  indexed -> IndexedIterator<Self::Iterator> { IndexedIterator(self.iterator) }
+  indexed -> IndexedIterator<Self::Iterator> where Self::Iterator |= Iterator { IndexedIterator(self.iterator) }
 }
 class NumberValue {}
 class TextValue {}
@@ -269,30 +269,22 @@ class Probe {
         assert_eq!(projection.requirement.index, 0);
     };
 
-    // These source-level fixture declarations validate generic projection
-    // formation/substitution independently of canonical Universe bootstrap.
-    assert_projection(option_payload(return_type("flat")), fixture.ty("TextValues"), "Iterable");
+    // Source-level fixture declarations validate projection formation and
+    // substitution independently of canonical Universe bootstrap. A call result
+    // reduces every projection whose subject has a concrete conformance.
+    fixture.assert_no_error_diagnostics();
+    assert_eq!(option_payload(return_type("flat")), fixture.ty("TextValue"));
 
-    let flattened_item = option_payload(return_type("flattened"));
-    let TypeData::AssociatedProjection(flattened) = fixture.analysis.snapshot.store.get(flattened_item) else {
-        panic!("expected outer Iterable::Item projection");
-    };
-    assert_eq!(flattened.trait_ref.declaration, fixture.decl("Iterable"));
-    assert_eq!(flattened.requirement.owner, fixture.decl("Iterable"));
-    let TypeData::AssociatedProjection(upstream_item) = fixture.analysis.snapshot.store.get(flattened.subject) else {
-        panic!("expected nested Iterator::Item projection");
-    };
-    assert_eq!(upstream_item.subject, fixture.ty("IntIterator"));
-    assert_eq!(upstream_item.trait_ref.declaration, fixture.decl("Iterator"));
-    assert_eq!(upstream_item.requirement.owner, fixture.decl("Iterator"));
+    // `NumberValue` is not Iterable, so only the inner projection reduces.
+    assert_projection(option_payload(return_type("flattened")), fixture.ty("NumberValue"), "Iterable");
 
     let zipped_item = option_payload(return_type("zipped"));
     let TypeData::Tuple(zipped) = fixture.analysis.snapshot.store.get(zipped_item) else {
         panic!("expected precise zip item tuple");
     };
     assert_eq!(zipped.elements.len(), 2);
-    assert_projection(zipped.elements[0].ty, fixture.ty("IntIterator"), "Iterator");
-    assert_projection(zipped.elements[1].ty, fixture.ty("TextIterator"), "Iterator");
+    assert_eq!(zipped.elements[0].ty, fixture.ty("NumberValue"));
+    assert_eq!(zipped.elements[1].ty, fixture.ty("TextValue"));
 
     let indexed_item = option_payload(return_type("indexed"));
     let TypeData::Tuple(indexed) = fixture.analysis.snapshot.store.get(indexed_item) else {
@@ -300,7 +292,14 @@ class Probe {
     };
     assert_eq!(indexed.elements.len(), 2);
     assert_eq!(indexed.elements[0].ty, fixture.ty("Int"));
-    assert_projection(indexed.elements[1].ty, fixture.ty("IntIterator"), "Iterator");
+    assert_eq!(indexed.elements[1].ty, fixture.ty("NumberValue"));
+
+    let TypeData::Applied { origin, arguments } = fixture.analysis.snapshot.store.get(return_type("chained")) else {
+        panic!("equal Item types must satisfy the chain contract");
+    };
+    assert_eq!(*origin, fixture.ty("ChainIterator"));
+    assert_eq!(arguments[0].as_type_id(), Some(fixture.ty("IntIterator")));
+    assert_eq!(arguments[1].as_type_id(), Some(fixture.ty("OtherIntIterator")));
 
     let invalid = Fixture::new_allowing_internal_incidents(
         r#"
