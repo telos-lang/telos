@@ -1,7 +1,8 @@
 # Recognized products: `Tuple`, `Record`, `Pack`
 
-Status: ratified 2026-11-05. Extends [class-tower.md](class-tower.md). Amends
-TDR-0080 §1 and `docs/specs/objects/traits.md`.
+Status: ratified within the future proposal on 2026-11-05. Extends
+[class-tower.md](class-tower.md). Proposes amendments to TDR-0080 §1 and
+`docs/specs/objects/traits.md` if adopted.
 
 These three are `data` declarations owned by `universe`. "Anonymous" is not a
 category: the compiler recognizes these owners and gives them syntax and typing
@@ -36,8 +37,8 @@ intrinsic data Pack<***Es>(***Es)
 - **RECOG-UNIT.** `Unit = Tuple<>` is the nullary singleton of TDR-0080 §7, not a
   special case. `Pack()` and `Record<>` stay distinct types.
 - **RECOG-NO-COLLECTION.** `Tuple` stops being a subclass of `Collection`, which
-  is an empty class in the Object stratum. Iteration stays with its `Iterable`
-  conformance.
+  is an empty class in the Object stratum. Iteration stays with its `Iterate`
+  conformance ([core-traits.md](core-traits.md)).
 - **RECOG-OVERRIDES.** The handwritten `==`, `hash` and `toString` on `Tuple` and
   `Record` are overrides of `Data`'s natives. They go away once TDR-0080 §11's
   layout convergence lands.
@@ -59,7 +60,7 @@ intrinsic data Pack<***Es>(***Es)
   order: only storage and observation are canonical. `Tuple` is unaffected, because
   its label sequence is part of its identity.
 
-## Amendments
+## Proposed amendments if adopted
 
 - **TDR-0080 §1.** The category table becomes:
 

@@ -1,8 +1,9 @@
 # Typed methods
 
-Status: ratified 2026-11-04. Closes G7. Replaces the untyped `Method`,
-`BoundMethod` and `Behavior#methods` in `packages/universe/src/callable/method.telos`
-and `object/behavior.telos`.
+Status: ratified within the future proposal on 2026-11-04. Closes G7 within the
+proposal. Proposes replacing the untyped `Method`, `BoundMethod` and
+`Behavior#methods` in `packages/universe/src/callable/method.telos` and
+`object/behavior.telos`.
 
 A `Method` is a reified concrete implementation. It is the exact, unbound,
 single-entry corner of the family matrix ([families.md](families.md)), and it

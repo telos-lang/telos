@@ -7,8 +7,9 @@ kinds, and on how they relate to `CallShape`, `Message<A, R>`, `data` and
 reflection. Each file records the insight behind its probes, the reasoning, what
 each probe tests, what the specs predict, and what each outcome would decide.
 
-**No authority.** Unlike `ratified/`, nothing here overrides `docs/specs` or
-decides anything. A *candidate resolution* is a proposal awaiting a decision.
+**No authority.** These probes do not change the current specifications in
+`docs/specs` or settle decisions within the future proposal. A *candidate
+resolution* is a proposal awaiting a decision.
 
 ## Working assessment
 

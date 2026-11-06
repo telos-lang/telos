@@ -1,9 +1,10 @@
 # Reflection metadata as `data`
 
-Status: ratified 2026-11-05. Converts the module, package and project metadata
-types in `packages/universe/src/reflection` from `native class` to `data`, and
-decides which reflection types remain live classes. The `typing/` subfolder is
-deferred (see [Deferred](#deferred)).
+Status: ratified within the future proposal on 2026-11-05. Proposes converting
+the module, package and project metadata types in
+`packages/universe/src/reflection` from `native class` to `data`, and decides
+which reflection types remain live classes. The `typing/` subfolder is deferred
+(see [Deferred](#deferred)).
 
 ## The class test
 
@@ -173,7 +174,7 @@ native primitive class Package is Module {
   test. During migration the retention mechanism `Object#attachAttribute(_)`
   accepts any `Attribute`.
 
-## Already ratified; migration only
+## Already ratified within the proposal; migration only
 
 - `Selector`, `SelectorPattern` ([selectors.md](selectors.md)). The old
   `call` / `from` / `new` constructors taking `Dynamic` are removed. `parse`

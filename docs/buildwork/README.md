@@ -1,16 +1,19 @@
-# Buildwork
+# Buildwork: proposal for future Telos
 
-Bounded architectural specification work.
+Buildwork is a proposal for a future Telos language and runtime. A decision
+marked ratified has been accepted within this proposal; it does not change the
+current language contract.
 
-- `considering/` holds experimented, undecided proposals.
-- `ratified/` holds decided, concise specs.
-- `probes/` holds specified experiments and open hypotheses. It decides nothing.
+- `considering/` holds undecided proposals.
+- `ratified/` holds decisions settled within the future proposal.
+- `probes/` holds experiments and open hypotheses. It decides nothing.
 
-**Authority.** Files in `ratified/`, the ratified proto text at `proto/proto.md`,
-and this README override the canonical specs under `docs/specs` wherever they
-disagree.
+**Current authority.** The canonical specifications under `docs/specs` continue
+to define current Telos semantics. Buildwork does not override them. When a
+proposal decision is adopted, it must be recorded in the specification that
+owns that language area. Implementation may follow that adoption separately.
 
-## Principles
+## Proposed principles
 
 - **P1. Typing describes sends; it never adds a dispatch path.** Every typed
   feature lowers to ordinary message sends:
@@ -19,8 +22,8 @@ disagree.
   - `forward` emits real methods;
   - typed `perform` is a proven send;
   - dNU only ever handles a terminal miss.
-- **P2. The intrinsic set stays minimal.** An operator that can be an alias or
-  a library definition in Telos must be one. Intrinsic today:
+- **P2. Keep the intrinsic set minimal.** An operator that can be an alias or
+  a library definition in Telos should be one. The proposed intrinsic set is:
   - `Kind::SelectorRow`;
   - `Behavioral`, and the row primitives in `Protocol`;
   - `CallShape`, `Responds`, `Understands`, `Accepts`, `Call` and `CallKey`;
@@ -38,9 +41,9 @@ disagree.
   checked exactly at the boundary. Reflection is total, except where
   authority requires otherwise (REFL-NO-UNWRAP).
 
-## Ratified specs
+## Proposal documents
 
-| Spec | Layer | Covers |
+| Document | Proposed layer | Proposed coverage |
 |---|---|---|
 | [ratified/reified-types.md](ratified/reified-types.md) | — | exact reified types, total reflection, one subtype relation, boundary consequences |
 | [ratified/reflection.md](ratified/reflection.md) | L6 | descriptor `data` types, typed `Behavior` |
@@ -59,9 +62,10 @@ disagree.
 | [ratified/class-tower.md](ratified/class-tower.md) | — | `Any`, `Object`, `Value` and `Data`, what `===` means per stratum, kernel placement |
 | [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as traits, `Enum`, the `Variant` descriptor, variant classes and vocabulary |
 | [ratified/recognized-products.md](ratified/recognized-products.md) | — | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order |
+| [ratified/core-traits.md](ratified/core-traits.md) | — | naming rules, `Eq`, `Hash`, `PartialOrd`, `Ord`, operator traits, `Iter`, `Iterate`, keyed collection bounds, generic witnesses, reflected operator typing |
 | [proto/proto.md](proto/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
 
-## Implementation order
+## Proposed implementation order
 
 1. **Errors:** `final`, `trait Error`, `Result::Err`, and the first `data`
    errors. This is also the first real use of supertraits, `any` and
@@ -84,7 +88,14 @@ disagree.
 10. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
     `Live` on benchmarks for megamorphic sites and mutation cost.
 
-## Decision log
+The proposed core-trait work is staged across this order: mechanical renames
+before step 1, and the rest with steps 2, 6 and 7. See
+[core-traits.md](ratified/core-traits.md#implementation).
+
+## Proposal decision log
+
+These decisions record agreement within the future proposal. They do not amend
+the current specifications until adopted by their owners.
 
 | ID | Date | Decision |
 |---|---|---|
@@ -107,7 +118,7 @@ disagree.
 | BW-017 | 2026-11-04 | `Message` pattern sugar is deferred; `decode` ships now. |
 | BW-018 | 2026-11-04 | `Transformer<S, T>` ships together with `Interceptor<S>`. |
 | BW-019 | 2026-11-04 | `Result`'s error case is named `Err`. |
-| BW-020 | 2026-11-04 | Generics and specializations are reified. Reflection is total. Buildwork overrides `docs/specs`. |
+| BW-020 | 2026-11-04 | The future proposal uses reified generics and total reflection in place of the erased generics currently described in `docs/specs`. |
 | BW-021 | 2026-11-04 | The surface layer from proposal 4 §3–§5 is ratified, with the changes below. |
 | BW-022 | 2026-11-04 | Generic routes are instantiated through `Accepts<Sel, G>`. |
 | BW-023 | 2026-11-04 | An optional entry in an open supertype must be present in the subtype (SURF-OPTIONAL-SOUND). |
@@ -122,7 +133,7 @@ disagree.
 | BW-032 | 2026-11-04 | Principles P1 to P3 and the implementation order govern buildwork. |
 | BW-033 | 2026-11-04 | Families are typed by fragment: `Family<P>`, covariant in `P`. Dynamic receivers give a `DynamicFamily` with a checked `typed<P>()` conversion. |
 | BW-034 | 2026-11-04 | An exact reference to an absent selector is a compile error. An empty pattern family is linted. |
-| BW-035 | 2026-11-04 | FAM-AUTHORITY-CAPTURED: a family carries its creator's authority. This overrides the canonical caller-authority rule. |
+| BW-035 | 2026-11-04 | FAM-AUTHORITY-CAPTURED: the proposed family model carries its creator's authority, changing the current caller-authority rule if adopted. |
 | BW-036 | 2026-11-04 | FAM-NO-NAME-ALIAS: the `f.value` and `f.value = v` aliases are removed in favour of `get()` and `set(_)`. |
 | BW-037 | 2026-11-04 | FAM-NO-RECEIVER: a family exposes no receiver. |
 | BW-038 | 2026-11-04 | Typed snapshots: `MethodFamily<T, P>` and `BoundMethodFamily<P>`. `Behavior#methodFamily<P>(matching:)` replaces `>>`. |
@@ -164,7 +175,7 @@ disagree.
 | BW-074 | 2026-11-05 | PROTO-NO-ASCEND: a handle gives no access to its parent's handle. PROTO-NO-CYCLE: `setParent` rejects cycles. |
 | BW-075 | 2026-11-05 | PROTO-OPEN-TYPE: proto surfaces and reified rows are always open, so `is Exact<…>` is false. New `Routed<D>` filters forwarded entries. |
 | BW-076 | 2026-11-05 | OP-DECLINE-NEVER, OP-DECLINE-INTERNAL: `unsupported()` is `Never`. It declines in a bilateral probe frame and raises elsewhere. The decline marker is VM-internal and `SemanticRoots.unsupported` is removed. Completes BW-049. |
-| BW-077 | 2026-11-05 | `Unsupported` becomes a sum, `Member(receiver, selector)` and `Operands(operator, left, right)`. `UnsupportedOperation` maps to `Operands` (OP-DECLINE-EXHAUSTED). Amends core-errors.md. |
+| BW-077 | 2026-11-05 | Within the proposal, `Unsupported` becomes a sum, `Member(receiver, selector)` and `Operands(operator, left, right)`. `UnsupportedOperation` maps to `Operands` (OP-DECLINE-EXHAUSTED). Amends the proposal's core-errors.md. |
 | BW-078 | 2026-11-05 | UNIMPL-HOLDER: `Unimplemented.holder` is the declaring type. UNIMPL-SEPARATE: it stays a separate type from `Unsupported`. |
 | BW-079 | 2026-11-05 | ELL-NULLARY-DATA, ELL-NO-ROOT: `Ellipsis` is nullary `data`. The `ellipsis` global, `Ellipsis.instance` and `SemanticRoots.ellipsis` are removed. |
 | BW-080 | 2026-11-05 | ELL-VALUE-ONLY: only the expression `...` evaluates to `Ellipsis()`. Pattern and type-level ellipses are not reified as it. |
@@ -181,14 +192,28 @@ disagree.
 | BW-091 | 2026-11-05 | SUM-SEALED, SUM-DISJOINT: `Product` and `Sum` are both sealed traits and never overlap. SUM-ROOT-CLASS: `Enum` is the base class of every sum root. |
 | BW-092 | 2026-11-05 | VARIANT-WORD: `variant` replaces `case` on the surface and in specs. |
 | BW-093 | 2026-11-05 | ENUM-ENTRY, VARIANT-NO-GEN: `Enum#variant` and `Enum.variants` are the only runtime entry points. Metadata lives on `Variant`, and nothing reflective is generated per sum or variant. |
-| BW-094 | 2026-11-05 | VARIANT-ID: a `Variant` is `(owner, selector)`. VARIANT-INDEX: `index` is the declaration position, not a discriminant. `TypeDescriptor::Case` becomes `TypeDescriptor::Variant(sum, selector)`. Amends reified-types.md. |
+| BW-094 | 2026-11-05 | Within the proposal, VARIANT-ID makes a `Variant` `(owner, selector)`; VARIANT-INDEX makes `index` the declaration position, not a discriminant. `TypeDescriptor::Case` becomes `TypeDescriptor::Variant(sum, selector)`. Amends the proposal's reified-types.md. |
 | BW-095 | 2026-11-05 | VARIANT-METACLASS: variant classes get ordinary metaclasses, so the parallel rule has no exception. |
 | BW-096 | 2026-11-05 | RECOG-DATA, RECOG-OWNER: `Tuple`, `Record` and `Pack` are `data` under `Data`, recognized by owner identity. "Anonymous" is not a category. RECOG-NO-COLLECTION removes `Tuple`'s `Collection` edge. |
 | BW-097 | 2026-11-05 | RECOG-CONFORMANCE: closed and generic applications of recognized products are ordinary conformance targets. Open forms aren't. |
 | BW-098 | 2026-11-05 | RECORD-CANONICAL-ORDER: records observe canonical `FieldKey` order at runtime, which keeps VALUE-EGAL sound. |
 | BW-099 | 2026-11-05 | The class tower is implemented before reified types. `Variant` follows selectors as data. |
+| BW-100 | 2026-11-06 | NAME-NO-ABLE, NAME-CAPABILITY, NAME-NO-INTO, NAME-NO-LAW-CLAIM: core names drop capability suffixes. `Addable` becomes `Add`, and likewise across the rename table. |
+| BW-101 | 2026-11-06 | `Iterable` becomes `Iterate` and `Iterator` becomes `Iter`. The selector `iter` replaces `iterator`. `-Iterator` types become `-Iter`. |
+| BW-102 | 2026-11-06 | ITER-CURSOR-TYPE: `Iterate`'s associated traversal type is `Cursor`. |
+| BW-103 | 2026-11-06 | OP-CLOSED: core operator traits are closed over `Self`, with no `Add<R>`. New `FloorDiv`, `Mod`, `Num` and `Frac`. Mixed-type generic code uses `Accepts`. |
+| BW-104 | 2026-11-06 | EQ-LAW: `Eq` adds a law to `Any#==`. There is no `PartialEq`. |
+| BW-105 | 2026-11-06 | `PartialOrd` and `Ord`. ORD-NOT-UNIVERSAL moves `<`, `<=`, `>` and `>=` off `Any`. ORD-TOTAL-LAW: `Ord` excludes `Unordered` by law, not by result type. |
+| BW-106 | 2026-11-06 | KEY-HASH, KEY-NO-DYNAMIC: keyed collections require `Hash`, and `Dynamic` doesn't discharge the bound. `any Hash` is the explicit heterogeneous key type (ANY-HASH-SELF, ANY-KEY-RELATION, GEN-INFER-ANY). |
+| BW-107 | 2026-11-06 | WIT-INSTANCE, WIT-ERASED, WIT-SURFACE, WIT-ERASED-NO-SITE: an `erased` generic witness may satisfy a monomorphic requirement. Native `universe` methods only in this version. Amends BW-013. |
+| BW-108 | 2026-11-06 | `Number` operators become generic routes, removing the `Self` result that was wrong for `Int + Float`. FAM-ERASED-INSTANTIATE. |
+| BW-109 | 2026-11-06 | HASH-NOT-UNIVERSAL: `hash` leaves `Any` once surfaces land. HASH-AGREE, HASH-NO-EQ-SUPER, HASH-NO-MUTABLE, HASH-KERNEL, HASH-DATA, HASH-OBJECT. ERR-EXISTENTIAL-EQ no longer covers hashing. |
+| BW-110 | 2026-11-06 | DERIVE-EQ, DERIVE-HASH, DERIVE-OVERRIDE-EXPLICIT, DERIVE-NO-ORD: `data` derives `Eq` and `Hash` from its components. Ordering is always explicit. |
+| BW-111 | 2026-11-06 | OP-TRAIT-DIRECT, OP-REFLECTED-SUB, OP-REFLECTED-CHECKED, OP-PROBE-ENTRY, OP-STATIC-BOUND, ORD-COMPARE-DIRECT: typing rules for reflected operators. |
+| BW-112 | 2026-11-06 | Supporting traits `Bounded`, `Step`, `Default`, `Clone`, `Size`, `Index`, `IndexMut` and `Collect`. `Seq` is reserved. `From`, `Into` and `Show` are not adopted. |
+| BW-113 | 2026-11-06 | HASH-NO-BLANKET: no blanket `Hash` on `Value`, `Data` or `Object`. DERIVE-IDENTITY: a class with identity `==` derives `Eq` and `Hash`, replacing the explicit witness in HASH-OBJECT from BW-109. HASH-OVERRIDE-PAIR: a subclass overriding `==` must override `hash`. Amends VALUE-WELL-FOUNDED and DATA-NO-CLASS. |
 
-## Open
+## Open proposal questions
 
 - **`typing/` reflection types.** Blocked on probe 06: `Type` versus
   `TypeDescriptor`, and the missing `Dynamic`, type-lambda and `Self` cases.
@@ -202,7 +227,10 @@ disagree.
 - **Closure `**rest` and `***rest`**, which typed function decorators need
   (probe US-1).
 - **Class tower.** `Bool` as a sum, immutable collection classes, `Object#name`,
-  functional update, `Hash` on mutable collections and default inheritability.
+  functional update and default inheritability.
   See [class-tower.md](ratified/class-tower.md#open).
+- **Core traits.** Inferred `Dynamic` keys, `RangeMap`'s bound, key types for
+  `Map.from` and `Module#metadata`, erased source methods and a streaming `Hasher`.
+  See [core-traits.md](ratified/core-traits.md#open).
 - **Variants.** The type of `owner`, record-shaped variant selectors, and `Product`
   on opaque data. See [sums-and-variants.md](ratified/sums-and-variants.md#open).

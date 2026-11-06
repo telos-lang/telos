@@ -1,9 +1,12 @@
 # Typed families
 
-Status: ratified 2026-11-04 (revised). Closes G4. Builds on
+Status: ratified within the future proposal, revised 2026-11-04. Closes G4
+within the proposal. Builds on
 [surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md),
-[reflection.md](reflection.md) and [methods.md](methods.md). Overrides
-`docs/specs/callables/families.md` and `references.md` where they disagree.
+[reflection.md](reflection.md) and [methods.md](methods.md). Proposes a future
+family model that differs from `docs/specs/callables/families.md` and
+`references.md`; those specifications remain current until their owners adopt
+the change.
 
 ## What is static
 
@@ -134,7 +137,9 @@ literal `#render(_)` and the documentation convention `Shape#area`.
 - **FAM-NO-RECEIVER.** No family exposes its receiver.
 - **FAM-UNBOUND-AS-FUNCTION.** An `UnboundFamily<S, P>` whose fragment has
   exactly one Method or Getter entry with route `(A…) -> R` is also a
-  `(S, A…) -> R`. That is what lets `shapes.map(&Shape#area)` type-check.
+  `(S, A…) -> R`. That is what lets `shapes.map(&Shape#area)` type-check. An
+  erased generic route takes its type arguments from the expected type
+  (FAM-ERASED-INSTANTIATE, [core-traits.md](core-traits.md)).
 
 ## Exact families
 

@@ -1,7 +1,8 @@
 # Reified types and total reflection
 
-Status: ratified 2026-11-04. Closes G1. Where `docs/specs` describes erased
-generics, this spec overrides it.
+Status: ratified within the future proposal on 2026-11-04. Closes G1 within the
+proposal. It proposes reified generics as a future replacement for the erased
+generics described in `docs/specs`.
 
 Every runtime value knows its complete type: type arguments, exact case,
 callable signature. Every runtime type question is answered by the same

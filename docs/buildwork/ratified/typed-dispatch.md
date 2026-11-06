@@ -1,7 +1,7 @@
 # Typed dispatch
 
-Status: ratified 2026-11-04 (revised 2026-11-05). Builds on
-[surfaces.md](surfaces.md), [selectors.md](selectors.md) and
+Status: ratified within the future proposal on 2026-11-04 (revised 2026-11-05).
+Builds on [surfaces.md](surfaces.md), [selectors.md](selectors.md) and
 [reified-types.md](reified-types.md).
 
 Goal: every route is either proven at compile time or checked exactly at the
@@ -27,7 +27,9 @@ Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
   - a generic override has the same number of type parameters, with bounds
     contravariant.
 
-  Anything else is a compile error.
+  Anything else is a compile error. The one exception: an `impl` witness with
+  `erased` type parameters may satisfy a monomorphic requirement (WIT-INSTANCE,
+  [core-traits.md](core-traits.md)).
 - **DSP-MUTABLE-INVARIANT.** A mutable component's type is invariant across
   overrides, because its getter is covariant and its setter contravariant.
 - Generic classes compose with declared constructor variance. A type
@@ -45,8 +47,9 @@ knows: the selector, the route's type arguments `G`, the argument pack type
   contributes `Any`.
 - `R` is `Any` when the result is unused, is used as a receiver, or the caller
   is dynamic.
-- `G` is empty for monomorphic routes, and for Dynamic sends, whose type
-  arguments are fixed at entry (DSP-DYNAMIC-GENERIC-INFER).
+- `G` is empty for monomorphic routes, for erased routes (WIT-ERASED-NO-SITE), and
+  for Dynamic sends, whose type arguments are fixed at entry
+  (DSP-DYNAMIC-GENERIC-INFER).
 - The constant is a VM detail, not a Telos type. Telos code sees it through
   `Message<A, R>`.
 
@@ -175,7 +178,8 @@ These are always on: they are part of the semantics, not a debug aid.
   - a type parameter matched at exactly one type takes that type
     (`List<T>` against `List<Int>` gives `T = Int`);
   - a type parameter that is unmatched, or matched at two different types,
-    takes its bound;
+    takes its bound, and a bound `T |= Tr` with a dispatchable `Tr` means `any Tr`
+    (GEN-INFER-ANY, [core-traits.md](core-traits.md));
   - unions are never synthesized.
 
   The result is deterministic and cacheable per (receiver `TypeId`, argument
@@ -210,7 +214,7 @@ checking wrappers and no deferred re-checks.
 
 | ID | Statement |
 |---|---|
-| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity equal |
+| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity equal, except erased witnesses (WIT-INSTANCE) |
 | DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
 | DSP-UNPROVEN-REJECTED | a static send of a selector not in `S::Surface` is a compile error, regardless of dNU |
 | MSG-CALLER-TYPED | VM-built messages carry their send site's `A` and `R`; upcasting loses only static information |

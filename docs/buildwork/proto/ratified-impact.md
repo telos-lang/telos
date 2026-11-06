@@ -3,7 +3,7 @@
 Status: proposed 2026-11-05. No ratified file has been changed. This lists what would
 change on acceptance.
 
-## Amendments
+## Proposed amendments on adoption
 
 | File | Rule or section | Change |
 |---|---|---|

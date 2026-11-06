@@ -1,6 +1,6 @@
 # `final` members
 
-Status: ratified 2026-11-04.
+Status: ratified within the future proposal on 2026-11-04.
 
 `final` marks a member whose implementation cannot be replaced: not by a
 subclass, not by a trait conformance, and not by an interceptor.

@@ -1,16 +1,17 @@
 # Reflection descriptors and typed `Behavior`
 
-Status: ratified 2026-11-04. Closes G3. Defines the descriptor types that
-[reified-types.md](reified-types.md) and [surfaces.md](surfaces.md) refer to.
+Status: ratified within the future proposal on 2026-11-04. Closes G3 within the
+proposal. Defines the descriptor types used by [reified-types.md](reified-types.md)
+and [surfaces.md](surfaces.md) in the proposed model.
 
 Every descriptor is `intrinsic data`:
 - structural equality and hashing;
 - interned, so `==` is identity;
 - usable as static data where its components allow.
 
-Descriptors replace the native class hierarchies (`TypeDescriptor`,
-`AppliedType` and the others), and the `TypingResult` wrappers on runtime
-paths.
+In the proposal, descriptors replace the native class hierarchies
+(`TypeDescriptor`, `AppliedType` and the others), and the `TypingResult`
+wrappers on runtime paths.
 
 ## Declarations and parameters
 

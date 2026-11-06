@@ -1,7 +1,8 @@
 # Selectors as data
 
-Status: ratified 2026-11-04 (G2, layer L1). Replaces the native `Selector`
-and `SelectorPattern` classes in `packages/universe/src/reflection/selector.telos`.
+Status: ratified within the future proposal on 2026-11-04 (G2, layer L1). Proposes
+replacing the native `Selector` and `SelectorPattern` classes in
+`packages/universe/src/reflection/selector.telos`.
 
 ## Selector
 
