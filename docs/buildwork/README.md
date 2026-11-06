@@ -48,7 +48,9 @@ owns that language area. Implementation may follow that adoption separately.
 | Document | Proposed layer | Proposed coverage |
 |---|---|---|
 | [ratified/reified-types.md](ratified/reified-types.md) | — | exact reified types, total reflection, one subtype relation, boundary consequences |
+| [ratified/descriptor-canonicalization.md](ratified/descriptor-canonicalization.md) | L0/L6 support | canonical descriptors, intersection normalization, alpha-normalized binders, singleton admission, semantic fingerprints |
 | [ratified/reflection.md](ratified/reflection.md) | L6 | descriptor `data` types, typed `Behavior` |
+| [ratified/reflection-authority.md](ratified/reflection-authority.md) | L5/L6 support | observation authority, private structural reflection, capability provenance and delegation, cache non-authority |
 | [ratified/selectors.md](ratified/selectors.md) | L1 | `Selector`, `SelectorPattern` as `data` |
 | [ratified/surfaces.md](ratified/surfaces.md) | L0, L2, L3 | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing |
 | [ratified/typed-dispatch.md](ratified/typed-dispatch.md) | L4 | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks |
@@ -78,17 +80,25 @@ owns that language area. Implementation may follow that adoption separately.
 2. **Class tower:** the roots `Any`, `Value`, `Data` and `Enum`, re-parenting,
    variant metaclasses and recognized products. Gate on `scripts/bench.sh vm`
    and the Wren comparison benchmarks, because lookup chains change.
-3. **Reified types and descriptors.** Gate on `scripts/bench.sh vm` and the
-   Wren comparison benchmarks, because object layout and inline-cache keys
-   change. `TypeDescriptor::Variant` is keyed on the selector from the start,
-   using the interned selector symbol until step 4.
+3. **Reified types and descriptors.** Before descriptor interning is frozen,
+   implement descriptor canonicalization: intersection normalization,
+   alpha-normalized binders, canonical descriptor fingerprints, and
+   singleton-static-value admission. Gate on `scripts/bench.sh vm` and the Wren
+   comparison benchmarks, because object layout and inline-cache keys change.
+   `TypeDescriptor::Variant` is keyed on the selector from the start, using the
+   interned selector symbol until step 4.
 4. **Selectors as data.**
-5. **Variants:** `Variant`, `Enum#variant` and `Enum.variants`, which need steps
-   3 and 4.
+5. **Variants:** `Variant`, `Enum#variant` and viewer-filtered `Enum.variants`,
+   which need steps 3 and 4. Public structural `Product`/`Sum` reflection is not
+   complete until reflection-authority privacy is implemented.
 6. **Surfaces:** `Accepts`, call keys and protocols.
 7. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks,
-   typed `perform`, then route sets ([route-sets.md](ratified/route-sets.md#implementation)).
-8. **Families:** typed references and activation, then the typed snapshots.
+   typed `perform`, then route sets, including reflective fixed-G/Dynamic
+   resolution and ROUTE-DIAG diagnostics. `From` does not land until route
+   selection agreement and its effect/termination contract are enforceable
+   ([route-sets.md](ratified/route-sets.md#implementation)).
+8. **Families:** typed references and activation, then snapshots with captured
+   authority provenance and explicit delegation auditing.
 9. **Interception:** `Invocation`, proxies, `forward` and capabilities.
 10. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
     `Live` on benchmarks for megamorphic sites and mutation cost.
@@ -149,7 +159,7 @@ the current specifications until adopted by their owners.
 | BW-043 | 2026-11-04 | New unbound reference form `&S#sel`, giving `UnboundFamily<S, P>`. A single-entry form is a function that takes the receiver first. |
 | BW-044 | 2026-11-04 | `>>` is typed on `Meta<C>` and const-evaluable. Snapshots capture effective implementations. Binding checks receiver <: owner. |
 | BW-045 | 2026-11-04 | Typed `Method<H, Sel>` with a holder check, `ImplementationKind`, typed attributes, `DynamicMethod` and `MethodTable` (G7). |
-| BW-046 | 2026-11-04 | FAM-ESCAPE-LINT guards FAM-AUTHORITY-CAPTURED. BW-035 and BW-036 stand. |
+| BW-046 | 2026-11-04 | FAM-ESCAPE-LINT was originally described as guarding FAM-AUTHORITY-CAPTURED; BW-142 amends that safety interpretation. BW-035 and BW-036 stand. |
 | BW-047 | 2026-11-04 | G5: every universe error becomes `data`, following the conversion rules in core-errors.md. VM variants are mapped. |
 | BW-048 | 2026-11-04 | ERR-FATAL-NOT-ERROR: internal VM faults are not catchable `Error`s. |
 | BW-049 | 2026-11-04 | ERR-NO-SINGLETONS: `Unimplemented` and `Unsupported` carry holder or receiver and selector. The `unsupported` constant is removed. |
@@ -236,6 +246,40 @@ the current specifications until adopted by their owners.
 | BW-130 | 2026-11-06 | `Applies<Sel, G, A>` is a new intrinsic. `CallKey` gains `A`. `Method` is one arm. New `RouteDescriptor`, `TypeDescriptor::Routes` and `Intersection`. ROUTE-MAP constrains surface maps. |
 | BW-131 | 2026-11-06 | `Number` operators become route sets. ROUTE-NUMBER-NO-ERASED withdraws `erased` and the WIT rules. Supersedes BW-107 and the routes in BW-108. OP-ROUTE-DECLINE and OP-ROUTE-NO-FALLTHROUGH adapt bilateral dispatch. OP-CLOSED stands. |
 | BW-132 | 2026-11-06 | CONV-AS-EXACT, CONV-SEND, CONV-ORPHAN: `From` applications contribute arms of `Self.from(_)`. `as` stays an exact bind (FROM-EXACT-WITNESS), and `X.from(a)` is an ordinary multi-arm send. Resolves two open items in conversions.md. |
+| BW-133 | 2026-11-06 | DESC-INTERN-REPRESENTATION and DESC-EQUIVALENCE-SEMANTIC: `TypeId` identifies an interned canonical representation; semantic equivalence remains the canonical type relation. |
+| BW-134 | 2026-11-06 | DESC-INTERSECTION-* use canonical type-algebra laws; flatten, deduplicate, eliminate `Any`, collapse `Never`, remove known redundant supertypes, collapse zero/one-member forms, and never require distributive expansion. |
+| BW-135 | 2026-11-06 | DESC-BINDER-SEMANTIC, DESC-ALPHA and DESC-BOUND-NORMAL: generic identity uses canonical binder scope/index, not source names; bounds are normalized and canonically ordered where source order is nonsemantic. |
+| BW-136 | 2026-11-06 | DESC-SINGLETON-* admit only canonical static semantic values; runtime values are not promoted, and arbitrary runtime heap graphs cannot enter descriptor interning. |
+| BW-137 | 2026-11-06 | ROUTE-CANONICAL-NO-SOURCE: canonical route ordering uses normalized semantic descriptor fingerprints, not rendered or source text. |
+| BW-138 | 2026-11-06 | MTH-RESOLVE-FIXED-G, MTH-RESOLVE-DYNAMIC and MTH-RESOLUTION-CARRIES-G: reflective resolution separates fixed instantiation from Dynamic inference and uses the dispatch kernel. |
+| BW-139 | 2026-11-06 | ROUTE-DIAG-* define the first-failing-slot frontier and normalized expected union; runtime lowering remains `TypeError`. |
+| BW-140 | 2026-11-06 | AUTH-IDENTITY-INDEPENDENT, AUTH-OBSERVATION-RELATIVE, AUTH-DESCRIPTOR-PROJECTION and AUTH-CACHE-NOT-AUTHORITY: authority restricts observation/capability, never semantic identity; cached privileged data is not permission. |
+| BW-141 | 2026-11-06 | AUTH-STRUCTURAL-* keep `Product`/`Sum` conformance global while making opaque product, sum and variant shape authority-sensitive. |
+| BW-142 | 2026-11-06 | FAM-AUTHORITY-PROVENANCE, FAM-AUTHORITY-NO-ESCALATE and FAM-DELEGATION-CAPABILITY: families carry creator authority; delegation is allowed and auditable; amends BW-035 and BW-046. |
+| BW-143 | 2026-11-06 | CONV-AS-STATIC-ADMISSION, CONV-AS-SEND and CONV-AS-AGREE: `From<S>` proves coverage, while `as` and direct `T.from(e)` use the same route selection. Supersedes FROM-EXACT-WITNESS in BW-121 and CONV-AS-EXACT in BW-132. |
+| BW-144 | 2026-11-06 | FROM-TERMINATES, FROM-NO-RAISE, FROM-PURE and FROM-UNKNOWN-REJECTED: `From` requires compiler-recognized termination, no-raise and permitted-effect evidence. |
+| BW-145 | 2026-11-06 | FROM-RESOURCE-ORTHOGONAL: ambient resource exhaustion and fatal VM failure are outside the conversion-domain guarantee. |
+| BW-146 | 2026-11-06 | PROJECT-ID-* scope ephemeral `ProjectIdentity` equality by session; session-local identities are nonportable, while stable identities may cross sessions. Amends BW-083. |
+| BW-147 | 2026-11-06 | SURF-MULTIARM-TYPING: multi-arm sends use `Applies`/`RouteFor`/`ResultFor`; `RouteAt` is used only for one arm. |
+| BW-148 | 2026-11-06 | REIFY-CANONICAL-CONSTRUCTION: every composite descriptor is constructed through one canonical descriptor/type-algebra authority before interning. |
+
+### Supersession and amendments
+
+- **BW-121.** FROM-TOTAL is replaced by FROM-TERMINATES, FROM-NO-RAISE and
+  FROM-PURE. FROM-EXACT-WITNESS is superseded by CONV-AS-STATIC-ADMISSION and
+  CONV-AS-SEND. AS-CHECK, AS-ORDER, AS-NO-DOWNCAST, AS-DYNAMIC, AS-ONE-STEP,
+  and the exclusion of `Into` remain.
+- **BW-130.** `RouteDescriptor`, `TypeDescriptor::Routes` and
+  `TypeDescriptor::Intersection` follow BW-133 through BW-137 canonicalization.
+- **BW-132.** Withdraw CONV-AS-EXACT; retain CONV-SEND and CONV-ORPHAN, and
+  add CONV-AS-SEND so direct and cast conversion syntax agree.
+- **BW-035/BW-046.** Captured family authority remains, with BW-142 defining
+  provenance, no escalation, and delegation auditing. FAM-ESCAPE-LINT is not
+  the safety boundary.
+- **BW-083.** Opaque identity and `isStable` remain; BW-146 scopes ephemeral
+  equality by session.
+- **BW-094.** Replace stale `Case` descriptor text with
+  `TypeDescriptor::Variant(sum, selector)` wherever it remains active.
 
 ## Open proposal questions
 
@@ -259,10 +303,17 @@ the current specifications until adopted by their owners.
 - **`final intrinsic`.** Removing `ImplementationKind::Intrinsic`, enumerating the
   sacred selector set, and `>>` through attenuating proxies.
   See [final-members.md](ratified/final-members.md#open).
-- **Conversions.** Open-world algebraic realization, direct `X.from(a)` with two `From`
-  applications, and package ownership of `From` impls.
+- **Conversions.** Open-world algebraic realization and package-level ownership
+  coherence for `From` impls. Direct `X.from(a)` uses ordinary route-set
+  selection under BW-143.
   See [conversions.md](ratified/conversions.md#open).
 - **Type forms.** `Never::Surface`, `Never |= Tr` and variance on trait parameters.
   See [type-forms.md](ratified/type-forms.md#open).
-- **Variants.** The type of `owner`, record-shaped variant selectors, and `Product`
-  on opaque data. See [sums-and-variants.md](ratified/sums-and-variants.md#open).
+- **Variants.** The type of `owner` and record-shaped variant selectors. Public
+  structural shape is authority-sensitive under BW-141. See
+  [sums-and-variants.md](ratified/sums-and-variants.md#open).
+- **Reflection and capabilities.** The exact source spelling for deliberate
+  family delegation; the stable payload source for `ProjectIdentity`; whether
+  public structural shape uses a named capability trait, descriptor reflection,
+  or both; and whether `From` adopts existing effect/termination syntax or
+  introduces new surface syntax.

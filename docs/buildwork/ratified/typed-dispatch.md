@@ -1,6 +1,6 @@
 # Typed dispatch
 
-Status: ratified within the future proposal on 2026-11-04 (revised 2026-11-05).
+Status: ratified within the future proposal, revised 2026-11-06.
 Builds on [surfaces.md](surfaces.md), [selectors.md](selectors.md) and
 [reified-types.md](reified-types.md).
 
@@ -25,8 +25,8 @@ Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
   - the selector is identical;
   - parameters are contravariant;
   - results are covariant;
-  - a generic override has the same number of type parameters, with bounds
-    contravariant.
+  - a generic override has the same number of type parameters, with equivalent
+    bounds (ROUTE-EQUAL-BOUNDS, [surfaces.md](surfaces.md)).
 
   Anything else is a compile error. Route sets apply this through
   ROUTE-OVERRIDE-SUB ([route-sets.md](route-sets.md)), where a marked `overload`
@@ -186,23 +186,39 @@ These are always on: they are part of the semantics, not a debug aid.
   The result is deterministic and cacheable per (receiver `TypeId`, argument
   `TypeId`s). The usual entry and result checks then run against the
   substituted types.
+- **DSP-DYNAMIC-INFER-SHARED.** This generic-inference operation is shared by
+  Dynamic sends, `MethodTable.resolveDynamic`, and reflective queries that
+  report which Dynamic route would run. Reflection does not reproduce the
+  algorithm independently.
 - **DSP-DYNAMIC-ENTRY-CHECKED.** A Dynamic send checks each argument and any
   assigned value against the declared parameter types, after substituting the
   receiver's reified type arguments and the route's `G` (REIFY-ENTRY-SUBST).
-  The test is exact (REIFY-TYPETEST).
+  The test is exact (REIFY-TYPETEST). Protocol-typed parameters are tested with the route's
+  declaring module as viewer (VIEW-SITES, ROUTE-VIEWER).
+- **DSP-ROUTE-MISS-TYPEERROR.** If the selector entry exists but no arm admits
+  a Dynamic call, the route-set diagnostic frontier produces `TypeError` using
+  ROUTE-DIAG-*. This is not dNU; dNU handles an absent selector entry.
 - **DSP-RESULT-EXPECTS.** A result crossing from a dynamic route into typed
   code is checked exactly against the caller's `R`. A failure raises
   `TypeError(site: Result(…))`. This covers `Message#sendTo`,
-  `DynamicMethod#invoke` and native dNU overrides.
+  `DynamicMethod#invoke` and native dNU overrides. Protocol-typed results are tested with the
+  sending module as viewer.
 
 Because of VALUE-TYPE-STABLE, these checks are complete. Values need no
 checking wrappers and no deferred re-checks.
 
 ## Cost model
 
-- A proven send performs no runtime checks.
+- A proven send performs no runtime checks. One exception: DSP-NEVER-CLASS-SIDE.
+- **DSP-NEVER-CLASS-SIDE.** A class-side send whose receiver is a type parameter reified as
+  `Never` raises `TypeError`, since there is no class value to receive it (COND-NEVER-CLASS,
+  [route-sets.md](route-sets.md)). It is the only way a proven send fails.
 - For a Dynamic send, the inline-cache entry keyed on (receiver `TypeId`,
-  send site) stores a verdict:
+  send site) stores a route-set head/effective entry. A selected arm is cached
+  only when the key or a secondary guard includes the runtime argument-type
+  information needed to distinguish arms. One permitted arrangement is a
+  receiver cache followed by an argument-`TypeId` decision cache; cache
+  representation is not semantic behavior.
   - `proven`, when the site's argument types are subtypes of the substituted
     parameter types and the route's result is a subtype of `R`;
   - otherwise, the inferred `G` and the slots that still need a check.
@@ -215,14 +231,17 @@ checking wrappers and no deferred re-checks.
 
 | ID | Statement |
 |---|---|
-| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity equal; route sets through ROUTE-OVERRIDE-SUB |
+| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity and bounds equal; route sets through ROUTE-OVERRIDE-SUB |
 | DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
+| DSP-NEVER-CLASS-SIDE | a class-side send on a `Never`-reified parameter raises `TypeError`; the one exception to proven sends not failing |
 | DSP-UNPROVEN-REJECTED | a static send of a selector not in `S::Surface` is a compile error, regardless of dNU |
 | MSG-CALLER-TYPED | VM-built messages carry their send site's `A` and `R`; upcasting loses only static information |
 | MSG-ASSIGNED-IN-PACK | a setter's value is in `arguments`; `assigned` is a derived view |
 | MSG-OF-CHECKED | `Message.of` is the only construction path outside the VM, and it checks the shape against the selector |
 | DSP-DYNAMIC-GENERIC-INFER | Dynamic sends fix `G` by exact matching, otherwise by bounds; no synthesized unions |
+| DSP-DYNAMIC-INFER-SHARED | Dynamic sends and reflective resolution use the same generic inference service |
 | DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends check arguments exactly against substituted parameter types |
+| DSP-ROUTE-MISS-TYPEERROR | a route-set arm miss uses ROUTE-DIAG-* and lowers to `TypeError`, not dNU |
 | DSP-RESULT-EXPECTS | dynamic-to-typed results are checked exactly against the caller's `R` |
 | DNU-RESULT-TYPED | a dNU override's result type is `R`, checked at compile time; native overrides are checked by the VM |
 | DNU-GENERIC-FORM | every dNU override is generic in `A` and `R` |

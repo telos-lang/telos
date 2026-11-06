@@ -1,6 +1,6 @@
 # Errors
 
-Status: ratified within the future proposal on 2026-11-04. Proposes replacing
+Status: ratified within the future proposal, revised 2026-11-06. Proposes replacing
 the class-rooted model in `packages/universe/src/errors/error.telos` and
 amending ADR-0031 (the raisable root) if adopted.
 
@@ -81,7 +81,7 @@ native class Raised {
 - `Block#on(_)(_)` matches through the membership kernel (NARROW-NOT-AUTHORITY,
   [type-forms.md](type-forms.md)):
   - a concrete type: `on(ParseError)`;
-  - an exact case: `on(IndexingError::Key(_))`;
+  - an exact variant: `on(IndexingError::Key(_))`;
   - a trait: `on(NetworkError)`, decided by the runtime conformance
     environment and covering every implementor through supertrait elaboration.
 - The handler binds `e` at the matched type, or at `any Tr` for a trait. It can
@@ -138,6 +138,15 @@ impl Error for TypeError {
 
 `TypeError` doesn't carry the offending value. Add a `value: Any` component
 only if handlers turn out to need it.
+
+- **ERR-ROUTE-ARM-MISS.** When a selector entry exists but no route-set arm
+  admits the call, the runtime error remains `TypeError`: `expected` is the
+  normalized union from ROUTE-DIAG-EXPECTED-UNION, `actual` is the actual
+  reified argument type, and `site` is the failing `Argument` or `Assigned`
+  position. If the selector is absent entirely, dispatch follows the terminal
+  miss and dNU rules instead. Static diagnostics may show route candidates,
+  uncovered atoms, and meet-arm explanations without changing the runtime
+  error representation.
 
 ### `MessageNotUnderstood` and `AccessError`
 

@@ -28,7 +28,7 @@ overrides. Three questions are answered separately:
   information. Pattern matching at runtime happens only for `DynamicFamily`.
 - **FAM-DEVIRT.** A virtual activation binds directly, at zero dispatch cost,
   when any one of these holds:
-  - the receiver's static type is exact: `data`, an exact case, a
+  - the receiver's static type is exact: `data`, an exact variant, a
     non-inheritable class, or a singleton;
   - the entry is `final`;
   - the family is constant (FAM-STATIC).
@@ -53,8 +53,8 @@ A single selector is the one-entry case of a pattern.
 
 |  | Virtual | Exact |
 |---|---|---|
-| **Unbound** | `UnboundFamily<S, P>` from `&S#render(...)` | `MethodFamily<S, P>` from `S >> #render(...)`; `Method<H, Sel>` ([methods.md](methods.md)) |
-| **Bound** | `Family<P>` from `&x.render(...)` | `BoundMethodFamily<P>` from `methodFamily.bind(x)`; `BoundMethod<H, Sel>` |
+| **Unbound** | `UnboundFamily<S, P>` from `&S#render(...)` | `MethodFamily<S, P>` from `S >> #render(...)`; `Method<H, Sel, F>` ([methods.md](methods.md)) |
+| **Bound** | `Family<P>` from `&x.render(...)` | `BoundMethodFamily<P>` from `methodFamily.bind(x)`; `BoundMethod<Sel, F>` |
 | **Checked (Dynamic)** | `DynamicFamily` from `&d.render(...)` | `DynamicMethod` ([methods.md](methods.md)) |
 
 Uses:
@@ -151,8 +151,10 @@ native primitive class MethodFamily<S, P> where P |= Protocol {
   native owner -> TypeDescriptor
   native methods -> PositionalPack<DynamicMethod>
   /// Typed lookup of one captured implementation. Never needs a holder check
-  /// (S <: owner <: holder, MTH-HOLDER-BOUND).
-  native methodFor<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel) -> Method<S, Sel, A> where P |= Responds<Sel>
+  /// (S <: owner <: holder, MTH-HOLDER-BOUND). The route comes from the owner's fragment `P`,
+  /// never from `S` (FAM-OWNER-BOUND, MTH-ROUTE).
+  native methodFor<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel)
+    -> Method<S, Sel, ArmRoute<P, Sel, A>> where P |= Responds<Sel>
   /// Never checks the receiver (FAM-OWNER-BOUND).
   native bind(_ receiver: S) -> BoundMethodFamily<P>
 }
@@ -163,8 +165,13 @@ native primitive class BoundMethodFamily<P> is Function where P |= Protocol {
   native spec -> FamilySpec
 }
 
-/// Single-entry form.
-type BoundMethod<H, Sel: Selector> = BoundMethodFamily<Pick<H, SelectorPattern.exactly(Sel)>>
+/// Closed protocol form with exactly one required entry `{ Sel: F }`. This is the fragment of
+/// SURF-PICK-EXACT-CLOSED, and the one row primitive added for typed methods (MTH-ROUTE).
+intrinsic type OneEntry<Sel: Selector, F>: Protocol
+
+/// Single-entry form, typed by the captured arm's route. It is not `Pick<H, …>`: that would
+/// answer with whatever `H`'s class declares, not with the arm that runs (MTH-ROUTE).
+type BoundMethod<Sel: Selector, F> = BoundMethodFamily<OneEntry<Sel, F>>
 ```
 
 `Behavior#>>` is one `final const intrinsic native` member
@@ -248,6 +255,9 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
   - **What it prevents:** binding `Circle#area` to a `Square`. A snapshot
     taken from `Circle` can only be typed `MethodFamily<S, …>` with
     `S <: Circle`.
+  - **What it doesn't do:** narrowing `S` preserves receiver validity only. Result types
+    come from `P`, which is fixed by the owner, and never from `S`. `methodFor` and `bind`
+    take their routes from `P` (MTH-ROUTE).
 - **FAM-VARIANCE.**
   - `Family<P>`, `BoundMethodFamily<P>` and `MethodFamily<S, P>` are
     covariant in `P`.
@@ -283,14 +293,31 @@ target method's own labels.
 
 ## Authority
 
-- **FAM-AUTHORITY-CAPTURED.** A family carries the authority of the module
-  that created it. Activation checks access against that authority, so a
-  typed activation can't raise `AccessError`. This matches closures, which
-  already delegate the same way.
-- **FAM-ESCAPE-LINT.** A family whose fragment includes non-public entries
-  triggers a lint when it escapes its creating module, for example as a
-  return value, an exported field or an argument to another module, unless
-  the delegation is marked deliberate.
+- **FAM-AUTHORITY-CAPTURED.** A family carries hidden, immutable provenance
+  for the authority under which its fragment was acquired. Activation uses
+  that captured authority, so typed activation cannot raise `AccessError`.
+  This matches closures, which already delegate captured authority.
+- **FAM-AUTHORITY-PROVENANCE.** Each authority-bearing family retains the
+  authority of its creator; wrapping, binding, storage, conversion, or movement
+  cannot replace it.
+- **FAM-AUTHORITY-NO-ESCALATE.** No operation on a family can increase its
+  authority or grant access to members outside the captured fragment.
+- **FAM-DELEGATION-CAPABILITY.** A family containing private/non-public
+  members may be intentionally delegated. After legitimate delegation,
+  possession is sufficient to invoke the captured fragment; the recipient
+  need not independently have the creator's lexical access.
+- **FAM-DELEGATION-DIAGNOSTIC.** Returning, exporting, storing into public or
+  exported state, or passing across a module boundary an authority-bearing
+  family is diagnosed unless delegation is explicitly marked where the
+  compiler can identify that boundary.
+- **FAM-ESCAPE-LINT.** This diagnostic audits capability delegation. It is not
+  the safety boundary; safety comes from controlled acquisition and immutable
+  provenance (AUTH-LINT-NOT-SAFETY, [reflection-authority.md](reflection-authority.md)).
+- **FAM-DELEGATION-GENERALITY.** Any future restriction on delegation must
+  also cover closures and equivalent capabilities, not families alone.
+
+Family authority is not part of the behavioral surface type: `Family<P>` and
+related family types are not parameterized by module authority.
 
 ## Invariants
 
@@ -315,11 +342,16 @@ target method's own labels.
 | FAM-SPEC-UNIFORM | `>>` always returns `MethodFamily`; exact selectors give one-entry families |
 | FAM-SNAPSHOT-EFFECTIVE | snapshots capture effective implementations as seen from the owner |
 | FAM-SNAPSHOT-FROZEN | exact families never dispatch on the receiver's class |
-| FAM-OWNER-BOUND | `S <: owner` in `MethodFamily<S, P>`; established at construction, so `bind` never checks |
+| FAM-OWNER-BOUND | `S <: owner` in `MethodFamily<S, P>`; established at construction, so `bind` never checks; it bounds receivers, and routes come from `P` |
 | FAM-VARIANCE | families are covariant in the fragment and contravariant in the unbound receiver type |
 | FAM-ACTIVATION-KIND-EXPLICIT | the activation kind comes from syntax |
 | FAM-TYPED-ACTIVATION | activations outside the fragment are compile errors |
 | FAM-NO-NAME-ALIAS | family members are a fixed set |
 | FAM-THROUGH-PROXY | virtual families over proxies route through stubs |
-| FAM-AUTHORITY-CAPTURED | activation uses the creating module's authority |
-| FAM-ESCAPE-LINT | escaping families with non-public entries are linted |
+| FAM-AUTHORITY-CAPTURED | a family retains immutable provenance from its creator |
+| FAM-AUTHORITY-PROVENANCE | family operations preserve captured authority |
+| FAM-AUTHORITY-NO-ESCALATE | family operations cannot increase authority |
+| FAM-DELEGATION-CAPABILITY | possession after legitimate delegation allows invocation |
+| FAM-DELEGATION-DIAGNOSTIC | identifiable cross-module delegation is audited |
+| FAM-ESCAPE-LINT | the lint audits delegation; provenance enforces the authority boundary |
+| FAM-DELEGATION-GENERALITY | any future delegation restriction covers equivalent capabilities |

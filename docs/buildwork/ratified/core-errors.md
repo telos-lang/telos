@@ -233,7 +233,8 @@ data FiberError {
 data ResourceExhausted {
   Memory(requested: Int)
   Capacity(requested: Int, limit: Int)         // list, byte buffer and option-nesting limits
-  Depth(limit: Int)                            // call or recursion depth
+  Depth(limit: Int)                            // call or recursion depth, including `==` descent (EQ-CYCLE-DEPTH)
+  TypeDepth(limit: Int)                        // reified type nesting (REIFY-LIMIT)
   SendArity(found: Int, limit: Int)
 }
 

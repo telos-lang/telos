@@ -1,6 +1,6 @@
 # Typed invocation and interception
 
-Status: ratified within the future proposal on 2026-11-04. Builds on
+Status: ratified within the future proposal, revised 2026-11-06. Builds on
 [surfaces.md](surfaces.md) (including its call keys),
 [typed-dispatch.md](typed-dispatch.md) and
 [reified-types.md](reified-types.md).
@@ -157,6 +157,12 @@ native class Proxy {
   `MessageNotUnderstood`.
 - **Stacking.** `Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, then `a`,
   then `x`.
+- **PROXY-AUTHORITY.** A proxy's stubs carry the authority of the module that created it, as
+  families do (FAM-AUTHORITY-CAPTURED). The compiler passes the call site's module to
+  `Proxy.of` and `Proxy.transforming` as the viewer (VIEW-SITES). Cached privileged reflection
+  is not permission, and attenuation follows the shared rules in
+  [reflection-authority.md](reflection-authority.md). Delegation diagnostics follow
+  FAM-ESCAPE-LINT.
 
 ## Enforcement: capabilities
 
@@ -208,3 +214,4 @@ class LoggingRenderer {
 | INT-RESULT-IS-SURFACE | `Proxy.of` and `Proxy.transforming` return a surface type, never the nominal target type |
 | REFL-NO-UNWRAP | no reflective path from a proxy to its target, interceptor or continuation captures |
 | FIN-NOT-INTERCEPTED | final members bypass interceptors and transformers |
+| PROXY-AUTHORITY | stubs carry their creator's authority, and the creating module is the viewer |

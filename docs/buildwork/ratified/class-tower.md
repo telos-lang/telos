@@ -105,7 +105,8 @@ native primitive class Value is Any {}
 
 native primitive class Data is Value {
   native toString -> String
-  /// Exposed as `hash` only where derived `Hash` holds (HASH-DATA, core-traits.md).
+  /// Target of the guarded `hash` entry that each `data` declaration eligible for derived
+  /// `Hash` receives (HASH-DATA, core-traits.md). Never a witness itself (HASH-EXPLICIT-WITNESS).
   internal native structuralHash -> Int
   const native ==(_ other: Any) -> Bool
 }
@@ -120,10 +121,11 @@ native primitive class Data is Value {
 - **DATA-TRANSPARENT.** Transparent means no hidden state, not public components.
   `data Rational private(…)` is `Data`, so opaque user values need no category of
   their own.
-- **DATA-DERIVED.** The compiler derives metadata, not methods. `==`, `hash` and
-  `toString` are each one inherited native over the logical product view, and
-  `impl` may override them. `hash` appears only where derived `Hash` holds
-  (HASH-DATA, [core-traits.md](core-traits.md)). `===` is excluded (VALUE-EGAL).
+- **DATA-DERIVED.** The compiler derives metadata, not methods. `==` and `toString` are
+  inherited natives over the logical product view, and `impl` may override them. `hash` is not
+  inherited: each eligible `data` declaration gets a guarded entry that targets
+  `structuralHash`, present only where derived `Hash` holds (HASH-DATA, COND-ENTRY,
+  [core-traits.md](core-traits.md)). `===` is excluded (VALUE-EGAL).
 - **DATA-NO-CLASS.** `data class` is not a category. `@data class` migrates to
   `data`, or to `class` when it needs identity or mutation. No mechanism for
   deriving members on a `class` is specified, except identity `Eq` and `Hash`

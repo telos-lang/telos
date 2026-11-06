@@ -1,12 +1,13 @@
 # Reflection descriptors and typed `Behavior`
 
-Status: ratified within the future proposal on 2026-11-04. Closes G3 within the
+Status: ratified within the future proposal, revised 2026-11-06. Closes G3 within the
 proposal. Defines the descriptor types used by [reified-types.md](reified-types.md)
 and [surfaces.md](surfaces.md) in the proposed model.
 
 Every descriptor is `intrinsic data`:
 - structural equality and hashing;
-- interned, so `==` is identity;
+- interned by canonical representation (DESC-INTERN-REPRESENTATION,
+  [descriptor-canonicalization.md](descriptor-canonicalization.md));
 - usable as static data where its components allow.
 
 In the proposal, descriptors replace the native class hierarchies
@@ -37,6 +38,21 @@ intrinsic data TypeParameterDescriptor(
   bounds: PositionalPack<BoundDescriptor>,
 )
 
+/// Semantic binder used by canonical callable descriptors. Source names live
+/// in declaration metadata, not in this identity-bearing form.
+intrinsic data GenericParameterDescriptor(
+  index: Int,
+  kind: Kind,
+  variance: Variance,
+  bounds: PositionalPack<BoundDescriptor>,
+)
+
+/// Identity used by TypeDescriptor::Parameter; it contains no source spelling.
+intrinsic data ParameterIdentity {
+  Declaration(_ owner: TypeConstructor, _ index: Int)
+  Binder(_ depth: Int, _ index: Int)
+}
+
 intrinsic data Variance { Covariant, Contravariant, Invariant }
 
 intrinsic data BoundDescriptor {
@@ -50,7 +66,7 @@ intrinsic data BoundDescriptor {
 ```telos
 /// A callee's declared shape. Callable descriptors and surface entries use it.
 intrinsic data CallableSignature(
-  generics: PositionalPack<TypeParameterDescriptor>,
+  generics: PositionalPack<GenericParameterDescriptor>,
   parameters: PositionalPack<ParameterDescriptor>,   // slot order: positional, then labeled
   result: TypeDescriptor,
   isConst: Bool,
@@ -111,6 +127,15 @@ and surface rows.
 `isConst` and `isFinal` use an `is` prefix so the component names don't
 collide with the `const` and `final` keywords.
 
+- **REFL-PARAMETER-IDENTITY.** Reflection exposes source parameter names, but
+  semantic parameter references use the owning `TypeConstructor` plus
+  parameter index, or binder scope plus canonical index for callable binders.
+  Renaming a type parameter without changing its semantic declaration does not
+  alter the represented type (DESC-BINDER-SEMANTIC, DESC-ALPHA).
+- **REFL-BOUND-NORMAL.** Bounds exposed by a canonical descriptor are already
+  normalized and ordered according to DESC-BOUND-NORMAL. Source-order
+  inspection belongs to declaration/source metadata.
+
 ## Typed `Behavior`
 
 ```telos
@@ -153,7 +178,7 @@ native primitive class Behavior is Object {
   give a typed constant, and other uses give an inspectable snapshot. Typed results for
   runtime classes come from the checked `methodFamily<S, P>(matching:)` and
   `boundMethodFamily<P>(matching:on:)` ([families.md](families.md)).
-- Typed `Meta<C>#method(_:)` returns a `Method<C, Sel, A>`.
+- Typed `Meta<C>#method(_:)` returns a `Method<C, Sel, F>`, where `F` is the arm's route (MTH-ROUTE).
 
 ## Rules
 
@@ -166,4 +191,9 @@ native primitive class Behavior is Object {
 - **REFL-VIEWER.** Surface queries take an explicit viewer.
   - Static sugar defaults the viewer to the calling module.
   - A runtime query that names a viewer it has no authority over sees only
-    public members.
+    public members. That is also the fallback SURF-REIFIED-AGREES states.
+  - `TypeDescriptor#<:` uses `Public`, and `isSubtype(of:viewedFrom:)` names a viewer
+    (VIEW-SITES, [surfaces.md](surfaces.md)).
+- **REFL-AUTHORITY.** Reflection authority controls which metadata may be
+  observed; it does not change semantic type identity. The shared rules are in
+  [reflection-authority.md](reflection-authority.md).

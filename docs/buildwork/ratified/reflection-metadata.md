@@ -1,6 +1,6 @@
 # Reflection metadata as `data`
 
-Status: ratified within the future proposal on 2026-11-05. Proposes converting
+Status: ratified within the future proposal, revised 2026-11-06. Proposes converting
 the module, package and project metadata types in
 `packages/universe/src/reflection` from `native class` to `data`, and decides
 which reflection types remain live classes. The `typing/` subfolder is deferred
@@ -40,9 +40,15 @@ impl Uri {
 
 native data ModuleIdentity  internal(uri: Uri)
 native data PackageIdentity internal(canonical: String)
-native data ProjectIdentity internal(raw: Int)
+native primitive class ProjectSessionToken internal {}
+
+/// Stable identities may cross sessions; session-local identities may not.
+native data ProjectIdentity internal {
+  Stable(_ key: StableProjectIdentity)
+  Session(_ session: ProjectSessionToken, _ local: Int)
+}
 impl ProjectIdentity {
-  /// False for session-local ids, which must never be persisted.
+  /// False for session-local identities, which must never be persisted.
   native isStable -> Bool
 }
 
@@ -86,9 +92,24 @@ native data ResolvedProjectDependency(
 ```
 
 - **REFL-IDENTITY-OPAQUE.** An identity has an `internal` constructor and no
-  public components. Only `isStable` is observable. An ephemeral
-  `ProjectIdentity` is meaningful inside one session, and structural equality
-  must not be used to compare ids across sessions.
+  public components. Only `isStable` is observable. Opaque identity values
+  still have semantically correct equality and hashing within their defined
+  scope.
+- **PROJECT-ID-SCOPE.** Ephemeral `ProjectIdentity` equality includes both
+  session identity and local identity.
+- **PROJECT-ID-NO-CROSS-SESSION.** Two ephemeral identities from different
+  sessions never compare equal merely because their local integer IDs match.
+- **PROJECT-ID-SESSION-OPAQUE.** The session token is not public reflection
+  authority.
+- **PROJECT-ID-NO-PERSIST-SESSION.** A session-local identity cannot be written
+  into a portable artifact or durable metadata representation.
+- **PROJECT-ID-STABLE-PORTABLE.** Only the stable case participates in durable
+  cross-session identity. Its exact key source remains a separate metadata
+  decision.
+
+For example, `Session(S1, 17) != Session(S2, 17)` and
+`Session(S1, 17) == Session(S1, 17)`. Neither session-scoped value is
+portable.
 
 ## Dependencies and exports
 
@@ -231,7 +252,17 @@ path, so no benchmark gate applies.
 | REFL-CLASS-TEST | a reflection type is a class only if it is a live handle |
 | REFL-VALUE-DATA | metadata types are `native data` |
 | REFL-IDENTITY-OPAQUE | identities are opaque; only `isStable` is observable |
+| PROJECT-ID-SCOPE | ephemeral equality includes session and local identity |
+| PROJECT-ID-NO-CROSS-SESSION | equal local integers do not equate different sessions |
+| PROJECT-ID-SESSION-OPAQUE | session tokens do not grant public reflection authority |
+| PROJECT-ID-NO-PERSIST-SESSION | session-local identities are nonportable |
+| PROJECT-ID-STABLE-PORTABLE | only stable identities cross sessions |
 | REFL-EXPORT-SPLIT | `Export` is a descriptor; the live value is read from the module |
 | REFL-DEP-ENUMS | dependency phase and reason are sums, not symbols |
 | REFL-ATTRIBUTE-TRAIT | `Attribute` is a marker trait |
 | REFL-NO-INTERNAL-RESULT | typing result sums have no internal-failure case |
+
+Future tests should compare same-session and cross-session ephemeral project
+identities with reused local IDs, and verify that session identities are
+rejected from portable artifact encoding while stable identities remain
+eligible.

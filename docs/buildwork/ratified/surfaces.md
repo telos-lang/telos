@@ -1,7 +1,7 @@
 # Surfaces and protocols
 
-Status: ratified within the future proposal on 2026-11-04 (G2, layers L0, L2 and
-L3). Adapts `considering/proposal-4.md` §3 and §5, with these changes:
+Status: ratified within the future proposal, revised 2026-11-06 (G2, layers L0,
+L2 and L3). Adapts `considering/proposal-4.md` §3 and §5, with these changes:
 - generic routes and `Accepts<Sel, G>`;
 - sound subtyping for optional entries;
 - conditional members;
@@ -82,6 +82,13 @@ protocol Mapper<T> { map<U>(_ f: (T) -> U) -> List<U> }  // generic routes allow
   `exact protocol` and `Exact<_>` close the tail.
 - **PROT-STRUCTURAL-EQ.** `protocol P { … }` is a transparent alias of a
   surface row. Equal rows are the same type.
+- **PROT-REGULAR.** A recursive protocol must have finitely many distinct unfoldings, checked at
+  declaration. `protocol Tree { children -> List<Tree> }` is regular.
+  `protocol P<T> { wrap -> P<List<T>> }` is rejected, since its expansion is an infinite set
+  of distinct types.
+- **PROT-COINDUCTIVE.** Recursive surfaces compare coinductively: a pair reached again while
+  being compared is assumed to hold, not refuted. Recursive rows intern as a minimized cyclic
+  graph, so equal rows stay one type (PROT-STRUCTURAL-EQ, REIFY-INTERNED).
 - **PROT-NOT-CONFORMANCE.** A protocol relates to other types only through
   `<:`, never through `|=`. Trait conformance stays nominal and explicit.
 - **PROT-NO-FINAL.** Protocols can't mark entries `final`.
@@ -128,7 +135,7 @@ What `T::Surface` projects for each kind of type:
 | `data D<A…>` | component getters, plus `impl` members whose `where` clauses hold at `A…` | closed |
 | non-inheritable `class C<A…>` | instance methods through the hierarchy, conditional members as for `data`, plus `forward` stubs | closed |
 | inheritable `class C<A…>` | same | open |
-| exact case `D::Case` | as for `D` | closed |
+| exact variant `D::V` | as for `D` | closed |
 | `trait Tr`, `any Tr` | requirements plus provided members, including elaborated supertraits | open |
 | `Meta<C>` | class-side methods, through the metaclass hierarchy | open; closed if `C` is non-inheritable |
 | module | its export table | closed |
@@ -138,15 +145,47 @@ What `T::Surface` projects for each kind of type:
   those conditional members whose `where` clauses hold at its arguments.
   `List<Int>::Surface` has `sum` when `Int |= Add + Zero`; `List<String>::Surface`
   doesn't have it.
-  - Only impls visible to the viewing module contribute.
+  - Only impls visible to the viewing module contribute to a *static* surface. That narrows
+    what a viewer can prove and nothing else (VIEW-ACCESS-ONLY).
   - Coherence guarantees at most one contributing impl per arm pack
     (ROUTE-COHERENT, [route-sets.md](route-sets.md)), so the surface has a
     single answer.
 - **SURF-ACCESS-RELATIVE.** A surface is computed relative to the viewing
   module. Inaccessible members are absent, never present-but-failing.
-- **SURF-REIFIED-AGREES.** For a ground type `T`, the runtime
-  `TypeDescriptor.reflect<T>().surface(viewedFrom: m)` equals the static
-  `T::Surface` as seen from `m`.
+- **SURF-REIFIED-AGREES.** For a ground type `T` and a module `m` the query has authority over
+  (REFL-VIEWER), the runtime `TypeDescriptor.reflect<T>().surface(viewedFrom: m)` has the same
+  accessible entries as the static `T::Surface` seen from `m`. The static conditional members
+  are a subset of the runtime ones: the runtime surface also holds conditional members whose
+  impls `m` can't see (ROUTE-GLOBAL-ARMS), so anything proven statically stays true at runtime.
+  Without that authority the query sees public members only.
+
+### Viewers
+
+The subtype relation reads a surface, and a surface is relative to a viewer. This section
+fixes which viewer each use takes, so that one question has one answer.
+
+- **VIEW-ACCESS-ONLY.** The viewer decides *access* and nothing else. Impl visibility narrows
+  static proof only. Runtime tests (`is`, entry checks, arm selection) see the linked world,
+  as ROUTE-GLOBAL-ARMS says of arms. So the viewer affects the answer only through
+  non-public entries.
+- **VIEW-EVALUATED.** A `Surface(…)` descriptor is an already-evaluated row. Comparing two of
+  them reads only their entries, and takes no viewer.
+- **VIEW-KEY.** The `<:` memo key is `(A, B, V)`. `V` collapses to `Public` when no type
+  reached by the comparison has a non-public entry. That is a per-`TypeId` bit, so most pairs
+  cost what a two-part key would. Don't shortcut with "true under `Public` implies true under
+  every viewer": optional and exact entries aren't monotone as more entries become visible.
+- **VIEW-FLUSH.** `telos dev` and the REPL drop memo entries when they load a module.
+- **VIEW-SITES.** Each use of the relation names its viewer:
+
+  | Site | Viewer |
+  |---|---|
+  | `x is P`, `match`, `on(…)` | the module containing the expression |
+  | Dynamic entry check, arm selection | the route's or arm's declaring module (ROUTE-VIEWER) |
+  | Result check against `R` | the sending module |
+  | `T::Surface` in generic code | the module whose text spells it, so instantiating elsewhere reveals nothing new |
+  | `Proxy.of`, `Proxy.transforming` | the call site's module, passed by the compiler |
+  | `TypeDescriptor#<:(_ other)` | `Public` |
+  | `isSubtype(of:, viewedFrom:)` | the named viewer, under REFL-VIEWER authority |
 - **SURF-OPS-CLOSED.** Every row operator returns a protocol form, so
   operators chain: `S::Surface::Pick<P>::Omit<Q>`.
 - **SURF-PICK-EXACT-CLOSED.** If `sel` is a known entry of `S::Surface`,
@@ -179,8 +218,14 @@ What `T::Surface` projects for each kind of type:
   - if `Q` is exact, `P` has no entries beyond `Q`'s and is exact itself.
 - **SURF-ROUTE-VARIANCE.** Routes compare by callable subtyping: parameters
   contravariant, results covariant. Generic routes compare under alpha-renamed
-  binders with bounds contravariant. Route sets compare by ROUTE-SUB
+  binders with *equivalent* bounds (ROUTE-EQUAL-BOUNDS). Route sets compare by ROUTE-SUB
   ([route-sets.md](route-sets.md)).
+- **ROUTE-EQUAL-BOUNDS.** Two generic routes are comparable only when their binders have
+  equal arity and equivalent bounds, position by position, after alpha-renaming. Contravariant
+  bounds would be the full F<: rule for bounded quantifiers, which is undecidable. This is the
+  kernel rule, and the checker already takes it (`telos-semantic/src/checker/declaration.rs`
+  aligns binders and requires the same normalized constraints). The cost is that an override
+  can't widen a generic bound.
 - **SURF-OPTIONAL-SOUND.** An optional entry `sel?` in `Q` is satisfied when
   either:
   - `P` has `sel`, required or optional, with a route that is a subtype; or
@@ -328,14 +373,23 @@ For `x.m(args)` with `x: T`:
    - otherwise the send is a compile error (DSP-UNPROVEN-REJECTED).
 3. If the route is generic, infer `G` from the arguments and the expected
    type, the way generic calls are inferred. Then require `T |= Accepts<sel, G>`.
-   A multi-arm route also requires coverage (ROUTE-COVER), and the send is typed by
-   `RouteFor<T, sel, G, A>`, where `A` is the static argument pack.
-4. Type the send by `RouteAt<T, sel, G>`.
+4. If the instantiated selector has one arm, type the send by
+   `RouteAt<T, sel, G>`.
+5. If it has multiple arms, require `T |= Applies<sel, G, A>` and type the send
+   by `RouteFor<T, sel, G, A>`, with result `ResultFor<T, sel, G, A>`. `RouteAt`
+   does not reduce for a multi-arm route set.
 
-- **SURF-TYPING-MATCHES-DISPATCH.** These steps are the dispatch phases, so
-  static typing and runtime dispatch cannot disagree.
+- **SURF-TYPING-MATCHES-DISPATCH.** A one-arm send uses `RouteAt`; a multi-arm
+  send uses `Applies`, `RouteFor`, and `ResultFor`. These steps match dispatch,
+  so static typing and runtime selection cannot disagree.
 - Every reified `G` is recorded in the send site's constant
   ([typed-dispatch.md](typed-dispatch.md)).
+
+For `f(_ x: Int) -> Int` and `f(_ x: String) -> String`, a call with an `Int`
+uses the matching arm and result. A call with a statically broad `Any` argument
+is accepted only when `Applies<sel, G, A>` proves route coverage; its result is
+`ResultFor<T, sel, G, A>`. Future checker tests should distinguish this
+multi-arm path from one-arm `RouteAt` reduction.
 
 Narrowing for optional entries:
 
@@ -355,11 +409,20 @@ x.flush?()                                 // optional send; the result is Optio
 | PROT-NOT-CONFORMANCE | protocols relate only through `<:` |
 | SURF-CONDITIONAL | surfaces of applied types contain exactly the conditional members that hold |
 | SURF-ACCESS-RELATIVE | surfaces are relative to the viewing module |
-| SURF-REIFIED-AGREES | the runtime surface of a ground type equals its static surface |
+| SURF-REIFIED-AGREES | the runtime surface has the static surface's accessible entries, plus conditional members the viewer can't see |
+| VIEW-ACCESS-ONLY | a viewer decides access only; impl visibility narrows static proof |
+| VIEW-EVALUATED | a `Surface(…)` descriptor compares with no viewer |
+| VIEW-KEY | `<:` memoizes per `(A, B, V)`, with `V` collapsed to `Public` when nothing reached is non-public |
+| VIEW-FLUSH | loading a module in dev or the REPL flushes the memo |
+| VIEW-SITES | every use of `<:` names its viewer |
 | SURF-OPS-CLOSED | row operators return protocol forms |
 | SURF-PICK-EXACT-CLOSED | `Pick` with an exact pattern over a known entry is a closed one-entry fragment |
 | SURF-WIDTH-SUB | width subtyping over required entries |
-| SURF-ROUTE-VARIANCE | routes compare by callable subtyping |
+| SURF-ROUTE-VARIANCE | routes compare by callable subtyping, with equivalent bounds on generic routes |
+| SURF-MULTIARM-TYPING | multi-arm sends use `Applies`/`RouteFor`/`ResultFor`; `RouteAt` is for one arm |
+| ROUTE-EQUAL-BOUNDS | generic routes compare under alpha-renaming with equivalent bounds, never contravariant ones |
+| PROT-REGULAR | a recursive protocol has finitely many unfoldings |
+| PROT-COINDUCTIVE | recursive surfaces compare coinductively and intern as minimized cyclic graphs |
 | SURF-OPTIONAL-SOUND | an open subtype must have an entry to satisfy an optional one |
 | SURF-ENTRY-FINAL | final entries carry a flag in the row; a final entry is a subtype of the unflagged entry |
 | SURF-SACRED | sacredness is decided by the selector |

@@ -48,15 +48,61 @@ let g = [1, 2] as List<Int>  // compiler-owned literal adoption
 
 ## `From`
 
-- **FROM-TOTAL.** `Self.from(_)` can't fail and has no side effects. This is a law, not a
-  checked property. Partial conversions stay `parse`-style methods returning `Result`. Lossy
-  ones stay named, so `3.7 as Int` and a non-literal `Int as Float` are errors.
-- **FROM-EXACT-WITNESS.** `as` selects the impl by exact trait reference and binds it
-  directly. Distinct applications `From<A>` and `From<B>` are distinct conformances
-  (`docs/specs/objects/traits.md:570`), as `RealizeBasis<B>` already has on `Quaternion`.
-- **FROM-ROUTE-SET.** Each application is one arm of `Self.from(_)`, so a direct `X.from(a)` is an
-  ordinary multi-arm send, and `as` still binds the exact arm (CONV-SEND, CONV-AS-EXACT). `impl From<S>`
-  ownership is ROUTE-ORPHAN ([route-sets.md](route-sets.md)).
+```telos
+impl From<Animal> for Description { Self.from(_ a: Animal) -> Self { … } }
+impl From<Dog> for Description { Self.from(_ d: Dog) -> Self { … } }
+
+let animal: Animal = Dog()
+let a = animal as Description
+let b = Description.from(animal)
+// In the same dispatch world, both select the Dog arm.
+```
+
+An implementation that logs, mutates observable state, may raise, does not
+terminate, or has unknown effect/termination evidence does not satisfy
+`From`, even if its result type is correct. A native implementation must carry
+the same evidence through canonical native metadata.
+
+- **CONV-AS-STATIC-ADMISSION.** For static source type `S`, `T |= From<S>` proves
+  that the target's conversion route set covers `S`.
+- **CONV-AS-SEND.** After `as` selects user conversion under AS-ORDER, conversion
+  uses ordinary route-set selection for `T.from(e)`.
+- **CONV-AS-AGREE.** For the same value, target, and dispatch world, `e as T`
+  and `T.from(e)` select the same arm. A runtime subtype may select a more
+  specific arm when static `From<S>` evidence proves coverage for `S`
+  (CONV-RUNTIME-SPECIALIZE).
+- **FROM-TERMINATES.** Every `From<S>` implementation has proven termination
+  under the language's termination model.
+- **FROM-NO-RAISE.** Every `From<S>` implementation has no ordinary raised-error
+  exit.
+- **FROM-PURE.** The implementation's effect summary is within the
+  conversion-pure effect set. Allocation required to produce the result may be
+  allowed; observable mutation, I/O, scheduling, nondeterminism, environmental
+  reads, and unknown opaque effects are excluded unless the effect model
+  explicitly classifies an operation as observationally pure.
+- **FROM-UNKNOWN-REJECTED.** Unknown effect, raise, or termination evidence does
+  not satisfy the `From` contract.
+- **FROM-NATIVE-EVIDENCE.** Native implementations provide effect, raise, and
+  termination facts through the canonical native metadata pipeline. There is
+  no separate hand-maintained `From` allowlist.
+- **FROM-RESOURCE-ORTHOGONAL.** A conversion has no domain-level conversion
+  failure. For every admitted source under ordinary runtime resource
+  availability, it produces a target value. Ambient resource exhaustion and
+  fatal VM failure are outside this conversion-domain guarantee.
+- The `From<S>` trait carries these intrinsic semantic implementation
+  requirements. An implementation need not repeat effect attributes when it
+  satisfies the requirements.
+- Compiler-enforced requirements are termination, no ordinary raises, and the
+  permitted effect set. Meaning preservation, and losslessness or fidelity
+  where promised by a specific API, remain library/semantic laws rather than
+  compiler theorems.
+- Partial conversions remain `parse`-style methods returning `Result`. Lossy
+  conversions remain named, so `3.7 as Int` and non-literal `Int as Float`
+  are errors.
+- **FROM-ROUTE-SET.** Each application is one arm of `Self.from(_)`; a direct
+  `X.from(a)` is an ordinary multi-arm send, and `as` uses the same selection
+  (CONV-SEND, CONV-AS-SEND). `impl From<S>` ownership is ROUTE-ORPHAN
+  ([route-sets.md](route-sets.md)).
 - **FROM-NO-BLANKET.** There is no reflexive `From<T> for T`. Subsumption already covers it
   (AS-ORDER), and a blanket impl would overlap with user impls.
 - **FROM-NO-INTO.** There is no `Into<T>`. A `.into` send names no target, so it can't work
@@ -166,8 +212,16 @@ These come from static reading, and nothing has been run.
 | AS-ONE-STEP | no chaining, container lifting, receiver conversion, bound satisfaction or inference |
 | AS-COMPLETE-TARGET | the target of `as` has no holes |
 | AS-PRECEDENCE | `as` sits between `\|` and relations |
-| FROM-TOTAL | `From` can't fail, and has no side effects, by law |
-| FROM-EXACT-WITNESS | `as` binds the exact trait reference directly |
+| CONV-AS-STATIC-ADMISSION | `From<S>` statically proves conversion route coverage for `S` |
+| CONV-AS-SEND | `as` uses ordinary `Self.from(_)` route selection |
+| CONV-AS-AGREE | `as` and direct `T.from(e)` select the same arm in one dispatch world |
+| CONV-RUNTIME-SPECIALIZE | a runtime subtype may select a more-specific covered arm |
+| FROM-TERMINATES | every `From` implementation has proven termination |
+| FROM-NO-RAISE | every `From` implementation has no ordinary raised-error exit |
+| FROM-PURE | every `From` implementation satisfies the conversion-pure effect set |
+| FROM-UNKNOWN-REJECTED | unknown semantic evidence does not satisfy the contract |
+| FROM-NATIVE-EVIDENCE | native evidence uses the canonical metadata pipeline |
+| FROM-RESOURCE-ORTHOGONAL | resource exhaustion is outside domain-level conversion failure |
 | FROM-ROUTE-SET | `From` applications are arms of `Self.from(_)` |
 | FROM-NO-BLANKET | no reflexive `From` impl |
 | FROM-NO-INTO | there is no `Into` |
@@ -180,3 +234,9 @@ These come from static reading, and nothing has been run.
 | SYM-RUNTIME-EXPLICIT | runtime Symbols go through `parse` |
 | SYM-EQ-LITERAL | `==` and `!=` adopt the other operand's selector type |
 | SYM-UNION-UNIQUE | adoption at a union needs one viable target |
+
+Future implementation tests should accept a pure terminating conversion and
+reject ordinary raises, observable mutation, I/O, unknown effects, and unknown
+termination. They should also compare `as` and `T.from` arm selection for a
+runtime subtype and verify that native conversions are admitted only through
+canonical metadata.

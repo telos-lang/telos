@@ -69,7 +69,8 @@ The levels of callable resolution are:
 - **ROUTE-NO-CONVERSION.** Implicit conversions never take part in selection. `add(1)` reaches a
   `Float` arm only if `Int <: Float`, which is false.
 - **ROUTE-SINGLE-UNCHANGED.** A one-arm selector has no head. Its typing, dispatch, entry
-  checks and layout are as specified elsewhere.
+  checks and layout are as specified elsewhere. A conditional one-arm entry has a guard but
+  still no head (COND-ENTRY).
 
 ## Lowering
 
@@ -103,10 +104,47 @@ type is a supertype of its `V`. Substitution uses the receiver's reified type ar
   of `b`'s pack.
 - **ROUTE-CONDITIONAL-GUARD.** An arm from a conditional `impl` is a candidate only if its `where`
   clause holds at the receiver's reified type arguments. A guard is decided per receiver `TypeId`.
-- **ROUTE-MISS-TYPEERROR.** If no arm admits, the send raises `TypeError(site: Argument(selector,
-  slot))`, except in a probe frame (OP-ROUTE-DECLINE). `slot` is the first slot, in slot order, at
-  which no arm that admitted all earlier slots admits. A selector miss still reaches dNU, and an
-  arm miss never does (DSP-DNU-ONLY-ON-MISS).
+  This holds for one-arm entries too (COND-ENTRY).
+- **ROUTE-MISS-TYPEERROR.** If candidate arms remain at the receiver's `TypeId` and none admits, the
+  send raises `TypeError(site: Argument(selector, slot))`, except in a probe frame
+  (OP-ROUTE-DECLINE). `slot` is the first slot, in slot order, at which no arm that admitted all
+  earlier slots admits. If *no* candidate remains, because every arm's guard is false, the selector
+  is a miss at this `TypeId` and reaches dNU. A candidate arm that doesn't admit never reaches dNU
+  (DSP-DNU-ONLY-ON-MISS).
+
+### Conditional members at runtime
+
+`Pair<Int, Int>` and `Pair<Int, List<Int>>` share one class, but only the first may answer
+`hash`. Dispatch is keyed on the class, so the class's entry carries a guard.
+
+- **COND-ENTRY.** A conditional member's dictionary entry holds `(guard, target)`. The guard is
+  the impl's `where` clause, or for derived members the derivation's conditions (HASH-DATA). An
+  entry with no guard is unconditional, and is the only kind the rest of this document
+  describes.
+- **COND-DYNAMIC.** A dynamic lookup evaluates the guard at the receiver's reified `TypeId`. If
+  it is false, the entry is treated as absent and lookup continues up the superclass chain. A
+  terminal miss goes to dNU, so `Pair<Int, List<Int>>` answers `hash` with
+  `MessageNotUnderstood` (HASH-NOT-UNIVERSAL).
+- **COND-PROVEN.** A proven send doesn't evaluate the guard, because its static receiver type
+  already proves it. A proven send stays free.
+- **COND-MEMO.** Guard results are memoized per `(entry, TypeId)`. An inline cache keys on the
+  `TypeId` only for guarded entries, and on the class otherwise, so ordinary generic receivers
+  keep one cache entry per class.
+- **COND-RESPONDS.** `respondsTo` and `understands` honor guards: a false guard means the
+  selector is absent. `MethodTable` and `MethodFamily` list a guarded method together with the
+  fact that it is guarded (`DynamicMethod#isConditional`), and `DynamicMethod#invoke` evaluates
+  the guard at the receiver's `TypeId` (MTH-DYNAMIC-CHECKED).
+- **COND-NEVER-CLASS.** A class-side send whose receiver is a type parameter reified as `Never`
+  raises `TypeError`, because `Never` has no class value to receive it (`T.zero` with `T = Never`).
+  This is the one exception to "a proven send can't fail", and `typed-dispatch.md` records it
+  (DSP-NEVER-CLASS-SIDE).
+
+Open: covariance separates a static proof from the reified arguments. A static `Option<Shape>`
+can hold a reified `Option<Never>::None` or `Option<Circle>`, where `Circle` doesn't inherit
+`Shape`'s conformance. Instance requirements still work, through inherited behavior. But a
+Dynamic send on the `Option<Circle>` evaluates the guard at `Circle` and can miss where the typed
+send succeeds. COND-NEVER-CLASS handles only the empty case. Banning class-side use of covariant
+parameters is the alternative, but it removes `Complex<T>` and `Plane<T>`.
 
 ## Well-formedness
 
@@ -209,7 +247,8 @@ A selecting send performs selection, not a check, and can't fail, because of ROU
 - **ROUTE-MESSAGE-UNCHANGED.** `Message<A, R>` is unchanged. `A` records the caller's static types and
   plays no part in arm choice.
 - **ROUTE-RESPONDS-SELECTOR.** `respondsTo` and `understands` remain selector-level, and answer `true`
-  even if no arm admits some later argument. `MethodTable#resolve` answers the arm question.
+  even if no arm admits some later argument, but they honor guards (COND-RESPONDS).
+  `MethodTable#resolve` answers the arm question.
 
 ## Declaring arms
 
@@ -305,9 +344,10 @@ class B is Base { overload f(_ x: Disc) -> Circle { … } }    // adds an arm; D
 - **ROUTE-SUB.** Set `P` is a subtype of set `Q` when every arm `D -> R` of `Q` holds this: split `D`
   into atoms as in ROUTE-COVER, and for each atom, the least covering arm of `P` has a result that is a
   subtype of `R`.
-  - Generic sets need equal arity and compare under alpha-renamed binders, with bounds contravariant.
+  - Generic sets need equal arity and compare under alpha-renamed binders, with equivalent bounds
+    (ROUTE-EQUAL-BOUNDS).
   - This is the only callable-intersection rule, shared by the checker and VM (REIFY-ONE-RELATION). It
-    is decidable and memoized per `TypeId` pair.
+    is decidable under the conditions of REIFY-DECIDABLE, and memoized per `TypeId` pair.
 - **ROUTE-TAIL.** An open surface's known entry can have more arms in a subtype. The tail still lacks
   that key, so SURF-PICK-EXACT-CLOSED is unaffected.
 - **ROUTE-OPTIONAL.** Presence applies to the whole entry. Optional arms don't exist individually.
@@ -374,28 +414,31 @@ Families are sets of selectors, each with its route set. A `Method` is one arm.
   let f = &Builder#add(_)                      // UnboundFamily; not a function value
   ```
 
-- **ROUTE-METHOD-ARM.** `Method` gains the arm pack, and always denotes one implementation:
+- **ROUTE-METHOD-ARM.** A `Method` always denotes one implementation, typed by that arm's route
+  `F` (MTH-ROUTE, [methods.md](methods.md)):
 
   ```telos
-  native primitive class Method<H, Sel: Selector, A: CompletePack<Type>> where H |= Responds<Sel> { … }
+  native primitive class Method<H, Sel: Selector, F> where H |= Responds<Sel> { … }
 
   impl<C> Meta<C> {
-    const method<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel) -> Method<C, Sel, A>
+    const method<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel)
+      -> Method<C, Sel, ArmRoute<C, Sel, A>>
   }
 
   const one = Builder.method<Pack<Expr>>(#add(_))
   const area = Circle.method(#area)            // one arm: A is inferred
   ```
 
-  - `A` must be exactly one arm's pack, or the reference is a compile error.
-  - On a one-arm selector `A` may be omitted, everywhere: `Method<Circle, #area>` elaborates to that
-    arm's pack.
+  - `A` selects the arm and must be exactly one arm's pack, or the reference is a compile error.
+    It is a pack only at acquisition and is not a type parameter of `Method`.
+  - On a one-arm selector `A` and `F` may be omitted, everywhere: `Method<Circle, #area>`
+    elaborates to that arm's route (MTH-ELIDE).
   - MTH-EXACT-ENTRY and MTH-HOLDER-BOUND stand per arm. `holder` is the class declaring this arm, so
     arms of one set can have different holders.
-  - `invokeOn` never selects, since its arguments are typed by `A`.
-  - `MethodFamily#methodFor` and `DynamicMethod#typed` gain `A`, under the same rules.
-- **ROUTE-BOUND-METHOD.** `BoundMethod<H, Sel>` is the bound one-selector family. On a multi-arm
-  selector it selects among frozen arms.
+  - `invokeOn` never selects, since its arguments are typed by `F`.
+  - `MethodFamily#methodFor` and `DynamicMethod#typed` take `F` from the arm under the same rules.
+- **ROUTE-BOUND-METHOD.** `BoundMethod<Sel, F>` is the bound one-entry family of one arm's route
+  (`Method#bind`). A bound family of a multi-arm selector selects among frozen arms.
 
 ## Reflection
 
@@ -427,14 +470,21 @@ intrinsic data TypeDescriptor {
 impl MethodTable {
   /// All arms for a selector, in canonical order; empty when absent. Replaces Option<DynamicMethod>.
   native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>
-  /// The arm a send with these reified argument types would run.
-  native resolve(_ selector: Selector, for arguments: PositionalPack<TypeDescriptor>)
+  /// Selects after the route's generic type arguments are fixed.
+  native resolve(_ selector: Selector, typeArguments: PositionalPack<TypeDescriptor>,
+    for arguments: PositionalPack<TypeDescriptor>)
     -> Option<DynamicMethod>
+  /// Uses Dynamic-send generic inference, then performs fixed-G resolution.
+  native resolveDynamic(_ selector: Selector, for arguments: PositionalPack<TypeDescriptor>)
+    -> Option<MethodResolution>
 }
 ```
 
 - **ROUTE-CANONICAL.** Arms have one order: a linear extension of ROUTE-SPECIFIC, most specific first,
-  with ties broken by the canonical text of the arm pack. Source order never matters.
+  with ties broken by the canonical semantic descriptor fingerprint of the normalized arm pack
+  (DESC-FINGERPRINT-ORDERING, [descriptor-canonicalization.md](descriptor-canonicalization.md)).
+  Source binder spelling, declaration order, display formatting and process-local IDs never matter
+  (ROUTE-CANONICAL-NO-SOURCE).
 - **ROUTE-DESC-ONE.** A one-arm route is never `Routes`, so REIFY-INTERNED has one form per type. A
   closure is always `Callable`.
 - **ROUTE-DYNAMIC-METHOD.** A `DynamicMethod` is one arm. `MethodFamily#methods`, `MethodTable#entries`
@@ -444,6 +494,47 @@ impl MethodTable {
 - **ROUTE-INVOKE.** `DynamicMethod#invoke` runs its own arm, after its checks. It never selects.
 - **ROUTE-VIEWER.** A protocol-typed arm is tested with the arm's declaring module as viewer. Its
   reflective signature is unaffected by the querying viewer.
+
+Reflective resolution follows dispatch's phase order:
+
+```text
+fixed G:      table's effective arms → substitute G → test argument descriptors → select least admitting arm
+Dynamic:      table's effective arms → DSP-DYNAMIC-GENERIC-INFER → fixed-G resolution
+```
+
+- **ROUTE-REFLECT-FIXED-G.** Fixed-G resolution substitutes the supplied route arguments before
+  testing runtime argument descriptors.
+- **ROUTE-REFLECT-DYNAMIC.** Dynamic reflective resolution uses the generic inference operation
+  shared with Dynamic sends and returns the inferred `G` with the selected arm.
+- **ROUTE-REFLECT-SAME-KERNEL.** Reflection does not implement an independent selection algorithm.
+- **ROUTE-REFLECT-TABLE-SCOPE.** Resolution searches only the table's represented effective arms.
+
+### Route-set miss diagnostics
+
+- **ROUTE-DIAG-FIRST-SLOT.** If no arm admits a call, report the first argument slot where the
+  viable arm frontier becomes empty.
+- **ROUTE-DIAG-FRONTIER.** Start with all arms in the instantiated set. For each slot, retain only
+  arms that admitted every preceding slot, then test the current slot. The first slot with no
+  remaining arm is the failure site.
+- **ROUTE-DIAG-EXPECTED-UNION.** At that slot, `expected` is the normalized union of substituted
+  parameter types from arms viable before testing the slot. For `f(Int)` and `f(String)` called
+  with `Bool`, the conceptual diagnostic is `expected: Int | String`, `actual: Bool`.
+- **ROUTE-DIAG-SUBSTITUTED.** Expected types include receiver and route generic substitutions.
+- **ROUTE-DIAG-ASSIGNED.** A failed setter or subscript assigned-value slot lowers to
+  `TypeCheckSite::Assigned(selector)`, not an ordinary positional argument site.
+- **ROUTE-DIAG-BOUNDED.** Explanations and candidate presentation are deterministic and bounded.
+  Truncating candidate details does not change the exact semantic `expected`, `actual`, or site.
+
+An internal value such as `RouteSelectionFailure { selector, failingSlot, actualType,
+expectedTypes, viableArms }` may carry this information. It is diagnostic implementation data,
+not a new public error hierarchy. Runtime lowering remains `TypeError` (see
+[errors.md](errors.md)).
+
+Future tests should verify that `f(Int)` and `f(String)` called with `Bool`
+report `Int | String`, that a later slot is reported only after earlier slots
+retain a viable arm, and that assigned-value misses use `Assigned`. They should
+also compare `resolveDynamic` with Dynamic dispatch for generic and
+non-generic sets, and confirm that omitted table arms are never discovered.
 
 ## Interception and forwarding
 
@@ -521,23 +612,26 @@ impl Add for Float {}    // contravariance: Float <: Number
 
 ## Conversions
 
-[conversions.md](conversions.md) owns `as` and `From<S>`. All of its rules stand, and route sets add three.
+[conversions.md](conversions.md) owns `as` and `From<S>`.
 
 ```telos
 impl From<Degrees> for Angle { Self.from(_ v: Degrees) -> Self { … } }
 impl From<Radians> for Angle { Self.from(_ v: Radians) -> Self { … } }
 
-let a = d as Angle         // binds the From<Degrees> arm directly
-let b = Angle.from(d)      // an ordinary send; selects at runtime
+let a = d as Angle         // uses ordinary route-set selection after static admission
+let b = Angle.from(d)      // the same selection in the same dispatch world
 ```
 
 - **CONV-SEND.** Each `From` application contributes one arm of `Self.from(_)` on the target's class side
   (ROUTE-IMPL-ARMS). `X.from(a)` is an ordinary multi-arm send to `Meta<X>`. This closes the "direct
   `X.from(a)`" item in conversions.md.
-- **CONV-AS-EXACT.** `as` is not a send, so ROUTE-RUNTIME-SELECT doesn't apply to it. It binds the arm whose
-  pack is exactly `Pack<S>` for the static `S` (FROM-EXACT-WITNESS, AS-ORDER). So with a static `Base` and a
-  runtime `Derived`, `x as T` runs `From<Base>`, while `T.from(x)` may run `From<Derived>`. FROM-TOTAL makes
-  both acceptable conversions.
+- **CONV-AS-STATIC-ADMISSION.** For static source type `S`, `T |= From<S>` proves that the conversion
+  route set covers `S`.
+- **CONV-AS-SEND.** After `as` selects user conversion under AS-ORDER, it uses ordinary route-set
+  selection for `T.from(e)`.
+- **CONV-AS-AGREE.** For the same value, target, and dispatch world, `e as T` and `T.from(e)` select
+  the same arm. A runtime subtype may select a more-specific arm when static `From<S>` evidence proves
+  coverage for `S` (CONV-RUNTIME-SPECIALIZE).
 - **CONV-ORPHAN.** ROUTE-ORPHAN is the ownership rule for `impl From<S>`, at module level. This closes the
   package-ownership item in conversions.md.
 
@@ -567,9 +661,9 @@ Applied to the owning documents on 2026-11-06.
 |---|---|
 | [core-traits.md](core-traits.md) | "Numeric routes and generic witnesses" is replaced by [`Number`](#number). WIT rules and FAM-ERASED-INSTANTIATE are withdrawn. OP-CLOSED's rationale, OP-MIXED-GENERIC and the erased-route note change as above. |
 | [surfaces.md](surfaces.md) | ROUTE-ENTRY, ROUTE-SUB and ROUTE-ACCEPTS. `Applies`, `RouteFor`, `ResultFor`. `CallKey` gains `A`; `Call` gains `Pack`. SURF-CONDITIONAL's coherence statement applies per arm. WIT-SURFACE leaves SURF-ROUTE-VARIANCE. |
-| [typed-dispatch.md](typed-dispatch.md) | The "Selecting" send kind. DSP-OVERRIDE-VARIANCE applies through ROUTE-OVERRIDE-SUB, and its erased exception is removed. `G` is no longer empty because of erasure. `perform` per ROUTE-PERFORM. |
+| [typed-dispatch.md](typed-dispatch.md) | The "Selecting" send kind. DSP-OVERRIDE-VARIANCE applies through ROUTE-OVERRIDE-SUB, and its erased exception is removed. `G` is no longer empty because of erasure. `perform` per ROUTE-PERFORM. DSP-NEVER-CLASS-SIDE records COND-NEVER-CLASS. |
 | [families.md](families.md) | ROUTE-FAM-ACTIVATION, ROUTE-SNAPSHOT, ROUTE-UNBOUND-FUNCTION. FAM-ERASED-INSTANTIATE removed. |
-| [methods.md](methods.md) | ROUTE-METHOD-ARM, the new `lookup` and `resolve`, ROUTE-DYNAMIC-METHOD. |
+| [methods.md](methods.md) | ROUTE-METHOD-ARM, `lookup`, fixed-G `resolve`, Dynamic `resolveDynamic`, ROUTE-DYNAMIC-METHOD. Revised: MTH-ROUTE types a `Method` by its arm's route `F`, replacing the arm pack `A`. |
 | [reflection.md](reflection.md) | `RouteDescriptor`, `SurfaceEntry.routes`. |
 | [reified-types.md](reified-types.md) | `TypeDescriptor::Routes` and `Intersection`. REIFY-CALLABLE includes route sets for families. |
 | [typed-interception.md](typed-interception.md) | `Invocation` uses the extended key. ROUTE-STUB-ENTRY replaces INT-STUB-PER-ROUTE. ROUTE-TRANSFORM-KEYS, ROUTE-REKEY and ROUTE-MAP. |
@@ -589,7 +683,7 @@ Land with step 7, typed dispatch, because route typing needs surfaces, reified t
 | 3 | Heads as real methods, with the plain type match as the first implementation. Add arm records to the artifact format and regenerate `artifacts/universe.telosc`. |
 | 4 | Inheritance, impl arms, ROUTE-LINK-CHECK. |
 | 5 | Move `Number` to route sets, adjust bilateral dispatch, and remove `erased` in the same change. |
-| 6 | `From` arms on `Self.from(_)`, with `as` binding them per CONV-AS-EXACT. |
+| 6 | `From` arms on `Self.from(_)`, with static admission and route selection shared by `as` and direct sends. |
 | 7 | With steps 8 and 9 of the proposal order: `Method` arm packs, reflection, stubs and surface maps. |
 | 8 | Decision trees, caches and direct binding, each gated by ROUTE-BENCH. |
 
@@ -627,7 +721,13 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-LEAST | admitted arms always have one least element |
 | ROUTE-SPECIFIC | specificity is pointwise pack subtyping |
 | ROUTE-CONDITIONAL-GUARD | conditional arms need their `where` clause at the receiver's arguments |
-| ROUTE-MISS-TYPEERROR | no admitting arm raises `TypeError`, and never reaches dNU |
+| ROUTE-MISS-TYPEERROR | candidates that don't admit raise `TypeError` and never reach dNU; no candidate left is a selector miss |
+| COND-ENTRY | a conditional member's entry holds `(guard, target)`; a single-arm one has a guard but no head |
+| COND-DYNAMIC | a dynamic lookup evaluates the guard at the receiver's `TypeId`, and a false guard means absent |
+| COND-PROVEN | a proven send doesn't evaluate the guard |
+| COND-MEMO | guard results memoize per `(entry, TypeId)`; caches key on `TypeId` only for guarded entries |
+| COND-RESPONDS | `respondsTo`, `understands` and `invoke` honor guards; reflection shows them |
+| COND-NEVER-CLASS | a class-side send on a `Never`-reified parameter raises `TypeError` |
 | ROUTE-UNAMBIGUOUS | arms are ordered, disjoint, or have a meet arm |
 | ROUTE-MONOTONE | a more specific arm returns a subtype |
 | ROUTE-TESTABLE | multi-arm parameter types are runtime-testable |
@@ -679,7 +779,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-FAM-ACTIVATION | activation is typed by `Applies` |
 | ROUTE-SNAPSHOT | snapshots freeze arms and select among them |
 | ROUTE-UNBOUND-FUNCTION | a multi-arm family becomes a function only at an expected supertype |
-| ROUTE-METHOD-ARM | a `Method` is one arm |
+| ROUTE-METHOD-ARM | a `Method` is one arm, typed by that arm's route |
 | ROUTE-BOUND-METHOD | a multi-arm `BoundMethod` selects among frozen arms |
 | ROUTE-CANONICAL | arm order is canonical and ignores source order |
 | ROUTE-DESC-ONE | one arm is always `Callable` |
@@ -701,8 +801,19 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-NUMBER-NO-ERASED | `Number` uses route sets, and `erased` is removed |
 | ROUTE-EQ | any non-root `==` set counts as overriding |
 | CONV-SEND | each `From` application is an arm, and `X.from(a)` is a multi-arm send |
-| CONV-AS-EXACT | `as` binds the exact-pack arm and doesn't select at runtime |
+| CONV-AS-STATIC-ADMISSION | static `From<S>` proves route-set coverage for `S` |
+| CONV-AS-SEND | `as` uses ordinary `Self.from(_)` route selection |
+| CONV-AS-AGREE | `as` and direct `T.from(e)` select the same arm in one dispatch world |
+| CONV-RUNTIME-SPECIALIZE | runtime subtypes may select a more-specific covered arm |
 | CONV-ORPHAN | ROUTE-ORPHAN governs `impl From<S>` |
+| ROUTE-CANONICAL-NO-SOURCE | route ordering ignores source spelling, source order, formatting, and local IDs |
+| ROUTE-REFLECT-FIXED-G | reflective fixed-G selection substitutes G before testing arguments |
+| ROUTE-REFLECT-DYNAMIC | reflective Dynamic resolution shares Dynamic generic inference |
+| ROUTE-REFLECT-SAME-KERNEL | reflective resolution reuses the dispatch kernel |
+| ROUTE-REFLECT-TABLE-SCOPE | resolution searches only represented table arms |
+| ROUTE-DIAG-FIRST-SLOT | route misses identify the first slot where the viable frontier empties |
+| ROUTE-DIAG-EXPECTED-UNION | runtime expected type is the normalized viable-arm union |
+| ROUTE-DIAG-ASSIGNED | assigned-value misses use the Assigned error site |
 | ROUTE-OPT-DISCRIMINATING | non-discriminating slots are never tested |
 | ROUTE-OPT-NO-ALLOC | selection allocates nothing on a hit |
 | ROUTE-BENCH | optimizations are gated on benchmarks |

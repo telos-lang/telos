@@ -69,9 +69,14 @@ trait Hash {
   doesn't conform is a compile error, or `MessageNotUnderstood` under `Dynamic`.
 - **HASH-KERNEL.** `Number`, `String`, `Symbol`, `Bool` and `Nil` keep native `hash`
   and conform explicitly.
-- **HASH-DATA.** `Data` holds an internal structural native. Derived `Hash` exposes
-  it as `hash` only where the conformance holds (SURF-CONDITIONAL), so
-  `Pair<Int, List<Int>>` has no `hash` member.
+- **HASH-DATA.** `Data` holds one shared internal native, `structuralHash`. A `data`
+  declaration that is eligible for derived `Hash` gets a guarded `hash` entry that targets it
+  (COND-ENTRY, [route-sets.md](route-sets.md)), and the guard is the derivation's component
+  conditions. No per-class code is generated. So `Pair<Int, List<Int>>` has no `hash` member,
+  statically (SURF-CONDITIONAL) and at runtime (COND-DYNAMIC).
+- **HASH-EXPLICIT-WITNESS.** `structuralHash` never witnesses an explicit impl.
+  `impl Hash for Rational {}` compiles only if `Rational` declares `hash` itself. Otherwise a
+  `data` that overrides only `==` would silently break HASH-AGREE.
 - **HASH-OBJECT.** `Object` declares `identityHash`. A class with identity `==` exposes
   it as `hash` through DERIVE-IDENTITY. A class that overrides `==` writes its own
   witness or doesn't conform.
@@ -354,6 +359,40 @@ recognized products (RECOG-DATA).
 - **DERIVE-NO-ORD.** Ordering is never derived, because field order shouldn't silently
   define an ordering.
 
+### Recursive `data`
+
+`docs/specs/generic-constraints.md:333` makes a cyclic rule application a non-proof. Applied
+to derivation, that rejects `data Expr { Lit(Int), Add(Expr, Expr) }` and
+`data Tree(children: List<Tree>)`, which are the ordinary cases. Derived `Eq` and `Hash` get an
+exception, and nothing else does.
+
+- **DERIVE-COINDUCTIVE.** While proving `D |= Eq` or `D |= Hash`, reaching the same
+  `(subject, trait)` again counts as success when the cycle passes through a derived `data`
+  step. Every other obligation must still hold, including explicit conditional impls such as
+  `List<T> |= Eq where T |= Eq`. User-written guarded rules and every other trait stay
+  inductive.
+  - It is limited to `Eq` and `Hash` because they have no associated types and no members that
+    return `Self`-dependent types, so a cycle can't fabricate type-level evidence.
+- **DERIVE-SCC-ATOMIC.** Evidence for a strongly connected group of types publishes all at
+  once or not at all, which is the "no partial evidence" rule applied to the group. A refutation
+  made while an assumption was open is never memoized, so the answer doesn't depend on which
+  member was asked first.
+- **DERIVE-REGULAR.** If a cycle in the component graph grows its type arguments, nothing is
+  derived. `data Nested<T>` containing `Nested<List<T>>` is the example. The author writes an
+  explicit impl, and the diagnostic says so. Cycles that return to the same instantiation, or
+  to a finite set of them, are regular.
+- **EQ-CYCLE-DEPTH.** `Eq` laws apply only where `==` terminates. A mutable `List` can contain
+  itself, so structural `==` on such a value raises `ResourceExhausted::Depth` when the descent
+  passes the depth limit, instead of looping. `hash` has no such case: value edges are
+  well-founded (VALUE-WELL-FOUNDED), mutable collections are never `Hash`, and identity-hashed
+  objects don't descend.
+
+| Type | `Eq` | `Hash` |
+|---|---|---|
+| `data Expr { Lit(Int), Add(Expr, Expr) }` | yes | yes |
+| `data Tree(children: List<Tree>)` | yes | no; `List` is never `Hash` (HASH-NO-MUTABLE) |
+| `data Nested<T> { Leaf(T), Wrap(Nested<List<T>>) }` | no; explicit impl | no; explicit impl |
+
 `data Point(x: Float, y: Float)` is therefore `Hash` but not `Eq`. A component of type
 `Any`, `Dynamic` or `any Error` blocks both, so such errors are not hash keys. A `data`
 with an `Account` component derives both, since `Account` does.
@@ -403,6 +442,7 @@ witness `Add` for `Circle`.
 | [errors.md](errors.md) | ERR-EXISTENTIAL-EQ no longer covers hashing. |
 | [recognized-products.md](recognized-products.md) | `Iterable` becomes `Iterate`. |
 | `docs/specs/iterator.md` | The new names, and `:487` rewords "no public cursor" per ITER-CURSOR-TYPE. |
+| `docs/specs/generic-constraints.md:333`, `:736` | Cyclic applications stay non-proofs, with one exception: DERIVE-COINDUCTIVE for derived `Eq` and `Hash`. |
 | `docs/specs/numeric-capabilities.md` | The operator tables here would replace the current tables. |
 | `docs/specs/collection-families.md:14`, `:309` | KEY-HASH would replace "no `Hashable` or `Comparable` requirement". |
 | `docs/specs/numeric-types.md:53` | Unchanged. |
@@ -476,7 +516,8 @@ stand either way. Each result only sets how urgent the matching fix is.
 | HASH-NO-MUTABLE | mutable collections never conform to `Hash` |
 | HASH-NOT-UNIVERSAL | `hash` is not on `Any` |
 | HASH-KERNEL | kernel values keep native `hash` and conform explicitly |
-| HASH-DATA | `data` exposes `hash` only where derived `Hash` holds |
+| HASH-DATA | `data` has a guarded `hash` entry over one shared native, present only where derived `Hash` holds |
+| HASH-EXPLICIT-WITNESS | `structuralHash` never witnesses an explicit `Hash` impl; the type must declare `hash` |
 | HASH-OBJECT | `identityHash` is on `Object`; a class exposes it as `hash` only through DERIVE-IDENTITY or its own witness |
 | HASH-NO-BLANKET | no blanket `Hash` on `Value`, `Data` or `Object`; conformance is per applied type |
 | HASH-OVERRIDE-PAIR | a subclass of a `Hash` type that overrides `==` must override `hash` |
@@ -512,3 +553,7 @@ stand either way. Each result only sets how urgent the matching fix is.
 | DERIVE-OVERRIDE-EXPLICIT | overriding `==` or `hash` requires explicit conformance |
 | DERIVE-IDENTITY | a class with root `==` and no declared `hash` derives `Eq` and `Hash` |
 | DERIVE-NO-ORD | ordering is never derived |
+| DERIVE-COINDUCTIVE | a derived `Eq` or `Hash` cycle through `data` is success; all other proofs stay inductive |
+| DERIVE-SCC-ATOMIC | evidence for a cyclic group publishes whole, and assumption-dependent refutations are never memoized |
+| DERIVE-REGULAR | a cycle that grows its type arguments derives nothing; an explicit impl is required |
+| EQ-CYCLE-DEPTH | structural `==` on a self-containing value raises `ResourceExhausted::Depth` |

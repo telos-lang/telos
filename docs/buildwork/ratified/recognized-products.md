@@ -1,6 +1,6 @@
 # Recognized products: `Tuple`, `Record`, `Pack`
 
-Status: ratified within the future proposal on 2026-11-05. Extends
+Status: ratified within the future proposal, revised 2026-11-06. Extends
 [class-tower.md](class-tower.md). Proposes amendments to TDR-0080 §1 and
 `docs/specs/objects/traits.md` if adopted.
 
@@ -13,6 +13,12 @@ intrinsic data Tuple<***Es>(***Es)
 intrinsic data Record<**Fs> { **Fs }
 intrinsic data Pack<***Es>(***Es)
 ```
+
+Recognition as `Tuple`, `Record`, `Pack`, or compiler-derived `Product` is not
+itself authority to inspect non-public structural representation. Structural
+observation follows [reflection-authority.md](reflection-authority.md).
+Recognized built-in products whose structure is intrinsically public continue
+to expose their shape normally.
 
 ## Rules
 

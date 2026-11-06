@@ -1,6 +1,6 @@
 # Sums and variants
 
-Status: ratified within the future proposal on 2026-11-05. Extends
+Status: ratified within the future proposal, revised 2026-11-06. Extends
 [class-tower.md](class-tower.md). Proposes related changes to
 [reified-types.md](reified-types.md), [selectors.md](selectors.md),
 [surfaces.md](surfaces.md) and TDR-0080 §13 if adopted.
@@ -13,17 +13,15 @@ Nothing reflective is generated on a sum or variant class.
 ```telos
 trait Product {
   type Kind: ProductKind
-  type Shape: ProductShape
 }
 
-trait Sum {
-  type Variants: Variants
-  variant -> Variant
-  Self.variants -> Self::Variants
-}
+trait Sum {}
 ```
 
-- **SUM-SEALED.** `Product` and `Sum` are both compiler-derived sealed traits.
+- **SUM-SEALED.** `Product` and `Sum` are both compiler-derived sealed
+  classification traits. They do not unconditionally expose structural shape
+  (AUTH-STRUCTURAL-CLASSIFICATION, AUTH-STATIC-SHAPE-PUBLIC,
+  [reflection-authority.md](reflection-authority.md)).
 - **SUM-DISJOINT.** `Sum` holds for sum roots only. `Product` holds for product
   declarations and every exact variant. No type has both, and conformance doesn't
   flow between a variant and its root: `Option<Int>::Some |= Product` and
@@ -32,6 +30,11 @@ trait Sum {
   class is `Enum`. Both facts come from one declaration, so they can't drift apart.
 - **PRODUCT-STATIC.** `Product` gains no runtime members, so a variant's
   conformance costs nothing at runtime.
+- **SUM-GLOBAL-CONFORMANCE.** `Product` and `Sum` conformance is global and
+  compiler-derived. Visibility affects shape observation, not conformance.
+- **VARIANT-PRIVACY.** A caller may know a value belongs to a sum without
+  authority to enumerate private variants or inspect private payload fields.
+  Reflection cannot bypass source visibility or exhaustiveness rules.
 
 ## `Enum`
 
@@ -39,14 +42,13 @@ trait Sum {
 native primitive class Enum is Data {
   /// This value's exact variant. Total.
   final const native variant -> Variant
-  /// Declared variants, in declaration order (SUM-ORDER).
-  final const native Self.variants -> Variants
+  /// Variant identities and visible metadata for the named viewer.
+  final const native Self.variants(viewedFrom viewer: Module) -> VariantSetDescriptor
 }
 ```
 
-- **ENUM-ENTRY.** These two members are `Enum`'s whole protocol, and they witness
-  `Sum`'s requirements. `any Sum` stays ill-formed because `Sum` has an associated
-  type, so `x: Enum` is the runtime type for "some sum value".
+- **ENUM-ENTRY.** These two members are `Enum`'s runtime variant queries.
+  `x: Enum` is the runtime type for "some sum value".
 - **ENUM-RESERVED.** By FIN-NO-REDEFINE, a sum can't declare a variant component
   or member named `variant`, or a class-side member named `variants`. Products
   aren't affected.
@@ -57,26 +59,14 @@ native primitive class Enum is Data {
 
 ```telos
 /// One variant of one exact sum type. Interned (REFL-INTERNED).
-intrinsic data Variant internal(
+intrinsic data Variant private(
   owner: TypeDescriptor,
   selector: Selector,
 )
 
 impl Variant {
-  /// Zero-based declaration position (VARIANT-INDEX).
-  const native index -> Int
-  /// Payload shape, specialized for `owner`.
-  const native shape -> ProductShape
-
-  /// Base name. Identifies a family and may repeat within a sum (SUM-FAMILY).
-  const name -> Symbol { selector.baseName }
-  /// The interned full selector symbol.
-  const symbol -> Symbol { selector.symbol }
-  const arity -> Int { selector.arity }
-  const isNullary -> Bool { arity == 0 }
-  const exactType -> TypeDescriptor { TypeDescriptor::Variant(owner, selector) }
-  /// Display text, such as "Option::Some(_)".
-  const qualifiedName -> String { … }
+  /// Authority-filtered metadata, including selector, owner, index and payload shape.
+  const native metadata(viewedFrom viewer: Module) -> VariantDescriptor
 }
 ```
 
@@ -85,28 +75,23 @@ For `Shape::Rect(width: 2.0, height: 3.0)` in
 
 | Expression | Result |
 |---|---|
-| `x.variant.selector` | `#Rect(width, height)` |
-| `x.variant.symbol` | the interned symbol of that selector |
-| `x.variant.name` | `#Rect` |
-| `x.variant.index` | `1` |
-| `x.variant.owner` | `Shape` |
-| `x.variant.arity` | `2` |
-| `x.variant.qualifiedName` | `"Shape::Rect(width, height)"` |
-| `Shape.variants` | both variants, in declaration order |
+| `x.variant.metadata(viewedFrom: here).selector` | `#Rect(width, height)` |
+| `x.variant.metadata(viewedFrom: here).index` | `1` |
+| `x.variant.metadata(viewedFrom: here).shape` | the visible payload shape |
+| `Shape.variants(viewedFrom: here)` | variants visible to this viewer, in declaration order |
 
 - **VARIANT-ID.** A `Variant`'s identity is `(owner, selector)`, matching
   `VariantId`. Selectors are unique within an owner, while base names are not.
   Every other member is derived from this pair.
 - **VARIANT-INDEX.** `index` is the zero-based declaration position. It isn't a
-  discriminant, an ABI value or a wire id. Reordering declarations changes it
+  discriminant, ABI value, or wire id. Reordering declarations changes it
   without changing identity, so persisted data stores the selector.
-- **VARIANT-OWNER.** `x.variant.owner` is `x`'s exact root, so
-  `Some(1).variant != Some("a").variant`. `S.variants` uses the receiver's type
-  arguments. On an unapplied `Option`, `owner` is the generic form, with
-  `Parameter` descriptors.
-- **SUM-COHERENT.** At runtime, `S.variants` equals `<S as Sum>::Variants`,
-  `v.shape` equals the `Product::Shape` of `v.exactType`, and
-  `S.variants[x.variant.index] == x.variant`.
+- **VARIANT-OWNER.** Variant identity records the exact root, so
+  `Some(1).variant != Some("a").variant`. Identity remains stable while its
+  metadata is projected for a viewer.
+- **SUM-COHERENT.** A viewer's variant and shape metadata agree with its
+  descriptor projection. A private variant may be absent from a weaker
+  viewer's projected set without changing global `S |= Sum` conformance.
 
 ## Variant classes
 
@@ -125,32 +110,36 @@ For `Shape::Rect(width: 2.0, height: 3.0)` in
 | `copy`, `clone` | Rejected: VALUE-NO-COPY |
 | `Self.values` for all-nullary sums | Deferred: needs conditional availability |
 | Ordering, `successor`, `predecessor` | Deferred to the derived-behavior policy |
-| Runtime payload access | Deferred: must honor REFL-VIEWER |
+| Unfiltered runtime payload access | Rejected: structural observation is authority-sensitive |
 
 ## Vocabulary
 
 - **VARIANT-WORD.** The surface and specs say `variant`, never `case`. Declaration
   syntax doesn't change.
 
-| Current | Proposed |
+| Earlier wording | Current proposal wording |
 |---|---|
-| `TypeDescriptor::Case(sum, name)` | `TypeDescriptor::Variant(sum, selector)` |
-| exact-case type | exact variant type |
+| exact case type | exact variant type |
 | case-only behavior | variant-only behavior |
 | case behavior class | variant class |
 | closed-case contract | closed-variant contract |
+
+This table records legacy vocabulary only; active proposal rules use the right
+column.
 
 Rust internals such as `ExactCase`, `AdtCaseObject`, `CaseDiscriminant` and
 `AlgebraicCasePayloadKind` follow in a separate mechanical commit.
 
 ## Proposed amendments if adopted
 
-- **`reified-types.md`.** `Case(_ sum, _ name: Symbol)` becomes
-  `Variant(_ sum: TypeDescriptor, _ selector: Selector)`, since a base name can't
-  distinguish `Rect(_)` from `Rect(_, _)`.
+- **`reified-types.md`.** The descriptor uses
+  `Variant(_ sum: TypeDescriptor, _ selector: Selector)`, since a base name
+  can't distinguish `Rect(_)` from `Rect(_, _)` (already ratified by BW-094).
+- **`reflection-authority.md`.** Product/sum classification stays global;
+  private shape and variant metadata are viewer-filtered.
 - **`selectors.md`.** `Selector` gains `const symbol -> Symbol` and
   `const baseName -> Symbol`.
-- **`surfaces.md`.** The `exact case D::Case` row becomes `exact variant D::V`.
+- **`surfaces.md`.** Use `exact variant D::V` for exact variant types.
 - **`docs/specs/structural-sums.md`.**
   - §2 adopts the `Variant` above.
   - §3's family example uses distinct selectors, `Number(_)` and `Number(_, _)`,
@@ -177,6 +166,11 @@ Rust internals such as `ExactCase`, `AdtCaseObject`, `CaseDiscriminant` and
   one thing, or convert totally. Probe 06 decides.
 - **Record-shaped variant selectors.** VARIANT-ID needs each to be well-defined and
   unique, including under label reordering.
-- **`Product` on opaque data.** Every product `data` derives `Product`, so
-  `<Rational as Product>::Shape` may expose what a private constructor hides.
-  Limiting the evidence to the constructor's access domain needs a coherence check.
+- **Public structural capability spelling.** The exact API for statically
+  exposing globally public product/sum shape remains open; it cannot expose
+  private structure through an unconditional associated type.
+
+Future tests should verify that `Rational |= Product` remains true outside its
+owner while private `ProductShape` is unavailable there, and that public
+variant enumeration and payload shape vary by viewer without changing global
+`Sum` conformance.
