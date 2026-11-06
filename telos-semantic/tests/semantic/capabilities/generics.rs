@@ -748,6 +748,78 @@ fn rest_pack_element_contract_is_not_a_whole_mapped_lane() {
     assert!(!f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty());
 }
 
+/// LAW: a bare data component read has the type `self.name` has, so inside
+/// `impl<T>` it carries the impl's `T` and not the declaration's own parameter.
+#[test]
+fn generic_impl_bare_component_read_carries_impl_parameter() {
+    let f = Fixture::new(
+        r#"
+data Node<T> {
+  Empty
+  Entry(_ value: T, _ rest: Node<T>)
+}
+data Seq<T>(nodes: Node<T>, count: Int)
+impl<T> Seq<T> {
+  prepending(_ value: T) -> Self {
+    Seq<T>(nodes: Node<T>::Entry(value, nodes), count: count)
+  }
+  throughSelf(_ value: T) -> Self {
+    Seq<T>(nodes: Node<T>::Entry(value, self.nodes), count: self.count)
+  }
+  rest -> Self {
+    match nodes {
+      Node::Empty => self
+      Node::Entry(_, tail) => Seq<T>(nodes: tail, count: count)
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+/// LAW: a conformance body has a receiver, so a bare name that resolves nowhere
+/// else reaches the implementing type through implicit `self`.
+#[test]
+fn conformance_body_bare_name_reaches_implicit_receiver() {
+    let f = Fixture::new(
+        r#"
+trait Measured {
+  size -> Int
+  sizeAgain() -> Int
+}
+data Box<T>(_ value: T, count: Int)
+impl<T> Box<T> {
+  helper() -> Int { count }
+}
+impl<T> Measured for Box<T> {
+  size -> Int = count
+  sizeAgain() -> Int { helper() }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+/// LAW: implicit `self` in a conformance body does not hide a genuine miss.
+#[test]
+fn conformance_body_unknown_bare_name_stays_unresolved() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let f = Fixture::new(
+        r#"
+trait Measured {
+  size -> Int
+}
+data Box(count: Int)
+impl Measured for Box {
+  size -> Int = missing
+}
+"#,
+    );
+    assert!(!f.diagnostics(DiagnosticCode::NameUnresolved).is_empty());
+}
+
 #[test]
 fn generic_pack_contributions_expand_concrete_types_in_applied_arguments() {
     let f = Fixture::new(

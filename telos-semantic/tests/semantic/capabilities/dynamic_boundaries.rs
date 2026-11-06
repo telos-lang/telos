@@ -83,3 +83,18 @@ class Probe {
     );
     f.assert_no_error_diagnostics();
 }
+
+/// LAW: a `Dynamic` data component reads as dynamic, not as its receiver's type.
+#[test]
+fn dynamic_data_component_read_is_not_the_receiver_type() {
+    let f = Fixture::new(
+        r#"
+data Holder(payload: Dynamic)
+impl Holder {
+  bare() -> String { payload }
+  throughSelf() -> String { self.payload }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}

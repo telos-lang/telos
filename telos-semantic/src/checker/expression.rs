@@ -4981,23 +4981,66 @@ fn apply_contextual_variant(
 /// Resolves a bare unresolved name as a getter send to the lexical receiver.
 /// Ordinary lexical, module, type, and contextual-variant authority is checked
 /// before this fallback is reached.
+/// Returns the declaration whose members a bare name may reach through implicit
+/// `self`. A conformance body has a receiver but no current class, so its
+/// receiver's declaration comes from the impl target.
+fn implicit_receiver_declaration(ctx: &CheckingContext<'_>) -> Option<DeclarationId> {
+    ctx.current_class.clone().or_else(|| {
+        let target = ctx
+            .current_callable
+            .as_ref()
+            .filter(|callable| matches!(callable.owner, crate::identity::CallableOwnerId::Conformance(_)))
+            .and(ctx.receiver_value_override)?;
+        ctx.store.nominal_origin_declaration(target).cloned()
+    })
+}
+
+/// Returns the type of the implicit receiver for a bare name, which is the type
+/// `self` has in the same body. Inside `impl<T> Box<T>` that is `Box<T>` with the
+/// impl's `T`, not the declaration's own parameter.
+///
+/// A declaration with pack-kinded parameters has no instance type here, so bare
+/// names in its bodies stay unanalyzed even though `self` has a type.
+fn implicit_receiver_type(ctx: &mut CheckingContext<'_>, declaration: &DeclarationId) -> Option<TypeId> {
+    if ctx.current_side == DispatchSide::Class {
+        if let Some(info) = ctx.declaration_info(declaration) {
+            Some(info.class_object_type)
+        } else {
+            ctx.nominal_type_of(declaration)
+        }
+    } else {
+        let declared = ctx.instance_type_of(declaration)?;
+        Some(ctx.receiver_value_override.unwrap_or(declared))
+    }
+}
+
+/// Returns the type a data component read is recorded with. A `Self` component
+/// reads as its receiver. A `Dynamic` component has no canonical type, and it
+/// must not take the receiver's type by falling through the same way.
+fn data_component_declared_type(store: &crate::types::store::TypeStore, component: &crate::data_semantics::DataComponentSemantic, receiver: TypeId) -> TypeId {
+    component
+        .declared_type
+        .canonical_type()
+        .unwrap_or_else(|| if component.declared_type.is_dynamic() { store.any() } else { receiver })
+}
+
+/// Returns what a data component read knows about its value.
+fn data_component_read_knowledge(component: &crate::data_semantics::DataComponentSemantic, result_type: TypeId) -> TypeKnowledge {
+    if component.declared_type.is_dynamic() {
+        component.declared_type.to_knowledge()
+    } else {
+        TypeKnowledge::established(result_type, EvidenceOrigin::DeclarationSemantics)
+    }
+}
+
 fn synthesize_implicit_self_getter(
     ctx: &mut CheckingContext<'_>,
     name: &str,
     expected: &ExpectedType,
     range: SourceRange,
 ) -> Option<TypedExpression> {
-    let class_decl = ctx.current_class.clone()?;
-    let receiver_ty = if ctx.current_side == DispatchSide::Class {
-        if let Some(info) = ctx.declaration_info(&class_decl) {
-            Some(info.class_object_type)
-        } else {
-            ctx.nominal_type_of(&class_decl)
-        }
-    } else {
-        ctx.instance_type_of(&class_decl)
-    };
-    let Some(receiver_ty) = receiver_ty else {
+    let class_decl = implicit_receiver_declaration(ctx)?;
+    let Some(receiver_ty) = implicit_receiver_type(ctx, &class_decl) else {
         return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
     };
     let Ok(selector) = Selector::getter(name) else {
@@ -5011,7 +5054,7 @@ fn synthesize_implicit_self_getter(
         && let Some(data_info) = ctx.data_info(&class_decl).cloned()
     {
         if let Some(component) = data_info.find_component(name) {
-            let declared_type = component.declared_type.canonical_type().unwrap_or(receiver_ty);
+            let declared_type = data_component_declared_type(ctx.store, component, receiver_ty);
             let result_type = if let Some(signature) = data_info.generic_signature.as_ref() {
                 let arguments = match ctx.store.get(receiver_ty) {
                     TypeData::Applied { arguments, .. } => arguments.as_ref(),
@@ -5035,7 +5078,7 @@ fn synthesize_implicit_self_getter(
             } else {
                 declared_type
             };
-            let knowledge = TypeKnowledge::established(result_type, EvidenceOrigin::DeclarationSemantics);
+            let knowledge = data_component_read_knowledge(component, result_type);
             let typed = TypedExpression::new(knowledge);
             if let Some(expression) = ctx.current_expression_id() {
                 ctx.record_associated_resolution(
@@ -5196,17 +5239,8 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
     }
 
     // 2. Dispatch send on `self` if inside a class
-    if let Some(ref class_decl) = ctx.current_class.clone() {
-        let class_ty = if ctx.current_side == crate::identity::DispatchSide::Class {
-            if let Some(info) = ctx.declaration_info(class_decl) {
-                Some(info.class_object_type)
-            } else {
-                ctx.nominal_type_of(class_decl)
-            }
-        } else {
-            ctx.instance_type_of(class_decl)
-        };
-        let Some(class_ty) = class_ty else {
+    if let Some(ref class_decl) = implicit_receiver_declaration(ctx) {
+        let Some(class_ty) = implicit_receiver_type(ctx, class_decl) else {
             return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
         };
         let premise = CallPremise::established(TypeKnowledge::established(class_ty, EvidenceOrigin::DeclarationSemantics));
@@ -6111,7 +6145,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     if let Some(decl_id) = ctx.store.nominal_origin_declaration(recv_ty).cloned() {
         if let Some(data_info) = ctx.data_info(&decl_id).cloned() {
             if let Some(component) = data_info.find_component(&get.property) {
-                let comp_decl_ty = component.declared_type.canonical_type().unwrap_or(recv_ty);
+                let comp_decl_ty = data_component_declared_type(ctx.store, component, recv_ty);
                 let specialized_ty = if let Some(sig) = data_info.generic_signature.as_ref() {
                     let type_args = match ctx.store.get(recv_ty) {
                         TypeData::Applied { arguments, .. } => arguments.as_ref(),
@@ -6135,7 +6169,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                 } else {
                     comp_decl_ty
                 };
-                let knowledge = TypeKnowledge::established(specialized_ty, EvidenceOrigin::DeclarationSemantics);
+                let knowledge = data_component_read_knowledge(component, specialized_ty);
                 let mut typed = TypedExpression::new(knowledge);
                 typed.causal_invalidity = recv_typed.causal_invalidity;
                 if let (Some(result_type), Some(expression)) = (Some(specialized_ty), ctx.current_expression_id()) {
