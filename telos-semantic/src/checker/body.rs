@@ -530,6 +530,8 @@ fn analyze_callable_body_with_attribute_context(
                                 RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
                                 RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
                                 RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+                                // A value already at a dynamic boundary keeps its specific reason.
+                                RelationOutcome::DynamicBoundary(_) if matches!(typed.status, AnalysisStatus::DynamicBoundary(_)) => typed.status.clone(),
                                 RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
                                 _ => typed.status.clone(),
                             };
@@ -647,6 +649,8 @@ fn analyze_callable_body_with_attribute_context(
                         RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
                         RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
                         RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+                        // A value already at a dynamic boundary keeps its specific reason.
+                        RelationOutcome::DynamicBoundary(_) if matches!(typed.status, AnalysisStatus::DynamicBoundary(_)) => typed.status.clone(),
                         RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
                         _ => typed.status.clone(),
                     };
