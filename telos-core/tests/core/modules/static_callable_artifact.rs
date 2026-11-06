@@ -525,8 +525,8 @@ fn measure_static_algebra_reduces_from_source_denied_provider_artifact() {
     loaded.install_into(&mut vm).expect("execute source-free measure static-callable package chain");
     assert_eq!(
         captured.bytes(),
-        b"180\n10\n15000\n5000\n5863/20\n",
-        "artifact-only measure algebra has its expected static observations"
+        b"15000\n180\n10\n15000\n5000\n5863/20\n",
+        "Measure initializes before the artifact-only consumer prints its static observations"
     );
 }
 

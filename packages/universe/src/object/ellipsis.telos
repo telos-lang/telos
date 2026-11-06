@@ -9,7 +9,6 @@ class Ellipsis {
   mut Self._instance
 
   /// Returns the canonical singleton instance of [`Ellipsis`].
-
   Self.instance -> Ellipsis {
     if (_instance == Option<Dynamic>::None) {
       _instance = Ellipsis.create()
@@ -17,11 +16,9 @@ class Ellipsis {
     _instance
   }
 
-
   private init Self.create() { self }
 
   /// Callable invocation returning the canonical singleton instance.
-
   Self.call() -> Ellipsis = Ellipsis.instance
 
   /// Exact identity comparison with `other`.
