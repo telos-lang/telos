@@ -10,7 +10,7 @@ class ResetCell<T> {
   mut _value: T
 
   /// Creates an instance with its initial state.
-  init Self.new(_ initial: T) {
+  init Self(_ initial: T) {
     _initial = initial
     _value = initial
   }

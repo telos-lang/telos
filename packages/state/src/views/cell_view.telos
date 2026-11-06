@@ -19,10 +19,10 @@ class CellView<S, T> {
   _guard: ReentrancyGuard
 
   /// Binds a projection to a source cell.
-  init Self.new(_ source: Cell<S>, _ lens: Lens<S, T>) {
+  init Self(_ source: Cell<S>, _ lens: Lens<S, T>) {
     _source = source
     _lens = lens
-    _guard = ReentrancyGuard.new()
+    _guard = ReentrancyGuard()
   }
 
   /// Reads the projection of the source's current value.

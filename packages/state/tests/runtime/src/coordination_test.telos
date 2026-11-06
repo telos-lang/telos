@@ -6,7 +6,7 @@ from universe.collections.list import List
 let suite = Suite.new("state-coordination")
 
 suite.case("transaction commit rollback and escaped handle") || {
-  let state = TransactionalCell<Int>.new(1)
+  let state = TransactionalCell<Int>(1)
   state.transaction(|tx| {
     tx.set(2)
     17
@@ -26,7 +26,7 @@ suite.case("transaction commit rollback and escaped handle") || {
 }
 
 suite.case("history undo redo and new branch") || {
-  let history = HistoryCell<String>.new("a")
+  let history = HistoryCell<String>("a")
   history.set("b")
   history.set("c")
   Test.expectEqual(history.undo(), Option::Some("b"))
@@ -39,10 +39,31 @@ suite.case("history undo redo and new branch") || {
   Test.expectEqual(history.value, "branch")
 }
 
+suite.case("history exhaustion and clearing retain current value") || {
+  let history = HistoryCell<String>("a")
+  Test.expectEqual(history.undo(), Option::None)
+  Test.expectEqual(history.redo(), Option::None)
+
+  history.set("b")
+  history.set("c")
+  Test.expectEqual(history.undo(), Option::Some("b"))
+  Test.expectEqual(history.undo(), Option::Some("a"))
+  Test.expectEqual(history.undo(), Option::None)
+  Test.expectEqual(history.redo(), Option::Some("b"))
+  Test.expectEqual(history.redo(), Option::Some("c"))
+  Test.expectEqual(history.redo(), Option::None)
+
+  history.undo()
+  history.clearHistory()
+  Test.expect(not history.canUndo, "clearHistory removes undo entries")
+  Test.expect(not history.canRedo, "clearHistory removes redo entries")
+  Test.expectEqual(history.value, "b")
+}
+
 suite.case("batch coalesces each changed cell in first change order") || {
-  let batch = StateBatch.new()
-  let first = BatchedCell<Int>.new(0, batch)
-  let second = BatchedCell<Int>.new(10, batch)
+  let batch = StateBatch()
+  let first = BatchedCell<Int>(0, batch)
+  let second = BatchedCell<Int>(10, batch)
   let order = List<String>()
   let firstChanges = List<Int>()
   let secondChanges = List<Int>()

@@ -31,10 +31,10 @@ class StateMachine<S, E> {
   _guard: ReentrancyGuard
 
   /// Creates a machine with its initial state and transition callback.
-  init Self.new(_ initial: S, _ transition: (S, E) -> Option<S>) {
-    _state = WatchCell<S>.new(initial)
+  init Self(_ initial: S, _ transition: (S, E) -> Option<S>) {
+    _state = WatchCell<S>(initial)
     _transition = transition
-    _guard = ReentrancyGuard.new()
+    _guard = ReentrancyGuard()
   }
 
   /// The current committed state.

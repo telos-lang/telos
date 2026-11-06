@@ -13,7 +13,7 @@ class Lens<S, T> {
   _set: (S, T) -> S
 
   /// Creates a projection and replacement relation.
-  init Self.new(_ get: (S) -> T, _ set: (S, T) -> S) {
+  init Self(_ get: (S) -> T, _ set: (S, T) -> S) {
     _get = get
     _set = set
   }
@@ -30,7 +30,7 @@ class Lens<S, T> {
 
   /// Composes this projection with a projection of its part.
   then<U>(_ inner: Lens<T, U>) -> Lens<S, U> {
-    Lens<S, U>.new(
+    Lens<S, U>(
       |source| {
         let part = self.get(source)
         inner.get(part)

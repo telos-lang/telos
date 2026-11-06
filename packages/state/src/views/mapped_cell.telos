@@ -11,9 +11,9 @@ class MappedCell<A, B> {
   _view: CellView<A, B>
 
   /// Binds read and replacement callbacks to the source cell.
-  init Self.new(_ source: Cell<A>, _ read: (A) -> B, _ write: (A, B) -> A) {
-    let lens = Lens<A, B>.new(read, write)
-    _view = CellView<A, B>.new(source, lens)
+  init Self(_ source: Cell<A>, _ read: (A) -> B, _ write: (A, B) -> A) {
+    let lens = Lens<A, B>(read, write)
+    _view = CellView<A, B>(source, lens)
   }
 
   /// Reads the current mapped value.

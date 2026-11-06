@@ -13,8 +13,9 @@ class Emitter<T> {
   _events: WatchCell<Option<T>>
 
   /// Creates an emitter with no previous occurrence.
-  init Self.new() {
-    _events = WatchCell<Option<T>>.new(Option::None)
+  init Self() {
+    let initial: Option<T> = Option<T>::None
+    _events = WatchCell<Option<T>>(initial)
   }
 
   /// Publishes one occurrence to the observers selected at this call.

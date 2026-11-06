@@ -7,7 +7,7 @@ class Reducer<S, A> {
   _reduce: (S, A) -> S
 
   /// Creates a reducer around a transition callback.
-  init Self.new(_ reduce: (S, A) -> S) {
+  init Self(_ reduce: (S, A) -> S) {
     _reduce = reduce
   }
 

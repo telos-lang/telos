@@ -11,7 +11,7 @@ class BatchJob {
   _discard: () -> Unit
 
   /// Creates a deferred publication.
-  init Self.new(_ publish: () -> Unit, _ discard: () -> Unit) {
+  init Self(_ publish: () -> Unit, _ discard: () -> Unit) {
     _publish = publish
     _discard = discard
   }
@@ -45,7 +45,7 @@ class StateBatch {
   mut _jobs: List<BatchJob>
 
   /// Creates an independent coordinator.
-  init Self.new() {
+  init Self() {
     _depth = 0
     _flushing = false
     _jobs = List<BatchJob>()
@@ -86,7 +86,7 @@ class StateBatch {
   /// Adds a source once it becomes pending, delivering immediately outside a
   /// scope. Jobs added during a flush are processed after earlier queued jobs.
   package enqueue(_ publish: () -> Unit, _ discard: () -> Unit) -> Unit {
-    _jobs.append(BatchJob.new(publish, discard))
+    _jobs.append(BatchJob(publish, discard))
     if _depth == 0 and not _flushing {
       self.flush()
     }

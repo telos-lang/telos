@@ -5,7 +5,7 @@ from testkit import Suite
 let suite = Suite.new("state-cells")
 
 suite.case("cell aliases and reentrant replacement") || {
-  let cell = Cell<Int>.new(1)
+  let cell = Cell<Int>(1)
   let alias = cell
   Test.expectEqual(alias.value, 1)
   Test.expectEqual(cell.replace(2), 1)
@@ -17,14 +17,14 @@ suite.case("cell aliases and reentrant replacement") || {
   Test.expectEqual(observed, 2)
   Test.expectEqual(alias.value, 3)
 
-  let other = Cell<Int>.new(8)
+  let other = Cell<Int>(8)
   cell.swap(other)
   Test.expectEqual(cell.value, 8)
   Test.expectEqual(other.value, 3)
 }
 
 suite.case("once and late initialization reject replacement") || {
-  let once = OnceCell<String>.new()
+  let once = OnceCell<String>()
   Test.expect(not once.isInitialized, "once cell begins empty")
   Test.expect(once.set("first"), "first assignment succeeds")
   Test.expect(not once.set("second"), "second assignment is rejected")
@@ -35,7 +35,7 @@ suite.case("once and late initialization reject replacement") || {
     Result::Error(value) => Test.expectEqual(value, "third")
   }
 
-  let late = LateInit<Int>.new()
+  let late = LateInit<Int>()
   Test.expectEqual(late.valueOrNone, Option<Int>::None)
   late.set(4)
   Test.expect(late.isInitialized, "late cell records initialization")
@@ -47,12 +47,12 @@ suite.case("once and late initialization reject replacement") || {
 }
 
 suite.case("reset take and dirty state transitions") || {
-  let reset = ResetCell<Int>.new(1)
+  let reset = ResetCell<Int>(1)
   reset.set(4)
   Test.expectEqual(reset.reset(), 4)
   Test.expectEqual(reset.value, 1)
 
-  let taken = TakeCell<String>.new("held")
+  let taken = TakeCell<String>("held")
   Test.expectEqual(taken.take(), Option::Some("held"))
   Test.expect(taken.isEmpty, "take leaves the slot empty")
   match taken.put("refilled") {
@@ -61,7 +61,7 @@ suite.case("reset take and dirty state transitions") || {
   }
   Test.expectEqual(taken.value, Option::Some("refilled"))
 
-  let dirty = DirtyCell<Int>.new(7)
+  let dirty = DirtyCell<Int>(7)
   Test.expect(not dirty.isDirty, "new cell starts clean")
   dirty.set(7)
   Test.expect(dirty.isDirty, "an equal replacement is still a write")

@@ -22,10 +22,10 @@ class Memoized<K, V> {
   mut _activeCount: Int
 
   /// Creates an instance with its initial state.
-  init Self.new(_ compute: (K) -> V) {
+  init Self(_ compute: (K) -> V) {
     _compute = compute
     _values = Map<K, V>()
-    _guard = RecursionGuard<K>.new()
+    _guard = RecursionGuard<K>()
     _activeCount = 0
   }
 

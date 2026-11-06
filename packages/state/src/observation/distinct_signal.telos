@@ -14,8 +14,8 @@ from .watch_cell import WatchCell
 /// Queued changes are compared using the latest source value, so intermediate
 /// values can be skipped when the source has already advanced.
 class DistinctSignal<T> {
-  /// The upstream readable signal.
-  _source: Signal<T>
+  /// Reads the latest value from the concrete upstream source.
+  _read: () -> T
 
   /// The last published distinct value and its generation.
   _changes: WatchCell<T>
@@ -24,22 +24,22 @@ class DistinctSignal<T> {
   _upstream: Subscription
 
   /// Creates a distinct projection using the supplied equivalence callback.
-  init Self.new(_ source: Signal<T>, _ equal: (T, T) -> Bool) {
-    let changes = WatchCell<T>.new(source.value)
+  init Self<S>(_ source: S, _ equal: (T, T) -> Bool) where S |= Signal<T> {
+    let changes = WatchCell<T>(source.value)
     let subscription = source.subscribe(|change| {
       let current = source.value
       if not equal.call(changes.value, current) {
         changes.set(current)
       }
     })
-    _source = source
+    _read = || { source.value }
     _changes = changes
     _upstream = subscription
   }
 
   /// Returns the source's latest value.
   value -> T {
-    _source.value
+    _read.call()
   }
 
   /// Registers for future distinct changes without replaying an initial value.

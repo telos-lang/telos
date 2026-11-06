@@ -23,7 +23,7 @@ class AccessSlot<T> {
   mut _state: AccessState
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
+  init Self(_ value: T) {
     _value = value
     _state = AccessState::Free
   }
@@ -217,8 +217,8 @@ class RefCell<T> {
   _slot: AccessSlot<T>
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
-    _slot = AccessSlot<T>.new(value)
+  init Self(_ value: T) {
+    _slot = AccessSlot<T>(value)
   }
 
   /// Acquires shared access, raising BorrowError on a conflict.

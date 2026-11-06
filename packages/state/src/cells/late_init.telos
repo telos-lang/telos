@@ -10,8 +10,8 @@ class LateInit<T> {
   _cell: OnceCell<T>
 
   /// Creates an instance with its initial state.
-  init Self.new() {
-    _cell = OnceCell<T>.new()
+  init Self() {
+    _cell = OnceCell<T>()
   }
 
   /// Returns the initialized value; raises UninitializedAccessError if empty.

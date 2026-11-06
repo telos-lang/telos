@@ -16,7 +16,7 @@ class WatchRegistration<T> {
   mut _active: Bool
 
   /// Creates an instance with its initial state.
-  init Self.new(_ observer: (Change<T>) -> Unit) {
+  init Self(_ observer: (Change<T>) -> Unit) {
     _observer = observer
     _active = true
   }
@@ -46,7 +46,7 @@ class WatchEvent<T> {
   _observers: List<(Change<T>) -> Unit>
 
   /// Creates an instance with its initial state.
-  init Self.new(_ change: Change<T>, _ observers: List<(Change<T>) -> Unit>) {
+  init Self(_ change: Change<T>, _ observers: List<(Change<T>) -> Unit>) {
     _change = change
     _observers = observers
   }
@@ -82,8 +82,8 @@ class WatchCell<T> {
   mut _dispatching: Bool
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
-    _cell = VersionedCell<T>.new(value)
+  init Self(_ value: T) {
+    _cell = VersionedCell<T>(value)
     _observers = List<WatchRegistration<T>>()
     _queue = List<WatchEvent<T>>()
     _dispatching = false
@@ -126,7 +126,7 @@ class WatchCell<T> {
       i = i + 1
     }
     _observers = retained
-    _queue.append(WatchEvent<T>.new(change, selected))
+    _queue.append(WatchEvent<T>(change, selected))
     if not _dispatching {
       self.dispatch()
     }
@@ -135,7 +135,7 @@ class WatchCell<T> {
 
   /// Registers an observer and returns a handle for explicit cancellation.
   subscribe(_ observer: (Change<T>) -> Unit) -> Subscription {
-    let registration = WatchRegistration<T>.new(observer)
+    let registration = WatchRegistration<T>(observer)
     _observers.append(registration)
     Subscription.create(|| {
       registration.cancel()

@@ -12,7 +12,7 @@ class ScopedFrame<T> {
   mut _active: Bool
 
   /// Creates an active frame linked to its predecessor.
-  init Self.new(_ value: T, _ previous: Option<ScopedFrame<T>>) {
+  init Self(_ value: T, _ previous: Option<ScopedFrame<T>>) {
     _value = value
     _previous = previous
     _active = true
@@ -53,7 +53,7 @@ class ScopedValue<T> {
   mut _top: Option<ScopedFrame<T>>
 
   /// Creates a scoped value with a permanent base value.
-  init Self.new(_ initial: T) {
+  init Self(_ initial: T) {
     _base = initial
     _top = Option::None
   }
@@ -70,7 +70,7 @@ class ScopedValue<T> {
   /// across suspension until the callback exits; exceptions propagate after
   /// cleanup. This does not roll back mutations inside a referenced object.
   with<R>(_ value: T, _ action: () -> R) -> R {
-    let frame = ScopedFrame<T>.new(value, _top)
+    let frame = ScopedFrame<T>(value, _top)
     _top = Option::Some(frame)
     let mut result: Option<R> = Option::None
     try {

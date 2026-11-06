@@ -16,10 +16,10 @@ class GuardedCell<T, E> {
   _guard: ReentrancyGuard
 
   /// Creates an instance with its initial state.
-  init Self.new(_ initial: T, _ validator: (T, T) -> Result<Unit, E>) {
+  init Self(_ initial: T, _ validator: (T, T) -> Result<Unit, E>) {
     _value = initial
     _validator = validator
-    _guard = ReentrancyGuard.new()
+    _guard = ReentrancyGuard()
   }
 
   /// The current value.

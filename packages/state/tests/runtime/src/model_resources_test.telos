@@ -44,7 +44,7 @@ suite.case("store publishes reducer transitions") || {
 }
 
 suite.case("state machine rejects without changing version") || {
-  let machine = StateMachine<DoorState, DoorEvent>.new(DoorState::Closed, |state, event| {
+  let machine = StateMachine<DoorState, DoorEvent>(DoorState::Closed, |state, event| {
     match (state, event) {
       (DoorState::Closed, DoorEvent::Open) => Option::Some(DoorState::Open)
       (DoorState::Open, DoorEvent::Close) => Option::Some(DoorState::Closed)
@@ -68,8 +68,8 @@ suite.case("state machine rejects without changing version") || {
 }
 
 suite.case("cancellation is one shot and token is read only") || {
-  let source = CancellationSource.new()
-  let calls = Cell<Int>.new(0)
+  let source = CancellationSource()
+  let calls = Cell<Int>(0)
   let subscription = source.token.subscribe(|| { calls.set(calls.value + 1) })
   Test.expect(source.cancel(), "first cancellation performs transition")
   Test.expect(not source.cancel(), "later cancellation does not repeat transition")
@@ -79,12 +79,12 @@ suite.case("cancellation is one shot and token is read only") || {
 }
 
 suite.case("lenses update a source-bound view") || {
-  let profileLens = Lens<Profile, String>.new(
+  let profileLens = Lens<Profile, String>(
     |profile| { profile.name },
     |profile, name| { Profile(name: name, age: profile.age) }
   )
-  let source = Cell<Profile>.new(Profile(name: "Ada", age: 36))
-  let name = CellView<Profile, String>.new(source, profileLens)
+  let source = Cell<Profile>(Profile(name: "Ada", age: 36))
+  let name = CellView<Profile, String>(source, profileLens)
   Test.expectEqual(name.value, "Ada")
   Test.expectEqual(name.replace("Grace"), "Ada")
   Test.expectEqual(source.value.name, "Grace")

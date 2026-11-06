@@ -15,8 +15,8 @@ from .watch_cell import WatchCell
 /// After disposal, reads still project the source. A callback already selected
 /// by the source before cancellation can still publish after disposal.
 class MappedSignal<A, B> {
-  /// The upstream readable signal.
-  _source: Signal<A>
+  /// Reads the latest value from the concrete upstream source.
+  _read: () -> A
 
   /// The pure projection callback.
   _transform: (A) -> B
@@ -28,14 +28,14 @@ class MappedSignal<A, B> {
   _upstream: Subscription
 
   /// Creates an active projection of the source.
-  init Self.new(_ source: Signal<A>, _ transform: (A) -> B) {
+  init Self<S>(_ source: S, _ transform: (A) -> B) where S |= Signal<A> {
     let initial = transform.call(source.value)
-    let changes = WatchCell<B>.new(initial)
+    let changes = WatchCell<B>(initial)
     let subscription = source.subscribe(|change| {
       let current = transform.call(source.value)
       changes.set(current)
     })
-    _source = source
+    _read = || { source.value }
     _transform = transform
     _changes = changes
     _upstream = subscription
@@ -43,7 +43,7 @@ class MappedSignal<A, B> {
 
   /// Projects the source's latest value without relying on cached publication.
   value -> B {
-    _transform.call(_source.value)
+    _transform.call(_read.call())
   }
 
   /// Registers for later projected changes; no value is replayed on subscribe.

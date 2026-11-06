@@ -22,7 +22,7 @@ class Lazy<T> {
   mut _state: LazyState<T>
 
   /// Creates an instance with its initial state.
-  init Self.new(_ initialize: () -> T) {
+  init Self(_ initialize: () -> T) {
     _state = LazyState::Pending(initialize)
   }
 

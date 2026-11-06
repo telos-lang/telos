@@ -25,15 +25,15 @@ class Store<S, A> {
   _guard: ReentrancyGuard
 
   /// Creates a store with the supplied initial value and reducer.
-  init Self.new(_ initial: S, _ reducer: Reducer<S, A>) {
-    _state = WatchCell<S>.new(initial)
+  init Self(_ initial: S, _ reducer: Reducer<S, A>) {
+    _state = WatchCell<S>(initial)
     _reducer = reducer
-    _guard = ReentrancyGuard.new()
+    _guard = ReentrancyGuard()
   }
 
   /// Creates a store directly from a transition callback.
   Self.reducing(_ initial: S, _ reduce: (S, A) -> S) -> Store<S, A> {
-    Store<S, A>.new(initial, Reducer<S, A>.new(reduce))
+    Store<S, A>(initial, Reducer<S, A>(reduce))
   }
 
   /// The current committed state.

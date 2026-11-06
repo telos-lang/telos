@@ -8,7 +8,7 @@ class Cell<T> {
   mut _value: T
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
+  init Self(_ value: T) {
     _value = value
   }
 

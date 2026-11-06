@@ -1,12 +1,46 @@
-from state import WatchCell, Emitter, MappedSignal, DistinctSignal, CombinedSignal, ScannedSignal
+from state import WatchCell, Emitter, MappedSignal, DistinctSignal, CombinedSignal, ScannedSignal, Change, Signal, Subscription
 from .support import Test
 from testkit import Suite
 from universe.collections.list import List
 
+class ProbeSignal<T> {
+  _state: WatchCell<T>
+  _throwsOnSubscribe: Bool
+  mut _subscription: Option<Subscription>
+
+  init Self(_ value: T, _ throwsOnSubscribe: Bool) {
+    _state = WatchCell<T>(value)
+    _throwsOnSubscribe = throwsOnSubscribe
+    _subscription = Option::None
+  }
+
+  value -> T {
+    _state.value
+  }
+
+  subscribe(_ observer: (Change<T>) -> Unit) -> Subscription {
+    if _throwsOnSubscribe {
+      throw Error.new("subscription failed")
+    }
+    let subscription = _state.subscribe(observer)
+    _subscription = Option::Some(subscription)
+    subscription
+  }
+
+  subscriptionCancelled -> Bool {
+    match _subscription {
+      Option::Some(subscription) => not subscription.isActive
+      Option::None => false
+    }
+  }
+}
+
+impl<T> Signal<T> for ProbeSignal<T> {}
+
 let suite = Suite.new("state-observation")
 
 suite.case("watch dispatch queues reentrant changes and cancellation") || {
-  let cell = WatchCell<Int>.new(0)
+  let cell = WatchCell<Int>(0)
   let seen = List<Int>()
   let subscription = cell.subscribe(|change| {
     seen.append(change.current)
@@ -25,7 +59,7 @@ suite.case("watch dispatch queues reentrant changes and cancellation") || {
 }
 
 suite.case("events preserve occurrences and do not replay") || {
-  let events = Emitter<Int>.new()
+  let events = Emitter<Int>()
   events.emit(4)
   let seen = List<Int>()
   let subscription = events.subscribe(|value| { seen.append(value) })
@@ -40,8 +74,8 @@ suite.case("events preserve occurrences and do not replay") || {
 }
 
 suite.case("derived signals transform distinct combine and scan") || {
-  let source = WatchCell<Int>.new(1)
-  let mapped = MappedSignal<Int, Int>.new(source, |value| { value * 2 })
+  let source = WatchCell<Int>(1)
+  let mapped = MappedSignal<Int, Int>(source, |value| { value * 2 })
   let mappedValues = List<Int>()
   let mappedSubscription = mapped.subscribe(|change| { mappedValues.append(change.current) })
   source.set(2)
@@ -49,8 +83,8 @@ suite.case("derived signals transform distinct combine and scan") || {
   Test.expectEqual(mappedValues.size, 1)
   Test.expectEqual(mappedValues.at(0), 4)
 
-  let distinctSource = WatchCell<Int>.new(3)
-  let distinct = DistinctSignal<Int>.new(distinctSource, |left, right| { left == right })
+  let distinctSource = WatchCell<Int>(3)
+  let distinct = DistinctSignal<Int>(distinctSource, |left, right| { left == right })
   let distinctValues = List<Int>()
   let distinctSubscription = distinct.subscribe(|change| { distinctValues.append(change.current) })
   distinctSource.set(3)
@@ -58,16 +92,16 @@ suite.case("derived signals transform distinct combine and scan") || {
   Test.expectEqual(distinctValues.size, 1)
   Test.expectEqual(distinctValues.at(0), 4)
 
-  let other = WatchCell<Int>.new(10)
-  let combined = CombinedSignal<Int, Int, Int>.new(source, other, |left, right| { left + right })
+  let other = WatchCell<Int>(10)
+  let combined = CombinedSignal<Int, Int, Int>(source, other, |left, right| { left + right })
   let combinedValues = List<Int>()
   let combinedSubscription = combined.subscribe(|change| { combinedValues.append(change.current) })
   source.set(5)
   Test.expectEqual(combined.value, 15)
   Test.expectEqual(combinedValues.at(0), 15)
 
-  let emitter = Emitter<Int>.new()
-  let scanned = ScannedSignal<Int, Int>.new(emitter, 0, |sum, value| { sum + value })
+  let emitter = Emitter<Int>()
+  let scanned = ScannedSignal<Int, Int>(emitter, 0, |sum, value| { sum + value })
   let scannedValues = List<Int>()
   let scannedSubscription = scanned.subscribe(|change| { scannedValues.append(change.current) })
   emitter.emit(2)
@@ -85,6 +119,19 @@ suite.case("derived signals transform distinct combine and scan") || {
   distinct.dispose()
   combined.dispose()
   scanned.dispose()
+}
+
+suite.case("combined signal cancels left subscription when right setup raises") || {
+  let left = ProbeSignal<Int>(1, false)
+  let right = ProbeSignal<Int>(2, true)
+  let mut raised = false
+  try {
+    let combined = CombinedSignal<Int, Int, Int>(left, right, |a, b| { a + b })
+  } catch error {
+    raised = true
+  }
+  Test.expect(raised, "right subscription failure must escape construction")
+  Test.expect(left.subscriptionCancelled, "failed setup must cancel the earlier left subscription")
 }
 
 export suite

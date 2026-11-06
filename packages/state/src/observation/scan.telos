@@ -28,9 +28,9 @@ class ScannedSignal<A, S> {
 
   /// Creates an accumulator from an event source, initial value, and step.
   /// The source should not synchronously replay an event during subscription.
-  init Self.new(_ source: Event<A>, _ initial: S, _ step: (S, A) -> S) {
-    let state = WatchCell<S>.new(initial)
-    let guard = ReentrancyGuard.new()
+  init Self<E>(_ source: E, _ initial: S, _ step: (S, A) -> S) where E |= Event<A> {
+    let state = WatchCell<S>(initial)
+    let guard = ReentrancyGuard()
     let upstream = source.subscribe(|event| {
       let next = guard.run(|| {
         let current = state.value

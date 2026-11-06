@@ -12,11 +12,11 @@ from .watch_cell import WatchCell
 /// sources. Dispose disconnects both registrations; reads continue to work.
 /// An upstream callback already selected before disposal can still publish.
 class CombinedSignal<A, B, R> {
-  /// The left source.
-  _left: Signal<A>
+  /// Reads the latest value from the concrete left source.
+  _leftValue: () -> A
 
-  /// The right source.
-  _right: Signal<B>
+  /// Reads the latest value from the concrete right source.
+  _rightValue: () -> B
 
   /// The pure combination callback.
   _combine: (A, B) -> R
@@ -31,9 +31,11 @@ class CombinedSignal<A, B, R> {
   _rightSubscription: Subscription
 
   /// Creates a live combination of two signals.
-  init Self.new(_ left: Signal<A>, _ right: Signal<B>, _ combine: (A, B) -> R) {
+  init Self<L, S>(_ left: L, _ right: S, _ combine: (A, B) -> R)
+    where L |= Signal<A>, S |= Signal<B>
+  {
     let initial = combine.call(left.value, right.value)
-    let changes = WatchCell<R>.new(initial)
+    let changes = WatchCell<R>(initial)
     let leftSubscription = left.subscribe(|change| {
       let current = combine.call(left.value, right.value)
       changes.set(current)
@@ -50,8 +52,8 @@ class CombinedSignal<A, B, R> {
       }
     }
     let rightSubscription = rightResult.unwrap
-    _left = left
-    _right = right
+    _leftValue = || { left.value }
+    _rightValue = || { right.value }
     _combine = combine
     _changes = changes
     _leftSubscription = leftSubscription
@@ -60,7 +62,7 @@ class CombinedSignal<A, B, R> {
 
   /// Combines the latest values of both sources.
   value -> R {
-    _combine.call(_left.value, _right.value)
+    _combine.call(_leftValue.call(), _rightValue.call())
   }
 
   /// Registers for later derived changes without replaying an initial value.

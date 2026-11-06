@@ -10,8 +10,8 @@ class Computed<T> {
   _memo: Memo<T>
 
   /// Creates an instance with its initial state.
-  init Self.new(_ compute: () -> T) {
-    _memo = Memo<T>.new(compute)
+  init Self(_ compute: () -> T) {
+    _memo = Memo<T>(compute)
   }
 
   /// Computes or returns the cached value.

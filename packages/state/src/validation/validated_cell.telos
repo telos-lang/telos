@@ -20,7 +20,7 @@ class ValidatedCell<T, E> {
   private init Self.createChecked(_ value: T, _ validator: (T) -> Result<Unit, E>) {
     _value = value
     _validator = validator
-    _guard = ReentrancyGuard.new()
+    _guard = ReentrancyGuard()
   }
 
   /// Validates the initial value before creating the cell.

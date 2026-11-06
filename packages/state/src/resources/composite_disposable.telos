@@ -3,6 +3,28 @@
 from universe.collections.list import List
 from .disposable import Disposable
 
+/// A closure-backed representation of one concrete disposable value.
+class DisposalEntry {
+  /// Requests disposal of the captured value.
+  _dispose: () -> Unit
+
+  /// Reads the captured value's disposal state.
+  _isDisposed: () -> Bool
+
+  init Self(_ dispose: () -> Unit, _ isDisposed: () -> Bool) {
+    _dispose = dispose
+    _isDisposed = isDisposed
+  }
+
+  dispose() -> Unit {
+    _dispose.call()
+  }
+
+  isDisposed -> Bool {
+    _isDisposed.call()
+  }
+}
+
 /// Owns a collection of explicitly disposable resources. Disposal marks this
 /// composite disposed first, then attempts each resource in insertion order.
 /// The first raised error is propagated after all resources have been attempted.
@@ -12,14 +34,14 @@ from .disposable import Disposable
 /// from the composite without a further disposal attempt.
 class CompositeDisposable {
   /// Resources not yet transferred to a disposal traversal.
-  _resources: List<Disposable>
+  mut _resources: List<DisposalEntry>
 
   /// Whether this composite has been disposed.
   mut _disposed: Bool
 
   /// Creates an empty, active composite.
-  init Self.new() {
-    _resources = List<Disposable>()
+  init Self() {
+    _resources = List<DisposalEntry>()
     _disposed = false
   }
 
@@ -34,11 +56,11 @@ class CompositeDisposable {
   }
 
   /// Adds a resource, or disposes it immediately if already disposed.
-  add(_ resource: Disposable) -> Unit {
+  add<D>(_ resource: D) -> Unit where D |= Disposable {
     if _disposed {
       resource.dispose()
     } else {
-      _resources.append(resource)
+      _resources.append(DisposalEntry(|| { resource.dispose() }, || { resource.isDisposed }))
     }
   }
 
@@ -50,8 +72,9 @@ class CompositeDisposable {
     _disposed = true
     let mut firstError: Option<Error> = Option::None
     let mut index = 0
+    let resourceCount = _resources.size
     try {
-      while index < _resources.size {
+      while index < resourceCount {
         let resource = _resources.at(index)
         index = index + 1
         try {
@@ -63,7 +86,7 @@ class CompositeDisposable {
         }
       }
     } ensure {
-      _resources.clear
+      _resources = List<DisposalEntry>()
     }
     match firstError {
       Option::Some(error) => throw error

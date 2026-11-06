@@ -88,9 +88,9 @@ class TransactionalCell<T> {
   _guard: ReentrancyGuard
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
-    _cell = Cell<T>.new(value)
-    _guard = ReentrancyGuard.new()
+  init Self(_ value: T) {
+    _cell = Cell<T>(value)
+    _guard = ReentrancyGuard()
   }
 
   /// The published value; object payloads retain their normal mutability.

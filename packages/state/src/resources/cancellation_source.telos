@@ -12,8 +12,8 @@ class CancellationSource {
   _token: CancellationToken
 
   /// Creates an active cancellation source and its token.
-  init Self.new() {
-    let state = WatchCell<Bool>.new(false)
+  init Self() {
+    let state = WatchCell<Bool>(false)
     _state = state
     _token = CancellationToken.create(state)
   }

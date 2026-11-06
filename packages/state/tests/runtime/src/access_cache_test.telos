@@ -6,7 +6,7 @@ from universe.collections.list import List
 let suite = Suite.new("state-access-cache")
 
 suite.case("shared and exclusive handles") || {
-  let cell = RefCell<Int>.new(3)
+  let cell = RefCell<Int>(3)
   let first = cell.borrow()
   let second = cell.borrow()
   Test.expectEqual(cell.borrowCount, 2)
@@ -28,7 +28,7 @@ suite.case("shared and exclusive handles") || {
 }
 
 suite.case("scoped value and access guards restore after nesting") || {
-  let scoped = ScopedValue<String>.new("base")
+  let scoped = ScopedValue<String>("base")
   let seen = List<String>()
   scoped.with("outer", || {
     seen.append(scoped.value)
@@ -41,7 +41,7 @@ suite.case("scoped value and access guards restore after nesting") || {
   Test.expectEqual(seen.at(2), "outer")
   Test.expectEqual(scoped.value, "base")
 
-  let reentry = ReentrancyGuard.new()
+  let reentry = ReentrancyGuard()
   reentry.run(|| {
     match reentry.tryRun(|| { 1 }) {
       Result::Ok(_) => Test.expect(false, "nested guard entry must fail")
@@ -49,7 +49,7 @@ suite.case("scoped value and access guards restore after nesting") || {
     }
   })
 
-  let recursion = RecursionGuard<Int>.new()
+  let recursion = RecursionGuard<Int>()
   let result = recursion.with(1, |key| {
     match recursion.tryWith(key, |_| { 10 }) {
       Result::Ok(_) => Test.expect(false, "active recursion key must be rejected")
@@ -62,8 +62,8 @@ suite.case("scoped value and access guards restore after nesting") || {
 }
 
 suite.case("lazy and memo caches reuse and invalidate values") || {
-  let calls = Cell<Int>.new(0)
-  let lazy = Lazy<Int>.new(|| {
+  let calls = Cell<Int>(0)
+  let lazy = Lazy<Int>(|| {
     calls.set(calls.value + 1)
     42
   })
@@ -71,7 +71,7 @@ suite.case("lazy and memo caches reuse and invalidate values") || {
   Test.expectEqual(lazy.value, 42)
   Test.expectEqual(calls.value, 1)
 
-  let memo = Memo<Int>.new(|| {
+  let memo = Memo<Int>(|| {
     calls.set(calls.value + 1)
     calls.value * 10
   })
@@ -80,7 +80,7 @@ suite.case("lazy and memo caches reuse and invalidate values") || {
   Test.expect(memo.invalidate(), "cached memo result is invalidated")
   Test.expectEqual(memo.value, 30)
 
-  let keyed = Memoized<Int, Int>.new(|key| { key * 2 })
+  let keyed = Memoized<Int, Int>(|key| { key * 2 })
   Test.expectEqual(keyed.get(3), 6)
   Test.expectEqual(keyed.get(3), 6)
   Test.expectEqual(keyed.get(4), 8)

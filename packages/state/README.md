@@ -9,7 +9,7 @@ refer to an object that supports mutation.
 from state import Cell, OnceCell, Lazy, RefCell
 
 data Statistics(requests: Cell<Int>)
-let statistics = Statistics(requests: Cell<Int>.new(0))
+let statistics = Statistics(requests: Cell<Int>(0))
 statistics.requests.set(statistics.requests.value + 1)
 
 data Session(user: Cell<Option<User>>)
@@ -39,7 +39,7 @@ initializer for a later retry. Neither abstraction freezes a stored object.
 ```telos
 data Module(syntax: OnceCell<SyntaxTree>)
 data Package(index: Lazy<SearchIndex>)
-let index = Lazy<SearchIndex>.new(|| { buildIndex() })
+let index = Lazy<SearchIndex>(|| { buildIndex() })
 let value = index.value
 ```
 
@@ -50,7 +50,7 @@ Acquisition raises `BorrowError` or `BorrowMutError`, while `tryBorrow` and
 handle raises `ReleasedBorrowError`.
 
 ```telos
-let cell = RefCell<State>.new(state)
+let cell = RefCell<State>(state)
 let first = cell.borrow()
 let second = cell.borrow()
 inspect(first.value)
@@ -71,7 +71,7 @@ return acquisition errors, while exceptions from callbacks propagate after
 cleanup.
 
 ```telos
-let cell = RefCell<State>.new(state)
+let cell = RefCell<State>(state)
 cell.with(|value| { inspect(value) })
 cell.withMut(|slot| {
   slot.set(update(slot.value))
@@ -98,11 +98,11 @@ original value, while `TakeCell<T>` supports taking and refilling a slot.
 Resetting an object value restores the original identity, not a copy.
 
 ```telos
-let scope = LateInit<Scope>.new()
+let scope = LateInit<Scope>()
 scope.set(rootScope)
 let current = scope.value
 
-let mode = ResetCell<Mode>.new(Mode::Normal)
+let mode = ResetCell<Mode>(Mode::Normal)
 mode.set(Mode::Tracing)
 mode.reset()
 ```
@@ -134,7 +134,7 @@ observer raises, dispatch stops, pending notifications are discarded, and the
 committed values remain in place. Cancel subscriptions explicitly.
 
 ```telos
-let status = WatchCell<Status>.new(Status::Idle)
+let status = WatchCell<Status>(Status::Idle)
 let subscription = status.subscribe(|change| {
   print(change.current)
 })
@@ -150,12 +150,12 @@ per key and detects same-key recursion. `LazyMap` is omitted because its
 suggested interface has the same behavior as `Memoized`.
 
 ```telos
-let index = Memo<SearchIndex>.new(|| { buildIndex() })
+let index = Memo<SearchIndex>(|| { buildIndex() })
 let first = index.value
 index.invalidate()
 let second = index.value
 
-let parse = Memoized<String, SyntaxTree>.new(|source| { parseSource(source) })
+let parse = Memoized<String, SyntaxTree>(|source| { parseSource(source) })
 let syntax = parse.get(source)
 ```
 
@@ -175,7 +175,7 @@ state.transaction(|tx| {
   }
 })
 
-let document = HistoryCell<Document>.new(initial)
+let document = HistoryCell<Document>(initial)
 document.set(edit1)
 document.set(edit2)
 document.undo()
@@ -254,7 +254,7 @@ data DoorEvent {
   Unlock
 }
 
-let door = StateMachine<DoorState, DoorEvent>.new(DoorState::Closed, |state, event| {
+let door = StateMachine<DoorState, DoorEvent>(DoorState::Closed, |state, event| {
   match (state, event) {
     (DoorState::Closed, DoorEvent::Open) => Option::Some(DoorState::Open)
     (DoorState::Closed, DoorEvent::Lock) => Option::Some(DoorState::Locked)
@@ -279,16 +279,16 @@ write through the same view while its callbacks run.
 data Profile(name: String, age: Int)
 data AppState(profile: Profile)
 
-let profileLens = Lens<AppState, Profile>.new(
+let profileLens = Lens<AppState, Profile>(
   |app| { app.profile },
   |app, profile| { AppState(profile: profile) }
 )
-let nameLens = Lens<Profile, String>.new(
+let nameLens = Lens<Profile, String>(
   |profile| { profile.name },
   |profile, name| { Profile(name: name, age: profile.age) }
 )
-let app = Cell<AppState>.new(initial)
-let name = CellView<AppState, String>.new(app, profileLens.then(nameLens))
+let app = Cell<AppState>(initial)
+let name = CellView<AppState, String>(app, profileLens.then(nameLens))
 name.set("Ada")
 ```
 
@@ -322,7 +322,7 @@ is a single transition. Late token subscribers do not receive a replay; check
 thread synchronization.
 
 ```telos
-let cancellation = CancellationSource.new()
+let cancellation = CancellationSource()
 let token = cancellation.token
 runTask(token)
 cancellation.cancel()
@@ -352,9 +352,9 @@ or interrupted flush discards pending notifications without reverting state.
 Events emitted through `Emitter` remain individual occurrences.
 
 ```telos
-let batch = StateBatch.new()
-let left = BatchedCell<Int>.new(0, batch)
-let right = BatchedCell<Int>.new(0, batch)
+let batch = StateBatch()
+let left = BatchedCell<Int>(0, batch)
+let right = BatchedCell<Int>(0, batch)
 batch.run(|| {
   left.set(1)
   left.set(2)
@@ -372,7 +372,7 @@ value. The baseline is shallow: changes to a mutable object through another
 alias are not tracked or undone.
 
 ```telos
-let draft = DirtyCell<String>.new("first")
+let draft = DirtyCell<String>("first")
 draft.set("second")
 draft.markClean()
 draft.set("third")
@@ -386,7 +386,7 @@ still-active scope visible. The object is shared across fibers, not fiber-local:
 a suspended callback can observe a value entered by another fiber.
 
 ```telos
-let mode = ScopedValue<String>.new("normal")
+let mode = ScopedValue<String>("normal")
 mode.with("verbose", || {
   print(mode.value)
   mode.with("trace", || { print(mode.value) })
@@ -403,8 +403,8 @@ The step should be deterministic and side-effect free; a recursive step raises
 notification failure can still prevent later occurrences from being delivered.
 
 ```telos
-let amounts = Emitter<Int>.new()
-let total = ScannedSignal<Int, Int>.new(amounts, 0, |sum, amount| {
+let amounts = Emitter<Int>()
+let total = ScannedSignal<Int, Int>(amounts, 0, |sum, amount| {
   sum + amount
 })
 let subscription = total.subscribe(|change| { print(change.current) })

@@ -4,6 +4,7 @@ import state_tests.access_cache_test as AccessCacheTest
 import state_tests.observation_test as ObservationTest
 import state_tests.coordination_test as CoordinationTest
 import state_tests.model_resources_test as ModelResourcesTest
+import state_tests.disposal_test as DisposalTest
 
 let harness = Harness.new()
 harness.register(CellsTest.suite)
@@ -11,4 +12,5 @@ harness.register(AccessCacheTest.suite)
 harness.register(ObservationTest.suite)
 harness.register(CoordinationTest.suite)
 harness.register(ModelResourcesTest.suite)
+harness.register(DisposalTest.suite)
 harness.run

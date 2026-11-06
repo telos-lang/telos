@@ -16,7 +16,7 @@ class DirtyCell<T> {
   mut _dirty: Bool
 
   /// Creates a clean cell with the supplied initial value as its baseline.
-  init Self.new(_ initial: T) {
+  init Self(_ initial: T) {
     _value = initial
     _baseline = initial
     _dirty = false

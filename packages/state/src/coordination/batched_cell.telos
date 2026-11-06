@@ -27,10 +27,10 @@ class BatchedCell<T> {
   mut _pending: Option<Change<T>>
 
   /// Creates a cell participating in the supplied coordinator.
-  init Self.new(_ initial: T, _ batch: StateBatch) {
-    _state = VersionedCell<T>.new(initial)
+  init Self(_ initial: T, _ batch: StateBatch) {
+    _state = VersionedCell<T>(initial)
     _batch = batch
-    _events = Emitter<Change<T>>.new()
+    _events = Emitter<Change<T>>()
     _pending = Option::None
   }
 

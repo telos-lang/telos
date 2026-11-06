@@ -26,7 +26,7 @@ class Memo<T> {
   mut _state: MemoState<T>
 
   /// Creates an instance with its initial state.
-  init Self.new(_ compute: () -> T) {
+  init Self(_ compute: () -> T) {
     _compute = compute
     _state = MemoState::Empty
   }

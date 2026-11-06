@@ -9,7 +9,7 @@ class ReentrancyGuard {
   mut _entered: Bool
 
   /// Creates an instance with its initial state.
-  init Self.new() {
+  init Self() {
     _entered = false
   }
 

@@ -29,7 +29,7 @@ class HistoryCell<T> {
   _future: List<T>
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
+  init Self(_ value: T) {
     _value = value
     _past = List<T>()
     _future = List<T>()
@@ -72,31 +72,25 @@ class HistoryCell<T> {
 
   /// Restores and returns the previous value, or None when unavailable.
   undo() -> Option<T> {
-    if not self.canUndo {
-      return Option::None
-    }
-    match _past.remove(at: _past.size - 1) {
-      Result::Ok(value) => {
+    match _past.popLast {
+      Option::Some(value) => {
         _future.append(_value)
         _value = value
         Option::Some(value)
       }
-      Result::Error(error) => throw error
+      Option::None => Option::None
     }
   }
 
   /// Restores and returns the next value, or None when unavailable.
   redo() -> Option<T> {
-    if not self.canRedo {
-      return Option::None
-    }
-    match _future.remove(at: _future.size - 1) {
-      Result::Ok(value) => {
+    match _future.popLast {
+      Option::Some(value) => {
         _past.append(_value)
         _value = value
         Option::Some(value)
       }
-      Result::Error(error) => throw error
+      Option::None => Option::None
     }
   }
 

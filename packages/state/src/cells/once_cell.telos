@@ -7,7 +7,7 @@ class OnceCell<T> {
   mut _value: Option<T>
 
   /// Creates an instance with its initial state.
-  init Self.new() {
+  init Self() {
     _value = Option::None
   }
 

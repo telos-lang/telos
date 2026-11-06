@@ -13,7 +13,7 @@ class VersionedCell<T> {
   mut _version: Int
 
   /// Creates an instance with its initial state.
-  init Self.new(_ value: T) {
+  init Self(_ value: T) {
     _value = value
     _version = 0
   }
