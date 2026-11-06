@@ -45,7 +45,7 @@ fn expect_octet(value: &Value) -> PhResult<u8> {
     .into())
 }
 
-/// Signature: `Bytes.class::new(_)` — allocates a zero-filled buffer.
+/// Signature: `Bytes.class::call(_)` — allocates a zero-filled buffer.
 ///
 /// The allocate floor primitive (PDR-0011 ruling 3). Zero-filled birth is
 /// `bytes.md` law 4: no constructor exposes uninitialized memory.
@@ -56,7 +56,7 @@ fn expect_octet(value: &Value) -> PhResult<u8> {
 /// integer `Number`, [`RuntimeError::ByteBufferLimit`] above the VM's
 /// per-buffer limit, or [`RuntimeError::ByteBufferAllocation`] when the host
 /// cannot reserve the backing storage. The limit is checked before allocation.
-#[telos_native_macros::primitive(Bytes, "new(_)" , side = class)]
+#[telos_native_macros::primitive(Bytes, "call(_)" , side = class)]
 pub fn bytes_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let len = expect_index(&args[0])?;
     if len > vm.max_byte_buffer_len {

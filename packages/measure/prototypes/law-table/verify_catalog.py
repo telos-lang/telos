@@ -2,8 +2,8 @@
 """Cross-check the prototype law table against live measure source.
 
 The checker deliberately implements only the dimension-expression subset used
-by ``src/standard/kinds``. It does not evaluate Telos or claim to validate the
-compiler's static semantics.
+by ``src/standard/kinds.telos``. It does not evaluate Telos or claim to
+validate the compiler's static semantics.
 """
 
 import ast
@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 MEASURE = HERE.parents[1]
 LAW_SOURCE = HERE / "src/laws.telos"
-KINDS_SOURCE = MEASURE / "src/standard/kinds"
+KINDS_SOURCE = MEASURE / "src/standard/kinds.telos"
 
 IDENTIFIER = r"[A-Za-z_]\w*"
 TABLE_DECL = re.compile(rf"\btype\s+StandardLaws\s*=\s*\(")
@@ -38,6 +38,8 @@ IMPL_HEADER = re.compile(
     re.DOTALL,
 )
 OUTPUT_DECL = re.compile(rf"\btype\s+Output\s*=\s*({IDENTIFIER})\b")
+METHOD_NAME = re.compile(r"\b(productKind|quotientKind)\s*\(")
+ANY_METHOD_DECL = re.compile(rf"\b({IDENTIFIER})\s*\([^)]*\)\s*->")
 METHOD_DECL = re.compile(
     rf"\b(productKind|quotientKind)\s*\(\s*_\s+{IDENTIFIER}\s*:\s*({IDENTIFIER})\s*\)\s*->\s*({IDENTIFIER})\b"
 )
@@ -270,12 +272,35 @@ def exposed_kind_sources(source_root):
 
     Unexposed helper files are harmless, but a file containing kind or kind-law
     declarations is likely an accidentally omitted module and must not silently
-    disappear from the catalog check.
+    disappear from the catalog check. The root may be a directory module
+    (``kinds/.telos``) or an exposed file module (``kinds.telos``).
     """
     source_root = Path(source_root)
-    root_manifest = source_root / ".telos"
+    file_module = source_root.is_file() or source_root.suffix == ".telos"
+    if file_module:
+        root_manifest = source_root
+        source_tree = source_root.parent / source_root.stem
+    else:
+        root_manifest = source_root / ".telos"
+        source_tree = source_root
+
     if not root_manifest.is_file():
         fail(f"missing kinds module manifest {root_manifest}")
+
+    if file_module:
+        parent_manifest = root_manifest.parent / ".telos"
+        if not parent_manifest.is_file():
+            fail(f"missing parent module manifest {parent_manifest}")
+        parent_source = strip_comments(parent_manifest.read_text())
+        parent_statements = EXPOSE_STATEMENT.findall(parent_source)
+        parent_modules = EXPOSE_DECL.findall(parent_source)
+        if len(parent_statements) != len(parent_modules):
+            fail(f"{parent_manifest}: could not parse every expose declaration")
+        if len(parent_modules) != len(set(parent_modules)):
+            fail(f"{parent_manifest}: duplicate expose declaration")
+        module_name = f".{root_manifest.stem}"
+        if module_name not in parent_modules:
+            fail(f"{parent_manifest}: file module {module_name} is not exposed")
 
     sources = {root_manifest}
     pending_manifests = [root_manifest]
@@ -296,7 +321,7 @@ def exposed_kind_sources(source_root):
         if len(modules) != len(set(modules)):
             fail(f"{manifest}: duplicate expose declaration")
 
-        module_root = manifest.parent
+        module_root = manifest.parent if manifest.name == ".telos" else manifest.with_suffix("")
         for module in modules:
             parts = module[1:].split(".")
             relative = Path(*parts)
@@ -313,15 +338,17 @@ def exposed_kind_sources(source_root):
             if module_source.name == ".telos":
                 pending_manifests.append(module_source)
 
-    all_sources = set(source_root.rglob("*.telos"))
+    all_sources = set(source_tree.rglob("*.telos")) if source_tree.is_dir() else set()
+    if file_module:
+        all_sources.add(root_manifest)
     for path in sorted(all_sources - sources):
         if RELEVANT_SOURCE.search(strip_comments(path.read_text())):
             fail(
                 f"{path}: unexposed source defines a kind or kind conformance; "
-                f"declare it with expose in {source_root / '.telos'} or its parent manifest"
+                f"declare it with expose in {root_manifest} or its parent manifest"
             )
 
-    module_sources = sorted(sources - {root_manifest})
+    module_sources = sorted(sources if file_module else sources - {root_manifest})
     if not module_sources:
         fail(f"no exposed kind source modules under {source_root}")
     return sorted(sources)
@@ -367,6 +394,30 @@ def validate_dimensions(rows, dimensions):
             )
 
 
+def validate_law_methods(trait, rhs, output, body, owner):
+    """Validate legacy method declarations when present; Output remains required."""
+    method_names = METHOD_NAME.findall(body)
+    method_declarations = ANY_METHOD_DECL.findall(body)
+    if not method_names and not method_declarations:
+        return
+    if len(method_names) > 1 or len(method_declarations) > 1:
+        fail(f"{owner}: {trait}<{rhs}> has extra method declarations")
+    if len(method_names) != 1 or len(method_declarations) != 1:
+        fail(f"{owner}: malformed method declaration in {trait}<{rhs}> conformance")
+
+    method_match = METHOD_DECL.search(body)
+    if method_match is None:
+        fail(f"{owner}: malformed method declaration in {trait}<{rhs}> conformance")
+    method_name, argument, method_output = method_match.groups()
+    expected_method = "productKind" if trait == "ProductKind" else "quotientKind"
+    if method_name != expected_method:
+        fail(f"{owner}: {trait}<{rhs}> has method {method_name}")
+    if argument != rhs:
+        fail(f"{owner}: {trait}<{rhs}> takes {argument} instead of {rhs}")
+    if method_output != output:
+        fail(f"{owner}: {trait}<{rhs}> returns {method_output}, but Output is {output}")
+
+
 def load_existing_conformances(dimensions, source_root=KINDS_SOURCE):
     actual = {}
     paths = exposed_kind_sources(source_root)
@@ -380,18 +431,10 @@ def load_existing_conformances(dimensions, source_root=KINDS_SOURCE):
         for implementation in implementations:
             trait, rhs, target, body = implementation.groups()
             output_match = OUTPUT_DECL.search(body)
-            method_match = METHOD_DECL.search(body)
-            if output_match is None or method_match is None:
-                fail(f"{path}: incomplete {trait}<{rhs}> for {target} implementation")
-            method_name, argument, method_output = method_match.groups()
-            expected_method = "productKind" if trait == "ProductKind" else "quotientKind"
-            if method_name != expected_method:
-                fail(f"{path}: {trait}<{rhs}> for {target} has method {method_name}")
+            if output_match is None:
+                fail(f"{path}: {trait}<{rhs}> for {target} has no Output type")
             output = output_match.group(1)
-            if argument != rhs:
-                fail(f"{path}: {trait}<{rhs}> for {target} takes {argument} instead of {rhs}")
-            if method_output != output:
-                fail(f"{path}: {trait}<{rhs}> for {target} returns {method_output}, but Output is {output}")
+            validate_law_methods(trait, rhs, output, body, path)
             key = (trait, target, rhs)
             if key in actual:
                 fail(f"duplicate existing conformance {key}: {actual[key][1]} and {path}")
@@ -423,6 +466,50 @@ def check_rejections(source, rows, dimensions):
     assert_rejected("conflicting quotient key", lambda: expand(rows + [("Mass", "Density", "ElapsedTime")]))
     assert_rejected("dimension-false law", lambda: validate_dimensions([("Length", "Length", "Length")], dimensions))
     assert_rejected("unknown kind", lambda: validate_dimensions([("UnlistedKind", "Length", "Length")], dimensions))
+    check_method_rejections()
+
+
+def check_method_rejections():
+    owner = "synthetic law"
+    valid_method = "productKind(_ rhs: Length) -> Area = self"
+    validate_law_methods("ProductKind", "Length", "Area", valid_method, owner)
+    assert_rejected(
+        "law method with wrong argument",
+        lambda: validate_law_methods(
+            "ProductKind", "Length", "Area", "productKind(_ rhs: Volume) -> Area = self", owner
+        ),
+        "takes Volume instead of Length",
+    )
+    assert_rejected(
+        "law method with wrong name",
+        lambda: validate_law_methods(
+            "ProductKind", "Length", "Area", "quotientKind(_ rhs: Length) -> Area = self", owner
+        ),
+        "has method quotientKind",
+    )
+    assert_rejected(
+        "law method with wrong output",
+        lambda: validate_law_methods(
+            "ProductKind", "Length", "Area", "productKind(_ rhs: Length) -> Volume = self", owner
+        ),
+        "returns Volume, but Output is Area",
+    )
+    assert_rejected(
+        "malformed law method",
+        lambda: validate_law_methods("ProductKind", "Length", "Area", "productKind(Length)", owner),
+        "malformed method declaration",
+    )
+    assert_rejected(
+        "extra law method",
+        lambda: validate_law_methods(
+            "ProductKind",
+            "Length",
+            "Area",
+            "productKind(_ rhs: Length) -> Area = self; extra() -> Area = self",
+            owner,
+        ),
+        "extra method declarations",
+    )
 
 
 def check_unexposed_sources_are_rejected():
@@ -464,6 +551,58 @@ def check_unexposed_sources_are_rejected():
         )
 
 
+def check_file_module_sources_are_rejected():
+    """Exercise a file module exposed by its parent manifest and its orphans."""
+    with TemporaryDirectory(prefix="measure-kind-catalog-file-module-") as temporary_directory:
+        standard_root = Path(temporary_directory) / "standard"
+        standard_root.mkdir()
+        parent_manifest = standard_root / ".telos"
+        parent_manifest.write_text("expose .kinds\n")
+        source_file = standard_root / "kinds.telos"
+        source_file.write_text("expose .length\n")
+        source_tree = standard_root / "kinds"
+        source_tree.mkdir()
+        (source_tree / "length.telos").write_text(
+            "data Length()\n"
+            "impl QuantityKind for Length {\n"
+            '  dimension -> Dimension = Dimension.base("length")\n'
+            "}\n"
+        )
+        (source_tree / "helper.telos").write_text("const helper = 1\n")
+
+        parent_manifest.write_text("expose .other\n")
+        assert_rejected(
+            "unexposed file module",
+            lambda: load_kind_dimensions(source_file),
+            "file module .kinds is not exposed",
+        )
+        parent_manifest.write_text("expose .kinds\n")
+
+        dimensions = load_kind_dimensions(source_file)
+        if set(dimensions) != {"Length"}:
+            raise AssertionError(f"file module selection included unexpected kinds: {dimensions}")
+
+        orphan = source_tree / "orphan.telos"
+        orphan.write_text("data OrphanKind()\n")
+        assert_rejected(
+            "unexposed kind declaration in file module",
+            lambda: load_kind_dimensions(source_file),
+            "unexposed source defines a kind or kind conformance",
+        )
+
+        orphan.write_text(
+            "impl ProductKind<Length> for Length {\n"
+            "  type Output = Length\n"
+            "  productKind(_ rhs: Length) -> Length = self\n"
+            "}\n"
+        )
+        assert_rejected(
+            "unexposed kind-law conformance in file module",
+            lambda: load_existing_conformances(dimensions, source_file),
+            "unexposed source defines a kind or kind conformance",
+        )
+
+
 def main():
     source = LAW_SOURCE.read_text()
     rows = parse_rows(source)
@@ -479,6 +618,7 @@ def main():
 
     check_rejections(source, rows, dimensions)
     check_unexposed_sources_are_rejected()
+    check_file_module_sources_are_rejected()
     print(
         f"{len(rows)} rows; {len(generated)} directions match live conformances; "
         f"dimensions match; malformed, duplicate, conflicting, unknown, and unexposed declarations rejected"

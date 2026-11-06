@@ -1,0 +1,160 @@
+trait ProductKind<Rhs> { type Output }
+trait QuotientKind<Rhs> { type Output }
+
+data AbsorbedDose()
+data Acceleration()
+data AmountOfSubstance()
+data Angle()
+data Area()
+data AreaDensity()
+data Capacitance()
+data CatalyticActivity()
+data Conductance()
+data DataRate()
+data Density()
+data ElapsedTime()
+data ElectricCharge()
+data ElectricCurrent()
+data Energy()
+data EquivalentDose()
+data Force()
+data Frequency()
+data Illuminance()
+data Inductance()
+data Information()
+data Length()
+data LinearDensity()
+data LuminousFlux()
+data LuminousIntensity()
+data MagneticFlux()
+data MagneticFluxDensity()
+data Mass()
+data Power()
+data Pressure()
+data Radioactivity()
+data Resistance()
+data Scalar()
+data SolidAngle()
+data TemperatureDifference()
+data TemperatureRate()
+data Torque()
+data Velocity()
+data Voltage()
+data Volume()
+
+type KindProduct<A: Type, B: Type>: Type {
+  if Equivalent<A, CatalyticActivity> { if Equivalent<B, ElapsedTime> { return AmountOfSubstance } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, CatalyticActivity> { return AmountOfSubstance } }
+  if Equivalent<A, Length> { if Equivalent<B, Length> { return Area } }
+  if Equivalent<A, Density> { if Equivalent<B, Length> { return AreaDensity } }
+  if Equivalent<A, Length> { if Equivalent<B, Density> { return AreaDensity } }
+  if Equivalent<A, Capacitance> { if Equivalent<B, Voltage> { return ElectricCharge } }
+  if Equivalent<A, Voltage> { if Equivalent<B, Capacitance> { return ElectricCharge } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, ElectricCurrent> { return ElectricCharge } }
+  if Equivalent<A, ElectricCurrent> { if Equivalent<B, ElapsedTime> { return ElectricCharge } }
+  if Equivalent<A, Conductance> { if Equivalent<B, Voltage> { return ElectricCurrent } }
+  if Equivalent<A, Voltage> { if Equivalent<B, Conductance> { return ElectricCurrent } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, Power> { return Energy } }
+  if Equivalent<A, Power> { if Equivalent<B, ElapsedTime> { return Energy } }
+  if Equivalent<A, Acceleration> { if Equivalent<B, Mass> { return Force } }
+  if Equivalent<A, Mass> { if Equivalent<B, Acceleration> { return Force } }
+  if Equivalent<A, Area> { if Equivalent<B, Pressure> { return Force } }
+  if Equivalent<A, Pressure> { if Equivalent<B, Area> { return Force } }
+  if Equivalent<A, DataRate> { if Equivalent<B, ElapsedTime> { return Information } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, DataRate> { return Information } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, Velocity> { return Length } }
+  if Equivalent<A, Velocity> { if Equivalent<B, ElapsedTime> { return Length } }
+  if Equivalent<A, Area> { if Equivalent<B, Density> { return LinearDensity } }
+  if Equivalent<A, Density> { if Equivalent<B, Area> { return LinearDensity } }
+  if Equivalent<A, AreaDensity> { if Equivalent<B, Length> { return LinearDensity } }
+  if Equivalent<A, Length> { if Equivalent<B, AreaDensity> { return LinearDensity } }
+  if Equivalent<A, Area> { if Equivalent<B, Illuminance> { return LuminousFlux } }
+  if Equivalent<A, Illuminance> { if Equivalent<B, Area> { return LuminousFlux } }
+  if Equivalent<A, LuminousIntensity> { if Equivalent<B, SolidAngle> { return LuminousFlux } }
+  if Equivalent<A, SolidAngle> { if Equivalent<B, LuminousIntensity> { return LuminousFlux } }
+  if Equivalent<A, Area> { if Equivalent<B, MagneticFluxDensity> { return MagneticFlux } }
+  if Equivalent<A, MagneticFluxDensity> { if Equivalent<B, Area> { return MagneticFlux } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, Voltage> { return MagneticFlux } }
+  if Equivalent<A, Voltage> { if Equivalent<B, ElapsedTime> { return MagneticFlux } }
+  if Equivalent<A, ElectricCurrent> { if Equivalent<B, Inductance> { return MagneticFlux } }
+  if Equivalent<A, Inductance> { if Equivalent<B, ElectricCurrent> { return MagneticFlux } }
+  if Equivalent<A, Area> { if Equivalent<B, AreaDensity> { return Mass } }
+  if Equivalent<A, AreaDensity> { if Equivalent<B, Area> { return Mass } }
+  if Equivalent<A, Density> { if Equivalent<B, Volume> { return Mass } }
+  if Equivalent<A, Volume> { if Equivalent<B, Density> { return Mass } }
+  if Equivalent<A, Length> { if Equivalent<B, LinearDensity> { return Mass } }
+  if Equivalent<A, LinearDensity> { if Equivalent<B, Length> { return Mass } }
+  if Equivalent<A, ElectricCurrent> { if Equivalent<B, Voltage> { return Power } }
+  if Equivalent<A, Voltage> { if Equivalent<B, ElectricCurrent> { return Power } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, Frequency> { return Scalar } }
+  if Equivalent<A, Frequency> { if Equivalent<B, ElapsedTime> { return Scalar } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, TemperatureRate> { return TemperatureDifference } }
+  if Equivalent<A, TemperatureRate> { if Equivalent<B, ElapsedTime> { return TemperatureDifference } }
+  if Equivalent<A, Acceleration> { if Equivalent<B, ElapsedTime> { return Velocity } }
+  if Equivalent<A, ElapsedTime> { if Equivalent<B, Acceleration> { return Velocity } }
+  if Equivalent<A, ElectricCurrent> { if Equivalent<B, Resistance> { return Voltage } }
+  if Equivalent<A, Resistance> { if Equivalent<B, ElectricCurrent> { return Voltage } }
+  if Equivalent<A, Area> { if Equivalent<B, Length> { return Volume } }
+  if Equivalent<A, Length> { if Equivalent<B, Area> { return Volume } }
+  if Conforms<A, ProductKind<B>> { return (<A as ProductKind<B>>::Output) }
+  if Conforms<B, ProductKind<A>> { return (<B as ProductKind<A>>::Output) }
+  throw Error.new("MissingKindLaw.product")
+}
+
+type KindQuotient<C: Type, D: Type>: Type {
+  if Equivalent<C, AmountOfSubstance> { if Equivalent<D, CatalyticActivity> { return ElapsedTime } }
+  if Equivalent<C, AmountOfSubstance> { if Equivalent<D, ElapsedTime> { return CatalyticActivity } }
+  if Equivalent<C, Area> { if Equivalent<D, Length> { return Length } }
+  if Equivalent<C, AreaDensity> { if Equivalent<D, Density> { return Length } }
+  if Equivalent<C, AreaDensity> { if Equivalent<D, Length> { return Density } }
+  if Equivalent<C, ElectricCharge> { if Equivalent<D, Capacitance> { return Voltage } }
+  if Equivalent<C, ElectricCharge> { if Equivalent<D, Voltage> { return Capacitance } }
+  if Equivalent<C, ElectricCharge> { if Equivalent<D, ElapsedTime> { return ElectricCurrent } }
+  if Equivalent<C, ElectricCharge> { if Equivalent<D, ElectricCurrent> { return ElapsedTime } }
+  if Equivalent<C, ElectricCurrent> { if Equivalent<D, Conductance> { return Voltage } }
+  if Equivalent<C, ElectricCurrent> { if Equivalent<D, Voltage> { return Conductance } }
+  if Equivalent<C, Energy> { if Equivalent<D, ElapsedTime> { return Power } }
+  if Equivalent<C, Energy> { if Equivalent<D, Power> { return ElapsedTime } }
+  if Equivalent<C, Force> { if Equivalent<D, Acceleration> { return Mass } }
+  if Equivalent<C, Force> { if Equivalent<D, Mass> { return Acceleration } }
+  if Equivalent<C, Force> { if Equivalent<D, Area> { return Pressure } }
+  if Equivalent<C, Force> { if Equivalent<D, Pressure> { return Area } }
+  if Equivalent<C, Information> { if Equivalent<D, DataRate> { return ElapsedTime } }
+  if Equivalent<C, Information> { if Equivalent<D, ElapsedTime> { return DataRate } }
+  if Equivalent<C, Length> { if Equivalent<D, ElapsedTime> { return Velocity } }
+  if Equivalent<C, Length> { if Equivalent<D, Velocity> { return ElapsedTime } }
+  if Equivalent<C, LinearDensity> { if Equivalent<D, Area> { return Density } }
+  if Equivalent<C, LinearDensity> { if Equivalent<D, Density> { return Area } }
+  if Equivalent<C, LinearDensity> { if Equivalent<D, AreaDensity> { return Length } }
+  if Equivalent<C, LinearDensity> { if Equivalent<D, Length> { return AreaDensity } }
+  if Equivalent<C, LuminousFlux> { if Equivalent<D, Area> { return Illuminance } }
+  if Equivalent<C, LuminousFlux> { if Equivalent<D, Illuminance> { return Area } }
+  if Equivalent<C, LuminousFlux> { if Equivalent<D, LuminousIntensity> { return SolidAngle } }
+  if Equivalent<C, LuminousFlux> { if Equivalent<D, SolidAngle> { return LuminousIntensity } }
+  if Equivalent<C, MagneticFlux> { if Equivalent<D, Area> { return MagneticFluxDensity } }
+  if Equivalent<C, MagneticFlux> { if Equivalent<D, MagneticFluxDensity> { return Area } }
+  if Equivalent<C, MagneticFlux> { if Equivalent<D, ElapsedTime> { return Voltage } }
+  if Equivalent<C, MagneticFlux> { if Equivalent<D, Voltage> { return ElapsedTime } }
+  if Equivalent<C, MagneticFlux> { if Equivalent<D, ElectricCurrent> { return Inductance } }
+  if Equivalent<C, MagneticFlux> { if Equivalent<D, Inductance> { return ElectricCurrent } }
+  if Equivalent<C, Mass> { if Equivalent<D, Area> { return AreaDensity } }
+  if Equivalent<C, Mass> { if Equivalent<D, AreaDensity> { return Area } }
+  if Equivalent<C, Mass> { if Equivalent<D, Density> { return Volume } }
+  if Equivalent<C, Mass> { if Equivalent<D, Volume> { return Density } }
+  if Equivalent<C, Mass> { if Equivalent<D, Length> { return LinearDensity } }
+  if Equivalent<C, Mass> { if Equivalent<D, LinearDensity> { return Length } }
+  if Equivalent<C, Power> { if Equivalent<D, ElectricCurrent> { return Voltage } }
+  if Equivalent<C, Power> { if Equivalent<D, Voltage> { return ElectricCurrent } }
+  if Equivalent<C, Scalar> { if Equivalent<D, ElapsedTime> { return Frequency } }
+  if Equivalent<C, Scalar> { if Equivalent<D, Frequency> { return ElapsedTime } }
+  if Equivalent<C, TemperatureDifference> { if Equivalent<D, ElapsedTime> { return TemperatureRate } }
+  if Equivalent<C, TemperatureDifference> { if Equivalent<D, TemperatureRate> { return ElapsedTime } }
+  if Equivalent<C, Velocity> { if Equivalent<D, Acceleration> { return ElapsedTime } }
+  if Equivalent<C, Velocity> { if Equivalent<D, ElapsedTime> { return Acceleration } }
+  if Equivalent<C, Voltage> { if Equivalent<D, ElectricCurrent> { return Resistance } }
+  if Equivalent<C, Voltage> { if Equivalent<D, Resistance> { return ElectricCurrent } }
+  if Equivalent<C, Volume> { if Equivalent<D, Area> { return Length } }
+  if Equivalent<C, Volume> { if Equivalent<D, Length> { return Area } }
+  if Conforms<C, QuotientKind<D>> { return (<C as QuotientKind<D>>::Output) }
+  throw Error.new("MissingKindLaw.quotient")
+}

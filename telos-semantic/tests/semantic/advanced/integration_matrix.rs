@@ -113,6 +113,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
 
     let leaf_analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: leaf_id.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -128,6 +129,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(telos_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: telos_semantic::checker::FlowStateSummary::default(),
@@ -147,6 +149,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
 
     let caller_analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: caller_id.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -162,6 +165,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(telos_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: telos_semantic::checker::FlowStateSummary::default(),
@@ -208,6 +212,7 @@ fn test_matrix_3_termination_and_control_facts() {
 
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: cid.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -223,6 +228,7 @@ fn test_matrix_3_termination_and_control_facts() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(telos_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: telos_semantic::checker::FlowStateSummary::default(),
@@ -312,6 +318,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
     );
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: cid.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -327,6 +334,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(telos_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: telos_semantic::checker::FlowStateSummary::default(),

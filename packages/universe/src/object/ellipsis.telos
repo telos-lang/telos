@@ -11,7 +11,7 @@ class Ellipsis {
   /// Returns the canonical singleton instance of [`Ellipsis`].
 
   Self.instance -> Ellipsis {
-    if (_instance == None) {
+    if (_instance == Option<Dynamic>::None) {
       _instance = Ellipsis.create()
     }
     _instance
@@ -19,12 +19,6 @@ class Ellipsis {
 
 
   private init Self.create() { self }
-
-  /// Disallows secondary instantiation of [`Ellipsis`].
-  ///
-  /// @raises Error — Always raised to enforce singleton uniqueness.
-
-  Self.new() -> Dynamic = Error.new("There can be only one Ellipsis instance").raise()
 
   /// Callable invocation returning the canonical singleton instance.
 

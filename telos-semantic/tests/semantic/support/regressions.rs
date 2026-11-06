@@ -82,7 +82,7 @@ class Cat { init Self() {} }
 class Dog { init Self() {} }
 class Probe {
   Self.run(_ flag: Bool) -> Unit {
-    let value = if flag { Cat.new() } else { Dog.new() }
+    let value = if flag { Cat() } else { Dog() }
   }
 }
 "#,

@@ -425,7 +425,7 @@ fn golden_13_reflection_boundary() {
     assert!(f.binding(inspector, "hasName").current.ty().is_none());
     f.assert_expression_call_target(f.expression(service, "Registry.lookup(name)"), &lookup);
     f.assert_expression_call_target(f.expression(service, "Inspector.inspect(candidate)"), &inspect);
-    f.assert_expression_call_target(f.expression(service, "User.new(\"known\").name()"), &name);
+    f.assert_expression_call_target(f.expression(service, "User(\"known\").name()"), &name);
     f.assert_binding_type(service, "knownName", f.ty("String"));
     assert!(inspector.dependencies.is_empty());
     assert!(service.dependencies.iter().any(|dependency| dependency == &lookup));

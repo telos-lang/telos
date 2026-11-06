@@ -12,12 +12,70 @@ use super::flow::FlowState;
 use super::iteration::resolve_for_iteration_lane;
 use super::typed_expr::TypedExpression;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
-use crate::types::denotation::ValueSemanticFact;
+use crate::types::annotation::TypeLevelBinding;
+use crate::types::denotation::{SemanticDenotation, ValueSemanticFact};
 use crate::types::evidence::{ContractAssumptionEligibility, DynamicReason, EvidenceOrigin, TypeKnowledge, UnknownReason};
+use crate::types::id::TypeId;
 use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
 use crate::types::rigid::LocalType;
 use crate::types::store::TypeData;
-use telos_ast::ast::{BindingKind, Pattern, Statement};
+use telos_ast::ast::{BindingKind, ForIndexBinding, Pattern, Statement};
+
+type ForLaneFact<'a> = (
+    &'a Pattern,
+    ValueSemanticFact,
+    CausalInvalidity,
+    Option<crate::identity::ExplanationId>,
+    Option<&'a ForIndexBinding>,
+    Option<Box<[TypeId]>>,
+    Option<crate::identity::ExpressionId>,
+);
+
+/// Step allowance granted per row when a finite static iteration is unrolled.
+///
+/// The extent is fixed by the iterated type, so nested loops grant a finite
+/// product while the unrolled body no longer drains the shared step pool.
+const STATIC_ITERATION_STEPS_PER_ITEM: u64 = 128;
+
+fn static_iteration_type_form_overrides(
+    ctx: &mut CheckingContext<'_>,
+    lane_facts: &[ForLaneFact<'_>],
+    item_index: usize,
+) -> std::collections::BTreeMap<String, TypeLevelBinding> {
+    let mut overrides = std::collections::BTreeMap::new();
+    for (pattern, _, _, _, index_binding, type_forms, _) in lane_facts {
+        if let Some(index_binding) = index_binding {
+            let form = ctx
+                .store
+                .exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_index)));
+            overrides.insert(index_binding.name.clone(), TypeLevelBinding::TypeForm(form));
+        }
+        if let (Pattern::Name { name, .. }, Some(type_forms)) = (pattern, type_forms)
+            && let Some(form) = type_forms.get(item_index)
+        {
+            overrides.insert(name.clone(), TypeLevelBinding::TypeForm(*form));
+        }
+    }
+    overrides
+}
+
+fn set_static_iteration_pattern_denotation(
+    ctx: &mut CheckingContext<'_>,
+    pattern: &Pattern,
+    bindings: &[crate::match_semantics::PatternBindingResolution],
+    type_forms: Option<&[TypeId]>,
+    item_index: usize,
+) {
+    let (Pattern::Name { name, .. }, Some(type_forms)) = (pattern, type_forms) else {
+        return;
+    };
+    let Some(form) = type_forms.get(item_index).copied() else {
+        return;
+    };
+    if let Some(binding) = bindings.iter().find(|binding| binding.name.as_ref() == name) {
+        ctx.set_binding_type_form_denotation(binding.binding, form);
+    }
+}
 
 /// Checks a single statement, updating context bindings, recording exits, and
 /// reporting the resulting [`StatementControl`].
@@ -154,12 +212,14 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     origin: BindingContractOrigin::SourceAnnotation,
                     source: binding.annotation.as_ref().map(|annotation| annotation.range),
                 })
-            } else {
+            } else if binding.annotation.is_none() {
                 val_typed.knowledge.ty().map(|ty| BindingContract {
                     ty,
                     origin: BindingContractOrigin::InferredInitializer,
                     source: binding.value.as_ref().map(|value| value.range()),
                 })
+            } else {
+                None
             };
             let relation = match contract.as_ref() {
                 None => RelationOutcome::proven(()),
@@ -273,6 +333,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             let expected_ret = ctx
                 .expected_return
                 .as_ref()
+                .filter(|contract| !contract.is_dynamic)
                 .map(|contract| ExpectedType::proper_from(contract.ty, ExpectationOrigin::ReturnContract))
                 .unwrap_or_default();
             let mut val_typed = if let Some(expr) = &ret.value {
@@ -291,7 +352,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 val_typed.local_type = None;
             }
 
-            let relation = if let Some(expected) = ctx.expected_return.clone() {
+            let relation = if let Some(expected) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic) {
                 Some(ctx.apply_knowledge_against_type(
                     &val_typed.knowledge,
                     expected.ty,
@@ -422,7 +483,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             let mut static_exact_items: Option<Box<[TypeKnowledge]>> = None;
             for lane in &for_stmt.lanes {
                 let iter_typed = analyze_expression(ctx, &lane.iter, &ExpectedType::None);
-                let (elem_knowledge, iteration_causal_invalidity) = match ctx.phase {
+                let (elem_knowledge, iteration_causal_invalidity, lane_type_forms) = match ctx.phase {
                     crate::checker::context::EvaluationPhase::Runtime => match &iter_typed.knowledge {
                         TypeKnowledge::Known(evidence) => {
                             let premise = CallPremise::from_typed(ctx, &iter_typed);
@@ -435,10 +496,10 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             if !result.status.is_ready() {
                                 ctx.record_call_status(result.status.clone());
                             }
-                            (result.knowledge, result.causal_invalidity)
+                            (result.knowledge, result.causal_invalidity, None)
                         }
-                        TypeKnowledge::Unknown(reason) => (TypeKnowledge::Unknown(reason.clone()), crate::checker::causal::CausalInvalidity::Clean),
-                        TypeKnowledge::Dynamic(reason) => (TypeKnowledge::Dynamic(reason.clone()), crate::checker::causal::CausalInvalidity::Clean),
+                        TypeKnowledge::Unknown(reason) => (TypeKnowledge::Unknown(reason.clone()), crate::checker::causal::CausalInvalidity::Clean, None),
+                        TypeKnowledge::Dynamic(reason) => (TypeKnowledge::Dynamic(reason.clone()), crate::checker::causal::CausalInvalidity::Clean, None),
                     },
                     crate::checker::context::EvaluationPhase::Static => {
                         let Some(source_expr_id) = iter_typed.expression_id else {
@@ -447,15 +508,16 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                         let resolution = crate::checker::static_iteration::resolve_static_iteration_lane(ctx, source_expr_id, lane.iter.range(), &iter_typed);
                         if let Some(resolution) = resolution {
                             let elem_knowledge = resolution.item_domain.consolidated_item_knowledge(ctx.store);
+                            let type_forms = resolution.item_type_forms.clone();
                             if static_exact_items.is_none() {
                                 if let crate::checker::static_iteration::StaticIterationItemDomain::FiniteExact(items) = &resolution.item_domain {
                                     static_exact_items = Some(items.clone());
                                 }
                             }
-                            ctx.static_iteration_lanes.insert(resolution.source_expression, resolution);
-                            (elem_knowledge, crate::checker::causal::CausalInvalidity::Clean)
+                            ctx.record_static_iteration_lane(resolution);
+                            (elem_knowledge, crate::checker::causal::CausalInvalidity::Clean, type_forms)
                         } else {
-                            (TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause), iter_typed.causal_invalidity)
+                            (TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause), iter_typed.causal_invalidity, None)
                         }
                     }
                 };
@@ -484,8 +546,11 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     iter_typed.causal_invalidity.join(iteration_causal_invalidity),
                     Some(iteration),
                     lane.index.as_ref(),
+                    lane_type_forms,
+                    iter_typed.expression_id,
                 ));
             }
+
 
             let before = ctx.flow.clone();
 
@@ -500,22 +565,46 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     if exact_items.is_empty() {
                         return (None, exit_flow, Vec::new(), crate::checker::causal::CausalInvalidity::Clean);
                     }
+                    step_ctx
+                        .control
+                        .grant_steps((exact_items.len() as u64).saturating_mul(STATIC_ITERATION_STEPS_PER_ITEM));
                     let mut backedges = Vec::new();
                     let mut breaks = Vec::new();
                     let mut total_causal = crate::checker::causal::CausalInvalidity::Clean;
+                    let source_expression = lane_facts
+                        .first()
+                        .and_then(|lane| lane.6)
+                        .expect("finite static iteration has a checked source expression");
+                    let iteration_expression_id_start = step_ctx.next_local_expr_id;
+                    let iteration_binding_id_start = step_ctx.next_binding_id;
                     for (item_idx, item_k) in exact_items.iter().enumerate() {
                         let is_primary_pass = is_real_pass && item_idx == 0;
                         if is_primary_pass {
                             step_ctx.flow = current_header.clone();
                             step_ctx.push_loop_frame();
-                            let body_res =
-                                super::control::analyze_executable_region_with_prelude(step_ctx, &for_stmt.body, for_stmt.range, &ExpectedType::None, |ctx| {
-                                    for (pat, fact, causal, explanation, index_binding) in &lane_facts {
+                            let type_level_overrides = static_iteration_type_form_overrides(step_ctx, &lane_facts, item_idx);
+                            let iteration_frame = crate::checker::static_iteration::StaticIterationPathStep {
+                                source_expression,
+                                item_index: item_idx,
+                            };
+                            let body_res = step_ctx.with_static_iteration_path_frame(iteration_frame, |step_ctx| {
+                                step_ctx.with_type_level_binding_overrides(&type_level_overrides, |step_ctx| {
+                                    super::control::analyze_executable_region_with_prelude(
+                                        step_ctx,
+                                        &for_stmt.body,
+                                        for_stmt.range,
+                                        &ExpectedType::None,
+                                        |ctx| {
+                                    for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
                                         if let Some(index) = index_binding {
                                             let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
+                                            let index_form = ctx
+                                                .store
+                                                .exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_idx)));
                                             ctx.bind_pattern_binding_with_causal(
                                                 index.name.clone(),
-                                                ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax)),
+                                                ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax))
+                                                    .with_denotation(SemanticDenotation::StaticTerm(index_form)),
                                                 index.range,
                                                 crate::checker::causal::CausalInvalidity::Clean,
                                             );
@@ -531,6 +620,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                         let mut arm_bindings = Vec::new();
                                         let pattern_res =
                                             crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
+                                        set_static_iteration_pattern_denotation(ctx, pat, &arm_bindings, type_forms.as_deref(), item_idx);
                                         if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                                             engine.retain_blocked(reason.clone());
                                         }
@@ -560,7 +650,10 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                             usefulness,
                                         });
                                     }
-                                });
+                                        },
+                                    )
+                                })
+                            });
                             let body_flow = step_ctx.flow.clone();
                             let loop_frame = step_ctx.pop_loop_frame();
                             if body_res.completes_normally() {
@@ -570,20 +663,35 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             backedges.extend(loop_frame.continues);
                             total_causal = total_causal.join(body_res.causal_invalidity);
                         } else {
+                            let iteration_frame = crate::checker::static_iteration::StaticIterationPathStep {
+                                source_expression,
+                                item_index: item_idx,
+                            };
                             let probe_res = step_ctx.run_flow_probe(current_header.clone(), |probe_ctx| {
+                                // Reuse body-local identities across exact rows. Each
+                                // row is a different semantic instance of the same AST.
+                                probe_ctx.next_local_expr_id = iteration_expression_id_start;
+                                probe_ctx.next_binding_id = iteration_binding_id_start;
                                 probe_ctx.push_loop_frame();
-                                let body_res = super::control::analyze_executable_region_with_prelude(
-                                    probe_ctx,
-                                    &for_stmt.body,
-                                    for_stmt.range,
-                                    &ExpectedType::None,
-                                    |ctx| {
-                                        for (pat, fact, causal, explanation, index_binding) in &lane_facts {
+                                let type_level_overrides = static_iteration_type_form_overrides(probe_ctx, &lane_facts, item_idx);
+                                let body_res = probe_ctx.with_static_iteration_path_frame(iteration_frame, |probe_ctx| {
+                                    probe_ctx.with_type_level_binding_overrides(&type_level_overrides, |probe_ctx| {
+                                        super::control::analyze_executable_region_with_prelude(
+                                            probe_ctx,
+                                            &for_stmt.body,
+                                            for_stmt.range,
+                                            &ExpectedType::None,
+                                            |ctx| {
+                                        for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
                                             if let Some(index) = index_binding {
                                                 let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
+                                                let index_form = ctx
+                                                    .store
+                                                    .exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_idx)));
                                                 ctx.bind_pattern_binding_with_causal(
                                                     index.name.clone(),
-                                                    ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax)),
+                                                    ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax))
+                                                        .with_denotation(SemanticDenotation::StaticTerm(index_form)),
                                                     index.range,
                                                     crate::checker::causal::CausalInvalidity::Clean,
                                                 );
@@ -599,6 +707,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                             let mut arm_bindings = Vec::new();
                                             let pattern_res =
                                                 crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
+                                            set_static_iteration_pattern_denotation(ctx, pat, &arm_bindings, type_forms.as_deref(), item_idx);
                                             if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                                                 engine.retain_blocked(reason.clone());
                                             }
@@ -620,13 +729,16 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                 }
                                             }
                                         }
-                                    },
-                                );
+                                            },
+                                        )
+                                    })
+                                });
                                 let body_flow = probe_ctx.flow.clone();
                                 let loop_frame = probe_ctx.pop_loop_frame();
                                 (body_res, body_flow, loop_frame)
                             });
                             let (body_res, body_flow, loop_frame) = probe_res.value;
+                            step_ctx.merge_static_iteration_products(probe_res.static_iteration_products);
                             if body_res.completes_normally() {
                                 backedges.push(body_flow);
                             }
@@ -647,7 +759,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
 
                 step_ctx.push_loop_frame();
                 let body_res = super::control::analyze_executable_region_with_prelude(step_ctx, &for_stmt.body, for_stmt.range, &ExpectedType::None, |ctx| {
-                    for (pat, fact, causal, explanation, index_binding) in &lane_facts {
+                    for (pat, fact, causal, explanation, index_binding, _, _) in &lane_facts {
                         if let Some(index) = index_binding {
                             let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
                             ctx.bind_pattern_binding_with_causal(
@@ -862,9 +974,16 @@ fn bind_declaration_pattern(
         }
         Pattern::List { elements, rest, .. } => {
             let list_origin = ctx.core_type(&ctx.core_ids.list.clone());
-            let element_knowledge = list_origin
-                .map(|origin| crate::checker::composition::decompose_list_element(ctx.store, &fact.knowledge, origin))
-                .unwrap_or_else(|| fact.knowledge.clone());
+            let sequence_types = fact
+                .knowledge
+                .ty()
+                .and_then(|ty| super::pattern::sequence_pattern_types(ctx, ty));
+            let element_knowledge = match sequence_types {
+                Some((element, _)) => fact.knowledge.derive_known_type(element, EvidenceOrigin::PatternDecomposition),
+                None => list_origin
+                    .map(|origin| crate::checker::composition::decompose_list_element(ctx.store, &fact.knowledge, origin))
+                    .unwrap_or_else(|| fact.knowledge.clone()),
+            };
             for element in elements {
                 bind_declaration_pattern(
                     ctx,
@@ -881,9 +1000,14 @@ fn bind_declaration_pattern(
                 );
             }
             if let Some(rest) = rest {
-                let rest_knowledge = list_origin
-                    .map(|origin| crate::checker::composition::decompose_list_rest(ctx.store, &fact.knowledge, origin))
-                    .unwrap_or_else(|| fact.knowledge.clone());
+                let rest_knowledge = match sequence_types {
+                    Some((_, rest_ty)) => fact.knowledge.derive_known_type(rest_ty, EvidenceOrigin::PatternDecomposition),
+                    None => list_origin
+                        .map(|origin| crate::checker::composition::decompose_list_rest(ctx.store, &fact.knowledge, origin))
+                        .unwrap_or_else(|| fact.knowledge.clone()),
+                };
+                // Only a List subject shares its local shape with the fresh rest.
+                let rest_local_type = if rest_knowledge.ty() == fact.knowledge.ty() { local_type.clone() } else { None };
                 bind_declaration_pattern(
                     ctx,
                     rest,
@@ -895,7 +1019,7 @@ fn bind_declaration_pattern(
                     initialization,
                     range,
                     explanation,
-                    local_type.clone(),
+                    rest_local_type,
                 );
             }
         }

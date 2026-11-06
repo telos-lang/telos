@@ -159,6 +159,22 @@ impl<'a> SemanticMetadataImporter<'a> {
                     .apply_static_form(origin_ty, &static_args)
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
+            TypeNode::StaticApplication(application) => {
+                let definition = resolve_stable_declaration(&application.definition, self.projects)
+                    .ok_or_else(|| MetadataExportError::StaticValue("unknown static type definition".into()))?;
+                let mut arguments = Vec::with_capacity(application.arguments.len());
+                for argument in application.arguments.iter().copied() {
+                    arguments.push(self.resolve_type(argument)?);
+                }
+                self.types.intern_with_kind(
+                    crate::types::store::TypeData::StaticApplication {
+                        definition,
+                        arguments: arguments.into_boxed_slice(),
+                        result_kind: crate::types::id::KindId::TYPE,
+                    },
+                    crate::types::id::KindId::TYPE,
+                )
+            }
             _ => self.types.unit(),
         };
 

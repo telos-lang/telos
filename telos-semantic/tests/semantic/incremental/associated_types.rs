@@ -5,8 +5,12 @@ use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
 use telos_modules::{ModuleId, SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::core_surface::CoreDeclarationIds;
-use telos_semantic::db::fingerprint::{declaration_surface_product_fingerprint, trait_surface_product_fingerprint};
-use telos_semantic::identity::{DeclarationId, ImplId, ImplLocalId, SemanticTargetId};
+use telos_semantic::db::fingerprint::{
+    callable_body_product_fingerprint, callable_signature_product_fingerprint, declaration_surface_product_fingerprint,
+    trait_surface_product_fingerprint,
+};
+use telos_semantic::db::{QueryKey, QueryState};
+use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, ImplId, ImplLocalId, SemanticTargetId};
 use telos_semantic::session::SemanticWorkspaceSession;
 use std::sync::Arc;
 
@@ -360,6 +364,10 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
     let declaration = DeclarationId::new(module.clone(), "Counter".into());
     let getter = Selector::getter("count").unwrap();
     let setter = Selector::setter("count").unwrap();
+    let getter_id = CallableId::new(declaration.clone(), getter.clone(), DispatchSide::Instance);
+    let setter_id = CallableId::new(declaration.clone(), setter.clone(), DispatchSide::Instance);
+    let getter_key = QueryKey::CallableSignature(getter_id.clone());
+    let setter_key = QueryKey::CallableSignature(setter_id.clone());
 
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
@@ -368,6 +376,12 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
     let first_surface = first.snapshot.surfaces.get(&declaration).expect("initial Counter surface");
     assert!(first_surface.instance.get_callable(&getter).is_some());
     assert!(first_surface.instance.get_callable(&setter).is_some());
+    assert!(first.snapshot.callable_signatures.get(&getter_id).is_some(), "initial generated getter signature");
+    assert!(first.snapshot.callable_signatures.get(&setter_id).is_some(), "initial generated setter signature");
+    assert!(incremental.db().query_state(&getter_key).is_some_and(QueryState::is_ready), "getter query is Ready");
+    assert!(incremental.db().query_state(&setter_key).is_some_and(QueryState::is_ready), "setter query is Ready");
+    assert!(incremental.db().product(&getter_key).is_some(), "getter query product is published");
+    assert!(incremental.db().product(&setter_key).is_some(), "setter query product is published");
 
     let second = incremental
         .update(single_module_input(module.clone(), &source_b, 2))
@@ -375,6 +389,15 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
     let second_surface = second.snapshot.surfaces.get(&declaration).expect("updated Counter surface");
     assert!(second_surface.instance.get_callable(&getter).is_some());
     assert!(second_surface.instance.get_callable(&setter).is_none());
+    let second_getter = second
+        .snapshot
+        .callable_signatures
+        .get(&getter_id)
+        .expect("getter signature remains published after removing writability");
+    assert!(second.snapshot.callable_signatures.get(&setter_id).is_none(), "setter signature is retired from the snapshot");
+    assert!(incremental.db().query_state(&getter_key).is_some_and(QueryState::is_ready), "getter query remains Ready");
+    assert!(incremental.db().query_state(&setter_key).is_none(), "retired setter query state is removed");
+    assert!(incremental.db().product(&setter_key).is_none(), "retired setter query product is removed");
 
     let mut cold = SemanticWorkspaceSession::new();
     let cold_result = cold
@@ -385,6 +408,238 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
     assert_eq!(
         declaration_surface_product_fingerprint(second_surface, &second.snapshot.store),
         declaration_surface_product_fingerprint(cold_surface, &cold_result.snapshot.store)
+    );
+    let cold_getter = cold_result
+        .snapshot
+        .callable_signatures
+        .get(&getter_id)
+        .expect("cold generated getter signature");
+    assert_eq!(
+        callable_signature_product_fingerprint(second_getter, &second.snapshot.store),
+        callable_signature_product_fingerprint(cold_getter, &cold_result.snapshot.store),
+        "incremental getter signature must match cold analysis"
+    );
+    assert!(cold_result.snapshot.callable_signatures.get(&setter_id).is_none(), "cold read-only property has no setter signature");
+    assert!(cold.db().query_state(&getter_key).is_some_and(QueryState::is_ready), "cold getter query is Ready");
+    assert!(cold.db().query_state(&setter_key).is_none(), "cold read-only property has no setter query");
+}
+
+#[test]
+fn incremental_delegated_backing_field_type_edit_refreshes_accessors_and_callers() {
+    let module = module();
+    let source_a = r#"
+class Counter {
+  mut _count: Int
+  mut count via _count
+  read() -> Object { self.count }
+  write() -> Unit { self.count = self.count }
+}
+"#;
+    let source_b = source_a.replace("mut _count: Int", "mut _count: String");
+    let declaration = DeclarationId::new(module.clone(), "Counter".into());
+    let getter = CallableId::new(declaration.clone(), Selector::getter("count").unwrap(), DispatchSide::Instance);
+    let setter = CallableId::new(declaration.clone(), Selector::setter("count").unwrap(), DispatchSide::Instance);
+    let read = CallableId::new(declaration.clone(), Selector::method("read", []).unwrap(), DispatchSide::Instance);
+    let write = CallableId::new(declaration.clone(), Selector::method("write", []).unwrap(), DispatchSide::Instance);
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let first = incremental
+        .update(single_module_input(module.clone(), source_a, 1))
+        .expect("semantic test update should succeed");
+    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
+    let first_surface = first.snapshot.surfaces.get(&declaration).expect("initial Counter surface");
+    assert!(first_surface.instance.get_callable(&Selector::getter("count").unwrap()).is_some());
+    assert!(first_surface.instance.get_callable(&Selector::setter("count").unwrap()).is_some());
+    let first_getter = first.snapshot.callable_signatures.get(&getter).expect("initial delegated getter signature");
+    let first_setter = first.snapshot.callable_signatures.get(&setter).expect("initial delegated setter signature");
+    let first_read = first.snapshot.callable_analyses.get(&read).expect("initial getter caller analysis").clone();
+    let first_write = first.snapshot.callable_analyses.get(&write).expect("initial setter caller analysis").clone();
+    let first_surface_fingerprint = declaration_surface_product_fingerprint(first_surface, &first.snapshot.store);
+    let first_getter_fingerprint = callable_signature_product_fingerprint(first_getter, &first.snapshot.store);
+    let first_setter_fingerprint = callable_signature_product_fingerprint(first_setter, &first.snapshot.store);
+    let first_read_fingerprint = callable_body_product_fingerprint(&first_read, &first.snapshot.store);
+    let first_write_fingerprint = callable_body_product_fingerprint(&first_write, &first.snapshot.store);
+
+    let second = incremental
+        .update(single_module_input(module.clone(), &source_b, 2))
+        .expect("semantic test update should succeed");
+    assert!(!second.snapshot.has_errors(), "updated diagnostics: {:?}", second.snapshot.diagnostics);
+    let second_surface = second.snapshot.surfaces.get(&declaration).expect("updated Counter surface");
+    assert!(second_surface.instance.get_callable(&Selector::getter("count").unwrap()).is_some());
+    assert!(second_surface.instance.get_callable(&Selector::setter("count").unwrap()).is_some());
+    assert_ne!(
+        first_surface_fingerprint,
+        declaration_surface_product_fingerprint(second_surface, &second.snapshot.store),
+        "backing-field type edit updates the declaration surface"
+    );
+    let second_getter = second.snapshot.callable_signatures.get(&getter).expect("updated delegated getter signature");
+    let second_setter = second.snapshot.callable_signatures.get(&setter).expect("updated delegated setter signature");
+    assert_ne!(
+        first_getter_fingerprint,
+        callable_signature_product_fingerprint(second_getter, &second.snapshot.store),
+        "backing-field type edit updates the generated getter signature"
+    );
+    assert_ne!(
+        first_setter_fingerprint,
+        callable_signature_product_fingerprint(second_setter, &second.snapshot.store),
+        "backing-field type edit updates the generated setter signature"
+    );
+    let second_read = second.snapshot.callable_analyses.get(&read).expect("updated getter caller analysis");
+    let second_write = second.snapshot.callable_analyses.get(&write).expect("updated setter caller analysis");
+    assert!(!Arc::ptr_eq(&first_read, second_read), "getter caller is invalidated by its generated signature");
+    assert!(!Arc::ptr_eq(&first_write, second_write), "setter caller is invalidated by its generated signatures");
+    assert_ne!(
+        first_read_fingerprint,
+        callable_body_product_fingerprint(second_read, &second.snapshot.store),
+        "getter caller result reflects the new property type"
+    );
+    assert_ne!(
+        first_write_fingerprint,
+        callable_body_product_fingerprint(second_write, &second.snapshot.store),
+        "setter caller result reflects the new property type"
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_result = cold
+        .update(single_module_input(module, &source_b, 1))
+        .expect("cold semantic test update should succeed");
+    assert!(!cold_result.snapshot.has_errors(), "cold diagnostics: {:?}", cold_result.snapshot.diagnostics);
+    let cold_surface = cold_result.snapshot.surfaces.get(&declaration).expect("cold Counter surface");
+    assert_eq!(
+        declaration_surface_product_fingerprint(second_surface, &second.snapshot.store),
+        declaration_surface_product_fingerprint(cold_surface, &cold_result.snapshot.store),
+        "incremental declaration surface matches cold analysis"
+    );
+    let cold_getter = cold_result.snapshot.callable_signatures.get(&getter).expect("cold delegated getter signature");
+    let cold_setter = cold_result.snapshot.callable_signatures.get(&setter).expect("cold delegated setter signature");
+    assert_eq!(
+        callable_signature_product_fingerprint(second_getter, &second.snapshot.store),
+        callable_signature_product_fingerprint(cold_getter, &cold_result.snapshot.store),
+        "incremental getter signature matches cold analysis"
+    );
+    assert_eq!(
+        callable_signature_product_fingerprint(second_setter, &second.snapshot.store),
+        callable_signature_product_fingerprint(cold_setter, &cold_result.snapshot.store),
+        "incremental setter signature matches cold analysis"
+    );
+    let cold_read = cold_result.snapshot.callable_analyses.get(&read).expect("cold getter caller analysis");
+    let cold_write = cold_result.snapshot.callable_analyses.get(&write).expect("cold setter caller analysis");
+    assert_eq!(
+        callable_body_product_fingerprint(second_read, &second.snapshot.store),
+        callable_body_product_fingerprint(cold_read, &cold_result.snapshot.store),
+        "incremental getter caller matches cold analysis"
+    );
+    assert_eq!(
+        callable_body_product_fingerprint(second_write, &second.snapshot.store),
+        callable_body_product_fingerprint(cold_write, &cold_result.snapshot.store),
+        "incremental setter caller matches cold analysis"
+    );
+}
+
+#[test]
+fn incremental_stored_property_backing_identity_change_updates_product_and_matches_cold() {
+    let module = module();
+    let source_a = r#"
+class Counter {
+  mut _left: Int
+  mut _right: Int
+  mut count via _left
+}
+"#;
+    let source_b = source_a.replace("mut count via _left", "mut count via _right");
+    let declaration = DeclarationId::new(module.clone(), "Counter".into());
+    let getter_selector = Selector::getter("count").unwrap();
+    let setter_selector = Selector::setter("count").unwrap();
+    let getter = CallableId::new(declaration.clone(), getter_selector.clone(), DispatchSide::Instance);
+    let setter = CallableId::new(declaration.clone(), setter_selector.clone(), DispatchSide::Instance);
+    let surface_key = QueryKey::DeclarationSurface(declaration.clone());
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let first = incremental
+        .update(single_module_input(module.clone(), source_a, 1))
+        .expect("semantic test update should succeed");
+    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
+    let first_surface = first.snapshot.surfaces.get(&declaration).expect("initial Counter surface");
+    let first_property = first_surface
+        .get_stored_property(DispatchSide::Instance, "count")
+        .expect("initial stored-property relationship");
+    assert_eq!(first_property.backing_field.name.as_ref(), "_left");
+    let first_query_fingerprint = incremental
+        .db()
+        .ready_product_fingerprint(&surface_key)
+        .expect("initial declaration-surface query fingerprint");
+    let first_getter_fingerprint = callable_signature_product_fingerprint(
+        first.snapshot.callable_signatures.get(&getter).expect("initial getter signature"),
+        &first.snapshot.store,
+    );
+    let first_setter_fingerprint = callable_signature_product_fingerprint(
+        first.snapshot.callable_signatures.get(&setter).expect("initial setter signature"),
+        &first.snapshot.store,
+    );
+
+    let second = incremental
+        .update(single_module_input(module.clone(), &source_b, 2))
+        .expect("semantic test update should succeed");
+    assert!(!second.snapshot.has_errors(), "updated diagnostics: {:?}", second.snapshot.diagnostics);
+    let second_surface = second.snapshot.surfaces.get(&declaration).expect("updated Counter surface");
+    let second_property = second_surface
+        .get_stored_property(DispatchSide::Instance, "count")
+        .expect("updated stored-property relationship");
+    assert_eq!(second_property.backing_field.name.as_ref(), "_right");
+    assert_ne!(first_property.backing_field, second_property.backing_field, "backing storage identity changes");
+
+    // Both source variants project to the same dispatch surface and accessor signatures.
+    assert_eq!(
+        first_surface.instance.get_callable(&getter_selector),
+        second_surface.instance.get_callable(&getter_selector),
+        "same-typed backing fields preserve the getter projection"
+    );
+    assert_eq!(
+        first_surface.instance.get_callable(&setter_selector),
+        second_surface.instance.get_callable(&setter_selector),
+        "same-typed backing fields preserve the setter projection"
+    );
+    assert_eq!(
+        first_getter_fingerprint,
+        callable_signature_product_fingerprint(
+            second.snapshot.callable_signatures.get(&getter).expect("updated getter signature"),
+            &second.snapshot.store,
+        ),
+        "same-typed backing fields preserve the full getter signature"
+    );
+    assert_eq!(
+        first_setter_fingerprint,
+        callable_signature_product_fingerprint(
+            second.snapshot.callable_signatures.get(&setter).expect("updated setter signature"),
+            &second.snapshot.store,
+        ),
+        "same-typed backing fields preserve the full setter signature"
+    );
+    let second_query_fingerprint = incremental
+        .db()
+        .ready_product_fingerprint(&surface_key)
+        .expect("updated declaration-surface query fingerprint");
+    assert_ne!(
+        first_query_fingerprint,
+        second_query_fingerprint,
+        "the declaration-surface product includes the changed backing relationship"
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_result = cold
+        .update(single_module_input(module, &source_b, 1))
+        .expect("cold semantic test update should succeed");
+    assert!(!cold_result.snapshot.has_errors(), "cold diagnostics: {:?}", cold_result.snapshot.diagnostics);
+    let cold_fingerprint = cold
+        .db()
+        .ready_product_fingerprint(&surface_key)
+        .expect("cold declaration-surface query fingerprint");
+    assert_eq!(second_query_fingerprint, cold_fingerprint, "incremental backing switch matches cold analysis");
+    let cold_surface = cold_result.snapshot.surfaces.get(&declaration).expect("cold Counter surface");
+    assert_eq!(
+        second_surface.get_stored_property(DispatchSide::Instance, "count"),
+        cold_surface.get_stored_property(DispatchSide::Instance, "count"),
+        "incremental backing relationship matches cold analysis"
     );
 }
 

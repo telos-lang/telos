@@ -22,13 +22,9 @@ class SourceLocation {
   }
 
 
-  Self.call(_ line: Int, _ column: Int) -> SourceLocation {
-    SourceLocation.new(line, column)
-  }
-
 
   Self.call(line: Int, column: Int) -> SourceLocation {
-    SourceLocation.new(line, column)
+    SourceLocation(line, column)
   }
 
   /// 1-based line index.
@@ -55,7 +51,7 @@ class LineMap {
   init Self(_ source) {
     let sub = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _text = sub
-    let starts = List<Dynamic>.new()
+    let starts = List<Dynamic>()
     starts.append(0)
     let total = sub.byteCount
     let mut i = 0
@@ -66,7 +62,7 @@ class LineMap {
         if b == 10 {
           starts.append(i + 1)
         } else if b == 13 {
-          if i + 1 < total and sub.rawByteAt(i + 1) == Some(10) {
+          if i + 1 < total and sub.rawByteAt(i + 1) == Option<Int>::Some(10) {
             starts.append(i + 2)
             i = i + 1
           } else {
@@ -79,10 +75,6 @@ class LineMap {
     _lineStarts = starts
   }
 
-
-  Self.call(_ source: Dynamic) -> LineMap {
-    LineMap.new(source)
-  }
 
   /// Translates a [`StringIndex`] or byte offset into a 1-indexed [`SourceLocation`].
   ///
@@ -117,7 +109,7 @@ class LineMap {
       }
       col = col + 1
     }
-    SourceLocation.new(line, col)
+    SourceLocation(line, col)
   }
 }
 

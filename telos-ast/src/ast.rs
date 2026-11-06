@@ -79,6 +79,26 @@ pub enum Statement {
     Export(ExportDecl),
 }
 
+impl Statement {
+    /// Returns the source span of this whole statement.
+    #[allow(deprecated)]
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Class(class) => class.range,
+            Self::Data(data) => data.range,
+            Self::Trait(trait_def) => trait_def.range,
+            Self::Impl(impl_def) => impl_def.range,
+            Self::TypeDefinition(definition) | Self::TypeAlias(definition) => definition.range,
+            Self::Function(function) => function.fn_range,
+            Self::Let(binding) => binding.range,
+            Self::Return(statement) => statement.range,
+            Self::Expr { range, .. } | Self::Break { range } | Self::Continue { range } | Self::Throw { range, .. } => *range,
+            Self::For(statement) => statement.range,
+            Self::Export(export) => export.range,
+        }
+    }
+}
+
 // ── Logical Import / Export / Preamble AST ────────────────────────────────
 
 /// Logical import path (e.g. `geometry.point` or `.point` or `..units`).

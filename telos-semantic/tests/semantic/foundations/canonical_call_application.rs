@@ -160,8 +160,8 @@ class ReflectedResult {}
 
 class Operand {
   init Self() {}
-  +(_ other: Operand) -> DirectResult { DirectResult.new() }
-  +(from other: Operand) -> ReflectedResult { ReflectedResult.new() }
+  +(_ other: Operand) -> DirectResult { DirectResult() }
+  +(from other: Operand) -> ReflectedResult { ReflectedResult() }
 }
 
 class Probe {
@@ -192,12 +192,12 @@ class ReflectedResult {}
 
 class Operand {
   init Self() {}
-  +(from other: Int) -> ReflectedResult { ReflectedResult.new() }
+  +(from other: Int) -> ReflectedResult { ReflectedResult() }
 }
 
 class Probe {
   run() -> ReflectedResult {
-    let right = Operand.new()
+    let right = Operand()
     1 + right
   }
 }
@@ -234,12 +234,12 @@ class ReflectedResult {}
 
 class BaseOperand {
   init Self() {}
-  +(_ other: BaseOperand) -> DirectResult { DirectResult.new() }
+  +(_ other: BaseOperand) -> DirectResult { DirectResult() }
 }
 
 class SubOperand is BaseOperand {
-  init Self() { super.new() }
-  +(from other: BaseOperand) -> ReflectedResult { ReflectedResult.new() }
+  init Self() { super() }
+  +(from other: BaseOperand) -> ReflectedResult { ReflectedResult() }
 }
 
 class Probe {
@@ -273,7 +273,7 @@ class Operand {
 
 class Probe {
   run() -> Int {
-    let right = Operand.new()
+    let right = Operand()
     1 + right
   }
 }
@@ -344,7 +344,7 @@ fn setter_assignment_expression_is_unit_and_keeps_callable() {
         r#"
 class Box {
   _value: Int = 0
-  value { _value }
+  value -> Dynamic { _value }
   value=(_ next: Int) { _value = next }
   run() -> Unit { let result = (self.value = 1) }
 }
@@ -520,7 +520,7 @@ class StreamIterator {
 }
 impl Iterator for StreamIterator { type Item = String }
 class Stream {
-  iterator -> StreamIterator { StreamIterator.new() }
+  iterator -> StreamIterator { StreamIterator() }
 }
 impl Iterable for Stream {
   type Item = String
@@ -569,11 +569,11 @@ fn constructor_keeps_instance_result_when_argument_relation_is_invalid() {
     let fixture = Fixture::new(
         r#"
 class CellNum { init Self(_ value: Int) {} }
-class Probe { run() -> CellNum { CellNum.new("wrong") } }
+class Probe { run() -> CellNum { CellNum("wrong") } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
-    let call = fixture.expression(run, r#"CellNum.new("wrong")"#);
+    let call = fixture.expression(run, r#"CellNum("wrong")"#);
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("CellNum")));
     assert_eq!(call.knowledge.origin(), Some(EvidenceOrigin::ConstructorSemantics));
     assert!(matches!(call.status, AnalysisStatus::Invalid(_)));
@@ -586,11 +586,11 @@ fn constructor_result_keeps_constructor_semantics_origin() {
 class CellNum {
   init Self() {}
 }
-class Probe { run() -> CellNum { CellNum.new() } }
+class Probe { run() -> CellNum { CellNum() } }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
-    let call = fixture.expression(run, "CellNum.new()");
+    let call = fixture.expression(run, "CellNum()");
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("CellNum")));
     assert_eq!(call.knowledge.origin(), Some(EvidenceOrigin::ConstructorSemantics));
 }

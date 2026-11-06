@@ -198,8 +198,8 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         };
         match elaborate_annotation(ctx, &resolver, &annotation) {
             Ok(elaboration) => Some(elaboration),
-            Err(diagnostics) => {
-                for diagnostic in diagnostics {
+            Err(failure) => {
+                for diagnostic in failure.diagnostics {
                     ctx.emit_diagnostic(diagnostic);
                 }
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
@@ -466,8 +466,10 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                 valid = false;
             }
         }
+        let operand_knowledge = operands.iter().map(|operand| operand.knowledge.clone()).collect::<Vec<_>>();
+        let unknown_operand = crate::types::evidence::joined_unknown_reason(&operand_knowledge);
         let Some(element_type) = element_type else {
-            return TypedExpression::unknown(UnknownReason::NoTypeEvidence);
+            return TypedExpression::unknown(unknown_operand.unwrap_or(UnknownReason::NoTypeEvidence));
         };
         let extent_arg = extent.map(|ext| match ctx.store.get(ext) {
             TypeData::Exact(val) => StaticArgument::Value(*val),
@@ -478,7 +480,20 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         let Ok(result_type) = ctx.store.apply_static_form(form, &arguments) else {
             return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
         };
-        let mut result = TypedExpression::established(result_type, EvidenceOrigin::Syntax, literal.range);
+        // A bare `[]` produces no element evidence: its type comes only from
+        // the contextual contract, so it must not publish as syntax evidence.
+        let contextual_only = literal.head.is_none() && inferred_element.is_none();
+        // A literal is only as strong as its weakest element or spread.
+        let operand_assumed = operands
+            .iter()
+            .any(|operand| operand.knowledge.status() == Some(crate::types::evidence::EvidenceStatus::Assumed));
+        let mut result = if contextual_only {
+            TypedExpression::assumed(result_type, EvidenceOrigin::ContextualDerivation, literal.range)
+        } else if operand_assumed {
+            TypedExpression::assumed(result_type, EvidenceOrigin::Syntax, literal.range)
+        } else {
+            TypedExpression::established(result_type, EvidenceOrigin::Syntax, literal.range)
+        };
         super::composition::propagate_required_dependencies(&mut result, &operands);
         result.local_type = super::expression::localize_composite_result(ctx, &result.knowledge, &operands);
         // Fixed slots in a partial outer annotation are contracts too. The
@@ -522,7 +537,7 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
             );
             valid &= application.outcome.is_proven();
         }
-        if valid && let Some(expression) = ctx.current_expression_id() {
+        if valid && unknown_operand.is_none() && let Some(expression) = ctx.current_expression_id() {
             ctx.stage_sequence(
                 SequenceLiteralResolution {
                     source_expression: expression,
@@ -545,7 +560,10 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                 result.publication_dependencies.clone(),
             );
         }
-        if !valid {
+        if let Some(reason) = unknown_operand.clone() {
+            result.knowledge = TypeKnowledge::Unknown(reason);
+            result.local_type = None;
+        } else if !valid {
             result.knowledge = TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause);
             result.local_type = None;
         }

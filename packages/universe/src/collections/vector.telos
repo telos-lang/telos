@@ -4,6 +4,7 @@
 //! with a statically verified element count `N`.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import IndexError
 
 export Vector
 
@@ -41,10 +42,10 @@ native class Vector<T, N: Int> is Collection {
     let mut i = index
     if i < 0 { i = self.size + i }
     if i >= 0 and i < self.size { return self.rawAt(i) }
-    throw IndexError.new("Vector index out of range")
+    throw IndexError("Vector index out of range")
   }
 
-  iterator -> VectorIterator<T, N> = VectorIterator<T, N>.new(self)
+  iterator -> VectorIterator<T, N> = VectorIterator<T, N>(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -97,7 +98,7 @@ native class Vector<T, N: Int> is Collection {
   toArray -> Array<T> = <T>[*self]
 
   toList -> List<T> {
-    let result = List<T>.new()
+    let result = List<T>()
     let mut i = 0
     while i < self.size {
       result.append(self.rawAt(i))
@@ -135,5 +136,5 @@ impl<T, N: Int> CanonicalIterator for VectorIterator<T, N> {
 impl<T, N: Int> CanonicalIterable for Vector<T, N> {
   type Item = T
   type Iterator = VectorIterator<T, N>
-  iterator -> VectorIterator<T, N> = VectorIterator<T, N>.new(self)
+  iterator -> VectorIterator<T, N> = VectorIterator<T, N>(self)
 }

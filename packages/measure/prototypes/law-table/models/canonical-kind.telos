@@ -1,0 +1,54 @@
+trait QuantityKind {
+  Self.canonical -> Self
+  name -> String
+}
+
+trait ProductKind<Rhs> {
+  type Output
+}
+
+data Length()
+data Area()
+data Volume()
+
+impl QuantityKind for Length {
+  Self.canonical -> Length = Length()
+  name -> String { "Length" }
+}
+
+impl QuantityKind for Area {
+  Self.canonical -> Area = Area()
+  name -> String { "Area" }
+}
+
+impl QuantityKind for Volume {
+  Self.canonical -> Volume = Volume()
+  name -> String { "Volume" }
+}
+
+impl ProductKind<Length> for Length { type Output = Area }
+impl ProductKind<Length> for Area { type Output = Volume }
+
+data Q<K>(_ kind: K, _ magnitude: Int)
+where K |= QuantityKind
+
+impl<K> Q<K>
+  where K |= QuantityKind
+{
+  *<R>(_ other: Q<R>) -> Q<<K as ProductKind<R>>::Output>
+    where
+      R |= QuantityKind,
+      K |= ProductKind<R>,
+      <K as ProductKind<R>>::Output |= QuantityKind
+  {
+    Q((<K as ProductKind<R>>::Output).canonical, self.magnitude * other.magnitude)
+  }
+
+  toString -> String { "\(self.magnitude) \(self.kind.name)" }
+}
+
+let length = Q(Length(), 2)
+let area: Q<Area> = length * length
+let volume: Q<Volume> = area * length
+System.print(area)
+System.print(volume)

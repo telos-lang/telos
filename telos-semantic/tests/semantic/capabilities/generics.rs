@@ -83,7 +83,7 @@ class Rule<S, T> {
 
 class Probe {
   Self.make() -> Rule<Source, Bool> {
-    Rule.new |cursor| { cursor.atEnd }
+    Rule(|cursor| { cursor.atEnd })
   }
 }
 "#,
@@ -96,6 +96,31 @@ class Probe {
         "cursor",
         binding().current(known(source).assumed().origin(telos_semantic::EvidenceOrigin::ContextualDerivation)),
     );
+    f.assert_no_error_diagnostics();
+}
+
+/// LAW: an expected sequence family reaches a bracket literal through a generic
+/// parameter, and the phase default still applies without one (TDR-0091).
+#[test]
+fn expected_result_family_selects_bracket_literal_through_generic_parameter() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  Self.id<T>(_ value: T) -> T { value }
+
+  Self.run() -> Unit {
+    let viaList: List<Int> = Probe.id([1])
+    let viaArray: Array<Int> = Probe.id([1])
+    let unexpected = Probe.id([1])
+  }
+}
+"#,
+    );
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    let of_int = |family: &str| crate::semantic::support::applied(family, [crate::semantic::support::nominal("Int")]);
+    f.assert_type(f.binding(run, "viaList").current.ty().expect("list"), of_int("List"));
+    f.assert_type(f.binding(run, "viaArray").current.ty().expect("array"), of_int("Array"));
+    f.assert_type(f.binding(run, "unexpected").current.ty().expect("default"), of_int("Array"));
     f.assert_no_error_diagnostics();
 }
 
@@ -282,7 +307,7 @@ class Result {
 }
 class Probe {
   Self.fixed<T>(_ value: T) -> Result {
-    Result.new()
+    Result()
   }
 
   Self.run(_ value: Int) -> Unit {
@@ -364,7 +389,7 @@ class Probe {
   Self.identity<T>(_ value: T) -> T { value }
 
   Self.run() -> Unit {
-    let value: Animal = Probe.identity(Cat.new())
+    let value: Animal = Probe.identity(Cat())
     let observed = value
   }
 }
@@ -488,20 +513,21 @@ class Probe {
 #[test]
 fn universe_future_preserves_payload_types_through_async_map_then_and_await() {
     let source = format!(
-        "{}\n{}",
+        "from universe.result import Result\n{}\n{}\n{}",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/completion_source.telos")).replace("from .fiber import Future\n", "").replace("from universe.result import Result\n", ""),
         r#"
 class GenericFutureProbe {
   Self.run() -> Unit {
     const created = Future.async(|| { 42 })
     const fromValue = Future.value(42)
-    const pending: Future<Int> = Future.new()
+    const pending: Future<Int> = Future()
     const awaited = created.await
     const mapped = created.map(|value| { "mapped" })
     const chained = created.then(|value| { Future.async(|| { "chained" }) })
     const nested = created.map(|value| { Future.async(|| { 7 }) })
     const unit = Future.async(|| { () })
-    const cs: CompletionSource<Int> = CompletionSource.new()
+    const cs: CompletionSource<Int> = CompletionSource()
     const csFuture = cs.future
     const resolved = cs.tryResolve(100)
     const allProbe = Future.all([created, fromValue])
@@ -552,8 +578,9 @@ class GenericFutureProbe {
 #[test]
 fn universe_future_rejects_incompatible_settlement_chaining_and_recovery() {
     let source = format!(
-        "{}\n{}",
+        "from universe.result import Result\n{}\n{}\n{}",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/completion_source.telos")).replace("from .fiber import Future\n", "").replace("from universe.result import Result\n", ""),
         r#"
 class InvalidFutureProbe {
   Self.run(_ input: Future<Int>, _ cs: CompletionSource<Int>) -> Unit {
@@ -655,7 +682,7 @@ fn generic_pack_query_constructor_preserves_abstract_field_lane() {
         r#"
 data PackQuery<*Goals> { goals: Pack<*Goals> }
 impl<*Goals> PackQuery<*Goals> {
-  Self.of(*goals: Pack<*Goals>) -> Self { PackQuery { goals: goals } }
+  Self.of(*goals: *Goals) -> Self { PackQuery { goals: goals } }
 }
 "#,
     );
@@ -673,13 +700,124 @@ data PackRelationship<*Ts> {
   args: Pack<*(Ts::Map<Wrap>)>,
 }
 impl<*Ts> PackPredicate<*Ts> {
-  call(*args: Pack<*(Ts::Map<Wrap>)>) -> PackRelationship<*Ts> {
+  call(*args: *(Ts::Map<Wrap>)) -> PackRelationship<*Ts> {
     PackRelationship { predicate: self, args: args }
   }
 }
 "#,
     );
     f.assert_no_error_diagnostics();
+}
+
+/// Builds a predicate whose rest parameter uses `lane` as an element contract
+/// while the constructed relationship stores `lane` as a whole Pack lane.
+fn pack_element_contract_fixture(lane: &str) -> Fixture {
+    Fixture::new(&format!(
+        r#"
+type Wrap<T> = List<T>
+data PackPredicate<*Ts>(_ tag: Int)
+data PackRelationship<*Ts> {{
+  predicate: PackPredicate<*Ts>,
+  args: Pack<{lane}>,
+}}
+impl<*Ts> PackPredicate<*Ts> {{
+  call(*args: Pack<{lane}>) -> PackRelationship<*Ts> {{
+    PackRelationship {{ predicate: self, args: args }}
+  }}
+}}
+"#
+    ))
+}
+
+/// LAW: `*args: Pack<...>` declares each entry to be a Pack, so the captured
+/// binding is not the whole lane.
+#[test]
+fn rest_pack_element_contract_is_not_a_whole_lane() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let f = pack_element_contract_fixture("*Ts");
+    assert!(!f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty());
+}
+
+/// LAW: the element-contract rule holds when the lane is a mapped projection.
+#[test]
+fn rest_pack_element_contract_is_not_a_whole_mapped_lane() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let f = pack_element_contract_fixture("*(Ts::Map<Wrap>)");
+    assert!(!f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty());
+}
+
+/// LAW: a bare data component read has the type `self.name` has, so inside
+/// `impl<T>` it carries the impl's `T` and not the declaration's own parameter.
+#[test]
+fn generic_impl_bare_component_read_carries_impl_parameter() {
+    let f = Fixture::new(
+        r#"
+data Node<T> {
+  Empty
+  Entry(_ value: T, _ rest: Node<T>)
+}
+data Seq<T>(nodes: Node<T>, count: Int)
+impl<T> Seq<T> {
+  prepending(_ value: T) -> Self {
+    Seq<T>(nodes: Node<T>::Entry(value, nodes), count: count)
+  }
+  throughSelf(_ value: T) -> Self {
+    Seq<T>(nodes: Node<T>::Entry(value, self.nodes), count: self.count)
+  }
+  rest -> Self {
+    match nodes {
+      Node::Empty => self
+      Node::Entry(_, tail) => Seq<T>(nodes: tail, count: count)
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+/// LAW: a conformance body has a receiver, so a bare name that resolves nowhere
+/// else reaches the implementing type through implicit `self`.
+#[test]
+fn conformance_body_bare_name_reaches_implicit_receiver() {
+    let f = Fixture::new(
+        r#"
+trait Measured {
+  size -> Int
+  sizeAgain() -> Int
+}
+data Box<T>(_ value: T, count: Int)
+impl<T> Box<T> {
+  helper() -> Int { count }
+}
+impl<T> Measured for Box<T> {
+  size -> Int = count
+  sizeAgain() -> Int { helper() }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+/// LAW: implicit `self` in a conformance body does not hide a genuine miss.
+#[test]
+fn conformance_body_unknown_bare_name_stays_unresolved() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let f = Fixture::new(
+        r#"
+trait Measured {
+  size -> Int
+}
+data Box(count: Int)
+impl Measured for Box {
+  size -> Int = missing
+}
+"#,
+    );
+    assert!(!f.diagnostics(DiagnosticCode::NameUnresolved).is_empty());
 }
 
 #[test]
@@ -709,7 +847,7 @@ type Wrap<T> = T | PackVariable<T>
 data OrderedPredicate<*Ts>(_ marker: Int)
 data OrderedRelationship<*Ts> {{ {fields} }}
 impl<*Ts> OrderedPredicate<*Ts> {{
-  call(*args: Pack<*(Ts::Map<Wrap>)>) -> OrderedRelationship<*Ts> {{
+  call(*args: *(Ts::Map<Wrap>)) -> OrderedRelationship<*Ts> {{
     OrderedRelationship {{ {values} }}
   }}
 }}
@@ -734,6 +872,9 @@ impl<*Goals> GoalQuery<*Goals> {
 }
 class QueryProbe {
   Self.run() -> Unit {
+    const empty = GoalQuery.of()
+    const mixed = GoalQuery.of(1, "two")
+  }
 }
 "#,
     );

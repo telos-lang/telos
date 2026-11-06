@@ -9,7 +9,7 @@ data Lens<S, T> private(_ read: (S) -> T, _ replace: (S, T) -> S)
 
 impl<S, T> Lens<S, T> {
 
-  Self.new(get: (S) -> T, set: (S, T) -> S) -> Lens<S, T> {
+  Self.call(get: (S) -> T, set: (S, T) -> S) -> Lens<S, T> {
     Lens<S, T>(get, set)
   }
 
@@ -27,7 +27,7 @@ impl<S, T> Lens<S, T> {
   /// the outer part once, replaces the inner part once, then replaces the
   /// outer part once. It never reads the previous inner value.
   compose<U>(_ other: Lens<T, U>) -> Lens<S, U> {
-    Lens<S, U>.new(
+    Lens<S, U>.call(
       get: |source| { other.get(self.get(source)) },
       set: |source, value| { self.set(source, to: other.set(self.get(source), to: value)) }
     )

@@ -196,7 +196,7 @@ impl<T> Chain<T> {
     self.drop(index).first
   }
 
-  iterator -> ChainIterator<T> = ChainIterator<T>.new(self)
+  iterator -> ChainIterator<T> = ChainIterator<T>(self)
 
   /// Finds the first matching value; no later predicate is evaluated.
   find(_ predicate: (T) -> Bool) -> Option<T> {
@@ -254,21 +254,16 @@ impl<T> Chain<T> {
   ==(_ other: Dynamic) -> Bool {
     if not Chain.hasInstance(other) { return false }
     let mut left: Chain<T> = self
-    let mut right: Chain<T> = other
+    let mut right: Chain<Dynamic> = other
     while true {
-      match left {
-        Chain::Empty => { return right.isEmpty }
-        Chain::Link(a, rest) => {
-          match right {
-            Chain::Link(b, tail) => {
-              if a != b { return false }
-              left = rest
-              right = tail
-            }
-            _ => { return false }
-          }
-        }
+      let leftHead = left.first
+      let rightHead = right.first
+      if leftHead.isNone or rightHead.isNone {
+        return leftHead.isNone and rightHead.isNone
       }
+      if leftHead.unwrap != rightHead.unwrap { return false }
+      left = left.tail
+      right = right.tail
     }
   }
   !=(_ other: Dynamic) -> Bool = not (self == other)
@@ -296,7 +291,7 @@ impl<T> Iterator for ChainIterator<T> {
 impl<T> Iterable for Chain<T> {
   type Item = T
   type Iterator = ChainIterator<T>
-  iterator -> ChainIterator<T> = ChainIterator<T>.new(self)
+  iterator -> ChainIterator<T> = ChainIterator<T>(self)
 }
 
 /// A sequence with a statically required first element.

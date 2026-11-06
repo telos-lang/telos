@@ -75,6 +75,7 @@ impl ImplParameterGraph<'_> {
         match self.store.get(ty) {
             TypeData::Parameter(parameter) => self.forbidden.contains(parameter),
             TypeData::Applied { origin, arguments } => self.contains_type(*origin) || arguments.iter().any(|argument| self.contains_argument(*argument)),
+            TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|argument| self.contains_type(*argument)),
             TypeData::ExactCase { enum_type, .. } => self.contains_type(*enum_type),
             TypeData::Union(members) | TypeData::TypePack(members) | TypeData::TypePackConcat(members) | TypeData::LabeledTypePackConcat(members) => {
                 members.iter().any(|member| self.contains_type(*member))

@@ -19,10 +19,10 @@ native class Error is Object {
   /// Creates a blank `Error` with no message.
 
   init Self() {
-    _message = None
-    _kind = None
-    _cause = None
-    _displaced = None
+    _message = Option<Dynamic>::None
+    _kind = Option<Dynamic>::None
+    _cause = Option<Dynamic>::None
+    _displaced = Option<Dynamic>::None
   }
 
   /// Creates an `Error` initialized with a message string.
@@ -31,9 +31,6 @@ native class Error is Object {
 
   init Self(_ msg) {
     _message = msg
-    _kind = None
-    _cause = None
-    _displaced = None
   }
 
   /// Initializes all metadata fields of this error.
@@ -74,3 +71,5 @@ class UnwrapError is Error {
 
 /// Raised when an asynchronous operation or future times out.
 class TimeoutError is Error {}
+
+export MessageNotUnderstood, UnwrapError, TimeoutError, UseAfterCloseError

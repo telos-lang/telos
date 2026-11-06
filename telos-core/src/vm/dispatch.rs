@@ -1782,7 +1782,14 @@ impl VM {
         let Some(holder) = self.heap.method(method).holder else {
             return Ok(());
         };
-        let instance_class = if self.classes.values().any(|class| *class == holder) {
+        let instance_class = if let Some(instance) = self
+            .classes
+            .values()
+            .copied()
+            .find(|class| *class != holder && self.heap.class(*class).class == holder)
+        {
+            Some(instance)
+        } else if self.classes.values().any(|class| *class == holder) {
             Some(holder)
         } else {
             self.classes.values().copied().find(|class| self.heap.class(*class).class == holder)

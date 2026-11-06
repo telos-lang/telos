@@ -76,11 +76,11 @@ fn bound_subscript_reference_publishes_subscript_family_member() {
         r#"
 class Table {
   [_ index: Int] -> Int { index }
-  [_ index]=(_ value: Int) { value }
+  [_ index: Int]=(_ value: Int) { value }
 }
 class Probe {
   Self.run() -> Int {
-    let table = Table.new()
+    let table = Table()
     let family = &table[_]
     family[1]
   }

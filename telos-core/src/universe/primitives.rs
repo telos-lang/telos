@@ -61,7 +61,7 @@ use crate::primitive::object::{
     object_invariant_exit, object_matches, object_method_for, object_name, object_neq, object_perform_shape, object_responds_to, object_same, object_set_class,
     object_to_string, object_understands,
 };
-use crate::primitive::option::{option_match_shape, some_call, some_new};
+use crate::primitive::option::{option_match_shape, some_call};
 use crate::primitive::ordered_set::{
     ordered_set_class_new, ordered_set_raw_add, ordered_set_raw_at, ordered_set_raw_clear, ordered_set_raw_index_of, ordered_set_raw_insert_at,
     ordered_set_raw_move, ordered_set_raw_remove_at, ordered_set_raw_replace_at, ordered_set_raw_size,
@@ -205,8 +205,8 @@ impl Universe {
         // from `.telos` (no number->string path), so it earns the one new floor
         // binding this unit adds. Delegates to `Value::to_string`.
         primitive!(vm, number_cls, "toString", SignatureKind::Getter, number_to_string);
-        primitive_static!(vm, number_cls, "new", SignatureKind::Method(0), number_class_new);
-        primitive_static!(vm, number_cls, "new", SignatureKind::Method(1), number_class_new);
+        primitive_static!(vm, number_cls, "call", SignatureKind::Method(0), number_class_new);
+        primitive_static!(vm, number_cls, "call", SignatureKind::Method(1), number_class_new);
 
         let int_cls = vm.universe.classes.int_class;
         primitive!(vm, int_cls, "&", SignatureKind::Method(1), int_and);
@@ -220,14 +220,14 @@ impl Universe {
         primitive!(vm, int_cls, "bitCount", SignatureKind::Getter, int_bit_count);
         primitive!(vm, int_cls, "bitLength", SignatureKind::Getter, int_bit_length);
         primitive!(vm, int_cls, "trailingZeros", SignatureKind::Getter, int_trailing_zeros);
-        primitive_static!(vm, int_cls, "new", SignatureKind::Method(0), int_class_new);
-        primitive_static!(vm, int_cls, "new", SignatureKind::Method(1), int_class_new);
+        primitive_static!(vm, int_cls, "call", SignatureKind::Method(0), int_class_new);
+        primitive_static!(vm, int_cls, "call", SignatureKind::Method(1), int_class_new);
         primitive_internal!(vm, int_cls, "rawToStringRadix", SignatureKind::Method(1), int_raw_to_string_radix);
         primitive_static_internal!(vm, int_cls, "rawParse", SignatureKind::Method(2), int_class_raw_parse);
 
         let float_cls = vm.universe.classes.float_class;
-        primitive_static!(vm, float_cls, "new", SignatureKind::Method(0), float_class_new);
-        primitive_static!(vm, float_cls, "new", SignatureKind::Method(1), float_class_new);
+        primitive_static!(vm, float_cls, "call", SignatureKind::Method(0), float_class_new);
+        primitive_static!(vm, float_cls, "call", SignatureKind::Method(1), float_class_new);
         primitive_static!(vm, float_cls, "epsilon", SignatureKind::Getter, float_epsilon);
         primitive_static!(vm, float_cls, "minPositiveSubnormal", SignatureKind::Getter, float_min_positive_subnormal);
         primitive_static!(vm, float_cls, "minNormal", SignatureKind::Getter, float_min_normal);
@@ -261,8 +261,8 @@ impl Universe {
         // Value digest (ADR-0023): the cached djb2 CONTENT hash, so two
         // distinct-handle equal-content strings hash equal (R-INV-1.3).
         primitive!(vm, string_cls, "hash", SignatureKind::Getter, string_hash);
-        primitive_static!(vm, string_cls, "new", SignatureKind::Method(0), string_class_new);
-        primitive_static!(vm, string_cls, "new", SignatureKind::Method(1), string_class_new);
+        primitive_static!(vm, string_cls, "call", SignatureKind::Method(0), string_class_new);
+        primitive_static!(vm, string_cls, "call", SignatureKind::Method(1), string_class_new);
         // U-STRING raw byte-level accessors (ADR-0019 amendment, ADR-0049): minimal
         // native floor for string slicing/indexing — byte length, raw byte read,
         // and UTF-8-aware substring extraction. Not derivable in `.telos` (buffer
@@ -296,8 +296,8 @@ impl Universe {
         primitive_static!(vm, char_cls, "fromCodePoint", SignatureKind::Method(1), char_from_code_point);
 
         let bool_cls = vm.universe.classes.bool_class;
-        primitive_static!(vm, bool_cls, "new", SignatureKind::Method(0), bool_class_new);
-        primitive_static!(vm, bool_cls, "new", SignatureKind::Method(1), bool_class_new);
+        primitive_static!(vm, bool_cls, "call", SignatureKind::Method(0), bool_class_new);
+        primitive_static!(vm, bool_cls, "call", SignatureKind::Method(1), bool_class_new);
         // Sacred selectors (control-flow.md §2–3): registered here as the
         // real send targets; ADR-0018's inliner special-cases literal-block
         // call sites but always deopts to exactly these on override/mismatch.
@@ -336,7 +336,7 @@ impl Universe {
         primitive!(vm, symbol_cls, "hash", SignatureKind::Getter, symbol_hash);
         primitive!(vm, symbol_cls, "isSelector", SignatureKind::Getter, symbol_is_selector);
         primitive!(vm, symbol_cls, "isSelectorPattern", SignatureKind::Getter, symbol_is_selector_pattern);
-        primitive_static!(vm, symbol_cls, "new", SignatureKind::Method(1), symbol_class_new);
+        primitive_static!(vm, symbol_cls, "call", SignatureKind::Method(1), symbol_class_new);
 
         let selector_cls = vm.universe.classes.selector_class;
         primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_call);
@@ -368,7 +368,6 @@ impl Universe {
         // surfaced to `None` at read boundaries only.
         let some_cls = vm.universe.classes.some_class;
         primitive_static!(vm, some_cls, "call", SignatureKind::Method(1), some_call);
-        primitive_static!(vm, some_cls, "new", SignatureKind::Method(1), some_new);
 
         // `match(some:none:)` is installed on the abstract `Option` class so
         // both `Some` and `None` inherit it (values-and-absence.md §3.2). Both
@@ -390,7 +389,7 @@ impl Universe {
         }
 
         let method_cls = vm.universe.classes.method_class;
-        primitive_static!(vm, method_cls, "new", SignatureKind::Method(1), method_class_new);
+        primitive_static!(vm, method_cls, "call", SignatureKind::Method(1), method_class_new);
         primitive!(vm, method_cls, "arity", SignatureKind::Getter, block_arity);
         primitive!(vm, method_cls, "name", SignatureKind::Getter, block_name);
         // `Method` reflection surface (U-CORE-3, ADR-0028): applying a
@@ -464,7 +463,7 @@ impl Universe {
 
         let system_cls = vm.universe.classes.system_class;
         primitive_static!(vm, system_cls, "print", SignatureKind::Method(1), system_class_print);
-        primitive_static!(vm, system_cls, "new", SignatureKind::Method(0), system_class_new);
+        primitive_static!(vm, system_cls, "call", SignatureKind::Method(0), system_class_new);
         // Native ready-queue scheduler seam: public code admits work with
         // `schedule(_)` and drains it with `.telos` `runScheduled`; raw dequeue
         // and scheduler resume remain internal so queued work cannot be stolen
@@ -494,7 +493,7 @@ impl Universe {
         primitive_static_internal!(vm, system_cls, "rawWrite", SignatureKind::Method(1), system_raw_write);
 
         let module_cls = vm.universe.classes.module_class;
-        primitive_static!(vm, module_cls, "new", SignatureKind::Method(0), module_class_new);
+        primitive_static!(vm, module_cls, "call", SignatureKind::Method(0), module_class_new);
         primitive!(vm, module_cls, "doesNotUnderstand", SignatureKind::Method(1), module_does_not_understand);
         primitive!(vm, module_cls, "name", SignatureKind::Getter, module_name);
         primitive!(vm, module_cls, "namespace", SignatureKind::Getter, module_namespace);
@@ -677,11 +676,11 @@ impl Universe {
         // `size`/`at(_:)`/`add(_:)` (`rawSet` is
         // implemented but not yet surfaced, see DEFERRED.md); amortized growth
         // folds into `rawPush` (`Vec::push`'s own doubling), so there is no
-        // separate "grow" primitive. `new()` and `toString` are public
+        // separate "grow" primitive. `call()` and `toString` are public
         // primitives directly, mirroring `String`'s `+(_)` (see the U-LIST
         // return contract for why `toString` is native this unit).
         let list_cls = vm.universe.classes.list_class;
-        primitive_static!(vm, list_cls, "new", SignatureKind::Method(0), list_class_new);
+        primitive_static!(vm, list_cls, "call", SignatureKind::Method(0), list_class_new);
         primitive_static_internal!(vm, list_cls, "rawWithCapacity", SignatureKind::Method(1), list_class_with_capacity);
         primitive_internal!(vm, list_cls, "rawLength", SignatureKind::Getter, list_raw_length);
         primitive_internal!(vm, list_cls, "rawAt", SignatureKind::Method(1), list_raw_at);
@@ -708,7 +707,7 @@ impl Universe {
         // `Iterable` so `Fiber#yield` works mid-iteration (bytes.md §3.1) —
         // do NOT add native combinators here.
         let bytes_cls = vm.universe.classes.bytes_class;
-        primitive_static!(vm, bytes_cls, "new", SignatureKind::Method(1), bytes_class_new);
+        primitive_static!(vm, bytes_cls, "call", SignatureKind::Method(1), bytes_class_new);
         primitive_static_internal!(vm, bytes_cls, "rawFromString", SignatureKind::Method(1), bytes_class_from_string);
         primitive_internal!(vm, bytes_cls, "rawSize", SignatureKind::Getter, bytes_raw_size);
         primitive_internal!(vm, bytes_cls, "rawAt", SignatureKind::Method(1), bytes_raw_at);
@@ -731,7 +730,7 @@ impl Universe {
         // (`at(_)`/`at(_,put:)`/`size`/`includes(_)`/`remove(_)`/`keys`/
         // `values`/`each(_)`/`add(_)`) wraps these in `core.telos`.
         let map_cls = vm.universe.classes.map_class;
-        primitive_static!(vm, map_cls, "new", SignatureKind::Method(0), map_class_new);
+        primitive_static!(vm, map_cls, "call", SignatureKind::Method(0), map_class_new);
         primitive_internal!(vm, map_cls, "rawSize", SignatureKind::Getter, map_raw_size);
         primitive_internal!(vm, map_cls, "rawGet", SignatureKind::Method(1), map_raw_get);
         primitive_internal!(vm, map_cls, "rawPut", SignatureKind::Method(2), map_raw_put);
@@ -741,7 +740,7 @@ impl Universe {
         primitive_internal!(vm, map_cls, "rawValueAt", SignatureKind::Method(1), map_raw_value_at);
 
         let set_cls = vm.universe.classes.set_class;
-        primitive_static!(vm, set_cls, "new", SignatureKind::Method(0), set_class_new);
+        primitive_static!(vm, set_cls, "call", SignatureKind::Method(0), set_class_new);
         primitive_internal!(vm, set_cls, "rawSize", SignatureKind::Getter, set_raw_size);
         primitive_internal!(vm, set_cls, "rawAdd", SignatureKind::Method(1), set_raw_add);
         primitive_internal!(vm, set_cls, "rawHas", SignatureKind::Method(1), set_raw_has);
@@ -749,7 +748,7 @@ impl Universe {
         primitive_internal!(vm, set_cls, "rawAt", SignatureKind::Method(1), set_raw_at);
 
         let mutable_bag_cls = vm.universe.classes.mutable_bag_class;
-        primitive_static!(vm, mutable_bag_cls, "new", SignatureKind::Method(0), mutable_bag_class_new);
+        primitive_static!(vm, mutable_bag_cls, "call", SignatureKind::Method(0), mutable_bag_class_new);
         primitive_internal!(vm, mutable_bag_cls, "rawSize", SignatureKind::Getter, mutable_bag_raw_size);
         primitive_internal!(vm, mutable_bag_cls, "rawDistinctCount", SignatureKind::Getter, mutable_bag_raw_distinct_count);
         primitive_internal!(vm, mutable_bag_cls, "rawCount", SignatureKind::Method(1), mutable_bag_raw_count);
@@ -760,7 +759,7 @@ impl Universe {
         primitive_internal!(vm, mutable_bag_cls, "rawClear", SignatureKind::Getter, mutable_bag_raw_clear);
 
         let indexed_dict_cls = vm.universe.classes.indexed_dict_class;
-        primitive_static!(vm, indexed_dict_cls, "new", SignatureKind::Method(0), indexed_dict_class_new);
+        primitive_static!(vm, indexed_dict_cls, "call", SignatureKind::Method(0), indexed_dict_class_new);
         primitive_internal!(vm, indexed_dict_cls, "rawSize", SignatureKind::Getter, indexed_dict_raw_size);
         primitive_internal!(vm, indexed_dict_cls, "rawPut", SignatureKind::Method(2), indexed_dict_raw_put);
         primitive_internal!(vm, indexed_dict_cls, "rawKeyAt", SignatureKind::Method(1), indexed_dict_raw_key_at);
@@ -772,7 +771,7 @@ impl Universe {
         primitive_internal!(vm, indexed_dict_cls, "rawClear", SignatureKind::Getter, indexed_dict_raw_clear);
 
         let ordered_set_cls = vm.universe.classes.ordered_set_class;
-        primitive_static!(vm, ordered_set_cls, "new", SignatureKind::Method(0), ordered_set_class_new);
+        primitive_static!(vm, ordered_set_cls, "call", SignatureKind::Method(0), ordered_set_class_new);
         primitive_internal!(vm, ordered_set_cls, "rawSize", SignatureKind::Getter, ordered_set_raw_size);
         primitive_internal!(vm, ordered_set_cls, "rawAdd", SignatureKind::Method(1), ordered_set_raw_add);
         primitive_internal!(vm, ordered_set_cls, "rawAt", SignatureKind::Method(1), ordered_set_raw_at);
@@ -784,7 +783,7 @@ impl Universe {
         primitive_internal!(vm, ordered_set_cls, "rawClear", SignatureKind::Getter, ordered_set_raw_clear);
 
         let bag_cls = vm.universe.classes.bag_class;
-        primitive_static!(vm, bag_cls, "new", SignatureKind::Method(0), bag_class_new);
+        primitive_static!(vm, bag_cls, "call", SignatureKind::Method(0), bag_class_new);
         primitive_internal!(vm, bag_cls, "rawSize", SignatureKind::Getter, bag_raw_size);
         primitive_internal!(vm, bag_cls, "rawDistinctCount", SignatureKind::Getter, bag_raw_distinct_count);
         primitive_internal!(vm, bag_cls, "rawCount", SignatureKind::Method(1), bag_raw_count);
@@ -793,7 +792,7 @@ impl Universe {
         primitive_internal!(vm, bag_cls, "rawKeys", SignatureKind::Getter, bag_raw_keys);
 
         let bijection_cls = vm.universe.classes.bijection_class;
-        primitive_static!(vm, bijection_cls, "new", SignatureKind::Method(0), bijection_class_new);
+        primitive_static!(vm, bijection_cls, "call", SignatureKind::Method(0), bijection_class_new);
         primitive_internal!(vm, bijection_cls, "rawSize", SignatureKind::Getter, bijection_raw_size);
         primitive_internal!(vm, bijection_cls, "rawGet", SignatureKind::Method(1), bijection_raw_get);
         primitive_internal!(vm, bijection_cls, "rawAssociate", SignatureKind::Method(2), bijection_raw_associate);
@@ -847,11 +846,11 @@ impl Universe {
         primitive!(vm, error_cls, "message", SignatureKind::Getter, error_message);
         primitive!(vm, error_cls, "raise", SignatureKind::Method(0), error_raise);
 
-        // `Fiber` (U-FIBER, ADR-0030): `new(_)` builds; `call`/`try` (arity
+        // `Fiber` (U-FIBER, ADR-0030): `call(_)` builds; `call`/`try` (arity
         // 0 or 1) resume; `yield`/`current`/`abort` are class-side (sent to
         // `Fiber` itself, not an instance).
         let fiber_cls = vm.universe.classes.fiber_class;
-        primitive_static!(vm, fiber_cls, "new", SignatureKind::Method(1), fiber_new);
+        primitive_static!(vm, fiber_cls, "call", SignatureKind::Method(1), fiber_new);
         primitive!(vm, fiber_cls, "call", SignatureKind::Method(0), fiber_call);
         primitive!(vm, fiber_cls, "call", SignatureKind::Method(1), fiber_call);
         primitive!(vm, fiber_cls, "try", SignatureKind::Method(0), fiber_try);

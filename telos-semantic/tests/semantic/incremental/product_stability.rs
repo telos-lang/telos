@@ -615,26 +615,6 @@ fn diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit() {
 }
 
 #[test]
-fn cross_module_method_without_result_annotation_is_rejected() {
-    let (provider_module, _middle_module, _consumer_module) = layered_modules();
-    let provider = "class Api { Self.value() { \"one\" } }\nexport Api\n";
-    let middle = "import stable_a.Api\nclass Middle { Self.value() -> String { Api.value() } }\nexport Middle\n";
-    let consumer = "import stable_b.Middle\nclass Top { Self.read() -> String { Middle.value() } }\n";
-    let mut session = SemanticWorkspaceSession::new();
-    let update = session
-        .update(layered_input(provider, middle, consumer, 1))
-        .expect("semantic test update should succeed");
-    assert!(
-        update.snapshot.has_errors(),
-        "a cross-module callable result must be declared at its source"
-    );
-    assert!(update.snapshot.callable_analyses.contains_key(&CallableId::new(
-        DeclarationId::new(provider_module, "Api".into()),
-        Selector::method("value", []).unwrap(),
-        DispatchSide::Class,
-    )));
-}
-#[test]
 fn callable_body_product_owns_tail_return_diagnostics() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
@@ -941,7 +921,7 @@ fn field_mutability_edit_invalidates_field_and_write_products() {
     let mut session = SemanticWorkspaceSession::new();
     let source = |mutable: bool| {
         format!(
-            "class Store {{\n  {}_value: Int = 0\n  write() {{ _value = 1 }}\n}}\nclass Unrelated {{\n  Self.stable() -> Int {{ 7 }}\n}}\n",
+            "class Store {{\n  {}_value: Int = 0\n  write() -> Dynamic {{ _value = 1 }}\n}}\nclass Unrelated {{\n  Self.stable() -> Int {{ 7 }}\n}}\n",
             if mutable { "mut " } else { "" }
         )
     };

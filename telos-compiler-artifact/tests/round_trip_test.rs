@@ -526,14 +526,14 @@ fn complete_compiler_artifact_round_trips_through_binary_container() {
     assert!(!encoded.is_empty());
     assert_eq!(&encoded[0..6], b"TELOSC");
 
-    let view = TeloscContainerView::parse(&encoded, &ValidationLimits::default()).expect("parse encoded container");
+    let view = telos_compiler_artifact::container::TeloscContainerView::parse(&encoded, &ValidationLimits::default()).expect("parse encoded container");
     assert_eq!(
         view.directory()
             .iter()
             .find(|entry| entry.kind == telos_compiler_artifact::section::SectionKind::SemanticWorld)
             .expect("semantic world section")
             .schema_version,
-        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V9
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V10
     );
 
     let limits = ValidationLimits::default();
@@ -925,6 +925,7 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
             visibility: telos_compiler_artifact::semantic::aggregates::VisibilityV1::Public,
             source: None,
         }],
+        stored_properties: vec![],
     });
     assert_v4_validation_matches_projected_v3(&bad_dispatch, "dispatch surface has an empty field name", false);
 

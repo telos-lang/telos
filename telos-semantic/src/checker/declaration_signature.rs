@@ -220,6 +220,15 @@ pub(crate) enum CallableSyntaxRef<'a> {
 }
 
 impl<'a> CallableSyntaxRef<'a> {
+    pub(crate) fn dispatch_side(&self) -> DispatchSide {
+        match self {
+            CallableSyntaxRef::Method(method) => super::declaration::syntax_side(method.side),
+            CallableSyntaxRef::Getter(getter) => super::declaration::syntax_side(getter.side),
+            CallableSyntaxRef::Setter(setter) => super::declaration::syntax_side(setter.side),
+            CallableSyntaxRef::Index(index) => super::declaration::syntax_side(index.side),
+        }
+    }
+
     pub(crate) fn implementation(&self) -> telos_common::modifier::ImplementationKind {
         match self {
             CallableSyntaxRef::Method(method) => method.implementation,
@@ -598,51 +607,6 @@ fn declaration_type_level_bindings(ctx: &mut CheckingContext<'_>, owner: &Declar
         .into_iter()
         .map(|(name, parameter_id)| (name, type_level_binding_for_parameter(ctx.store, parameter_id)))
         .collect()
-}
-
-fn canonical_core_class_new_callable() -> CallableId {
-    CallableId::new(
-        crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Class),
-        Selector::method("new", Vec::new()).expect("root Class.new selector must be valid"),
-        DispatchSide::Instance,
-    )
-}
-
-/// Canonical declaration for the root `Class.new()` allocator behavior.
-///
-/// The member is inherited by class objects through ordinary instance-side
-/// dispatch on `Class`; its constructor result is receiver-specialized `Self`.
-/// Standalone checker contexts project this declaration into dispatch, while
-/// workspace sessions also retain it in `CallableSignatureTable`.
-pub(crate) fn canonical_core_class_new_signature(store: &mut crate::types::store::TypeStore) -> CallableSemanticSignature {
-    let callable = canonical_core_class_new_callable();
-    let owner = callable.declaration_owner().clone();
-    let selector = callable.selector.clone();
-    let self_type = store.self_type(crate::types::parameter::SelfTypeTerm {
-        owner: owner.clone(),
-        side: DispatchSide::Instance,
-        role: crate::types::parameter::SelfRole::InstanceType,
-    });
-    let knowledge = TypeKnowledge::established(self_type, EvidenceOrigin::ConstructorSemantics);
-    CallableSemanticSignature {
-        callable,
-        owner,
-        side: DispatchSide::Instance,
-        selector,
-        generics: None,
-        parameters: Vec::<CallableParameterSemantic>::new().into_boxed_slice(),
-        declared_return: DeclaredTypeFact::from_knowledge_with_basis(&knowledge, DeclaredTypeBasis::ConstructorSemantics),
-        return_validation: crate::signature::ReturnContractValidation::NotApplicable,
-        inferred_return: None,
-        source: None,
-        implementation: telos_common::modifier::ImplementationKind::Telos,
-        native_id: None,
-        effects: telos_native_meta::EffectSpec::Unknown,
-        raises: telos_native_meta::RaisesSpec::Unknown,
-        flow: telos_native_meta::ReturnFlowSpec::Value,
-        lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
-        static_call_contract: StaticCallContract::RuntimeOrdinary,
-    }
 }
 
 pub(crate) fn field_id_for_member(owner: &DeclarationId, member: &ClassMember) -> Option<FieldId> {
@@ -1068,23 +1032,13 @@ fn signature_for_callable_syntax(
                 .map(|(index, parameter)| parameter_fact(ctx, &callable, index, parameter, &method_resolver, &member_site, UnknownReason::NoTypeEvidence))
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
-            let declared_return = if callable == canonical_core_class_new_callable()
-                && generic_signature.is_none()
-                && parameters.is_empty()
-                && method.return_annotation.is_none()
-            {
-                // Source publication supplies the allocator body without replacing
-                // the existing canonical receiver-specialized constructor contract.
-                canonical_core_class_new_signature(ctx.store).declared_return
-            } else {
-                annotation_fact(
-                    ctx,
-                    &method_resolver,
-                    &member_site,
-                    method.return_annotation.as_ref(),
-                    UnknownReason::UnannotatedDeclaration,
-                )
-            };
+            let declared_return = annotation_fact(
+                ctx,
+                &method_resolver,
+                &member_site,
+                method.return_annotation.as_ref(),
+                UnknownReason::UnannotatedDeclaration,
+            );
             (generic_signature, parameters, declared_return)
         }
         CallableSyntaxRef::Getter(getter) => {
@@ -1430,7 +1384,6 @@ pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner
     if let ClassMember::Initializer(initializer) = member {
         return semantic_signature_for_initializer(ctx, owner, initializer);
     }
-
     let declared_side = super::declaration::member_side(member);
     let syntax = match member {
         ClassMember::Method(m) => CallableSyntaxRef::Method(m),

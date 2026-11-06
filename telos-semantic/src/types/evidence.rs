@@ -236,7 +236,7 @@ pub fn join_type_knowledge(store: &mut super::store::TypeStore, inputs: impl Int
     joined
 }
 
-fn joined_unknown_reason(inputs: &[TypeKnowledge]) -> Option<UnknownReason> {
+pub(crate) fn joined_unknown_reason(inputs: &[TypeKnowledge]) -> Option<UnknownReason> {
     inputs
         .iter()
         .filter_map(|knowledge| match knowledge {

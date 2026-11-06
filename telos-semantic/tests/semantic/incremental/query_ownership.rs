@@ -434,11 +434,11 @@ fn declaration_surface_reports_exact_missing_computed_signature_owner() {
 }
 
 #[test]
-fn partial_source_signature_is_canonical_and_body_depends_on_it() {
+fn source_signature_is_canonical_and_body_depends_on_it() {
     let module = module_id();
     let source = r#"
 class Api {
-  Self.value(_ input) -> Int { 1 }
+  Self.value(_ input: Int) -> Int { 1 }
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -457,9 +457,9 @@ class Api {
         .db()
         .product(&signature_key)
         .and_then(|product| product.as_callable_signature())
-        .expect("partial declaration must publish a canonical callable signature");
+        .expect("declaration must publish a canonical callable signature");
     assert_eq!(signature.parameter_count(), 1);
-    assert!(signature.parameters[0].declared_type.is_unknown());
+    assert!(signature.parameters[0].declared_type.canonical_type().is_some());
 
     let body_dependencies = dependency_keys(&session, &body_key);
     assert!(body_dependencies.contains(&signature_key));

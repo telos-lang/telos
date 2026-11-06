@@ -161,20 +161,20 @@ fn source_type_members_publish_checked_signatures_without_changing_namespace_sel
     let first_preserve = initial.snapshot.type_member_declarations.get(&preserve).expect("published Preserve");
     let shape_decl = DeclarationId::new(module.clone(), "Shape".into());
     let shape_form = initial.snapshot.declarations.form(&shape_decl).expect("Shape declaration form");
-    let shape = initial.snapshot.store.kind_of(shape_form);
+    let shape = telos_semantic::types::type_member::TypeMemberDomain::ValueType(shape_form);
     assert_eq!(
         first_transform.signature.parameters[0].domain,
-        telos_semantic::types::type_member::TypeMemberDomain::Kind(shape)
+        shape
     );
     assert_eq!(
         first_transform.signature.result_domain,
-        telos_semantic::types::type_member::TypeMemberDomain::Kind(shape)
+        shape
     );
     let wrong_domain_form = initial.snapshot.declarations.form(&owner).expect("ordinary Type-domain owner form");
     let mut store = (*initial.snapshot.store).clone();
     assert!(matches!(
         validate_type_member_arguments(&mut store, &first_transform.signature, &[TypeMemberArgument::Type(wrong_domain_form)]),
-        Err(TypeMemberApplicationError::ArgumentDomainMismatch { index: 0, expected, .. }) if expected == telos_semantic::types::type_member::TypeMemberDomain::Kind(shape)
+        Err(TypeMemberApplicationError::ArgumentDomainMismatch { index: 0, expected, .. }) if expected == shape
     ));
 
     let surface = initial.snapshot.associated_surfaces.surfaces.get(&owner).expect("Geometry associated surface");
@@ -341,8 +341,8 @@ fn alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysi
     use telos_semantic::diagnostic::DiagnosticCode;
 
     let module = module();
-    let source_a = "data Shape { Scalar }\ndata Other { Point }\ndata Tensor<T: Type, S: Shape>()\ntype V: Type = Tensor<Int, Shape::Scalar>\ntype Unrelated = Int\n";
-    let source_b = "data Shape { Scalar }\ndata Other { Point }\ndata Tensor<T: Type, S: Other>()\ntype V: Type = Tensor<Int, Shape::Scalar>\ntype Unrelated = Int\n";
+    let source_a = "data Tensor<T: Type, S: Int>()\ntype V: Type = Tensor<Int, 3>\ntype Unrelated = Int\n";
+    let source_b = "data Tensor<T: Type, S: Bool>()\ntype V: Type = Tensor<Int, 3>\ntype Unrelated = Int\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), source_a, 1))
@@ -370,50 +370,41 @@ fn alias_application_tracks_nominal_header_domain_edits_and_matches_cold_analysi
 }
 
 #[test]
-fn static_case_catalog_distinguishes_singleton_from_empty_constructor() {
-    use telos_common::selector::Selector;
-    use telos_semantic::identity::StaticDomainDeclarationId;
+fn data_cases_distinguish_singleton_from_empty_constructor() {
+    use telos_semantic::identity::VariantId;
 
     let module = module();
-    let source = "data Shape { Scalar; Empty() }\ntype DefaultShape: Shape = Shape::Scalar\ntype EmptyShape: Shape = Shape::Empty()\n";
+    let source = "data Shape { Scalar; Empty() }\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
     assert!(!result.snapshot.has_errors(), "diagnostics: {:?}", result.snapshot.diagnostics);
-    let domain = StaticDomainDeclarationId::Nominal(DeclarationId::new(module.clone(), "Shape".into()));
-    let catalog = result.snapshot.static_case_catalogs.get(&domain).expect("published catalog");
-    assert!(catalog.select(&Selector::getter("Scalar").unwrap()).is_some());
-    assert!(catalog.select(&Selector::method("Empty", []).unwrap()).is_some());
-    assert!(catalog.select(&Selector::getter("Empty").unwrap()).is_none());
-    let empty = catalog.select(&Selector::method("Empty", []).unwrap()).unwrap();
-    assert!(
-        result.snapshot.static_case_signatures.contains_key(&empty.id),
-        "zero-arity constructor still requires a checked signature"
-    );
-    assert!(result.snapshot.type_aliases.contains_key(&DeclarationId::new(module, "EmptyShape".into())));
+    let owner = DeclarationId::new(module, "Shape".into());
+    let singleton = VariantId::new(owner.clone(), Selector::getter("Scalar").unwrap());
+    let empty = VariantId::new(owner.clone(), Selector::method("Empty", []).unwrap());
+    let table = &result.snapshot.enum_semantics;
+    assert!(table.variant_info(&singleton).unwrap().constructor.is_none());
+    assert!(table.variant_info(&empty).unwrap().constructor.as_ref().is_some_and(|signature| signature.parameters.is_empty()));
+    assert!(table.variant_info(&VariantId::new(owner, Selector::getter("Empty").unwrap())).is_none());
 }
 
 #[test]
-fn recursive_static_domain_payload_depends_on_the_domain_header_only() {
-    use telos_common::selector::Selector;
-    use telos_semantic::identity::StaticDomainDeclarationId;
+fn recursive_data_case_payload_resolves_its_owner() {
+    use telos_common::selector::SelectorSlot;
+    use telos_semantic::identity::VariantId;
 
     let module = module();
     let source = "data Tree { Leaf; Branch(_ subtree: Tree) }\n";
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
-    assert!(
-        !result.snapshot.has_errors(),
-        "recursive domain payload should be legal: {:?}",
-        result.snapshot.diagnostics
-    );
-    let domain = StaticDomainDeclarationId::Nominal(DeclarationId::new(module, "Tree".into()));
-    let catalog = result.snapshot.static_case_catalogs.get(&domain).expect("Tree case catalog");
-    let branch = catalog
-        .select(&Selector::method("Branch", [telos_common::selector::SelectorSlot::Positional]).unwrap())
-        .unwrap();
-    assert!(result.snapshot.static_case_signatures.contains_key(&branch.id));
+    assert!(!result.snapshot.has_errors(), "diagnostics: {:?}", result.snapshot.diagnostics);
+    let owner = DeclarationId::new(module, "Tree".into());
+    let branch = VariantId::new(owner.clone(), Selector::method("Branch", [SelectorSlot::Positional]).unwrap());
+    let signature = result.snapshot.enum_semantics.variant_info(&branch).expect("Branch variant").constructor.as_ref().expect("constructor");
+    assert_eq!(signature.parameters.len(), 1);
+    let tree = result.snapshot.declarations.form(&owner).expect("Tree form");
+    assert_eq!(signature.parameters[0].declared_type.canonical_type(), Some(tree));
 }
 
 #[test]
@@ -478,12 +469,11 @@ fn associated_generic_static_case_signature_dependencies_join_the_cycle_graph() 
 }
 
 #[test]
-fn static_case_rename_invalidates_alias_and_matches_cold_analysis() {
-    use telos_semantic::diagnostic::DiagnosticCode;
-
-    let module = module();
-    let before = "data Shape { Scalar }\ntype DefaultShape: Shape = Shape::Scalar\n";
-    let after = "data Shape { Vector }\ntype DefaultShape: Shape = Shape::Scalar\n";
+fn data_case_rename_invalidates_constant_and_matches_cold_analysis() {
+    use telos_semantic::static_constant::StaticConstantId;
+    let module = ModuleId::universe_root();
+    let before = "data Shape { Scalar }\nconst DefaultShape: Shape = Shape::Scalar\n";
+    let after = "data Shape { Vector }\nconst DefaultShape: Shape = Shape::Scalar\n";
     let mut incremental = SemanticWorkspaceSession::new();
     assert!(
         !incremental
@@ -500,8 +490,9 @@ fn static_case_rename_invalidates_alias_and_matches_cold_analysis() {
         .expect("semantic test update should succeed");
     let codes = |snapshot: &telos_semantic::SemanticSnapshot| snapshot.all_diagnostics().map(|diagnostic| diagnostic.code).collect::<Vec<_>>();
     assert_eq!(codes(&updated.snapshot), codes(&cold.snapshot));
-    assert!(codes(&updated.snapshot).contains(&DiagnosticCode::AnnotationUnresolved));
-    assert!(!updated.snapshot.type_aliases.contains_key(&DeclarationId::new(module, "DefaultShape".into())));
+    assert!(updated.snapshot.has_errors(), "removed case must be rejected");
+    let constant = StaticConstantId::new(module, "DefaultShape");
+    assert!(updated.snapshot.static_constant(&constant).is_none_or(|product| !product.is_successful()));
 }
 
 #[test]
@@ -704,71 +695,30 @@ fn wrong_user_static_domain_argument_is_rejected() {
 }
 
 #[test]
-fn associated_static_domain_case_edit_invalidates_and_matches_cold_analysis() {
-    use std::sync::Arc;
-
+fn associated_data_case_edit_invalidates_and_matches_cold_analysis() {
     let module = module();
     let source_a = "data Packet(bytes: Int)\nimpl Packet { data State { Unread; Parsed } }\nclass Geometry { type Keep<T: Type>: Type }\n";
     let source_b = "data Packet(bytes: Int)\nimpl Packet { data State { Unread; Ready } }\nclass Geometry { type Keep<T: Type>: Type }\n";
     let mut incremental = SemanticWorkspaceSession::new();
-    let first = incremental
-        .update(single_module_input(module.clone(), source_a, 1))
-        .expect("semantic test update should succeed");
+    let first = incremental.update(single_module_input(module.clone(), source_a, 1)).expect("initial analysis");
     assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
-
     let packet = DeclarationId::new(module.clone(), "Packet".into());
-    let state = telos_semantic::identity::AssociatedStaticDomainDeclarationId::new(packet.clone(), "State");
-    let first_state = first.snapshot.associated_static_domains.get(&state).expect("initial State product");
+    let state = DeclarationId::new(module.clone(), "Packet::State".into());
+    let first_state = first.snapshot.enum_semantics.enum_info(&state).expect("initial associated data");
     let geometry = DeclarationId::new(module.clone(), "Geometry".into());
-    let keep =
-        telos_semantic::types::type_member::TypeMemberDeclarationId::new(geometry, telos_semantic::types::type_member::TypeMemberSelector::named("Keep"));
+    let keep = telos_semantic::types::type_member::TypeMemberDeclarationId::new(geometry, telos_semantic::types::type_member::TypeMemberSelector::named("Keep"));
     let first_keep = first.snapshot.type_member_declarations.get(&keep).expect("unrelated Keep product");
 
-    let updated = incremental
-        .update(single_module_input(module.clone(), source_b, 2))
-        .expect("semantic test update should succeed");
+    let updated = incremental.update(single_module_input(module.clone(), source_b, 2)).expect("updated analysis");
     assert!(!updated.snapshot.has_errors(), "updated diagnostics: {:?}", updated.snapshot.diagnostics);
-    let updated_state = updated.snapshot.associated_static_domains.get(&state).expect("updated State product");
-    assert!(
-        !Arc::ptr_eq(first_state, updated_state),
-        "case edit must recompute its associated-domain product"
-    );
-    assert_ne!(first_state, updated_state, "renamed case must alter the published constructor set");
-    assert_eq!(
-        first_keep.signature,
-        updated.snapshot.type_member_declarations.get(&keep).expect("updated Keep product").signature,
-        "an unrelated member's checked signature must remain unchanged"
-    );
+    let updated_state = updated.snapshot.enum_semantics.enum_info(&state).expect("updated associated data");
+    assert_ne!(first_state.variants, updated_state.variants, "case rename changes published variants");
+    assert_eq!(first_keep.signature, updated.snapshot.type_member_declarations.get(&keep).expect("Keep product").signature);
 
-    let mut cold = SemanticWorkspaceSession::new();
-    let cold_result = cold
-        .update(single_module_input(module.clone(), source_b, 1))
-        .expect("semantic test update should succeed");
-    assert!(!cold_result.snapshot.has_errors(), "cold diagnostics: {:?}", cold_result.snapshot.diagnostics);
-    let constructor_facts = |snapshot: &telos_semantic::SemanticSnapshot,
-                             product: &telos_semantic::db::product::AssociatedStaticDomainDeclarationProduct| {
-        product
-            .constructors
-            .iter()
-            .map(|constructor| {
-                let metadata = snapshot.store.static_constructor(*constructor).expect("constructor metadata");
-                (metadata.declaration.clone(), metadata.case_name.clone(), metadata.parameter_kinds.clone())
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        constructor_facts(&updated.snapshot, updated_state),
-        constructor_facts(
-            &cold_result.snapshot,
-            cold_result.snapshot.associated_static_domains.get(&state).expect("cold State product")
-        ),
-        "store-local constructor ids must materialize to the same stable declaration facts"
-    );
-    assert_eq!(
-        updated.snapshot.associated_surfaces.surfaces.get(&packet),
-        cold_result.snapshot.associated_surfaces.surfaces.get(&packet),
-        "associated namespace must match cold analysis after the case edit"
-    );
+    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, source_b, 1)).expect("cold analysis");
+    assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
+    assert_eq!(updated_state.variants, cold.snapshot.enum_semantics.enum_info(&state).expect("cold associated data").variants);
+    assert_eq!(updated.snapshot.associated_surfaces.surfaces.get(&packet), cold.snapshot.associated_surfaces.surfaces.get(&packet));
 }
 
 #[test]

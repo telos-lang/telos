@@ -86,6 +86,12 @@ pub enum OperationalNode {
     ReadStaticConstant(telos_modules::linker::SymbolId),
     WriteLocal(u32, Box<OperationalNode>),
     TypeForm(crate::types::id::TypeId),
+    /// A checked compiler-owned proof predicate. It carries only the canonical
+    /// symbolic goal; evaluation-time proof evidence is captured separately.
+    ProofPredicate {
+        goal: crate::checker::proof_predicate::ProofPredicateGoal,
+        result_type: crate::types::id::TypeId,
+    },
     Binary {
         op: StaticBinaryOp,
         left: Box<OperationalNode>,
@@ -352,6 +358,8 @@ pub struct CheckedStaticBody {
     /// Owner-local definitions for every frozen rigid referenced by these proofs.
     pub local_proof_graph: Arc<crate::types::proof::CallableProofGraph>,
     pub static_iteration_lanes: Arc<crate::checker::static_iteration::StaticIterationLaneResolutionIndex>,
+    /// Exact expression, nested-lane, and proof products by static iteration path.
+    pub static_iteration_products: Arc<crate::checker::static_iteration::StaticIterationScopedProductIndex>,
     pub proof_predicates: Arc<crate::checker::proof_predicate::ProofPredicateResolutionIndex>,
     pub parameter_bindings: Arc<BTreeMap<u32, BindingId>>,
     pub kinded_parameters: Arc<BTreeMap<u32, TypeParameterId>>,

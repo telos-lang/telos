@@ -1146,7 +1146,7 @@ impl VM {
     pub(crate) fn bind_native_error_constructors(&mut self) {
         let error = self.universe.classes.error_class;
         let error_meta = self.heap.class(error).class;
-        let constructors = ["new()", "new(_)"]
+        let constructors = ["call()", "call(_)"]
             .into_iter()
             .filter_map(|selector| {
                 let symbol = self.interner.intern(selector);
@@ -1171,7 +1171,7 @@ impl VM {
 
         let class = self.universe.classes.use_after_close_error_class;
         let metaclass = self.heap.class(class).class;
-        let selector = self.interner.intern("new(_)");
+        let selector = self.interner.intern("call(_)");
         if !self.heap.class(metaclass).methods.contains_key(&selector) {
             let method = crate::method::MethodObject::new_positional_primitive(
                 selector,

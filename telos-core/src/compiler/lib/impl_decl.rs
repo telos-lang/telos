@@ -223,7 +223,17 @@ impl<'vm> Compiler<'vm> {
                 let side = if is_class_side { DispatchSide::Class } else { DispatchSide::Instance };
 
                 // Validate that generated selector and side match the target-owned CallableId
-                if expected_callable.selector.encode() != selector || expected_callable.side != side {
+                // The semantic CallableId names a method by its fixed slots only
+                // (rest parameters carry no `SelectorSlot`), while the runtime
+                // selector spells rest slots as `*`/`**`/`***`. Compare the
+                // structural identity, not the runtime spelling.
+                let structural_selector = if rest.is_some() {
+                    let labels: Vec<Option<String>> = method_def.params.iter().filter(|p| !p.is_rest()).map(|p| p.label.clone()).collect();
+                    encode_selector(&method_def.name, &labels, sig_kind)
+                } else {
+                    selector.clone()
+                };
+                if expected_callable.selector.encode() != structural_selector || expected_callable.side != side {
                     return Err(CompilerError::ImplCallableMismatch(range));
                 }
 

@@ -25,7 +25,7 @@ impl<*Ts> Predicate<*Ts> {
 
   /// Applies typed arguments to create a relationship goal.
   call(
-    *args: Pack<*(Ts::Map<Term>)>
+    *args: *(Ts::Map<Term>)
   ) -> Relationship<*Ts> {
     Relationship<*Ts>(
       predicate: self,

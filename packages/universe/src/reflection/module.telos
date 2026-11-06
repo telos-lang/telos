@@ -15,7 +15,7 @@ from .package_object import Package
 native primitive class Module is Object {
   /// Allocates a new empty module instance.
 
-  native Self.new() -> Module
+  native Self.call() -> Module
 
   /// Fallback handler for unhandled message sends on this module.
   ///
@@ -41,7 +41,7 @@ native primitive class Module is Object {
   native exports -> ExportTable
 
   /// The compile-time metadata dictionary attached to this module.
-  native metadata -> Map
+  native metadata -> Map<Dynamic, Dynamic>
 
   /// Stream of runtime module dependencies declared by this module.
   native dependencies -> (*: ModuleDependency)
@@ -66,7 +66,7 @@ native primitive class Module is Object {
   native __understands__(_ selector: Selector) -> Bool
 
   /// Internal access to module metadata.
-  native __metadata__ -> Map
+  native __metadata__ -> Map<Dynamic, Dynamic>
 
   /// Internal stream of module dependencies.
   native __dependencies__ -> (*: ModuleDependency)

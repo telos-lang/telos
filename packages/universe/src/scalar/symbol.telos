@@ -21,5 +21,5 @@ native primitive class Symbol is Object {
   ///
   /// @param value — String or symbol literal.
 
-  native primitive Self.new(_ value: Dynamic) -> Symbol
+  native primitive Self.call(_ value: Dynamic) -> Symbol
 }

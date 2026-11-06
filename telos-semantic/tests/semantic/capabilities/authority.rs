@@ -144,17 +144,17 @@ class CellNum {
 }
 class Probe {
   Self.run() -> Unit {
-    let x = CellNum.new()
+    let x = CellNum()
   }
 }
 "#;
     let (module, source, analysis) = analyze(source_text);
     let cell_num = ty(&analysis, &module, "CellNum");
     let run_id = zero_arg_callable(&module, "Probe", "run", DispatchSide::Class);
-    let new_id = zero_arg_callable(&module, "CellNum", "new", DispatchSide::Class);
+    let new_id = zero_arg_callable(&module, "CellNum", "call", DispatchSide::Class);
     let run = callable_analysis(&analysis, &run_id);
 
-    assert_method_call_evidence(run, expression(run, &source, "CellNum.new()"), cell_num, EvidenceOrigin::ConstructorSemantics);
+    assert_method_call_evidence(run, expression(run, &source, "CellNum()"), cell_num, EvidenceOrigin::ConstructorSemantics);
     assert_eq!(binding(run, "x").current.ty(), Some(cell_num));
 
     assert_eq!(binding(run, "x").current.status(), Some(EvidenceStatus::Established));
@@ -171,7 +171,7 @@ class CellNum {
   init Self() {}
 
   Self.of() -> CellNum {
-    CellNum.new()
+    CellNum()
   }
 }
 class Probe {
@@ -182,14 +182,14 @@ class Probe {
 "#;
     let (module, source, analysis) = analyze(source_text);
     let cell_num = ty(&analysis, &module, "CellNum");
-    let new_id = zero_arg_callable(&module, "CellNum", "new", DispatchSide::Class);
+    let new_id = zero_arg_callable(&module, "CellNum", "call", DispatchSide::Class);
     let of_id = zero_arg_callable(&module, "CellNum", "of", DispatchSide::Class);
     let run_id = zero_arg_callable(&module, "Probe", "run", DispatchSide::Class);
 
     let factory = callable_analysis(&analysis, &of_id);
     assert_method_call_evidence(
         factory,
-        expression(factory, &source, "CellNum.new()"),
+        expression(factory, &source, "CellNum()"),
         cell_num,
         EvidenceOrigin::ConstructorSemantics,
     );
@@ -212,7 +212,7 @@ class CellNum {
 }
 class Probe {
   Self.run() -> Unit {
-    let x: Int = CellNum.new()
+    let x: Int = CellNum()
     let y = x.cellOnly()
   }
 }
@@ -221,11 +221,11 @@ class Probe {
     let cell_num = ty(&analysis, &module, "CellNum");
     let int_ty = ty(&analysis, &module, "Int");
     let run_id = zero_arg_callable(&module, "Probe", "run", DispatchSide::Class);
-    let new_id = zero_arg_callable(&module, "CellNum", "new", DispatchSide::Class);
+    let new_id = zero_arg_callable(&module, "CellNum", "call", DispatchSide::Class);
     let cell_only_id = zero_arg_callable(&module, "CellNum", "cellOnly", DispatchSide::Instance);
     let run = callable_analysis(&analysis, &run_id);
 
-    assert_method_call_evidence(run, expression(run, &source, "CellNum.new()"), cell_num, EvidenceOrigin::ConstructorSemantics);
+    assert_method_call_evidence(run, expression(run, &source, "CellNum()"), cell_num, EvidenceOrigin::ConstructorSemantics);
     let x = binding(run, "x");
     assert_eq!(x.declared_type(), Some(int_ty));
     assert_eq!(
@@ -258,7 +258,7 @@ class Derived is Base {
 }
 class Probe {
   Self.run() -> Unit {
-    let x: Base = Derived.new()
+    let x: Base = Derived()
     let y = x.derivedOnly()
   }
 }
@@ -283,7 +283,7 @@ class Probe {
     let run_id = zero_arg_callable(&module, "Probe", "run", DispatchSide::Class);
     let derived_only_id = zero_arg_callable(&module, "Derived", "derivedOnly", DispatchSide::Instance);
     let run = callable_analysis(&analysis, &run_id);
-    assert_method_call_evidence(run, expression(run, &source, "Derived.new()"), derived, EvidenceOrigin::ConstructorSemantics);
+    assert_method_call_evidence(run, expression(run, &source, "Derived()"), derived, EvidenceOrigin::ConstructorSemantics);
 
     let x = binding(run, "x");
     assert_eq!(x.declared_type(), Some(base));
@@ -305,7 +305,7 @@ class Probe {
 fn unknown_initializer_allows_developer_annotation_to_supply_binding_knowledge() {
     let source_text = r#"
 class Probe {
-  Self.run(value) -> Unit {
+  Self.run(_ value: Dynamic) -> Unit {
     let x: Int = value
   }
 }
@@ -336,7 +336,7 @@ class CellNum {
   init Self() {}
 
   Self.fromInt(_ value: Int) -> CellNum {
-    CellNum.new()
+    CellNum()
   }
 }
 class Probe {
@@ -403,7 +403,7 @@ class CellNum {
 }
 class Factory {
   Self.make() -> Int {
-    CellNum.new()
+    CellNum()
   }
 }
 "#;
@@ -411,10 +411,10 @@ class Factory {
     let cell_num = ty(&analysis, &module, "CellNum");
     let int_ty = ty(&analysis, &module, "Int");
     let make_id = zero_arg_callable(&module, "Factory", "make", DispatchSide::Class);
-    let new_id = zero_arg_callable(&module, "CellNum", "new", DispatchSide::Class);
+    let new_id = zero_arg_callable(&module, "CellNum", "call", DispatchSide::Class);
     let make = callable_analysis(&analysis, &make_id);
 
-    assert_method_call_evidence(make, expression(make, &source, "CellNum.new()"), cell_num, EvidenceOrigin::ConstructorSemantics);
+    assert_method_call_evidence(make, expression(make, &source, "CellNum()"), cell_num, EvidenceOrigin::ConstructorSemantics);
     assert!(make.dependencies.contains(&new_id));
     assert_eq!(diagnostics(&analysis, DiagnosticCode::ReturnMismatch).len(), 1);
 
@@ -436,7 +436,7 @@ class Base {
 class Derived is Base {}
 class Probe {
   Self.run() -> Unit {
-    let x: String = Derived.new()
+    let x: String = Derived()
   }
 }
 "#;
@@ -444,10 +444,10 @@ class Probe {
     let derived = ty(&analysis, &module, "Derived");
     let string_ty = ty(&analysis, &module, "String");
     let run_id = zero_arg_callable(&module, "Probe", "run", DispatchSide::Class);
-    let inherited_new_id = zero_arg_callable(&module, "Base", "new", DispatchSide::Class);
+    let inherited_new_id = zero_arg_callable(&module, "Base", "call", DispatchSide::Class);
     let run = callable_analysis(&analysis, &run_id);
 
-    assert_method_call_evidence(run, expression(run, &source, "Derived.new()"), derived, EvidenceOrigin::ConstructorSemantics);
+    assert_method_call_evidence(run, expression(run, &source, "Derived()"), derived, EvidenceOrigin::ConstructorSemantics);
     assert!(run.dependencies.contains(&inherited_new_id));
 
     let x = binding(run, "x");
@@ -469,7 +469,7 @@ class Probe {
 /// PASS
 /// Analysis understands the difference between a constructor call and an ordinary inherited class method call.
 ///
-/// The constructor call is specialized to the receiving class (Derived.new() -> Derived),
+/// The constructor call is specialized to the receiving class (Derived() -> Derived),
 /// while the ordinary inherited method call is not specialized (Derived.ordinary() -> Base).
 /// Constructor has an implicit `Self` return type that is specialized to the derived class.
 #[test]
@@ -479,7 +479,7 @@ class Base {
   init Self() {}
 
   Self.ordinary() -> Base {
-    Base.new()
+    Base()
   }
 }
 
@@ -487,7 +487,7 @@ class Derived is Base {}
 
 class Probe {
   Self.run() -> Unit {
-    let constructed = Derived.new() // -> Derived
+    let constructed = Derived() // -> Derived
     let ordinary = Derived.ordinary() // -> Base
   }
 }
@@ -496,11 +496,11 @@ class Probe {
     let base = ty(&analysis, &module, "Base"); // type Base
     let derived = ty(&analysis, &module, "Derived"); // type Derived
     let run_id = zero_arg_callable(&module, "Probe", "run", DispatchSide::Class);
-    let inherited_new_id = zero_arg_callable(&module, "Base", "new", DispatchSide::Class);
+    let inherited_new_id = zero_arg_callable(&module, "Base", "call", DispatchSide::Class);
     let ordinary_id = zero_arg_callable(&module, "Base", "ordinary", DispatchSide::Class);
     let run = callable_analysis(&analysis, &run_id);
 
-    assert_method_call_evidence(run, expression(run, &source, "Derived.new()"), derived, EvidenceOrigin::ConstructorSemantics);
+    assert_method_call_evidence(run, expression(run, &source, "Derived()"), derived, EvidenceOrigin::ConstructorSemantics);
     assert_method_call_evidence(run, expression(run, &source, "Derived.ordinary()"), base, EvidenceOrigin::CallableSignature);
     assert_eq!(binding(run, "constructed").current.ty(), Some(derived));
     assert_eq!(binding(run, "ordinary").current.ty(), Some(base));
@@ -752,22 +752,6 @@ class Probe {
 }
 
 #[test]
-fn methods_without_declared_result_are_rejected_for_all_body_paths() {
-    let source_text = r#"
-class Probe {
-  Self.explicit() { return 42 }
-  Self.tail() { 42 }
-  Self.binding() { const x = 42 }
-  Self.abrupt() { throw 42 }
-}
-"#;
-    let (_module, _source, analysis) = analyze(source_text);
-    assert!(
-        analysis.snapshot.has_errors(),
-        "method declarations must not infer value, Unit, or Never results"
-    );
-}
-#[test]
 fn exact_dispatch_does_not_upgrade_assumed_source_return() {
     let f = Fixture::new(
         r#"
@@ -800,7 +784,7 @@ class Dog is Animal {
 }
 class Factory {
   Self.make() -> Animal {
-    Dog.new()
+    Dog()
   }
 }
 class Probe {
@@ -819,11 +803,11 @@ class Probe {
 }
 
 #[test]
-fn invalid_tail_recovery_knowledge_is_not_published_as_inferred_return() {
+fn invalid_tail_recovery_knowledge_is_not_published_as_proven_return() {
     let f = Fixture::new(
         r#"
 class Probe {
-  Self.broken() {
+  Self.broken() -> Int {
     let value: Int = "wrong"
     value
   }

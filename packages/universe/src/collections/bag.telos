@@ -10,7 +10,7 @@ from universe.collections.iteration import Iterator as CanonicalIterator, Iterab
 /// @typeparam T — Element type.
 native class Bag<T> is Collection {
 
-  native Self.new() -> Bag<T>
+  native Self.call() -> Bag<T>
   internal native rawSize -> Int
   internal native rawDistinctCount -> Int
   internal native rawCount(_ value: Dynamic) -> Int
@@ -32,17 +32,17 @@ native class Bag<T> is Collection {
 
   entries -> List<(value: T, count: Int)> {
     let keys = self.rawKeys
-    let mut out = List<(value: T, count: Int)>.new()
+    let mut out = List<(value: T, count: Int)>()
     let mut i = 0
     while i < keys.size {
-      let k = keys.at(i)
+      let k = keys[i]
       out.append((value: k, count: self.rawCount(k)))
       i = i + 1
     }
     return out
   }
 
-  iterator -> BagIterator<T> = BagIterator<T>.new(self)
+  iterator -> BagIterator<T> = BagIterator<T>(self)
 
   +(_ other: Bag<T>) -> Bag<T> {
     let otherKeys = other.rawKeys
@@ -76,7 +76,7 @@ native class Bag<T> is Collection {
 
   intersection(_ other: Bag<T>) -> Bag<T> {
     let selfKeys = self.rawKeys
-    let mut result = Bag<T>.new()
+    let mut result = Bag<T>()
     let mut i = 0
     while i < selfKeys.size {
       let k = selfKeys.at(i)
@@ -108,11 +108,11 @@ native class Bag<T> is Collection {
   Self.from<I>(_ source: I) -> Bag<T>
   where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
   {
-    let mut result = Bag<T>.new()
+    let mut result = Bag<T>()
     let mut it = source.iterator
     let mut step = it.next
     while step.isSome {
-      let value = step.match(some: |item| { item }, none: || { None })
+      let value = step.unwrap
       result = result.adding(value)
       step = it.next
     }

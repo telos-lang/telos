@@ -21,7 +21,7 @@ impl ZoneTransition {
   /// @param offsetAfter — UTC offset active immediately following the transition.
   /// @returns A new [`ZoneTransition`].
 
-  Self.new(_ timestamp: Timestamp, _ offsetBefore: UtcOffset, _ offsetAfter: UtcOffset) -> ZoneTransition {
+  Self.call(_ timestamp: Timestamp, _ offsetBefore: UtcOffset, _ offsetAfter: UtcOffset) -> ZoneTransition {
     ZoneTransition(timestamp, offsetBefore, offsetAfter)
   }
 

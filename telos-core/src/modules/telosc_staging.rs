@@ -13,7 +13,7 @@ use telos_compiler_artifact::header::{
 use telos_compiler_artifact::section::SectionKind;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
-use telos_type_meta::{SEMANTIC_MODEL_VERSION, TYPE_METADATA_SCHEMA_VERSION};
+use telos_type_meta::{SEMANTIC_MODEL_VERSION, TYPE_METADATA_SCHEMA_VERSION, supports_type_metadata_schema};
 
 #[derive(Debug, thiserror::Error)]
 pub enum TeloscStagingError {
@@ -99,15 +99,18 @@ pub(crate) fn validate_compiler_header_abi(header: &TeloscHeaderV2) -> Result<()
             header.native_surface_schema_version,
             NATIVE_SURFACE_SCHEMA_VERSION,
         ),
-        (
-            "type_metadata_schema_version",
-            header.type_metadata_schema_version,
-            TYPE_METADATA_SCHEMA_VERSION,
-        ),
     ] {
         if found != expected {
             return Err(ArtifactError::from(ValidationError::IncompatibleAbi { kind, found, expected }).into());
         }
+    }
+    if !supports_type_metadata_schema(header.type_metadata_schema_version) {
+        return Err(ArtifactError::from(ValidationError::IncompatibleAbi {
+            kind: "type_metadata_schema_version",
+            found: header.type_metadata_schema_version,
+            expected: TYPE_METADATA_SCHEMA_VERSION,
+        })
+        .into());
     }
     let expected_catalog = telos_native_surface::catalog_fingerprint().0;
     if header.native_catalog_fingerprint != expected_catalog {

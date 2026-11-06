@@ -7,7 +7,7 @@ use crate::impls::receiver_effective_conditional_members;
 use crate::prelude::PreludeTypeMap;
 use crate::presentation::{CallablePresentation, FieldPresentation, FormalFactStatus, FormalPresentation, TypePresenter, present_declared_type};
 use crate::snapshot::SemanticSnapshot;
-use crate::source_index::{OccurrenceHint, OccurrenceRole, SourceBindingInfo, SourceBindingKind};
+use crate::source_index::{SourceBindingInfo, SourceBindingKind};
 use crate::surface::MemberVisibility;
 use crate::trait_dispatch::{TraitDispatchResolution, selected_callable, target_family_for_receiver};
 use crate::types::evidence::TypeKnowledge;
@@ -508,16 +508,6 @@ impl<'a> EditorSemanticQuery<'a> {
                 .cloned()
                 .or_else(|| occurrence_site.as_ref().and_then(|site| self.snapshot.source_index.target_for(site)).cloned())
         });
-        let constructor_receiver = target.as_ref().and_then(|target| {
-            let SemanticTargetId::Declaration(declaration) = target else { return None };
-            let has_constructor_call = source.occurrences.all().iter().any(|occurrence| {
-                range.start <= occurrence.range.start
-                    && occurrence.range.end <= range.end
-                    && occurrence.role == OccurrenceRole::Call
-                    && matches!(&occurrence.hint, Some(OccurrenceHint::Name(name)) if name.as_ref() == "new")
-            });
-            has_constructor_call.then(|| ValueShape::Instance(declaration.clone()))
-        });
         let target_site = target.as_ref().and_then(|target| match target {
             SemanticTargetId::Binding(binding) => Some(binding),
             SemanticTargetId::ModuleBinding(symbol) if &symbol.module == module => source
@@ -539,21 +529,19 @@ impl<'a> EditorSemanticQuery<'a> {
             .and_then(|site| self.formal_type_for_site(site))
             .or_else(|| target_site.and_then(|site| self.formal_type_for_site(site)))
             .or_else(|| self.formal_type_at(module, range.start));
-        let shape = constructor_receiver.or_else(|| {
-            expression_site
-                .as_ref()
-                .and_then(|site| self.formal_shape_for_site(site))
-                .or_else(|| expression_site.as_ref().and_then(advisory_shape_for_site))
-                .or_else(|| target_site.and_then(|site| self.formal_shape_for_site(site)))
-                .or_else(|| target_site.and_then(advisory_shape_for_site))
-                .or_else(|| self.formal_shape_at(module, range.start))
-                .or_else(|| occurrence_site.as_ref().and_then(advisory_shape_for_site))
-                .or_else(|| match target.as_ref() {
-                    Some(SemanticTargetId::Module(module)) => Some(ValueShape::Module(module.clone())),
-                    Some(SemanticTargetId::Declaration(declaration)) => Some(ValueShape::ClassObject(declaration.clone())),
-                    _ => None,
-                })
-        });
+        let shape = expression_site
+            .as_ref()
+            .and_then(|site| self.formal_shape_for_site(site))
+            .or_else(|| expression_site.as_ref().and_then(advisory_shape_for_site))
+            .or_else(|| target_site.and_then(|site| self.formal_shape_for_site(site)))
+            .or_else(|| target_site.and_then(advisory_shape_for_site))
+            .or_else(|| self.formal_shape_at(module, range.start))
+            .or_else(|| occurrence_site.as_ref().and_then(advisory_shape_for_site))
+            .or_else(|| match target.as_ref() {
+                Some(SemanticTargetId::Module(module)) => Some(ValueShape::Module(module.clone())),
+                Some(SemanticTargetId::Declaration(declaration)) => Some(ValueShape::ClassObject(declaration.clone())),
+                _ => None,
+            });
         let mut alternatives = Vec::new();
         let mode_hint = shape.as_ref().and_then(receiver_mode_for_shape);
         if let Some(receiver_type) = receiver_type {

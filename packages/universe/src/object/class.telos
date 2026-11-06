@@ -14,11 +14,6 @@ native primitive class Class is Behavior {
   native +(_ member: Dynamic) -> Dynamic
 
   internal native primitive allocate() -> Dynamic
-
-  /// Instantiates a new instance of this class without initializing custom fields.
-  ///
-  /// @returns A freshly allocated instance of this class.
-  new() -> Dynamic = allocate()
 }
 
 export Class

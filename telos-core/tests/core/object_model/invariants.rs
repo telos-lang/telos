@@ -1819,6 +1819,59 @@ fn error_raise_unwinds_through_the_shared_raise_payload() {
 }
 
 #[test]
+fn error_constructors_leave_optional_metadata_absent_until_written() {
+    let mut vm = VM::new();
+    let error_class = Value::obj(vm.universe.classes.error_class);
+
+    let blank_error = send0(&mut vm, error_class, "new()");
+    let message = vm.alloc_string_value("with message".to_string());
+    let message_error = send1(&mut vm, error_class, "new(_)", message);
+
+    assert_eq!(
+        send0(&mut vm, blank_error, "message"),
+        Value::none(),
+        "blank Error message should surface None"
+    );
+    assert_eq!(
+        send0(&mut vm, message_error, "message"),
+        message,
+        "message constructor should preserve its String"
+    );
+
+    for (label, error) in [("blank", blank_error), ("message", message_error)] {
+        for selector in ["kind", "cause", "displaced"] {
+            assert_eq!(
+                send0(&mut vm, error, selector),
+                Value::none(),
+                "{label} Error should expose absent `{selector}` as None"
+            );
+        }
+    }
+
+    let kind = Value::symbol(vm.get_or_intern("testKind"));
+    let displaced = Value::int(7);
+    send1(&mut vm, message_error, "kind=(_)", kind);
+    send1(&mut vm, message_error, "cause=(_)", blank_error);
+    send1(&mut vm, message_error, "displaced=(_)", displaced);
+
+    assert_eq!(
+        send0(&mut vm, message_error, "kind"),
+        kind,
+        "kind getter should return the raw Symbol"
+    );
+    assert_eq!(
+        send0(&mut vm, message_error, "cause"),
+        blank_error,
+        "cause getter should return the raw Error"
+    );
+    assert_eq!(
+        send0(&mut vm, message_error, "displaced"),
+        displaced,
+        "displaced getter should return the raw payload"
+    );
+}
+
+#[test]
 fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "overriding_does_not_understand_still_intercepts_before_the_default_raise");

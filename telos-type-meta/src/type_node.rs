@@ -250,6 +250,13 @@ pub struct StaticDataRef {
     pub arguments: Box<[StaticArgumentRef]>,
 }
 
+/// Application of a Type-returning static definition with type-form arguments.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct StaticTypeApplicationRef {
+    pub definition: crate::identity::StableDeclarationRef,
+    pub arguments: Box<[TypeNodeId]>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub struct PackTypeRef {
     pub elements: Box<[TupleElementRef]>,
@@ -316,6 +323,8 @@ pub enum TypeNode {
     },
     /// The singleton type `exact(v)` of one value of the bundle's value table.
     Exact(crate::static_value::StaticValueNodeId),
+    /// Symbolic application of a Type-returning static definition.
+    StaticApplication(StaticTypeApplicationRef),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

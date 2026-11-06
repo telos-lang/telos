@@ -11,9 +11,9 @@ class Suite {
   /// Creates an empty suite.
   init Self.new(_ name: String) {
     _name = name
-    _names = List<String>.new()
-    _bodies = List<() -> Unit>.new()
-    _skips = List<String>.new()
+    _names = List<String>()
+    _bodies = List<() -> Unit>()
+    _skips = List<String>()
   }
 
   /// The suite name used in reports.

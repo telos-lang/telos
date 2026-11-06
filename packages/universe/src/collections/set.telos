@@ -12,7 +12,7 @@ export Set
 /// @typeparam T — Element type.
 native class Set<T> is Collection {
 
-  native Self.new() -> Set<T>
+  native Self.call() -> Set<T>
   internal native rawSize -> Int
   internal native rawAdd(_ value: Dynamic) -> Dynamic
   internal native rawHas(_ value: Dynamic) -> Bool
@@ -50,7 +50,7 @@ native class Set<T> is Collection {
   /// Returns the member at insertion-order position `i`.
   at(_ i: Int) -> T = self.rawAt(i)
 
-  iterator -> SetIterator<T> = SetIterator<T>.new(self)
+  iterator -> SetIterator<T> = SetIterator<T>(self)
 
   /// Compares sets by size and membership, independent of insertion order.
   ==(_ other: Dynamic) -> Bool {
@@ -105,5 +105,5 @@ impl<T> CanonicalIterator for SetIterator<T> {
 impl<T> CanonicalIterable for Set<T> {
   type Item = T
   type Iterator = SetIterator<T>
-  iterator -> SetIterator<T> = SetIterator<T>.new(self)
+  iterator -> SetIterator<T> = SetIterator<T>(self)
 }

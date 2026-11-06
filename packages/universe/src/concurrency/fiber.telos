@@ -6,6 +6,9 @@
 //! - `Future<T>`: Settle-once asynchronous computation handles.
 //! - `FutureSubscription`: Lifecycle handle for readiness observers on futures.
 //!
+from universe.errors.argument import ArgumentError
+from universe.errors.error import TimeoutError
+
 /// Low-level system interface for scheduling, I/O, garbage collection, and diagnostics.
 native class System is Object {
 
@@ -17,7 +20,7 @@ native class System is Object {
 
   /// Prevents direct instantiation of `System`.
 
-  native Self.new() -> Dynamic
+  native Self.call() -> Dynamic
 
   /// Enqueues a fiber for execution in the cooperative scheduler.
   ///
@@ -95,7 +98,7 @@ native class System is Object {
   Self.runScheduled() -> Unit {
     let mut next = nextScheduled
     while next.isSome {
-      let mut f = next.unwrapOr(None)
+      let mut f = next.unwrap
       f.resumeScheduled()
       next = nextScheduled
     }
@@ -113,7 +116,7 @@ native primitive class Fiber is Object {
   ///
   /// @param body Function or closure to execute.
 
-  native primitive Self.new(_ body: Function) -> Fiber
+  native primitive Self.call(_ body: Function) -> Fiber
 
   /// Resumes or starts this fiber without arguments.
   native primitive call() -> Dynamic
@@ -178,7 +181,7 @@ class FutureSubscription {
     _kind = "fiber"
     _fiber = fiber
     _generation = generation
-    _callback = None
+    _callback = Option<Dynamic>::None
     _onDetach = onDetach
     _state = "active"
   }
@@ -187,7 +190,7 @@ class FutureSubscription {
   init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
     _id = id
     _kind = "callback"
-    _fiber = None
+    _fiber = Option<Dynamic>::None
     _generation = 0
     _callback = callback
     _onDetach = onDetach
@@ -209,11 +212,11 @@ class FutureSubscription {
   detach() -> Bool {
     if _state == "active" {
       _state = "detached"
-      _fiber = None
-      _callback = None
-      if _onDetach != None {
+      _fiber = Option<Dynamic>::None
+      _callback = Option<Dynamic>::None
+      if _onDetach != Option<Dynamic>::None {
         let hook = _onDetach
-        _onDetach = None
+        _onDetach = Option<Dynamic>::None
         hook.call()
       }
       return true
@@ -228,14 +231,14 @@ class FutureSubscription {
       if _kind == "fiber" {
         let f = _fiber
         let gen = _generation
-        _fiber = None
-        _onDetach = None
+        _fiber = Option<Dynamic>::None
+        _onDetach = Option<Dynamic>::None
         System.wake(f, gen)
       } else {
         let cb = _callback
-        _callback = None
-        _onDetach = None
-        if cb != None {
+        _callback = Option<Dynamic>::None
+        _onDetach = Option<Dynamic>::None
+        if cb != Option<Dynamic>::None {
           cb.call()
         }
       }
@@ -259,7 +262,7 @@ class Future<T> {
 
   init Self() {
     _outcome = None
-    _registrations = List<FutureSubscription>.new()
+    _registrations = List<FutureSubscription>()
     _nextRegId = 0
     _detachCount = 0
   }
@@ -270,7 +273,7 @@ class Future<T> {
 
   init Self.value(_ v: T) {
     _outcome = None
-    _registrations = List<FutureSubscription>.new()
+    _registrations = List<FutureSubscription>()
     _nextRegId = 0
     _detachCount = 0
     settleValue(v)
@@ -282,7 +285,7 @@ class Future<T> {
 
   init Self.error(_ e: Error) {
     _outcome = None
-    _registrations = List<FutureSubscription>.new()
+    _registrations = List<FutureSubscription>()
     _nextRegId = 0
     _detachCount = 0
     settleError(e)
@@ -298,7 +301,7 @@ class Future<T> {
     }
     _outcome = Option::Some(outcome)
     let regs = _registrations
-    _registrations = List<FutureSubscription>.new()
+    _registrations = List<FutureSubscription>()
     let mut i = 0
     let n = regs.size
     while i < n {
@@ -351,7 +354,7 @@ class Future<T> {
 
   // Amortized compaction to discard detached registration tombstones.
   private compactRegistrations() -> Unit {
-    let compacted = List<FutureSubscription>.new()
+    let compacted = List<FutureSubscription>()
     let mut i = 0
     let n = _registrations.size
     while i < n {
@@ -439,7 +442,7 @@ class Future<T> {
         }
       }
       _ => {
-        Error.new("await: future settled without outcome").raise()
+        Error("await: future settled without outcome").raise()
       }
     }
   }
@@ -447,10 +450,11 @@ class Future<T> {
   // Runs `action` to terminal completion and invokes the matching callback.
 
   private Self.runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (Error) -> Unit) -> Fiber {
-    let fiber = Fiber.new(action)
+    let fiber = Fiber(action)
     fiber.onComplete(|| {
-      if fiber.error.isSome {
-        onError.call(fiber.error.unwrapOr(None))
+      let error = fiber.error
+      if error.isSome {
+        onError.call(error.unwrap)
       } else {
         onSuccess.call(fiber.terminalValue)
       }
@@ -466,7 +470,7 @@ class Future<T> {
   /// @returns Future tracking execution of the action.
 
   Self.async<U>(_ action: () -> U) -> Future<U> {
-    let result: Future<U> = Future.new()
+    let result: Future<U> = Future()
     Future.runToTerminal(
       action,
       |value| { result.settleValue(value); () },
@@ -481,7 +485,7 @@ class Future<T> {
   /// @param callback Function mapping `T` to `U`.
   /// @returns A new future resolving to the transformed value.
   map<U>(_ callback: (T) -> U) -> Future<U> {
-    let result: Future<U> = Future.new()
+    let result: Future<U> = Future()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -513,7 +517,7 @@ class Future<T> {
   /// @param callback Function returning a new future from the fulfilled value.
   /// @returns A future tracking the chained computation.
   then<U>(_ callback: (T) -> Future<U>) -> Future<U> {
-    let result: Future<U> = Future.new()
+    let result: Future<U> = Future()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -522,7 +526,7 @@ class Future<T> {
               Future.runToTerminal(
                 || {
                   let next = callback.call(v)
-                  if next == result { throw Error.new("Future callback cannot adopt its own result") }
+                  if next == result { throw Error("Future callback cannot adopt its own result") }
                   next.await
                 },
                 |value| { result.settleValue(value); () },
@@ -548,7 +552,7 @@ class Future<T> {
   /// @param callback Error recovery function returning `T`.
   /// @returns A future recovering to a valid value on error.
   catch(_ callback: (Error) -> T) -> Future<T> {
-    let result: Future<T> = Future.new()
+    let result: Future<T> = Future()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -579,7 +583,7 @@ class Future<T> {
   /// @param callback Error recovery function returning `Future<T>`.
   /// @returns A future tracking the recovery operation.
   recoverWith(_ callback: (Error) -> Future<T>) -> Future<T> {
-    let result: Future<T> = Future.new()
+    let result: Future<T> = Future()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -592,7 +596,7 @@ class Future<T> {
               Future.runToTerminal(
                 || {
                   let next = callback.call(e)
-                  if next == result { throw Error.new("Future callback cannot adopt its own result") }
+                  if next == result { throw Error("Future callback cannot adopt its own result") }
                   next.await
                 },
                 |value| { result.settleValue(value); () },
@@ -628,18 +632,18 @@ class Future<T> {
   Self.all<U>(_ inputs: List<Future<U>>) -> Future<List<U>> {
     let n = inputs.size
     if n == 0 {
-      return Future.value(List<U>.new())
+      return Future.value(List<U>())
     }
-    let result: Future<List<U>> = Future.new()
+    let result: Future<List<U>> = Future()
     let mut remaining = n
-    let values: List<U> = List<U>.new()
+    let values: List<U> = List<U>()
     let mut idx = 0
     while idx < n {
-      values.rawPush(None)
+      values.rawPush(Option<Dynamic>::None)
       idx = idx + 1
     }
     let mut settled = false
-    let subs = List<FutureSubscription>.new()
+    let subs = List<FutureSubscription>()
 
     let mut i = 0
     while i < n {
@@ -679,7 +683,6 @@ class Future<T> {
                 }
                 ()
               }
-              _ => ()
             }
           }
           _ => ()
@@ -705,17 +708,17 @@ class Future<T> {
   Self.allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, Error>>> {
     let n = inputs.size
     if n == 0 {
-      return Future.value(List<Result<U, Error>>.new())
+      return Future.value(List<Result<U, Error>>())
     }
-    let result: Future<List<Result<U, Error>>> = Future.new()
+    let result: Future<List<Result<U, Error>>> = Future()
     let mut remaining = n
-    let outcomes: List<Result<U, Error>> = List<Result<U, Error>>.new()
+    let outcomes: List<Result<U, Error>> = List<Result<U, Error>>()
     let mut idx = 0
     while idx < n {
-      outcomes.rawPush(None)
+      outcomes.rawPush(Option<Dynamic>::None)
       idx = idx + 1
     }
-    let subs = List<FutureSubscription>.new()
+    let subs = List<FutureSubscription>()
 
     let mut i = 0
     while i < n {
@@ -751,11 +754,11 @@ class Future<T> {
   Self.race<U>(_ inputs: List<Future<U>>) -> Future<U> {
     let n = inputs.size
     if n == 0 {
-      return Future.error(ArgumentError.new("Future.race: cannot race on an empty list"))
+      return Future.error(ArgumentError("Future.race: cannot race on an empty list"))
     }
-    let result: Future<U> = Future.new()
+    let result: Future<U> = Future()
     let mut settled = false
-    let subs = List<FutureSubscription>.new()
+    let subs = List<FutureSubscription>()
 
     let mut i = 0
     while i < n {
@@ -786,7 +789,6 @@ class Future<T> {
                 result.settleError(e)
                 ()
               }
-              _ => ()
             }
           }
           _ => ()
@@ -809,22 +811,22 @@ class Future<T> {
   /// @returns A future bounded by the specified timeout.
   timeout(_ duration: Duration) -> Future<T> {
     if duration.isNegative {
-      throw ArgumentError.new("Future#timeout: duration must be non-negative")
+      throw ArgumentError("Future#timeout: duration must be non-negative")
     }
     if isReady {
       return self
     }
-    let result: Future<T> = Future.new()
+    let result: Future<T> = Future()
     let mut settled = false
-    let mut sourceSub = None
-    let mut timerSub = None
+    let mut sourceSub: Dynamic = Option<Dynamic>::None
+    let mut timerSub: Dynamic = Option<Dynamic>::None
 
     let timer = System.sleep(duration)
 
     sourceSub = subscribeReady(|| {
       if not settled {
         settled = true
-        if timerSub != None {
+        if timerSub != Option<Dynamic>::None {
           timerSub.detach()
         }
         match outcome {
@@ -838,7 +840,6 @@ class Future<T> {
                 result.settleError(e)
                 ()
               }
-              _ => ()
             }
           }
           _ => ()
@@ -851,15 +852,15 @@ class Future<T> {
       timerSub = timer.subscribeReady(|| {
         if not settled {
           settled = true
-          if sourceSub != None {
+          if sourceSub != Option<Dynamic>::None {
             sourceSub.detach()
           }
-          result.settleError(TimeoutError.new("Future timed out after " + duration.toString))
+          result.settleError(TimeoutError("Future timed out after " + duration.toString))
         }
         ()
       })
       if settled {
-        if timerSub != None {
+        if timerSub != Option<Dynamic>::None {
           timerSub.detach()
         }
       }

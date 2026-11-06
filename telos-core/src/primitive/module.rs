@@ -5,13 +5,13 @@ use crate::primitive::object::object_does_not_understand;
 use crate::value::Value;
 use crate::vm::VM;
 
-/// `Module.class::new()`
+/// `Module.class::call()`
 ///
 /// # Errors
 ///
 /// Always returns [`RuntimeError::NotAllowed`] — linked program materialization
 /// creates `Module` values; surface code cannot construct them directly.
-#[telos_native_macros::primitive(Module, "new()", side = class)]
+#[telos_native_macros::primitive(Module, "call()", side = class)]
 pub fn module_class_new(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Err(RuntimeError::NotAllowed("Module instances cannot be created directly".to_string()).into())
 }

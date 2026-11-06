@@ -397,6 +397,24 @@ impl<'a> Lowerer<'a> {
         self.by_range.get(&(range.start, range.end)).map_or(&[], Vec::as_slice)
     }
 
+    fn proof_predicate_at(
+        &self,
+        range: SourceRange,
+    ) -> Result<Option<&'a crate::checker::proof_predicate::ProofPredicateResolution>, (SourceRange, StaticBlockReason)> {
+        let mut selected = None;
+        for expression in self.analyses_at(range) {
+            let Some(resolution) = self.analysis.proof_predicates.get(&expression.id) else {
+                continue;
+            };
+            match selected {
+                None => selected = Some(resolution),
+                Some(existing) if existing == resolution => {}
+                Some(_) => return Err((range, StaticBlockReason::AmbiguousAuthority)),
+            }
+        }
+        Ok(selected)
+    }
+
     /// The single call authority recorded at `range`. Same-range analyses
     /// (an interpolation `+` chain) must agree exactly.
     fn call_authority(&self, range: SourceRange, interpolation_site: Option<telos_ast::ast::InterpolationSiteId>) -> Result<Option<&'a ExpressionAnalysis>, (SourceRange, StaticBlockReason)> {
@@ -511,6 +529,15 @@ impl<'a> Lowerer<'a> {
             Expr::SelfVar { .. } => Ok(OperationalNode::ReadReceiver),
             Expr::SelfClass { range } => Err((*range, StaticBlockReason::Construct("`Self`"))),
             Expr::Var { range, .. } => self.lower_name(*range),
+            Expr::TypeForm(_) => {
+                let Some(predicate) = self.proof_predicate_at(expr.range())? else {
+                    return Err((expr.range(), StaticBlockReason::Construct("a type form")));
+                };
+                Ok(OperationalNode::ProofPredicate {
+                    goal: predicate.goal.clone(),
+                    result_type: predicate.result_type,
+                })
+            }
             Expr::Assignment(assignment) => {
                 let target = assignment.name.range();
                 let Some(binding) = self

@@ -30,6 +30,7 @@ fn test_expr_id(local: u32) -> ExpressionId {
 fn mock_callable(id: CallableId, expressions: BTreeMap<ExpressionId, ExpressionAnalysis>, dependencies: Vec<CallableId>) -> CallableAnalysis {
     CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: id,
         body_source_owner: None,
         body_range: RANGE,
@@ -45,6 +46,7 @@ fn mock_callable(id: CallableId, expressions: BTreeMap<ExpressionId, ExpressionA
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(telos_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: telos_semantic::checker::FlowStateSummary::default(),

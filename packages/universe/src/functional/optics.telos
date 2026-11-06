@@ -5,21 +5,21 @@ from universe.reflection.structural import Product
 /// A reversible typed conversion. Round-trip laws are callback obligations.
 data Iso<S, T> private(_ forward: (S) -> T, _ backward: (T) -> S)
 impl<S, T> Iso<S, T> {
-  Self.new(forward: (S) -> T, backward: (T) -> S) -> Iso<S, T> = Iso<S, T>(forward, backward)
+  Self.call(forward: (S) -> T, backward: (T) -> S) -> Iso<S, T> = Iso<S, T>(forward, backward)
   convert(_ source: S) -> T = self.forward.call(source)
   restore(_ target: T) -> S = self.backward.call(target)
   /// Exchanges the forward and backward callbacks.
-  inverse -> Iso<T, S> = Iso<T, S>.new(forward: self.backward, backward: self.forward)
+  inverse -> Iso<T, S> = Iso<T, S>.call(forward: self.backward, backward: self.forward)
   /// Applies this isomorphism, then `other`, in the forward direction.
   /// Restores by applying `other` first, then this isomorphism.
   compose<U>(_ other: Iso<T, U>) -> Iso<S, U> {
-    Iso<S, U>.new(forward: |source| { other.convert(self.convert(source)) }, backward: |target| { self.restore(other.restore(target)) })
+    Iso<S, U>.call(forward: |source| { other.convert(self.convert(source)) }, backward: |target| { self.restore(other.restore(target)) })
   }
   /// Converts to the focus, applies `f`, then restores a source value.
   modify(_ source: S, using f: (T) -> T) -> S = self.restore(f.call(self.convert(source)))
   /// Uses the forward callback for Lens reads and the backward callback for writes.
   asLens -> Lens<S, T> {
-    Lens<S, T>.new(get: self.forward, set: |_, value| { self.restore(value) })
+    Lens<S, T>.call(get: self.forward, set: |_, value| { self.restore(value) })
   }
 }
 
@@ -29,14 +29,14 @@ impl<S, T> Iso<S, T>
   /// Requires canonical reflected product-shape equivalence at the call site.
   /// This checks shapes, not callback round-trip laws or field-value equality.
   Self.sameShape(forward: (S) -> T, backward: (T) -> S) -> Iso<S, T> {
-    Iso<S, T>.new(forward: forward, backward: backward)
+    Iso<S, T>.call(forward: forward, backward: backward)
   }
 }
 
 /// A focus that can be absent. Replacement happens only for a present focus.
 data Optional<S, T> private(_ read: (S) -> Option<T>, _ replace: (S, T) -> S)
 impl<S, T> Optional<S, T> {
-  Self.new(get: (S) -> Option<T>, set: (S, T) -> S) -> Optional<S, T> = Optional<S, T>(get, set)
+  Self.call(get: (S) -> Option<T>, set: (S, T) -> S) -> Optional<S, T> = Optional<S, T>(get, set)
   get(_ source: S) -> Option<T> = self.read.call(source)
   /// Calls the replacement callback for a present focus; otherwise returns the source.
   set(_ source: S, to value: T) -> S {
@@ -55,7 +55,7 @@ impl<S, T> Optional<S, T> {
   /// Reads through this optional, then `other` for a present focus.
   /// Routes updates through `other.set` inside a present outer focus.
   compose<U>(_ other: Optional<T, U>) -> Optional<S, U> {
-    Optional<S, U>.new(
+    Optional<S, U>.call(
       get: |source| { self.get(source).flatMap(|part| { other.get(part) }) },
       set: |source, value| { self.modify(source, using: |part| { other.set(part, to: value) }) }
     )
@@ -66,7 +66,7 @@ impl<S, T> Optional<S, T> {
 /// preview(review(t)) == Some(t) is an obligation of the callbacks.
 data Prism<S, T> private(_ select: (S) -> Option<T>, _ inject: (T) -> S)
 impl<S, T> Prism<S, T> {
-  Self.new(preview: (S) -> Option<T>, review: (T) -> S) -> Prism<S, T> = Prism<S, T>(preview, review)
+  Self.call(preview: (S) -> Option<T>, review: (T) -> S) -> Prism<S, T> = Prism<S, T>(preview, review)
   preview(_ source: S) -> Option<T> = self.select.call(source)
   review(_ value: T) -> S = self.inject.call(value)
   /// Applies `f` to a selected payload and passes it to the review callback; no selection returns the source.
@@ -79,14 +79,14 @@ impl<S, T> Prism<S, T> {
   /// Previews through this prism, then `other`.
   /// Reviews by applying `other`, then this prism.
   compose<U>(_ other: Prism<T, U>) -> Prism<S, U> {
-    Prism<S, U>.new(
+    Prism<S, U>.call(
       preview: |source| { self.preview(source).flatMap(|part| { other.preview(part) }) },
       review: |value| { self.review(other.review(value)) }
     )
   }
   /// Uses this prism's selector for optional reads and its review callback for replacement.
   asOptional -> Optional<S, T> {
-    Optional<S, T>.new(get: self.select, set: |_, value| { self.review(value) })
+    Optional<S, T>.call(get: self.select, set: |_, value| { self.review(value) })
   }
 }
 

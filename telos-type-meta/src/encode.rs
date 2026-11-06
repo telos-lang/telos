@@ -55,8 +55,8 @@ pub fn decode_metadata_json_with_allocation_budget(
         })));
     }
 
-    if crate::budgeted::schema_version(json)? != crate::header::TYPE_METADATA_SCHEMA_VERSION {
-        return Err(crate::budgeted::DecodeError::Syntax("budgeted decode requires current schema").into());
+    if !crate::header::supports_type_metadata_schema(crate::budgeted::schema_version(json)?) {
+        return Err(crate::budgeted::DecodeError::Syntax("budgeted decode requires supported schema").into());
     }
 
     let mut budget = transaction.clone();

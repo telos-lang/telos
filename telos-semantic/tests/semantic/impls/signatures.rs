@@ -137,33 +137,6 @@ fn test_class_side_inherent_member_contribution() {
 }
 
 #[test]
-fn test_constructor_in_impl_rejected() {
-    let module = test_module();
-    let mut store = TypeStore::new();
-    let hierarchy = MapTypeHierarchy::new();
-    let mut declarations = DeclarationTypeTable::new();
-
-    let user_decl = DeclarationId::new(module.clone(), "User".into());
-    register_nominal(&mut store, &mut declarations, user_decl.clone(), None);
-
-    let mut resolver = setup_resolver();
-    resolver.insert("User", user_decl);
-
-    let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
-
-    let parsed = telos_ast::parse("impl User {\n  init Self.make() { }\n}\n", 0);
-    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-    let impl_stmt = match &parsed.program.statements[0] {
-        telos_ast::ast::Statement::Impl(def) => def,
-        _ => panic!("expected impl"),
-    };
-
-    let impl_id = ImplId::new(module, ImplLocalId(0));
-    let contribution = build_inherent_impl_contribution(&mut ctx, &impl_id, impl_stmt);
-    assert!(contribution.diagnostics.iter().any(|d| d.code == DiagnosticCode::ImplConstructorUnsupported));
-}
-
-#[test]
 fn test_bodyless_in_impl_rejected() {
     let module = test_module();
     let mut store = TypeStore::new();

@@ -10,7 +10,7 @@ class Harness {
 
   /// Creates a harness with nothing registered.
   init Self.new() {
-    _suites = List<Suite>.new()
+    _suites = List<Suite>()
   }
 
   /// Registers a suite; suites run in registration order.

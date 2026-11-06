@@ -233,6 +233,9 @@ fn symbolic_constant_fingerprint_projects_type_meaning_across_type_stores() {
         )
         .unwrap();
     let mut first = original.as_ref().clone();
+    // Checked authority from the snapshot contains snapshot-local TypeIds.
+    first.checked = None;
+    first.authority = None;
     first.outcome = StaticEvalOutcome::Symbolic(first_ref);
     first.residuals = Some(Arc::new(first_store));
     first.value = None;
@@ -320,6 +323,9 @@ fn symbolic_constant_fingerprint_projects_pack_result_type_and_ordered_lanes() {
             )
             .unwrap();
         let mut product = original.as_ref().clone();
+        // This residual is constructed independently of the snapshot's checked body.
+        product.checked = None;
+        product.authority = None;
         product.outcome = StaticEvalOutcome::Symbolic(pack);
         product.residuals = Some(Arc::new(residuals));
         product.value = None;
@@ -610,11 +616,10 @@ fn test_bare_static_sequence_defaults_to_exact_vector() {
     let (_, arguments) = update
         .snapshot
         .store
-        .applied_nominal_parts(sequence.result_type())
+        .applied_nominal_static_parts(sequence.result_type())
         .expect("applied Vector type");
-    let TypeData::ConstInt(extent) = update.snapshot.store.get(arguments[1]) else {
-        panic!("bare static Vector must retain its exact extent")
-    };
+    assert!(matches!(arguments[1], telos_semantic::types::store::StaticArgument::Value(_)));
+    let extent = update.snapshot.store.int_argument_value(arguments[1]).expect("exact Vector extent");
     assert_eq!(extent.to_bigint(), 3.into());
 }
 

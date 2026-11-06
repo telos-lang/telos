@@ -47,7 +47,7 @@ class CellNum {
 
 class Probe {
   Self.run() -> Unit {
-    let x: Int = CellNum.new()
+    let x: Int = CellNum()
     let y = x.cellOnly()
   }
 }
@@ -128,14 +128,14 @@ class Generic {
 
 class Probe {
   Self.run() -> Unit {
-    let result = Generic.id(Bad.new()).allowedOnly()
+    let result = Generic.id(Bad()).allowedOnly()
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let inner = f.expression(run, "Generic.id(Bad.new())");
+    let inner = f.expression(run, "Generic.id(Bad())");
     assert!(
         matches!(inner.status, AnalysisStatus::Invalid(_)),
         "generic constraint failure must own invalidity: {inner:#?}"
@@ -145,7 +145,7 @@ class Probe {
         "failed generic result must not fabricate receiver type: {inner:#?}"
     );
 
-    let outer = f.expression(run, "Generic.id(Bad.new()).allowedOnly()");
+    let outer = f.expression(run, "Generic.id(Bad()).allowedOnly()");
     assert!(
         matches!(outer.status, AnalysisStatus::Suppressed(_)),
         "receiver-dependent dispatch must be suppressed only after losing its required premise: {outer:#?}",
@@ -348,7 +348,7 @@ class CellNum {
 
 class Probe {
   Self.run() -> Unit {
-    let x = CellNum.new()
+    let x = CellNum()
   }
 }
 "#,
@@ -357,7 +357,7 @@ class Probe {
     let cell_num = f.ty("CellNum");
     let run = f.callable("Probe", "run", DispatchSide::Class);
 
-    let call = f.expression(run, "CellNum.new()");
+    let call = f.expression(run, "CellNum()");
     assert_eq!(call.knowledge.ty(), Some(cell_num));
     assert_eq!(call.knowledge.status(), Some(EvidenceStatus::Established));
     assert_eq!(

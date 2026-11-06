@@ -357,7 +357,7 @@ impl<'vm> Compiler<'vm> {
         let message = self.vm.alloc_string_value("strict zip lanes ended at different times".to_string());
         let message_idx = self.add_constant(message, range)?;
         self.emit(Bytecode::Constant(message_idx), range);
-        self.emit_operator_send("new", 1, range)?;
+        self.emit_operator_send("call", 1, range)?;
         self.emit_operator_send("raise", 0, range)?;
         self.emit(Bytecode::Pop, range);
         Ok(())
@@ -373,7 +373,7 @@ impl<'vm> Compiler<'vm> {
     /// A jump emitted here cannot statically reach the enclosing loop's own
     /// chunk — it lives in a different [`super::state::FunctionState`] entirely — so rather
     /// than the silent no-op U-ITER shipped with, this compiles an
-    /// unconditional `Error.new(message).raise()` send carrying a descriptive
+    /// unconditional `Error(message).raise()` send carrying a descriptive
     /// message (U-REOPEN-FIX): the rare cross-block case now fails **loudly**
     /// at runtime instead of quietly falling through past the loop-control
     /// intent. Full non-local break/continue (threading the target across
@@ -390,7 +390,7 @@ impl<'vm> Compiler<'vm> {
         );
         let message_idx = self.add_constant(message, range)?;
         self.emit(Bytecode::Constant(message_idx), range);
-        self.emit_operator_send("new", 1, range)?;
+        self.emit_operator_send("call", 1, range)?;
         self.emit_operator_send("raise", 0, range)?;
         // `raise` never returns normally (it unwinds the stack), so this `Pop`
         // is unreachable dead code — kept only so the chunk's static stack

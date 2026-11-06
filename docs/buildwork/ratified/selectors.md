@@ -1,0 +1,143 @@
+# Selectors as data
+
+Status: ratified 2026-11-04 (G2, layer L1). Replaces the native `Selector`
+and `SelectorPattern` classes in `packages/universe/src/reflection/selector.telos`.
+
+## Selector
+
+```telos
+/// Base of a selector: a named member or the subscript base.
+intrinsic data SelectorBase {
+  Named(_ name: Symbol)
+  Subscript
+}
+
+/// The five exact selector kinds.
+intrinsic data SelectorKind {
+  Getter
+  Setter
+  Method
+  SubscriptGet
+  SubscriptSet
+}
+
+/// One structural slot. Positional slots precede labeled ones (SEL-SLOT-ORDER).
+intrinsic data SelectorSlot {
+  Positional
+  Label(_ name: Symbol)
+}
+
+/// Exact selector identity: base + kind + ordered slots (SEL-STRUCTURAL-IDENTITY).
+/// A setter's assigned value is not a slot (SEL-SETTER-VALUE-EXTERNAL).
+/// The constructor is internal: values come from literals, `parse` or `make`,
+/// which enforce slot order and that the kind fits the base.
+intrinsic data Selector internal(
+  base: SelectorBase,
+  kind: SelectorKind,
+  slots: PositionalPack<SelectorSlot>,
+)
+
+impl Selector {
+  /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
+  native toString -> String
+  native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
+  native Self.make(
+    base: SelectorBase,
+    kind: SelectorKind,
+    slots: PositionalPack<SelectorSlot>,
+  ) -> Result<Selector, SelectorFormationError>
+  const arity -> Int { slots.count }
+}
+```
+
+## SelectorPattern
+
+```telos
+intrinsic data BasePattern {
+  Exact(_ base: SelectorBase)
+  Any
+}
+
+/// Exact slots, or a fixed prefix followed by the `...` gap.
+intrinsic data SlotPattern {
+  Exact(_ slots: PositionalPack<SelectorSlot>)
+  Prefix(_ slots: PositionalPack<SelectorSlot>)    // `render(_, ...)`
+  Any                                              // `render(...)`
+}
+
+/// Predicate over exact selectors. Source forms: `render(...)`, `render...`,
+/// `value=`, `[...]=`.
+intrinsic data SelectorPattern internal(
+  base: BasePattern,
+  kinds: PositionalPack<SelectorKind>,    // non-empty
+  slots: SlotPattern,
+)
+
+impl BasePattern {
+  const admits(_ base: SelectorBase) -> Bool {
+    match self { BasePattern::Exact(b) => b == base; BasePattern::Any => true }
+  }
+}
+
+impl SlotPattern {
+  const admits(_ slots: PositionalPack<SelectorSlot>) -> Bool {
+    match self {
+      SlotPattern::Exact(s) => s == slots
+      SlotPattern::Prefix(s) => slots.startsWith(s)
+      SlotPattern::Any => true
+    }
+  }
+}
+
+impl SelectorPattern {
+  const matches(_ selector: Selector) -> Bool {
+    base.admits(selector.base) && kinds.contains(selector.kind) && slots.admits(selector.slots)
+  }
+  native Self.parse(_ text: String) -> Result<SelectorPattern, SelectorSyntaxError>
+
+  const Self.exactly(_ selector: Selector) -> SelectorPattern {
+    SelectorPattern(BasePattern::Exact(selector.base), kinds: (selector.kind,),
+                    slots: SlotPattern::Exact(selector.slots))
+  }
+  const Self.setters -> SelectorPattern {
+    SelectorPattern(BasePattern::Any, kinds: (SelectorKind::Setter,), slots: SlotPattern::Any)
+  }
+  const Self.subscriptSetters -> SelectorPattern {
+    SelectorPattern(BasePattern::Any, kinds: (SelectorKind::SubscriptSet,), slots: SlotPattern::Any)
+  }
+  const Self.everything -> SelectorPattern {
+    SelectorPattern(BasePattern::Any,
+      kinds: (SelectorKind::Getter, SelectorKind::Setter, SelectorKind::Method,
+              SelectorKind::SubscriptGet, SelectorKind::SubscriptSet),
+      slots: SlotPattern::Any)
+  }
+}
+```
+
+## Rules
+
+- **SEL-RUNTIME-UNCHANGED.** Method dictionaries and inline caches still key
+  on interned symbols. A `Selector` value is decoded only when reflected.
+  `telos-common::Selector` stays the single encoder, and
+  `encode ∘ decode = id`.
+- **SEL-DERIVED-EQ.** Equality and hashing are derived from `data`. The native
+  `==(_ other: Dynamic)` and `hash` are removed.
+- **SEL-STATIC.** `Selector` and `SelectorPattern` are structural static data.
+  They can be static parameters (`<Sel: Selector>`, `<P: SelectorPattern>`),
+  and `const` members such as `matches` can run at the type level.
+- **SEL-SINGLETON.** A selector literal in type position, as in
+  `Responds<#render(_, debug)>`, elaborates to the singleton type of that
+  static value. Inside a body, a static parameter `Sel` is a value of type
+  `Selector`. In a type, it is the singleton.
+- **SEL-BASE-EXACT.** A pattern matches a base name exactly or not at all:
+  `render...` covers every kind of the base `render`. There are no name-prefix
+  patterns, so `test...` doesn't match `testParser`. Selecting members by
+  naming convention uses an attribute instead ([methods.md](methods.md)).
+- **SEL-LITERAL-LIFT.** An exact selector literal used where a
+  `SelectorPattern` is expected elaborates to `SelectorPattern.exactly(sel)`.
+  This happens statically, as a type-level singleton, as well as for values.
+  So `Shape >> #render(_)` and `Pick<S, #render(_)>` need no explicit
+  conversion.
+- **SEL-MATCH-REFINES.** `match Sel { #render(_, debug) => … }` adds the
+  equation `Sel == #render(_, debug)` in that arm. Projections that mention
+  `Sel` reduce under it.

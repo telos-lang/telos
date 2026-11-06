@@ -79,11 +79,11 @@ native primitive class Number is Object {
 
   /// Direct instantiation of the abstract base class is disallowed.
 
-  native Self.new() -> Never
+  native Self.call() -> Never
 
   /// Direct instantiation of the abstract base class is disallowed.
 
-  native Self.new(_ value: Dynamic) -> Never
+  native Self.call(_ value: Dynamic) -> Never
 }
 
 export Number

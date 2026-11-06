@@ -299,11 +299,11 @@ class Tools {
   Self.first<I, T>(_ iter: I) -> Option<T>
     where I |= Iterator<Item = T>
   {
-    nil
+    None
   }
 
   Self.testCall() -> Unit {
-    let it = UserIterator.new()
+    let it = UserIterator()
     let res = Tools.first(it)
   }
 }
@@ -338,8 +338,8 @@ class Tools {
   }
 
   Self.testCall() -> Unit {
-    let it = UserIterator.new()
-    let u = User.new()
+    let it = UserIterator()
+    let u = User()
     let res = Tools.consume(it, u)
   }
 }
@@ -370,7 +370,7 @@ class Tools {
   Self.produce<I>(_ dummy: Int) -> I::Item
     where I |= Iterator
   {
-    User.new()
+    User()
   }
 
   Self.testCall() -> Unit {
@@ -763,7 +763,7 @@ class ChainIterator<I, J> {
 
 class Probe {
   Self.build() -> ChainIterator<LeftIterator, RightIterator> {
-    ChainIterator<LeftIterator, RightIterator>.new(LeftIterator.new(), RightIterator.new())
+    ChainIterator<LeftIterator, RightIterator>(LeftIterator(), RightIterator())
   }
 }
 "#,
@@ -776,7 +776,7 @@ class Probe {
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
     let constructor_call = fixture.expression(
         callable,
-        "ChainIterator<LeftIterator, RightIterator>.new(LeftIterator.new(), RightIterator.new())",
+        "ChainIterator<LeftIterator, RightIterator>(LeftIterator(), RightIterator())",
     );
     assert!(
         constructor_call.call_specialization.is_some(),
@@ -792,7 +792,7 @@ trait Iterator {
   type Item
   chain<J>(_ other: J) -> ChainIterator<Self, J>
     where J |= Iterator, <J as Iterator>::Item == Self::Item
-  { ChainIterator.new(self, other) }
+  { ChainIterator(self, other) }
 }
 
 class ChainIterator<I, J> {
@@ -808,7 +808,7 @@ class ChainIterator<I, J> {
         fixture.analysis.snapshot.diagnostics
     );
     let chain = fixture.callable("Iterator", "chain", DispatchSide::Instance);
-    let call = fixture.expression(chain, "ChainIterator.new(self, other)");
+    let call = fixture.expression(chain, "ChainIterator(self, other)");
     let specialization = call.call_specialization.as_ref().expect("chain constructor specialization");
     assert_eq!(
         specialization.bindings.len(),
@@ -898,13 +898,13 @@ class ChainIterator<I, J> {
 class Probe {
   Self.build<I, J>(_ first: I, _ second: J) -> ChainIterator<I, J>
     where I |= Iterator, J |= Iterator
-  { ChainIterator<I, J>.new(first, second) }
+  { ChainIterator<I, J>(first, second) }
 }
 "#,
     );
 
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
-    let constructor_call = fixture.expression(callable, "ChainIterator<I, J>.new(first, second)");
+    let constructor_call = fixture.expression(callable, "ChainIterator<I, J>(first, second)");
     assert!(
         constructor_call.call_specialization.is_none(),
         "rejected constructor must not publish specialization: {constructor_call:#?}"
@@ -926,4 +926,98 @@ class Probe {
         "failure must point to the constructor call: {:#?}",
         diagnostics[0]
     );
+}
+
+/// LAW: a trait default's method-level equality naming `Self::Item` is
+/// discharged against the concrete receiver, so equal items are proven and
+/// unequal items are still rejected.
+#[test]
+fn trait_default_equality_clause_substitutes_receiver_for_self() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let source = |right_item: &str| {
+        format!(
+            r#"
+trait Stepper {{
+  type Item
+  step -> Option<Self::Item>
+  joined<J>(_ other: J) -> Joined<Self, J> where J |= Stepper, <J as Stepper>::Item == Self::Item {{ Joined(self, other) }}
+}}
+class Num {{}}
+class Text {{}}
+class Left {{ init Self() {{}} }}
+impl Stepper for Left {{
+  type Item = Num
+  step -> Option<Num> {{ None }}
+}}
+class Right {{ init Self() {{}} }}
+impl Stepper for Right {{
+  type Item = {right_item}
+  step -> Option<{right_item}> {{ None }}
+}}
+class Joined<I, J> {{
+  init Self(_ first: I, _ second: J) where I |= Stepper, J |= Stepper, <J as Stepper>::Item == <I as Stepper>::Item {{}}
+}}
+class Probe {{
+  chained(_ left: Left, _ right: Right) -> Joined<Left, Right> {{ left.joined(right) }}
+}}
+"#
+        )
+    };
+
+    let equal = Fixture::new(&source("Num"));
+    equal.assert_no_error_diagnostics();
+
+    let unequal = Fixture::new(&source("Text"));
+    assert!(
+        !unequal.diagnostics(DiagnosticCode::GenericConstraintUnsatisfied).is_empty(),
+        "unequal items must still fail the equality clause"
+    );
+}
+
+/// LAW: a call result publishes concrete associated projections in reduced form
+/// wherever they occur, including inside a tuple payload.
+#[test]
+fn call_result_reduces_projections_nested_in_tuple() {
+    let f = Fixture::new(
+        r#"
+trait Stepper {
+  type Item
+  step -> Option<Self::Item>
+}
+class Num {}
+class Text {}
+class Left { init Self() {} }
+impl Stepper for Left {
+  type Item = Num
+  step -> Option<Num> { None }
+}
+class Right { init Self() {} }
+impl Stepper for Right {
+  type Item = Text
+  step -> Option<Text> { None }
+}
+class Zipped<I, J> {
+  init Self(_ left: I, _ right: J) where I |= Stepper, J |= Stepper {}
+  step -> Option<(<I as Stepper>::Item, <J as Stepper>::Item)> { None }
+}
+class Probe {
+  Self.run(_ source: Zipped<Left, Right>) -> Unit {
+    let got = source.step
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    let got = f.binding(run, "got").current.ty().expect("step result is typed");
+    let TypeData::Applied { arguments, .. } = f.analysis.snapshot.store.get(got) else {
+        panic!("expected Option application");
+    };
+    let payload = arguments[0].as_type_id().expect("Option argument is a type");
+    let TypeData::Tuple(tuple) = f.analysis.snapshot.store.get(payload) else {
+        panic!("expected tuple payload");
+    };
+    assert_eq!(tuple.elements[0].ty, f.ty("Num"));
+    assert_eq!(tuple.elements[1].ty, f.ty("Text"));
 }

@@ -715,12 +715,14 @@ fn product_and_fingerprints(
                 .get_surface(declaration)
                 .ok_or_else(|| incomplete("missing declaration surface product for portable owner"))?;
             let surface = surface.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
-            let product_fingerprint = fp::declaration_surface_product_fingerprint(&surface, &snapshot.store);
+            // Generated stored-property accessors are exactly the ids the surface
+            // records; the portable callable-signature rows are their authority.
+            let product_fingerprint =
+                fp::declaration_surface_with_generated_product_fingerprint(&surface, |callable| snapshot.callable_signatures.get(callable), &snapshot.store);
             let input_fingerprint = fp::declaration_surface_query_input_fingerprint(&surface, &[], &snapshot.store);
-            let product = DeclarationSurfaceProduct {
-                surface: allocations.arc(surface).map_err(allocation_error)?,
-                diagnostics: empty_diagnostics,
-            };
+            // The portable product omits the signature copies: portable
+            // callable-signature rows stay the source-free authority.
+            let product = DeclarationSurfaceProduct::new(allocations.arc(surface).map_err(allocation_error)?, empty_diagnostics);
             (
                 SemanticProduct::DeclarationSurface(allocations.arc(product).map_err(allocation_error)?),
                 product_fingerprint,

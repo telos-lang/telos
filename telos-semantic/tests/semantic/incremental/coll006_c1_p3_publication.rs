@@ -157,13 +157,13 @@ fn static_sequence_incremental_edits_match_cold_and_drop_stale_products() {
         (
             3,
             "const values = [1, 2, 3]\n",
-            Some((StaticSequenceFamily::Vector, static_ints(&[1, 2, 3]), "Vector<Int, 3#const>".to_owned())),
+            Some((StaticSequenceFamily::Vector, static_ints(&[1, 2, 3]), "Vector<Int, 3>".to_owned())),
         ),
         (4, "let values = [1, 2, 3]\n", None),
         (
             5,
             "const values = [1, 2, 3, 4]\n",
-            Some((StaticSequenceFamily::Vector, static_ints(&[1, 2, 3, 4]), "Vector<Int, 4#const>".to_owned())),
+            Some((StaticSequenceFamily::Vector, static_ints(&[1, 2, 3, 4]), "Vector<Int, 4>".to_owned())),
         ),
     ];
     let mut incremental = SemanticWorkspaceSession::new();

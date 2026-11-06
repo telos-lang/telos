@@ -9,18 +9,19 @@ data GridArea()
 let gridD = Dimension.base("example.grid.length")
 
 impl QuantityKind for GridLength {
+  Self.canonical -> GridLength = GridLength()
   name -> String = "GridLength"
   dimension -> Dimension = gridD
 }
 
 impl QuantityKind for GridArea {
+  Self.canonical -> GridArea = GridArea()
   name -> String = "GridArea"
   dimension -> Dimension = gridD ** 2
 }
 
 impl ProductKind<GridLength> for GridLength {
   type Output = GridArea
-  productKind(_ other: GridLength) -> GridArea = GridArea()
 }
 
 let tile = LinearUnit<GridLength>.base(GridLength(), "tile")

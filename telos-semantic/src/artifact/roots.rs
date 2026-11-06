@@ -1813,6 +1813,8 @@ mod tests {
     fn callable_analysis(callable: CallableId) -> CallableAnalysis {
         CallableAnalysis {
             type_tests: Default::default(),
+            unreachable_statements: Default::default(),
+            proof_predicates: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,
@@ -2591,7 +2593,9 @@ mod tests {
                     vec![assumed_trait_argument].into_boxed_slice(),
                 ),
             ),
-            owner: TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "AssumedEvidenceOwner".into())),
+            origin: crate::generic_evidence::AssumedConformanceOrigin::GenericParameter {
+                owner: TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "AssumedEvidenceOwner".into())),
+            },
         });
         let derived_impl = crate::identity::ImplId::new(module.clone(), ImplLocalId(2));
         let parameter_owner = TypeParameterOwner::Impl(derived_impl.clone());

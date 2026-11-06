@@ -18,7 +18,7 @@ use crate::types::parameter::TypeTerm;
 use crate::types::type_member::{
     IntrinsicTypeOperation, IntrinsicTypeOwner, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberSelector, lookup_intrinsic_type_operation,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Authority used to normalize canonical associated projections.
 pub enum ProjectionNormalizationMode<'a> {
@@ -58,6 +58,10 @@ pub struct ProjectionNormalizationContext<'a> {
     pub cancel: &'a CancellationToken,
     active: HashSet<AssociatedTypeProjection>,
     current_exact_evidence: Option<CurrentExactEvidence<'a>>,
+    proven_conformances: Option<&'a BTreeMap<GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>,
+    used_proof_goals: Option<&'a mut BTreeSet<GenericConformanceKey>>,
+    pending_proof_goals: BTreeSet<GenericConformanceKey>,
+    normalization_depth: usize,
 }
 
 struct CurrentExactEvidence<'a> {
@@ -74,6 +78,10 @@ impl<'a> ProjectionNormalizationContext<'a> {
             cancel,
             active: HashSet::new(),
             current_exact_evidence: None,
+            proven_conformances: None,
+            used_proof_goals: None,
+            pending_proof_goals: BTreeSet::new(),
+            normalization_depth: 0,
         }
     }
 
@@ -91,6 +99,30 @@ impl<'a> ProjectionNormalizationContext<'a> {
             trait_ref,
             associated_types,
         });
+        self
+    }
+
+    /// Supplies proof-session results already established in the active region.
+    ///
+    /// The map is internal evaluator state, not a portable assertion. Each
+    /// witness is checked against the exact projection goal before use.
+    pub(crate) fn with_proven_conformances(
+        mut self,
+        proofs: &'a BTreeMap<GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
+    ) -> Self {
+        self.proven_conformances = Some(proofs);
+        self
+    }
+
+    /// Records condition proofs consumed by successful root normalization queries.
+    ///
+    /// Merely supplying a proof to `with_proven_conformances` does not make it a
+    /// dependency. Nested projections contribute their own goals when consumed.
+    pub(crate) fn with_used_proof_goals(
+        mut self,
+        used: &'a mut BTreeSet<GenericConformanceKey>,
+    ) -> Self {
+        self.used_proof_goals = Some(used);
         self
     }
 }
@@ -162,6 +194,31 @@ impl ProjectionNormalizationResult {
 }
 
 pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut ProjectionNormalizationContext<'_>) -> ProjectionNormalizationResult {
+    let root_query = context.normalization_depth == 0;
+    if root_query {
+        context.pending_proof_goals.clear();
+    }
+    context.normalization_depth += 1;
+    let result = normalize_type_inner(store, ty, context);
+    context.normalization_depth -= 1;
+
+    if root_query {
+        if matches!(&result, ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_))
+            && let Some(used) = context.used_proof_goals.as_mut()
+        {
+            used.extend(context.pending_proof_goals.iter().cloned());
+        }
+        context.pending_proof_goals.clear();
+    }
+
+    result
+}
+
+fn normalize_type_inner(
+    store: &mut TypeStore,
+    ty: TypeId,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> ProjectionNormalizationResult {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeNormalizationCalls, 1);
     if let Err(report) = context.budget.charge_step() {
@@ -173,6 +230,29 @@ pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut Projectio
 
     match store.get(ty).clone() {
         TypeData::AssociatedProjection(projection) => normalize_projection(store, ty, projection, context),
+        TypeData::StaticApplication { definition, arguments, result_kind } => {
+            let mut symbolic = false;
+            let mut normalized_arguments = Vec::with_capacity(arguments.len());
+            for &argument in arguments.iter() {
+                let result = normalize_type(store, argument, context);
+                symbolic |= result.is_symbolic();
+                let Some(arg_ty) = result.type_id() else { return result };
+                normalized_arguments.push(arg_ty);
+            }
+            let normalized = store.intern_with_kind(
+                TypeData::StaticApplication {
+                    definition,
+                    arguments: normalized_arguments.into_boxed_slice(),
+                    result_kind,
+                },
+                result_kind,
+            );
+            if symbolic {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
+            }
+        }
         TypeData::Applied { origin, arguments } => {
             let origin = match normalize_type(store, origin, context) {
                 result @ (ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)) => result,
@@ -512,6 +592,55 @@ fn normalize_projection(
     }
     let trait_ref = TraitRef::new(projection.trait_ref.declaration.clone(), arguments.into_boxed_slice());
     let rewritten = store.associated_projection(subject, trait_ref.clone(), projection.requirement.clone());
+
+    // When a condition already proved this exact proposition, normalize with
+    // that witness instead of re-running conformance selection. Abstract and
+    // source-conformance modes retain their existing formation authority.
+    if matches!(&context.mode, ProjectionNormalizationMode::Exact { .. } | ProjectionNormalizationMode::Generic { .. }) {
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+        let proof = context.proven_conformances.and_then(|proofs| proofs.get(&key)).cloned();
+        if let Some(proof) = proof {
+            use crate::generic_evidence::{DerivedConformanceOrigin, GenericConformanceEvidence};
+            let value = match proof {
+                GenericConformanceEvidence::Exact(exact) => {
+                    if exact.exact_target != subject || exact.exact_trait_ref != trait_ref || exact.trait_header_conformance_proofs.is_none() {
+                        return ProjectionNormalizationResult::InternalFailure("proof witness does not establish the projection goal".into());
+                    }
+                    exact.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
+                }
+                GenericConformanceEvidence::Derived(derived) => match &derived.origin {
+                    DerivedConformanceOrigin::ConditionalSource { exact_source } => {
+                        if exact_source.exact_target != subject || exact_source.exact_trait_ref != trait_ref {
+                            return ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into());
+                        }
+                        exact_source.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
+                    }
+                    DerivedConformanceOrigin::GuardedRule { rule, exact_subject, exact_trait_ref } => {
+                        if *exact_subject != subject || exact_trait_ref != &trait_ref {
+                            return ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into());
+                        }
+                        rule.associated_type_plan.bindings.get(&projection.requirement).map(|binding| match &binding.value_template {
+                            AssociatedTypeBindingValue::Type(ty) => AssociatedTypeBindingValue::Type(derived.impl_bindings.apply(store, *ty)),
+                            AssociatedTypeBindingValue::Dynamic => AssociatedTypeBindingValue::Dynamic,
+                        })
+                    }
+                },
+                GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {
+                    return ProjectionNormalizationResult::InternalFailure("projection requires an exact proven witness".into());
+                }
+            };
+            let Some(value) = value else { return ProjectionNormalizationResult::Incomplete };
+            if !context.active.insert(projection.clone()) {
+                return ProjectionNormalizationResult::Recursive;
+            }
+            let result = normalize_associated_binding(store, &value, context);
+            context.active.remove(&projection);
+            if matches!(&result, ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)) {
+                context.pending_proof_goals.insert(key);
+            }
+            return result;
+        }
+    }
 
     match &context.mode {
         ProjectionNormalizationMode::AbstractTrait { .. } => ProjectionNormalizationResult::Symbolic(rewritten),
@@ -1354,6 +1483,140 @@ fn normalize_labeled_type_pack_lane(
         .labeled_type_pack(transformed.into_boxed_slice())
         .ok()
         .map(ProjectionNormalizationResult::Normalized)
+}
+
+#[cfg(test)]
+mod proven_condition_tests {
+    use super::*;
+    use crate::generic_evidence::{DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence};
+    use crate::identity::{DeclarationId, ImplId, ImplLocalId};
+    use crate::impls::{ConformanceEvidence, ExactAssociatedTypeBinding};
+    use crate::types::environment::TypeEnvironment;
+    use crate::types::relation::MapTypeHierarchy;
+    use crate::types::substitution::TypeSubstitution;
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+    use telos_modules::identity::ModuleId;
+
+    fn exact_witness(
+        module: &ModuleId,
+        subject: TypeId,
+        trait_ref: TraitRef,
+        requirement: crate::traits::AssociatedTypeRequirementId,
+        value: AssociatedTypeBindingValue,
+        implementation: ImplId,
+    ) -> Arc<ConformanceEvidence> {
+        let mut associated_types = AnalysisMap::new();
+        associated_types
+            .insert_source(
+                requirement.clone(),
+                ExactAssociatedTypeBinding {
+                    requirement,
+                    value,
+                    source_impl: implementation.clone(),
+                    source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), Default::default()),
+                },
+            )
+            .unwrap();
+        Arc::new(ConformanceEvidence {
+            source_impl: implementation,
+            exact_target: subject,
+            exact_trait_ref: trait_ref,
+            impl_environment: TypeEnvironment::new(),
+            requirement_views: Default::default(),
+            requirements: Default::default(),
+            associated_types,
+            trait_header_contract: Box::new([]),
+            trait_header_conformance_proofs: Some(Default::default()),
+            fingerprint: Default::default(),
+        })
+    }
+
+    #[test]
+    fn successful_normalization_reports_used_exact_and_derived_goals_only() {
+        let module = ModuleId::universe_root();
+        let declaration = |name: &str| DeclarationId::new(module.clone(), name.into());
+        let mut store = TypeStore::new();
+        let subject = store.nominal_type(declaration("Subject"));
+        let output = store.nominal_type(declaration("Output"));
+        let outer_owner = declaration("OuterTrait");
+        let inner_owner = declaration("InnerTrait");
+        let unused_owner = declaration("UnusedTrait");
+        let outer_trait_ref = TraitRef::new(outer_owner.clone(), Vec::<TypeId>::new());
+        let inner_trait_ref = TraitRef::new(inner_owner.clone(), Vec::<TypeId>::new());
+        let unused_trait_ref = TraitRef::new(unused_owner.clone(), Vec::<TypeId>::new());
+        let outer_requirement = crate::traits::AssociatedTypeRequirementId::new(outer_owner, 0);
+        let inner_requirement = crate::traits::AssociatedTypeRequirementId::new(inner_owner, 0);
+        let unused_requirement = crate::traits::AssociatedTypeRequirementId::new(unused_owner, 0);
+        let inner_projection = store.associated_projection(subject, inner_trait_ref.clone(), inner_requirement.clone());
+        let projection = store.associated_projection(subject, outer_trait_ref.clone(), outer_requirement.clone());
+
+        let outer_witness = exact_witness(
+            &module,
+            subject,
+            outer_trait_ref.clone(),
+            outer_requirement,
+            AssociatedTypeBindingValue::Type(inner_projection),
+            ImplId::new(module.clone(), ImplLocalId(1)),
+        );
+        let inner_source = exact_witness(
+            &module,
+            subject,
+            inner_trait_ref.clone(),
+            inner_requirement,
+            AssociatedTypeBindingValue::Type(output),
+            ImplId::new(module.clone(), ImplLocalId(2)),
+        );
+        let inner_witness = Arc::new(DerivedConformanceEvidence {
+            origin: DerivedConformanceOrigin::ConditionalSource { exact_source: inner_source },
+            impl_bindings: TypeSubstitution::new(),
+            nested: Vec::new().into_boxed_slice(),
+        });
+        let unrelated_witness = exact_witness(
+            &module,
+            subject,
+            unused_trait_ref.clone(),
+            unused_requirement,
+            AssociatedTypeBindingValue::Type(output),
+            ImplId::new(module.clone(), ImplLocalId(3)),
+        );
+
+        let outer_key = GenericConformanceKey::new(TypeTerm::Canonical(subject), outer_trait_ref);
+        let inner_key = GenericConformanceKey::new(TypeTerm::Canonical(subject), inner_trait_ref);
+        let unrelated_key = GenericConformanceKey::new(TypeTerm::Canonical(subject), unused_trait_ref);
+        let proofs = BTreeMap::from([
+            (outer_key.clone(), GenericConformanceEvidence::Exact(outer_witness)),
+            (inner_key.clone(), GenericConformanceEvidence::Derived(inner_witness)),
+            (unrelated_key.clone(), GenericConformanceEvidence::Exact(unrelated_witness)),
+        ]);
+        let evidence = GenericEvidenceEnvironment::empty();
+        let surfaces = TraitSurfaceTable::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let cancel = CancellationToken::new();
+        let mut budget = QueryBudget::default();
+        let mut context = ProjectionNormalizationContext::new(
+            ProjectionNormalizationMode::Generic {
+                evidence: &evidence,
+                conformance_index: None,
+                witness_plans: None,
+                trait_surfaces: &surfaces,
+                derived_rules: None,
+                declarations: &declarations,
+                hierarchy: &hierarchy,
+            },
+            &mut budget,
+            &cancel,
+        );
+        assert_eq!(normalize_type(&mut store, projection, &mut context), ProjectionNormalizationResult::Symbolic(projection));
+        let mut used = BTreeSet::new();
+        let mut context = context.with_proven_conformances(&proofs).with_used_proof_goals(&mut used);
+        assert_eq!(normalize_type(&mut store, projection, &mut context), ProjectionNormalizationResult::Normalized(output));
+        drop(context);
+
+        assert_eq!(used, [outer_key, inner_key].into());
+        assert!(!used.contains(&unrelated_key));
+    }
 }
 
 #[cfg(test)]

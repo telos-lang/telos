@@ -23,7 +23,7 @@ fn rich_diagnostic_a_constructor_binding_mismatch_keeps_constructor_self_chain()
 class CellNum { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let value: Int = CellNum.new()
+    let value: Int = CellNum()
   }
 }
 "#,
@@ -54,7 +54,7 @@ fn rich_diagnostic_b_argument_mismatch_keeps_argument_and_relation_edges() {
         r#"
 class CellNum {
   init Self() {}
-  Self.fromInt(_ value: Int) -> CellNum { CellNum.new() }
+  Self.fromInt(_ value: Int) -> CellNum { CellNum() }
 }
 class Probe {
   Self.run() -> Unit {
@@ -166,7 +166,7 @@ class Choice {}
 class Present is Choice { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let value: (Number, Choice) = ("bad", Present.new())
+    let value: (Number, Choice) = ("bad", Present())
   }
 }
 "#,

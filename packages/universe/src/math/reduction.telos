@@ -5,6 +5,7 @@
 from .float_kernel import FloatMathKernel
 from .numerical_errors import NumericalRangeError
 from universe.collections.iteration import Iterable
+from universe.errors.argument import ArgumentError
 
 /// Stable Float reductions over one-pass inputs; no source value is mutated.
 class FloatReduction {
@@ -21,7 +22,7 @@ class FloatReduction {
     let mut step = iterator.next
     while step.isSome {
       let x: Float = step.match(some: |value| { value }, none: || { 0.0 })
-      if not x.isFinite { ArgumentError.new("Float sum requires finite values").raise() }
+      if not x.isFinite { ArgumentError("Float sum requires finite values").raise() }
       let magnitude = x.abs
       if magnitude > scale {
         if scale != 0.0 {
@@ -46,7 +47,7 @@ class FloatReduction {
     if scale == 0.0 { return 0.0 }
     let result = scale * (total + correction)
     if not result.isFinite {
-      NumericalRangeError.new("Float sum is outside the finite binary64 range").raise()
+      NumericalRangeError("Float sum is outside the finite binary64 range").raise()
     }
     return result
   }
@@ -60,7 +61,7 @@ class FloatReduction {
     return result.match(
       some: |value| { value },
       none: || {
-        ArgumentError.new("mean requires a nonempty input").raise()
+        ArgumentError("mean requires a nonempty input").raise()
         0.0
       }
     )
@@ -79,9 +80,9 @@ class FloatReduction {
     let mut step = iterator.next
     while step.isSome {
       let x: Float = step.match(some: |value| { value }, none: || { 0.0 })
-      if not x.isFinite { ArgumentError.new("Float mean requires finite values").raise() }
+      if not x.isFinite { ArgumentError("Float mean requires finite values").raise() }
       if count >= 9007199254740991 {
-        NumericalRangeError.new("mean count exceeds the exact Float integer range").raise()
+        NumericalRangeError("mean count exceeds the exact Float integer range").raise()
       }
       let magnitude = x.abs
       if magnitude > scale {
@@ -107,10 +108,10 @@ class FloatReduction {
     }
     if count == 0 { return Option::None }
     if scale == 0.0 { return Option::Some(0.0) }
-    let normalized = (total + correction) / Float.new(count)
+    let normalized = (total + correction) / Float(count)
     let result = scale * normalized
     if not result.isFinite {
-      NumericalRangeError.new("Float mean is outside the finite binary64 range").raise()
+      NumericalRangeError("Float mean is outside the finite binary64 range").raise()
     }
     return Option::Some(result)
   }

@@ -12,7 +12,7 @@ data Quaternion<T>(_ real: T, _ i: T, _ j: T, _ k: T)
 
 impl<T> Quaternion<T> {
 
-  Self.new<C>(_ real: C, _ i: C, _ j: C, _ k: C) -> Quaternion<C> {
+  Self.call<C>(_ real: C, _ i: C, _ j: C, _ k: C) -> Quaternion<C> {
     Quaternion<C>(real, i, j, k)
   }
 

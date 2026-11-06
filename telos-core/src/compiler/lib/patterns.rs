@@ -524,7 +524,7 @@ impl<'vm> Compiler<'vm> {
         // pattern execution stays reserve/release-free.
         let list_sym = self.vm.interner.intern("List");
         self.emit_global_reference(list_sym, range)?;
-        self.emit_operator_send("new", 0, range)?;
+        self.emit_operator_send("call", 0, range)?;
         let rest_slot = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_rest", range)?;
         self.begin_scope();
         let start = self.add_constant(Value::int(fixed_count as i64), range)?;
@@ -939,7 +939,7 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-    /// Emits `Error.new(message).raise()` — the shape-mismatch diagnostic a
+    /// Emits `Error(message).raise()` — the shape-mismatch diagnostic a
     /// destructuring pattern's arity guard raises (ADR-0046 §2). Mirrors
     /// [`super::loops`]'s deopt-block-control-trap raise-and-balance idiom.
     pub(super) fn emit_pattern_mismatch_raise(&mut self, message: String, range: SourceRange) -> Result<(), CompilerError> {
@@ -948,7 +948,7 @@ impl<'vm> Compiler<'vm> {
         let message_obj = self.vm.alloc_string_value(message);
         let message_idx = self.add_constant(message_obj, range)?;
         self.emit(Bytecode::Constant(message_idx), range);
-        self.emit_operator_send("new", 1, range)?;
+        self.emit_operator_send("call", 1, range)?;
         self.emit_operator_send("raise", 0, range)?;
         // `raise` never returns normally, so this `Pop` is unreachable dead
         // code — kept only so the chunk's static stack shape stays balanced.
@@ -961,7 +961,7 @@ impl<'vm> Compiler<'vm> {
     /// onward, then binds `rest_pattern` against it (ADR-0046 §1).
     ///
     /// Realized as an inlined `while` copy loop — `List`/`Tuple` expose no
-    /// slice/tail selector, so this reuses only the existing `List.new()`/
+    /// slice/tail selector, so this reuses only the existing `List()`/
     /// `append(_)`/`size`/`at(_)` sends, mirroring [`super::loops`]'s own
     /// `compile_for` hand-rolled loop skeleton. The loop counter is a synthetic local
     /// scoped away once the copy finishes (it never needs to outlive this
@@ -980,10 +980,10 @@ impl<'vm> Compiler<'vm> {
         as_global: bool,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
-        // `$rest = List.new()`
+        // `$rest = List()`
         let list_sym = self.vm.interner.intern("List");
         self.emit_global_reference(list_sym, range)?;
-        self.emit_operator_send("new", 0, range)?;
+        self.emit_operator_send("call", 0, range)?;
         let rest_sym = self.fresh_scratch_symbol("$destructure_rest");
         self.add_local(rest_sym, true)?;
         let rest_slot = (self.functions.last().unwrap().num_locals - 1) as u16;

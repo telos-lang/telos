@@ -350,7 +350,7 @@ fn compiler_lowering_receives_canonical_constructor_products() {
     let product = products
         .iter()
         .map(|(_, product)| product)
-        .find(|product| product.origin == ConstructorOrigin::Construct)
+        .find(|product| product.origin == ConstructorOrigin::DerivedFields)
         .expect("compiler lowering receives the derived Init product");
     assert_eq!(
         product.factory.selector.slots.as_ref(),

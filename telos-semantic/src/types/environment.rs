@@ -376,6 +376,25 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                 .collect::<Vec<_>>();
             store.apply_static_form(subst_origin, &subst_args).unwrap_or(ty)
         }
+        TypeData::StaticApplication {
+            definition,
+            arguments,
+            result_kind,
+        } => {
+            let arguments = arguments
+                .iter()
+                .map(|&argument| materialize_view(store, argument, env))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            store.intern_with_kind(
+                TypeData::StaticApplication {
+                    definition,
+                    arguments,
+                    result_kind,
+                },
+                result_kind,
+            )
+        }
         TypeData::ExactCase { variant, enum_type } => {
             let subst_enum = materialize_view(store, enum_type, env);
             let variant_id = store.variant_identity(variant).clone();

@@ -30,7 +30,7 @@ fn locate(vm: &mut VM, id: ObjRef, value: Value) -> PhResult<(i64, Option<usize>
     ordered_hash::locate_key(vm, id, value, KeyedCollectionKind::MutableBag)
 }
 
-#[telos_native_macros::primitive(MutableBag, "new()", side = class, types = "() -> Self", flow = receiver)]
+#[telos_native_macros::primitive(MutableBag, "call()", side = class, types = "() -> Self", flow = receiver)]
 pub fn mutable_bag_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_mutable_bag()))
 }

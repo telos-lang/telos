@@ -20,10 +20,10 @@ impl<P, N> Point<P, N>
     P |= PointKind,
     <P as PointKind>::Difference |= QuantityKind
 {
-  Self.reference(_ kind: P, _ magnitude: N) -> Point<P, N>
+  const Self.reference(_ kind: P, _ magnitude: N) -> Point<P, N>
     = Point(kind, magnitude)
 
-  magnitude -> N = self.referenceMagnitude
+  const magnitude -> N = self.referenceMagnitude
 
   const -(_ other: Point<P, N>)
     -> Quantity<<P as PointKind>::Difference, N>
@@ -35,7 +35,7 @@ impl<P, N> Point<P, N>
     )
   }
 
-  advanced(
+  const advanced(
     by difference: Quantity<<P as PointKind>::Difference, N>
   ) -> Point<P, N>
     where N |= QuantityScalar
@@ -46,7 +46,7 @@ impl<P, N> Point<P, N>
     )
   }
 
-  retreated(
+  const retreated(
     by difference: Quantity<<P as PointKind>::Difference, N>
   ) -> Point<P, N>
     where N |= QuantityScalar
@@ -57,28 +57,28 @@ impl<P, N> Point<P, N>
     )
   }
 
-  compare(_ other: Point<P, N>) -> Ordering
+  const compare(_ other: Point<P, N>) -> Ordering
     where N |= QuantityScalar
   {
     self.referenceMagnitude.compareScalar(other.referenceMagnitude)
   }
 
-  <(_ other: Point<P, N>) -> Bool
+  const <(_ other: Point<P, N>) -> Bool
     where N |= QuantityScalar
   { self.compare(other) === Ordering::Less }
 
-  <=(_ other: Point<P, N>) -> Bool
+  const <=(_ other: Point<P, N>) -> Bool
     where N |= QuantityScalar
   {
     let order = self.compare(other)
     order === Ordering::Less or order === Ordering::Equal
   }
 
-  >(_ other: Point<P, N>) -> Bool
+  const >(_ other: Point<P, N>) -> Bool
     where N |= QuantityScalar
   { self.compare(other) === Ordering::Greater }
 
-  >=(_ other: Point<P, N>) -> Bool
+  const >=(_ other: Point<P, N>) -> Bool
     where N |= QuantityScalar
   {
     let order = self.compare(other)

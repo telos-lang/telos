@@ -1080,7 +1080,12 @@ impl<'vm> Compiler<'vm> {
                 }
                 if Self::needs_dynamic_pack(&method_call.args) && !matches!(&method_call.object, Expr::SuperVar { .. }) {
                     let method_call = *method_call;
-                    return self.compile_dynamic_method_send(
+                    let is_class_side = self.is_class_side_invocation(method_call.range, None);
+                    let prev_class_side = self.is_class_side_receiver;
+                    if is_class_side {
+                        self.is_class_side_receiver = true;
+                    }
+                    let res = self.compile_dynamic_method_send(
                         method_call.object,
                         method_call.method,
                         method_call.args,
@@ -1088,6 +1093,8 @@ impl<'vm> Compiler<'vm> {
                         PackAccess::Ordinary,
                         method_call.range,
                     );
+                    self.is_class_side_receiver = prev_class_side;
+                    return res;
                 }
                 // A `super.sel(args)` send lowers to `SuperSend`, never an
                 // ordinary `Invoke` — and must be intercepted *before* the
@@ -1183,7 +1190,14 @@ impl<'vm> Compiler<'vm> {
                         let selector = encode_selector(&method_call.method, &labels, SignatureKind::Method(arity));
                         let selector_sym = self.vm.interner.intern(&selector);
 
-                        self.compile_expr(method_call.object)?;
+                        let is_class_side = self.is_class_side_invocation(method_call.range, None);
+                        let prev_class_side = self.is_class_side_receiver;
+                        if is_class_side {
+                            self.is_class_side_receiver = true;
+                        }
+                        let res = self.compile_expr(method_call.object);
+                        self.is_class_side_receiver = prev_class_side;
+                        res?;
                         for arg in method_call.args {
                             self.compile_pack_item(arg)?;
                         }
@@ -1340,7 +1354,14 @@ impl<'vm> Compiler<'vm> {
                     let selector_sym = self.vm.interner.intern(&get_prop.property);
                     return self.compile_super_send(selector_sym, Vec::new(), 0, get_prop.range);
                 }
-                self.compile_expr(get_prop.object)?;
+                let is_class_side = self.is_class_side_invocation(get_prop.range, interpolation_site);
+                let prev_class_side = self.is_class_side_receiver;
+                if is_class_side {
+                    self.is_class_side_receiver = true;
+                }
+                let res = self.compile_expr(get_prop.object);
+                self.is_class_side_receiver = prev_class_side;
+                res?;
                 let selector_sym = self.vm.interner.intern(&get_prop.property);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), get_prop.range)?;
                 if !self.emit_proven_invoke_at_site(0, selector_idx, get_prop.range, interpolation_site)? {
@@ -2007,6 +2028,13 @@ impl<'vm> Compiler<'vm> {
                             self.emit(Bytecode::Nil, range);
                             return Ok(());
                         }
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticOnlyProjection { .. } => {
+                            if self.is_class_side_receiver {
+                                self.emit(Bytecode::Nil, range);
+                                return Ok(());
+                            }
+                            return Err(CompilerError::StaticTypeFormHasNoRuntimeValue { range });
+                        }
                     }
                 }
                 let name_sym = self.vm.interner.intern(&value);
@@ -2494,13 +2522,26 @@ impl<'vm> Compiler<'vm> {
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. }) => {
                         self.emit(Bytecode::Nil, type_annotation.range);
                     }
+                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticOnlyProjection { .. }) => {
+                        if self.is_class_side_receiver {
+                            self.emit(Bytecode::Nil, type_annotation.range);
+                        } else {
+                            return Err(CompilerError::StaticTypeFormHasNoRuntimeValue { range: type_annotation.range });
+                        }
+                    }
                     None => match &type_annotation.expr {
                         telos_ast::ast::TypeAnnotationExpr::Reference(sym_ref) => {
-                            let sym = self.vm.interner.intern(sym_ref.leaf_name());
-                            self.emit_global_reference(sym, sym_ref.range)?;
+                            if self.is_class_side_receiver {
+                                self.emit(Bytecode::Nil, sym_ref.range);
+                            } else {
+                                let sym = self.vm.interner.intern(sym_ref.leaf_name());
+                                self.emit_global_reference(sym, sym_ref.range)?;
+                            }
                         }
                         telos_ast::ast::TypeAnnotationExpr::Application { origin, .. } => {
-                            if let telos_ast::ast::TypeAnnotationExpr::Reference(sym_ref) = &origin.expr {
+                            if self.is_class_side_receiver {
+                                self.emit(Bytecode::Nil, type_annotation.range);
+                            } else if let telos_ast::ast::TypeAnnotationExpr::Reference(sym_ref) = &origin.expr {
                                 let sym = self.vm.interner.intern(sym_ref.leaf_name());
                                 self.emit_global_reference(sym, sym_ref.range)?;
                             } else {
@@ -2508,6 +2549,15 @@ impl<'vm> Compiler<'vm> {
                                     "unsupported executable type form at {:?}",
                                     type_annotation.range
                                 )));
+                            }
+                        }
+                        telos_ast::ast::TypeAnnotationExpr::QualifiedAssociatedTypeProjection { .. }
+                        | telos_ast::ast::TypeAnnotationExpr::AssociatedTypeProjection { .. }
+                        | telos_ast::ast::TypeAnnotationExpr::TypeMemberProjection { .. } => {
+                            if self.is_class_side_receiver {
+                                self.emit(Bytecode::Nil, type_annotation.range);
+                            } else {
+                                return Err(CompilerError::StaticTypeFormHasNoRuntimeValue { range: type_annotation.range });
                             }
                         }
                         _ => {

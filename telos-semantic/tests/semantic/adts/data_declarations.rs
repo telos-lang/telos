@@ -984,7 +984,7 @@ data Envelope<**Fs: RecordFields> {
 }
 
 class Probe {
-    Self.make<T>(value: T) where T <: Number {
+    Self.make<T>(value: T) -> Dynamic where T <: Number {
         let wrapped = Envelope { id: 1, name: value }
         wrapped
     }

@@ -11,6 +11,7 @@ data GridLength()
 let gridD = Dimension.base("my_package.grid.length")
 
 impl QuantityKind for GridLength {
+  @class canonical -> GridLength { GridLength() }
   name -> String { "GridLength" }
   dimension -> Dimension { gridD }
 }
@@ -18,7 +19,13 @@ impl QuantityKind for GridLength {
 let tile = LinearUnit<GridLength>.base(GridLength(), "tile")
 ```
 
-Semantic products are ordinary coherent conformances. Define one only when the
-meaning is genuinely unambiguous. When the same dimensional operation can mean
+Semantic products are ordinary coherent conformances that name only the
+output kind; `*` builds the result from `Output.canonical`:
+
+```telos
+impl ProductKind<GridLength> for GridLength { type Output = GridArea }
+```
+
+Define one only when the meaning is genuinely unambiguous. When the same dimensional operation can mean
 multiple things (for example Force × Length → Energy or Torque), expose a named
 operation instead.

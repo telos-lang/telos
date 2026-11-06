@@ -148,7 +148,7 @@ fn imported_class_participates_in_expression_type_inference_with_declaring_modul
     let consumer_module = module(project, &["consumer"]);
 
     let point_source: Arc<str> = Arc::from("class Point {}\nexport Point\n");
-    let consumer_source: Arc<str> = Arc::from("import app.shapes.point.Point\nclass Consumer {\n  probe() { Point }\n}\n");
+    let consumer_source: Arc<str> = Arc::from("import app.shapes.point.Point\nclass Consumer {\n  probe() -> Dynamic { Point }\n}\n");
     let point_program = Arc::new(telos_ast::parse(&point_source, 0).program);
     let consumer_program = Arc::new(telos_ast::parse(&consumer_source, 0).program);
 

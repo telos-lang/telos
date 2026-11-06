@@ -14,7 +14,7 @@ data Prefix(
 
 impl Prefix {
   /// Constructs a new prefix with the given symbol and scale.
-  Self.define(_ symbol: String, scale: Rational) -> Prefix {
+  const Self.define(_ symbol: String, scale: Rational) -> Prefix {
     if scale <= Rational.zero {
       throw UnitDefinitionError.new("prefix scale must be positive")
     }
@@ -22,7 +22,7 @@ impl Prefix {
   }
 
   /// Returns a new unit with the prefix applied.
-  self<K>(_ unit: LinearUnit<K>) -> LinearUnit<K>
+  const self<K>(_ unit: LinearUnit<K>) -> LinearUnit<K>
     where K |= QuantityKind
   {
     unit.scaled(

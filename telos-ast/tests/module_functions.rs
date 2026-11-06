@@ -147,15 +147,15 @@ fn module_functions_reject_unsupported_modifiers_and_body_forms() {
 #[test]
 fn functions_are_rejected_outside_module_scope() {
     for source in [
-        "fn outer() {\n  fn inner() {}\n}\n",
-        "class C {\n  fn method() {}\n}\n",
-        "impl C {\n  fn method() {}\n}\n",
-        "data D {\n  fn method() {}\n}\n",
+        "fn outer() -> Unit {\n  fn inner() -> Unit {}\n}\n",
+        "class C {\n  fn method() -> Unit {}\n}\n",
+        "impl C {\n  fn method() -> Unit {}\n}\n",
+        "data D {\n  fn method() -> Unit\n}\n",
     ] {
         assert!(parse_source(source, 0).is_err(), "function outside module scope should fail: {source:?}");
     }
 
-    let error = parse_source("fn outer() {\n  fn inner() {}\n}\n", 0).expect_err("nested function must fail");
+    let error = parse_source("fn outer() -> Unit {\n  fn inner() -> Unit {}\n}\n", 0).expect_err("nested function must fail");
     assert!(error.to_string().contains("declaration.fn-not-top-level"), "unexpected nested-function diagnostic: {error}");
 }
 

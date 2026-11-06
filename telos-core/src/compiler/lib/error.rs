@@ -427,6 +427,11 @@ pub enum CompilerError {
     /// Inherent impl callable mismatch between lowering specification and compiled AST member.
     #[error("internal: inherent impl callable mismatch between lowering specification and compiled AST member")]
     ImplCallableMismatch(SourceRange),
+
+    /// A static-only type form (such as an associated type projection or un-reified type parameter)
+    /// was evaluated where a runtime value expression was required.
+    #[error("static type form has no runtime value representation")]
+    StaticTypeFormHasNoRuntimeValue { range: SourceRange },
 }
 
 /// Converts an AST-sourced arity to the representation used by selectors and

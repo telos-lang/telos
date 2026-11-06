@@ -78,8 +78,8 @@ impl Sig {
     pub const toBool: &'static str = "toBool";
     pub const toDebugString: &'static str = "toDebugString";
 
-    pub const new: &'static str = "new()";
-    pub const new_1: &'static str = "new(_)";
+    pub const new: &'static str = "call()";
+    pub const new_1: &'static str = "call(_)";
     pub const new_2: &'static str = "new(_,_)";
 }
 

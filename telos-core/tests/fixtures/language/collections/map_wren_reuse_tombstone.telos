@@ -12,4 +12,4 @@ m.remove(2)
 m.at(0, put: "zero again")
 m.remove(0)
 
-System.print(m.includes(0))
+System.print(m.hasKey(0))

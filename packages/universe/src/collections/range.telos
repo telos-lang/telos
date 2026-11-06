@@ -4,7 +4,7 @@
 //! `start..=end`, `..end`, `start..`, etc.) used in iteration and collection slicing.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable, TakeIterator
-from universe.errors import SliceError
+from universe.errors.argument import ArgumentError, SliceError
 
 export Range
 
@@ -15,9 +15,9 @@ native class Range is Collection {
   internal native rawUpperInclusive -> Bool
   /// Constructs a range from optional lower and upper bounds.
 
-  Self.new(_ lower: Option<Number>, _ upper: Option<Number>, _ upperInclusive: Bool) -> Range {
-    if lower == None {
-      if upper == None {
+  Self.call(_ lower: Option<Number>, _ upper: Option<Number>, _ upperInclusive: Bool) -> Range {
+    if lower == Option<Number>::None {
+      if upper == Option<Number>::None {
         return ..
       }
       if upperInclusive {
@@ -25,7 +25,7 @@ native class Range is Collection {
       }
       return ..upper
     }
-    if upper == None {
+    if upper == Option<Dynamic>::None {
       return lower..
     }
     if upperInclusive {
@@ -39,22 +39,27 @@ native class Range is Collection {
     return Number.hasInstance(value) and value % 1 == 0
   }
 
+  private sliceInteger(_ coordinate: Number) -> Int {
+    if Int.hasInstance(coordinate) { return Int(coordinate) }
+    return Float(coordinate).toIntExact
+  }
+
   private sliceBoundary(_ coordinate: Number, _ size: Int) -> Int {
     if coordinate < 0 {
       if coordinate < -size { return 0 }
-      return size + coordinate
+      return size + self.sliceInteger(coordinate)
     }
     if coordinate > size { return size }
-    return coordinate
+    return self.sliceInteger(coordinate)
   }
 
   private sliceInclusiveEnd(_ coordinate: Number, _ size: Int) -> Int {
     if coordinate < 0 {
       if coordinate < -size { return 0 }
-      return size + coordinate + 1
+      return size + self.sliceInteger(coordinate) + 1
     }
     if coordinate >= size { return size }
-    return coordinate + 1
+    return self.sliceInteger(coordinate) + 1
   }
 
   /// Normalizes bounds for a finite sequence of `size` elements.
@@ -65,7 +70,7 @@ native class Range is Collection {
     if lower.isSome {
       let mut coordinate = lower.unwrapOr(0)
       if not self.isSliceCoordinate(coordinate) {
-        return Result::Error(SliceError.new("Range lower bound must be an integer coordinate"))
+        return Result::Error(SliceError("Range lower bound must be an integer coordinate"))
       }
       start = self.sliceBoundary(coordinate, size)
     }
@@ -73,7 +78,7 @@ native class Range is Collection {
     if upper.isSome {
       let mut coordinate = upper.unwrapOr(0)
       if not self.isSliceCoordinate(coordinate) {
-        return Result::Error(SliceError.new("Range upper bound must be an integer coordinate"))
+        return Result::Error(SliceError("Range upper bound must be an integer coordinate"))
       }
       if self.rawUpperInclusive {
         end = self.sliceInclusiveEnd(coordinate, size)
@@ -85,24 +90,24 @@ native class Range is Collection {
   }
 
   /// Returns a fresh iterator over the range.
-  iterator -> RangeIterator = RangeIterator.new(self)
+  iterator -> RangeIterator = RangeIterator(self)
 
   /// Returns the lower bound, or raises for an unbounded lower side.
   first -> Number {
     let mut lower = self.rawLower
     if lower.isNone {
-      throw Error.new("Range has no first element because lower bound is absent")
+      throw Error("Range has no first element because lower bound is absent")
     }
-    return lower.unwrapOr(None)
+    return lower.unwrap
   }
 
   /// Returns the last included value, or raises for an unbounded upper side.
   last -> Number {
     let mut upper = self.rawUpper
     if upper.isNone {
-      throw Error.new("Range has no last element because upper bound is absent")
+      throw Error("Range has no last element because upper bound is absent")
     }
-    let mut value = upper.unwrapOr(None)
+    let mut value = upper.unwrap
     if self.rawUpperInclusive {
       return value
     }
@@ -114,10 +119,10 @@ native class Range is Collection {
     let mut lower = self.rawLower
     let mut upper = self.rawUpper
     if lower.isNone or upper.isNone {
-      throw Error.new("Unbounded Range has no size")
+      throw Error("Unbounded Range has no size")
     }
-    let mut first = lower.unwrapOr(None)
-    let mut last = upper.unwrapOr(None)
+    let mut first = lower.unwrap
+    let mut last = upper.unwrap
     if first > last {
       return 0
     }
@@ -136,10 +141,10 @@ native class Range is Collection {
     let mut upperOk = true
 
     if lower.isSome {
-      lowerOk = x >= lower.unwrapOr(None)
+      lowerOk = x >= lower.unwrap
     }
     if upper.isSome {
-      let mut bound = upper.unwrapOr(None)
+      let mut bound = upper.unwrap
       if self.rawUpperInclusive {
         upperOk = x <= bound
       } else {
@@ -156,7 +161,7 @@ native class Range is Collection {
   at(_ i: Number) -> Number {
     let mut lower = self.rawLower
     if lower.isNone {
-      throw Error.new("Range index out of range (lower bound is absent)")
+      throw Error("Range index out of range (lower bound is absent)")
     }
     let mut index = i
     if index < 0 {
@@ -164,9 +169,9 @@ native class Range is Collection {
     }
     let mut count = self.size
     if index < 0 or index >= count {
-      throw Error.new("Range index out of range")
+      throw Error("Range index out of range")
     }
-    lower.unwrapOr(None) + index
+    lower.unwrap + index
   }
 
   /// Compares ranges by bounds and upper-bound inclusivity.
@@ -235,21 +240,21 @@ class RangeIterator {
     if not _started {
       let mut lowerOpt = _range.rawLower
       if lowerOpt.isNone {
-        throw ArgumentError.new("Range iteration unsupported when lower bound is absent")
+        throw ArgumentError("Range iteration unsupported when lower bound is absent")
       }
       let mut lower = lowerOpt.unwrapOr(0)
       if (not Number.hasInstance(lower)) or lower % 1 != 0 {
-        throw ArgumentError.new("Range iteration unsupported: lower bound must be an integer")
+        throw ArgumentError("Range iteration unsupported: lower bound must be an integer")
       }
 
       let mut upperOpt = _range.rawUpper
       if upperOpt.isSome {
         let mut upper = upperOpt.unwrapOr(0)
         if (not Number.hasInstance(upper)) or upper % 1 != 0 {
-          throw ArgumentError.new("Range iteration unsupported: upper bound must be an integer")
+          throw ArgumentError("Range iteration unsupported: upper bound must be an integer")
         }
         if lower > upper {
-          throw ArgumentError.new("Range iteration unsupported: lower bound exceeds upper (descending traversal not supported)")
+          throw ArgumentError("Range iteration unsupported: lower bound exceeds upper (descending traversal not supported)")
         }
       }
 
@@ -278,10 +283,10 @@ class RangeIterator {
 
   /// Returns all remaining values as a list.
   toList -> List<Dynamic> {
-    let mut result = List<Dynamic>.new()
+    let mut result = List<Dynamic>()
     let mut step = self.next
     while step.isSome {
-      let mut value = step.match(some: |v| { v }, none: || { None })
+      let mut value = step.unwrap
       result.append(value)
       step = self.next
     }
@@ -289,7 +294,7 @@ class RangeIterator {
   }
 
   /// Returns the first `n` values from this iterator.
-  take(_ n: Int) -> TakeIterator<Self> = TakeIterator.new(self, n)
+  take(_ n: Int) -> TakeIterator<Self> = TakeIterator(self, n)
 }
 
 impl CanonicalIterator for RangeIterator {
@@ -299,5 +304,5 @@ impl CanonicalIterator for RangeIterator {
 impl CanonicalIterable for Range {
   type Item = Number
   type Iterator = RangeIterator
-  iterator -> RangeIterator = RangeIterator.new(self)
+  iterator -> RangeIterator = RangeIterator(self)
 }

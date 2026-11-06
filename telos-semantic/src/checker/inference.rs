@@ -48,6 +48,11 @@ pub enum InferenceTerm {
         origin: Box<InferenceTerm>,
         arguments: Box<[InferenceStaticArgument]>,
     },
+    StaticApplication {
+        definition: DeclarationId,
+        arguments: Box<[InferenceTerm]>,
+        result_kind: KindId,
+    },
     /// Structural static-data constructor term. Concrete terms may remain
     /// canonical, but symbolic children must stay visible to first-order
     /// inference until they are materialized through `TypeStore`.
@@ -395,6 +400,7 @@ fn inference_term_contains_row_variable(
         InferenceTerm::StaticData { arguments, .. } => arguments
             .iter()
             .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, var_terms, aliases, visiting)),
+        InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|nested| visit!(nested)),
         InferenceTerm::ExactCase { enum_type, .. } => visit!(enum_type),
         InferenceTerm::Union(members) => members.iter().any(|nested| visit!(nested)),
         InferenceTerm::Tuple(elements) => elements.iter().any(|element| visit!(&element.term)),
@@ -1169,6 +1175,21 @@ impl InferenceSession {
                     arguments: arg_terms.into_boxed_slice(),
                 }
             }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let argument_terms = arguments
+                    .iter()
+                    .map(|&argument| self.type_id_to_inference(argument, subst, store))
+                    .collect::<Vec<_>>();
+                InferenceTerm::StaticApplication {
+                    definition: definition.clone(),
+                    arguments: argument_terms.into_boxed_slice(),
+                    result_kind: *result_kind,
+                }
+            }
             TypeData::StaticData(term) => {
                 let arguments = term
                     .arguments
@@ -1360,6 +1381,21 @@ impl InferenceSession {
                 InferenceTerm::Applied {
                     origin: Box::new(self.type_id_to_inference_with_rows(*origin, subst, row_subst, store)),
                     arguments: arguments.into_boxed_slice(),
+                }
+            }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let argument_terms = arguments
+                    .iter()
+                    .map(|&argument| self.type_id_to_inference_with_rows(argument, subst, row_subst, store))
+                    .collect::<Vec<_>>();
+                InferenceTerm::StaticApplication {
+                    definition: definition.clone(),
+                    arguments: argument_terms.into_boxed_slice(),
+                    result_kind: *result_kind,
                 }
             }
             TypeData::StaticData(term) => {
@@ -1660,6 +1696,24 @@ impl InferenceSession {
                     .map(|argument| self.materialize_static_argument_for_expected(argument, store))
                     .collect::<Option<Vec<_>>>()?;
                 store.apply_static_form(origin, &arguments).ok()
+            }
+            InferenceTerm::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|argument| self.materialize_for_expected(argument, store))
+                    .collect::<Option<Vec<_>>>()?;
+                Some(store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition: definition.clone(),
+                        arguments: arguments.into_boxed_slice(),
+                        result_kind: *result_kind,
+                    },
+                    *result_kind,
+                ))
             }
             InferenceTerm::StaticData {
                 domain,
@@ -2132,6 +2186,10 @@ impl InferenceSession {
             // generic-call boundary requires lowering one, so retain it as an
             // unavailable symbolic form rather than inventing a canonical type.
             ScopedTypeData::Lambda(_) => None,
+            // Static type applications remain represented by canonical type
+            // nodes. This scoped-to-inference boundary cannot intern a new
+            // canonical node while holding only an immutable TypeStore.
+            ScopedTypeData::StaticApplication { .. } => None,
         }
     }
 
@@ -2369,6 +2427,19 @@ impl InferenceSession {
                     .map(|argument| self.static_argument_for_expected(argument))
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
+            },
+            InferenceTerm::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => InferenceTerm::StaticApplication {
+                definition: definition.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| self.term_for_expected(argument))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                result_kind: *result_kind,
             },
             InferenceTerm::StaticData {
                 domain,
@@ -2931,6 +3002,19 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             },
+            InferenceTerm::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => InferenceTerm::StaticApplication {
+                definition: definition.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|arg| self.term_substitute_variables(arg))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                result_kind: *result_kind,
+            },
             InferenceTerm::StaticData {
                 domain,
                 constructor,
@@ -3117,6 +3201,7 @@ impl InferenceSession {
                 InferenceStaticArgument::Term(t) => self.term_contains_projection(t),
                 InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
             }),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.term_contains_projection(arg)),
             InferenceTerm::Union(members) => members.iter().any(|m| self.term_contains_projection(m)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_contains_projection(&e.term)),
             InferenceTerm::Callable(c) => c.parameters.iter().any(|p| self.term_contains_projection(&p.term)) || self.term_contains_projection(&c.return_type),
@@ -3268,6 +3353,45 @@ impl InferenceSession {
         })
     }
 
+    /// Refutes settled relations from a proper `Pack` to a symbolic lane.
+    ///
+    /// Propagation keeps a relation that mentions a projection pending, because
+    /// normalization may still reduce it. A proper `Pack` is atomic in the
+    /// solver, so nothing revisits such a relation once its variables are
+    /// solved, and it would otherwise be accepted without ever being decided.
+    ///
+    /// Callers run this after projection normalization reaches its fixpoint. A
+    /// `PackFromPacks` that survives normalization has a lane of unknown length,
+    /// which the canonical relation refutes for every proper `Pack`.
+    pub(crate) fn refute_settled_pack_lane_relations(&mut self, store: &mut TypeStore, hierarchy: &dyn TypeHierarchy) -> Result<(), Box<InferenceOutcome>> {
+        for (constraint_index, constraint) in self.constraints.clone().iter().enumerate() {
+            let InferenceRelation::Subtype(sub, sup) = &constraint.relation else {
+                continue;
+            };
+            if self.term_has_unresolved_variables(sub) || self.term_has_unresolved_variables(sup) || !self.term_has_projection(sup, store) {
+                continue;
+            }
+            let (Ok(sub_ty), Ok(sup_ty)) = (self.materialize(sub, store), self.materialize(sup, store)) else {
+                continue;
+            };
+            if !matches!((store.get(sub_ty), store.get(sup_ty)), (TypeData::Pack(_), TypeData::PackFromPacks { .. })) || is_subtype(store, hierarchy, sub_ty, sup_ty) {
+                continue;
+            }
+            let failure = InferenceFailureReason::StructuralMismatch {
+                left: Box::new(sub.clone()),
+                right: Box::new(sup.clone()),
+            };
+            let related = self.related_constraint_indices(&constraint.relation);
+            return Err(Box::new(self.failure_outcome_with_related(
+                failure,
+                Some(constraint_index as u32),
+                Some(constraint.origin.clone()),
+                &related,
+            )));
+        }
+        Ok(())
+    }
+
     #[allow(clippy::result_large_err)]
     fn propagate_subtype_edges(
         &mut self,
@@ -3383,6 +3507,7 @@ impl InferenceSession {
                 self.term_has_unresolved_variables(origin) || arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument))
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|argument| self.term_has_unresolved_variables(argument)),
             InferenceTerm::ExactCase { enum_type, .. } => self.term_has_unresolved_variables(enum_type),
             InferenceTerm::Union(members) => members.iter().any(|member| self.term_has_unresolved_variables(member)),
             InferenceTerm::Tuple(elements) => elements.iter().any(|element| self.term_has_unresolved_variables(&element.term)),
@@ -3499,6 +3624,11 @@ impl InferenceSession {
             InferenceTerm::StaticData { arguments, .. } => {
                 for argument in arguments.iter() {
                     self.collect_static_argument_variables(argument, variables);
+                }
+            }
+            InferenceTerm::StaticApplication { arguments, .. } => {
+                for argument in arguments.iter() {
+                    self.collect_term_variables(argument, variables);
                 }
             }
             InferenceTerm::ExactCase { enum_type, .. } => {
@@ -3629,6 +3759,11 @@ impl InferenceSession {
                     self.record_static_argument_proof_state(argument, proof.clone());
                 }
             }
+            InferenceTerm::StaticApplication { arguments, .. } => {
+                for argument in arguments.iter() {
+                    self.record_term_proof_state(argument, proof.clone());
+                }
+            }
             InferenceTerm::ExactCase { enum_type, .. } => {
                 self.record_term_proof_state(enum_type, proof);
             }
@@ -3746,6 +3881,11 @@ impl InferenceSession {
             InferenceTerm::StaticData { arguments, .. } => {
                 for argument in arguments.iter() {
                     self.record_static_argument_support(argument, support);
+                }
+            }
+            InferenceTerm::StaticApplication { arguments, .. } => {
+                for argument in arguments.iter() {
+                    self.record_term_support(argument, support);
                 }
             }
             InferenceTerm::ExactCase { enum_type, .. } => {
@@ -3956,6 +4096,7 @@ impl InferenceSession {
                 self.occurs_in_term(rep, origin) || arguments.iter().any(|argument| self.occurs_in_static_argument(rep, argument))
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|argument| self.occurs_in_static_argument(rep, argument)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.occurs_in_term(rep, arg)),
             InferenceTerm::ExactCase { enum_type, .. } => self.occurs_in_term(rep, enum_type),
             InferenceTerm::Union(members) => members.iter().any(|m| self.occurs_in_term(rep, m)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.occurs_in_term(rep, &e.term)),
@@ -4032,6 +4173,7 @@ impl InferenceSession {
                 self.term_has_projection(origin, store) || arguments.iter().any(|argument| self.static_argument_has_projection(argument, store))
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|argument| self.static_argument_has_projection(argument, store)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.term_has_projection(arg, store)),
             InferenceTerm::ExactCase { enum_type, .. } => self.term_has_projection(enum_type, store),
             InferenceTerm::Union(members) => members.iter().any(|m| self.term_has_projection(m, store)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_has_projection(&e.term, store)),
@@ -4188,6 +4330,13 @@ impl InferenceSession {
             (InferenceTerm::Canonical(ty), inferred @ InferenceTerm::StaticData { .. })
             | (inferred @ InferenceTerm::StaticData { .. }, InferenceTerm::Canonical(ty))
                 if matches!(store.get(*ty), TypeData::StaticData(_)) =>
+            {
+                let canonical = self.type_id_to_inference(*ty, &HashMap::new(), store);
+                self.unify_terms(&canonical, inferred, store)
+            }
+            (InferenceTerm::Canonical(ty), inferred @ InferenceTerm::StaticApplication { .. })
+            | (inferred @ InferenceTerm::StaticApplication { .. }, InferenceTerm::Canonical(ty))
+                if matches!(store.get(*ty), TypeData::StaticApplication { .. }) =>
             {
                 let canonical = self.type_id_to_inference(*ty, &HashMap::new(), store);
                 self.unify_terms(&canonical, inferred, store)
@@ -4421,6 +4570,30 @@ impl InferenceSession {
                 let mut changed = false;
                 for (left_argument, right_argument) in a1.iter().zip(a2.iter()) {
                     changed |= self.unify_static_arguments(left_argument, right_argument, left, right, store)?.is_changed();
+                }
+                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+            }
+            (
+                InferenceTerm::StaticApplication {
+                    definition: d1,
+                    arguments: a1,
+                    result_kind: r1,
+                },
+                InferenceTerm::StaticApplication {
+                    definition: d2,
+                    arguments: a2,
+                    result_kind: r2,
+                },
+            ) => {
+                if d1 != d2 || r1 != r2 || a1.len() != a2.len() {
+                    return Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(left.clone()),
+                        right: Box::new(right.clone()),
+                    });
+                }
+                let mut changed = false;
+                for (left_arg, right_arg) in a1.iter().zip(a2.iter()) {
+                    changed |= self.unify_terms(left_arg, right_arg, store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -4980,6 +5153,7 @@ impl InferenceSession {
                 Ok(SolveEffect::Unchanged)
             }
             (InferenceTerm::StaticData { .. }, InferenceTerm::StaticData { .. }) => self.unify_terms(sub, sup, store),
+            (InferenceTerm::StaticApplication { .. }, InferenceTerm::StaticApplication { .. }) => self.unify_terms(sub, sup, store),
             (
                 InferenceTerm::Applied {
                     origin: left_origin,
@@ -5319,6 +5493,24 @@ impl InferenceSession {
                 store
                     .apply_static_form(orig_ty, &static_arguments)
                     .map_err(InferenceMaterializationFailure::TypeApplication)
+            }
+            InferenceTerm::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|argument| self.materialize(argument, store))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition: definition.clone(),
+                        arguments: arguments.into_boxed_slice(),
+                        result_kind: *result_kind,
+                    },
+                    *result_kind,
+                ))
             }
             InferenceTerm::StaticData {
                 domain,

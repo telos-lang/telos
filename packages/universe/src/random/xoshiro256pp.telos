@@ -4,6 +4,7 @@
 //! initialized using SplitMix64 state expansion.
 
 from .generator import Generator
+from universe.errors.argument import ArgumentError
 
 const WORD_MODULUS: Int = 18446744073709551616
 const WORD_MASK: Int = 18446744073709551615
@@ -50,7 +51,7 @@ class Xoshiro256PlusPlus {
   /// @raises ArgumentError — When `seed` is negative or outside `0..<2^64`.
 
   Self.seed(_ seed: Int) -> Xoshiro256PlusPlus {
-    if seed < 0 or seed >= WORD_MODULUS { ArgumentError.new("Xoshiro256PlusPlus.seed: seed must be in 0..<2^64").raise() }
+    if seed < 0 or seed >= WORD_MODULUS { ArgumentError("Xoshiro256PlusPlus.seed: seed must be in 0..<2^64").raise() }
     let mut x = seed
     x = (x + GAMMA) & WORD_MASK
     let s0 = Xoshiro256PlusPlus.mix(x)

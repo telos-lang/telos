@@ -15,15 +15,11 @@ class TextCursor {
   ///
   /// @param source — String or Substring to navigate.
 
-  init Self(_ source) {
+  init Self(_ source: Dynamic) {
     _source = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _offset = 0
   }
 
-
-  Self.call(_ text: Dynamic) -> TextCursor {
-    TextCursor.new(text)
-  }
 
   /// Indicates whether the cursor has reached or passed the end of the text.
   isAtEnd -> Bool {

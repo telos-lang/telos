@@ -4,6 +4,8 @@
 //! [`Gregorian`] utility class implementing proleptic Gregorian calendar
 //! date conversions and leap year rules.
 
+from universe.errors.argument import ArgumentError
+
 /// Proleptic Gregorian calendar arithmetic and day-count conversions.
 ///
 /// Serves as the source-level authority for Gregorian calendar rules.
@@ -26,7 +28,7 @@ class Gregorian {
 
   Self.daysInMonth(_ year: Int, _ month: Int) -> Int {
     if month < 1 or month > 12 {
-      ArgumentError.new("Gregorian.daysInMonth: month must be between 1 and 12").raise()
+      ArgumentError("Gregorian.daysInMonth: month must be between 1 and 12").raise()
     }
     if month == 1 { return 31 }
     if month == 2 {
@@ -55,7 +57,7 @@ class Gregorian {
   Self.daysFromCivil(_ year: Int, _ month: Int, _ day: Int) -> Int {
     let monthLength = Gregorian.daysInMonth(year, month)
     if day < 1 or day > monthLength {
-      ArgumentError.new("Gregorian.daysFromCivil: day is outside the month").raise()
+      ArgumentError("Gregorian.daysFromCivil: day is outside the month").raise()
     }
     let mut adjustedYear = year
     if month <= 2 { adjustedYear = adjustedYear - 1 }
@@ -98,7 +100,7 @@ class Gregorian {
 
   Self.addMonthsYear(_ year: Int, _ month: Int, _ months: Int) -> Int {
     if month < 1 or month > 12 {
-      ArgumentError.new("Gregorian.addMonthsYear: month must be between 1 and 12").raise()
+      ArgumentError("Gregorian.addMonthsYear: month must be between 1 and 12").raise()
     }
     let totalMonths = (year * 12) + (month - 1) + months
     Gregorian.floorDiv(totalMonths, 12)
@@ -113,7 +115,7 @@ class Gregorian {
 
   Self.addMonthsNumber(_ year: Int, _ month: Int, _ months: Int) -> Int {
     if month < 1 or month > 12 {
-      ArgumentError.new("Gregorian.addMonthsNumber: month must be between 1 and 12").raise()
+      ArgumentError("Gregorian.addMonthsNumber: month must be between 1 and 12").raise()
     }
     let totalMonths = (year * 12) + (month - 1) + months
     let targetYear = Gregorian.floorDiv(totalMonths, 12)
@@ -152,7 +154,7 @@ impl Month {
   /// @raises ArgumentError — When `number` is not between 1 and 12.
 
   Self.fromNumber(_ number: Int) -> Month {
-    if not Int.hasInstance(number) { ArgumentError.new("Month.fromNumber: number must be an Int").raise() }
+    if not Int.hasInstance(number) { ArgumentError("Month.fromNumber: number must be an Int").raise() }
     if number == 1 { return Month::January }
     if number == 2 { return Month::February }
     if number == 3 { return Month::March }
@@ -165,7 +167,7 @@ impl Month {
     if number == 10 { return Month::October }
     if number == 11 { return Month::November }
     if number == 12 { return Month::December }
-    ArgumentError.new("Month.fromNumber: number must be between 1 and 12").raise()
+    ArgumentError("Month.fromNumber: number must be between 1 and 12").raise()
   }
 
   /// Returns the 1-based index of this month (1 for January through 12 for December).

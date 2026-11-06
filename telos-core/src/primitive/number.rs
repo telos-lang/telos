@@ -238,10 +238,10 @@ fn pow_bigint(base: &BigInt, exp: &BigInt, limit: usize, vm: &mut VM) -> PhResul
     Ok(res)
 }
 
-/// Signature: `Number.class::new(_)` — raises `#abstractClass`.
+/// Signature: `Number.class::call(_)` — raises `#abstractClass`.
 #[telos_native_macros::primitive(
     Number,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Never,
     types = "(Object) -> Never",
@@ -266,15 +266,15 @@ pub fn number_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhRe
     .into())
 }
 
-#[telos_native_macros::primitive(Number, "new()", side = class)]
+#[telos_native_macros::primitive(Number, "call()", side = class)]
 pub fn number_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     number_class_new(vm, receiver, &[])
 }
 
-/// Signature: `Float.class::new(_)` — coerces/constructs a `Float`.
+/// Signature: `Float.class::call(_)` — coerces/constructs a `Float`.
 #[telos_native_macros::primitive(
     Float,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Float,
     types = "(Object) -> Float",

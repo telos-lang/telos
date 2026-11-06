@@ -36,21 +36,6 @@ pub fn some_call(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Va
     Ok(wrap_some(_vm, args[0])?)
 }
 
-/// Compatibility alias for the historical `Some.new(_)` construction surface.
-#[telos_native_macros::primitive(
-    Some,
-    "new(_)",
-    params = [Object],
-    returns = Option,
-    types = "(Object) -> Option",
-    side = class,
-    effects = pure,
-    anchor = hidden
-)]
-pub fn some_new(_vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    Ok(wrap_some(_vm, args[0])?)
-}
-
 /// Eliminates an `Option`: `receiver.match(some: onSome, none: onNone)`.
 ///
 /// A `Some` peels exactly one layer before invoking the `some:` block. Immediate

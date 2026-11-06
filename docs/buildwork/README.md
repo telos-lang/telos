@@ -1,0 +1,208 @@
+# Buildwork
+
+Bounded architectural specification work.
+
+- `considering/` holds experimented, undecided proposals.
+- `ratified/` holds decided, concise specs.
+- `probes/` holds specified experiments and open hypotheses. It decides nothing.
+
+**Authority.** Files in `ratified/`, the ratified proto text at `proto/proto.md`,
+and this README override the canonical specs under `docs/specs` wherever they
+disagree.
+
+## Principles
+
+- **P1. Typing describes sends; it never adds a dispatch path.** Every typed
+  feature lowers to ordinary message sends:
+  - proxies are real classes;
+  - proto objects delegate through real class chains;
+  - `forward` emits real methods;
+  - typed `perform` is a proven send;
+  - dNU only ever handles a terminal miss.
+- **P2. The intrinsic set stays minimal.** An operator that can be an alias or
+  a library definition in Telos must be one. Intrinsic today:
+  - `Kind::SelectorRow`;
+  - `Behavioral`, and the row primitives in `Protocol`;
+  - `CallShape`, `Responds`, `Understands`, `Accepts`, `Call` and `CallKey`;
+  - the descriptor `data` types;
+  - the tower roots `Any`, `Value`, `Data` and `Enum`;
+  - `Message`, `Proceed`, `Proxy` and `Capability`;
+  - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
+    `BoundMethodFamily` and `FamilySpec`;
+  - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`;
+  - for `proto`: `Entry`, `Routed`, `Tr::Provided`, `Live`, `Resend` and class
+    synthesis.
+
+  Each new intrinsic must justify itself against this list.
+- **P3. Sound by construction.** Every route is either proven statically or
+  checked exactly at the boundary. Reflection is total, except where
+  authority requires otherwise (REFL-NO-UNWRAP).
+
+## Ratified specs
+
+| Spec | Layer | Covers |
+|---|---|---|
+| [ratified/reified-types.md](ratified/reified-types.md) | — | exact reified types, total reflection, one subtype relation, boundary consequences |
+| [ratified/reflection.md](ratified/reflection.md) | L6 | descriptor `data` types, typed `Behavior` |
+| [ratified/selectors.md](ratified/selectors.md) | L1 | `Selector`, `SelectorPattern` as `data` |
+| [ratified/surfaces.md](ratified/surfaces.md) | L0, L2, L3 | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing |
+| [ratified/typed-dispatch.md](ratified/typed-dispatch.md) | L4 | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks |
+| [ratified/typed-interception.md](ratified/typed-interception.md) | L4, L5 | `Invocation`, `Proceed`, `Interceptor`, `Transformer`, proxies, capabilities, `forward` |
+| [ratified/families.md](ratified/families.md) | L5 | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority |
+| [ratified/methods.md](ratified/methods.md) | L6 | typed `Method<H, Sel>`, `DynamicMethod`, `MethodTable`, typed attributes |
+| [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier |
+| [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
+| [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map, operator decline |
+| [ratified/ellipsis.md](ratified/ellipsis.md) | — | `Ellipsis` as nullary `data`, the expression `...` |
+| [ratified/reflection-metadata.md](ratified/reflection-metadata.md) | L6 | module, package and project metadata as `data`, which reflection types stay live classes, `Attribute` as a trait |
+| [ratified/closure-labels.md](ratified/closure-labels.md) | — | labeled closure parameters |
+| [ratified/class-tower.md](ratified/class-tower.md) | — | `Any`, `Object`, `Value` and `Data`, what `===` means per stratum, kernel placement |
+| [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as traits, `Enum`, the `Variant` descriptor, variant classes and vocabulary |
+| [ratified/recognized-products.md](ratified/recognized-products.md) | — | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order |
+| [proto/proto.md](proto/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
+
+## Implementation order
+
+1. **Errors:** `final`, `trait Error`, `Result::Err`, and the first `data`
+   errors. This is also the first real use of supertraits, `any` and
+   `impl A + B`.
+2. **Class tower:** the roots `Any`, `Value`, `Data` and `Enum`, re-parenting,
+   variant metaclasses and recognized products. Gate on `scripts/bench.sh vm`
+   and the Wren comparison benchmarks, because lookup chains change.
+3. **Reified types and descriptors.** Gate on `scripts/bench.sh vm` and the
+   Wren comparison benchmarks, because object layout and inline-cache keys
+   change. `TypeDescriptor::Variant` is keyed on the selector from the start,
+   using the interned selector symbol until step 4.
+4. **Selectors as data.**
+5. **Variants:** `Variant`, `Enum#variant` and `Enum.variants`, which need steps
+   3 and 4.
+6. **Surfaces:** `Accepts`, call keys and protocols.
+7. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks,
+   typed `perform`.
+8. **Families:** typed references and activation, then the typed snapshots.
+9. **Interception:** `Invocation`, proxies, `forward` and capabilities.
+10. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
+    `Live` on benchmarks for megamorphic sites and mutation cost.
+
+## Decision log
+
+| ID | Date | Decision |
+|---|---|---|
+| BW-001 | before 2026-11-04 | Supertraits are written `trait A \|= B`. |
+| BW-002 | before 2026-11-04 | Dispatchable existentials are written `any Tr`. |
+| BW-003 | before 2026-11-04 | Combined conformance blocks are written `impl A + B for C`. |
+| BW-004 | 2026-11-04 | Errors are `data` values conforming to `trait Error`. Hierarchies use supertraits; closed families use `data` sums. |
+| BW-005 | 2026-11-04 | Add the `final` modifier. `Error.raise()` is `final`. |
+| BW-006 | 2026-11-04 | A component getter satisfies a requirement only on an exact type match. |
+| BW-007 | 2026-11-04 | `MessageNotUnderstood.receiver: Any`. `suggestions` is derived. |
+| BW-008 | 2026-11-04 | `TypeError` carries `expected`, `actual` and `site`, but no value. |
+| BW-009 | 2026-11-04 | `IoError` is a product with an `IoErrorKind`. Stream errors form a separate sum. |
+| BW-010 | 2026-11-04 | `TextPosition` stores a UTF-8 byte offset (0-based) plus a 1-based line and a code-point column. |
+| BW-011 | 2026-11-04 | The universe ships `ParseFailure`, `TextPosition` and a fallback `ParseError`. |
+| BW-012 | 2026-11-04 | Typed traffic uses `Invocation`. `Message` is erased but keeps the sender's types. |
+| BW-013 | 2026-11-04 | Strict override variance: contravariant parameters, covariant results. |
+| BW-014 | 2026-11-04 | Dynamic entry and result checks are always on. |
+| BW-015 | 2026-11-04 | A dNU override's result is checked against the caller's `expects`. |
+| BW-016 | 2026-11-04 | Final members are excluded from interception. |
+| BW-017 | 2026-11-04 | `Message` pattern sugar is deferred; `decode` ships now. |
+| BW-018 | 2026-11-04 | `Transformer<S, T>` ships together with `Interceptor<S>`. |
+| BW-019 | 2026-11-04 | `Result`'s error case is named `Err`. |
+| BW-020 | 2026-11-04 | Generics and specializations are reified. Reflection is total. Buildwork overrides `docs/specs`. |
+| BW-021 | 2026-11-04 | The surface layer from proposal 4 §3–§5 is ratified, with the changes below. |
+| BW-022 | 2026-11-04 | Generic routes are instantiated through `Accepts<Sel, G>`. |
+| BW-023 | 2026-11-04 | An optional entry in an open supertype must be present in the subtype (SURF-OPTIONAL-SOUND). |
+| BW-024 | 2026-11-04 | Surfaces of applied types include exactly the conditional members that hold, from impls visible to the viewer. |
+| BW-025 | 2026-11-04 | Dynamic sends fix `G` by exact matching, otherwise by bounds. Unions are never synthesized. |
+| BW-026 | 2026-11-04 | `Object#class=(_)` is tooling-only and guarded by subtyping. `superclass=(_)` is tooling-only. |
+| BW-027 | 2026-11-04 | The call-site type is named `SendSignature`, so it isn't confused with `CallableSignature`. |
+| BW-028 | 2026-11-04 | Call keys (`Call<S>`, `CallKey`, `Rekey`): interceptors, transformers and typed `perform` take one key parameter `C`. |
+| BW-029 | 2026-11-04 | REFL-NO-UNWRAP: reflection never reaches a proxy's target, interceptor or continuation captures. |
+| BW-030 | 2026-11-04 | DNU-LINT: dNU overrides outside `Dynamic`-interop modules are linted. |
+| BW-031 | 2026-11-04 | Descriptors are interned `intrinsic data`. `Behavior` is typed (G3). |
+| BW-032 | 2026-11-04 | Principles P1 to P3 and the implementation order govern buildwork. |
+| BW-033 | 2026-11-04 | Families are typed by fragment: `Family<P>`, covariant in `P`. Dynamic receivers give a `DynamicFamily` with a checked `typed<P>()` conversion. |
+| BW-034 | 2026-11-04 | An exact reference to an absent selector is a compile error. An empty pattern family is linted. |
+| BW-035 | 2026-11-04 | FAM-AUTHORITY-CAPTURED: a family carries its creator's authority. This overrides the canonical caller-authority rule. |
+| BW-036 | 2026-11-04 | FAM-NO-NAME-ALIAS: the `f.value` and `f.value = v` aliases are removed in favour of `get()` and `set(_)`. |
+| BW-037 | 2026-11-04 | FAM-NO-RECEIVER: a family exposes no receiver. |
+| BW-038 | 2026-11-04 | Typed snapshots: `MethodFamily<T, P>` and `BoundMethodFamily<P>`. `Behavior#methodFamily<P>(matching:)` replaces `>>`. |
+| BW-039 | 2026-11-04 | `Behavioral` gains `Associated`, the `::` callable surface. |
+| BW-040 | 2026-11-04 | Families form a matrix: virtual or exact, bound or unbound, plus checked `Dynamic*` forms. |
+| BW-041 | 2026-11-04 | FAM-VIRTUAL replaces FAM-BOUND-LOOKUP-LIVE: activating a family *is* the send. Families never search at runtime (FAM-NO-SEARCH). |
+| BW-042 | 2026-11-04 | FAM-DEVIRT and FAM-STATIC: exact receivers, final entries and constant families bind directly. Const routes const-evaluate. |
+| BW-043 | 2026-11-04 | New unbound reference form `&S#sel`, giving `UnboundFamily<S, P>`. A single-entry form is a function that takes the receiver first. |
+| BW-044 | 2026-11-04 | `>>` is typed on `Meta<C>` and const-evaluable. Snapshots capture effective implementations. Binding checks receiver <: owner. |
+| BW-045 | 2026-11-04 | Typed `Method<H, Sel>` with a holder check, `ImplementationKind`, typed attributes, `DynamicMethod` and `MethodTable` (G7). |
+| BW-046 | 2026-11-04 | FAM-ESCAPE-LINT guards FAM-AUTHORITY-CAPTURED. BW-035 and BW-036 stand. |
+| BW-047 | 2026-11-04 | G5: every universe error becomes `data`, following the conversion rules in core-errors.md. VM variants are mapped. |
+| BW-048 | 2026-11-04 | ERR-FATAL-NOT-ERROR: internal VM faults are not catchable `Error`s. |
+| BW-049 | 2026-11-04 | ERR-NO-SINGLETONS: `Unimplemented` and `Unsupported` carry holder or receiver and selector. The `unsupported` constant is removed. |
+| BW-050 | 2026-11-04 | `IntParseError`, `FloatParseError` and `BoolParseError` merge into `ValueParseError(target:…)`. The contract errors merge into `ContractViolation(kind:…)`. |
+| BW-051 | 2026-11-04 | New grouping traits `ArgumentFailure` and `NumericFailure`. New `MatchError`, `ResourceExhausted`, `FiberError`, `SelectorSyntaxError` and `SelectorFormationError`. |
+| BW-052 | 2026-11-04 | `>>` always returns a `MethodFamily`; an exact selector gives a one-entry family (FAM-SPEC-UNIFORM). A single `Method` comes from `method(_:)` or `methodFor(_:)` (MTH-ACQUISITION). Exact selector literals lift to patterns (SEL-LITERAL-LIFT). |
+| BW-053 | 2026-11-04 | SURF-PICK-EXACT-CLOSED: `Pick` with an exact pattern over a known entry is a closed one-entry fragment. |
+| BW-054 | 2026-11-04 | FAM-VARIANCE, FAM-OWNER-BOUND and MTH-HOLDER-BOUND. Owner and holder checks move from `bind`/`invokeOn` to construction. `>>` and `method(_:)` take static classes only. Runtime classes use `methodFamily<S, P>` and `boundMethodFamily<P>(on:)`. Supersedes the reflective API in BW-038 and BW-044. |
+| BW-055 | 2026-11-05 | The second proxy constructor is `Proxy.transforming`, since one selector has one signature. |
+| BW-056 | 2026-11-05 | The erased `perform(_ message:)` is removed because it shadowed typed `perform`. `Message#sendTo(_:)` is the only erased send. |
+| BW-057 | 2026-11-05 | Final entries are flagged in the row (SURF-ENTRY-FINAL). Surface maps skip final and sacred entries (SURF-MAP-SKIPS). New `Intercepted<S>` bounds handlers to interceptable keys. |
+| BW-058 | 2026-11-05 | SURF-MAP-REKEY: for `Intercepted` keys, a mapped surface's route reduces to `F` applied to the original. |
+| BW-059 | 2026-11-05 | `Message.of` is the checked construction path outside the VM. |
+| BW-060 | 2026-11-05 | Unbound families are activated through `bind`, or directly when single-entry. The `on:` activation forms are removed. |
+| BW-061 | 2026-11-05 | Patterns match base names exactly (SEL-BASE-EXACT). Members are discovered by attribute. |
+| BW-062 | 2026-11-05 | `Message<A, R>` is indexed by the caller's types, with `AnyMessage` as its top. dNU is generic and returns `R` (DNU-RESULT-TYPED). `SendSignature` is removed as a Telos type and becomes a VM send-site constant. A setter's value lives in the pack. Adds PACK-SUB. Supersedes BW-012, BW-015 and BW-027, and the signature part of BW-059. |
+| BW-063 | 2026-11-05 | Closures gain labeled parameters. |
+| BW-064 | 2026-11-05 | Labeled closure parameters use the two-word `label name: T` form, since `\|x: T\|` is already positional. |
+| BW-065 | 2026-11-05 | `proto` is layered: immutable `Proto` for authoring, live `Live` for delegation, with Self's mirror split. |
+| BW-066 | 2026-11-05 | Live objects grow monotonically. Mutations are atomic and checked against actual rows; failures raise `ShapeConflict`, and sends can't fail. |
+| BW-067 | 2026-11-05 | `mutable` slots shadow on write, and `shared` slots write through. Both `clone` and `spawn` create instances. |
+| BW-068 | 2026-11-05 | No general deletion. `clearOwn` needs equal routes. |
+| BW-069 | 2026-11-05 | One parent plus trait mixins in this version. Multiple parents are deferred. |
+| BW-070 | 2026-11-05 | Delegation is class inheritance over synthesized classes, keyed by parent object, own shape and body code. |
+| BW-071 | 2026-11-05 | `object` declarations can't be delegation parents. The `object: T { … }` expression form is withdrawn. |
+| BW-072 | 2026-11-05 | `Proto` has a third row `U`, what bodies need from the parent, so `Resend` is checked statically at `spawn` and `extend`. |
+| BW-073 | 2026-11-05 | `Live.of` is the one constructor, replacing `Live.abstract`. An object becomes concrete at its first `object()` or `build()`. |
+| BW-074 | 2026-11-05 | PROTO-NO-ASCEND: a handle gives no access to its parent's handle. PROTO-NO-CYCLE: `setParent` rejects cycles. |
+| BW-075 | 2026-11-05 | PROTO-OPEN-TYPE: proto surfaces and reified rows are always open, so `is Exact<…>` is false. New `Routed<D>` filters forwarded entries. |
+| BW-076 | 2026-11-05 | OP-DECLINE-NEVER, OP-DECLINE-INTERNAL: `unsupported()` is `Never`. It declines in a bilateral probe frame and raises elsewhere. The decline marker is VM-internal and `SemanticRoots.unsupported` is removed. Completes BW-049. |
+| BW-077 | 2026-11-05 | `Unsupported` becomes a sum, `Member(receiver, selector)` and `Operands(operator, left, right)`. `UnsupportedOperation` maps to `Operands` (OP-DECLINE-EXHAUSTED). Amends core-errors.md. |
+| BW-078 | 2026-11-05 | UNIMPL-HOLDER: `Unimplemented.holder` is the declaring type. UNIMPL-SEPARATE: it stays a separate type from `Unsupported`. |
+| BW-079 | 2026-11-05 | ELL-NULLARY-DATA, ELL-NO-ROOT: `Ellipsis` is nullary `data`. The `ellipsis` global, `Ellipsis.instance` and `SemanticRoots.ellipsis` are removed. |
+| BW-080 | 2026-11-05 | ELL-VALUE-ONLY: only the expression `...` evaluates to `Ellipsis()`. Pattern and type-level ellipses are not reified as it. |
+| BW-081 | 2026-11-05 | REFL-CLASS-TEST: a reflection type is a class only if it is a live handle. `Module`, `Package` and `Project` stay classes. Everything else is `data`. |
+| BW-082 | 2026-11-05 | REFL-VALUE-DATA: module, package and project metadata is `native data`. `Uri` is one canonical text component. New `UriSyntaxError`. |
+| BW-083 | 2026-11-05 | REFL-IDENTITY-OPAQUE: `ModuleIdentity`, `PackageIdentity` and `ProjectIdentity` are `data` with an `internal` constructor and no public components. `ProjectIdentity` exposes `isStable`. |
+| BW-084 | 2026-11-05 | REFL-EXPORT-SPLIT: `Export` is a descriptor without a value. `Module#export(_:)` reads the live value. `ExportTable` and `ChildModuleTable` become `Map`s. |
+| BW-085 | 2026-11-05 | REFL-DEP-ENUMS: `DependencyPhase` and `DependencyReason` replace the hardcoded `#runtime` and `#selectiveValueImport` symbols. |
+| BW-086 | 2026-11-05 | REFL-ATTRIBUTE-TRAIT: `Attribute` is a marker trait, so `data` types can be attributes. |
+| BW-087 | 2026-11-05 | REFL-NO-INTERNAL-RESULT: typing result sums drop the internal-failure cases. The rest of `typing/` is deferred behind probe 06. |
+| BW-088 | 2026-11-05 | TOWER-ROOT, TOWER-STRATA: `Any` is the root class, with kernel strata `Object` and `Value`. TOWER-NO-CROSS: superclass edges never cross strata. |
+| BW-089 | 2026-11-05 | VALUE-EGAL: `===` is allocation identity on `Object` and structural on `Value`. VALUE-NO-MUTATION, VALUE-NO-COPY: values have no in-place mutation, `copy` or `clone`. |
+| BW-090 | 2026-11-05 | DATA-MEMBERSHIP: `Data` holds every `data` declaration whose declared components are its complete state. DATA-DERIVED: the compiler derives metadata, and `==`, `hash` and `toString` are inherited natives. DATA-NO-CLASS: `data class` is not a category. |
+| BW-091 | 2026-11-05 | SUM-SEALED, SUM-DISJOINT: `Product` and `Sum` are both sealed traits and never overlap. SUM-ROOT-CLASS: `Enum` is the base class of every sum root. |
+| BW-092 | 2026-11-05 | VARIANT-WORD: `variant` replaces `case` on the surface and in specs. |
+| BW-093 | 2026-11-05 | ENUM-ENTRY, VARIANT-NO-GEN: `Enum#variant` and `Enum.variants` are the only runtime entry points. Metadata lives on `Variant`, and nothing reflective is generated per sum or variant. |
+| BW-094 | 2026-11-05 | VARIANT-ID: a `Variant` is `(owner, selector)`. VARIANT-INDEX: `index` is the declaration position, not a discriminant. `TypeDescriptor::Case` becomes `TypeDescriptor::Variant(sum, selector)`. Amends reified-types.md. |
+| BW-095 | 2026-11-05 | VARIANT-METACLASS: variant classes get ordinary metaclasses, so the parallel rule has no exception. |
+| BW-096 | 2026-11-05 | RECOG-DATA, RECOG-OWNER: `Tuple`, `Record` and `Pack` are `data` under `Data`, recognized by owner identity. "Anonymous" is not a category. RECOG-NO-COLLECTION removes `Tuple`'s `Collection` edge. |
+| BW-097 | 2026-11-05 | RECOG-CONFORMANCE: closed and generic applications of recognized products are ordinary conformance targets. Open forms aren't. |
+| BW-098 | 2026-11-05 | RECORD-CANONICAL-ORDER: records observe canonical `FieldKey` order at runtime, which keeps VALUE-EGAL sound. |
+| BW-099 | 2026-11-05 | The class tower is implemented before reified types. `Variant` follows selectors as data. |
+
+## Open
+
+- **`typing/` reflection types.** Blocked on probe 06: `Type` versus
+  `TypeDescriptor`, and the missing `Dynamic`, type-lambda and `Self` cases.
+  See [reflection-metadata.md](ratified/reflection-metadata.md#deferred).
+- **`Proto.of<T>()` interface-first mode.** It would remove `self` annotations
+  and allow self-returning methods, if a protocol mentioning itself doesn't
+  threaten `<:` decidability.
+- **Multiple parents** (BW-069).
+- **Rebuilding `Proxy` on the class synthesis primitive.**
+- **Thread safety of live mutation.** Only fiber atomicity is assumed.
+- **Closure `**rest` and `***rest`**, which typed function decorators need
+  (probe US-1).
+- **Class tower.** `Bool` as a sum, immutable collection classes, `Object#name`,
+  functional update, `Hash` on mutable collections and default inheritability.
+  See [class-tower.md](ratified/class-tower.md#open).
+- **Variants.** The type of `owner`, record-shaped variant selectors, and `Product`
+  on opaque data. See [sums-and-variants.md](ratified/sums-and-variants.md#open).

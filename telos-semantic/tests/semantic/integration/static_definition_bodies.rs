@@ -98,10 +98,11 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
     let mut lazy_values = StaticValueStore::new();
     assert!(matches!(evaluate_named("LazyAnd", &mut lazy_values), StaticEvalOutcome::Reduced(_)));
     assert!(matches!(evaluate_named("LazyOr", &mut lazy_values), StaticEvalOutcome::Reduced(_)));
-    assert!(matches!(
-        evaluate_named("EagerAnd", &mut lazy_values),
-        StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedOperation(_))
-    ));
+    let eager_and = evaluate_named("EagerAnd", &mut lazy_values);
+    assert!(
+        matches!(eager_and, StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedOperation(_))),
+        "an eagerly evaluated unsupported comparison must remain unauthorized, got {eager_and:?}"
+    );
 
     let mut tuple_values = StaticValueStore::new();
     let tuple = evaluate_named("TupleValue", &mut tuple_values);
@@ -588,6 +589,58 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
     assert_eq!(
         module_bindings.get(&base).expect("canonical const symbol").phase,
         telos_semantic::module_bindings::ModuleBindingPhase::StaticConstant
+    );
+}
+
+#[test]
+fn canonical_static_lowering_uses_checked_number_add_authorization() {
+    let fixture = WorkspaceFixture::new().module("main", "type AddLiteral: Int = 1 + 2").analyze();
+    let definition = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "AddLiteral"))
+        .expect("resolved checked addition definition");
+    let body = definition.checked_body.as_ref().expect("checked addition body");
+    let mut values = (**fixture.analysis.snapshot.static_values()).clone();
+    let program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, fixture.analysis.snapshot.store())
+        .expect("checked Number.add intrinsic may be canonically lowered");
+    let mut types = Arc::clone(&fixture.analysis.snapshot.store);
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut evaluator = StaticEvaluator::for_canonical_definition(&definition.definition, &program, &mut values, &mut budget, &cancellation, &[])
+        .with_semantic_tables_mut(
+            Arc::make_mut(&mut types),
+            &fixture.analysis.snapshot.data_semantics,
+            &fixture.analysis.snapshot.enum_semantics,
+        )
+        .with_static_definitions(fixture.analysis.snapshot.static_definitions())
+        .with_static_constants(fixture.analysis.snapshot.static_constants())
+        .with_hierarchy(fixture.analysis.snapshot.hierarchy().as_ref());
+    let result = evaluator.evaluate();
+    let StaticEvalOutcome::Reduced(value) = result else {
+        panic!("authorized canonical Number.add should reduce, got {result:?}");
+    };
+    assert_eq!(
+        values.get(value).expect("canonical value belongs to its store"),
+        &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(3))
+    );
+}
+
+#[test]
+fn canonical_static_lowering_rejects_unapproved_unary_operation() {
+    let fixture = WorkspaceFixture::new().module("main", "type Negative: Int = -1").analyze();
+    let definition = fixture
+        .analysis
+        .snapshot
+        .static_definition(&fixture.decl("main", "Negative"))
+        .expect("resolved negative static definition");
+    let body = definition.checked_body.as_ref().expect("checked negative body");
+    let mut values = (**fixture.analysis.snapshot.static_values()).clone();
+    let error = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut values, fixture.analysis.snapshot.store())
+        .expect_err("canonical lowering must not execute unary syntax without a checked static intrinsic");
+    assert!(
+        error.to_string().contains("unary operation has no checked static intrinsic authorization"),
+        "unexpected canonical lowering failure: {error}"
     );
 }
 

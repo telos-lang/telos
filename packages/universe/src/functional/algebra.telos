@@ -75,12 +75,12 @@ impl<M> Monoid for Dual<M> where M |= Semigroup, M |= Monoid {
 /// Associativity holds observationally for pure total callbacks.
 data Endo<T> private(_ transform: (T) -> T)
 impl<T> Endo<T> {
-  Self.new(_ f: (T) -> T) -> Endo<T> = Endo<T>(f)
+  Self.call(_ f: (T) -> T) -> Endo<T> = Endo<T>(f)
   call(_ value: T) -> T = self.transform.call(value)
 }
 impl<T> Semigroup for Endo<T> {
-  combine(_ other: Endo<T>) -> Endo<T> { Endo<T>.new(|value| { self.call(other.call(value)) }) }
+  combine(_ other: Endo<T>) -> Endo<T> { Endo<T>.call(|value| { self.call(other.call(value)) }) }
 }
-impl<T> Monoid for Endo<T> { Self.empty -> Endo<T> { Endo<T>.new(|value| { value }) } }
+impl<T> Monoid for Endo<T> { Self.empty -> Endo<T> { Endo<T>.call(|value| { value }) } }
 
 export Semigroup, Monoid, Additive, Multiplicative, AllTrue, AnyTrue, First, Last, Dual, Endo

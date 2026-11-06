@@ -317,6 +317,7 @@ pub fn check_subtype_bounded(
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationSubtypeChecks, 1);
     let mut visited = HashSet::new();
+    budget.begin_relation_query();
     check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0)
 }
 

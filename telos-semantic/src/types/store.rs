@@ -230,6 +230,15 @@ pub enum TypeData {
     /// Record rows remain outside the `TypeId` domain, so they travel through
     /// the same application envelope as static terms without becoming types.
     Applied { origin: TypeId, arguments: Box<[StaticArgument]> },
+    /// Open application of a Type-returning static definition. This is a
+    /// distinct form from nominal constructor application: its identity is the
+    /// static definition plus its checked kinded arguments, and it is reduced
+    /// by the static evaluator once specialization makes those arguments exact.
+    StaticApplication {
+        definition: DeclarationId,
+        arguments: Box<[TypeId]>,
+        result_kind: KindId,
+    },
     /// Exact static enum case type (e.g. `ExactCase<Option::Some(_), Option<Int>>`).
     ExactCase { variant: VariantTypeId, enum_type: TypeId },
     /// Flat, deduplicated, sorted union of two or more distinct types.
@@ -2824,6 +2833,11 @@ impl TypeStore {
                     .join(", ");
                 format!("{orig_str}<{args_str}>")
             }
+            TypeData::StaticApplication { definition, arguments, .. } => format!(
+                "{}<{}>",
+                definition.name,
+                arguments.iter().map(|&argument| self.format_type(argument)).collect::<Vec<_>>().join(", ")
+            ),
             TypeData::Union(types) => types.iter().map(|&t| self.format_type(t)).collect::<Vec<_>>().join(" | "),
             TypeData::Tuple(tuple) => {
                 let mut parts = Vec::new();
@@ -3167,6 +3181,7 @@ impl TypeStore {
                         .iter()
                         .any(|argument| argument.as_type_id().is_some_and(|a| self.contains_type_parameter(a, target)))
             }
+            TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| self.contains_type_parameter(argument, target)),
             TypeData::Union(members) => members.iter().any(|&m| self.contains_type_parameter(m, target)),
             TypeData::Tuple(tuple) => {
                 tuple.elements.iter().any(|e| self.contains_type_parameter(e.ty, target))
@@ -3242,6 +3257,67 @@ impl TypeStore {
             }
             TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
                 segments.iter().any(|&segment| self.contains_type_parameter(segment, target))
+            }
+            _ => false,
+        }
+    }
+
+    /// Checks if a type contains any type parameter.
+    pub fn contains_any_type_parameter(&self, ty: TypeId) -> bool {
+        match self.get(ty) {
+            TypeData::Parameter(_) => true,
+            TypeData::Applied { origin, arguments } => {
+                self.contains_any_type_parameter(*origin)
+                    || arguments
+                        .iter()
+                        .any(|argument| argument.as_type_id().is_some_and(|a| self.contains_any_type_parameter(a)))
+            }
+            TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| self.contains_any_type_parameter(argument)),
+            TypeData::Union(members) => members.iter().any(|&m| self.contains_any_type_parameter(m)),
+            TypeData::Tuple(tuple) => {
+                tuple.elements.iter().any(|e| self.contains_any_type_parameter(e.ty))
+                    || match tuple.positional_remainder {
+                        AnonymousTupleRemainder::Typed(t) => self.contains_any_type_parameter(t),
+                        _ => false,
+                    }
+                    || match tuple.labeled_remainder {
+                        AnonymousTupleRemainder::Typed(t) => self.contains_any_type_parameter(t),
+                        _ => false,
+                    }
+            }
+            TypeData::Pack(pack) => {
+                pack.elements.iter().any(|e| self.contains_any_type_parameter(e.ty))
+                    || match pack.positional_remainder {
+                        AnonymousTupleRemainder::Typed(t) => self.contains_any_type_parameter(t),
+                        _ => false,
+                    }
+                    || match pack.labeled_remainder {
+                        AnonymousTupleRemainder::Typed(t) => self.contains_any_type_parameter(t),
+                        _ => false,
+                    }
+            }
+            TypeData::Record(row_id) => {
+                let row = self.record_row(*row_id);
+                row.fields.iter().any(|f| self.contains_any_type_parameter(f.ty))
+                    || matches!(row.tail, RecordRowTail::Parameter(_))
+            }
+            TypeData::Callable(call) => {
+                call.parameters.iter().any(|p| self.contains_any_type_parameter(p.ty)) || self.contains_any_type_parameter(call.return_type)
+            }
+            TypeData::ExactCase { enum_type, .. } => self.contains_any_type_parameter(*enum_type),
+            TypeData::AssociatedProjection(projection) => {
+                self.contains_any_type_parameter(projection.subject)
+                    || projection
+                        .trait_ref
+                        .arguments
+                        .iter()
+                        .any(|&argument| self.contains_any_type_parameter(argument))
+            }
+            TypeData::CompleteTypePack { positionals, labeled } => {
+                self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled)
+            }
+            TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
+                segments.iter().any(|&segment| self.contains_any_type_parameter(segment))
             }
             _ => false,
         }

@@ -74,10 +74,32 @@ pub struct StaticIterationLaneResolution {
     pub source_type: TypeId,
     pub mode: StaticIterationMode,
     pub item_domain: StaticIterationItemDomain,
+    /// Exact type forms yielded by finite type-level structural iteration.
+    /// When present, this is positionally aligned with `FiniteExact` and
+    /// preserves each row's identity alongside its ordinary value type.
+    pub item_type_forms: Option<Box<[TypeId]>>,
 }
 
 /// Map from loop source expression to its static structural iteration lane resolution.
 pub type StaticIterationLaneResolutionIndex = BTreeMap<ExpressionId, StaticIterationLaneResolution>;
+
+/// One exact row selection within a checked static iteration.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StaticIterationPathStep {
+    pub source_expression: ExpressionId,
+    pub item_index: usize,
+}
+
+/// Checker products whose meaning depends on one exact nested iteration path.
+#[derive(Clone, Debug, Default)]
+pub struct StaticIterationScopedProducts {
+    pub expressions: BTreeMap<ExpressionId, crate::checker::analysis::ExpressionAnalysis>,
+    pub lanes: StaticIterationLaneResolutionIndex,
+    pub proof_predicates: crate::checker::proof_predicate::ProofPredicateResolutionIndex,
+}
+
+/// Product index keyed by the enclosing loop sites and exact row ordinals.
+pub type StaticIterationScopedProductIndex = BTreeMap<Vec<StaticIterationPathStep>, StaticIterationScopedProducts>;
 
 /// Resolves a static structural iteration lane for a `for` loop in static evaluation phase.
 pub fn resolve_static_iteration_lane(
@@ -99,6 +121,7 @@ pub fn resolve_static_iteration_lane(
                 source_type: term,
                 mode: StaticIterationMode::TypePackTerms,
                 item_domain: StaticIterationItemDomain::Unknown(TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)),
+                item_type_forms: None,
             });
         }
         let classifier = StructuralClassifier::new(data, enums);
@@ -106,19 +129,30 @@ pub fn resolve_static_iteration_lane(
         return match classification {
             StructuralClassification::OrderedProduct(_) => {
                 let structure = classifier.ordered_product(ctx.store, term).ok().flatten();
-                let (origin, item_domain) = if let Some(struct_info) = structure {
+                let (origin, item_domain, item_type_forms) = if let Some(struct_info) = structure {
                     let mut items = Vec::new();
+                    let mut type_forms = Vec::new();
+                    let mut all_type_forms_known = true;
                     for entry in struct_info.positional_entries.iter().chain(struct_info.labeled_entries.iter()) {
                         if let Some(entry_ty) = entry.ty {
                             let desc = crate::checker::expression::type_form_descriptor_type(ctx, entry_ty).unwrap_or_else(|| ctx.store.unit());
                             items.push(TypeKnowledge::established(desc, EvidenceOrigin::DeclarationSemantics));
+                            type_forms.push(entry_ty);
+                        } else {
+                            all_type_forms_known = false;
+                            items.push(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause));
                         }
                     }
-                    (struct_info.origin, StaticIterationItemDomain::FiniteExact(items.into_boxed_slice()))
+                    (
+                        struct_info.origin,
+                        StaticIterationItemDomain::FiniteExact(items.into_boxed_slice()),
+                        all_type_forms_known.then(|| type_forms.into_boxed_slice()),
+                    )
                 } else {
                     (
                         OrderedProductOrigin::Tuple,
                         StaticIterationItemDomain::Unknown(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause)),
+                        None,
                     )
                 };
                 Some(StaticIterationLaneResolution {
@@ -127,6 +161,7 @@ pub fn resolve_static_iteration_lane(
                     source_type: term,
                     mode: StaticIterationMode::OrderedProductTypes { origin },
                     item_domain,
+                    item_type_forms,
                 })
             }
             StructuralClassification::UnorderedProduct(_) => {
@@ -142,10 +177,16 @@ pub fn resolve_static_iteration_lane(
                         return None;
                     }
                     let mut items = Vec::new();
+                    let mut type_forms = Vec::new();
+                    let mut all_type_forms_known = true;
                     for field in struct_info.fields.iter() {
                         if let Some(field_ty) = field.ty {
                             let desc = crate::checker::expression::type_form_descriptor_type(ctx, field_ty).unwrap_or_else(|| ctx.store.unit());
                             items.push(TypeKnowledge::established(desc, EvidenceOrigin::DeclarationSemantics));
+                            type_forms.push(field_ty);
+                        } else {
+                            all_type_forms_known = false;
+                            items.push(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause));
                         }
                     }
                     Some(StaticIterationLaneResolution {
@@ -154,6 +195,7 @@ pub fn resolve_static_iteration_lane(
                         source_type: term,
                         mode: StaticIterationMode::UnorderedProductFields,
                         item_domain: StaticIterationItemDomain::FiniteExact(items.into_boxed_slice()),
+                        item_type_forms: all_type_forms_known.then(|| type_forms.into_boxed_slice()),
                     })
                 } else {
                     ctx.emit_diagnostic(SemanticDiagnostic::error_in(
@@ -221,6 +263,7 @@ pub fn resolve_static_iteration_lane(
             source_type: source_ty,
             mode: StaticIterationMode::PackValues,
             item_domain,
+            item_type_forms: None,
         });
     }
 
@@ -236,6 +279,7 @@ pub fn resolve_static_iteration_lane(
             source_type: source_ty,
             mode: StaticIterationMode::PackValues,
             item_domain: StaticIterationItemDomain::Unknown(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause)),
+            item_type_forms: None,
         });
     }
 
@@ -267,6 +311,7 @@ pub fn resolve_static_iteration_lane(
                     source_type: source_ty,
                     mode,
                     item_domain: StaticIterationItemDomain::FiniteExact(items.into_boxed_slice()),
+                    item_type_forms: None,
                 })
             } else {
                 ctx.emit_diagnostic(SemanticDiagnostic::error_in(
@@ -307,6 +352,7 @@ pub fn resolve_static_iteration_lane(
                     source_type: source_ty,
                     mode: StaticIterationMode::UnorderedProductFields,
                     item_domain: StaticIterationItemDomain::FiniteExact(items.into_boxed_slice()),
+                    item_type_forms: None,
                 })
             } else {
                 ctx.emit_diagnostic(SemanticDiagnostic::error_in(

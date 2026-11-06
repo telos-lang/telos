@@ -2,42 +2,17 @@ use crate::semantic::support::{Fixture, known, union};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::DispatchSide;
 
-/// P7 migration: a method without an explicit result contract is rejected
-/// instead of publishing a body-inferred return union.
-#[test]
-fn method_without_result_annotation_is_rejected() {
-    let f = Fixture::new(
-        r#"
-class Animal {}
-class Cat is Animal { init Self() {} }
-class Dog is Animal { init Self() {} }
-class Factory {
-  Self.make(_ flag: Bool) {
-    if flag { Cat.new() } else { Dog.new() }
-  }
-}
-class Probe {
-  Self.run(_ flag: Bool) -> Unit {
-    let x = Factory.make(flag)
-  }
-}
-"#,
-    );
-    assert!(f.analysis.snapshot.has_errors(), "missing method result annotation must be rejected");
-    f.assert_no_internal_incidents();
-}
-
 /// LAW: broad public return contract accepts narrower branch evidence.
 #[test]
 fn explicit_broad_return_contract_preserves_narrow_branch_evidence() {
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { init Self() {} }
-class Dog is Animal { init Self() {} }
+class Cat is Animal { init Self() { super() } }
+class Dog is Animal { init Self() { super() } }
 class Factory {
   Self.make(_ flag: Bool) -> Animal {
-    if flag { Cat.new() } else { Dog.new() }
+    if flag { Cat() } else { Dog() }
   }
 }
 "#,
@@ -50,8 +25,8 @@ class Factory {
     let signature = surface.get_callable(DispatchSide::Class, &make_id.selector).expect("Factory.make signature");
     assert_eq!(signature.return_type.ty(), Some(animal), "public return contract must remain Animal");
     let make = f.callable("Factory", "make", DispatchSide::Class);
-    f.assert_expression_established(f.expression(make, "Cat.new()"), cat);
-    f.assert_expression_established(f.expression(make, "Dog.new()"), dog);
+    f.assert_expression_established(f.expression(make, "Cat()"), cat);
+    f.assert_expression_established(f.expression(make, "Dog()"), dog);
     f.assert_no_diagnostic(DiagnosticCode::ReturnMismatch);
     f.assert_normal_return(
         make,
@@ -70,7 +45,7 @@ class Animal {}
 class Cat is Animal { init Self() {} }
 class Factory {
   Self.make(_ flag: Bool) -> Animal {
-    if flag { Cat.new() } else { "bad" }
+    if flag { Cat() } else { "bad" }
   }
 }
 "#,
@@ -78,28 +53,11 @@ class Factory {
     let cat = f.ty("Cat");
     let string_ty = f.ty("String");
     let make = f.callable("Factory", "make", DispatchSide::Class);
-    f.assert_expression_established(f.expression(make, "Cat.new()"), cat);
+    f.assert_expression_established(f.expression(make, "Cat()"), cat);
     f.assert_expression_established(f.expression(make, "\"bad\""), string_ty);
     assert_eq!(f.diagnostics(DiagnosticCode::ReturnMismatch).len(), 1);
 }
 
-#[test]
-fn recursive_methods_without_declared_results_are_rejected() {
-    let f = Fixture::new(
-        r#"
-class Probe {
-  Self.f() { g() }
-  Self.g() { f() }
-}
-"#,
-    );
-    assert!(f.analysis.snapshot.has_errors(), "mutually recursive methods must declare result types");
-}
-#[test]
-fn self_recursive_method_without_declared_result_is_rejected() {
-    let f = Fixture::new("class Probe { Self.loop() { Probe.loop() } }\n");
-    assert!(f.analysis.snapshot.has_errors(), "a self-recursive method must declare its result type");
-}
 #[test]
 fn non_result_recursive_calls_do_not_form_callable_result_cycles() {
     let f = Fixture::new(

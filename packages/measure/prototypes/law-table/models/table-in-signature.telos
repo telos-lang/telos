@@ -1,0 +1,32 @@
+trait QuantityKind {
+  Self.canonical -> Self
+}
+trait ProductKind<Rhs> { type Output }
+data Length()
+data Area()
+impl QuantityKind for Length { Self.canonical -> Length = Length() }
+impl QuantityKind for Area { Self.canonical -> Area = Area() }
+
+type KindProduct<A: Type, B: Type>: Type {
+  if Equivalent<A, Length> { if Equivalent<B, Length> { return Area } }
+  if Conforms<A, ProductKind<B>> { return (<A as ProductKind<B>>::Output) }
+  throw Error.new("MissingKindLaw.product")
+}
+
+data Q<K>(_ kind: K, _ magnitude: Int)
+where K |= QuantityKind
+
+impl<K> Q<K>
+  where K |= QuantityKind
+{
+  *<R>(_ other: Q<R>) -> Q<KindKindProduct<K, R>>
+    where
+      R |= QuantityKind,
+      KindProduct<K, R> |= QuantityKind
+  {
+    Q(KindProduct<K, R>.canonical, self.magnitude * other.magnitude)
+  }
+}
+
+let length = Q(Length(), 2)
+let area: Q<Area> = length * length

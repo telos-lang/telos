@@ -584,11 +584,12 @@ class Base {
     let factory_selector = Selector::method("call", []).unwrap();
     let body_selector = Selector::method("init call", []).unwrap();
     let body_callable = CallableId::new(owner.clone(), body_selector, DispatchSide::Instance);
+    let constructor_product_owner = body_callable.declaration_owner().clone();
     let signature_callable = CallableId::new(owner, factory_selector, DispatchSide::Class);
     let body_key = QueryKey::CallableBody(body_callable.clone());
     let expected_signature_key = QueryKey::CallableSignature(signature_callable);
     let wrong_instance_signature_key = QueryKey::CallableSignature(body_callable);
-    let constructor_product_key = QueryKey::ConstructorInitialization(body_callable.declaration_owner().clone());
+    let constructor_product_key = QueryKey::ConstructorInitialization(constructor_product_owner);
 
     let dependencies = session
         .db()
@@ -634,19 +635,6 @@ class Main {
     );
 }
 
-#[test]
-fn method_without_result_annotation_is_rejected_instead_of_publishing_a_signature() {
-    let module = ModuleId::resolved(
-        ResolvedProjectId::from_raw(1),
-        ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
-    );
-    let mut session = SemanticWorkspaceSession::new();
-    let source = "class Untyped { value() { 1 } }\n";
-    let update = session
-        .update(single_module_input(module, source, 1))
-        .expect("semantic test update should succeed");
-    assert!(update.snapshot.has_errors(), "an unannotated result must be rejected");
-}
 #[test]
 fn dependency_edit_remove_readd_recomputes_affected_summary_deterministically() {
     let module = ModuleId::resolved(
@@ -777,18 +765,4 @@ class Client {
     assert_eq!(call_v5.knowledge.ty(), Some(string_ty));
     assert!(update_v5.snapshot.callable_analyses.contains_key(&api_value));
     assert!(update_v5.snapshot.internal_incidents.is_empty());
-}
-
-#[test]
-fn inferred_return_refresh_without_declared_result_is_rejected() {
-    let module = ModuleId::resolved(
-        ResolvedProjectId::from_raw(1),
-        ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
-    );
-    let mut session = SemanticWorkspaceSession::new();
-    let source = "class Leaf { Self.value() { 1 } }\n";
-    let update = session
-        .update(single_module_input(module, source, 1))
-        .expect("semantic test update should succeed");
-    assert!(update.snapshot.has_errors(), "a result cannot be inferred for a method without an explicit result annotation");
 }

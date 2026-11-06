@@ -169,6 +169,7 @@ fn presentation_index_projects_formal_sites_without_reanalysis() {
     );
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: SourceRange { start: 0, end: 12 },
@@ -184,6 +185,7 @@ fn presentation_index_projects_formal_sites_without_reanalysis() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),
@@ -246,6 +248,7 @@ fn presentation_preserves_non_ready_formal_states() {
     let callable = CallableId::new(declaration("Invalid"), Selector::getter("body").unwrap(), DispatchSide::Instance);
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: SourceRange { start: 0, end: 3 },
@@ -261,6 +264,7 @@ fn presentation_preserves_non_ready_formal_states() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),

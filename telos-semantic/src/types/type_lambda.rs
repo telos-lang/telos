@@ -6,6 +6,7 @@ use super::parameter::GenericParameterMode;
 use super::row::{RecordRowFormationError, RecordRowTail};
 use super::store::{PackFormationError, StaticArgument, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
+use crate::identity::DeclarationId;
 use crate::diagnostic::SemanticSourceSpan;
 use crate::field_key::FieldKey;
 use im::Vector;
@@ -19,6 +20,13 @@ pub enum ScopedTypeData {
     Free(TypeId),
     /// Application of a scoped type constructor to scoped arguments.
     Applied { origin: ScopedTypeId, arguments: Box<[ScopedTypeId]> },
+    /// Open application of a Type-returning static definition in a generic
+    /// signature or constraint. Arguments remain scoped until specialization.
+    StaticApplication {
+        definition: DeclarationId,
+        arguments: Box<[ScopedTypeId]>,
+        result_kind: KindId,
+    },
     /// Flat union of scoped types.
     Union(Box<[ScopedTypeId]>),
     /// Scoped tuple type.
@@ -360,6 +368,7 @@ impl TypeLambdaArena {
             ScopedTypeData::Applied { origin, arguments } => {
                 self.has_free_bound(*origin, current_depth) || arguments.iter().any(|&a| self.has_free_bound(a, current_depth))
             }
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&a| self.has_free_bound(a, current_depth)),
             ScopedTypeData::Union(members) => members.iter().any(|&m| self.has_free_bound(m, current_depth)),
             ScopedTypeData::Tuple(elems) => elems.iter().any(|e| self.has_free_bound(e.ty, current_depth)),
             ScopedTypeData::Record(fields) => fields.iter().any(|f| self.has_free_bound(f.ty, current_depth)),
@@ -441,6 +450,11 @@ impl TypeLambdaArena {
                 self.collect_free_types(*origin, out);
                 for &arg in arguments.iter() {
                     self.collect_free_types(arg, out);
+                }
+            }
+            ScopedTypeData::StaticApplication { arguments, .. } => {
+                for &argument in arguments.iter() {
+                    self.collect_free_types(argument, out);
                 }
             }
             ScopedTypeData::Union(members) => {
@@ -589,6 +603,22 @@ impl TypeLambdaArena {
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Applied { origin, arguments })
+            }
+            ScopedTypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.substitute_free_scoped(argument, substitution, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                self.intern_scoped(ScopedTypeData::StaticApplication {
+                    definition,
+                    arguments,
+                    result_kind,
+                })
             }
             ScopedTypeData::Union(members) => {
                 let members = members
@@ -808,6 +838,25 @@ impl TypeLambdaArena {
                 store
                     .apply_static_form_with_arena(self, can_origin, &can_args)
                     .map_err(BetaReductionError::Application)
+            }
+            ScopedTypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.subst_scoped_to_canonical(argument, depth, args, store))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice();
+                Ok(store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments,
+                        result_kind,
+                    },
+                    result_kind,
+                ))
             }
             ScopedTypeData::Union(members) => {
                 let can_members: Vec<TypeId> = members
@@ -1075,6 +1124,22 @@ impl TypeLambdaArena {
                 self.intern_scoped(ScopedTypeData::Applied {
                     origin: s_origin,
                     arguments: s_args.into_boxed_slice(),
+                })
+            }
+            ScopedTypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.subst_scoped_partial(argument, depth, args, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                self.intern_scoped(ScopedTypeData::StaticApplication {
+                    definition,
+                    arguments,
+                    result_kind,
                 })
             }
             ScopedTypeData::Union(members) => {

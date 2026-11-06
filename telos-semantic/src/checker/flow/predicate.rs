@@ -1,8 +1,199 @@
 use crate::checker::context::CheckingContext;
 use crate::checker::typed_expr::TypedExpression;
 use crate::identity::{BindingId, CallableId, PredicateId};
+use crate::proof_fact::{ProofFact, ProofFactSet};
 use crate::types::id::TypeId;
 use telos_ast::ast::{BinaryOp, Expr, PackItem, UnaryOp};
+
+/// Extracts proof-predicate facts for one condition outcome.
+///
+/// This is intentionally independent of value-predicate extraction: only the
+/// three compiler-owned proof predicates recorded by the checker are eligible,
+/// and structural classifier conformances remain non-refining in v1.
+pub fn extract_proof_facts(ctx: &CheckingContext<'_>, condition: &Expr, truth: bool) -> ProofFactSet {
+    match condition {
+        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Not) => extract_proof_facts(ctx, &unary.expr, !truth),
+        Expr::Binary(binary) if matches!(binary.op, BinaryOp::And) && truth => {
+            let mut facts = extract_proof_facts(ctx, &binary.left, true);
+            facts.extend(&extract_proof_facts(ctx, &binary.right, true));
+            facts
+        }
+        // TDR-0106: the false side of `or` is prune-only. Nested `not` can
+        // turn operand facts positive, so demote them before they escape.
+        Expr::Binary(binary) if matches!(binary.op, BinaryOp::Or) && !truth => {
+            let mut facts = extract_proof_facts(ctx, &binary.left, false);
+            facts.extend(&extract_proof_facts(ctx, &binary.right, false));
+            facts.into_prune_only()
+        }
+        Expr::Binary(binary) if matches!(binary.op, BinaryOp::And | BinaryOp::Or) => ProofFactSet::new(),
+        _ => extract_direct_proof_fact(ctx, condition, truth),
+    }
+}
+
+/// Extracts facts that may be recorded on a checker flow path for the active
+/// evaluation phase. Open runtime predicates are diagnosed separately and do
+/// not contribute branch assumptions because the runtime layout has no slot
+/// for them.
+pub fn extract_flow_proof_facts(ctx: &CheckingContext<'_>, condition: &Expr, truth: bool) -> ProofFactSet {
+    let mut facts = extract_proof_facts(ctx, condition, truth);
+    if ctx.phase != crate::checker::context::EvaluationPhase::Runtime {
+        return facts;
+    }
+
+    let open_ranges = open_proof_predicate_ranges(ctx, condition);
+    if open_ranges.is_empty() {
+        return facts;
+    }
+    let open_expressions = ctx
+        .proof_predicates
+        .values()
+        .filter(|resolution| open_ranges.contains(&resolution.range))
+        .map(|resolution| resolution.expression)
+        .collect::<std::collections::BTreeSet<_>>();
+    let positive_to_remove = facts
+        .positive
+        .iter()
+        .filter(|fact| facts.positive_origins.get(*fact).is_some_and(|origin| open_expressions.contains(origin)))
+        .cloned()
+        .collect::<Vec<_>>();
+    for fact in positive_to_remove {
+        facts.positive.remove(&fact);
+        facts.positive_origins.remove(&fact);
+    }
+    let negative_to_remove = facts
+        .negative
+        .iter()
+        .filter(|fact| facts.negative_origins.get(*fact).is_some_and(|origin| open_expressions.contains(origin)))
+        .cloned()
+        .collect::<Vec<_>>();
+    for fact in negative_to_remove {
+        facts.negative.remove(&fact);
+        facts.negative_origins.remove(&fact);
+    }
+    let prune_only_to_remove = facts
+        .prune_only
+        .iter()
+        .filter(|fact| facts.prune_only_origins.get(*fact).is_some_and(|origin| open_expressions.contains(origin)))
+        .cloned()
+        .collect::<Vec<_>>();
+    for fact in prune_only_to_remove {
+        facts.prune_only.remove(&fact);
+        facts.prune_only_origins.remove(&fact);
+    }
+    facts
+}
+
+/// Finds open, compiler-owned proof predicates occurring directly in a
+/// boolean condition. The result is limited to the condition shapes that may
+/// refine in v1; aliases and opaque boolean expressions remain non-refining.
+pub fn open_proof_predicate_ranges(ctx: &CheckingContext<'_>, condition: &Expr) -> Vec<telos_common::range::SourceRange> {
+    fn collect(ctx: &CheckingContext<'_>, condition: &Expr, ranges: &mut Vec<telos_common::range::SourceRange>) {
+        match condition {
+            Expr::Unary(unary) if matches!(unary.op, UnaryOp::Not) => collect(ctx, &unary.expr, ranges),
+            Expr::Binary(binary) if matches!(binary.op, BinaryOp::And | BinaryOp::Or) => {
+                collect(ctx, &binary.left, ranges);
+                collect(ctx, &binary.right, ranges);
+            }
+            Expr::TypeForm(_) => {
+                let Some(resolution) = proof_predicate_resolution_at(ctx, condition.range()) else {
+                    return;
+                };
+                if proof_goal_is_open(ctx, &resolution.goal) {
+                    ranges.push(resolution.range);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut ranges = Vec::new();
+    collect(ctx, condition, &mut ranges);
+    ranges.sort();
+    ranges.dedup();
+    ranges
+}
+
+fn proof_goal_is_open(ctx: &CheckingContext<'_>, goal: &crate::checker::proof_predicate::ProofPredicateGoal) -> bool {
+    use crate::checker::proof_predicate::ProofPredicateGoal;
+
+    fn type_is_open(ctx: &CheckingContext<'_>, ty: TypeId) -> bool {
+        matches!(ctx.store.get(ty), crate::types::store::TypeData::SelfType(_)) || crate::checker::associated::contains_any_type_parameter(ctx.store, ty)
+    }
+
+    fn term_is_open(ctx: &CheckingContext<'_>, term: &crate::types::parameter::TypeTerm) -> bool {
+        match term {
+            crate::types::parameter::TypeTerm::Canonical(ty) => type_is_open(ctx, *ty),
+            crate::types::parameter::TypeTerm::SelfType(_) | crate::types::parameter::TypeTerm::Infer(_) => true,
+        }
+    }
+
+    match goal {
+        ProofPredicateGoal::Equivalent { left, right } => type_is_open(ctx, *left) || type_is_open(ctx, *right),
+        ProofPredicateGoal::Subtype { lower, upper } => type_is_open(ctx, *lower) || type_is_open(ctx, *upper),
+        ProofPredicateGoal::Conforms { key } => {
+            is_refining_conformance(ctx, key)
+                && (term_is_open(ctx, &key.subject) || key.trait_ref.arguments.iter().copied().any(|ty| type_is_open(ctx, ty)))
+        }
+    }
+}
+
+fn proof_predicate_resolution_at<'a>(
+    ctx: &'a CheckingContext<'_>,
+    range: telos_common::range::SourceRange,
+) -> Option<&'a crate::checker::proof_predicate::ProofPredicateResolution> {
+    let mut matches = ctx.proof_predicates.values().filter(|resolution| resolution.range == range);
+    let resolution = matches.next()?;
+    matches.next().is_none().then_some(resolution)
+}
+
+fn extract_direct_proof_fact(ctx: &CheckingContext<'_>, condition: &Expr, truth: bool) -> ProofFactSet {
+    // Proof predicates are represented as type-form expressions. This also
+    // prevents an unrelated Bool expression with a coincident source range
+    // from consuming another expression's checked resolution.
+    if !matches!(condition, Expr::TypeForm(_)) {
+        return ProofFactSet::new();
+    }
+    let Some(resolution) = proof_predicate_resolution_at(ctx, condition.range()) else {
+        return ProofFactSet::new();
+    };
+
+    let fact = match &resolution.goal {
+        crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => ProofFact::equal(*left, *right),
+        crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => ProofFact::Subtype {
+            lower: *lower,
+            upper: *upper,
+        },
+        crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } if is_refining_conformance(ctx, key) => {
+            ProofFact::Conforms { key: key.clone() }
+        }
+        crate::checker::proof_predicate::ProofPredicateGoal::Conforms { .. } => return ProofFactSet::new(),
+    };
+
+    let mut facts = ProofFactSet::new();
+    if truth {
+        facts.insert_positive(fact, resolution.expression);
+    } else {
+        facts.insert_negative(fact, resolution.expression);
+    }
+    facts
+}
+
+fn is_refining_conformance(ctx: &CheckingContext<'_>, key: &crate::generic_evidence::GenericConformanceKey) -> bool {
+    let declaration = &key.trait_ref.declaration;
+    let has_trait_surface = ctx
+        .conformance_semantics
+        .is_some_and(|semantics| semantics.trait_surfaces.get(declaration).is_some())
+        || ctx.trait_surface.is_some_and(|surface| &surface.declaration == declaration);
+    !is_structural_classifier_declaration(declaration) && has_trait_surface
+}
+
+fn is_structural_classifier_declaration(declaration: &crate::identity::DeclarationId) -> bool {
+    let structural = crate::core_surface::identity::StructuralUniverseIds::new();
+    declaration == &structural.product
+        || declaration == &structural.ordered_product
+        || declaration == &structural.unordered_product
+        || declaration == &structural.sum
+}
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PredicateAuthority {
@@ -477,4 +668,203 @@ fn is_canonical_ordered_comparison(ctx: &CheckingContext<'_>, callable: Option<&
     };
     let owner = callable.declaration_owner();
     (owner == &ctx.core_ids.int || owner == &ctx.core_ids.float || owner == &ctx.core_ids.number) && matches!(name.as_str(), "<" | "<=" | ">" | ">=" | "<=>")
+}
+
+#[cfg(test)]
+mod proof_fact_extraction_tests {
+    use super::*;
+    use crate::checker::proof_predicate::{ProofPredicateGoal, ProofPredicateResolution};
+    use crate::declarations::DeclarationTypeTable;
+    use crate::generic_evidence::GenericConformanceKey;
+    use crate::identity::{BodyId, ExpressionId, LocalExpressionId, ModuleId};
+    use crate::traits::TraitRef;
+    use crate::types::annotation::SimpleTypeResolver;
+    use crate::types::parameter::TypeTerm;
+    use crate::types::relation::MapTypeHierarchy;
+    use crate::types::store::TypeStore;
+    use telos_ast::ast::{BinaryExpr, TypeAnnotation, TypeAnnotationExpr, UnaryExpr};
+    use telos_common::range::SourceRange;
+
+    fn range(start: usize, end: usize) -> SourceRange {
+        SourceRange::new(start, end)
+    }
+
+    fn proof_expr(source_range: SourceRange) -> Expr {
+        Expr::TypeForm(Box::new(TypeAnnotation {
+            expr: TypeAnnotationExpr::Unit { range: source_range },
+            range: source_range,
+        }))
+    }
+
+    fn record_goal(ctx: &mut CheckingContext<'_>, local_id: u32, source_range: SourceRange, goal: ProofPredicateGoal) {
+        let expression = ExpressionId::new(BodyId(9), LocalExpressionId(local_id));
+        ctx.proof_predicates.insert(
+            expression,
+            ProofPredicateResolution {
+                expression,
+                range: source_range,
+                goal,
+                result_type: TypeId(0),
+            },
+        );
+    }
+
+    #[test]
+    fn structural_classifier_declarations_are_never_refining() {
+        let structural = crate::core_surface::identity::StructuralUniverseIds::new();
+        for declaration in [structural.product, structural.ordered_product, structural.unordered_product, structural.sum] {
+            assert!(is_structural_classifier_declaration(&declaration));
+        }
+
+        let nominal_trait = crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "NominalTrait".into());
+        assert!(!is_structural_classifier_declaration(&nominal_trait));
+    }
+
+    #[test]
+    fn condition_shapes_follow_proof_fact_truth_table() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let declarations = DeclarationTypeTable::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, ModuleId::universe_root());
+
+        let p_range = range(10, 15);
+        let q_range = range(20, 25);
+        let p = ProofPredicateGoal::Equivalent {
+            left: TypeId(2),
+            right: TypeId(8),
+        };
+        let q = ProofPredicateGoal::Subtype {
+            lower: TypeId(3),
+            upper: TypeId(9),
+        };
+        record_goal(&mut ctx, 0, p_range, p.clone());
+        record_goal(&mut ctx, 1, q_range, q.clone());
+        let p_fact = ProofFact::equal(TypeId(2), TypeId(8));
+        let q_fact = ProofFact::Subtype {
+            lower: TypeId(3),
+            upper: TypeId(9),
+        };
+
+        let not_p = Expr::Unary(Box::new(UnaryExpr {
+            op: UnaryOp::Not,
+            op_range: None,
+            expr: proof_expr(p_range),
+            range: range(9, 16),
+        }));
+        let not_true = extract_proof_facts(&ctx, &not_p, true);
+        assert!(not_true.positive.is_empty());
+        assert_eq!(not_true.negative, [p_fact.clone()].into());
+        let not_false = extract_proof_facts(&ctx, &not_p, false);
+        assert_eq!(not_false.positive, [p_fact.clone()].into());
+        assert!(not_false.negative.is_empty());
+
+        let conjunction = Expr::Binary(Box::new(BinaryExpr {
+            op: BinaryOp::And,
+            op_range: None,
+            left: proof_expr(p_range),
+            right: proof_expr(q_range),
+            range: range(9, 26),
+        }));
+        let and_true = extract_proof_facts(&ctx, &conjunction, true);
+        assert_eq!(and_true.positive, [p_fact.clone(), q_fact.clone()].into());
+        assert!(and_true.negative.is_empty());
+        assert!(extract_proof_facts(&ctx, &conjunction, false).positive.is_empty());
+        assert!(extract_proof_facts(&ctx, &conjunction, false).negative.is_empty());
+
+        let disjunction = Expr::Binary(Box::new(BinaryExpr {
+            op: BinaryOp::Or,
+            op_range: None,
+            left: proof_expr(p_range),
+            right: proof_expr(q_range),
+            range: range(9, 26),
+        }));
+        let or_false = extract_proof_facts(&ctx, &disjunction, false);
+        assert!(or_false.positive.is_empty());
+        assert_eq!(or_false.negative, [p_fact.clone(), q_fact.clone()].into());
+
+        // `(not P) or (not Q)` false implies P and Q, but only for pruning.
+        let not_q = Expr::Unary(Box::new(UnaryExpr {
+            op: UnaryOp::Not,
+            op_range: None,
+            expr: proof_expr(q_range),
+            range: range(19, 26),
+        }));
+        let negated_disjunction = Expr::Binary(Box::new(BinaryExpr {
+            op: BinaryOp::Or,
+            op_range: None,
+            left: not_p.clone(),
+            right: not_q,
+            range: range(9, 26),
+        }));
+        let nested_false = extract_proof_facts(&ctx, &negated_disjunction, false);
+        assert!(nested_false.positive.is_empty());
+        assert_eq!(nested_false.prune_only, [p_fact.clone(), q_fact.clone()].into());
+        let negated_or_true = Expr::Unary(Box::new(UnaryExpr {
+            op: UnaryOp::Not,
+            op_range: None,
+            expr: negated_disjunction,
+            range: range(5, 26),
+        }));
+        assert!(extract_proof_facts(&ctx, &negated_or_true, true).positive.is_empty());
+        let _ = (p_fact, q_fact);
+        assert!(extract_proof_facts(&ctx, &disjunction, true).positive.is_empty());
+        assert!(extract_proof_facts(&ctx, &disjunction, true).negative.is_empty());
+    }
+
+    #[test]
+    fn extraction_fails_closed_for_aliases_structural_classifiers_and_missing_surfaces() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let declarations = DeclarationTypeTable::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, ModuleId::universe_root());
+
+        let alias_range = range(30, 35);
+        record_goal(
+            &mut ctx,
+            0,
+            alias_range,
+            ProofPredicateGoal::Equivalent {
+                left: TypeId(1),
+                right: TypeId(2),
+            },
+        );
+        let alias = Expr::Var {
+            value: "ok".into(),
+            range: alias_range,
+        };
+        assert!(extract_proof_facts(&ctx, &alias, true).positive.is_empty());
+
+        let structural = crate::core_surface::identity::StructuralUniverseIds::new();
+        let structural_range = range(40, 48);
+        record_goal(
+            &mut ctx,
+            1,
+            structural_range,
+            ProofPredicateGoal::Conforms {
+                key: GenericConformanceKey::new(
+                    TypeTerm::Canonical(TypeId(5)),
+                    TraitRef::new(structural.product, Vec::<TypeId>::new()),
+                ),
+            },
+        );
+        assert!(extract_proof_facts(&ctx, &proof_expr(structural_range), true).positive.is_empty());
+
+        let nominal_range = range(50, 60);
+        let nominal = crate::identity::DeclarationId::new(ModuleId::universe_root(), "NominalTrait".into());
+        record_goal(
+            &mut ctx,
+            2,
+            nominal_range,
+            ProofPredicateGoal::Conforms {
+                key: GenericConformanceKey::new(
+                    TypeTerm::Canonical(TypeId(5)),
+                    TraitRef::new(nominal, Vec::<TypeId>::new()),
+                ),
+            },
+        );
+        // A conformance goal cannot refine without an available trait surface.
+        assert!(extract_proof_facts(&ctx, &proof_expr(nominal_range), true).positive.is_empty());
+    }
 }

@@ -12,12 +12,12 @@ trait QuantityScalar {
 }
 
 impl QuantityScalar for Rational {
-  addScalar(_ other: Rational) -> Rational = self + other
-  subtractScalar(_ other: Rational) -> Rational = self - other
-  multiplyScalar(_ other: Rational) -> Rational = self * other
-  divideScalar(_ other: Rational) -> Rational = self / other
-  negateScalar -> Rational = -self
-  compareScalar(_ other: Rational) -> Ordering = self.compare(other)
+  const addScalar(_ other: Rational) -> Rational = self + other
+  const subtractScalar(_ other: Rational) -> Rational = self - other
+  const multiplyScalar(_ other: Rational) -> Rational = self * other
+  const divideScalar(_ other: Rational) -> Rational = self / other
+  const negateScalar -> Rational = -self
+  const compareScalar(_ other: Rational) -> Ordering = self.compare(other)
 }
 
 impl QuantityScalar for Float {

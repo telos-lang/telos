@@ -100,12 +100,27 @@ pub struct DeclarationSurfaceProduct {
     pub surface: Arc<DeclarationSurface>,
     /// Annotation diagnostics produced while resolving the surface.
     pub diagnostics: Arc<[SemanticDiagnostic]>,
+    /// Full canonical signatures of the accessors generated for stored
+    /// properties and delegations, sorted by `CallableId`. The surface only
+    /// carries their dispatch projections; these are the signature authority.
+    pub generated_callable_signatures: Arc<[CallableSemanticSignature]>,
 }
 
 impl DeclarationSurfaceProduct {
     /// Creates a declaration-surface query product from its semantic surface and diagnostics.
     pub fn new(surface: Arc<DeclarationSurface>, diagnostics: Arc<[SemanticDiagnostic]>) -> Self {
-        Self { surface, diagnostics }
+        Self {
+            surface,
+            diagnostics,
+            generated_callable_signatures: Arc::from([]),
+        }
+    }
+
+    /// Attaches generated accessor signatures, sorted deterministically by callable id.
+    pub fn with_generated_callable_signatures(mut self, mut generated: Vec<CallableSemanticSignature>) -> Self {
+        generated.sort_by(|left, right| left.callable.cmp(&right.callable));
+        self.generated_callable_signatures = Arc::from(generated.into_boxed_slice());
+        self
     }
 }
 
@@ -297,6 +312,14 @@ impl SemanticProduct {
     pub fn as_declaration_shell(&self) -> Option<&Arc<TypeDeclarationShell>> {
         match self {
             Self::DeclarationShell(info) => Some(info),
+            _ => None,
+        }
+    }
+
+    /// Returns the whole declaration-surface product, including generated accessor signatures.
+    pub fn as_declaration_surface_product(&self) -> Option<&Arc<DeclarationSurfaceProduct>> {
+        match self {
+            Self::DeclarationSurface(product) => Some(product),
             _ => None,
         }
     }

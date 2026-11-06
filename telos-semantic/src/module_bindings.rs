@@ -375,6 +375,51 @@ impl ModuleStaticBindingIndex {
         }
     }
 
+    /// Constructs a preliminary module binding index from a catalog before
+    /// ordinary body analysis. Static constants and definitions can be checked
+    /// and evaluated using this seed.
+    pub fn from_catalog(catalog: &ModuleStaticBindingCatalog) -> Self {
+        let mut bindings = BTreeMap::new();
+        for (visible_name, seed) in catalog.visible_bindings() {
+            let state = crate::checker::analysis::BindingState {
+                binding: crate::identity::BindingId(0),
+                name: visible_name.to_string(),
+                parameter: None,
+                range: seed.binding_range,
+                contract: None,
+                current: crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
+                denotation: None,
+                consistency: crate::checker::binding::BindingConsistency::Validated,
+                causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
+                mutable: false,
+                initialization: crate::checker::flow::InitializationState::DefinitelyInitialized,
+                version: 0,
+                explanation: None,
+            };
+            let fact = ModuleBindingFact {
+                symbol: seed.symbol.clone(),
+                source_body: crate::identity::CallableId::new(
+                    crate::identity::DeclarationId::new(catalog.module().clone(), "<main>".into()),
+                    telos_common::selector::Selector::getter("<main>").expect("module initializer selector"),
+                    crate::identity::DispatchSide::Instance,
+                ),
+                source_binding: crate::identity::BindingId(0),
+                phase: seed.phase,
+                state,
+                declaration_range: seed.declaration_range,
+                initializer_range: seed.initializer_range,
+            };
+            bindings.insert(seed.symbol.clone(), fact);
+        }
+        let visible_names: BTreeMap<Box<str>, telos_modules::linker::SymbolId> =
+            catalog.visible_bindings().map(|(name, seed)| (Box::from(name), seed.symbol.clone())).collect();
+        Self {
+            module: catalog.module().clone(),
+            bindings: bindings.into(),
+            visible_names: visible_names.into(),
+        }
+    }
+
     pub fn get(&self, symbol: &SymbolId) -> Option<&ModuleBindingFact> {
         self.bindings.get(symbol)
     }

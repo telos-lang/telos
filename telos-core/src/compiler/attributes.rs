@@ -991,10 +991,11 @@ fn constructor_parameters(ctx: &ExpandCtx<'_>, product: &ConstructorInitializati
                     product.factory.selector.encode()
                 )));
             }
-            let parameter_range = parameter.source.as_ref().map(|source| source.range).unwrap_or(range);
+            let source_parameter_range = parameter.source.as_ref().map(|source| source.range);
+            let parameter_range = source_parameter_range.unwrap_or(range);
             Ok(ParameterDef {
                 name: parameter.local_name.to_string(),
-                name_range: Some(parameter_range),
+                name_range: source_parameter_range,
                 label: parameter.external_label.as_ref().map(ToString::to_string),
                 label_range: None,
                 rest_mode: parameter.rest,
@@ -1174,7 +1175,7 @@ fn constructor_super_statement_index(statements: &[Statement], ctx: &ExpandCtx<'
 /// (the inheritance-aware F-fix, `annotations-construct-inheritance.md`, is a
 /// separate follow-on build-order step, not implemented here) — a class using
 /// `deriving Init` that `is` a superclass with its own constructor gets only its
-/// own fields' assignments, never a `super.new(...)` call.
+/// own fields' assignments, never a `super(...)` call.
 ///
 /// A field carrying a `default` expression is omitted from the generated
 /// parameter list (`annotations-construct-inheritance.md`: "supply-and-
@@ -1541,8 +1542,8 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                         },
                         range: attr.range,
                     }]),
-                    side: telos_ast::ast::MemberSideSyntax::Instance,
-                    class_side_range: None,
+                    side: field.side,
+                    class_side_range: field.class_side_range,
                     attributes: Vec::new(),
                     visibility: field.visibility,
                     visibility_range: field.visibility_range,
@@ -1561,7 +1562,7 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                     generic_parameters: Vec::new(),
                     param: ParameterDef {
                         name: "value".to_string(),
-                        name_range: Some(attr.range),
+                        name_range: None,
                         label: None,
                         label_range: None,
                         rest_mode: RestMode::None,
@@ -1578,8 +1579,8 @@ fn derive_accessors(class: &mut ClassDef, ctx: &mut ExpandCtx) -> Result<(), Com
                         },
                         attr.range,
                     )]),
-                    side: telos_ast::ast::MemberSideSyntax::Instance,
-                    class_side_range: None,
+                    side: field.side,
+                    class_side_range: field.class_side_range,
                     attributes: Vec::new(),
                     visibility: field.visibility,
                     visibility_range: field.visibility_range,
@@ -1704,9 +1705,9 @@ fn build_data_hash(fields: &[FieldDef], range: SourceRange) -> Expr {
 }
 
 /// Builds `@data`'s derived `toString` getter body ([`derive_data`]):
-/// `"ClassName(" + String.new(_f1) + ", " + String.new(_f2) + ... + ")"`.
+/// `"ClassName(" + String(_f1) + ", " + String(_f2) + ... + ")"`.
 ///
-/// Reuses the exact `String.new(expr)`-per-segment, `BinaryOp::Add`-joined
+/// Reuses the exact `String(expr)`-per-segment, `BinaryOp::Add`-joined
 /// shape `crate::parser::Parser::desugar_string_interp` (telos-ast) already
 /// produces for `\(expr)` string interpolation, hand-built rather than
 /// constructed through the parser's interpolation desugar directly — there is
@@ -1738,7 +1739,7 @@ fn build_data_to_string(class_name: &str, fields: &[FieldDef], range: SourceRang
                 value: "String".to_string(),
                 range,
             },
-            method: "new".to_string(),
+            method: "call".to_string(),
             method_range: None,
             args: vec![PackItem::Positional {
                 expr: Expr::Field {
@@ -1863,7 +1864,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
             value: class_name.to_string(),
             range,
         },
-        method: "new".to_string(),
+        method: "call".to_string(),
         method_range: None,
         args,
         invocation_authority: Default::default(),
@@ -1989,7 +1990,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
             generic_parameters: Vec::new(),
             params: vec![ParameterDef {
                 name: "other".to_string(),
-                name_range: Some(attr_range),
+                name_range: None,
                 label: None,
                 label_range: None,
                 rest_mode: RestMode::None,
@@ -2081,7 +2082,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
                     let pname = strip_leading_underscore(&f.name);
                     ParameterDef {
                         name: pname.clone(),
-                        name_range: Some(f.range),
+                        name_range: None,
                         label: Some(pname),
                         label_range: None,
                         rest_mode: RestMode::None,
@@ -2382,18 +2383,15 @@ pub fn expand_class_attributes(
         }
     }
 
-    if let Some(range) = class
-        .derivations
-        .iter()
-        .find(|derivation| derivation.target.leaf_name() == "Init")
-        .map(|derivation| derivation.range)
-    {
+    let init_derivation_range = class.derivations.iter().find(|derivation| derivation.target.leaf_name() == "Init").map(|derivation| derivation.range);
+    if let Some(range) = init_derivation_range {
         derive_construct(&mut class, ctx, range, ConstructorOrigin::DerivedFields)?;
     }
 
     let class_has_constructor = class.members.iter().any(|member| matches!(member, ClassMember::Initializer(_)));
     let has_generated_constructor_attribute = class_attrs.iter().any(|attribute| attribute.name == "data");
     if !class_has_constructor && !has_generated_constructor_attribute {
+        let class_range = class.range;
         let default_only = ctx.constructor_initializations.and_then(|products| {
             let owner = ctx.constructor_owner.as_ref()?;
             let mut matching = products
@@ -2404,12 +2402,12 @@ pub fn expand_class_attributes(
             matching.next().is_none().then_some(product)
         });
         if let Some(product) = default_only {
-            validate_constructor_signature_pair(ctx, &product, class.range)?;
-            let params = constructor_parameters(ctx, &product, class.range)?;
-            register_constructor_product(ctx, class.range, product)?;
+            validate_constructor_signature_pair(ctx, &product, class_range)?;
+            let params = constructor_parameters(ctx, &product, class_range)?;
+            register_constructor_product(ctx, class_range, product)?;
             class.members.push(ClassMember::Initializer(telos_ast::ast::InitializerDef {
-                init_range: class.range,
-                factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: class.range },
+                init_range: class_range,
+                factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: class_range },
                 generic_parameters: Vec::new(),
                 params,
                 where_clause: None,
@@ -2419,7 +2417,7 @@ pub fn expand_class_attributes(
                 visibility_range: None,
                 implementation: ImplementationKind::Telos,
                 implementation_range: None,
-                range: class.range,
+                range: class_range,
             }));
         }
     }
@@ -2774,7 +2772,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
 /// Builds `predicate.ifFalse { <error_class>.raise("<msg>") }` — the shared
 /// check-or-raise shape used by `@requires`/`@ensures`/`@invariant` alike.
 fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: SourceRange) -> Statement {
-    // `<ErrorClass>.new(msg).raise()` — `Error#raise()` (floor-census.md
+    // `<ErrorClass>(msg).raise()` — `Error#raise()` (floor-census.md
     // §2.15) unwinds with the *instance* `self`; it takes no message
     // argument, so the message must be baked into a constructed instance
     // first, not passed to `raise` itself.
@@ -2783,7 +2781,7 @@ fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: 
             value: error_class.to_string(),
             range,
         },
-        method: "new".to_string(),
+        method: "call".to_string(),
         method_range: None,
         args: vec![PackItem::Positional {
             expr: Expr::String { value: err_msg, range },

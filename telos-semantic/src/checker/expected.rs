@@ -219,7 +219,8 @@ pub(crate) fn canonical_collection_static_arguments(
     collection_decl: &DeclarationId,
     arity: usize,
 ) -> Option<Vec<crate::types::store::StaticArgument>> {
-    let (declaration, _) = store.applied_nominal_parts(ty)?;
+    // Static parts, because a `Vector<T, N>` extent is a value argument, not a type.
+    let (declaration, _) = store.applied_nominal_static_parts(ty)?;
     if &declaration != collection_decl {
         return None;
     }

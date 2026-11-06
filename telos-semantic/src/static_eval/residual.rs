@@ -785,3 +785,50 @@ impl StaticResidualStore {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{StaticResidualData, StaticResidualParameter, StaticResidualStore};
+    use crate::generic_evidence::GenericConformanceKey;
+    use crate::identity::DeclarationId;
+    use crate::static_domain::StaticValueDomain;
+    use crate::static_eval::application::{CanonicalStaticProofFact, StaticTrustedBranchContext};
+    use crate::traits::TraitRef;
+    use crate::types::id::{KindId, TypeId};
+    use crate::types::outcome::QueryBudget;
+    use crate::types::parameter::TypeTerm;
+    use telos_modules::identity::ModuleId;
+
+    #[test]
+    fn residual_interning_distinguishes_trusted_condition_proofs() {
+        let mut store = StaticResidualStore::new();
+        let mut budget = QueryBudget::new(1024);
+        let data = StaticResidualData::Parameter {
+            parameter: StaticResidualParameter {
+                owner: DeclarationId::new(ModuleId::universe_root(), "Resolve".into()),
+                index: 0,
+                domain: StaticValueDomain::Kind(KindId::TYPE),
+            },
+        };
+        let subject = TypeId(3);
+        let conformance = GenericConformanceKey::new(
+            TypeTerm::Canonical(subject),
+            TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "ProductLaw".into()), []),
+        );
+        let trusted_context = StaticTrustedBranchContext::from_parts(
+            [],
+            [CanonicalStaticProofFact::Conforms { key: conformance }],
+        );
+
+        let ordinary = store
+            .intern_with_trusted_context(data.clone(), StaticTrustedBranchContext::default(), &mut budget)
+            .expect("ordinary residual");
+        let trusted = store
+            .intern_with_trusted_context(data, trusted_context.clone(), &mut budget)
+            .expect("proof-dependent residual");
+
+        assert_ne!(ordinary, trusted, "a proof-scoped residual must not alias an unconditional residual");
+        assert!(store.trusted_context(ordinary).expect("ordinary residual context").is_empty());
+        assert_eq!(store.trusted_context(trusted).expect("trusted residual context"), &trusted_context);
+    }
+}

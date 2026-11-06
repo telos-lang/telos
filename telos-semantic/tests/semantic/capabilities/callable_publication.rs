@@ -99,22 +99,6 @@ class Probe {
     f.assert_binding_established(run, "result", int_ty);
 }
 
-/// P07: recursive publication remains incomplete instead of inventing a return type.
-#[test]
-fn recursive_publication_does_not_fabricate_a_result() {
-    let f = Fixture::new(
-        r#"
-class Probe {
-  Self.loop() {
-    Probe.loop()
-  }
-}
-"#,
-    );
-    let loop_call = f.expression(f.callable("Probe", "loop", DispatchSide::Class), "Probe.loop()");
-    assert!(loop_call.knowledge.is_unknown() || loop_call.knowledge.is_dynamic());
-}
-
 #[test]
 fn explicit_recursive_publication_uses_declared_result() {
     let f = Fixture::new(

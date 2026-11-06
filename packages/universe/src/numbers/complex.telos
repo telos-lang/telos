@@ -8,6 +8,7 @@ from .algebra import Basis, I, BasisRealizable, RealEmbeddable
 from .rational import Rational
 from .float_complex import FloatComplex as FC
 from ..math.float_kernel import FloatMathKernel as F
+from universe.errors.argument import ArgumentError
 
 /// Immutable rectangular components. Arithmetic requires only its own capabilities.
 data Complex<T>(_ real: T, _ imag: T)
@@ -46,7 +47,7 @@ impl ComplexDivision for Rational {
 
 impl<T> Complex<T> {
 
-  Self.new<C>(_ real: C, _ imag: C) -> Complex<C> = Complex<C>(real, imag)
+  Self.call<C>(_ real: C, _ imag: C) -> Complex<C> = Complex<C>(real, imag)
 
 
   Self.fromPolar(radius: Float, angle: Float) -> Complex<Float> {
@@ -120,7 +121,7 @@ impl<T> Complex<T> where T |= ComplexDivision {
 
 impl<T> Complex<T> where T == Int {
   /// Explicit component conversion; no implicit promotion is performed.
-  toFloat -> Complex<Float> = Complex<Float>(Float.new(self.real), Float.new(self.imag))
+  toFloat -> Complex<Float> = Complex<Float>(Float(self.real), Float(self.imag))
 }
 
 impl Complex<Float> {
@@ -153,7 +154,7 @@ impl IntegerPower for Complex<Rational> {
 
 impl IntegerPower for Complex<Int> {
   **(_ exponent: Int) -> Complex<Int> {
-    if exponent < 0 { ArgumentError.new("Complex<Int> power requires a non-negative exponent").raise() }
+    if exponent < 0 { ArgumentError("Complex<Int> power requires a non-negative exponent").raise() }
     let mut n = exponent
     let mut result = Complex<Int>(1, 0)
     let mut factor = self

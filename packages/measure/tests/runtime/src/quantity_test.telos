@@ -1,6 +1,7 @@
 from measure.exact.rational import Rational
 from measure.standard.si.base import m, km, h, kg
-from measure.standard.si.mechanics import mps, mps2, N, J, Nm, Mechanics
+from measure.standard.si.geometry import m2
+from measure.standard.si.mechanics import mps, kmph, mps2, N, kPa, J, Nm, Mechanics
 from testkit import Suite
 from .support import Test
 
@@ -19,6 +20,16 @@ suite.case("velocity times time") || {
 suite.case("mass times acceleration") || {
   let force = kg(1500) * mps2(2)
   Test.expect(force.in(N) == Rational.whole(3000), "mass × acceleration -> force")
+}
+
+suite.case("length over time") || {
+  let speed = km(30) / h(2)
+  Test.expect(speed.in(kmph) == Rational.whole(15), "length / time -> velocity via canonical law output")
+}
+
+suite.case("pressure times area") || {
+  let load = kPa(2) * m2(3)
+  Test.expect(load.in(N) == Rational.whole(6000), "pressure × area -> force")
 }
 
 suite.case("scalar scaling") || {

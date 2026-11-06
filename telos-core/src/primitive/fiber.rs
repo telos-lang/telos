@@ -135,10 +135,10 @@ fn expect_fiber(vm: &VM, receiver: &Value) -> PhResult<ObjRef> {
 /// [`crate::heap::FiberObject`] wrapping it
 /// ([`crate::heap::FiberObject::new_entry`]), and allocates it on the heap.
 ///
-/// Shared construction path behind both `Fiber.new(_)` ([`fiber_new`]) and
+/// Shared construction path behind both `Fiber.call(_)` ([`fiber_new`]) and
 /// `System.schedule(_)` ([`crate::primitive::system::system_schedule`]) —
 /// extracted so the ready-queue's enqueue reuses the exact same validation
-/// and allocation as an ordinary `Fiber.new` (U-SCHED).
+/// and allocation as an ordinary `Fiber.call` (U-SCHED).
 ///
 /// # Errors
 ///
@@ -231,13 +231,13 @@ pub(crate) fn new_fiber_ref(vm: &mut VM, entry: Value) -> PhResult<ObjRef> {
     Ok(vm.heap.alloc(Object::Fiber(Box::new(fiber))))
 }
 
-/// Signature: `Fiber.new(_)` — builds a new, not-yet-started fiber wrapping
+/// Signature: `Fiber.call(_)` — builds a new, not-yet-started fiber wrapping
 /// `args[0]` as its entry callable ([`crate::heap::FiberObject::new_entry`]).
 ///
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if `args[0]` is not a `Block`/`Closure`.
-#[telos_native_macros::primitive(Fiber, "new(_)" , side = class)]
+#[telos_native_macros::primitive(Fiber, "call(_)" , side = class)]
 pub fn fiber_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(new_fiber_ref(vm, args[0])?))
 }

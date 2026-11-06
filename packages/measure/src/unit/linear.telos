@@ -60,10 +60,10 @@ impl<K> LinearUnit<K>
     )
   }
 
-  *<U>(_ other: U) -> UnitExpr where U |= UnitLike
+  const *<U>(_ other: U) -> UnitExpr where U |= UnitLike
     = self.expression * other
 
-  /<U>(_ other: U) -> UnitExpr where U |= UnitLike
+  const /<U>(_ other: U) -> UnitExpr where U |= UnitLike
     = self.expression / other
 
   **(_ exponent: Int) -> UnitExpr
@@ -73,20 +73,20 @@ impl<K> LinearUnit<K>
 impl<K> UnitLike for LinearUnit<K>
   where K |= QuantityKind
 {
-  expression -> UnitExpr = self.expression
+  const expression -> UnitExpr = self.expression
 }
 
 impl<K> ExactStructuralUnit for LinearUnit<K>
   where K |= QuantityKind
 {
-  dimension -> Dimension = self.expression.dimension
-  scale -> Rational = self.expression.scale
+  const dimension -> Dimension = self.expression.dimension
+  const scale -> Rational = self.expression.scale
 }
 
 impl<K> ExactUnitFor<K> for LinearUnit<K>
   where K |= QuantityKind
 {
-  fromReference(_ magnitude: Rational) -> Rational {
+  const fromReference(_ magnitude: Rational) -> Rational {
     magnitude / self.expression.scale
   }
 }

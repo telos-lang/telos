@@ -1860,7 +1860,16 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
                 subject: crate::types::parameter::clone_type_term_with_allocation_budget(&evidence.key.subject, allocations).map_err(allocation_error)?,
                 trait_ref: evidence.key.trait_ref.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             },
-            owner: evidence.owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+            origin: match &evidence.origin {
+                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } => {
+                    crate::generic_evidence::AssumedConformanceOrigin::GenericParameter {
+                        owner: owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                    }
+                }
+                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression } => {
+                    crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression: *expression }
+                }
+            },
         }),
         GenericConformanceEvidence::Derived(evidence) => GenericConformanceEvidence::Derived(Arc::clone(evidence)),
         GenericConformanceEvidence::CompilerDerived(evidence) => GenericConformanceEvidence::CompilerDerived(Arc::clone(evidence)),
@@ -1926,7 +1935,9 @@ impl<'a> CallableEvidenceImporter<'a> {
             wire::CallableConformanceEvidenceNodeV1::Assumed { key, owner } => Ok(crate::generic_evidence::GenericConformanceEvidence::Assumed(
                 crate::generic_evidence::AssumedConformanceEvidence {
                     key: import_generic_conformance_key_with_allocation_budget(key, self.relocation, self.allocations)?,
-                    owner: import_parameter_owner_with_allocation_budget(owner, self.allocations)?,
+                    origin: crate::generic_evidence::AssumedConformanceOrigin::GenericParameter {
+                        owner: import_parameter_owner_with_allocation_budget(owner, self.allocations)?,
+                    },
                 },
             )),
             wire::CallableConformanceEvidenceNodeV1::CompilerDerived { evidence } => self.import_compiler_derived(evidence),
@@ -2323,7 +2334,7 @@ pub(crate) fn import_callable_call_specializations(
     Ok(output)
 }
 
-fn import_generic_conformance_key_with_allocation_budget(
+pub(super) fn import_generic_conformance_key_with_allocation_budget(
     key: &telos_compiler_artifact::semantic::world::GenericConformanceKeyV1,
     relocation: &TypeRelocation,
     allocations: &mut AllocationBudget,
@@ -6097,6 +6108,9 @@ pub(super) fn import_callable_analysis_records(
             positional_expansions: resolutions.positional_expansions,
             known_invalid_positional_expansions: resolutions.known_invalid_positional_expansions,
             type_tests: resolutions.type_tests,
+            // Reachability is source-only evidence; artifacts carry none.
+            unreachable_statements: Default::default(),
+            proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
             sequence_literals: resolutions.sequence_literals,
             associated_resolutions: resolutions.associated_resolutions,
             callable_reference_resolutions: resolutions.callable_reference_resolutions,
@@ -7315,7 +7329,9 @@ fn validate_and_import_semantic_world_inner_scoped(
                 crate::identity::DispatchSide::Class => 1,
             };
             let field_count = rec.fields.iter().filter(|field| field.side == side_wire).count();
-            let mut members = crate::surface::FrozenMemberSurfaceBuilder::new(field_count, facts.len(), allocations).map_err(allocation_error)?;
+            let stored_property_count = rec.stored_properties.iter().filter(|property| property.side == side_wire).count();
+            let mut members = crate::surface::FrozenMemberSurfaceBuilder::new(field_count, facts.len(), stored_property_count, allocations)
+                .map_err(allocation_error)?;
             for fact in facts {
                 let cid = import_stable_callable_with_allocation_budget(&fact.callable, allocations)?;
                 let semantic = callable_signatures
@@ -7374,6 +7390,38 @@ fn validate_and_import_semantic_world_inner_scoped(
                     };
                     field_signature_entries.push((field_id, signature));
                 }
+            }
+            for property in rec.stored_properties.iter().filter(|property| property.side == side_wire) {
+                let backing_field = import_stable_field_identity_with_allocation_budget(
+                    &property.backing_field.owner,
+                    property.backing_field.side,
+                    &property.backing_field.name,
+                    allocations,
+                )?;
+                let product = crate::signature::StoredPropertyProduct {
+                    owner: decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                    side,
+                    property_name: allocations.boxed_str(&property.property_name).map_err(allocation_error)?,
+                    backing_field,
+                    getter: import_stable_callable_with_allocation_budget(&property.getter, allocations)?,
+                    setter: property
+                        .setter
+                        .as_ref()
+                        .map(|setter| import_stable_callable_with_allocation_budget(setter, allocations))
+                        .transpose()?,
+                    backing_origin: match property.backing_origin {
+                        telos_compiler_artifact::semantic::world::StoredPropertyBackingOriginV1::Implicit => {
+                            crate::signature::StoredPropertyBackingOrigin::Implicit
+                        }
+                        telos_compiler_artifact::semantic::world::StoredPropertyBackingOriginV1::Existing => {
+                            crate::signature::StoredPropertyBackingOrigin::Existing
+                        }
+                        telos_compiler_artifact::semantic::world::StoredPropertyBackingOriginV1::Fused => {
+                            crate::signature::StoredPropertyBackingOrigin::Fused
+                        }
+                    },
+                };
+                members.add_stored_property(product, allocations).map_err(allocation_error)?;
             }
             let members = members.finish(allocations).map_err(|error| match error {
                 crate::surface::FrozenSurfaceMapError::Allocation(error) => allocation_error(error),

@@ -36,7 +36,7 @@
 
 use crate::incremental::engine::{BuildError, BuildReport, BuildRequest, BuildStats, CompiledArtifact, Disposition, IncrementalBuilder, PriorBuild};
 use crate::incremental::state::PackageStateDir;
-use crate::modules::canonical_artifact::{LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes};
+use crate::modules::canonical_artifact::{LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc_from_bytes};
 use crate::modules::package_documentation::{ArtifactPresentationPolicy, load_artifact_presentation};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE};
@@ -460,8 +460,9 @@ fn resolve_configured_universe_artifact() -> Option<Arc<LoadedUniverseArtifact>>
 
     eprintln!("[telos] {stale}; refreshing {} via incremental engine", path.display());
     ensure_universe_artifact(&state_dir, &path, false).unwrap_or_else(|error| panic!("cannot refresh Universe artifact {}: {error}", path.display()));
-    let artifact =
-        load_universe_telosc(&path, &ValidationLimits::default()).unwrap_or_else(|error| panic!("regenerated {} does not load: {error}", path.display()));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("cannot read regenerated {}: {error}", path.display()));
+    let artifact = load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default())
+        .unwrap_or_else(|error| panic!("regenerated {} does not load: {error}", path.display()));
     Some(artifact)
 }
 

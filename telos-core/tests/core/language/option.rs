@@ -2,7 +2,7 @@
 
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_core::adt::{RuntimeAdtRepresentation, RuntimeVariantShape};
-use telos_core::primitive::option::{some_call, some_new};
+use telos_core::primitive::option::some_call;
 use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_semantic::core_surface::CoreDeclarationIds;
@@ -19,13 +19,12 @@ fn constructors_return_same_immediate_representation() {
     let some_class = Value::obj(vm.universe.classes.some_class);
 
     let call_selector = vm.get_or_intern("call(_)");
-    let new_selector = vm.get_or_intern("new(_)");
     let via_call = vm.send_dynamic(some_class, call_selector, &[Value::int(42)]).expect("Some.call");
-    let via_new = vm.send_dynamic(some_class, new_selector, &[Value::int(42)]).expect("Some.new");
 
     assert_eq!(via_call.option_depth(), 1);
-    assert_eq!(via_call, via_new);
     assert!(via_call.as_obj().is_none());
+    let new_selector = vm.get_or_intern("new(_)");
+    assert!(vm.send_dynamic(some_class, new_selector, &[Value::int(42)]).is_err(), "Some.new is an ordinary missing method");
 }
 
 #[test]
@@ -134,10 +133,10 @@ fn wrapping_never_allocates_and_deep_nesting_supported() {
 }
 
 #[test]
-fn some_new_remains_compatibility_alias() {
+fn some_new_has_no_constructor_alias() {
     let mut vm = VM::new();
     let some_receiver = Value::obj(vm.universe.classes.some_class);
-    let canonical = some_call(&mut vm, &some_receiver, &[Value::bool(true)]).expect("Some.call");
-    let compatibility = some_new(&mut vm, &some_receiver, &[Value::bool(true)]).expect("Some.new");
-    assert_eq!(canonical, compatibility);
+    let new_selector = vm.get_or_intern("new(_)");
+    assert!(vm.send_dynamic(some_receiver, new_selector, &[Value::bool(true)]).is_err());
+    assert_eq!(some_call(&mut vm, &some_receiver, &[Value::bool(true)]).expect("Some.call").option_depth(), 1);
 }

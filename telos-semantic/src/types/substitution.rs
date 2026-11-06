@@ -188,6 +188,25 @@ impl TypeSubstitution {
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
                 Ok(store.apply_static_form_with_arena(arena, subst_origin, &subst_args)?)
             }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.try_apply_with_arena(store, arena, argument))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice();
+                Ok(store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments,
+                        result_kind,
+                    },
+                    result_kind,
+                ))
+            }
             TypeData::Tuple(tuple) => {
                 let subst_elements = tuple
                     .elements
@@ -334,6 +353,25 @@ impl TypeSubstitution {
                     })
                     .collect::<Vec<_>>();
                 store.apply_static_form_with_arena(arena, subst_origin, &subst_args).unwrap_or(ty)
+            }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| self.apply_with_arena(store, arena, argument))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments,
+                        result_kind,
+                    },
+                    result_kind,
+                )
             }
             TypeData::ExactCase { variant, enum_type } => {
                 let subst_enum = self.apply_with_arena(store, arena, enum_type);
@@ -670,6 +708,25 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                 .collect::<Vec<_>>();
             store.apply_static_form(subst_origin, &subst_args).unwrap_or(ty)
         }
+        TypeData::StaticApplication {
+            definition,
+            arguments,
+            result_kind,
+        } => {
+            let arguments = arguments
+                .iter()
+                .map(|&argument| specialize_self_type(store, declarations, receiver, argument))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            store.intern_with_kind(
+                TypeData::StaticApplication {
+                    definition,
+                    arguments,
+                    result_kind,
+                },
+                result_kind,
+            )
+        }
         TypeData::ExactCase { variant, enum_type } => {
             let subst_enum = specialize_self_type(store, declarations, receiver, enum_type);
             let variant_id = store.variant_identity(variant).clone();
@@ -890,9 +947,54 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
 #[cfg(test)]
 mod analysis_map_tests {
     use super::TypeSubstitution;
-    use crate::types::id::{TypeId, TypeParameterId};
+    use crate::identity::DeclarationId;
+    use crate::types::id::{KindId, TypeId, TypeParameterId};
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use crate::types::store::{TypeData, TypeStore};
     use telos_type_meta::allocation::AllocationBudget;
+    use telos_modules::identity::ModuleId;
     use std::collections::HashMap;
+
+    #[test]
+    fn open_static_application_substitution_preserves_definition_and_result_kind() {
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let definition = DeclarationId::new(module.clone(), "Pick".into());
+        let owner = TypeParameterOwner::Declaration(definition.clone());
+        let first_parameter = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "A", KindId::TYPE));
+        let second_parameter = store.intern_type_parameter(TypeParameterData::new(owner, 1, "B", KindId::TYPE));
+        let first_form = store.parameter_form(first_parameter);
+        let second_form = store.parameter_form(second_parameter);
+        let open_application = store.intern_with_kind(
+            TypeData::StaticApplication {
+                definition: definition.clone(),
+                arguments: Box::new([first_form, second_form]),
+                result_kind: KindId::TYPE,
+            },
+            KindId::TYPE,
+        );
+        let int_type = store.nominal(DeclarationId::new(module.clone(), "Int".into()));
+        let string_type = store.nominal(DeclarationId::new(module, "String".into()));
+        let substitution = TypeSubstitution::from_bindings(HashMap::from([
+            (first_parameter, int_type),
+            (second_parameter, string_type),
+        ]));
+
+        let specialized = substitution.try_apply(&mut store, open_application).expect("static application substitution succeeds");
+
+        match store.get(specialized) {
+            TypeData::StaticApplication {
+                definition: actual_definition,
+                arguments,
+                result_kind,
+            } => {
+                assert_eq!(actual_definition, &definition);
+                assert_eq!(arguments.as_ref(), &[int_type, string_type]);
+                assert_eq!(*result_kind, KindId::TYPE);
+            }
+            other => panic!("expected a substituted StaticApplication, got {other:?}"),
+        }
+    }
 
     #[test]
     fn source_and_frozen_substitutions_have_equal_ordered_reads() {

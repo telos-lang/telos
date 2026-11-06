@@ -29,11 +29,21 @@ impl GenericConformanceKey {
     }
 }
 
-/// Lexical assumption of conformance attached to a type parameter owner.
+/// Source of a lexical conformance assumption.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum AssumedConformanceOrigin {
+    /// A declaration or callable generic contract supplies the assumption.
+    GenericParameter { owner: TypeParameterOwner },
+    /// A proof predicate supplies the assumption only within its flow region.
+    ProofCondition { expression: crate::identity::ExpressionId },
+}
+
+/// Lexical assumption of conformance and its source.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AssumedConformanceEvidence {
     pub key: GenericConformanceKey,
-    pub owner: TypeParameterOwner,
+    /// The declaration contract or branch condition supplying this assumption.
+    pub origin: AssumedConformanceOrigin,
 }
 
 /// Proven generic obligation evidence across constraint forms.
@@ -86,6 +96,15 @@ impl DerivedConformanceEvidence {
             DerivedConformanceOrigin::GuardedRule { rule, .. } => &rule.requirement_views,
         }
     }
+
+    pub fn key(&self) -> GenericConformanceKey {
+        match &self.origin {
+            DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.conformance_key(),
+            DerivedConformanceOrigin::GuardedRule { exact_subject, exact_trait_ref, .. } => {
+                GenericConformanceKey::new(TypeTerm::Canonical(*exact_subject), exact_trait_ref.clone())
+            }
+        }
+    }
 }
 
 /// Exact category of compiler-derived capability proved from structural facts.
@@ -114,6 +133,17 @@ pub enum GenericConformanceEvidence {
     Assumed(AssumedConformanceEvidence),
     Derived(Arc<DerivedConformanceEvidence>),
     CompilerDerived(Arc<CompilerDerivedConformanceEvidence>),
+}
+
+impl GenericConformanceEvidence {
+    pub fn key(&self) -> GenericConformanceKey {
+        match self {
+            GenericConformanceEvidence::Exact(exact) => exact.conformance_key(),
+            GenericConformanceEvidence::Assumed(assumed) => assumed.key.clone(),
+            GenericConformanceEvidence::Derived(derived) => derived.key(),
+            GenericConformanceEvidence::CompilerDerived(cd) => cd.key.clone(),
+        }
+    }
 }
 
 /// Status of an active or completed proof goal in the recursive memo table.
@@ -382,7 +412,10 @@ impl GenericEvidenceEnvironment {
                 let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
                 conformances
                     .entry(key.clone())
-                    .or_insert_with(|| AssumedConformanceEvidence { key, owner: owner.clone() });
+                    .or_insert_with(|| AssumedConformanceEvidence {
+                        key,
+                        origin: AssumedConformanceOrigin::GenericParameter { owner: owner.clone() },
+                    });
             }
         }
         let (equivalences, refinements) = build_equivalences_and_refinements(constraints);
@@ -448,11 +481,24 @@ impl GenericEvidenceEnvironment {
 
         let mut conformances = self.conformances.clone();
         for (key, evidence) in &other.conformances {
-            conformances.entry(key.clone()).or_insert_with(|| evidence.clone());
+            conformances.entry(key.clone()).and_modify(|existing| {
+                if matches!(&existing.origin, AssumedConformanceOrigin::ProofCondition { .. })
+                    && matches!(&evidence.origin, AssumedConformanceOrigin::GenericParameter { .. })
+                {
+                    *existing = evidence.clone();
+                }
+            }).or_insert_with(|| evidence.clone());
         }
 
         let (equivalences, refinements) = build_equivalences_and_refinements(&combined_constraints);
-        let layout = GenericEvidenceLayout::build(&combined_constraints, trait_surfaces)?;
+        let runtime_constraints = combined_constraints.iter().filter(|constraint| match constraint {
+            GenericConstraint::Conforms { subject, trait_ref } => {
+                let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                !matches!(conformances.get(&key).map(|evidence| &evidence.origin), Some(AssumedConformanceOrigin::ProofCondition { .. }))
+            }
+            _ => true,
+        }).cloned().collect::<Vec<_>>();
+        let layout = GenericEvidenceLayout::build(&runtime_constraints, trait_surfaces)?;
         Ok(Self {
             constraints: combined_constraints.into_boxed_slice(),
             conformances,
@@ -460,6 +506,140 @@ impl GenericEvidenceEnvironment {
             refinements,
             layout,
         })
+    }
+
+    /// Adds positive branch assumptions without adding runtime evidence slots.
+    ///
+    /// Negative facts are deliberately ignored. A declaration's existing
+    /// assumption takes precedence when a branch repeats the same proposition.
+    pub fn with_branch_assumptions(&self, facts: &crate::proof_fact::ProofFactSet) -> Self {
+        use crate::proof_fact::ProofFact;
+
+        let mut constraints = self.constraints.to_vec();
+        let mut conformances = self.conformances.clone();
+        for fact in &facts.positive {
+            let Some(expression) = facts.positive_origins.get(fact) else {
+                // Without provenance this cannot be trusted as evidence.
+                continue;
+            };
+            let constraint = match fact {
+                ProofFact::Equal { left, right } => GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(*left),
+                    right: TypeTerm::Canonical(*right),
+                },
+                ProofFact::Subtype { lower, upper } => GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(*lower),
+                    upper: TypeTerm::Canonical(*upper),
+                },
+                ProofFact::Conforms { key } => {
+                    conformances.entry(key.clone()).or_insert_with(|| AssumedConformanceEvidence {
+                        key: key.clone(),
+                        origin: AssumedConformanceOrigin::ProofCondition { expression: *expression },
+                    });
+                    GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() }
+                }
+            };
+            if !constraints.contains(&constraint) {
+                constraints.push(constraint);
+            }
+        }
+        let (equivalences, refinements) = build_equivalences_and_refinements(&constraints);
+        Self { constraints: constraints.into_boxed_slice(), conformances, equivalences, refinements, layout: self.layout.clone() }
+    }
+
+    /// Returns the positive branch equality facts needed for one equivalence.
+    ///
+    /// The receiver is the base lexical environment. A relation already
+    /// established there has no branch dependencies. Otherwise, a deterministic
+    /// path is selected by minimizing branch edges first and total edges second.
+    /// Source-less and negative facts do not provide edges.
+    pub(crate) fn branch_equivalence_dependencies(
+        &self,
+        facts: &crate::proof_fact::ProofFactSet,
+        left: &TypeTerm,
+        right: &TypeTerm,
+    ) -> Option<crate::proof_fact::ProofFactSet> {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        if left == right || self.are_equivalent(left, right).is_proven() {
+            return Some(ProofFactSet::new());
+        }
+
+        let combined = self.with_branch_assumptions(facts);
+        if !combined.are_equivalent(left, right).is_proven() {
+            return None;
+        }
+
+        type EqualityEdge = (TypeTerm, Option<ProofFact>);
+        let mut graph: BTreeMap<TypeTerm, Vec<EqualityEdge>> = BTreeMap::new();
+        for constraint in &self.constraints {
+            if let GenericConstraint::Equivalent { left, right } = constraint {
+                graph.entry(left.clone()).or_default().push((right.clone(), None));
+                graph.entry(right.clone()).or_default().push((left.clone(), None));
+            }
+        }
+        for fact in &facts.positive {
+            let ProofFact::Equal { left, right } = fact else { continue };
+            if !facts.positive_origins.contains_key(fact) {
+                continue;
+            }
+            let left = TypeTerm::Canonical(*left);
+            let right = TypeTerm::Canonical(*right);
+            graph.entry(left.clone()).or_default().push((right.clone(), Some(fact.clone())));
+            graph.entry(right).or_default().push((left, Some(fact.clone())));
+        }
+        for edges in graph.values_mut() {
+            edges.sort();
+            edges.dedup();
+        }
+
+        // Dijkstra over the lexicographic cost (branch edges, total edges).
+        // The ordered frontier and ordered adjacency make equal-cost choices
+        // deterministic without depending on insertion order.
+        let mut frontier = BTreeSet::<(usize, usize, TypeTerm)>::new();
+        let mut best = BTreeMap::<TypeTerm, (usize, usize)>::new();
+        let mut predecessor = BTreeMap::<TypeTerm, (TypeTerm, Option<ProofFact>)>::new();
+        frontier.insert((0, 0, left.clone()));
+        best.insert(left.clone(), (0, 0));
+
+        while let Some(current_state) = frontier.iter().next().cloned() {
+            frontier.remove(&current_state);
+            let (branch_edges, total_edges, current) = current_state;
+            if &current == right {
+                break;
+            }
+            let Some(edges) = graph.get(&current) else { continue };
+            for (next, branch_fact) in edges {
+                let branch_cost = if branch_fact.is_some() { 1 } else { 0 };
+                let next_cost = (branch_edges + branch_cost, total_edges + 1);
+                match best.get(next).copied() {
+                    Some(previous_cost) if previous_cost <= next_cost => continue,
+                    Some((previous_branches, previous_edges)) => {
+                        frontier.remove(&(previous_branches, previous_edges, next.clone()));
+                    }
+                    None => {}
+                }
+                best.insert(next.clone(), next_cost);
+                predecessor.insert(next.clone(), (current.clone(), branch_fact.clone()));
+                frontier.insert((next_cost.0, next_cost.1, next.clone()));
+            }
+        }
+
+        if !best.contains_key(right) {
+            return None;
+        }
+
+        let mut dependencies = ProofFactSet::new();
+        let mut current = right.clone();
+        while &current != left {
+            let (previous, branch_fact) = predecessor.get(&current)?;
+            if let Some(fact) = branch_fact {
+                let expression = *facts.positive_origins.get(fact)?;
+                dependencies.insert_positive(fact.clone(), expression);
+            }
+            current = previous.clone();
+        }
+        Some(dependencies)
     }
 
     pub fn constraints(&self) -> &[GenericConstraint] {
@@ -920,6 +1100,21 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
 
             if lower == upper {
                 return GenericObligationProof::Subtype(RelationOutcome::proven(()));
+            }
+            // Lexical subtype obligations are assumptions, just like lexical
+            // equality and conformance obligations.  A reverse relation is not
+            // implied by an assumption in the forward direction.
+            if let Some(environment) = context.lexical_evidence {
+                let assumed = environment.constraints().iter().any(|constraint| match constraint {
+                    GenericConstraint::Subtype { lower: assumed_lower, upper: assumed_upper } => {
+                        environment.are_equivalent(assumed_lower, &lower).is_proven()
+                            && environment.are_equivalent(assumed_upper, &upper).is_proven()
+                    }
+                    _ => false,
+                });
+                if assumed {
+                    return GenericObligationProof::Subtype(RelationOutcome::proven(()));
+                }
             }
             match (&lower, &upper) {
                 (TypeTerm::Canonical(sub_ty), TypeTerm::Canonical(sup_ty)) => {
@@ -1507,6 +1702,209 @@ mod refinement_tests {
         DeclarationId::new(ModuleId::universe_root(), name.into())
     }
 
+    #[test]
+    fn lexical_subtype_assumption_is_directional_and_respects_equivalence() {
+        let mut store = TypeStore::new();
+        let lower = TypeTerm::Canonical(parameter(&mut store, "Owner", 0));
+        let upper = TypeTerm::Canonical(parameter(&mut store, "Owner", 1));
+        let alias = TypeTerm::Canonical(parameter(&mut store, "Owner", 2));
+        let constraints = [
+            GenericConstraint::Subtype { lower: lower.clone(), upper: upper.clone() },
+            GenericConstraint::Equivalent { left: lower.clone(), right: alias.clone() },
+        ];
+        let environment = GenericEvidenceEnvironment::try_from_constraints(
+            &constraints,
+            TypeParameterOwner::Declaration(declaration("Owner")),
+            &TraitSurfaceTable::new(),
+        ).unwrap();
+        let mut context = ConformanceProofContext::new(Some(&environment), None, None, None, None, None, None);
+        let substitution = TypeSubstitution::new();
+        let forward = GenericConstraint::Subtype { lower: alias, upper: upper.clone() };
+        assert!(prove_constraint(&forward, &substitution, &mut context).is_proven());
+        let reverse = GenericConstraint::Subtype { lower: upper, upper: lower };
+        assert!(!prove_constraint(&reverse, &substitution, &mut context).is_proven());
+    }
+
+    #[test]
+    fn branch_assumptions_have_no_runtime_slots_and_ignore_negative_facts() {
+        use crate::identity::{BodyId, ExpressionId, LocalExpressionId};
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        let mut store = TypeStore::new();
+        let subject = parameter(&mut store, "Owner", 0);
+        let (surfaces, trait_owner) = evidence_trait_surface();
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(trait_owner, Vec::<TypeId>::new()));
+        let negative_key = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(declaration("Other"), Vec::<TypeId>::new()));
+        let expression = ExpressionId::new(BodyId(1), LocalExpressionId(2));
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(ProofFact::Conforms { key: key.clone() }, expression);
+        facts.insert_negative(ProofFact::Conforms { key: negative_key.clone() }, expression);
+        let environment = GenericEvidenceEnvironment::empty().with_branch_assumptions(&facts);
+        assert!(matches!(environment.assumed_conformance(&key).map(|e| &e.origin), Some(AssumedConformanceOrigin::ProofCondition { expression: id }) if *id == expression));
+        assert!(environment.assumed_conformance(&negative_key).is_none());
+        assert!(environment.layout().is_empty());
+        assert!(environment.constraints().iter().all(|constraint| !matches!(constraint, GenericConstraint::Conforms { trait_ref, .. } if trait_ref == &negative_key.trait_ref)));
+        let composed = environment.try_compose(&GenericEvidenceEnvironment::empty(), &surfaces).unwrap();
+        assert!(composed.layout().is_empty(), "composition must not turn branch assumptions into runtime slots");
+        let declared = GenericEvidenceEnvironment::try_from_constraints(
+            &[GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() }],
+            TypeParameterOwner::Declaration(declaration("Owner")),
+            &surfaces,
+        ).unwrap();
+        assert!(!declared.layout().is_empty());
+        let combined = environment.try_compose(&declared, &surfaces).unwrap();
+        assert_eq!(combined.layout(), declared.layout());
+        assert!(matches!(combined.assumed_conformance(&key).map(|e| &e.origin), Some(AssumedConformanceOrigin::GenericParameter { .. })));
+    }
+
+    #[test]
+    fn branch_equivalence_dependencies_prefer_lexical_paths() {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        let mut store = TypeStore::new();
+        let a = parameter(&mut store, "Owner", 0);
+        let b = parameter(&mut store, "Owner", 1);
+        let c = parameter(&mut store, "Owner", 2);
+        let a_term = TypeTerm::Canonical(a);
+        let b_term = TypeTerm::Canonical(b);
+        let c_term = TypeTerm::Canonical(c);
+        let lexical = equality_environment([
+            GenericConstraint::Equivalent { left: a_term.clone(), right: b_term.clone() },
+            GenericConstraint::Equivalent { left: b_term, right: c_term.clone() },
+        ]);
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(ProofFact::equal(a, c), proof_expression(1));
+
+        let dependencies = lexical.branch_equivalence_dependencies(&facts, &a_term, &c_term).expect("lexical proof exists");
+        assert!(dependencies.positive.is_empty());
+        assert!(dependencies.positive_origins.is_empty());
+    }
+
+    #[test]
+    fn branch_equivalence_dependencies_select_one_fact_and_ignore_unrelated_facts() {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        let mut store = TypeStore::new();
+        let a = parameter(&mut store, "Owner", 0);
+        let b = parameter(&mut store, "Owner", 1);
+        let c = parameter(&mut store, "Owner", 2);
+        let unrelated_left = parameter(&mut store, "Owner", 3);
+        let unrelated_right = parameter(&mut store, "Owner", 4);
+        let a_term = TypeTerm::Canonical(a);
+        let b_term = TypeTerm::Canonical(b);
+        let c_term = TypeTerm::Canonical(c);
+        let lexical = equality_environment([GenericConstraint::Equivalent {
+            left: a_term.clone(),
+            right: b_term,
+        }]);
+        let needed = ProofFact::equal(b, c);
+        let unrelated = ProofFact::equal(unrelated_left, unrelated_right);
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(needed.clone(), proof_expression(2));
+        facts.insert_positive(unrelated.clone(), proof_expression(3));
+
+        for (left, right) in [(&a_term, &c_term), (&c_term, &a_term)] {
+            let dependencies = lexical.branch_equivalence_dependencies(&facts, left, right).expect("one branch fact completes the path");
+            let expected_origin = proof_expression(2);
+            assert_eq!(dependencies.positive, [needed.clone()].into());
+            assert_eq!(dependencies.positive_origins.get(&needed), Some(&expected_origin));
+            assert!(!dependencies.positive.contains(&unrelated));
+        }
+    }
+
+    #[test]
+    fn branch_equivalence_dependencies_select_two_fact_path_deterministically() {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        let mut store = TypeStore::new();
+        let a = parameter(&mut store, "Owner", 0);
+        let b = parameter(&mut store, "Owner", 1);
+        let c = parameter(&mut store, "Owner", 2);
+        let d = parameter(&mut store, "Owner", 3);
+        let a_term = TypeTerm::Canonical(a);
+        let d_term = TypeTerm::Canonical(d);
+        let a_b = ProofFact::equal(a, b);
+        let b_d = ProofFact::equal(b, d);
+        let a_c = ProofFact::equal(a, c);
+        let c_d = ProofFact::equal(c, d);
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(c_d, proof_expression(4));
+        facts.insert_positive(a_c, proof_expression(3));
+        facts.insert_positive(b_d.clone(), proof_expression(2));
+        facts.insert_positive(a_b.clone(), proof_expression(1));
+
+        let dependencies = GenericEvidenceEnvironment::empty()
+            .branch_equivalence_dependencies(&facts, &a_term, &d_term)
+            .expect("two branch equalities complete the path");
+        assert_eq!(dependencies.positive, [a_b, b_d].into());
+    }
+
+    #[test]
+    fn branch_equivalence_dependencies_minimize_branch_edges_before_path_length() {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        let mut store = TypeStore::new();
+        let a = parameter(&mut store, "Owner", 0);
+        let lexical_1 = parameter(&mut store, "Owner", 1);
+        let lexical_2 = parameter(&mut store, "Owner", 2);
+        let lexical_3 = parameter(&mut store, "Owner", 3);
+        let lexical_end = parameter(&mut store, "Owner", 4);
+        let short_path = parameter(&mut store, "Owner", 5);
+        let target = parameter(&mut store, "Owner", 6);
+        let a_term = TypeTerm::Canonical(a);
+        let target_term = TypeTerm::Canonical(target);
+        let lexical = equality_environment([
+            GenericConstraint::Equivalent {
+                left: a_term.clone(),
+                right: TypeTerm::Canonical(lexical_1),
+            },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(lexical_1),
+                right: TypeTerm::Canonical(lexical_2),
+            },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(lexical_2),
+                right: TypeTerm::Canonical(lexical_3),
+            },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(lexical_3),
+                right: TypeTerm::Canonical(lexical_end),
+            },
+        ]);
+        let selected = ProofFact::equal(lexical_end, target);
+        let short_left = ProofFact::equal(a, short_path);
+        let short_right = ProofFact::equal(short_path, target);
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(short_right, proof_expression(3));
+        facts.insert_positive(short_left, proof_expression(2));
+        facts.insert_positive(selected.clone(), proof_expression(1));
+
+        let dependencies = lexical
+            .branch_equivalence_dependencies(&facts, &a_term, &target_term)
+            .expect("both positive paths prove equivalence");
+        assert_eq!(dependencies.positive, [selected].into());
+    }
+
+    #[test]
+    fn branch_equivalence_dependencies_reject_missing_and_negative_paths() {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        let mut store = TypeStore::new();
+        let a = parameter(&mut store, "Owner", 0);
+        let b = parameter(&mut store, "Owner", 1);
+        let c = parameter(&mut store, "Owner", 2);
+        let a_term = TypeTerm::Canonical(a);
+        let c_term = TypeTerm::Canonical(c);
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(ProofFact::equal(a, b), proof_expression(1));
+        facts.insert_negative(ProofFact::equal(b, c), proof_expression(2));
+        facts.positive.insert(ProofFact::equal(a, c));
+
+        assert!(GenericEvidenceEnvironment::empty()
+            .branch_equivalence_dependencies(&facts, &a_term, &c_term)
+            .is_none());
+    }
+
     fn parameter(store: &mut TypeStore, owner: &str, index: u32) -> TypeId {
         let id = store.intern_type_parameter(TypeParameterData::new(
             TypeParameterOwner::Declaration(declaration(owner)),
@@ -1515,6 +1913,18 @@ mod refinement_tests {
             KindId::TYPE,
         ));
         store.parameter_form(id)
+    }
+
+    fn equality_environment(constraints: impl IntoIterator<Item = GenericConstraint>) -> GenericEvidenceEnvironment {
+        GenericEvidenceEnvironment::new(
+            constraints.into_iter().collect::<Vec<_>>().into_boxed_slice(),
+            BTreeMap::new(),
+            GenericEvidenceLayout::empty(),
+        )
+    }
+
+    fn proof_expression(local: u32) -> crate::identity::ExpressionId {
+        crate::identity::ExpressionId::new(crate::identity::BodyId(8), crate::identity::LocalExpressionId(local))
     }
 
     fn evidence_trait_surface() -> (TraitSurfaceTable, DeclarationId) {

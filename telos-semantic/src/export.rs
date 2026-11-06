@@ -66,6 +66,10 @@ pub enum CompiledTypeRef {
         origin: Box<CompiledTypeRef>,
         arguments: Box<[CompiledTypeRef]>,
     },
+    StaticApplication {
+        definition: crate::identity::DeclarationId,
+        arguments: Box<[CompiledTypeRef]>,
+    },
     Union(Box<[CompiledTypeRef]>),
     Tuple(Box<[CompiledTupleElement]>),
     Record(Box<[CompiledRecordField]>),
@@ -134,6 +138,16 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(CompiledTypeRef::Applied {
                 origin: Box::new(orig),
+                arguments: args.into_boxed_slice(),
+            })
+        }
+        TypeData::StaticApplication { definition, arguments, .. } => {
+            let args = arguments
+                .iter()
+                .map(|&argument| export_type_form(store, argument))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(CompiledTypeRef::StaticApplication {
+                definition: definition.clone(),
                 arguments: args.into_boxed_slice(),
             })
         }

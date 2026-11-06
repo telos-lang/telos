@@ -30,7 +30,7 @@ const copied: Vector<_, _> = [*source]
         .next()
         .expect("committed spread resolution");
     assert_eq!(resolution.family, SequenceLiteralFamily::Vector);
-    assert_eq!(accepted.analysis.snapshot.store.format_type(resolution.result_type), "Vector<Int, 2#const>");
+    assert_eq!(accepted.analysis.snapshot.store.format_type(resolution.result_type), "Vector<Int, 2>");
 
     let rejected = Fixture::new(
         r#"
@@ -56,7 +56,11 @@ fn spread_constraint_owner_rejection_discards_only_dependent_sequence() {
         r#"
 class Consumer {
   Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let source = <Int, 1>[1]
+    let independent = <Int, 1>[9]
+    let rejected = Consumer.reject([*source])
+  }
 }
 "#,
     );

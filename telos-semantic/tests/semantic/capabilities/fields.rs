@@ -24,7 +24,7 @@ class Counter {
 
 class Probe {
   Self.run() -> Int {
-    let counter = Counter.new(4)
+    let counter = Counter(4)
     let after = counter.increment()
     counter.read()
   }
@@ -52,7 +52,7 @@ class Probe {
 }
 
 #[test]
-fn subclass_constructor_resolves_explicit_parent_initializer_product() {
+fn subclass_constructor_resolves_parent_primary_initializer_product() {
     let f = Fixture::new(
         r#"
 class ParentThing {
@@ -63,31 +63,31 @@ class ParentThing {
 class Child is ParentThing {
   _child: Int
   init Self(_ value: Int) {
-    super.new(value)
+    super(value)
     _child = value
   }
 }
 "#,
     );
-    let child = f.callable("Child", "new", DispatchSide::Instance);
+    let child = f.callable("Child", "init call", DispatchSide::Instance);
     let base_factory = telos_semantic::identity::CallableId::new(
         f.decl("ParentThing"),
-        Selector::method("new", [SelectorSlot::Positional]).expect("factory selector"),
+        Selector::method("call", [SelectorSlot::Positional]).expect("factory selector"),
         DispatchSide::Class,
     );
     let base_initializer = telos_semantic::identity::CallableId::new(
         f.decl("ParentThing"),
-        Selector::method("init new", [SelectorSlot::Positional]).expect("initializer selector"),
+        Selector::method("init call", [SelectorSlot::Positional]).expect("initializer selector"),
         DispatchSide::Instance,
     );
 
+    f.assert_no_error_diagnostics();
     let super_call = child.constructor_super_initializer.as_ref().expect("resolved parent initializer");
     assert_eq!(super_call.initializer, base_initializer);
-    assert_eq!(f.expression(child, "super.new(value)").range, super_call.call_range);
-    f.assert_expression_call_target(f.expression(child, "super.new(value)"), &base_factory);
+    assert_eq!(f.expression(child, "super(value)").range, super_call.call_range);
+    f.assert_expression_call_target(f.expression(child, "super(value)"), &base_factory);
     f.assert_no_diagnostic(telos_semantic::diagnostic::DiagnosticCode::ConstructorSuperRequired);
     f.assert_no_diagnostic(telos_semantic::diagnostic::DiagnosticCode::ConstructorSuperInvalid);
-    f.assert_no_error_diagnostics();
 }
 
 #[test]
@@ -99,14 +99,14 @@ class ParentDefaults {
 }
 
 class Child is ParentDefaults {
-  init Self() { super.new() }
+  init Self() { super() }
 }
 "#,
     );
-    let child = f.callable("Child", "new", DispatchSide::Instance);
+    let child = f.callable("Child", "init call", DispatchSide::Instance);
     let parent_initializer = telos_semantic::identity::CallableId::new(
         f.decl("ParentDefaults"),
-        Selector::method("init new", []).expect("initializer selector"),
+        Selector::method("init call", []).expect("initializer selector"),
         DispatchSide::Instance,
     );
 
@@ -130,7 +130,7 @@ class Child is ParentThing {
 }
 "#,
     );
-    let child = f.callable("Child", "new", DispatchSide::Instance);
+    let child = f.callable("Child", "init call", DispatchSide::Instance);
     assert_eq!(child.constructor_super_initializer, None);
     f.assert_diagnostic(telos_semantic::diagnostic::DiagnosticCode::ConstructorSuperRequired, 1);
 }
@@ -217,7 +217,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let read = f.callable("Cell", "read", DispatchSide::Instance);
     let string_ty = f.ty("String");
     let int_ty = f.ty("Int");
@@ -253,7 +253,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let int_ty = f.ty("Int");
 
     let exit = constructor.exits.normal_returns.first().expect("constructor normal exit");
@@ -511,7 +511,7 @@ class Box {
 "#,
     );
 
-    let constructor = f.callable("Box", "new", DispatchSide::Instance);
+    let constructor = f.callable("Box", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
     assert_eq!(
@@ -544,7 +544,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
     assert_eq!(
@@ -577,7 +577,7 @@ class Cell {
 "#,
     );
 
-    let constructor = f.callable("Cell", "new", DispatchSide::Instance);
+    let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
     assert_eq!(
@@ -678,14 +678,14 @@ class Cell {
 
 class Probe {
   Self.run() -> Int {
-    Cell.new().get()
+    Cell().get()
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let get_call = f.expression(run, "Cell.new().get()");
+    let get_call = f.expression(run, "Cell().get()");
     f.assert_expression_established(get_call, f.ty("Int"));
 }
 
@@ -705,14 +705,14 @@ class Cell {
 
 class Probe {
   Self.run() -> Int {
-    Cell.new().get()
+    Cell().get()
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let get_call = f.expression(run, "Cell.new().get()");
+    let get_call = f.expression(run, "Cell().get()");
     assert!(!get_call.knowledge.is_established());
 }
 
@@ -736,9 +736,19 @@ class Defaults {
   _second: String = "two"
 }
 
+class Empty {}
+
+class MutableOnly {
+  mut _value: Int
+}
+
+class Required {
+  _value: Int
+}
+
 class Source {
   _defaulted: Int = 0
-  Self mut _shared: Int = 0
+  mut Self._shared: Int = 0
   init Self.custom(_ value: Int) { _defaulted = value }
 }
 "#,
@@ -771,21 +781,49 @@ class Source {
     let datum_owner = f.decl("Datum");
     let data_factory = telos_semantic::CallableId::new(
         datum_owner,
-        Selector::method("new", [SelectorSlot::Label("first".into())]).unwrap(),
+        Selector::method("call", [SelectorSlot::Label("first".into())]).unwrap(),
         DispatchSide::Class,
     );
     let data = table.get(&data_factory).expect("@data product");
-    assert_eq!(data.origin, telos_semantic::ConstructorOrigin::Data);
+    assert_eq!(data.origin, telos_semantic::ConstructorOrigin::DataPrimary);
     assert_eq!(data.parameter_fields[0].field.name.as_ref(), "_first");
     assert_eq!(data.default_fields[0].name.as_ref(), "_defaulted");
 
     let defaults_owner = f.decl("Defaults");
-    let default_factory = telos_semantic::CallableId::new(defaults_owner, Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let default_factory = telos_semantic::CallableId::new(defaults_owner, Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     let default_only = table.get(&default_factory).expect("default-only path");
     assert_eq!(default_only.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
     assert_eq!(
         default_only.default_fields.iter().map(|field| field.name.as_ref()).collect::<Vec<_>>(),
         ["_first", "_second"]
+    );
+
+    let empty_factory = telos_semantic::CallableId::new(
+        f.decl("Empty"),
+        Selector::method("call", Vec::new()).unwrap(),
+        DispatchSide::Class,
+    );
+    let empty = table.get(&empty_factory).expect("zero-field classes retain normal zero-argument construction");
+    assert_eq!(empty.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
+    assert!(empty.default_fields.is_empty());
+
+    let mutable_factory = telos_semantic::CallableId::new(
+        f.decl("MutableOnly"),
+        Selector::method("call", Vec::new()).unwrap(),
+        DispatchSide::Class,
+    );
+    let mutable_only = table.get(&mutable_factory).expect("mutable unset storage does not require a constructor argument");
+    assert_eq!(mutable_only.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
+    assert!(mutable_only.default_fields.is_empty());
+
+    let required_factory = telos_semantic::CallableId::new(
+        f.decl("Required"),
+        Selector::method("call", Vec::new()).unwrap(),
+        DispatchSide::Class,
+    );
+    assert!(
+        table.get(&required_factory).is_none(),
+        "an immutable field without a default still requires an explicit initialization path"
     );
 
     let source_owner = f.decl("Source");
@@ -795,7 +833,7 @@ class Source {
         DispatchSide::Class,
     );
     let source = table.get(&source_factory).expect("source constructor product");
-    assert_eq!(source.origin, telos_semantic::ConstructorOrigin::Source);
+    assert_eq!(source.origin, telos_semantic::ConstructorOrigin::SourceInitializer);
     assert_eq!(
         source.default_fields.as_ref(),
         &[telos_semantic::FieldId::new(source_owner, "_defaulted", DispatchSide::Instance)]

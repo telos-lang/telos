@@ -766,6 +766,14 @@ pub struct CallableAnalysis {
     pub sequence_literals: Arc<SequenceLiteralResolutionIndex>,
     /// Certified type-test membership products consumed by core lowering.
     pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
+    /// Statements the checker proved unreachable in every pass and therefore never
+    /// analyzed. Core lowering consumes these so it does not demand lowering facts
+    /// for code that cannot execute. Source-only: not serialized into artifacts.
+    pub unreachable_statements: Arc<std::collections::BTreeSet<SourceRange>>,
+    /// Checked compiler-owned proof-predicate goals consumed by static lowering.
+    /// This source-only index is not serialized as proof authority; portable
+    /// bodies carry the symbolic goal in their operational program instead.
+    pub proof_predicates: Arc<crate::checker::proof_predicate::ProofPredicateResolutionIndex>,
     pub associated_resolutions: Arc<crate::checker::associated::AssociatedResolutionIndex>,
     pub callable_reference_resolutions: Arc<crate::checker::associated::CallableReferenceResolutionIndex>,
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
@@ -1133,6 +1141,8 @@ mod callable_analysis_table_tests {
             positional_expansions: Arc::new(super::PositionalExpansionIterationResolutionIndex::new()),
             known_invalid_positional_expansions: Arc::new(super::KnownInvalidPositionalExpansionIndex::new()),
             type_tests: Arc::new(crate::checker::type_test::TypeTestAnalysisIndex::new()),
+            unreachable_statements: Arc::new(Default::default()),
+            proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
             sequence_literals: Arc::new(SequenceLiteralResolutionIndex::new()),
             associated_resolutions: Arc::new(crate::checker::associated::AssociatedResolutionIndex::new()),
             callable_reference_resolutions: Arc::new(crate::checker::associated::CallableReferenceResolutionIndex::new()),

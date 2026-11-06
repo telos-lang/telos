@@ -4,18 +4,23 @@ from ..dimension.dimension import Dimension
 
 /// Nominal semantic identity of a normalized quantity.
 trait QuantityKind {
+  /// The kind's single nominal value, reached from its type alone.
+  ///
+  /// Law outputs are produced through this member, so a law cannot pair an
+  /// output type with a differently typed value.
+  Self.canonical -> Self
   name -> String
   dimension -> Dimension
 }
 
+/// Declares the kind of `Self × Rhs`; the value comes from `Output.canonical`.
 trait ProductKind<Rhs> {
   type Output
-  productKind(_ rhs: Rhs) -> Self::Output
 }
 
+/// Declares the kind of `Self / Rhs`; the value comes from `Output.canonical`.
 trait QuotientKind<Rhs> {
   type Output
-  quotientKind(_ rhs: Rhs) -> Self::Output
 }
 
 trait PointKind {

@@ -56,6 +56,7 @@ fn module_bindings_with_knowledge(explanation: Option<ExplanationId>, knowledge:
     bindings.insert_source(binding, state).expect("unique source binding");
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable,
         body_range: SourceRange { start: 0, end: source.len() },
         body_source_owner: None,
@@ -71,6 +72,7 @@ fn module_bindings_with_knowledge(explanation: Option<ExplanationId>, knowledge:
         family_applications: Arc::new(Default::default()),
         match_resolutions: Arc::new(Default::default()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),

@@ -130,7 +130,7 @@ impl CallableSourceAttachment {
         scopes: &SourceScopeIndex,
         analysis: &CallableAnalysis,
     ) -> (Self, Vec<SourceAttachmentError>) {
-        Self::from_analysis_with_source_owner(callable, &SourceOwner::Callable(source_callable.clone()), scopes, analysis)
+        Self::from_analysis_with_source_owner(callable, &SourceOwner::Callable(source_callable.clone()), scopes, analysis, None, None)
     }
 
     fn from_analysis_with_source_owner(
@@ -138,6 +138,8 @@ impl CallableSourceAttachment {
         source_owner: &SourceOwner,
         scopes: &SourceScopeIndex,
         analysis: &CallableAnalysis,
+        constructor_initializations: Option<&crate::signature::ConstructorInitializationTable>,
+        ambiguous_constructor_initializers: Option<&std::collections::BTreeSet<CallableId>>,
     ) -> (Self, Vec<SourceAttachmentError>) {
         let mut formal_bindings = BTreeMap::new();
         let mut incidents = Vec::new();
@@ -192,6 +194,32 @@ impl CallableSourceAttachment {
                     .and_then(|source| source.parameter_sites.get(parameter))
                     .cloned()
                 {
+                    formal_bindings.insert(state.binding, site);
+                    continue;
+                }
+                let initializer_site = constructor_initializations
+                    .and_then(|products| products.get(&parameter.callable))
+                    .filter(|product| {
+                        product.origin == crate::signature::ConstructorOrigin::SourceInitializer
+                            && !ambiguous_constructor_initializers.is_some_and(|ambiguous| ambiguous.contains(&product.initializer))
+                            && product.factory == parameter.callable
+                            && product.initializer == analysis.callable
+                            && matches!(source_owner, SourceOwner::Callable(owner) if owner == &product.initializer)
+                    })
+                    .and_then(|product| {
+                        let source_parameter = CallableParameterId::new(product.initializer.clone(), parameter.index);
+                        let site = scopes
+                            .callable_sources
+                            .get(&product.initializer)
+                            .and_then(|source| source.parameter_sites.get(&source_parameter))?;
+                        let source_binding = scopes.bindings.get(site)?;
+                        let source_site = scopes.site(site)?;
+                        (source_binding.name.as_ref() == state.name.as_str()
+                            && source_site.range == source_binding.declaration_range
+                            && (source_binding.declaration_range == state.range || rebase_ranges))
+                            .then(|| site.clone())
+                    });
+                if let Some(site) = initializer_site {
                     formal_bindings.insert(state.binding, site);
                     continue;
                 }
@@ -377,6 +405,8 @@ impl ModuleSourceIndex {
         program: &crate::source::ParsedModuleUnit,
         context: Option<&crate::source_index::builder::SourceIndexContext>,
         analyses: &[&CallableAnalysis],
+        constructor_initializations: &crate::signature::ConstructorInitializationTable,
+        ambiguous_constructor_initializers: &std::collections::BTreeSet<CallableId>,
     ) -> (Self, Vec<SourceAttachmentError>) {
         let occurrences = OccurrenceIndex::from_program_with_context(&mut structure, &program.program, context);
         let mut attachments = BTreeMap::new();
@@ -386,8 +416,14 @@ impl ModuleSourceIndex {
             let source_owner = context
                 .and_then(|context| context.body_source_owners.get(&analysis.callable))
                 .unwrap_or(&default_owner);
-            let (attachment, mut attachment_incidents) =
-                CallableSourceAttachment::from_analysis_with_source_owner(analysis.callable.clone(), source_owner, &structure, analysis);
+            let (attachment, mut attachment_incidents) = CallableSourceAttachment::from_analysis_with_source_owner(
+                analysis.callable.clone(),
+                source_owner,
+                &structure,
+                analysis,
+                Some(constructor_initializations),
+                Some(ambiguous_constructor_initializers),
+            );
             attachments.insert(analysis.callable.clone(), Arc::new(attachment));
             incidents.append(&mut attachment_incidents);
         }
@@ -467,6 +503,32 @@ impl ModuleSourceIndex {
                         && formal_source.range.start <= occurrence.range.start
                         && occurrence.range.end <= formal_source.range.end
                     {
+                        exact_targets.insert(occurrence.site.clone(), target.clone());
+                    }
+                }
+                if matches!(target, SemanticTargetId::Callable(_)) {
+                    for occurrence in &all {
+                        if occurrence.kind != OccurrenceKind::Binding
+                            || occurrence.role != OccurrenceRole::Read
+                            || occurrence.range != formal_source.range
+                        {
+                            continue;
+                        }
+                        let Some(OccurrenceHint::Name(name)) = &occurrence.hint else {
+                            continue;
+                        };
+                        if !matches!(
+                            structure.resolve_name(structure.scope_at(occurrence.range.start), name, occurrence.range.start),
+                            SourceNameResolution::Unresolved
+                        ) || exact_targets.contains_key(&occurrence.site)
+                        {
+                            continue;
+                        }
+
+                        // The checker attachment is the authority that this
+                        // otherwise unresolved bare read selected a callable.
+                        // Project it only to the exact token occurrence, and
+                        // preserve any source binding target already recorded.
                         exact_targets.insert(occurrence.site.clone(), target.clone());
                     }
                 }
@@ -1027,7 +1089,7 @@ impl SourceSemanticIndex {
             return Err(Box::new(error));
         };
         let (attachment, incidents) =
-            CallableSourceAttachment::from_analysis_with_source_owner(analysis.callable.clone(), source_owner, &module_index.structure, analysis);
+            CallableSourceAttachment::from_analysis_with_source_owner(analysis.callable.clone(), source_owner, &module_index.structure, analysis, None, None);
         let mut attachments = module_index.attachments.clone();
         attachments.insert(analysis.callable.clone(), Arc::new(attachment));
         let updated_shard = Arc::new(ModuleSourceIndex::from_structure_and_attachments(
@@ -1273,6 +1335,8 @@ mod tests {
                 .unwrap();
             CallableAnalysis {
                 type_tests: Default::default(),
+                unreachable_statements: Default::default(),
+                proof_predicates: Default::default(),
                 callable,
                 body_range: SourceRange::new(0, source.len()),
                 body_source_owner: Some(SourceOwner::Module(module.clone())),

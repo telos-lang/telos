@@ -131,7 +131,7 @@ impl PackageCompilerImage {
         let entry_path = resolved_project
             .entry
             .clone()
-            .ok_or_else(|| PackageCompilerImageError::Project("package publication requires an entry module".into()))?;
+            .unwrap_or_else(telos_modules::ModulePath::root);
         let source_root = resolved_project.source_root.clone();
         Self::capture_from_resolved_root(
             ResolvedPackageRoot {

@@ -9,6 +9,7 @@ from universe.time.calendar.period import Period
 from universe.time.calendar.weekday import Weekday
 from universe.time.timezone import TimeZone
 from universe.time.timestamp import Timestamp
+from universe.errors.argument import ArgumentError
 
 /// Strategy for resolving month-end day overflow when advancing dates.
 data DateOverflow {
@@ -30,10 +31,10 @@ impl Date {
   /// @returns A validated [`Date`].
   /// @raises ArgumentError — When `day` is outside the valid range for that month and year.
 
-  Self.new(_ year: Int, _ month: Month, _ day: Int) -> Date {
+  Self.call(_ year: Int, _ month: Month, _ day: Int) -> Date {
     let lastDay = Gregorian.daysInMonth(year, month.number)
     if day < 1 or day > lastDay {
-      ArgumentError.new("Date.new: day is outside the month").raise()
+      ArgumentError("Date(...): day is outside the month").raise()
     }
     Date(year, month, day)
   }
@@ -46,20 +47,20 @@ impl Date {
 
   Self.parse(_ text: String) -> Date {
     let parts = text.split("-")
-    if parts.size != 3 { ArgumentError.new("Date.parse: expected YYYY-MM-DD").raise() }
-    Date.new(Date.parseInteger(parts.at(0)), Month.fromNumber(Date.parseInteger(parts.at(1))), Date.parseInteger(parts.at(2)))
+    if parts.size != 3 { ArgumentError("Date.parse: expected YYYY-MM-DD").raise() }
+    Date(Date.parseInteger(parts.at(0)), Month.fromNumber(Date.parseInteger(parts.at(1))), Date.parseInteger(parts.at(2)))
   }
 
 
   private Self.parseInteger(_ text: String) -> Int {
-    if text.size == 0 { ArgumentError.new("Date.parse: invalid integer").raise() }
+    if text.size == 0 { ArgumentError("Date.parse: invalid integer").raise() }
     let mut sign = 1
     let mut index = 0
-    if text.codePointAt(0) == 45 { sign = -1; index = 1 }
+    if text.codePointAt(0).unwrapOr(-1) == 45 { sign = -1; index = 1 }
     let mut value = 0
     while index < text.size {
-      let cp = text.codePointAt(index)
-      if cp < 48 or cp > 57 { ArgumentError.new("Date.parse: invalid digit").raise() }
+      let cp = text.codePointAt(index).unwrapOr(-1)
+      if cp < 48 or cp > 57 { ArgumentError("Date.parse: invalid digit").raise() }
       value = value * 10 + cp - 48
       index = index + 1
     }
@@ -79,7 +80,7 @@ impl Date {
 
 
   private Self.fromLocalParts(_ parts: List<Int>) -> Date {
-    Date.new(parts.at(0), Month.fromNumber(parts.at(1)), parts.at(2))
+    Date(parts.at(0), Month.fromNumber(parts.at(1)), parts.at(2))
   }
 
   /// Returns the number of days in this date's month and year.
@@ -145,11 +146,11 @@ impl Date {
   /// @raises ArgumentError — When `overflowStrategy` is `Reject` and the day overflows.
   advance(_ period: Period, onOverflow overflowStrategy: DateOverflow) -> Date {
     if not Period.hasInstance(period) {
-        ArgumentError.new("Date.advance: period must be a Period").raise()
+        ArgumentError("Date.advance: period must be a Period").raise()
     }
 
     if not DateOverflow.hasInstance(overflowStrategy) {
-        ArgumentError.new("Date.advance: overflow must be a DateOverflow").raise()
+        ArgumentError("Date.advance: overflow must be a DateOverflow").raise()
     }
 
     let targetYear = Gregorian.addMonthsYear(self.year, self.month.number, period.months)
@@ -162,13 +163,13 @@ impl Date {
       if overflowStrategy === DateOverflow::Constrain {
         targetDay = targetLastDay
       } else {
-        ArgumentError.new("Date.advance: target month cannot contain the original day").raise()
+        ArgumentError("Date.advance: target month cannot contain the original day").raise()
       }
     }
 
     let monthAdjusted = Gregorian.daysFromCivil(targetYear, targetMonth.number, targetDay)
     let result = Gregorian.civilFromDays(monthAdjusted + period.days)
-    Date.new(
+    Date(
       result.get(#year).unwrapOr(-1),
       Month.fromNumber(result.get(#month).unwrapOr(-1)),
       result.get(#day).unwrapOr(-1)

@@ -12,8 +12,8 @@ fn generic_setter_infers_rhs_and_returns_unit() {
     let fixture = Fixture::new(
         r#"
 class Box {
-  value<T>=(_ next: T) { }
-  run() {
+  value<T>=(_ next: T) -> Unit { }
+  run() -> Unit {
     self.value = 1
     self.value = "text"
   }
@@ -44,8 +44,8 @@ fn generic_setter_where_bound_rejects_rhs_without_dynamic_escape() {
         r#"
 class Number {}
 class Box {
-  value<T>=(_ next: T) where T <: Number { }
-  run() { self.value = "wrong" }
+  value<T>=(_ next: T) -> Unit where T <: Number { }
+  run() -> Unit { self.value = "wrong" }
 }
 "#,
     );
@@ -62,8 +62,8 @@ fn generic_setter_instantiations_keep_one_selector_identity() {
     let fixture = Fixture::new(
         r#"
 class Box {
-  value<T>=(_ next: T) { }
-  run() { self.value = 1; self.value = "text" }
+  value<T>=(_ next: T) -> Unit { }
+  run() -> Unit { self.value = 1; self.value = "text" }
 }
 "#,
     );

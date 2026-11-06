@@ -8,7 +8,11 @@ fn rest_capture_local_is_proper_pack_not_element_type() {
         r#"
 class C {
     Self.test_elem(*xs: Int) -> Unit {
+        const local_xs = xs
+    }
     Self.test_lane<*P>(*ys: *P) -> Unit {
+        const local_ys = ys
+    }
 }
 "#,
     );
@@ -53,7 +57,7 @@ class Dog is Animal {}
 class C {
     Self.accept(*args: *(Animal, String)) -> Unit {}
     Self.run() -> Unit {
-        C.accept(Dog.new(), "ok")
+        C.accept(Dog(), "ok")
     }
 }
 "#,
@@ -69,8 +73,10 @@ class Animal {}
 class Dog is Animal {}
 data Box<T> { value: T }
 class C {
-    Self.accept<T>(*args: *(T, Animal)) {}
+    Self.accept<T>(*args: *(T, Animal)) -> Unit {}
     Self.run() -> Unit {
+        const result = C.accept(Dog(), Dog())
+    }
 }
 "#,
     );
@@ -203,10 +209,10 @@ fn rest_concrete_lane_override_is_contravariant() {
 class Animal {}
 class Dog is Animal {}
 class Base {
-    m(*args: *(Dog, Dog)) {}
+    m(*args: *(Dog, Dog)) -> Unit {}
 }
 class Sub is Base {
-    m(*args: *(Animal, Animal)) {}
+    m(*args: *(Animal, Animal)) -> Unit {}
 }
 "#,
     );
@@ -268,6 +274,8 @@ class C {
         Holder { items: args }
     }
     Self.run() -> Unit {
+        const x = C.wrap(1, "hello")
+    }
 }
 "#,
     );
@@ -294,6 +302,8 @@ class C {
         Holder { items: args }
     }
     Self.run() -> Unit {
+        const x = C.wrap()
+    }
 }
 "#,
     );
@@ -316,6 +326,8 @@ fn rest_lane_capture_local_is_pack_from_inferred_lane() {
         r#"
 class C {
     Self.run<*P>(*ys: *P) -> Unit {
+        const local_ys = ys
+    }
 }
 "#,
     );
@@ -357,6 +369,8 @@ class C {
         Box { items: args }
     }
     Self.run() -> Unit {
+        const x = C.wrap(Dog())
+    }
 }
 "#,
     );
@@ -395,6 +409,8 @@ class C {
         Query { all: all }
     }
     Self.run() -> Unit {
+        const q = C.of(1, name: "test")
+    }
 }
 "#,
     );
@@ -430,6 +446,8 @@ class C {
         Keyed { items: kwargs }
     }
     Self.run() -> Unit {
+        const k = C.of(b: 1, a: "two")
+    }
 }
 "#,
     );

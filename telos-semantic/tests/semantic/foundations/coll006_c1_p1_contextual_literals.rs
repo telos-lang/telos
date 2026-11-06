@@ -8,7 +8,9 @@ fn test_list_hole_inference_solves_element_type() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: List<_> = [1, 2, 3]
+    }
 }
 "#,
     );
@@ -36,7 +38,9 @@ fn test_list_hole_empty_is_underconstrained() {
     let f = Fixture::new_allowing_internal_incidents(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: List<_> = []
+    }
 }
 "#,
     );
@@ -67,7 +71,9 @@ fn test_spread_list_literal_publishes_expanded_construction() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test(rest: List<Int>) -> Unit {
+    Self.test(rest: List<Int>) -> Dynamic {
+        let xs: List<Int> = [1, *rest, 3]
+    }
 }
 "#,
     );

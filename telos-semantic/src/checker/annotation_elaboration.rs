@@ -4,6 +4,7 @@
 //! with the target binder's declared KindId/domain. Unsolved variables never escape into
 //! durable canonical products.
 
+use crate::checker::causal::CausalInvalidity;
 use crate::checker::context::CheckingContext;
 use crate::checker::inference::{InferenceContextId, InferenceFrameId, InferenceStaticArgument, InferenceTerm};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
@@ -79,13 +80,31 @@ pub fn argument_contains_inference_hole(arg: &GenericArgumentSyntax) -> bool {
 /// Elaborates a type annotation, delegating to canonical resolution if no inference holes
 /// are present, or allocating query-local inference variables with destination binder kinds
 /// for each hole.
+/// Why an annotation produced no elaboration.
+#[derive(Debug)]
+pub struct AnnotationElaborationFailure {
+    /// Diagnostics the caller must still publish.
+    pub diagnostics: Vec<SemanticDiagnostic>,
+    /// Root cause of diagnostics that resolution has already published.
+    pub published_cause: CausalInvalidity,
+}
+
+impl AnnotationElaborationFailure {
+    fn unpublished(diagnostics: Vec<SemanticDiagnostic>) -> Self {
+        Self {
+            diagnostics,
+            published_cause: CausalInvalidity::Clean,
+        }
+    }
+}
+
 pub fn elaborate_annotation(
     ctx: &mut CheckingContext<'_>,
     resolver: &dyn TypeResolver,
     annotation: &TypeAnnotation,
-) -> Result<AnnotationElaboration, Vec<SemanticDiagnostic>> {
+) -> Result<AnnotationElaboration, AnnotationElaborationFailure> {
     if !annotation_contains_inference_hole(annotation) {
-        let (knowledge, _causal) = ctx.resolve_type_annotation(resolver, annotation);
+        let (knowledge, causal) = ctx.resolve_type_annotation(resolver, annotation);
         if let Some(ty) = knowledge.ty() {
             if let Some((declaration, arguments)) = ctx.store.applied_nominal_static_parts(ty)
                 && declaration == ctx.core_ids.vector
@@ -93,16 +112,19 @@ pub fn elaborate_annotation(
                 && let Some(value) = ctx.store.int_argument_value(extent)
                 && value.to_bigint() < 0.into()
             {
-                return Err(vec![SemanticDiagnostic::error_in(
+                return Err(AnnotationElaborationFailure::unpublished(vec![SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),
                     DiagnosticCode::GenericInferenceConflict,
                     "Vector extent must be nonnegative",
                     annotation.range,
-                )]);
+                )]));
             }
             return Ok(AnnotationElaboration::Canonical(ty));
         } else {
-            return Err(Vec::new());
+            return Err(AnnotationElaborationFailure {
+                diagnostics: Vec::new(),
+                published_cause: causal,
+            });
         }
     }
 
@@ -112,10 +134,10 @@ pub fn elaborate_annotation(
     let mut holes = Vec::new();
     let term = match elaborate_annotation_inner(ctx, resolver, annotation, context, frame, &mut holes) {
         Ok(term) => term,
-        Err(err) => {
+        Err(diagnostics) => {
             ctx.pop_inference_frame(context, frame);
             ctx.finish_inference_context(context);
-            return Err(err);
+            return Err(AnnotationElaborationFailure::unpublished(diagnostics));
         }
     };
 

@@ -1867,6 +1867,9 @@ fn apply_generic_callable_in_context(
     // result carries no callable payload (`Rule<Text, T>.new |cursor| ...`):
     // otherwise its parameters bind untyped, and sends through them lose the
     // conformance evidence their callees' `where` clauses require.
+    // A bracket literal needs it when the result names a sequence family:
+    // TDR-0091 lets an expected family select the literal's family, and without
+    // the seed `keep([1])` against `List<Int>` defaults to Array and conflicts.
     let expected_result_seeded = if row_session.is_none() {
         let is_variant_constructor = target
             .target
@@ -1876,13 +1879,14 @@ fn apply_generic_callable_in_context(
             && (is_variant_constructor
                 || target.data_constructor_shape.is_some()
                 || expected_type_contains_callable_payload(ctx.store, expected_ty)
-                || arguments_contain_contextual_block(args))
+                || arguments_contain_contextual_block(args)
+                || (arguments_contain_contextual_sequence(args) && ctx.is_sequence_family_type(expected_ty)))
         {
             let lexically_equivalent = session_handle
                 .borrow()
                 .materialize(return_term, ctx.store)
                 .ok()
-                .is_some_and(|return_ty| ctx.generic_evidence.are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven());
+                .is_some_and(|return_ty| ctx.effective_generic_evidence().are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven());
             if !lexically_equivalent {
                 let expected_term = InferenceTerm::Canonical(expected_ty);
                 let term_to_constrain = session_handle.borrow().term_for_expected(return_term);
@@ -2671,11 +2675,13 @@ fn apply_generic_callable_in_context(
 
                     let term_to_constrain = canonicalized_return_term.as_ref().unwrap_or(return_term);
                     let lexically_equivalent = expected.ty().is_some_and(|expected_ty| {
-                        session_handle
-                            .borrow()
-                            .materialize(term_to_constrain, ctx.store)
-                            .ok()
-                            .is_some_and(|return_ty| ctx.generic_evidence.are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven())
+                        let expected_ty = ctx.normalize_static_type_applications_deep(expected_ty);
+                        let mat = session_handle.borrow().materialize(term_to_constrain, ctx.store);
+                        mat.ok().is_some_and(|return_ty| {
+                            let norm_return = ctx.normalize_static_type_applications_deep(return_ty);
+                            let norm_return = crate::checker::iteration::normalize_projection(ctx, norm_return).type_id().unwrap_or(norm_return);
+                            ctx.effective_generic_evidence().are_types_equivalent(ctx.store, norm_return, expected_ty).is_proven()
+                        })
                     });
                     if !lexically_equivalent {
                         let term_to_constrain = session_handle.borrow().term_for_expected(term_to_constrain);
@@ -2763,11 +2769,26 @@ fn apply_generic_callable_in_context(
                         };
                         let left_term = crate::types::parameter::TypeTerm::Canonical(left_ty);
                         let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
-                        let proof = ctx.generic_evidence.are_equivalent(&left_term, &right_term);
+                        let proof = ctx.effective_generic_evidence().are_equivalent(&left_term, &right_term);
                         let proof = if proof.is_proven() {
+                            if !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                                if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
+                                    ctx.record_proof_dependencies(deps.positive);
+                                }
+                            }
                             proof
                         } else {
-                            ctx.generic_evidence.are_types_equivalent(ctx.store, left_ty, right_ty)
+                            let proof = ctx.effective_generic_evidence().are_types_equivalent(ctx.store, left_ty, right_ty);
+                            if proof.is_proven() && !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_types_equivalent(ctx.store, left_ty, right_ty).is_proven() {
+                                if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
+                                    ctx.record_proof_dependencies(deps.positive);
+                                } else {
+                                    for fact in &ctx.flow.proofs.positive {
+                                        ctx.record_proof_dependency(fact.clone());
+                                    }
+                                }
+                            }
+                            proof
                         };
                         proof.is_proven().then(|| (obligation.constraint_index, obligation.relation.clone(), proof))
                     })
@@ -2811,7 +2832,7 @@ fn apply_generic_callable_in_context(
         // mandatory and do not publish a specialization for this call.
         let unproved_equality = underconstrained.unsolved_vars.is_empty() && {
             let session = session_handle.borrow();
-            let evidence = &ctx.generic_evidence;
+            let evidence = ctx.effective_generic_evidence().into_owned();
             let store = &mut *ctx.store;
             var_map.values().all(|term| session.materialize(term, store).is_ok())
                 && session.residual_obligations().iter().any(|obligation| {
@@ -3099,6 +3120,12 @@ fn arguments_contain_contextual_block(arguments: &[ApplicationArgument<'_>]) -> 
     })
 }
 
+fn arguments_contain_contextual_sequence(arguments: &[ApplicationArgument<'_>]) -> bool {
+    arguments
+        .iter()
+        .any(|argument| matches!(argument.expression(), Some(Expr::BracketLiteral(literal)) if literal.head.is_none()))
+}
+
 fn expected_type_contains_callable_payload(store: &TypeStore, ty: TypeId) -> bool {
     match store.get(ty) {
         TypeData::Callable(_) => true,
@@ -3165,6 +3192,7 @@ fn publish_generic_return(
                 ctx.record_call_status(AnalysisStatus::InternalFailure(incident));
                 return TypeKnowledge::Unknown(UnknownReason::InferenceBlocked);
             };
+            let ty = ctx.normalize_static_type_applications_deep(ty);
             match proof {
                 crate::checker::inference::InferenceProofState::Established => {
                     TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
@@ -3241,6 +3269,7 @@ fn publish_generic_return_with_rows(
             // is concrete once `K` and `R` are; publish the normalized type so
             // later dispatch and conformance proofs see `Quantity<Length, N>`.
             let ty = crate::checker::iteration::normalize_projection(ctx, ty).type_id().unwrap_or(ty);
+            let ty = ctx.normalize_static_type_applications_deep(ty);
             match proof {
                 crate::checker::inference::InferenceProofState::Established => {
                     TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
@@ -3600,6 +3629,7 @@ impl<'a> ParameterUseWalker<'a> {
             TypeData::Applied { origin, arguments } => {
                 self.visit_type(origin) || arguments.iter().copied().any(|argument| self.visit_static_argument(argument))
             }
+            TypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_type(argument)),
             TypeData::StaticDomainForm { domain } => self.visit_static_domain(domain),
             TypeData::StaticData(term) => {
                 self.visit_static_domain(term.domain) || term.arguments.iter().copied().any(|argument| self.visit_static_argument(argument))
@@ -3701,6 +3731,7 @@ impl<'a> ParameterUseWalker<'a> {
             ScopedTypeData::Applied { origin, arguments } => {
                 self.visit_scoped_type(origin) || arguments.iter().copied().any(|argument| self.visit_scoped_type(argument))
             }
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_scoped_type(argument)),
             ScopedTypeData::Union(members) | ScopedTypeData::TypePack(members) | ScopedTypeData::LabeledTypePackConcat(members) => {
                 members.iter().copied().any(|member| self.visit_scoped_type(member))
             }
@@ -3864,6 +3895,7 @@ fn discharge_generic_obligations_with_instantiation(
     instantiation: &crate::types::instantiation::GenericInstantiation,
     call_range: SourceRange,
 ) -> Option<Box<[crate::checker::analysis::GenericCallConformanceBinding]>> {
+    let evidence = ctx.effective_generic_evidence().into_owned();
     let mut conformances = Vec::new();
     let mut failed = false;
 
@@ -3910,7 +3942,10 @@ fn discharge_generic_obligations_with_instantiation(
                             instantiation,
                             crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
                         ) {
-                            Ok(m_arg) => instantiated_args.push(m_arg),
+                            Ok(m_arg) => {
+                                let norm = ctx.normalize_static_type_applications_deep(m_arg);
+                                instantiated_args.push(norm);
+                            }
                             Err(error) => {
                                 ctx.publish_analysis_incident(format!("conformance trait argument instantiation failed: {error:?}"));
                                 return None;
@@ -3939,12 +3974,16 @@ fn discharge_generic_obligations_with_instantiation(
                         TypeTerm::Canonical(ty) if matches!(ctx.store.get(*ty), TypeData::AssociatedProjection(_)) => {
                             TypeTerm::Canonical(crate::checker::iteration::normalize_projection(ctx, *ty).type_id().unwrap_or(*ty))
                         }
+                        TypeTerm::Canonical(ty) => {
+                            let norm = ctx.normalize_static_type_applications_deep(*ty);
+                            TypeTerm::Canonical(norm)
+                        }
                         _ => instantiated_subject.clone(),
                     };
                     let proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
                         &proof_subject,
                         &instantiated_trait_ref,
-                        Some(&ctx.generic_evidence),
+                        Some(&evidence),
                         ctx.conformance_semantics.map(|cs| cs.conformance_index),
                         ctx.conformance_semantics.map(|cs| cs.witness_plans),
                         ctx.conformance_semantics.map(|cs| cs.trait_surfaces),
@@ -3969,17 +4008,30 @@ fn discharge_generic_obligations_with_instantiation(
                             });
                         }
                         crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)) => {
-                            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
-                                instantiated_trait_ref.declaration.clone(),
-                            ));
-                            conformances.push(crate::checker::analysis::GenericCallConformanceBinding {
-                                callee_conformance: conformance_key.clone(),
-                                source: crate::checker::analysis::GenericCallConformanceSource::Forwarded {
-                                    caller_conformance: assumed.key,
-                                },
-                            });
+                            match assumed.origin {
+                                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { .. } => {
+                                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
+                                        instantiated_trait_ref.declaration.clone(),
+                                    ));
+                                    conformances.push(crate::checker::analysis::GenericCallConformanceBinding {
+                                        callee_conformance: conformance_key.clone(),
+                                        source: crate::checker::analysis::GenericCallConformanceSource::Forwarded {
+                                            caller_conformance: assumed.key,
+                                        },
+                                    });
+                                }
+                                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. } => {
+                                    failed = true;
+                                    reject_unforwardable_conformance_assumption(ctx, &instantiated_trait_ref, call_range);
+                                }
+                            }
                         }
                         crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
+                            if derived_contains_proof_condition_assumption(&derived) {
+                                failed = true;
+                                reject_unforwardable_conformance_assumption(ctx, &instantiated_trait_ref, call_range);
+                                continue;
+                            }
                             match &derived.origin {
                                 crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => {
                                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(
@@ -4067,17 +4119,25 @@ fn discharge_generic_obligations_with_instantiation(
                         _ => continue,
                     };
 
+                    let instantiated_left = ctx.normalize_static_type_applications_deep(instantiated_left);
+                    let instantiated_right = ctx.normalize_static_type_applications_deep(instantiated_right);
                     let left_term = TypeTerm::Canonical(instantiated_left);
                     let right_term = TypeTerm::Canonical(instantiated_right);
 
-                    let satisfied = if instantiated_left == instantiated_right || ctx.generic_evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                    let mut used_goals = std::collections::BTreeSet::new();
+                    let satisfied = if instantiated_left == instantiated_right || evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                        if !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_equivalent(&left_term, &right_term).is_proven() {
+                            if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
+                                ctx.record_proof_dependencies(deps.positive);
+                            }
+                        }
                         true
                     } else {
                         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
                         let mut budget = ctx.control.budget.borrow_mut();
                         let mut norm_context = crate::types::ProjectionNormalizationContext::new(
                             crate::types::ProjectionNormalizationMode::Generic {
-                                evidence: &ctx.generic_evidence,
+                                evidence: &evidence,
                                 conformance_index: ctx.conformance_semantics.map(|cs| cs.conformance_index),
                                 witness_plans: ctx.conformance_semantics.map(|cs| cs.witness_plans),
                                 trait_surfaces: ctx.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
@@ -4087,7 +4147,8 @@ fn discharge_generic_obligations_with_instantiation(
                             },
                             &mut budget,
                             &ctx.control.cancellation,
-                        );
+                        )
+                        .with_used_proof_goals(&mut used_goals);
                         let norm_left = crate::types::normalize_type(ctx.store, instantiated_left, &mut norm_context)
                             .type_id()
                             .unwrap_or(instantiated_left);
@@ -4096,10 +4157,19 @@ fn discharge_generic_obligations_with_instantiation(
                             .unwrap_or(instantiated_right);
                         let norm_left_term = TypeTerm::Canonical(norm_left);
                         let norm_right_term = TypeTerm::Canonical(norm_right);
-                        norm_left == norm_right
-                            || ctx.generic_evidence.are_equivalent(&norm_left_term, &norm_right_term).is_proven()
-                            || ctx.generic_evidence.are_types_equivalent(ctx.store, norm_left, norm_right).is_proven()
+                        let is_equiv = norm_left == norm_right
+                            || evidence.are_equivalent(&norm_left_term, &norm_right_term).is_proven()
+                            || evidence.are_types_equivalent(ctx.store, norm_left, norm_right).is_proven();
+                        if is_equiv && !ctx.flow.proofs.positive.is_empty() {
+                            if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &norm_left_term, &norm_right_term) {
+                                ctx.record_proof_dependencies(deps.positive);
+                            }
+                        }
+                        is_equiv
                     };
+                    for key in used_goals {
+                        ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                    }
 
                     if !satisfied {
                         failed = true;
@@ -4136,6 +4206,51 @@ fn generic_constraint_depends_on_dynamic(
         GenericConstraint::Conforms { subject, trait_ref } => term_depends(subject) || trait_ref.arguments.iter().copied().any(type_depends),
         GenericConstraint::Equivalent { left, right } | GenericConstraint::Subtype { lower: left, upper: right } => term_depends(left) || term_depends(right),
     }
+}
+
+fn reject_unforwardable_conformance_assumption(ctx: &mut CheckingContext<'_>, trait_ref: &crate::traits::TraitRef, range: SourceRange) {
+    let diagnostic = SemanticDiagnostic::error_in(
+        ctx.current_module.clone(),
+        DiagnosticCode::GenericConstraintUnsatisfied,
+        format!(
+            "generic constraint for `{}` has no runtime evidence slot for this branch proof",
+            trait_ref.declaration.name,
+        ),
+        range,
+    );
+    if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+        ctx.record_call_status(AnalysisStatus::Invalid(cause));
+    }
+}
+
+fn derived_contains_proof_condition_assumption(derived: &crate::generic_evidence::DerivedConformanceEvidence) -> bool {
+    let mut pending = derived
+        .nested
+        .iter()
+        .filter_map(|nested| match nested {
+            crate::generic_evidence::NestedGenericEvidence::Conformance(evidence) => Some(evidence),
+            crate::generic_evidence::NestedGenericEvidence::Equivalent | crate::generic_evidence::NestedGenericEvidence::Subtype => None,
+        })
+        .collect::<Vec<_>>();
+    while let Some(evidence) = pending.pop() {
+        match evidence {
+            crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)
+                if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) =>
+            {
+                return true;
+            }
+            crate::generic_evidence::GenericConformanceEvidence::Derived(nested) => {
+                pending.extend(nested.nested.iter().filter_map(|nested| match nested {
+                    crate::generic_evidence::NestedGenericEvidence::Conformance(evidence) => Some(evidence),
+                    crate::generic_evidence::NestedGenericEvidence::Equivalent | crate::generic_evidence::NestedGenericEvidence::Subtype => None,
+                }));
+            }
+            crate::generic_evidence::GenericConformanceEvidence::Exact(_)
+            | crate::generic_evidence::GenericConformanceEvidence::Assumed(_)
+            | crate::generic_evidence::GenericConformanceEvidence::CompilerDerived(_) => {}
+        }
+    }
+    false
 }
 
 fn exact_conformance_arguments(
@@ -4491,11 +4606,17 @@ pub(crate) fn apply_resolved_callable(
     {
         result.knowledge = result.knowledge.map_type(|_| normalized);
     }
+    if let Some(ty) = result.knowledge.ty() {
+        let normalized = ctx.normalize_static_type_applications_deep(ty);
+        if normalized != ty {
+            result.knowledge = result.knowledge.map_type(|_| normalized);
+        }
+    }
     result
 }
 
-/// Reports whether `ty` is, or applies an argument that is, an associated
-/// projection that normalization may resolve.
+/// Reports whether `ty` is, or structurally contains, an associated projection
+/// that normalization may resolve.
 fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
     match store.get(ty) {
         crate::types::TypeData::AssociatedProjection(_) => true,
@@ -4503,6 +4624,12 @@ fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: Ty
             crate::types::store::StaticArgument::Term(argument_ty) => mentions_associated_projection(store, *argument_ty),
             _ => false,
         }),
+        crate::types::TypeData::Tuple(tuple) => tuple.elements.iter().any(|element| mentions_associated_projection(store, element.ty)),
+        crate::types::TypeData::Union(members) => members.iter().any(|&member| mentions_associated_projection(store, member)),
+        crate::types::TypeData::Callable(callable) => {
+            callable.parameters.iter().any(|parameter| mentions_associated_projection(store, parameter.ty))
+                || mentions_associated_projection(store, callable.return_type)
+        }
         _ => false,
     }
 }

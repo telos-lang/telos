@@ -256,6 +256,16 @@ impl<'store> PortableIdentity<'store> {
                 self.ty(*origin).hash(&mut hasher);
                 self.static_arguments(arguments).hash(&mut hasher);
             }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                41u8.hash(&mut hasher);
+                definition.hash(&mut hasher);
+                sequence(arguments.iter().map(|argument| self.ty(*argument))).hash(&mut hasher);
+                self.kind(*result_kind).hash(&mut hasher);
+            }
             TypeData::ExactCase { variant, enum_type } => {
                 6u8.hash(&mut hasher);
                 self.variant(*variant).hash(&mut hasher);
@@ -784,6 +794,16 @@ impl<'store> PortableIdentity<'store> {
                 2u8.hash(&mut hasher);
                 self.scoped(*origin).hash(&mut hasher);
                 sequence(arguments.iter().map(|argument| self.scoped(*argument))).hash(&mut hasher);
+            }
+            ScopedTypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                20u8.hash(&mut hasher);
+                definition.hash(&mut hasher);
+                sequence(arguments.iter().map(|argument| self.scoped(*argument))).hash(&mut hasher);
+                self.kind(*result_kind).hash(&mut hasher);
             }
             ScopedTypeData::Union(members) => {
                 3u8.hash(&mut hasher);

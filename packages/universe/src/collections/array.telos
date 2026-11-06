@@ -4,6 +4,7 @@
 //! indexed lookup, slice projections, and iteration.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import IndexError
 
 export Array
 
@@ -19,17 +20,17 @@ native class Array<T> is Collection {
 
   size -> Int = self.rawLength
 
-  first -> Option<T> {
+  first -> Option<T | None> {
     if self.size == 0 { return None }
     return Some(self.at(0))
   }
 
-  last -> Option<T> {
+  last -> Option<T | None> {
     if self.size == 0 { return None }
     return Some(self.at(self.size - 1))
   }
 
-  iterator -> ArrayIterator<T> = ArrayIterator.new(self)
+  iterator -> ArrayIterator<T> = ArrayIterator(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -66,7 +67,7 @@ native class Array<T> is Collection {
     if i >= 0 and i < len {
       return raw
     }
-    throw IndexError.new("Array index out of range")
+    throw IndexError("Array index out of range")
   }
 
   [_ index: Int, default: T] -> T {
@@ -97,7 +98,7 @@ native class Array<T> is Collection {
     let mut norm = i
     if norm < 0 { norm = len + norm }
     if norm < 0 or norm >= len {
-      throw IndexError.new("Expected an in-range index, got an out-of-range Number")
+      throw IndexError("Expected an in-range index, got an out-of-range Number")
     }
     self.rawSet(i, put)
     return self
@@ -128,7 +129,7 @@ native class Array<T> is Collection {
   }
 
   toList -> List<T> {
-    let mut out = List<T>.new()
+    let mut out = List<T>()
     let mut i = 0
     let mut len = self.size
     while i < len {
@@ -167,5 +168,5 @@ impl<T> CanonicalIterator for ArrayIterator<T> {
 impl<T> CanonicalIterable for Array<T> {
   type Item = T
   type Iterator = ArrayIterator<T>
-  iterator -> ArrayIterator<T> = ArrayIterator.new(self)
+  iterator -> ArrayIterator<T> = ArrayIterator(self)
 }

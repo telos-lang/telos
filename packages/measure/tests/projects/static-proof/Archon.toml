@@ -1,0 +1,13 @@
+[package]
+name = "measure-static-proof"
+namespace = "measure_static_proof"
+version = "0.0.0"
+
+[lib]
+
+[[bin]]
+name = "measure-static-proof"
+entry = "measure_static_proof.main"
+
+[dependencies]
+measure = { path = "../../.." }

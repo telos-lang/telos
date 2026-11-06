@@ -258,6 +258,7 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     27 => StaticData { domain: ArtifactStaticDomainId, constructor: ArtifactStaticConstructorId, arguments: Vec<StaticArgumentV1> },
     28 => TypeForm { kind: ArtifactKindId }, 29 => BoundType { level: u32 },
     30 => Any, 31 => Exact { value: ArtifactStaticValueId },
+    32 => StaticApplication { definition: StableDeclarationRef, arguments: Vec<ArtifactTypeId>, result_kind: ArtifactKindId },
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -293,6 +294,7 @@ tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     15 => TupleFromPacks { positionals: ArtifactScopedTypeId, labeled: ArtifactScopedTypeId }, 16 => PackFromPacks { positionals: ArtifactScopedTypeId, labeled: ArtifactScopedTypeId },
     17 => CallableFromPacks { positionals: ArtifactScopedTypeId, labeled: ArtifactScopedTypeId, result: ArtifactScopedTypeId },
     18 => PackProjection { subject: ArtifactScopedTypeId, lane: PackLaneV1 }, 19 => Lambda { lambda: ArtifactTypeLambdaId },
+    20 => StaticApplication { definition: StableDeclarationRef, arguments: Vec<ArtifactScopedTypeId>, result_kind: ArtifactKindId },
 });
 record!(#[derive(serde::Serialize)] LambdaV1 limit max_type_nodes { parameter_kinds: Vec<ArtifactKindId>, parameter_modes: Vec<ParameterModeV1>, body: ArtifactScopedTypeId, result_kind: ArtifactKindId });
 record!(#[derive(serde::Serialize)] TypeGraphV1 {
@@ -560,6 +562,10 @@ impl TypeGraphV1 {
                 TypeV1::Family { family } => index!(family, families),
                 TypeV1::Parameter { parameter } => index!(parameter, parameters),
                 TypeV1::Lambda { lambda } => index!(lambda, lambdas),
+                TypeV1::StaticApplication { arguments, result_kind, .. } => {
+                    types!(arguments);
+                    index!(result_kind, kinds);
+                }
                 TypeV1::AssociatedProjection { projection } => {
                     index!(projection.subject, types);
                     types!(&projection.trait_arguments);
@@ -671,6 +677,10 @@ impl TypeGraphV1 {
                 }
                 ScopedTypeV1::PackProjection { subject, .. } => index!(subject, scoped),
                 ScopedTypeV1::Lambda { lambda } => index!(lambda, lambdas),
+                ScopedTypeV1::StaticApplication { arguments, result_kind, .. } => {
+                    scoped!(arguments);
+                    index!(result_kind, kinds);
+                }
             }
         }
         // Paired values may mention types, so their edges join the type graph's cycle check.
@@ -888,6 +898,11 @@ impl TypeGraphV1 {
                     }
                     ScopedTypeV1::PackProjection { subject, .. } => self.walk(*subject, next)?,
                     ScopedTypeV1::Lambda { lambda } => self.lambda(*lambda, next)?,
+                    ScopedTypeV1::StaticApplication { arguments, .. } => {
+                        for argument in arguments {
+                            self.walk(*argument, next)?;
+                        }
+                    }
                 }
                 let mut context = self.allocations.vector(self.context.len()).map_err(ArtifactError::Allocation)?;
                 context.extend_from_slice(&self.context);

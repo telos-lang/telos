@@ -72,7 +72,7 @@ fn classifies_truncated_wrong_and_finished_input() {
         ("let s = \"abcdef\"", Verdict::Complete),
         // Incomplete — the parser reached EOF still wanting more.
         ("class Foo {", Verdict::Incomplete),
-        ("class Foo {\n  bar() { 1 }", Verdict::Incomplete),
+        ("class Foo {\n  bar() -> Int { 1 }", Verdict::Incomplete),
         ("class Foo", Verdict::Incomplete),
         ("let x = 1 +", Verdict::Incomplete),
         ("const result = left >", Verdict::Incomplete),

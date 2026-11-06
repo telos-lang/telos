@@ -6,8 +6,8 @@
 //! read (the last two back `Map#keys`/`Map#values`/`Map#each(_)`). These are
 //! internal-only (`raw*`), wrapped by the `.telos`-defined public protocol
 //! (`at(_)`/`at(_,put:)`/`size`/`includes(_)`/`remove(_)`/`keys`/`values`/
-//! `each(_)`) in `core.telos`, except `new()`, which is a public primitive
-//! directly (mirroring `List::new()`).
+//! `each(_)`) in `core.telos`, except `call()`, which is the public primary
+//! construction primitive.
 //!
 //! ## The re-entrant key-hash crux
 //!
@@ -46,7 +46,7 @@ fn map_mutation_error(err: MapMutationError, collection: &'static str) -> Runtim
 }
 
 /// Signature: `Map.class::new()` — allocates an empty map.
-#[telos_native_macros::primitive(Map, "new()", side = class, types = "() -> Self", flow = receiver)]
+#[telos_native_macros::primitive(Map, "call()", side = class, types = "() -> Self", flow = receiver)]
 pub fn map_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Ok(Value::obj(vm.heap.alloc_map()))
 }

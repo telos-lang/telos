@@ -29,7 +29,7 @@ trait SourceGenerator {
   nextBool -> Bool { self.nextU64 > 0 }
 }
 class SourceSequence {
-  Self.seed(_ value: Int) -> SourceSequence { SourceSequence.new() }
+  Self.seed(_ value: Int) -> SourceSequence { SourceSequence() }
   nextU64 -> Int { WORD_MASK }
 }
 impl SourceGenerator for SourceSequence {}
@@ -84,7 +84,7 @@ class Caller {
   Self.run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) }
 }
 
-let result = Worker.new().apply(Input.new())
+let result = Worker().apply(Input())
 "#;
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
     let snapshot = &fixture.analysis.snapshot;
@@ -137,7 +137,7 @@ trait Apply { apply<A>(_ input: A) -> Int where A |= Supplies }
 class Worker {}
 impl Apply for Worker { apply<B>(_ input: B) -> Int where B |= Supplies { input.value } }
 class Missing {}
-let rejected = Worker.new().apply(Missing.new())
+let rejected = Worker().apply(Missing())
 "#,
         )
         .analyze();
@@ -200,6 +200,57 @@ fn generic_trait_publishes_declaration_owned_header_without_nominal_type_entry()
 }
 
 #[test]
+fn generic_trait_header_prerequisite_unblocks_qualified_projection_alias() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+trait ProductLaw<Rhs: Type> { type Output }
+class Left {}
+class Right {}
+type Bare: Type = <Left as ProductLaw<Right>>::Output
+"#,
+        )
+        .analyze();
+    let trait_declaration = fixture.decl("main", "ProductLaw");
+    let header = fixture
+        .analysis
+        .snapshot
+        .trait_headers
+        .get(&trait_declaration)
+        .expect("generic trait header is published");
+    assert_eq!(header.generic_signature.as_ref().expect("generic signature").parameters.len(), 1);
+    assert!(
+        fixture.analysis.snapshot.type_aliases.get(&fixture.decl("main", "Bare")).is_some(),
+        "the qualified projection alias must not remain blocked on the trait header"
+    );
+}
+
+#[test]
+fn trait_header_waits_for_alias_signature_prerequisite() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+type Upper: Type = Object
+trait Bounded<T: Type> where T <: Upper {}
+"#,
+        )
+        .analyze();
+    let alias = fixture.decl("main", "Upper");
+    assert!(fixture.analysis.snapshot.type_aliases.get(&alias).is_some(), "alias prerequisite is published");
+    let trait_declaration = fixture.decl("main", "Bounded");
+    let signature = fixture
+        .analysis
+        .snapshot
+        .trait_headers
+        .get(&trait_declaration)
+        .and_then(|header| header.generic_signature.as_ref())
+        .expect("trait signature resolves after its alias prerequisite");
+    assert_eq!(signature.constraints.len(), 1, "where-clause contract is retained");
+}
+
+#[test]
 fn user_static_domain_trait_binder_is_targeted_and_not_published_as_trait_evidence() {
     let fixture = WorkspaceFixture::new()
         .module(
@@ -247,7 +298,7 @@ fn trait_ref_forms_non_generic_and_generic_contracts_with_canonical_arguments() 
         .module(
             "main",
             r#"trait Marker {
-  mark()
+  mark() -> Unit
 }
 
 trait Display<T> where T <: Int {
@@ -362,7 +413,7 @@ fn traits_are_not_ordinary_inhabitable_type_forms() {
         .module(
             "main",
             r#"trait Marker {
-  mark()
+  mark() -> Unit
 }
 "#,
         )
@@ -429,8 +480,8 @@ class Box<T> {
 }
 
 class Use {
-  take(_ box: Box<Int>)
-  take_text(_ box: Box<String>)
+  take(_ box: Box<Int>) -> Unit
+  take_text(_ box: Box<String>) -> Unit
 }
 
 impl<T> Iterable for Box<T> {
@@ -741,6 +792,15 @@ fn direct_field_delegation_negative_matrix_is_deterministic() {
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::DelegationFieldNotFound)
     );
+    let missing_getter = CallableId::new(
+        missing.decl("main", "Counter"),
+        Selector::getter("count").expect("count getter"),
+        DispatchSide::Instance,
+    );
+    assert!(
+        missing.analysis.snapshot.callable_signatures.get(&missing_getter).is_none(),
+        "a missing backing field must not publish a getter signature"
+    );
 
     let untyped = WorkspaceFixture::new()
         .module("main", "class Counter { _count\n count via _count }\n")
@@ -752,6 +812,15 @@ fn direct_field_delegation_negative_matrix_is_deterministic() {
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::DelegationFieldTypeRequired)
     );
+    let untyped_getter = CallableId::new(
+        untyped.decl("main", "Counter"),
+        Selector::getter("count").expect("count getter"),
+        DispatchSide::Instance,
+    );
+    assert!(
+        untyped.analysis.snapshot.callable_signatures.get(&untyped_getter).is_none(),
+        "an untyped backing field must not publish a getter signature"
+    );
 
     let immutable = WorkspaceFixture::new()
         .module("main", "class Counter { _count: Int\n count=(_) via _count }\n")
@@ -762,6 +831,15 @@ fn direct_field_delegation_negative_matrix_is_deterministic() {
             .snapshot
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::DelegationSetterRequiresMutableField)
+    );
+    let immutable_setter = CallableId::new(
+        immutable.decl("main", "Counter"),
+        Selector::setter("count").expect("count setter"),
+        DispatchSide::Instance,
+    );
+    assert!(
+        immutable.analysis.snapshot.callable_signatures.get(&immutable_setter).is_none(),
+        "an invalid immutable backing field must not publish a setter signature"
     );
 
     let superclass = WorkspaceFixture::new()
@@ -842,6 +920,87 @@ class CounterImpl {
     assert!(trait_surface.get_by_selector(&count, DispatchSide::Instance).is_some());
     assert!(trait_surface.get_by_selector(&total_getter, DispatchSide::Instance).is_some());
     assert!(trait_surface.get_by_selector(&total_setter, DispatchSide::Instance).is_some());
+}
+
+#[test]
+fn stored_property_accessors_publish_canonical_signatures() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"class Stored {
+  mut _name: String
+  name via _name
+  mut writable_name via _name
+
+  readonly_prop: Int = 1
+  mut writable_prop: Int = 2
+  inferred_prop = 1
+  mut inferred_mut = 2
+
+  read_name -> String { self.name }
+  write_name(_ value: String) -> Unit { self.writable_name = value }
+  read_readonly -> Int { self.readonly_prop }
+  write_writable(_ value: Int) -> Unit { self.writable_prop = value }
+  read_inferred -> Int { self.inferred_prop }
+  write_inferred_mut(_ value: Int) -> Unit { self.inferred_mut = value }
+}
+"#,
+        )
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "stored property callers produced errors: {:#?}", snapshot.diagnostics);
+
+    let class = fixture.decl("main", "Stored");
+    let surface = snapshot.surfaces().get(&class).expect("Stored declaration surface");
+    for (property, writable) in [
+        ("name", false),
+        ("writable_name", true),
+        ("readonly_prop", false),
+        ("writable_prop", true),
+        ("inferred_prop", false),
+        ("inferred_mut", true),
+    ] {
+        let getter = Selector::getter(property).expect("property getter selector");
+        let getter_id = surface
+            .instance
+            .get_callable_id(&getter)
+            .unwrap_or_else(|| panic!("{property} getter is on the declaration surface"));
+        let expected_getter = CallableId::new(class.clone(), getter.clone(), DispatchSide::Instance);
+        assert_eq!(getter_id, &expected_getter, "{property} getter identity");
+        let getter_signature = snapshot
+            .callable_signatures
+            .get(getter_id)
+            .unwrap_or_else(|| panic!("{property} getter has a canonical callable signature"));
+        assert_eq!(getter_signature.callable, expected_getter, "{property} getter signature identity");
+
+        let setter = Selector::setter(property).expect("property setter selector");
+        let expected_setter = CallableId::new(class.clone(), setter.clone(), DispatchSide::Instance);
+        if writable {
+            let setter_id = surface
+                .instance
+                .get_callable_id(&setter)
+                .unwrap_or_else(|| panic!("writable {property} setter is on the declaration surface"));
+            assert_eq!(setter_id, &expected_setter, "{property} setter identity");
+            let setter_signature = snapshot
+                .callable_signatures
+                .get(setter_id)
+                .unwrap_or_else(|| panic!("writable {property} setter has a canonical callable signature"));
+            assert_eq!(setter_signature.callable, expected_setter, "{property} setter signature identity");
+        } else {
+            assert!(surface.instance.get_callable_id(&setter).is_none(), "read-only {property} has no setter surface");
+            assert!(snapshot.callable_signatures.get(&expected_setter).is_none(), "read-only {property} has no setter signature");
+        }
+    }
+
+    for caller in ["read_name", "write_name", "read_readonly", "write_writable", "read_inferred", "write_inferred_mut"] {
+        assert!(
+            snapshot
+                .callable_analyses
+                .keys()
+                .any(|callable| callable.declaration_owner() == &class && callable.selector.encode().contains(caller)),
+            "{caller} body was checked"
+        );
+    }
 }
 
 #[test]
@@ -2112,39 +2271,6 @@ fn trait_defaults_preserve_abstract_self_and_use_canonical_argument_checking() {
     );
 }
 
-#[test]
-fn trait_default_without_declared_result_is_rejected() {
-    let fixture = WorkspaceFixture::new()
-        .module("main", "trait Contract { self_value() { self } }\n")
-        .analyze();
-    assert!(
-        fixture.analysis.snapshot.has_errors(),
-        "trait default methods must declare their result type"
-    );
-}
-#[test]
-fn assumed_trait_default_without_declared_result_is_rejected() {
-    let fixture = WorkspaceFixture::new()
-        .module("main", "trait Label { label() { \"label\" } }\n")
-        .analyze();
-    assert!(
-        fixture.analysis.snapshot.has_errors(),
-        "trait default methods must declare their result type"
-    );
-}
-#[test]
-fn conformance_witness_rejects_trait_default_without_declared_result() {
-    let fixture = WorkspaceFixture::new()
-        .module(
-            "main",
-            "trait Contract { value() { \"text\" } }\nclass Box {}\nimpl Contract for Box {}\n",
-        )
-        .analyze();
-    assert!(
-        fixture.analysis.snapshot.has_errors(),
-        "a conformance must not publish a trait default with an inferred result"
-    );
-}
 #[test]
 fn trait_defaults_reject_unknown_members_storage_and_super_without_concrete_capabilities() {
     let fixture = WorkspaceFixture::new()

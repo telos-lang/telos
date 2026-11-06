@@ -467,6 +467,7 @@ fn exact_allowlisted_external_project_accepted() {
             instance_callables: vec![],
             class_callables: vec![],
             fields: vec![],
+            stored_properties: vec![],
         });
 
     assert!(payload.validate_cross_section(&ValidationLimits::default()).is_ok());

@@ -306,7 +306,7 @@ pub fn register_native_surfaces(
     _current_module: &crate::identity::ModuleId,
     dispatch: &mut crate::dispatch::SurfaceDispatchResolver,
 ) -> Result<NativeSurfaceImportReport, NativeSurfaceImportError> {
-    register_native_surfaces_from_records(NATIVE_SURFACES, store, declarations, dispatch)
+    register_native_surfaces_with_fingerprint(NATIVE_SURFACES, catalog_fingerprint(), store, declarations, dispatch)
 }
 
 /// Registers an explicit native record slice. The catalog-backed wrapper is
@@ -319,13 +319,24 @@ pub fn register_native_surfaces_from_records(
     declarations: &DeclarationTypeTable,
     dispatch: &mut crate::dispatch::SurfaceDispatchResolver,
 ) -> Result<NativeSurfaceImportReport, NativeSurfaceImportError> {
+    let fingerprint = catalog_fingerprint_for(native_records);
+    register_native_surfaces_with_fingerprint(native_records, fingerprint, store, declarations, dispatch)
+}
+
+fn register_native_surfaces_with_fingerprint(
+    native_records: &[NativeSurfaceRecord],
+    fingerprint: NativeCatalogFingerprint,
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    dispatch: &mut crate::dispatch::SurfaceDispatchResolver,
+) -> Result<NativeSurfaceImportReport, NativeSurfaceImportError> {
     use crate::surface::DeclarationSurface;
 
     let universe_resolver = |key: UniverseKey| -> DeclarationId { crate::core_surface::universe_declaration(key) };
 
     let mut surfaces_by_decl: HashMap<DeclarationId, DeclarationSurface> = HashMap::new();
     let mut report = NativeSurfaceImportReport {
-        fingerprint: catalog_fingerprint_for(native_records),
+        fingerprint,
         ..NativeSurfaceImportReport::default()
     };
     let mut records: Vec<_> = native_records.iter().collect();
@@ -504,13 +515,13 @@ pub fn register_native_surfaces_from_records(
                 )?,
             };
 
-        // A class-side `new()` whose native contract returns the receiver's
-        // instance type is a declaration constructor.  Preserve that
-        // constructor basis so generic declaration parameters remain an
-        // owner-relative domain during class-side application; treating it as
-        // an opaque native value loses the applied receiver's type arguments.
+        // A primary class-side `call()` whose native contract returns the
+        // receiver's instance type preserves the declaration constructor
+        // basis. This keeps generic parameters owner-relative during class
+        // application instead of treating the result as an opaque native
+        // value.
         let is_class_constructor =
-            side == crate::identity::DispatchSide::Class && selector.encode() == "new()" && matches!(record.flow(), ReturnFlowSpec::Receiver);
+            side == crate::identity::DispatchSide::Class && selector.encode() == "call()" && matches!(record.flow(), ReturnFlowSpec::Receiver);
         let declared_return_basis = if is_class_constructor {
             crate::declaration_type::DeclaredTypeBasis::ConstructorSemantics
         } else {
@@ -630,6 +641,17 @@ mod tests {
         let mut dispatch = SurfaceDispatchResolver::new();
         let report = register_native_surfaces_from_records(&[GENERIC_RECORD], &mut store, &declarations, &mut dispatch).expect("native import");
 
+        let mut changed_surface = GENERIC_RECORD.surface;
+        changed_surface.docs = Some("changed test documentation");
+        let changed_record = NativeSurfaceRecord {
+            surface: changed_surface,
+            ..GENERIC_RECORD
+        };
+        let changed_records = [changed_record];
+        let changed_fingerprint = catalog_fingerprint_for(&changed_records);
+        let changed_report = register_native_surfaces_from_records(&changed_records, &mut store, &declarations, &mut dispatch)
+            .expect("modified native catalog imports");
+
         let (callable, signature) = report.callable_signatures.first().expect("imported callable");
         let generics = signature.generics.as_ref().expect("generic native signature");
         assert_eq!(generics.owner, TypeParameterOwner::Callable(callable.clone()));
@@ -641,6 +663,8 @@ mod tests {
             signature.declared_return.to_knowledge().ty()
         );
         assert_eq!(report.fingerprint, catalog_fingerprint_for(&[GENERIC_RECORD]));
+        assert_eq!(changed_report.fingerprint, changed_fingerprint);
+        assert_ne!(changed_report.fingerprint, report.fingerprint);
         assert_eq!(callable.owner, crate::core_surface::universe_declaration(UniverseKey::Object));
     }
 
@@ -662,6 +686,7 @@ mod tests {
         let report = register_native_surfaces(&mut store, &declarations, &resolver, &crate::identity::ModuleId::universe_root(), &mut dispatch)
             .expect("native catalog imports through the runtime projection");
 
+        assert_eq!(report.fingerprint, catalog_fingerprint());
         assert!(
             report.callable_signatures.iter().any(|(callable, _)| callable.owner == tuple),
             "canonical Tuple native methods retain the Tuple declaration owner"

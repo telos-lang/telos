@@ -125,7 +125,7 @@ class Probe {
     let equal = Probe.same(1, 1)
     let unequal = Probe.same(1, "wrong")
     let lower_ok = Probe.widen(value)
-    let upper_bad = Probe.narrow(Other.new())
+    let upper_bad = Probe.narrow(Other())
   }
 }
 "#,
@@ -163,7 +163,7 @@ class Probe {
     assert!(matches!(lower_ok.status, AnalysisStatus::Ready), "lower-bound success: {lower_ok:#?}");
     assert_eq!(lower_ok.knowledge.ty(), Some(fixture.ty("Base")));
 
-    let upper_bad = fixture.expression(run, "Probe.narrow(Other.new())");
+    let upper_bad = fixture.expression(run, "Probe.narrow(Other())");
     assert!(matches!(upper_bad.status, AnalysisStatus::Invalid(_)), "upper-bound failure: {upper_bad:#?}");
     assert!(upper_bad.knowledge.ty().is_none());
     assert_eq!(fixture.diagnostics(DiagnosticCode::GenericConstraintUnsatisfied).len(), 2);

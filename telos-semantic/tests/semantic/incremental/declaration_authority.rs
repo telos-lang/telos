@@ -127,8 +127,8 @@ fn defining_source_preserves_canonical_allocator_contract_on_replay() {
     let class = telos_semantic::core_surface::universe_declaration(UniverseKey::Class);
     let selector = Selector::method("new", []).unwrap();
     let callable = CallableId::new(class.clone(), selector.clone(), DispatchSide::Instance);
-    let source = "native primitive class Class { new() { self } }\n";
-    let edited = source.replace("new() { self }", "new() { let instance = self; instance }");
+    let source = "native primitive class Class { new() -> Dynamic { self } }\n";
+    let edited = source.replace("new() -> Dynamic { self }", "new() -> Dynamic { let instance = self; instance }");
     assert_ne!(source, edited);
     let mut session = SemanticWorkspaceSession::new();
     for (revision, source) in [(1, source), (2, edited.as_str())] {
@@ -169,7 +169,7 @@ fn user_class_new_method_does_not_gain_allocator_constructor_contract() {
     use telos_semantic::dispatch::CallableSemanticKind;
     use telos_semantic::identity::DispatchSide;
 
-    let fixture = Fixture::new("class Class { new() { 42 } }\n");
+    let fixture = Fixture::new("class Class { new() -> Dynamic { 42 } }\n");
     let callable = &fixture.callable("Class", "new", DispatchSide::Instance).callable;
     let signature = fixture.analysis.snapshot.callable_signatures.get(callable).unwrap();
     assert_ne!(signature.declared_return.basis, DeclaredTypeBasis::ConstructorSemantics);

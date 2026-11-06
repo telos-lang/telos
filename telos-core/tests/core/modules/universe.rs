@@ -11,8 +11,9 @@ use telos_core::primitive::set::set_raw_add;
 use telos_core::primitive::slice::slice_raw_at;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use telos_modules::{DunderPolicy, DunderRole, ModuleId, ModulePath, ProjectError, ProjectUniverse};
+use telos_modules::{DunderPolicy, DunderRole, ModuleComponent, ModuleId, ModulePath, ProjectError, ProjectUniverse};
 use telos_native_meta::UniverseKey;
+use telos_semantic::diagnostic::DiagnosticSeverity;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -316,6 +317,69 @@ fn boot_01_bootstrap_measurement_separates_catalog_closure_and_execution() {
 }
 
 #[test]
+fn universe_source_analyzes_without_error_diagnostics() {
+    let image = telos_semantic::canonical_image::canonical_universe_formal_image()
+        .expect("canonical Universe source graph parses, resolves, and analyzes");
+    let sources = image.sources();
+    let analyzed_sources = &image.snapshot().sources;
+
+    assert_eq!(
+        sources.keys().collect::<Vec<_>>(),
+        analyzed_sources.keys().collect::<Vec<_>>(),
+        "the semantic snapshot must cover every parsed canonical Universe source module"
+    );
+
+    let universe_module = |components: &[&str]| {
+        ModuleId::universe(ModulePath::from_components(
+            components
+                .iter()
+                .map(|component| ModuleComponent::from_identifier(component).expect("canonical Universe component"))
+                .collect::<Vec<_>>(),
+        ))
+    };
+    let expected_modules = [
+        ModuleId::universe_root(),
+        universe_module(&["collections"]),
+        universe_module(&["time", "calendar"]),
+        universe_module(&["callable"]),
+        universe_module(&["object"]),
+    ];
+    for module in &expected_modules {
+        assert!(sources.contains_key(module), "canonical source graph omitted {module}");
+    }
+
+    let mut errors = Vec::new();
+    let mut census = std::collections::BTreeMap::<(String, String), usize>::new();
+    for (module, diagnostics) in image.snapshot().diagnostics.iter() {
+        for diagnostic in diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+        {
+            *census.entry((module.to_string(), diagnostic.code.as_str().to_owned())).or_default() += 1;
+            errors.push(format!(
+                "{module} {:?} {}: {}",
+                diagnostic.primary_range,
+                diagnostic.code.as_str(),
+                diagnostic.message
+            ));
+        }
+    }
+    let grouped_errors = census
+        .iter()
+        .map(|((module, code), count)| format!("{module} {code}: {count}"))
+        .collect::<Vec<_>>();
+
+    assert!(
+        errors.is_empty(),
+        "canonical Universe source analysis produced {} error diagnostics.\nGrouped census:\n{}\nDiagnostics:\n{}",
+        errors.len(),
+        grouped_errors.join("\n"),
+        errors.join("\n")
+    );
+    eprintln!("analyzed {} canonical Universe source modules with zero errors", sources.len());
+}
+
+#[test]
 fn canonical_root_imports_are_materialized_as_runtime_linked_reads() {
     let vm = VM::new();
     let root_id = ModuleId::universe_root();
@@ -372,6 +436,31 @@ fn standalone_universe_transitive_import_closure() {
         "Universe support modules must not become standalone runtime-owned modules"
     );
     assert!(program.runtime_modules.contains(&program.entry));
+}
+
+#[test]
+fn standalone_universe_seeded_bytes_import_closure() {
+    let tmp = TempDir::new().expect("temporary directory");
+    let source = tmp.path().join("bytes.telos");
+    fs::write(
+        &source,
+        "from universe.collections.bytes import Bytes\nlet imported = 1\n",
+    )
+    .expect("standalone Bytes source");
+
+    let program = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Module(source)).expect("standalone Bytes analysis");
+    for components in [["concurrency", "fiber"], ["errors", "argument"], ["errors", "error"]] {
+        let module = ModuleId::universe(ModulePath::from_components(
+            components
+                .iter()
+                .map(|component| ModuleComponent::from_identifier(component).expect("canonical Universe component"))
+                .collect::<Vec<_>>(),
+        ));
+        assert!(
+            program.sources.contains_key(&module),
+            "Bytes import closure must discover its dependency {module}"
+        );
+    }
 }
 
 #[test]

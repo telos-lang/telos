@@ -123,6 +123,7 @@ fn callable_analysis() -> CallableAnalysis {
     let callable = CallableId::new(declaration("Owner"), Selector::getter("value").expect("selector"), DispatchSide::Instance);
     CallableAnalysis {
         type_tests: Default::default(),
+        unreachable_statements: Default::default(),
         callable,
         body_source_owner: None,
         body_range: SourceRange { start: 0, end: 20 },
@@ -138,6 +139,7 @@ fn callable_analysis() -> CallableAnalysis {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        proof_predicates: Arc::new(Default::default()),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),
@@ -1524,13 +1526,13 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         third.snapshot.constructor_initializations.get(&generated).is_none(),
         "removed deriving Init path must not survive as a stale product"
     );
-    let default_only = CallableId::new(owner.clone(), Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let default_only = CallableId::new(owner.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert_eq!(
         third.snapshot.constructor_initializations.get(&default_only).map(|product| product.origin),
         Some(telos_semantic::ConstructorOrigin::DefaultOnly)
     );
     let child_owner = DeclarationId::new(module.clone(), "Child".into());
-    let child_default = CallableId::new(child_owner, Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let child_default = CallableId::new(child_owner, Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert!(
         third.snapshot.constructor_initializations.get(&child_default).is_none(),
         "a default-only child path cannot omit the parent's required initialization lifecycle"
@@ -1540,14 +1542,13 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
     let fourth = session
         .update(super::support::single_module_input(module.clone(), no_defaults, 4))
         .expect("semantic test update should succeed");
-    assert!(
-        fourth.snapshot.constructor_initializations.get(&default_only).is_none(),
-        "removing the final default must remove the default-only path"
-    );
+    let empty_parent = fourth.snapshot.constructor_initializations.get(&default_only).expect("empty class keeps a zero-argument path");
+    assert_eq!(empty_parent.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
+    assert!(empty_parent.default_fields.is_empty());
     assert_eq!(
         fourth.snapshot.constructor_initializations.get(&child_default).map(|product| product.origin),
         Some(telos_semantic::ConstructorOrigin::DefaultOnly),
-        "removing the parent's lifecycle refreshes the child's eligible default-only path"
+        "an empty parent has no state to initialize, so the child can publish its own default-only path"
     );
 
     let mut cold = SemanticWorkspaceSession::new();
@@ -1568,13 +1569,13 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_super_dependency");
-    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super.new() }\n}\n";
+    let initial = "class ParentDefaults {\n  _base: Int = 1\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
         .expect("semantic test update should succeed");
     let parent = DeclarationId::new(module.clone(), "ParentDefaults".into());
-    let parent_factory = CallableId::new(parent.clone(), Selector::method("new", Vec::new()).unwrap(), DispatchSide::Class);
+    let parent_factory = CallableId::new(parent.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     let parent_key = QueryKey::ConstructorInitialization(parent);
     let initial_field_fingerprint = first.snapshot.constructor_initializations.get(&parent_factory).unwrap().field_input_fingerprint;
     let initial_owner_fingerprint = session.db().ready_product_fingerprint(&parent_key);
@@ -1593,7 +1594,7 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
         "the child body query must publish its constructor-owner dependency edge"
     );
 
-    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super.new() }\n}\n";
+    let changed = "class ParentDefaults {\n  _base: Int = 2\n}\nclass Child is ParentDefaults {\n  init Self() { super() }\n}\n";
     let second = session
         .update(super::support::single_module_input(module, changed, 2))
         .expect("semantic test update should succeed");
@@ -2033,6 +2034,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
             source_type: pick(4, int, string),
             mode: telos_semantic::StaticIterationMode::PackValues,
             item_domain: telos_semantic::StaticIterationItemDomain::Unknown(TypeKnowledge::established(pick(5, string, int), EvidenceOrigin::Flow)),
+            item_type_forms: None,
         },
     )]);
     let predicates = BTreeMap::from([(
@@ -2093,6 +2095,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
         static_iteration_lanes: Arc::new(lanes),
+        static_iteration_products: Arc::new(Default::default()),
         proof_predicates: Arc::new(predicates),
         parameter_bindings: Arc::new(BTreeMap::new()),
         kinded_parameters: Arc::new(BTreeMap::new()),

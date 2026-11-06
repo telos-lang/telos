@@ -983,13 +983,13 @@ impl VM {
         self.heap.module(binding.module).get_by_slot(binding.slot as usize)
     }
 
-    /// Constructs a fresh pending `Future<T>` instance through the transitional `new()` selector.
+    /// Constructs a fresh pending `Future<T>` instance through its primary `call()` factory.
     pub fn create_pending_future(&mut self) -> PhResult<Value> {
         let class_val = self
             .resolve_future_class()
             .ok_or_else(|| RuntimeError::Internal("Future class is not defined in prelude bindings".to_string()))?;
-        let new_sym = self.interner.intern("new()");
-        self.send_dynamic(class_val, new_sym, &[])
+        let call_sym = self.interner.intern("call()");
+        self.send_dynamic(class_val, call_sym, &[])
     }
 
     /// Materializes a plain-data worker outcome and settles the given `Future` target.

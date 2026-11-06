@@ -10,7 +10,7 @@ from universe.numbers.capabilities import Addable, Zero
 data Fold<S, A, B> private(_ initialize: () -> S, _ step: (S, A) -> S, _ finish: (S) -> B)
 
 impl<S, A, B> Fold<S, A, B> {
-  Self.new(initialize: () -> S, step: (S, A) -> S, finish: (S) -> B) -> Fold<S, A, B> {
+  Self.call(initialize: () -> S, step: (S, A) -> S, finish: (S) -> B) -> Fold<S, A, B> {
     Fold<S, A, B>(initialize, step, finish)
   }
 
@@ -24,11 +24,11 @@ impl<S, A, B> Fold<S, A, B> {
   }
 
   map<U>(_ f: (B) -> U) -> Fold<S, A, U> {
-    Fold<S, A, U>.new(initialize: self.initialize, step: self.step, finish: |state| { f.call(self.finish.call(state)) })
+    Fold<S, A, U>.call(initialize: self.initialize, step: self.step, finish: |state| { f.call(self.finish.call(state)) })
   }
 
   contramap<I>(_ f: (I) -> A) -> Fold<S, I, B> {
-    Fold<S, I, B>.new(
+    Fold<S, I, B>.call(
       initialize: self.initialize,
       step: |state, value| { self.step.call(state, f.call(value)) },
       finish: self.finish
@@ -42,7 +42,7 @@ impl<S, A, B> Fold<S, A, B> {
 
   /// Filters inputs before stepping. Still consumes the whole source.
   filter(_ predicate: (A) -> Bool) -> Fold<S, A, B> {
-    Fold<S, A, B>.new(
+    Fold<S, A, B>.call(
       initialize: self.initialize,
       step: |state, value| { if predicate.call(value) { self.step.call(state, value) } else { state } },
       finish: self.finish
@@ -52,7 +52,7 @@ impl<S, A, B> Fold<S, A, B> {
   /// Runs two folds in a SINGLE traversal. Initialization, each paired step,
   /// and finishing occur left to right. No input sequence is materialized.
   zipWith<Q, U, R>(_ other: Fold<Q, A, U>, combine: (B, U) -> R) -> Fold<Tuple<***(S, Q)>, A, R> {
-    Fold<Tuple<***(S, Q)>, A, R>.new(
+    Fold<Tuple<***(S, Q)>, A, R>.call(
       initialize: || {
         let left = self.initialize.call()
         let right = other.initialize.call()
@@ -74,21 +74,21 @@ impl<S, A, B> Fold<S, A, B> {
 
 class FoldFactory {
   Self.count<A>() -> Fold<Int, A, Int> {
-    Fold<Int, A, Int>.new(initialize: || { 0 }, step: |count, _| { count + 1 }, finish: |count| { count })
+    Fold<Int, A, Int>.call(initialize: || { 0 }, step: |count, _| { count + 1 }, finish: |count| { count })
   }
   Self.collect<A>() -> Fold<Chain<A>, A, Chain<A>> {
-    Fold<Chain<A>, A, Chain<A>>.new(
+    Fold<Chain<A>, A, Chain<A>>.call(
       initialize: || { Chain<A>::Empty },
       step: |values, value| { values.prepend(value) },
       finish: |values| { values.reverse }
     )
   }
   Self.sum<A>() -> Fold<A, A, A> where A |= Addable, A |= Zero {
-    Fold<A, A, A>.new(initialize: || { A.zero }, step: |total, value| { total + value }, finish: |total| { total })
+    Fold<A, A, A>.call(initialize: || { A.zero }, step: |total, value| { total + value }, finish: |total| { total })
   }
   /// Skips predicate calls after the first true value; traversal still completes.
   Self.any<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
-    Fold<Bool, A, Bool>.new(
+    Fold<Bool, A, Bool>.call(
       initialize: || { false },
       step: |found, value| { found or predicate.call(value) },
       finish: |found| { found }
@@ -96,21 +96,21 @@ class FoldFactory {
   }
   /// Skips predicate calls after the first false value; traversal still completes.
   Self.all<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
-    Fold<Bool, A, Bool>.new(
+    Fold<Bool, A, Bool>.call(
       initialize: || { true },
       step: |valid, value| { valid and predicate.call(value) },
       finish: |valid| { valid }
     )
   }
   Self.first<A>() -> Fold<Option<A>, A, Option<A>> {
-    Fold<Option<A>, A, Option<A>>.new(
+    Fold<Option<A>, A, Option<A>>.call(
       initialize: || { Option<A>::None },
       step: |current, value| { match current { Option::Some(_) => current; Option::None => Option<A>::Some(value) } },
       finish: |current| { current }
     )
   }
   Self.last<A>() -> Fold<Option<A>, A, Option<A>> {
-    Fold<Option<A>, A, Option<A>>.new(
+    Fold<Option<A>, A, Option<A>>.call(
       initialize: || { Option<A>::None },
       step: |_, value| { Option<A>::Some(value) },
       finish: |current| { current }

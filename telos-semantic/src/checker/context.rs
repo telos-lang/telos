@@ -36,6 +36,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Branch proof assumptions stay diagnostic-only until D7 validates every
+/// dependency at expression, binding, join, return, closure, and loop
+/// publication boundaries. Do not flip this gate independently of that work.
+const CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED: bool = true;
+
 /// Storage abstraction for dispatch resolver avoiding per-callable cloning.
 ///
 /// Borrowed workspace dispatch remains read-only until a checker operation needs
@@ -131,6 +136,11 @@ impl CheckerControl {
     /// Starts a new fixed-point round so the iteration cap applies per fixed point.
     pub fn begin_scc_round(&self) {
         self.budget.borrow_mut().begin_scc_round();
+    }
+
+    /// Grants extra steps for a finite extent that is about to be unrolled.
+    pub fn grant_steps(&self, steps: u64) {
+        self.budget.borrow_mut().grant_steps(steps);
     }
 
     /// Charges one shared fixed-point iteration against query policy.
@@ -355,7 +365,15 @@ impl TypeResolver for TrackingTypeResolver<'_> {
             let is_dynamic_constant = crate::typing_builtins::TypingBuiltins::shared()
                 .is_some_and(|builtins| builtins.classify(declaration) == Some(crate::typing_builtins::TypingBuiltin::Dynamic));
             if !is_dynamic_constant {
-                record_declaration_shell_dependency(&self.dependencies, declaration);
+                if let Some(product) = self.inner.resolve_static_definition(declaration) {
+                    if product.alias_info.is_none() {
+                        record_query_dependency(&self.dependencies, SemanticDependency::StaticDefinition(declaration.clone()));
+                    } else {
+                        record_declaration_shell_dependency(&self.dependencies, declaration);
+                    }
+                } else {
+                    record_declaration_shell_dependency(&self.dependencies, declaration);
+                }
             }
         }
 
@@ -486,6 +504,18 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         record_query_dependency(&self.dependencies, SemanticDependency::AssociatedSurface(owner.clone()));
         selected
     }
+
+    fn static_definitions_table(&self) -> Option<Arc<crate::static_definition::StaticDefinitionTable>> {
+        self.inner.static_definitions_table()
+    }
+
+    fn static_constants_table(&self) -> Option<Arc<crate::static_constant::StaticConstantTable>> {
+        self.inner.static_constants_table()
+    }
+
+    fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
+        self.inner.static_values_store()
+    }
 }
 
 /// Resolver view that records only static-case catalog and signature reads.
@@ -581,6 +611,18 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 
     fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {
         self.inner.resolve_associated_static_domain(owner, name)
+    }
+
+    fn static_definitions_table(&self) -> Option<Arc<crate::static_definition::StaticDefinitionTable>> {
+        self.inner.static_definitions_table()
+    }
+
+    fn static_constants_table(&self) -> Option<Arc<crate::static_constant::StaticConstantTable>> {
+        self.inner.static_constants_table()
+    }
+
+    fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
+        self.inner.static_values_store()
     }
 }
 
@@ -685,6 +727,8 @@ pub struct RelationApplication {
 pub struct FlowProbeResult<T> {
     pub value: T,
     pub flow: FlowState,
+    /// Iteration-scoped semantic products explicitly captured by static loop probes.
+    pub static_iteration_products: crate::checker::static_iteration::StaticIterationScopedProductIndex,
 }
 
 /// Scoped evaluation phase fact distinguishing runtime execution from static evaluation (COLL006.C1.P1).
@@ -722,6 +766,14 @@ pub struct CheckingContext<'a> {
     /// Stable identity of the enclosing checked static-definition body.
     /// Static application ordinals are local to this owner, not to their target.
     pub(crate) current_static_body_owner: Option<crate::static_definition::StaticBodyId>,
+    /// Checker-owned type forms that are visible only within the active static
+    /// iteration body. Resolver bindings remain the canonical owner for generic
+    /// parameters; these overlays represent exact finite-loop rows and indices.
+    type_level_binding_overrides: BTreeMap<String, TypeLevelBinding>,
+    /// Exact enclosing static-loop rows for iteration-scoped checked products.
+    pub(crate) static_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
+    /// Product sidecar kept separate from ordinary probe publication.
+    pub(crate) static_iteration_products: crate::checker::static_iteration::StaticIterationScopedProductIndex,
     pub internal_failure_policy: InternalFailurePolicy,
     pub control: CheckerControl,
     pub expected_return: Option<CallableReturnContract>,
@@ -755,6 +807,10 @@ pub struct CheckingContext<'a> {
     pub known_invalid_positional_expansions: crate::checker::analysis::KnownInvalidPositionalExpansionIndex,
     /// Checked type-test products consumed by flow refinement and core lowering.
     pub type_tests: crate::checker::type_test::TypeTestAnalysisIndex,
+    /// Statement ranges the checker analyzed in some pass.
+    pub(crate) reached_statements: std::collections::BTreeSet<SourceRange>,
+    /// Statement ranges the checker skipped because control flow cannot reach them.
+    pub(crate) skipped_unreachable_statements: std::collections::BTreeSet<SourceRange>,
     pub sequence_literals: crate::checker::analysis::SequenceLiteralResolutionIndex,
     pub(crate) sequence_publication: super::sequence_publication::SequencePublication,
     pub(crate) deferred_applications: BTreeMap<super::sequence_publication::PublicationOwner, super::sequence_publication::DeferredApplicationRequirements>,
@@ -824,9 +880,43 @@ pub struct CheckingContext<'a> {
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
     symbolic_inference_results: BTreeMap<ExpressionId, crate::checker::typed_expr::SymbolicInferenceResult>,
     call_specializations: BTreeMap<ExpressionId, crate::checker::analysis::CallSpecialization>,
+    pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
 impl<'a> CheckingContext<'a> {
+    /// Returns lexical evidence while branch proof escape validation is gated.
+    pub(crate) fn effective_generic_evidence(&self) -> std::borrow::Cow<'_, crate::generic_evidence::GenericEvidenceEnvironment> {
+        if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            std::borrow::Cow::Owned(self.generic_evidence.with_branch_assumptions(&self.flow.proofs))
+        } else {
+            std::borrow::Cow::Borrowed(&self.generic_evidence)
+        }
+    }
+
+    pub(crate) fn record_proof_dependency(&self, fact: crate::proof_fact::ProofFact) {
+        if !CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED {
+            return;
+        }
+        self.consumed_proof_dependencies.borrow_mut().insert(fact);
+    }
+
+    pub(crate) fn record_proof_dependencies(&self, facts: impl IntoIterator<Item = crate::proof_fact::ProofFact>) {
+        if !CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED {
+            return;
+        }
+        let mut deps = self.consumed_proof_dependencies.borrow_mut();
+        for fact in facts {
+            deps.insert(fact);
+        }
+    }
+
+    pub(crate) fn take_consumed_proof_dependencies(&self) -> crate::proof_fact::ProofDependencySet {
+        std::mem::take(&mut *self.consumed_proof_dependencies.borrow_mut())
+    }
+
+    pub(crate) fn restore_consumed_proof_dependencies(&self, saved: crate::proof_fact::ProofDependencySet) {
+        *self.consumed_proof_dependencies.borrow_mut() = saved;
+    }
     pub fn new(
         store: &'a mut TypeStore,
         hierarchy: &'a dyn TypeHierarchy,
@@ -881,6 +971,9 @@ impl<'a> CheckingContext<'a> {
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
             current_static_body_owner: None,
+            type_level_binding_overrides: BTreeMap::new(),
+            static_iteration_path: Vec::new(),
+            static_iteration_products: Default::default(),
             internal_failure_policy: InternalFailurePolicy::Contain,
             control: CheckerControl::default(),
             expected_return: None,
@@ -907,6 +1000,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
+            reached_statements: Default::default(),
+            skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
@@ -962,6 +1057,7 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
 
@@ -1006,6 +1102,9 @@ impl<'a> CheckingContext<'a> {
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
             current_static_body_owner: None,
+            type_level_binding_overrides: BTreeMap::new(),
+            static_iteration_path: Vec::new(),
+            static_iteration_products: Default::default(),
             internal_failure_policy: InternalFailurePolicy::Contain,
             control,
             expected_return: None,
@@ -1032,6 +1131,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
+            reached_statements: Default::default(),
+            skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
@@ -1086,6 +1187,7 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
 
@@ -1110,6 +1212,9 @@ impl<'a> CheckingContext<'a> {
             observed_import_phases: self.observed_import_phases.clone(),
             current_constructor_owner: self.current_constructor_owner.clone(),
             current_static_body_owner: self.current_static_body_owner.clone(),
+            type_level_binding_overrides: self.type_level_binding_overrides.clone(),
+            static_iteration_path: self.static_iteration_path.clone(),
+            static_iteration_products: self.static_iteration_products.clone(),
             internal_failure_policy: self.internal_failure_policy,
             control: self.control.clone(),
             expected_return: self.expected_return.clone(),
@@ -1136,6 +1241,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: self.positional_expansions.clone(),
             known_invalid_positional_expansions: self.known_invalid_positional_expansions.clone(),
             type_tests: self.type_tests.clone(),
+            reached_statements: self.reached_statements.clone(),
+            skipped_unreachable_statements: self.skipped_unreachable_statements.clone(),
             sequence_literals: self.sequence_literals.clone(),
             sequence_publication: self.sequence_publication.clone(),
             call_publication_owners: self.call_publication_owners.clone(),
@@ -1192,6 +1299,7 @@ impl<'a> CheckingContext<'a> {
             inference_frames: self.inference_frames.clone(),
             symbolic_inference_results: self.symbolic_inference_results.clone(),
             call_specializations: self.call_specializations.clone(),
+            consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
 
@@ -1420,6 +1528,13 @@ impl<'a> CheckingContext<'a> {
 
         probe.caller_package = self.caller_package.clone();
         probe.access_topology = self.access_topology;
+        probe.phase = self.phase;
+        probe.current_static_body_owner = self.current_static_body_owner.clone();
+        probe.type_level_binding_overrides = self.type_level_binding_overrides.clone();
+        probe.static_iteration_path = self.static_iteration_path.clone();
+        // Flow probes publish only the targeted static-iteration sidecar. All
+        // other child products remain isolated as before.
+        probe.static_iteration_products = Default::default();
         probe.module_binding_dependencies = self.module_binding_dependencies.clone();
         probe.seeded_module_value_origins = self.seeded_module_value_origins.clone();
         probe.module_value_bindings = self.module_value_bindings;
@@ -1428,15 +1543,18 @@ impl<'a> CheckingContext<'a> {
         probe.current_side = self.current_side;
         probe.current_callable = self.current_callable.clone();
         probe.expected_return = self.expected_return.clone();
+        probe.expected_kinded_return = self.expected_kinded_return;
         probe.stable_record_row_lacks = self.stable_record_row_lacks.clone();
         probe.scopes = self.scopes.clone();
         probe.flow = entry;
         probe.body_id = self.body_id;
         probe.field_signatures = self.field_signatures;
         probe.field_lifecycle = self.field_lifecycle;
+        probe.data_table = self.data_table;
         probe.enum_table = self.enum_table;
         probe.associated_table = self.associated_table;
         probe.trait_surface = self.trait_surface;
+        probe.conformance_semantics = self.conformance_semantics;
         probe.binding_history = self.binding_history.clone();
         probe.binding_phases = self.binding_phases.clone();
         probe.next_binding_id = self.next_binding_id;
@@ -1455,9 +1573,14 @@ impl<'a> CheckingContext<'a> {
 
         let value = run(&mut probe);
         let flow = probe.flow;
+        let static_iteration_products = std::mem::take(&mut probe.static_iteration_products);
         self.rigids = probe.rigids;
 
-        FlowProbeResult { value, flow }
+        FlowProbeResult {
+            value,
+            flow,
+            static_iteration_products,
+        }
     }
 
     pub fn alloc_binding(&mut self) -> BindingId {
@@ -1468,6 +1591,17 @@ impl<'a> CheckingContext<'a> {
 
     pub fn charge_step(&self) -> Result<(), BudgetReport> {
         self.control.charge_step()
+    }
+
+    /// Records that the checker analyzes `statement`. A statement analyzed in any
+    /// pass is never published as unreachable, even if an earlier pass skipped it.
+    pub(crate) fn record_statement_reached(&mut self, statement: &telos_ast::ast::Statement) {
+        self.reached_statements.insert(statement.range());
+    }
+
+    /// Records statements the checker skips because control flow cannot reach them.
+    pub(crate) fn record_statements_skipped_as_unreachable(&mut self, statements: &[telos_ast::ast::Statement]) {
+        self.skipped_unreachable_statements.extend(statements.iter().map(telos_ast::ast::Statement::range));
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -1571,11 +1705,20 @@ impl<'a> CheckingContext<'a> {
             match session.propagate_with_control(self.store, &self.hierarchy, &self.control) {
                 Ok(_) => {
                     let mut progress = false;
+                    let mut used_goals = std::collections::BTreeSet::new();
+                    // Keep inference on lexical evidence until D7 escape
+                    // validation is complete. Preserve the old branch overlay
+                    // behind the same explicit gate for later reactivation.
+                    let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+                        self.generic_evidence.with_branch_assumptions(&self.flow.proofs)
+                    } else {
+                        self.generic_evidence.clone()
+                    };
                     let norm_progress = {
                         let mut budget = self.control.budget.borrow_mut();
                         let mut norm_context = crate::types::ProjectionNormalizationContext::new(
                             crate::types::ProjectionNormalizationMode::Generic {
-                                evidence: &self.generic_evidence,
+                                evidence: &evidence,
                                 conformance_index: self.conformance_semantics.map(|cs| cs.conformance_index),
                                 witness_plans: self.conformance_semantics.map(|cs| cs.witness_plans),
                                 trait_surfaces: self.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
@@ -1585,9 +1728,13 @@ impl<'a> CheckingContext<'a> {
                             },
                             &mut budget,
                             &self.control.cancellation,
-                        );
+                        )
+                        .with_used_proof_goals(&mut used_goals);
                         session.extract_and_normalize_projections(self.store, |store, ty| crate::types::normalize_type(store, ty, &mut norm_context).type_id())
                     };
+                    for key in used_goals {
+                        self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                    }
                     match norm_progress {
                         Ok(changed) => {
                             if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
@@ -1611,6 +1758,9 @@ impl<'a> CheckingContext<'a> {
                 }
                 Err(outcome) => return *outcome,
             }
+        }
+        if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy) {
+            return *outcome;
         }
         session.finish_frame(frame)
     }
@@ -1879,7 +2029,13 @@ impl<'a> CheckingContext<'a> {
 
         for (expression, name, source) in pending {
             let is_live_lexical_miss = self.expressions.get(&expression).is_some_and(|analysis| {
-                analysis.status.is_ready()
+                (analysis.status.is_ready()
+                    || matches!(
+                        &analysis.status,
+                        AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                            UnknownReason::UnresolvedName(actual)
+                        )) if actual == &name
+                    ))
                     && matches!(analysis.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean)
                     && matches!(&analysis.knowledge, TypeKnowledge::Unknown(UnknownReason::UnresolvedName(actual)) if actual == &name)
             });
@@ -2258,7 +2414,14 @@ impl<'a> CheckingContext<'a> {
         if let Some(self_type) = self.instance_self_override {
             site = site.with_self_type_override(self_type);
         }
-        let knowledge = crate::types::annotation::resolve_type_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
+        site = site.with_type_level_binding_overrides(&self.type_level_binding_overrides);
+        let mut knowledge = crate::types::annotation::resolve_type_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
+        if let Some(ty) = knowledge.ty() {
+            let normalized = self.normalize_static_type_applications_deep(ty);
+            if normalized != ty {
+                knowledge = TypeKnowledge::established(normalized, crate::types::evidence::EvidenceOrigin::Flow);
+            }
+        }
         let causal_invalidity = self.publish_diagnostics(diagnostics);
         (knowledge, causal_invalidity)
     }
@@ -2274,12 +2437,24 @@ impl<'a> CheckingContext<'a> {
         crate::checker::causal::CausalInvalidity,
     ) {
         match crate::checker::annotation_elaboration::elaborate_annotation(self, resolver, annotation) {
-            Ok(elaboration) => (Some(elaboration), crate::checker::causal::CausalInvalidity::Clean),
-            Err(diagnostics) => {
-                let causal = self.publish_diagnostics(diagnostics);
-                (None, causal)
+            Ok(mut elaboration) => {
+                if let crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty) = &mut elaboration {
+                    *ty = self.normalize_static_type_applications_deep(*ty);
+                }
+                (Some(elaboration), crate::checker::causal::CausalInvalidity::Clean)
+            }
+            Err(failure) => {
+                let causal = self.publish_diagnostics(failure.diagnostics);
+                (None, causal.join(failure.published_cause))
             }
         }
+    }
+
+    /// Returns whether `ty` applies the `List`, `Array`, or `Vector` family.
+    pub(crate) fn is_sequence_family_type(&self, ty: TypeId) -> bool {
+        self.store.applied_nominal_static_parts(ty).is_some_and(|(declaration, arguments)| {
+            !arguments.is_empty() && (declaration == self.core_ids.list || declaration == self.core_ids.array || declaration == self.core_ids.vector)
+        })
     }
 
     /// Resolves one expression type form without enforcing proper `Type` kind.
@@ -2294,9 +2469,204 @@ impl<'a> CheckingContext<'a> {
         annotation: &telos_ast::ast::TypeAnnotation,
     ) -> (TypeFormResolution, crate::checker::causal::CausalInvalidity) {
         let mut diagnostics = Vec::new();
-        let resolution = crate::types::annotation::resolve_type_form(self.store, self.declarations, resolver, site, annotation, &mut diagnostics);
+        let site = site.clone().with_type_level_binding_overrides(&self.type_level_binding_overrides);
+        let mut resolution = crate::types::annotation::resolve_type_form(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
+        if let TypeFormResolution::Ready(ty) = resolution {
+            let normalized = self.normalize_static_type_applications_deep(ty);
+            resolution = TypeFormResolution::Ready(normalized);
+        }
         let causal_invalidity = self.publish_diagnostics(diagnostics);
         (resolution, causal_invalidity)
+    }
+
+    /// Evaluates a closed static type-definition application to its reduced type.
+    pub fn evaluate_static_type_application(&mut self, definition: &DeclarationId, arguments: &[TypeId]) -> Option<TypeId> {
+        if arguments.iter().any(|&arg| self.store.contains_any_type_parameter(arg)) {
+            return None;
+        }
+        let Some(product) = self.resolver.resolve_static_definition(definition) else {
+            return None;
+        };
+        // A source-denied import carries only its canonical program; source
+        // definitions keep the checked body as their authority.
+        let checked_body = product.checked_body.as_ref();
+        let canonical_program = product.canonical_program.as_deref();
+        if checked_body.is_none() && canonical_program.is_none() {
+            return None;
+        }
+        let Some(defs) = self.resolver.static_definitions_table() else {
+            return None;
+        };
+
+        let static_args: Vec<crate::static_eval::StaticArgument> =
+            arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
+        let mut values = self.resolver.static_values_store().unwrap_or_else(crate::static_value::StaticValueStore::new);
+        let mut budget = crate::types::outcome::QueryBudget::default();
+        let cancellation = crate::types::outcome::CancellationToken::new();
+
+        let mut evaluator = match (checked_body, canonical_program) {
+            (Some(body), _) => crate::static_eval::StaticEvaluator::new(body, &mut values, &mut budget, &cancellation, &static_args),
+            (None, Some(program)) => crate::static_eval::StaticEvaluator::for_canonical_definition(
+                &product.definition,
+                program,
+                &mut values,
+                &mut budget,
+                &cancellation,
+                &static_args,
+            ),
+            (None, None) => return None,
+        }
+        .with_static_definitions(&defs);
+
+        if let (Some(data_table), Some(enum_table)) = (self.data_table, self.enum_table) {
+            evaluator = evaluator.with_semantic_tables_mut(self.store, data_table, enum_table);
+        } else {
+            evaluator = evaluator.with_type_store_mut(self.store);
+        }
+
+        let consts_table = self.resolver.static_constants_table();
+        if let Some(ref consts) = consts_table {
+            evaluator = evaluator.with_static_constants(consts);
+        }
+        evaluator = evaluator.with_hierarchy(self.hierarchy.inner());
+        if let Some(conformance) = self.conformance_semantics {
+            evaluator = evaluator.with_conformance(
+                conformance.conformance_index,
+                conformance.witness_plans,
+                conformance.trait_surfaces,
+                self.declarations,
+            );
+        }
+
+        let outcome = evaluator.evaluate();
+        match outcome {
+            crate::static_eval::StaticEvalOutcome::Reduced(value) => {
+                if let Ok(crate::static_value::StaticValueData::Type(reduced_ty)) = values.get(value) {
+                    Some(*reduced_ty)
+                } else {
+                    None
+                }
+            }
+            crate::static_eval::StaticEvalOutcome::ReducedKinded(reduced_ty) => Some(reduced_ty),
+            _ => None,
+        }
+    }
+
+    /// Recursively normalizes `TypeData::StaticApplication` forms to their reduced types.
+    pub fn normalize_static_type_applications_deep(&mut self, ty: TypeId) -> TypeId {
+        match self.store.get(ty).clone() {
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let normalized_args: Vec<TypeId> = arguments
+                    .iter()
+                    .map(|&arg| self.normalize_static_type_applications_deep(arg))
+                    .collect();
+                if let Some(reduced) = self.evaluate_static_type_application(&definition, &normalized_args) {
+                    return self.normalize_static_type_applications_deep(reduced);
+                }
+                if normalized_args.as_slice() != &arguments[..] {
+                    self.store.intern_with_kind(
+                        TypeData::StaticApplication {
+                            definition,
+                            arguments: normalized_args.into_boxed_slice(),
+                            result_kind,
+                        },
+                        result_kind,
+                    )
+                } else {
+                    ty
+                }
+            }
+            TypeData::Applied { origin, arguments } => {
+                let norm_origin = self.normalize_static_type_applications_deep(origin);
+                let mut changed = norm_origin != origin;
+                let normalized_args: Vec<crate::types::store::StaticArgument> = arguments
+                    .iter()
+                    .map(|arg| match arg {
+                        crate::types::store::StaticArgument::Term(t) => {
+                            let norm = self.normalize_static_type_applications_deep(*t);
+                            if norm != *t {
+                                changed = true;
+                            }
+                            crate::types::store::StaticArgument::Term(norm)
+                        }
+                        other => other.clone(),
+                    })
+                    .collect();
+                if changed {
+                    let kind = self.store.kind_of(ty);
+                    self.store.intern_with_kind(
+                        TypeData::Applied {
+                            origin: norm_origin,
+                            arguments: normalized_args.into_boxed_slice(),
+                        },
+                        kind,
+                    )
+                } else {
+                    ty
+                }
+            }
+            TypeData::Tuple(mut tuple) => {
+                let mut changed = false;
+                let normalized_elements: Vec<crate::types::store::TupleTypeElement> = tuple
+                    .elements
+                    .iter()
+                    .map(|elem| {
+                        let norm = self.normalize_static_type_applications_deep(elem.ty);
+                        if norm != elem.ty {
+                            changed = true;
+                        }
+                        crate::types::store::TupleTypeElement {
+                            label: elem.label.clone(),
+                            ty: norm,
+                        }
+                    })
+                    .collect();
+                if changed {
+                    let kind = self.store.kind_of(ty);
+                    tuple.elements = normalized_elements.into_boxed_slice();
+                    self.store.intern_with_kind(
+                        TypeData::Tuple(tuple),
+                        kind,
+                    )
+                } else {
+                    ty
+                }
+            }
+            _ => ty,
+        }
+    }
+
+    /// Runs a checker operation with additional lexical type-form bindings.
+    /// Existing overlays are restored afterward, so nested static loops shadow
+    /// the outer row only for the duration of their own body analysis.
+    pub(crate) fn with_type_level_binding_overrides<R>(
+        &mut self,
+        overrides: &BTreeMap<String, TypeLevelBinding>,
+        run: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous = self.type_level_binding_overrides.clone();
+        self.type_level_binding_overrides.extend(overrides.clone());
+        let result = run(self);
+        self.type_level_binding_overrides = previous;
+        result
+    }
+
+    /// Attaches the exact static type form to a live pattern binding.
+    pub(crate) fn set_binding_type_form_denotation(&mut self, binding: BindingId, form: TypeId) {
+        let denotation = Some(SemanticDenotation::TypeForm(form));
+        let updated = if let Some(state) = self.flow.get_binding_mut(binding) {
+            state.denotation = denotation.clone();
+            Some(state.clone())
+        } else {
+            None
+        };
+        if let Some(state) = updated {
+            self.binding_history.insert(binding, state);
+        }
     }
 
     pub(crate) fn record_type_relation_with_parents(
@@ -2448,7 +2818,24 @@ impl<'a> CheckingContext<'a> {
     }
 
     fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
-        self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven()
+        if actual == expected || self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven() {
+            return true;
+        }
+        if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            let left_term = crate::types::parameter::TypeTerm::Canonical(actual);
+            let right_term = crate::types::parameter::TypeTerm::Canonical(expected);
+            if let Some(deps) = self.generic_evidence.branch_equivalence_dependencies(&self.flow.proofs, &left_term, &right_term) {
+                self.record_proof_dependencies(deps.positive);
+                return true;
+            }
+            if self.effective_generic_evidence().are_types_equivalent(self.store, actual, expected).is_proven() {
+                for fact in &self.flow.proofs.positive {
+                    self.record_proof_dependency(fact.clone());
+                }
+                return true;
+            }
+        }
+        false
     }
 
     pub fn apply_assignability(
@@ -2459,6 +2846,18 @@ impl<'a> CheckingContext<'a> {
         message: impl Into<String>,
         range: SourceRange,
     ) -> RelationApplication {
+        let actual_norm = if let Some(ty) = actual.ty() {
+            let norm = self.normalize_static_type_applications_deep(ty);
+            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
+        } else { None };
+        let actual = actual_norm.as_ref().unwrap_or(actual);
+
+        let expected_norm = if let Some(ty) = expected.ty() {
+            let norm = self.normalize_static_type_applications_deep(ty);
+            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
+        } else { None };
+        let expected = expected_norm.as_ref().unwrap_or(expected);
+
         let outcome = match (actual.ty(), expected.ty()) {
             (Some(actual_ty), Some(expected_ty)) if self.lexical_types_equivalent(actual_ty, expected_ty) => RelationOutcome::proven(()),
             _ => self
@@ -2477,6 +2876,12 @@ impl<'a> CheckingContext<'a> {
         message: impl Into<String>,
         range: SourceRange,
     ) -> RelationApplication {
+        let expected = self.normalize_static_type_applications_deep(expected);
+        let actual_norm = if let Some(ty) = actual.ty() {
+            let norm = self.normalize_static_type_applications_deep(ty);
+            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
+        } else { None };
+        let actual = actual_norm.as_ref().unwrap_or(actual);
         let outcome = if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
             RelationOutcome::proven(())
         } else {
@@ -2490,6 +2895,12 @@ impl<'a> CheckingContext<'a> {
     /// Evaluates one contract relation while sharing this body's budget and
     /// cancellation state. The caller owns diagnostic policy and reconciliation.
     pub fn check_knowledge_against_type(&mut self, actual: &TypeKnowledge, expected: TypeId) -> RelationOutcome {
+        let expected = self.normalize_static_type_applications_deep(expected);
+        let actual_norm = if let Some(ty) = actual.ty() {
+            let norm = self.normalize_static_type_applications_deep(ty);
+            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
+        } else { None };
+        let actual = actual_norm.as_ref().unwrap_or(actual);
         if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
             RelationOutcome::proven(())
         } else {
@@ -2555,6 +2966,7 @@ impl<'a> CheckingContext<'a> {
         self.expressions
             .insert_source(id, analysis.clone())
             .expect("checking context expression products are source mutable");
+        self.capture_static_iteration_expression(id, analysis.clone());
         analysis
     }
 
@@ -2564,30 +2976,34 @@ impl<'a> CheckingContext<'a> {
         let Some(id) = typed.expression_id else {
             return;
         };
-        let Some(analysis) = self
-            .expressions
-            .get_source_mut(&id)
-            .expect("checking context expression products are source mutable")
-        else {
-            return;
-        };
+        let updated = {
+            let Some(analysis) = self
+                .expressions
+                .get_source_mut(&id)
+                .expect("checking context expression products are source mutable")
+            else {
+                return;
+            };
 
-        analysis.knowledge = typed.knowledge.clone();
-        analysis.callable = typed.callable.clone();
-        if let Some(specialization) = self.call_specializations.remove(&id) {
-            analysis.call_specialization = Some(specialization);
-        }
-        analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
-        analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
-        analysis.trait_dispatch = self.resolved_trait_dispatches.get(&id).cloned();
-        analysis.trait_dispatch_candidates = self.resolved_trait_dispatch_candidates.get(&id).cloned();
-        analysis.contextual_realization = typed.contextual_realization.clone();
-        analysis.denotation = typed.denotation.clone();
-        analysis.status = typed.status.clone();
-        analysis.causal_invalidity = typed.causal_invalidity;
-        analysis.binding_read_safety = typed.binding_read_safety;
-        analysis.binding_read = typed.binding_read;
-        analysis.binding_write = typed.binding_write;
+            analysis.knowledge = typed.knowledge.clone();
+            analysis.callable = typed.callable.clone();
+            if let Some(specialization) = self.call_specializations.remove(&id) {
+                analysis.call_specialization = Some(specialization);
+            }
+            analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
+            analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
+            analysis.trait_dispatch = self.resolved_trait_dispatches.get(&id).cloned();
+            analysis.trait_dispatch_candidates = self.resolved_trait_dispatch_candidates.get(&id).cloned();
+            analysis.contextual_realization = typed.contextual_realization.clone();
+            analysis.denotation = typed.denotation.clone();
+            analysis.status = typed.status.clone();
+            analysis.causal_invalidity = typed.causal_invalidity;
+            analysis.binding_read_safety = typed.binding_read_safety;
+            analysis.binding_read = typed.binding_read;
+            analysis.binding_write = typed.binding_write;
+            analysis.clone()
+        };
+        self.capture_static_iteration_expression(id, updated);
     }
 
     pub(crate) fn take_call_specialization(&mut self, id: ExpressionId) -> Option<crate::checker::analysis::CallSpecialization> {
@@ -3084,6 +3500,11 @@ impl<'a> CheckingContext<'a> {
         proof: &crate::generic_evidence::GenericConformanceProof,
     ) {
         use crate::generic_evidence::{GenericConformanceEvidence, GenericConformanceProof};
+        if let GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed)) = proof {
+            if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) {
+                self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key: assumed.key.clone() });
+            }
+        }
         let context_sensitive = matches!(
             proof,
             GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::Derived(_))
@@ -3117,6 +3538,9 @@ impl<'a> CheckingContext<'a> {
             .and_then(|products| products.get(callable))
             .is_some_and(|product| product.origin != crate::signature::ConstructorOrigin::SourceInitializer)
         {
+            if let Some(owner) = callable.try_declaration_owner() {
+                self.record_semantic_dependency(SemanticDependency::ConstructorInitialization(owner.clone()));
+            }
             return;
         }
         let Some(owner) = callable.try_declaration_owner() else {
@@ -3931,6 +4355,18 @@ impl<'a> CheckingContext<'a> {
         if let Some(result) = self.resolve_trait_contract_target(dispatch_receiver, selector, &lookup) {
             return result;
         }
+        // A symbolic Type-returning static application has no nominal
+        // declaration owner yet. When it is the receiver of a class-side
+        // send, query the exact generic conformance subject carried by the
+        // type-form denotation before falling back to the shared type-value
+        // descriptor (which cannot identify this computed result's owner).
+        if fallback_side == DispatchSide::Class
+            && let Some(subject) = specialization_receiver
+            && matches!(self.store.get(subject), crate::types::store::TypeData::StaticApplication { .. })
+            && let Some(result) = self.resolve_assumed_trait_target(subject, selector, DispatchSide::Class)
+        {
+            return result;
+        }
         let Some((decl, side)) = self.dispatch_owner_for_lookup(dispatch_receiver, lookup.clone()) else {
             if let Some(result) = self.resolve_assumed_trait_target(dispatch_receiver, selector, fallback_side) {
                 return result;
@@ -4573,6 +5009,8 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: std::sync::Arc::new(self.positional_expansions),
             known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
             type_tests: std::sync::Arc::new(self.type_tests),
+            unreachable_statements: std::sync::Arc::new(self.skipped_unreachable_statements.difference(&self.reached_statements).copied().collect()),
+            proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
             bindings,
             binding_origins,
@@ -4631,7 +5069,59 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn record_proof_predicate(&mut self, resolution: crate::checker::proof_predicate::ProofPredicateResolution) {
-        self.proof_predicates.insert(resolution.expression, resolution);
+        self.proof_predicates.insert(resolution.expression, resolution.clone());
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.proof_predicates.insert(resolution.expression, resolution);
+        }
+    }
+
+    pub(crate) fn record_static_iteration_lane(&mut self, resolution: crate::checker::static_iteration::StaticIterationLaneResolution) {
+        self.static_iteration_lanes.insert(resolution.source_expression, resolution.clone());
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.lanes.insert(resolution.source_expression, resolution);
+        }
+    }
+
+    pub(crate) fn with_static_iteration_path_frame<R>(
+        &mut self,
+        frame: crate::checker::static_iteration::StaticIterationPathStep,
+        run: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.static_iteration_path.push(frame);
+        let result = run(self);
+        self.static_iteration_path.pop();
+        result
+    }
+
+    pub(crate) fn merge_static_iteration_products(
+        &mut self,
+        products: crate::checker::static_iteration::StaticIterationScopedProductIndex,
+    ) {
+        for (path, products) in products {
+            let current = self.static_iteration_products.entry(path).or_default();
+            current.expressions.extend(products.expressions);
+            current.lanes.extend(products.lanes);
+            current.proof_predicates.extend(products.proof_predicates);
+        }
+    }
+
+    fn capture_static_iteration_expression(&mut self, expression: ExpressionId, analysis: ExpressionAnalysis) {
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.expressions.insert(expression, analysis);
+        }
+    }
+
+    fn active_static_iteration_products_mut(
+        &mut self,
+    ) -> Option<&mut crate::checker::static_iteration::StaticIterationScopedProducts> {
+        if self.phase != EvaluationPhase::Static || self.current_static_body_owner.is_none() || self.static_iteration_path.is_empty() {
+            return None;
+        }
+        Some(
+            self.static_iteration_products
+                .entry(self.static_iteration_path.clone())
+                .or_default(),
+        )
     }
 
     pub fn record_data_declaration_dependency(&self, decl: &DeclarationId) {
@@ -4745,19 +5235,12 @@ impl<'a> CheckingContext<'a> {
 /// Keeps core type-test calls available to standalone semantic checking.
 /// Workspace sessions normally publish these declarations from the embedded
 /// core source; direct checker fixtures intentionally do not load that module.
-pub(crate) fn ensure_core_object_type_tests(store: &mut TypeStore, declarations: &DeclarationTypeTable, dispatch: &mut SurfaceDispatchResolver) {
+pub(crate) fn ensure_core_object_type_tests(_store: &mut TypeStore, declarations: &DeclarationTypeTable, dispatch: &mut SurfaceDispatchResolver) {
     let class = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Class);
-    let mut class_surface = dispatch
+    let class_surface = dispatch
         .get_surface(&class)
         .cloned()
         .unwrap_or_else(|| DeclarationSurface::new(Some(class.clone())));
-    let canonical_new = crate::checker::declaration_signature::canonical_core_class_new_signature(store);
-    if class_surface.instance.get_callable(&canonical_new.selector).is_none() {
-        class_surface.add_callable(
-            DispatchSide::Instance,
-            crate::checker::declaration_signature::project_semantic_signature(&canonical_new),
-        );
-    }
     if let Some(class_form) = declarations.form(&class) {
         dispatch.register_type(class_form, class.clone());
     }

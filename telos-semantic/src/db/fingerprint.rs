@@ -551,6 +551,9 @@ fn hash_type_alias_info(info: &TypeAliasInfo, digest: &impl IdentityDigest, hash
         }
         None => 0u8.hash(hasher),
     }
+    // `structural_form` is display text; a lambda prints without its body, so the
+    // canonical form itself must participate or body edits would go unnoticed.
+    digest.hash_ty(info.form, hasher);
     info.structural_form.hash(hasher);
     info.dependencies.len().hash(hasher);
     hash_sorted_slice_without_allocation(&info.dependencies, hasher);
@@ -627,6 +630,15 @@ fn hash_member_surface(surface: &crate::surface::MemberSurface, include_provenan
         selector.hash(hasher);
         hash_dispatch_callable_signature(signature, include_provenance, identity, hasher);
         surface.callable_visibility.get(selector).copied().unwrap_or_default().hash(hasher);
+    });
+
+    // Stored-property relationships (backing field, accessor ids, backing origin)
+    // are semantic: editing the backing storage must invalidate the surface even
+    // when the projected accessor signatures stay identical.
+    surface.stored_properties.len().hash(hasher);
+    for_each_surface_entry(&surface.stored_properties, |name, product| {
+        name.hash(hasher);
+        product.hash(hasher);
     });
 }
 
@@ -1254,7 +1266,13 @@ pub(crate) fn hash_generic_conformance_evidence(
         crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed) => {
             1u8.hash(hasher);
             identity.generic_conformance_key(&assumed.key).hash(hasher);
-            assumed.owner.hash(hasher);
+            match &assumed.origin {
+                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } => owner.hash(hasher),
+                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression } => {
+                    "proof-condition".hash(hasher);
+                    expression.hash(hasher);
+                }
+            }
         }
         crate::generic_evidence::GenericConformanceEvidence::Derived(derived) => {
             2u8.hash(hasher);
@@ -1921,6 +1939,41 @@ pub fn declaration_surface_product_fingerprint(surface: &DeclarationSurface, sto
     finish_product(hasher)
 }
 
+/// Computes the product fingerprint of a declaration surface together with the
+/// full canonical signatures of its stored-property accessors.
+///
+/// The surface alone hashes only the dispatch *projection* of each accessor, so
+/// two different full signatures can share a projection. The generated accessor
+/// identities are exactly the getter and setter ids recorded by
+/// `surface.stored_properties`; `signature_of` resolves each of them. A missing
+/// signature digests as an absent marker, so an incomplete aggregate can never
+/// agree with a complete live product.
+pub fn declaration_surface_with_generated_product_fingerprint<'a>(
+    surface: &DeclarationSurface,
+    signature_of: impl Fn(&crate::identity::CallableId) -> Option<&'a CallableSemanticSignature>,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let identity = PortableIdentity::new(store);
+    let mut hasher = StableHasher::new();
+    hash_declaration_surface(surface, false, &identity, &mut hasher);
+    for (tag, member) in [(0u8, &surface.instance), (1u8, &surface.class)] {
+        tag.hash(&mut hasher);
+        for_each_surface_entry(&member.stored_properties, |_, product| {
+            for accessor in std::iter::once(&product.getter).chain(product.setter.iter()) {
+                accessor.hash(&mut hasher);
+                match signature_of(accessor) {
+                    Some(signature) => {
+                        1u8.hash(&mut hasher);
+                        callable_signature_product_fingerprint(signature, store).hash(&mut hasher);
+                    }
+                    None => 0u8.hash(&mut hasher),
+                }
+            }
+        });
+    }
+    finish_product(hasher)
+}
+
 /// Computes the source-sensitive input identity of a callable semantic signature.
 ///
 /// Types are digested by meaning through `store`, so the identity is
@@ -2388,6 +2441,7 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     hash_positional_expansions(&analysis.positional_expansions, identity, &mut hasher);
     hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, &mut hasher);
     hash_type_tests(&analysis.type_tests, identity, &mut hasher);
+    hash_callable_proof_predicates(&analysis.proof_predicates, identity, &mut hasher);
     hash_sequence_literals(&analysis.sequence_literals, identity, &mut hasher);
     hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
     hash_family_application_resolutions(&analysis.family_applications, identity, &mut hasher);
@@ -2412,6 +2466,36 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     // `dependency_fingerprint` is assigned from this fingerprint after
     // computation. Hashing it would make the product definition recursive.
     finish_product(hasher)
+}
+
+fn hash_callable_proof_predicates(
+    predicates: &crate::checker::proof_predicate::ProofPredicateResolutionIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    predicates.len().hash(hasher);
+    for (expression, predicate) in predicates {
+        expression.hash(hasher);
+        predicate.expression.hash(hasher);
+        hash_range(predicate.range, hasher);
+        match &predicate.goal {
+            crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                0u8.hash(hasher);
+                identity.ty(*left).hash(hasher);
+                identity.ty(*right).hash(hasher);
+            }
+            crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                1u8.hash(hasher);
+                identity.ty(*lower).hash(hasher);
+                identity.ty(*upper).hash(hasher);
+            }
+            crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                2u8.hash(hasher);
+                identity.generic_conformance_key(key).hash(hasher);
+            }
+        }
+        identity.ty(predicate.result_type).hash(hasher);
+    }
 }
 
 /// Hashes the semantic content of one expression analysis.
@@ -3935,6 +4019,30 @@ fn hash_operational_node(
             5u8.hash(hasher);
             semantic.ty(*ty)?.hash(hasher);
         }
+        N::ProofPredicate { goal, result_type } => {
+            24u8.hash(hasher);
+            semantic.ty(*result_type)?.hash(hasher);
+            let mut goal_hash = telos_type_meta::fingerprint::FingerprintBuilder::new();
+            match goal {
+                crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                    goal_hash.write_u8(0);
+                    let left = semantic.ty(*left)?;
+                    let right = semantic.ty(*right)?;
+                    goal_hash.write_fingerprint(left.min(right));
+                    goal_hash.write_fingerprint(left.max(right));
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                    goal_hash.write_u8(1);
+                    goal_hash.write_fingerprint(semantic.ty(*lower)?);
+                    goal_hash.write_fingerprint(semantic.ty(*upper)?);
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                    goal_hash.write_u8(2);
+                    semantic.conformance(key, &mut goal_hash)?;
+                }
+            }
+            goal_hash.finish().hash(hasher);
+        }
         N::Binary { op, left, right } => {
             6u8.hash(hasher);
             op.hash(hasher);
@@ -4167,6 +4275,7 @@ pub fn checked_static_body_product_fingerprint(
         match_resolutions,
         pattern_site_resolutions,
         static_iteration_lanes,
+        static_iteration_products,
         proof_predicates,
         local_proof_graph,
         parameter_bindings,
@@ -4294,6 +4403,16 @@ pub fn checked_static_body_product_fingerprint(
                 identity.type_knowledge(item).hash(hasher);
             }
         }
+        match &lane.item_type_forms {
+            Some(forms) => {
+                1u8.hash(hasher);
+                forms.len().hash(hasher);
+                for form in forms.iter() {
+                    identity.ty(*form).hash(hasher);
+                }
+            }
+            None => 0u8.hash(hasher),
+        }
     }
     proof_predicates.len().hash(hasher);
     for (expression, predicate) in proof_predicates.iter() {
@@ -4317,6 +4436,92 @@ pub fn checked_static_body_product_fingerprint(
             }
         }
         identity.ty(predicate.result_type).hash(hasher);
+    }
+
+    static_iteration_products.len().hash(hasher);
+    for (path, products) in static_iteration_products.iter() {
+        path.len().hash(hasher);
+        for frame in path {
+            frame.source_expression.hash(hasher);
+            frame.item_index.hash(hasher);
+        }
+        products.expressions.len().hash(hasher);
+        for (expression_id, expression) in &products.expressions {
+            hash_range(expression.range, hasher);
+            hash_expression_analysis(expression_id, expression, &[], &identity, hasher);
+        }
+        products.lanes.len().hash(hasher);
+        for (expression, lane) in &products.lanes {
+            expression.hash(hasher);
+            lane.source_expression.hash(hasher);
+            hash_range(lane.source_range, hasher);
+            identity.ty(lane.source_type).hash(hasher);
+            match &lane.mode {
+                crate::checker::static_iteration::StaticIterationMode::PackValues => 0u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::TypePackTerms => 1u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::OrderedProductValues { origin } => {
+                    2u8.hash(hasher);
+                    origin.hash(hasher);
+                }
+                crate::checker::static_iteration::StaticIterationMode::OrderedProductTypes { origin } => {
+                    3u8.hash(hasher);
+                    origin.hash(hasher);
+                }
+                crate::checker::static_iteration::StaticIterationMode::UnorderedProductValues => 4u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::UnorderedProductFields => 5u8.hash(hasher),
+                crate::checker::static_iteration::StaticIterationMode::ReflectedPack => 6u8.hash(hasher),
+            }
+            match &lane.item_domain {
+                crate::checker::static_iteration::StaticIterationItemDomain::Uniform(item) => {
+                    0u8.hash(hasher);
+                    identity.type_knowledge(item).hash(hasher);
+                }
+                crate::checker::static_iteration::StaticIterationItemDomain::FiniteExact(items) => {
+                    1u8.hash(hasher);
+                    items.len().hash(hasher);
+                    for item in items.iter() {
+                        identity.type_knowledge(item).hash(hasher);
+                    }
+                }
+                crate::checker::static_iteration::StaticIterationItemDomain::Unknown(item) => {
+                    2u8.hash(hasher);
+                    identity.type_knowledge(item).hash(hasher);
+                }
+            }
+            match &lane.item_type_forms {
+                Some(forms) => {
+                    1u8.hash(hasher);
+                    forms.len().hash(hasher);
+                    for form in forms.iter() {
+                        identity.ty(*form).hash(hasher);
+                    }
+                }
+                None => 0u8.hash(hasher),
+            }
+        }
+        products.proof_predicates.len().hash(hasher);
+        for (expression, predicate) in &products.proof_predicates {
+            expression.hash(hasher);
+            predicate.expression.hash(hasher);
+            hash_range(predicate.range, hasher);
+            match &predicate.goal {
+                crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                    0u8.hash(hasher);
+                    identity.ty(*left).hash(hasher);
+                    identity.ty(*right).hash(hasher);
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                    1u8.hash(hasher);
+                    identity.ty(*lower).hash(hasher);
+                    identity.ty(*upper).hash(hasher);
+                }
+                crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                    2u8.hash(hasher);
+                    identity.generic_conformance_key(key).hash(hasher);
+                }
+            }
+            identity.ty(predicate.result_type).hash(hasher);
+        }
     }
 
     parameter_bindings.len().hash(hasher);
@@ -4968,6 +5173,14 @@ fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &
             8u8.hash(hasher);
             expected.hash(hasher);
             actual.hash(hasher);
+        }
+        E::MissingStaticDefinition(id) => {
+            21u8.hash(hasher);
+            id.hash(hasher);
+        }
+        E::MissingCanonicalStaticProgram(id) => {
+            22u8.hash(hasher);
+            id.hash(hasher);
         }
         E::UnsupportedOperation(id) => {
             9u8.hash(hasher);

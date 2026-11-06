@@ -3,6 +3,8 @@
 //! A `Result` represents either success (`Result::Ok(T)`) or failure (`Result::Error(E)`). It is
 //! the standard mechanism for recoverable error propagation in Telos.
 
+from universe.errors.error import UnwrapError
+
 /// Represents the outcome of an operation that may succeed or fail.
 ///
 /// A `Result<T, E>` is either `Ok(value)`, containing a successful value of
@@ -296,7 +298,7 @@ impl<T, E> Result<T, E> {
     /// @returns The error carried by `Error`.
     unwrapErr -> E {
         match self {
-            Result::Ok(_) => Error.new().raise()
+            Result::Ok(_) => Error().raise()
             Result::Error(error) => error
         }
     }
@@ -354,7 +356,7 @@ impl<T, E> Result<T, E> {
     expect(_ message: String) -> T {
         match self {
             Result::Ok(value) => value
-            Result::Error(error) => UnwrapError.new(message, error).raise()
+            Result::Error(error) => UnwrapError(message, error).raise()
         }
     }
 
@@ -370,7 +372,7 @@ impl<T, E> Result<T, E> {
     /// @returns The error carried by `Error`.
     expectErr(_ message: String) -> E {
         match self {
-            Result::Ok(value) => UnwrapError.new(message, value).raise()
+            Result::Ok(value) => UnwrapError(message, value).raise()
             Result::Error(error) => error
         }
     }

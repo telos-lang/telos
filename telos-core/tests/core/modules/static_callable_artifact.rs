@@ -187,6 +187,36 @@ fn assert_version_core_artifact(world: &SemanticWorldV4) {
     }
 }
 
+fn contains_proof_predicate(op: &telos_compiler_artifact::semantic::operational::OperationalOpV1) -> bool {
+    use telos_compiler_artifact::semantic::operational::OperationalOpV1 as Op;
+    match op {
+        Op::ProofPredicate { .. } => true,
+        Op::WriteLocal { value, .. } | Op::Unary { operand: value, .. } | Op::MemberProjection { target: value, .. }
+        | Op::ComponentProjection { target: value, .. } => contains_proof_predicate(value),
+        Op::Binary { left, right, .. } => contains_proof_predicate(left) || contains_proof_predicate(right),
+        Op::StaticApplication { arguments, .. } | Op::StaticConstruction { arguments, .. } | Op::Sequence { elements: arguments, .. }
+        | Op::Tuple { elements: arguments } => arguments.iter().any(contains_proof_predicate),
+        Op::If { condition, then_branch, else_branch } => {
+            contains_proof_predicate(condition)
+                || contains_proof_predicate(then_branch)
+                || else_branch.as_deref().is_some_and(contains_proof_predicate)
+        }
+        Op::Block { statements, result, .. } => {
+            statements.iter().any(contains_proof_predicate) || result.as_deref().is_some_and(contains_proof_predicate)
+        }
+        Op::Return { value } => value.as_deref().is_some_and(contains_proof_predicate),
+        Op::Call { receiver, arguments, .. } => {
+            receiver.as_deref().is_some_and(contains_proof_predicate) || arguments.iter().any(contains_proof_predicate)
+        }
+        Op::While { condition, body } => contains_proof_predicate(condition) || contains_proof_predicate(body),
+        Op::Match { scrutinee, arms } => {
+            contains_proof_predicate(scrutinee) || arms.iter().any(|arm| contains_proof_predicate(&arm.body))
+        }
+        Op::Constant { .. } | Op::ReadParameter { .. } | Op::ReadLocal { .. } | Op::TypeForm { .. } | Op::ReadStaticConstant { .. }
+        | Op::ReadReceiver | Op::Break | Op::Continue | Op::Raise => false,
+    }
+}
+
 #[test]
 fn imported_generic_runtime_call_preserves_owner_and_method_evidence_slots() {
     let limits = ValidationLimits::default();
@@ -349,6 +379,88 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
         "the source-free runtime binding must not degrade to an unresolved name: {:?}",
         runtime_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn open_proof_resolver_specializes_from_source_denied_provider_artifact() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "proofprovider",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            (
+                "api.telos",
+                r#"
+trait ProductLaw<Rhs: Type> { type Output }
+impl ProductLaw<String> for Int { type Output = Bool }
+
+type Product<A: Type, B: Type>: Type {
+  if Conforms<A, ProductLaw<B>> {
+    return (<A as ProductLaw<B>>::Output)
+  }
+  throw Error.new("MissingProductLaw")
+}
+
+export ProductLaw, Product
+"#,
+            ),
+            ("main.telos", ""),
+        ],
+    );
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("provider publishes its open static resolver");
+    let provider_world = semantic_world(&provider_artifact.bytes, &limits);
+    let product = provider_world
+        .static_definitions
+        .iter()
+        .find(|definition| definition.id.path.last().is_some_and(|part| part.as_ref() == "Product"))
+        .expect("provider artifact retains Product's canonical static definition");
+    assert_eq!(product.signature.parameters.len(), 2, "provider publishes Product as an open two-parameter resolver");
+    assert!(
+        contains_proof_predicate(&product.canonical_program.root),
+        "provider's portable resolver program must retain its conformance proof goal"
+    );
+
+    std::fs::remove_dir_all(provider.join("src")).expect("deny provider source before consumer compilation");
+    assert!(!provider.join("src").exists(), "consumer compilation has no provider source tree");
+
+    let consumer_source = r#"
+from proofprovider.api import Product
+
+const answer: Product<Int, String> = true
+System.print(answer)
+"#;
+    let consumer = package(
+        &root,
+        "proofconsumer",
+        &["proofprovider"],
+        &[(".telos", "expose .main\n"), ("main.telos", consumer_source)],
+    );
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("consumer specializes the provider's open proof goal and associated projection from artifact data");
+    let consumer_world = semantic_world(&consumer_artifact.bytes, &limits);
+    let answer = consumer_world
+        .static_constants
+        .iter()
+        .find(|constant| constant.symbol.name.as_ref() == "answer")
+        .expect("consumer artifact publishes its checked answer constant");
+    let answer_type = answer.result_type.expect("answer retains its checked result type");
+    assert_eq!(nominal_name(&consumer_world, answer_type), "Bool", "Product<Int, String> resolves through the imported law projection");
+
+    std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer source before loading");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free consumer over source-free resolver provider");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-free proof-resolver package chain");
+    assert_eq!(captured.bytes(), b"true\n", "the specialized Bool result is available without provider source");
 }
 
 #[test]

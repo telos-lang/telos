@@ -73,7 +73,7 @@ fn measure_runtime_project(scratch: &Path, package: &str, namespace: &str) -> Pa
 }
 
 /// Every runtime case in `packages/measure/tests/runtime`; each must report one `pass` record.
-const MEASURE_RUNTIME_CASES: usize = 49;
+const MEASURE_RUNTIME_CASES: usize = 52;
 
 fn assert_measure_runtime_cases_pass(output: &str, consumer: &str) {
     assert!(!output.contains("##archon-test\tfail\t"), "{consumer} reported a failed measure case: {output}");

@@ -548,7 +548,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(User.new())
+        let b = Box(User())
         Consumer.run(b)
     }
 }
@@ -591,7 +591,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Unprintable.new())
+        let b = Box(Unprintable())
         Consumer.run(b)
     }
 }
@@ -637,7 +637,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Box.new(User.new()))
+        let b = Box(Box(User()))
         Consumer.run(b)
     }
 }
@@ -683,7 +683,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Box.new(Box.new(User.new())))
+        let b = Box(Box(Box(User())))
         Consumer.run(b)
     }
 }
@@ -778,7 +778,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let p = Pair.new(User1.new(), User2.new())
+        let p = Pair(User1(), User2())
         Consumer.run(p)
     }
 }
@@ -1030,7 +1030,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new("hello")
+        let b = Box("hello")
         Consumer.run(b)
     }
 }
@@ -1071,7 +1071,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(42)
+        let b = Box(42)
         Consumer.run(b)
     }
 }
@@ -1123,7 +1123,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(IntSeq.new())
+        let b = Box(IntSeq())
         Consumer.run(b)
     }
 }
@@ -1167,7 +1167,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Dog.new())
+        let b = Box(Dog())
         Consumer.run(b)
     }
 }
@@ -1211,7 +1211,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Rock.new())
+        let b = Box(Rock())
         Consumer.run(b)
     }
 }
@@ -1265,7 +1265,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Dog.new())
+        let b = Box(Dog())
         Consumer.run(b)
     }
 }
@@ -1373,7 +1373,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(StrSeq.new())
+        let b = Box(StrSeq())
         Consumer.run(b)
     }
 }
@@ -1545,7 +1545,7 @@ class Discharger {
 
 class Main {
     Self.run() -> String {
-        let b = P.Box.new(P.User.new())
+        let b = P.Box(P.User())
         Discharger.display(b)
     }
 }
@@ -1655,7 +1655,7 @@ class Discharger {
 
 class Main {
     Self.run() -> String {
-        let b = Box.new(User.new())
+        let b = Box(User())
         Discharger.display(b)
     }
 }
@@ -1693,7 +1693,7 @@ class Discharger {
 
 class Main {
     Self.run() -> String {
-        let b = Box.new(User.new())
+        let b = Box(User())
         Discharger.display(b)
     }
 }
@@ -1758,7 +1758,7 @@ class Discharger {
 
 class Main {
     Self.run() -> String {
-        let b = Box.new(User.new())
+        let b = Box(User())
         Discharger.display(b)
     }
 }
@@ -1803,7 +1803,7 @@ class Discharger {
 
 class Main {
     Self.run() -> String {
-        let b = Box.new(User.new())
+        let b = Box(User())
         Discharger.display(b)
     }
 }
@@ -1891,7 +1891,7 @@ impl<T> Printable for Box<T>
 
 #[test]
 fn cv63_cold_and_incremental_parity() {
-    let source_a = "trait Printable {\n  render() -> String\n}\nclass User {}\nimpl Printable for User {\n  render() -> String { \"user\" }\n}\nclass Box<T> {\n  _value: T\n  init Self(_ v: T) {\n    _value = v\n  }\n}\nimpl<T> Printable for Box<T>\n  where T |= Printable\n{\n  render() -> String { \"box\" }\n}\nclass Discharger {\n  Self.display<T>(_ item: T) -> String\n    where T |= Printable\n  {\n    item.render()\n  }\n}\nclass Main {\n  Self.run() -> String {\n    let b = Box.new(User.new())\n    Discharger.display(b)\n  }\n}\n";
+    let source_a = "trait Printable {\n  render() -> String\n}\nclass User {}\nimpl Printable for User {\n  render() -> String { \"user\" }\n}\nclass Box<T> {\n  _value: T\n  init Self(_ v: T) {\n    _value = v\n  }\n}\nimpl<T> Printable for Box<T>\n  where T |= Printable\n{\n  render() -> String { \"box\" }\n}\nclass Discharger {\n  Self.display<T>(_ item: T) -> String\n    where T |= Printable\n  {\n    item.render()\n  }\n}\nclass Main {\n  Self.run() -> String {\n    let b = Box(User())\n    Discharger.display(b)\n  }\n}\n";
 
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join(".telos"), "").unwrap();
@@ -1971,7 +1971,7 @@ class Consumer {
 
 class Probe {
     Self.run() -> String {
-        let b = Box.new(Unprintable.new())
+        let b = Box(Unprintable())
         Consumer.run(b)
     }
 }

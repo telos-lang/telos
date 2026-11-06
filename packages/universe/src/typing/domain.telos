@@ -1,5 +1,7 @@
 //! Kinds and binder modes: the classifiers of type-level entities.
 
+from universe.collections.pack import PositionalPack
+
 /// A kind classifies type-level entities.
 intrinsic data Kind {
   Type

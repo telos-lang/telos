@@ -19,14 +19,17 @@ class SystemWallClock is WallClock {
   /// Returns the shared singleton instance of [`SystemWallClock`].
 
   Self.instance -> SystemWallClock {
-    if (_instance == None) {
+    if (_instance == Option<Dynamic>::None) {
       _instance = SystemWallClock.create()
     }
     _instance
   }
 
 
-  private init Self.create() { self }
+  private init Self.create() {
+    super()
+    self
+  }
 
 
   internal native primitive Self.unixNanoseconds -> Int

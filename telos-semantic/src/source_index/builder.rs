@@ -1614,7 +1614,7 @@ impl SourceScopeBuilder<'_> {
                 });
             }
             ClassMember::Initializer(initializer) => {
-                let Some(callable) = crate::checker::declaration_signature::initializer_factory_id(declaration, initializer) else { return };
+                let Some(callable) = crate::checker::declaration_signature::initializer_body_id(declaration, initializer) else { return };
                 self.visit_callable(CallableVisit {
                     parent,
                     callable,

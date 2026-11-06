@@ -12,7 +12,7 @@ data Query<*Goals> private(
 
 impl<*Goals> Query<*Goals> {
   /// Captures goals in order and allocates their query scope.
-  Self.of(*goals: Pack<*Goals>) -> Self {
+  Self.of(*goals: *Goals) -> Self {
     Query<*Goals>(
       goals: LogicSequence<Dynamic>.fromView(goals.positionalView),
       scope: VariableScopeId.fresh

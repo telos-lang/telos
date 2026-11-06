@@ -373,7 +373,11 @@ fn analyze_callable_body_with_attribute_context(
                 Some(Statement::Expr {
                     expr: telos_ast::ast::Expr::MethodCall(call),
                     ..
-                }) => call.method == "new" && matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. }),
+                }) => {
+                    matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. })
+                        && call.method == "call"
+                        && call.method_range.is_none()
+                }
                 _ => false,
             };
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::HierarchyEdge(owner.clone()));
@@ -434,6 +438,18 @@ fn analyze_callable_body_with_attribute_context(
                 let is_dynamic = signature.declared_return.is_dynamic();
                 let declared_return = signature.declared_return.to_knowledge();
                 if let Some(ret_ty) = declared_return.ty() {
+                    // Keep the published signature symbolic so callers can
+                    // specialize `Self` to their receiver. Inside this body,
+                    // validate against the source-relative nominal self type
+                    // for this declaration instead of comparing a concrete
+                    // `self` value with the unspecialized signature variable.
+                    let source_self_type = instance_self_override.or_else(|| {
+                        let owner = ctx.current_class.clone()?;
+                        ctx.instance_type_of(&owner)
+                    });
+                    let ret_ty = source_self_type.map_or(ret_ty, |receiver| {
+                        crate::types::substitution::specialize_self_type(ctx.store, declarations, receiver, ret_ty)
+                    });
                     ctx.expected_return = Some(CallableReturnContract {
                         ty: ret_ty,
                         basis: signature.declared_return.basis,
@@ -464,8 +480,10 @@ fn analyze_callable_body_with_attribute_context(
         }
 
         if !ctx.flow.is_reachable() {
+            ctx.record_statements_skipped_as_unreachable(&statements[statement_index..]);
             break;
         }
+        ctx.record_statement_reached(stmt);
 
         if let Err(report) = ctx.charge_step() {
             ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::warning_in(
@@ -486,6 +504,7 @@ fn analyze_callable_body_with_attribute_context(
                 } else {
                     ctx.expected_return
                         .as_ref()
+                        .filter(|contract| !contract.is_dynamic)
                         .map(|contract| {
                             crate::checker::expected::ExpectedType::proper_from(contract.ty, crate::checker::expected::ExpectationOrigin::ReturnContract)
                         })
@@ -497,7 +516,8 @@ fn analyze_callable_body_with_attribute_context(
                 // unconditional loop with no reachable break) deliberately leave the
                 // flow unreachable and must not be compared as an implicit Unit return.
                 if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable() {
-                    if let Some(expected_return) = ctx.expected_return.clone() {
+                    // A `Dynamic` result accepts any value, and its contract's `ty` is only a placeholder.
+                    if let Some(expected_return) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic) {
                         let relation = ctx.apply_knowledge_against_type(
                             &typed.knowledge,
                             expected_return.ty,
@@ -514,6 +534,8 @@ fn analyze_callable_body_with_attribute_context(
                                 RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
                                 RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
                                 RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+                                // A value already at a dynamic boundary keeps its specific reason.
+                                RelationOutcome::DynamicBoundary(_) if matches!(typed.status, AnalysisStatus::DynamicBoundary(_)) => typed.status.clone(),
                                 RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
                                 _ => typed.status.clone(),
                             };
@@ -605,6 +627,7 @@ fn analyze_callable_body_with_attribute_context(
             } else {
                 ctx.expected_return
                     .as_ref()
+                    .filter(|contract| !contract.is_dynamic)
                     .map(|contract| crate::checker::expected::ExpectedType::proper_from(
                         contract.ty,
                         crate::checker::expected::ExpectationOrigin::ReturnContract,
@@ -613,7 +636,7 @@ fn analyze_callable_body_with_attribute_context(
             };
             let mut typed = crate::checker::expression::analyze_expression(&mut ctx, expression, &expected);
             if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable()
-                && let Some(expected_return) = ctx.expected_return.clone()
+                && let Some(expected_return) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic)
             {
                 let relation = ctx.apply_knowledge_against_type(
                     &typed.knowledge,
@@ -631,6 +654,8 @@ fn analyze_callable_body_with_attribute_context(
                         RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
                         RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report.clone()),
                         RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+                        // A value already at a dynamic boundary keeps its specific reason.
+                        RelationOutcome::DynamicBoundary(_) if matches!(typed.status, AnalysisStatus::DynamicBoundary(_)) => typed.status.clone(),
                         RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
                         _ => typed.status.clone(),
                     };
@@ -716,7 +741,7 @@ fn analyze_callable_body_with_attribute_context(
         ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             crate::diagnostic::DiagnosticCode::ConstructorSuperRequired,
-            "subclass constructor must begin with an explicit `super.new(...)` call",
+            "subclass constructor must begin with an explicit `super(...)` call",
             body_range,
         ));
     }

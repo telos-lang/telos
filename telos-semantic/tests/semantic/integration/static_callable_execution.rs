@@ -448,7 +448,7 @@ data Check()
 impl Check {
   Self.positive(_ n: Int) -> Int {
     if n < 0 {
-      throw Error.new("negative")
+      throw Error("negative")
     }
     n
   }
@@ -631,7 +631,7 @@ fn logical_operators_do_not_evaluate_a_short_circuited_rhs() {
 data Check()
 
 impl Check {
-  Self.fail() -> Bool { throw Error.new("unexpected") }
+  Self.fail() -> Bool { throw Error("unexpected") }
   Self.falseAnd() -> Bool { 1 === 2 and Check.fail() }
   Self.trueOr() -> Bool { 1 === 1 or Check.fail() }
 }

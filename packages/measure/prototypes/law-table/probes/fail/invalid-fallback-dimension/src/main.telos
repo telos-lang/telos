@@ -16,16 +16,19 @@ data ProbeRight()
 data WrongOutput()
 
 impl QuantityKind for ProbeLeft {
+  Self.canonical -> ProbeLeft = ProbeLeft()
   name -> String = "ProbeLeft"
   dimension -> Dimension = lengthDimension
 }
 
 impl QuantityKind for ProbeRight {
+  Self.canonical -> ProbeRight = ProbeRight()
   name -> String = "ProbeRight"
   dimension -> Dimension = timeDimension
 }
 
 impl QuantityKind for WrongOutput {
+  Self.canonical -> WrongOutput = WrongOutput()
   name -> String = "WrongOutput"
   dimension -> Dimension = lengthDimension
 }

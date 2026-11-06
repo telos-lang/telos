@@ -1939,7 +1939,9 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
         QueryKey::DeclarationSurface(id) => snapshot
             .dispatch
             .get_surface(id)
-            .map(|surface| fingerprint::declaration_surface_product_fingerprint(surface, &snapshot.store)),
+            .map(|surface| {
+                fingerprint::declaration_surface_with_generated_product_fingerprint(surface, |callable| snapshot.callable_signatures.get(callable), &snapshot.store)
+            }),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
             .get(id)
@@ -2014,7 +2016,10 @@ fn aggregate_dependency_fingerprints_with_scope(
     for (id, surface) in snapshot.dispatch.surfaces().iter() {
         let key = QueryKey::DeclarationSurface(id.clone());
         if scope.owns_query(&key) {
-            fingerprints.insert(key, fingerprint::declaration_surface_product_fingerprint(surface, &snapshot.store));
+            fingerprints.insert(
+                key,
+                fingerprint::declaration_surface_with_generated_product_fingerprint(surface, |callable| snapshot.callable_signatures.get(callable), &snapshot.store),
+            );
         }
     }
     for (id, product) in snapshot.type_member_declarations.iter() {
@@ -2774,7 +2779,11 @@ mod tests {
         let image = canonical_universe_formal_image().unwrap();
         let (id, surface) = image.snapshot().dispatch.surfaces().iter().next().unwrap();
         let key = QueryKey::DeclarationSurface(id.clone());
-        let fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(surface, &image.snapshot().store);
+        let fingerprint = crate::db::fingerprint::declaration_surface_with_generated_product_fingerprint(
+            surface,
+            |callable| image.snapshot().callable_signatures.get(callable),
+            &image.snapshot().store,
+        );
         let mut db = SemanticDb::with_workspace(WorkspaceId::from_raw(92));
         let publish_surface = |db: &mut SemanticDb, fingerprint| {
             db.publish_product_ready(
@@ -2782,10 +2791,10 @@ mod tests {
                 db.revision(),
                 InputFingerprint::new(1),
                 fingerprint,
-                SemanticProduct::DeclarationSurface(Arc::new(crate::db::product::DeclarationSurfaceProduct {
-                    surface: Arc::new(surface.clone()),
-                    diagnostics: Arc::from([]),
-                })),
+                SemanticProduct::DeclarationSurface(Arc::new(crate::db::product::DeclarationSurfaceProduct::new(
+                    Arc::new(surface.clone()),
+                    Arc::from([]),
+                ))),
                 [],
             )
             .unwrap();

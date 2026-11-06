@@ -256,10 +256,10 @@ pub fn int_trailing_zeros(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
     Ok(Value::int(count))
 }
 
-/// Signature: `Int.class::new(_)` — coerces/constructs an `Int`.
+/// Signature: `Int.class::call(_)` — coerces/constructs an `Int`.
 #[telos_native_macros::primitive(
     Int,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Int,
     types = "(Object) -> Int",
@@ -314,7 +314,7 @@ pub fn int_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult
     }
 }
 
-#[telos_native_macros::primitive(Int, "new()", side = class)]
+#[telos_native_macros::primitive(Int, "call()", side = class)]
 pub fn int_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     int_class_new(vm, receiver, &[])
 }

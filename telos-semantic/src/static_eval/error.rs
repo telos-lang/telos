@@ -26,6 +26,10 @@ pub enum StaticEvalError {
     InvalidResultDomain,
     #[error("static evaluator expected {expected} arguments but received {actual}")]
     InvalidArgumentCount { expected: usize, actual: usize },
+    #[error("static definition {0:?} is not available to the evaluator")]
+    MissingStaticDefinition(DeclarationId),
+    #[error("canonical static program for definition {0:?} is unavailable")]
+    MissingCanonicalStaticProgram(DeclarationId),
     #[error("static operation {0:?} has no exact checker authorization")]
     UnsupportedOperation(ExpressionId),
     #[error("static operation received values outside its supported primitive domain")]

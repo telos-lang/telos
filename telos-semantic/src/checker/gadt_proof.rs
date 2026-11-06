@@ -664,6 +664,25 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                 let Some(arguments) = arguments else { return ty };
                 store.apply_type_form(origin, &arguments).unwrap_or(ty)
             }
+            TypeData::StaticApplication {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|&argument| normalize(store, substitution, argument, states))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                store.intern_with_kind(
+                    TypeData::StaticApplication {
+                        definition,
+                        arguments,
+                        result_kind,
+                    },
+                    result_kind,
+                )
+            }
             TypeData::ExactCase { variant, enum_type } => {
                 let enum_type = normalize(store, substitution, enum_type, states);
                 let variant = store.variant_identity(variant).clone();
@@ -899,6 +918,11 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
         TypeData::Applied { origin, arguments } => {
             collect_type_parameters(store, *origin, output);
             for argument in arguments.iter().filter_map(|argument| argument.as_type_id()) {
+                collect_type_parameters(store, argument, output);
+            }
+        }
+        TypeData::StaticApplication { arguments, .. } => {
+            for &argument in arguments.iter() {
                 collect_type_parameters(store, argument, output);
             }
         }

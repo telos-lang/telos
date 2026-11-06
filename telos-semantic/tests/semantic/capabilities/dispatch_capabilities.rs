@@ -9,12 +9,12 @@ fn chained_dispatch_preserves_constructor_specialization_without_binding_storage
         r#"
 class Base {}
 class Derived is Base {
-  init Self() {}
+  init Self() { super() }
   derivedOnly() -> Int { 1 }
 }
 class Probe {
   Self.run() -> Unit {
-    let y = Derived.new().derivedOnly()
+    let y = Derived().derivedOnly()
   }
 }
 "#,
@@ -22,8 +22,8 @@ class Probe {
     let int_ty = f.ty("Int");
     let derived = f.ty("Derived");
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let constructor = f.expression(run, "Derived.new()");
-    let method = f.expression(run, "Derived.new().derivedOnly()");
+    let constructor = f.expression(run, "Derived()");
+    let method = f.expression(run, "Derived().derivedOnly()");
     f.assert_expression_knowledge(
         constructor,
         known(derived).established().origin(telos_semantic::EvidenceOrigin::ConstructorSemantics),
@@ -51,15 +51,15 @@ class C {
 }
 class B {
   init Self() {}
-  makeC() -> C { C.new() }
+  makeC() -> C { C() }
 }
 class A {
   init Self() {}
-  makeB() -> B { B.new() }
+  makeB() -> B { B() }
 }
 class Probe {
   Self.run() -> Unit {
-    let x = A.new().makeB().makeC().value()
+    let x = A().makeB().makeC().value()
   }
 }
 "#,
@@ -69,10 +69,10 @@ class Probe {
     let c = f.ty("C");
     let int_ty = f.ty("Int");
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    f.assert_expression_established(f.expression(run, "A.new()"), a);
-    f.assert_expression_established(f.expression(run, "A.new().makeB()"), b);
-    f.assert_expression_established(f.expression(run, "A.new().makeB().makeC()"), c);
-    f.assert_expression_established(f.expression(run, "A.new().makeB().makeC().value()"), int_ty);
+    f.assert_expression_established(f.expression(run, "A()"), a);
+    f.assert_expression_established(f.expression(run, "A().makeB()"), b);
+    f.assert_expression_established(f.expression(run, "A().makeB().makeC()"), c);
+    f.assert_expression_established(f.expression(run, "A().makeB().makeC().value()"), int_ty);
     f.assert_no_error_diagnostics();
 }
 
@@ -89,9 +89,9 @@ class CellNum {
 class Probe {
   Self.run() -> Unit {
     let okClass = CellNum.classOnly()
-    let okInstance = CellNum.new().instanceOnly()
+    let okInstance = CellNum().instanceOnly()
     let badClass = CellNum.instanceOnly()
-    let badInstance = CellNum.new().classOnly()
+    let badInstance = CellNum().classOnly()
   }
 }
 "#,
@@ -142,7 +142,7 @@ class CellNum {
   init Self() {}
 
   Self.fromInt(_ value: Int) -> CellNum {
-    CellNum.new()
+    CellNum()
   }
 }
 
@@ -173,14 +173,14 @@ class Derived is Base {
 }
 class Probe {
   Self.run() -> Unit {
-    let result = Derived.new().value()
+    let result = Derived().value()
   }
 }
 "#,
     );
     let int_ty = f.ty("Int");
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let call = f.expression(run, "Derived.new().value()");
+    let call = f.expression(run, "Derived().value()");
     f.assert_expression_established(call, int_ty);
     f.assert_expression_call_target(call, &f.callable_id("Base", "value", DispatchSide::Instance));
 }
@@ -196,11 +196,11 @@ class Leaf {
 }
 class Wrapper {
   init Self() {}
-  leaf() -> Leaf { Leaf.new() }
+  leaf() -> Leaf { Leaf() }
 }
 class Probe {
   Self.run() -> Unit {
-    let result = Wrapper.new().leaf().value()
+    let result = Wrapper().leaf().value()
   }
 }
 "#,
@@ -209,7 +209,7 @@ class Probe {
     let run = f.callable("Probe", "run", DispatchSide::Class);
     f.assert_binding_established(run, "result", string_ty);
     f.assert_expression_call_target(
-        f.expression(run, "Wrapper.new().leaf().value()"),
+        f.expression(run, "Wrapper().leaf().value()"),
         &f.callable_id("Leaf", "value", DispatchSide::Instance),
     );
 }
@@ -256,7 +256,7 @@ class Derived is Base {
 
 class Probe {
   Self.run() -> Unit {
-    let object = Derived.new()
+    let object = Derived()
     let number = object.value(4)
     let text = Derived.label()
   }

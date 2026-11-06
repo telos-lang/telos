@@ -61,7 +61,7 @@ class RangeMapNode<K, V> {
     let lh = RangeMapNode.nodeHeight(left)
     let rh = RangeMapNode.nodeHeight(right)
     let h = (if lh > rh { lh } else { rh }) + 1
-    RangeMapNode<K, V>.new(interval, value, left: left, right: right, height: h)
+    RangeMapNode<K, V>(interval, value, left: left, right: right, height: h)
   }
 
 
@@ -119,14 +119,14 @@ class RangeMapNode<K, V> {
           Included(l) => {
             let o = point <=> l
             if o == Ordering::Unordered {
-              InvalidIntervalError.new("Point comparison yielded Ordering::Unordered").raise()
+              InvalidIntervalError("Point comparison yielded Ordering::Unordered").raise()
             }
             o
           }
           Excluded(l) => {
             let o = point <=> l
             if o == Ordering::Unordered {
-              InvalidIntervalError.new("Point comparison yielded Ordering::Unordered").raise()
+              InvalidIntervalError("Point comparison yielded Ordering::Unordered").raise()
             }
             if o == Ordering::Equal { Ordering::Less } else { o }
           }
@@ -150,7 +150,7 @@ class RangeMapNode<K, V> {
       Option::None => RangeMapNode.create(interval, value, left: Option::None, right: Option::None)
       Option::Some(n) => {
         if n.interval.overlaps(interval) {
-          RangeOverlapError.new("Inserted interval overlaps with existing RangeMap entry").raise()
+          RangeOverlapError("Inserted interval overlaps with existing RangeMap entry").raise()
         }
         let ord = Interval.compareLower(interval.lower, n.interval.lower)
         let updated = if ord == Ordering::Less {
@@ -389,12 +389,14 @@ class RangeMap<K, V> is Collection {
 
 
   init Self() {
+    super()
     _root = Option::None
     _size = 0
   }
 
 
   init Self(root: Option<RangeMapNode<K, V>>, size: Int) {
+    super()
     _root = root
     _size = size
   }
@@ -417,7 +419,7 @@ class RangeMap<K, V> is Collection {
   /// touching neighbors whose values compare equal.
   inserting(_ interval: Interval<K>, _ value: V) -> RangeMap<K, V> {
     if not interval.isValid or interval.isEmpty {
-      InvalidIntervalError.new("Cannot insert invalid or empty interval into RangeMap").raise()
+      InvalidIntervalError("Cannot insert invalid or empty interval into RangeMap").raise()
     }
     let split = RangeMapNode.splitByLower(self._root, interval.lower)
     let left = split[0]
@@ -428,7 +430,7 @@ class RangeMap<K, V> is Collection {
     match leftNeighbor {
       Option::Some(neighbor) => {
         if neighbor.interval.overlaps(interval) {
-          RangeOverlapError.new("Inserted interval overlaps with existing RangeMap entry").raise()
+          RangeOverlapError("Inserted interval overlaps with existing RangeMap entry").raise()
         }
       }
       _ => {}
@@ -436,7 +438,7 @@ class RangeMap<K, V> is Collection {
     match rightNeighbor {
       Option::Some(neighbor) => {
         if neighbor.interval.overlaps(interval) {
-          RangeOverlapError.new("Inserted interval overlaps with existing RangeMap entry").raise()
+          RangeOverlapError("Inserted interval overlaps with existing RangeMap entry").raise()
         }
       }
       _ => {}
@@ -473,13 +475,13 @@ class RangeMap<K, V> is Collection {
     }
 
     let newRoot = RangeMapNode.joinWithPivot(newLeft, mergedInterval, value, newRight)
-    RangeMap<K, V>.new(root: Option::Some(newRoot), size: self._size + 1 - mergedCount)
+    RangeMap<K, V>(root: Option::Some(newRoot), size: self._size + 1 - mergedCount)
   }
 
   /// Coverage subtraction: removes coverage of `interval`.
   removing(_ interval: Interval<K>) -> RangeMap<K, V> {
     if not interval.isValid {
-      InvalidIntervalError.new("Cannot remove invalid interval from RangeMap").raise()
+      InvalidIntervalError("Cannot remove invalid interval from RangeMap").raise()
     }
     if interval.isEmpty or self.isEmpty {
       return self
@@ -511,13 +513,13 @@ class RangeMap<K, V> is Collection {
 
     let root = RangeMapNode.join(middleEdit[0], rightResult)
     let newSize = self._size - leftEdit[2] - middleEdit[2] + leftEdit[3] + middleEdit[3]
-    RangeMap<K, V>.new(root: root, size: newSize)
+    RangeMap<K, V>(root: root, size: newSize)
   }
 
   /// Overlay: replaces mapping over `interval` with `value`.
   overlaying(_ interval: Interval<K>, _ value: V) -> RangeMap<K, V> {
     if not interval.isValid {
-      InvalidIntervalError.new("Cannot overlay invalid interval").raise()
+      InvalidIntervalError("Cannot overlay invalid interval").raise()
     }
     if interval.isEmpty {
       return self
@@ -532,7 +534,7 @@ class RangeMap<K, V> is Collection {
   }
 
   iterator -> RangeMapIterator<K, V> {
-    RangeMapIterator<K, V>.new(self._root)
+    RangeMapIterator<K, V>(self._root)
   }
 
   ==(_ other: Dynamic) -> Bool {
@@ -583,7 +585,7 @@ class RangeMapIterator<K, V> {
 
 
   init Self(_ root: Option<RangeMapNode<K, V>>) {
-    _pending = List<RangeMapNode<K, V>>.new()
+    _pending = List<RangeMapNode<K, V>>()
     self.pushLeftSpine(root)
   }
 

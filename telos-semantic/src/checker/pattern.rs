@@ -89,6 +89,22 @@ pub(crate) fn subject_knowledge_block(knowledge: &TypeKnowledge) -> Option<crate
     }
 }
 
+/// Returns the element and `*rest` types a list pattern binds from `subject`.
+///
+/// A list pattern reads a `List`, `Array`, or `Vector` through `size` and
+/// `at(_)` and always builds `*rest` as a fresh `List`, so every family binds
+/// `T` and `List<T>`.
+pub(crate) fn sequence_pattern_types(ctx: &mut CheckingContext<'_>, subject: TypeId) -> Option<(TypeId, TypeId)> {
+    let (declaration, arguments) = ctx.store.applied_nominal_static_parts(subject)?;
+    if declaration != ctx.core_ids.list && declaration != ctx.core_ids.array && declaration != ctx.core_ids.vector {
+        return None;
+    }
+    let element = arguments.first().cloned()?.as_type_id()?;
+    let list_origin = ctx.core_type(&ctx.core_ids.list.clone())?;
+    let rest = ctx.store.apply_type_form(list_origin, &[element]).ok()?;
+    Some((element, rest))
+}
+
 fn resolve_pattern_with_mode(
     ctx: &mut CheckingContext<'_>,
     pattern: &Pattern,
@@ -205,10 +221,9 @@ fn resolve_pattern_with_mode(
             PatternResolution::Tuple(tuple_res.into_boxed_slice())
         }
         Pattern::List { elements, rest, .. } => {
-            let elem_ty = ctx
-                .store
-                .applied_nominal_parts(subject.canonical)
-                .and_then(|(declaration, arguments)| (declaration == ctx.core_ids.list && arguments.len() == 1).then(|| arguments[0]))
+            let sequence_types = sequence_pattern_types(ctx, subject.canonical);
+            let elem_ty = sequence_types
+                .map(|(element, _)| element)
                 .or_else(|| ctx.core_type(&ctx.core_ids.object.clone()))
                 .unwrap_or(subject.canonical);
             let elem_local_ty = match &subject.local {
@@ -222,10 +237,15 @@ fn resolve_pattern_with_mode(
                 prefix_res.push(elem_res);
             }
             let rest_res = rest.as_ref().map(|rest_pattern| {
-                // `*rest` binds the remaining sequence, not one element. Keep
-                // its expected type at the canonical list root so binding
-                // knowledge and residual-space elimination agree.
-                Box::new(resolve_pattern_with_mode(ctx, rest_pattern, subject, bindings, binding_mode))
+                // `*rest` binds the remaining sequence, not one element. A List
+                // subject keeps its own root so binding knowledge and
+                // residual-space elimination agree; other families bind the
+                // fresh `List<T>` that the pattern builds.
+                let rest_subject = match sequence_types {
+                    Some((_, rest_ty)) if rest_ty != subject.canonical => CoverageSubject::from_parts(rest_ty, LocalType::Canonical(rest_ty)),
+                    _ => subject.clone(),
+                };
+                Box::new(resolve_pattern_with_mode(ctx, rest_pattern, &rest_subject, bindings, binding_mode))
             });
 
             PatternResolution::List(ResolvedListPattern {

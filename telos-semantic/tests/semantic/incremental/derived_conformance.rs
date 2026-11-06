@@ -30,7 +30,7 @@ trait Apply { apply<A>(_ input: A) -> Int where A |= Supplies }
 class Worker {}
 impl Apply for Worker { apply<B>(_ input: B) -> Int where B |= Supplies { input.value } }
 class Caller { Self.run(_ worker: Worker, _ input: Input) -> Int { worker.apply(input) } }
-let result = Worker.new().apply(Input.new())
+let result = Worker().apply(Input())
 "#;
     let mutation = |revision, text: &str| WorkspaceSourceBatchMutation::SetOverlay {
         source: source.clone(),

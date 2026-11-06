@@ -29,7 +29,7 @@ fn normalized_index(vm: &VM, value: &Value, len: usize) -> PhResult<usize> {
 }
 
 /// Allocates an empty Buffer with fixed logical capacity.
-#[telos_native_macros::primitive(Buffer, "new(_)", side = class, types = "(Int) -> Unknown")]
+#[telos_native_macros::primitive(Buffer, "call(_)", side = class, types = "(Int) -> Unknown")]
 pub fn buffer_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let capacity = expect_capacity(&args[0])?;
     let buffer = BufferObject::try_new(capacity).map_err(|_| RuntimeError::ResourceLimit)?;

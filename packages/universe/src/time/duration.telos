@@ -4,6 +4,8 @@
 //! conversion helpers and arithmetic operators, and [`Measurement`] pairing a
 //! computed result with its execution duration.
 
+from universe.errors.argument import ArgumentError
+
 /// Exact elapsed time represented as signed nanoseconds.
 ///
 /// Construction is private so factories remain the ordinary validation and
@@ -73,7 +75,7 @@ impl Duration {
 
   Self.parse(_ text: String) -> Duration {
     if text.size < 5 or text.slice(0, 2) != "PT" or text.slice(text.size - 2, text.size) != "NS" {
-      ArgumentError.new("Duration.parse: expected PT<nanoseconds>NS").raise()
+      ArgumentError("Duration.parse: expected PT<nanoseconds>NS").raise()
     }
     let body = text.slice(2, text.size - 2)
     let mut sign = 1
@@ -82,11 +84,11 @@ impl Duration {
       sign = -1
       index = 1
     }
-    if index >= body.size { ArgumentError.new("Duration.parse: missing nanoseconds").raise() }
+    if index >= body.size { ArgumentError("Duration.parse: missing nanoseconds").raise() }
     let mut value = 0
     while index < body.size {
       let cp = body.codePointAt(index)
-      if cp < 48 or cp > 57 { ArgumentError.new("Duration.parse: invalid digit").raise() }
+      if cp < 48 or cp > 57 { ArgumentError("Duration.parse: invalid digit").raise() }
       value = value * 10 + cp - 48
       index = index + 1
     }

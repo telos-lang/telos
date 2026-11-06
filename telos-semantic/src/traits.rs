@@ -344,6 +344,27 @@ impl TraitSurfaceMember {
         if let Some(inferred_return) = &mut signature.inferred_return {
             *inferred_return = inferred_return.map_type(|ty| TypeView::new(ty, environment.clone()).materialize(store));
         }
+        // A method-level clause such as `<J as Iterator>::Item == Self::Item`
+        // is discharged at the call site, where only the method's own binders
+        // are still bound, so `Self` and the trait's parameters must be
+        // substituted here along with the rest of the signature.
+        if let Some(generics) = &mut signature.generics {
+            generics.constraints = generics
+                .constraints
+                .iter()
+                .map(|constraint| {
+                    crate::types::parameter::map_generic_constraint(
+                        constraint,
+                        store,
+                        |store, ty| TypeView::new(ty, environment.clone()).materialize(store),
+                        |store, self_term| {
+                            let ty = store.self_type(self_term.clone());
+                            TypeTerm::Canonical(TypeView::new(ty, environment.clone()).materialize(store))
+                        },
+                    )
+                })
+                .collect();
+        }
         InstantiatedTraitRequirement {
             requirement: self.requirement.clone(),
             callable: self.callable.clone(),

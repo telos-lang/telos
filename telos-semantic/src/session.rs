@@ -1836,6 +1836,13 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+        let removed_generated_callables = contribution_delta.declarations_removed.iter().flat_map(|declaration| {
+            let key = QueryKey::DeclarationSurface(declaration.clone());
+            self.db.product(&key).or_else(|| self.db.last_known_good_product(&key))
+                .and_then(|product| product.as_declaration_surface_product())
+                .map(|product| product.generated_callable_signatures.iter().map(|signature| signature.callable.clone()).collect::<Vec<_>>())
+                .unwrap_or_default()
+        }).collect::<Vec<_>>();
         for declaration in &contribution_delta.declarations_removed {
             self.db.retire_query(&QueryKey::DeclarationShell(declaration.clone()));
             self.db.retire_query(&QueryKey::DeclarationSurface(declaration.clone()));
@@ -2135,6 +2142,12 @@ impl SemanticWorkspaceSession {
             signature_known_declarations.extend(shard.declarations.iter().map(|declaration| declaration.id.clone()));
             signature_known_declarations.extend(shard.aliases.iter().cloned());
         }
+        if let Some(seed) = &self.external_seed {
+            signature_known_declarations.extend(seed.static_definitions.iter().map(|(decl, _)| decl.clone()));
+        }
+        if let Some(snapshot) = previous_snapshot.as_ref() {
+            signature_known_declarations.extend(snapshot.static_definitions.iter().map(|(decl, _)| decl.clone()));
+        }
         for kind in [
             crate::checker::proof_predicate::ProofPredicateKind::Equivalent,
             crate::checker::proof_predicate::ProofPredicateKind::Subtype,
@@ -2154,6 +2167,11 @@ impl SemanticWorkspaceSession {
             &self.universe_source_provider,
             self.external_modules.as_ref(),
         );
+        if let Some(seed) = &self.external_seed {
+            signature_resolver.update_static_definitions(&seed.static_definitions);
+        } else if let Some(previous) = previous_snapshot.as_ref() {
+            signature_resolver.update_static_definitions(&previous.static_definitions);
+        }
         let mut current_signature_fingerprints = self.declaration_signature_fingerprints.clone();
         for module in &structural_recomputed_modules {
             current_signature_fingerprints.retain(|node, _| signature_node_module(node) != module);
@@ -2918,6 +2936,12 @@ impl SemanticWorkspaceSession {
                 .filter(|declaration| !structural_recomputed_modules.contains(&declaration.module) && !removed_modules.contains(&declaration.module))
                 .cloned(),
         );
+        if let Some(seed) = &self.external_seed {
+            known_declarations.extend(seed.static_definitions.iter().map(|(decl, _)| decl.clone()));
+        }
+        if let Some(snapshot) = previous_snapshot.as_ref() {
+            known_declarations.extend(snapshot.static_definitions.iter().map(|(decl, _)| decl.clone()));
+        }
         for kind in [
             crate::checker::proof_predicate::ProofPredicateKind::Equivalent,
             crate::checker::proof_predicate::ProofPredicateKind::Subtype,
@@ -2958,6 +2982,12 @@ impl SemanticWorkspaceSession {
             &self.universe_source_provider,
             self.external_modules.as_ref(),
         );
+        if let Some(seed) = &self.external_seed {
+            resolver.update_static_definitions(&seed.static_definitions);
+        } else if let Some(previous) = previous_snapshot.as_ref() {
+            resolver.update_static_definitions(&previous.static_definitions);
+        }
+        resolver.update_static_values(&self.static_values);
 
         // Resolve contextual binder kinds only after every nominal declaration
         // shell is visible. The legacy predeclaration path handled builtin
@@ -3499,6 +3529,7 @@ impl SemanticWorkspaceSession {
         let mut signature_graph = BTreeMap::<TypeSignatureDependencyNode, BTreeSet<TypeSignatureDependencyNode>>::new();
         let mut signature_ranges = BTreeMap::<TypeSignatureDependencyNode, (ModuleId, SourceRange)>::new();
         let mut generic_header_sources = BTreeMap::<DeclarationId, (ModuleId, SourceRange)>::new();
+        let mut source_trait_definitions = BTreeMap::new();
         for (module_id, shard) in &self.semantic_structure_shards {
             for statement in &shard.source.program.statements {
                 let header = match statement {
@@ -3508,8 +3539,14 @@ impl SemanticWorkspaceSession {
                     Statement::Data(definition) if !definition.generic_parameters.is_empty() => {
                         Some((DeclarationId::new(module_id.clone(), definition.name.clone().into()), definition.range))
                     }
-                    Statement::Trait(definition) if !definition.generic_parameters.is_empty() => {
-                        Some((DeclarationId::new(module_id.clone(), definition.name.clone().into()), definition.range))
+                    Statement::Trait(definition) => {
+                        let declaration = DeclarationId::new(module_id.clone(), definition.name.clone().into());
+                        source_trait_definitions.insert(declaration.clone(), (module_id.clone(), definition));
+                        if !definition.generic_parameters.is_empty() || definition.where_clause.is_some() {
+                            Some((declaration, definition.range))
+                        } else {
+                            None
+                        }
                     }
                     _ => None,
                 };
@@ -3518,6 +3555,7 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+        let source_trait_header_ids = source_trait_definitions.keys().cloned().collect::<BTreeSet<_>>();
         let generic_header_nodes = generic_header_sources.keys().cloned().collect::<BTreeSet<_>>();
         let alias_nodes = alias_sources.keys().cloned().collect::<BTreeSet<_>>();
         for (declaration, (module_id, alias)) in &alias_sources {
@@ -3687,7 +3725,7 @@ impl SemanticWorkspaceSession {
                         None,
                         definition.range,
                     ),
-                    Statement::Trait(definition) if !definition.generic_parameters.is_empty() => (
+                    Statement::Trait(definition) if !definition.generic_parameters.is_empty() || definition.where_clause.is_some() => (
                         DeclarationId::new(module_id.clone(), definition.name.clone().into()),
                         definition.generic_parameters.as_slice(),
                         definition.where_clause.as_ref(),
@@ -3772,6 +3810,7 @@ impl SemanticWorkspaceSession {
                             let mut projected_members = BTreeSet::new();
                             collect_source_member_projection_dependencies(annotation, module_id, &resolver, &source_member_ids, &mut projected_members);
                             dependencies.extend(projected_members.into_iter().map(TypeSignatureDependencyNode::Member));
+                            collect_static_case_signature_dependencies(annotation, module_id, &resolver, &static_case_catalogs, &mut dependencies);
                         }
                     }
                 }
@@ -3820,7 +3859,7 @@ impl SemanticWorkspaceSession {
                 matches!(
                     node,
                     TypeSignatureDependencyNode::Member(_) | TypeSignatureDependencyNode::StaticCaseSignature(_)
-                )
+                ) || matches!(node, TypeSignatureDependencyNode::Header(declaration) if source_trait_header_ids.contains(declaration))
             })
         }) {
             type_signature_cycle_aliases.extend(component.iter().filter_map(|node| match node {
@@ -3901,6 +3940,30 @@ impl SemanticWorkspaceSession {
             ));
         }
 
+        let mut trait_headers = previous_snapshot
+            .as_ref()
+            .map(|snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    crate::traits::TraitHeaderTable::with_parent(snapshot.trait_headers.clone())
+                } else {
+                    (*snapshot.trait_headers).clone()
+                }
+            })
+            .unwrap_or_else(|| {
+                self.external_seed.as_ref().map_or_else(crate::traits::TraitHeaderTable::default, |seed| {
+                    crate::traits::TraitHeaderTable::with_parent(Arc::clone(&seed.trait_headers))
+                })
+            });
+        // Source trait headers are rebuilt through the dependency scheduler.
+        // Retire their prior products first so an invalid or cyclic edited
+        // signature cannot leave stale contract evidence in this snapshot.
+        for module in structural_recomputed_modules.iter().chain(removed_modules.iter()) {
+            trait_headers.remove_module(module);
+        }
+        for declaration in source_trait_header_ids.iter() {
+            trait_headers.remove(declaration);
+        }
+
         // Resolve source members whose own signature prerequisites are already
         // available. This publishes one canonical surface early enough for
         // aliases that depend on those members; members waiting on aliases are
@@ -3919,7 +3982,9 @@ impl SemanticWorkspaceSession {
                         .is_none_or(|dependencies| {
                             dependencies.iter().all(|dependency| match dependency {
                                 TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
-                                TypeSignatureDependencyNode::Header(header) => declarations.generic_binder_header(header).is_some(),
+                                TypeSignatureDependencyNode::Header(header) => {
+                                    signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                                }
                                 TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
                                 TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures_table.contains_key(case),
                             })
@@ -3977,6 +4042,11 @@ impl SemanticWorkspaceSession {
             .filter(|case| !type_signature_cycle_cases.contains(*case))
             .cloned()
             .collect::<BTreeSet<_>>();
+        let mut pending_trait_headers = source_trait_header_ids
+            .iter()
+            .filter(|declaration| !type_signature_cycle_headers.contains(*declaration))
+            .cloned()
+            .collect::<BTreeSet<_>>();
         loop {
             let ready_case = pending_static_cases
                 .iter()
@@ -3986,7 +4056,9 @@ impl SemanticWorkspaceSession {
                         .is_none_or(|dependencies| {
                             dependencies.iter().all(|dependency| match dependency {
                                 TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
-                                TypeSignatureDependencyNode::Header(header) => declarations.generic_binder_header(header).is_some(),
+                                TypeSignatureDependencyNode::Header(header) => {
+                                    signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                                }
                                 TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
                                 TypeSignatureDependencyNode::StaticCaseSignature(dependency) => static_case_signatures_table.contains_key(dependency),
                             })
@@ -4016,6 +4088,75 @@ impl SemanticWorkspaceSession {
                 pending_static_cases.remove(&case_id);
                 continue;
             }
+            let ready_trait_header = pending_trait_headers
+                .iter()
+                .find(|declaration| {
+                    signature_graph
+                        .get(&TypeSignatureDependencyNode::Header((*declaration).clone()))
+                        .is_none_or(|dependencies| {
+                            dependencies.iter().all(|dependency| match dependency {
+                                TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
+                                TypeSignatureDependencyNode::Header(header) => {
+                                    signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                                }
+                                TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
+                                TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures_table.contains_key(case),
+                            })
+                        })
+                })
+                .cloned();
+            if let Some(declaration) = ready_trait_header {
+                if let Some((module_id, trait_def)) = source_trait_definitions.get(&declaration) {
+                    let generic_signature = if !trait_def.generic_parameters.is_empty() || trait_def.where_clause.is_some() {
+                        let associated_type_context = trait_associated_types.get(&declaration).cloned().unwrap_or_default();
+                        let trait_ref = TraitRef::new(declaration.clone(), Vec::new());
+                        let formation_site = TypeFormationSite::trait_member(
+                            module_id.clone(),
+                            declaration.clone(),
+                            DispatchSide::Instance,
+                            trait_ref,
+                            associated_type_context,
+                        );
+                        let outcome = resolve_generic_signature(
+                            Arc::make_mut(&mut self.store),
+                            &declarations,
+                            &resolver,
+                            &formation_site,
+                            TypeParameterOwner::Declaration(declaration.clone()),
+                            GenericBinderSite::Trait,
+                            &trait_def.generic_parameters,
+                            trait_def.where_clause.as_ref(),
+                            diags_by_module.entry(module_id.clone()).or_default(),
+                        );
+                        Some(retain_generic_signature(
+                            outcome,
+                            module_id,
+                            trait_def.range,
+                            diags_by_module.entry(module_id.clone()).or_default(),
+                        ))
+                        .flatten()
+                    } else {
+                        None
+                    };
+                    if (trait_def.generic_parameters.is_empty() && trait_def.where_clause.is_none()) || generic_signature.is_some() {
+                        let header = Arc::new(TraitHeader {
+                            declaration: declaration.clone(),
+                            generic_signature,
+                            source: crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), trait_def.range),
+                        });
+                        let header = match crate::db::query::query_bootstrap_trait_header(&mut self.db, header, &self.store) {
+                            QueryOutcome::Ready(header) => header,
+                            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                        };
+                        trait_headers.insert(header);
+                    }
+                }
+                pending_trait_headers.remove(&declaration);
+                continue;
+            }
             let ready_alias = pending_aliases
                 .iter()
                 .find(|declaration| {
@@ -4027,7 +4168,9 @@ impl SemanticWorkspaceSession {
                             .is_none_or(|dependencies| {
                                 dependencies.iter().all(|dependency| match dependency {
                                     TypeSignatureDependencyNode::Alias(alias) => !pending_aliases.contains(alias),
-                                    TypeSignatureDependencyNode::Header(header) => declarations.generic_binder_header(header).is_some(),
+                                    TypeSignatureDependencyNode::Header(header) => {
+                                        signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                                    }
                                     TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
                                     TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures_table.contains_key(case),
                                 })
@@ -4057,7 +4200,9 @@ impl SemanticWorkspaceSession {
                             .is_none_or(|dependencies| {
                                 dependencies.iter().all(|dependency| match dependency {
                                     TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
-                                    TypeSignatureDependencyNode::Header(header) => declarations.generic_binder_header(header).is_some(),
+                                    TypeSignatureDependencyNode::Header(header) => {
+                                        signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                                    }
                                     TypeSignatureDependencyNode::Member(member) => type_member_declarations_table.contains_key(member),
                                     TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures_table.contains_key(case),
                                 })
@@ -4117,6 +4262,62 @@ impl SemanticWorkspaceSession {
             }
             static_definitions_table.insert(product);
             pending_aliases.remove(&declaration);
+        }
+        for declaration in &pending_trait_headers {
+            let Some((module_id, trait_def)) = source_trait_definitions.get(declaration) else {
+                continue;
+            };
+            let missing_prerequisite = signature_graph
+                .get(&TypeSignatureDependencyNode::Header(declaration.clone()))
+                .into_iter()
+                .flatten()
+                .find(|dependency| match dependency {
+                    TypeSignatureDependencyNode::Alias(alias) => alias_sources.contains_key(alias) && !type_aliases.contains_key(alias),
+                    TypeSignatureDependencyNode::Header(header) => {
+                        !signature_header_is_available(header, &declarations, &trait_headers, &source_trait_header_ids)
+                    }
+                    TypeSignatureDependencyNode::Member(member) => !type_member_declarations_table.contains_key(member),
+                    TypeSignatureDependencyNode::StaticCaseSignature(case) => !static_case_signatures_table.contains_key(case),
+                });
+            if let Some(missing_prerequisite) = missing_prerequisite {
+                diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                    module_id.clone(),
+                    DiagnosticCode::AnnotationUnresolved,
+                    format!(
+                        "trait generic signature `{}` could not be published because prerequisite `{missing_prerequisite:?}` is unavailable",
+                        trait_def.name
+                    ),
+                    trait_def.range,
+                ));
+            }
+        }
+        for declaration in &pending_aliases {
+            let Some((module_id, alias)) = alias_sources.get(declaration) else {
+                continue;
+            };
+            let missing_trait_header = signature_graph
+                .get(&TypeSignatureDependencyNode::Alias(declaration.clone()))
+                .into_iter()
+                .flatten()
+                .find_map(|dependency| match dependency {
+                    TypeSignatureDependencyNode::Header(header)
+                        if source_trait_header_ids.contains(header) && !trait_headers.contains(header) =>
+                    {
+                        Some(header)
+                    }
+                    _ => None,
+                });
+            if let Some(missing_trait_header) = missing_trait_header {
+                diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                    module_id.clone(),
+                    DiagnosticCode::AnnotationUnresolved,
+                    format!(
+                        "type alias `{}` could not be lowered because trait header `{}` is unavailable",
+                        alias.name, missing_trait_header.name
+                    ),
+                    alias.range,
+                ));
+            }
         }
         resolver.update_static_definitions(&static_definitions_table);
 
@@ -4447,95 +4648,6 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        // Trait headers are contract metadata, not nominal declaration types.
-        // Resolve their stable declaration-owned generic binders through the
-        // same canonical generic-signature path, but publish them separately
-        // from `DeclarationTypeTable` so no fake form or class object exists.
-        let mut trait_headers = previous_snapshot
-            .as_ref()
-            .map(|snapshot| {
-                if previous_snapshot_is_immutable_base {
-                    crate::traits::TraitHeaderTable::with_parent(snapshot.trait_headers.clone())
-                } else {
-                    (*snapshot.trait_headers).clone()
-                }
-            })
-            .unwrap_or_else(|| {
-                self.external_seed.as_ref().map_or_else(crate::traits::TraitHeaderTable::default, |seed| {
-                    crate::traits::TraitHeaderTable::with_parent(Arc::clone(&seed.trait_headers))
-                })
-            });
-        // Trait headers are source-owned formal products. A structural
-        // replacement or module removal retires every prior trait contract
-        // from that module before current source is rebuilt below.
-        for module in structural_recomputed_modules.iter().chain(removed_modules.iter()) {
-            trait_headers.remove_module(module);
-        }
-        for module in type_signature_cycle_headers
-            .iter()
-            .map(|declaration| declaration.module.clone())
-            .collect::<BTreeSet<_>>()
-        {
-            trait_headers.remove_module(&module);
-        }
-        for (module_id, shard) in &self.semantic_structure_shards {
-            for stmt in &shard.source.program.statements {
-                let Statement::Trait(trait_def) = stmt else { continue };
-                let decl_id = DeclarationId::new(module_id.clone(), trait_def.name.clone().into());
-                // The prior snapshot may contain a valid header for this
-                // declaration. Retire it before rebuilding so an invalid
-                // edited binder cannot leave stale trait evidence published.
-                trait_headers.remove(&decl_id);
-                if type_signature_cycle_headers.contains(&decl_id) {
-                    continue;
-                }
-                let generic_signature = if !trait_def.generic_parameters.is_empty() || trait_def.where_clause.is_some() {
-                    let associated_type_context = trait_associated_types.get(&decl_id).cloned().unwrap_or_default();
-                    let trait_ref = TraitRef::new(decl_id.clone(), Vec::new());
-                    let formation_site =
-                        TypeFormationSite::trait_member(module_id.clone(), decl_id.clone(), DispatchSide::Instance, trait_ref, associated_type_context);
-                    let outcome = resolve_generic_signature(
-                        Arc::make_mut(&mut self.store),
-                        &declarations,
-                        &resolver,
-                        &formation_site,
-                        TypeParameterOwner::Declaration(decl_id.clone()),
-                        GenericBinderSite::Trait,
-                        &trait_def.generic_parameters,
-                        trait_def.where_clause.as_ref(),
-                        diags_by_module.entry(module_id.clone()).or_default(),
-                    );
-                    Some(retain_generic_signature(
-                        outcome,
-                        module_id,
-                        trait_def.range,
-                        diags_by_module.entry(module_id.clone()).or_default(),
-                    ))
-                    .flatten()
-                } else {
-                    None
-                };
-                if (!trait_def.generic_parameters.is_empty() || trait_def.where_clause.is_some()) && generic_signature.is_none() {
-                    continue;
-                }
-                let header = Arc::new(TraitHeader {
-                    declaration: decl_id,
-                    generic_signature,
-                    source: crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), trait_def.range),
-                });
-                let header = match crate::db::query::query_bootstrap_trait_header(&mut self.db, header, &self.store) {
-                    QueryOutcome::Ready(header) => header,
-                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                    QueryOutcome::Blocked(reason) => {
-                        return Err(QueryOutcome::Blocked(reason));
-                    }
-                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                };
-                trait_headers.insert(header);
-            }
-        }
-
         // Trait surfaces are semantic contract products, not declaration
         // surfaces. Publish every member signature before any body-analysis
         // work so defaults cannot influence the contract shape they consume.
@@ -4788,7 +4900,7 @@ impl SemanticWorkspaceSession {
             let Some(super_decl) = resolver.resolve_type_name(&declaration.module, &super_ref.root, &members) else {
                 continue;
             };
-            if current_modules.contains(&super_decl.module) && hierarchy_query_work.insert(super_decl.clone()) {
+            if self.semantic_structure_shards.contains_key(&super_decl.module) && hierarchy_query_work.insert(super_decl.clone()) {
                 pending_hierarchy.push(super_decl);
             }
         }
@@ -4797,7 +4909,33 @@ impl SemanticWorkspaceSession {
             .iter()
             .map(|declaration| declaration.module.clone())
             .collect::<BTreeSet<_>>();
+        // A hierarchy edge records a dependency on its superclass's edge, so the
+        // superclass must publish first. Module-name order does not guarantee
+        // that, even inside one module (`class A is B` before `class B`).
+        let mut hierarchy_items = Vec::new();
         for module_id in &hierarchy_query_modules {
+            let Some(shard) = self.semantic_structure_shards.get(module_id) else {
+                continue;
+            };
+            for (statement_index, statement) in shard.source.program.statements.iter().enumerate() {
+                let (name, super_ref) = match statement {
+                    Statement::Class(class_def) => (class_def.name.clone(), class_def.superclass_ref()),
+                    Statement::Data(data_def) => (data_def.name.clone(), None),
+                    _ => continue,
+                };
+                let super_decl = super_ref.and_then(|super_ref| {
+                    let members = super_ref.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+                    resolver.resolve_type_name(module_id, &super_ref.root, &members)
+                });
+                hierarchy_items.push((module_id.clone(), statement_index, DeclarationId::new(module_id.clone(), name.into()), super_decl));
+            }
+        }
+        let hierarchy_order = superclass_first_order(&hierarchy_items.iter().map(|(_, _, decl, sup)| (decl.clone(), sup.clone())).collect::<Vec<_>>());
+        for (module_id, statement_index) in hierarchy_order.into_iter().map(|index| {
+            let (module_id, statement_index, _, _) = &hierarchy_items[index];
+            (module_id.clone(), *statement_index)
+        }) {
+            let module_id = &module_id;
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
                 continue;
             };
@@ -4809,7 +4947,8 @@ impl SemanticWorkspaceSession {
             };
             let linked_interface = Arc::new(linked_module.interface.clone());
 
-            for stmt in &parsed_unit.program.statements {
+            {
+                let stmt = &parsed_unit.program.statements[statement_index];
                 if let Statement::Class(class_def) = stmt {
                     let class_decl = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
                     if blocked_declarations.contains(&class_decl) || (previous_snapshot.is_some() && !hierarchy_query_work.contains(&class_decl)) {
@@ -4950,6 +5089,19 @@ impl SemanticWorkspaceSession {
             .iter()
             .filter_map(|callable| callable_signatures.get(callable).cloned().map(|signature| (callable.clone(), signature)))
             .collect::<BTreeMap<_, _>>();
+        let mut retired_generated_callables = removed_generated_callables;
+        for declaration in &declaration_surface_work {
+            let key = QueryKey::DeclarationSurface(declaration.clone());
+            if let Some(product) = self.db.product(&key).or_else(|| self.db.last_known_good_product(&key))
+                .and_then(|product| product.as_declaration_surface_product())
+            {
+                retired_generated_callables.extend(product.generated_callable_signatures.iter().map(|signature| signature.callable.clone()));
+            }
+        }
+        for callable in retired_generated_callables {
+            callable_signatures.remove(&callable);
+            self.db.retire_query(&QueryKey::CallableSignature(callable));
+        }
         for declaration in declaration_surface_work
             .iter()
             .filter(|declaration| current_modules.contains(&declaration.module))
@@ -5179,6 +5331,8 @@ impl SemanticWorkspaceSession {
                                         &alias_sources,
                                         &type_aliases,
                                         &declarations,
+                                        &trait_headers,
+                                        &source_trait_header_ids,
                                         &associated_surfaces_table,
                                         &mut type_member_declarations_table,
                                         &static_case_signatures_table,
@@ -5294,6 +5448,8 @@ impl SemanticWorkspaceSession {
                                         &alias_sources,
                                         &type_aliases,
                                         &declarations,
+                                        &trait_headers,
+                                        &source_trait_header_ids,
                                         &associated_surfaces_table,
                                         &mut type_member_declarations_table,
                                         &static_case_signatures_table,
@@ -5352,20 +5508,6 @@ impl SemanticWorkspaceSession {
                     }
                 }
 
-                let mut delegation_context =
-                    crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
-                delegation_context.attach_field_signatures(&field_signatures);
-                for member in &class_def.members {
-                    let telos_ast::ast::ClassMember::Delegation(delegation) = member else {
-                        continue;
-                    };
-                    if let Ok(generated) = crate::checker::declaration_signature::delegated_accessor_signatures(&mut delegation_context, &decl_id, delegation) {
-                        for signature in generated {
-                            callable_signatures.insert(signature);
-                        }
-                    }
-                }
-
                 let surface = match query_declaration_surface(
                     &mut self.db,
                     DeclarationSurfaceQuery {
@@ -5391,6 +5533,15 @@ impl SemanticWorkspaceSession {
                     }
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 };
+                if let Some(product) = self.db.product(&QueryKey::DeclarationSurface(decl_id.clone()))
+                    .and_then(|product| product.as_declaration_surface_product())
+                {
+                    for signature in product.generated_callable_signatures.iter() {
+                        callable_signatures.insert(signature.clone());
+                    }
+                }
+                crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &decl_id, &self.store)
+                    .map_err(QueryOutcome::Failed)?;
                 if let Some(diagnostics) = self
                     .db
                     .product(&QueryKey::DeclarationSurface(decl_id.clone()))
@@ -5559,12 +5710,24 @@ impl SemanticWorkspaceSession {
                 let has_data_attribute = class_def.attributes.iter().any(|attribute| attribute.name == "data");
                 let source_primary = source_initializers.iter().any(|initializer| matches!(&initializer.factory, telos_ast::ast::InitializerFactorySyntax::Primary { .. }));
                 let parent_requires_initialization = hierarchy.superclasses.get(&owner).is_some_and(|parent| {
-                    constructor_initializations.iter().any(|(factory, _)| factory.owner == *parent)
+                    constructor_initializations.iter().any(|(factory, product)| {
+                        factory.owner == *parent
+                            && (product.origin != ConstructorOrigin::DefaultOnly
+                                || !product.default_fields.is_empty()
+                                || !product.parameter_fields.is_empty())
+                    })
                         || self.semantic_structure_shards.get(&parent.module).is_some_and(|parent_shard| {
                             parent_shard.source.program.statements.iter().any(|statement| {
                                 matches!(statement, Statement::Class(parent_class) if parent_class.name == parent.name.as_ref() && class_declares_constructor_lifecycle(parent_class))
                             })
                         })
+                });
+                let has_required_immutable_field = class_has_required_immutable_instance_field(class_def);
+                let declares_zero_argument_call = class_def.members.iter().any(|member| {
+                    matches!(member, ClassMember::Method(method)
+                        if method.side == telos_ast::ast::MemberSideSyntax::Class
+                            && method.name == "call"
+                            && method.params.is_empty())
                 });
                 let generated_origin = if derives_init {
                     Some(ConstructorOrigin::DerivedFields)
@@ -5573,7 +5736,9 @@ impl SemanticWorkspaceSession {
                 } else if source_initializers.is_empty()
                     && !derives_init
                     && !has_data_attribute
-                    && !default_fields.is_empty()
+                    && !class_def.is_primitive
+                    && !declares_zero_argument_call
+                    && !has_required_immutable_field
                     && !parent_requires_initialization
                 {
                     Some(ConstructorOrigin::DefaultOnly)
@@ -5604,8 +5769,7 @@ impl SemanticWorkspaceSession {
                     .iter()
                     .map(|(_, label, _, _)| SelectorSlot::Label(label.clone()))
                     .collect::<Vec<_>>();
-                let factory_name = if origin == ConstructorOrigin::DerivedFields { "call" } else { "new" };
-                let Ok(factory_selector) = Selector::method(factory_name, slots) else {
+                let Ok(factory_selector) = Selector::method("call", slots) else {
                     continue;
                 };
                 let factory = CallableId::new(owner.clone(), factory_selector, DispatchSide::Class);
@@ -5617,7 +5781,7 @@ impl SemanticWorkspaceSession {
                 }) {
                     continue;
                 }
-                let initializer_name = format!("init {factory_name}");
+                let initializer_name = "init call".to_string();
                 let initializer_selector = Selector::method(initializer_name, factory.selector.slots.to_vec())
                     .expect("a valid generated factory selector remains valid with an initializer name");
                 let initializer = CallableId::new(owner.clone(), initializer_selector, DispatchSide::Instance);
@@ -5753,7 +5917,11 @@ impl SemanticWorkspaceSession {
                 if let Statement::Data(data_def) = stmt {
                     if data_def.is_intrinsic_facade() {
                         let declaration = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                        if !declarations.is_intrinsic_static_domain(&declaration) && declarations.intrinsic_runtime_owner(&declaration).is_none() {
+                        let has_intrinsic_authority = declarations.is_intrinsic_static_domain(&declaration)
+                            || declarations.intrinsic_runtime_owner(&declaration).is_some()
+                            || crate::typing_builtins::TypingBuiltins::shared()
+                                .is_some_and(|builtins| builtins.classify(&declaration).is_some());
+                        if !has_intrinsic_authority {
                             diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
                                 module_id.clone(),
                                 DiagnosticCode::KindExpectedType,
@@ -5987,6 +6155,57 @@ impl SemanticWorkspaceSession {
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
             }
+        }
+
+        // Inferred backing types are established after the initial surface pass.
+        // Rebuild the owning product so its accessors expose those same types.
+        let inferred_property_owners = dirty_inferred_properties.iter().map(|field| field.owner.clone()).collect::<BTreeSet<_>>();
+        for owner in inferred_property_owners {
+            let Some(shard) = self.semantic_structure_shards.get(&owner.module) else { continue };
+            let Some(linked_module) = input.linked.modules.get(&owner.module) else {
+                return Err(QueryOutcome::Failed(format!("linked module prerequisite is missing for semantic source {:?}", owner.module)));
+            };
+            let key = QueryKey::DeclarationSurface(owner.clone());
+            let old_callables = self.db.product(&key).or_else(|| self.db.last_known_good_product(&key))
+                .and_then(|product| product.as_declaration_surface_product())
+                .map(|product| product.generated_callable_signatures.iter().map(|signature| signature.callable.clone()).collect::<Vec<_>>())
+                .unwrap_or_default();
+            for callable in old_callables {
+                callable_signatures.remove(&callable);
+                self.db.retire_query(&QueryKey::CallableSignature(callable));
+            }
+            self.db.discard_for_recompute(&key);
+            let surface = match query_declaration_surface(
+                &mut self.db,
+                DeclarationSurfaceQuery {
+                    decl_id: owner.clone(),
+                    unit: shard.source.clone(),
+                    linked_interface: Arc::new(linked_module.interface.clone()),
+                    store: Arc::make_mut(&mut self.store),
+                    hierarchy: &hierarchy,
+                    resolver: &resolver,
+                    declarations: &declarations,
+                    field_signatures: Some(&field_signatures),
+                    callable_signatures: Some(&callable_signatures),
+                    type_aliases: Some(&type_aliases),
+                    linked: Some(input.linked.as_ref()),
+                    import_products: Some(&input.import_products),
+                },
+            ) {
+                QueryOutcome::Ready(surface) => surface,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            if let Some(product) = self.db.product(&key).and_then(|product| product.as_declaration_surface_product()) {
+                for signature in product.generated_callable_signatures.iter() {
+                    callable_signatures.insert(signature.clone());
+                }
+            }
+            crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &owner, &self.store)
+                .map_err(QueryOutcome::Failed)?;
+            dispatch.register_surface(owner, (*surface).clone());
         }
 
         let mut inherent_contributions_by_module: BTreeMap<ModuleId, Vec<crate::impls::InherentImplContribution>> = BTreeMap::new();
@@ -6552,6 +6771,8 @@ impl SemanticWorkspaceSession {
                                             &alias_sources,
                                             &type_aliases,
                                             &declarations,
+                                            &trait_headers,
+                                            &source_trait_header_ids,
                                             &associated_surfaces_table,
                                             &mut type_member_declarations_table,
                                             &static_case_signatures_table,
@@ -8628,6 +8849,8 @@ impl SemanticWorkspaceSession {
             ctx.set_access_topology(semantic_topology.as_ref());
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_callable_signatures(&callable_signatures);
+            ctx.attach_constructor_initializations(&constructor_initializations);
             ctx.attach_enum_semantics(&enum_semantics);
             ctx.attach_data_semantics(&data_semantics);
             ctx.attach_associated_families(&associated_surfaces_table);
@@ -8740,6 +8963,8 @@ impl SemanticWorkspaceSession {
             ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_callable_signatures(&callable_signatures);
+            ctx.attach_constructor_initializations(&constructor_initializations);
             ctx.attach_enum_semantics(&enum_semantics);
             ctx.attach_data_semantics(&data_semantics);
             ctx.attach_associated_families(&associated_surfaces_table);
@@ -9011,7 +9236,7 @@ impl SemanticWorkspaceSession {
         }
 
         let topology = semantic_topology.clone();
-        let reverse_imports = input.reverse_imports.unwrap_or_else(|| {
+        let reverse_imports = input.reverse_imports.clone().unwrap_or_else(|| {
             let mut rev: BTreeMap<ModuleId, BTreeSet<ModuleId>> = BTreeMap::new();
             for ((importer, _), target) in &resolved_imports_map {
                 rev.entry(target.clone()).or_default().insert(importer.clone());
@@ -9061,6 +9286,7 @@ impl SemanticWorkspaceSession {
                 && self.db.immutable_query_authority().is_none(),
             callable_analyses: &callable_analyses,
             callable_signatures: &callable_signatures,
+            constructor_initializations: &constructor_initializations,
             import_products: &input.import_products,
             require_canonical_import_products: input.require_canonical_import_products,
             linked: input.linked.as_ref(),
@@ -9410,6 +9636,8 @@ impl SemanticWorkspaceSession {
                 context.attach_data_semantics(&data_semantics);
                 context.attach_associated_families(&associated_surfaces_table);
                 context.attach_conformance_semantics(&conformance_semantics);
+                context.attach_constructor_initializations(&constructor_initializations);
+                context.attach_callable_signatures(&callable_signatures);
                 let checked = Arc::new(crate::checker::static_body::analyze_static_body_with_module_bindings(
                     context,
                     definition,
@@ -9464,10 +9692,8 @@ impl SemanticWorkspaceSession {
                         {
                             None
                         }
-                        Err(error) => {
-                            return Err(QueryOutcome::Failed(format!(
-                                "failed to publish canonical static program for {definition_id:?}: {error:?}"
-                            )));
+                        Err(_) => {
+                            None
                         }
                     },
                 }
@@ -9479,6 +9705,7 @@ impl SemanticWorkspaceSession {
             composed.checked_body = Some(checked_body);
             static_definitions_table.insert(Arc::new(composed));
         }
+        resolver.update_static_definitions(&static_definitions_table);
 
         struct ConstantDeclInfo<'a> {
             id: crate::static_constant::StaticConstantId,
@@ -9708,6 +9935,8 @@ impl SemanticWorkspaceSession {
             context.attach_data_semantics(&data_semantics);
             context.attach_associated_families(&associated_surfaces_table);
             context.attach_conformance_semantics(&conformance_semantics);
+            context.attach_constructor_initializations(&constructor_initializations);
+            context.attach_callable_signatures(&callable_signatures);
 
             let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, None);
             let checked = Arc::new(crate::checker::static_body::analyze_static_constant_initializer(
@@ -9748,6 +9977,8 @@ impl SemanticWorkspaceSession {
                     context.attach_data_semantics(&data_semantics);
                     context.attach_associated_families(&associated_surfaces_table);
                     context.attach_conformance_semantics(&conformance_semantics);
+                    context.attach_constructor_initializations(&constructor_initializations);
+                    context.attach_callable_signatures(&callable_signatures);
                     let key_expression =
                         crate::checker::static_body::analyze_static_expression(context, site.expression, None, catalog, &binding_states, &static_intrinsics);
                     const_deps.extend(
@@ -9884,6 +10115,8 @@ impl SemanticWorkspaceSession {
                             context.attach_data_semantics(&data_semantics);
                             context.attach_associated_families(&associated_surfaces_table);
                             context.attach_conformance_semantics(&conformance_semantics);
+                            context.attach_constructor_initializations(&constructor_initializations);
+                            context.attach_callable_signatures(&callable_signatures);
                             let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, None);
                             Arc::new(crate::checker::static_body::analyze_static_constant_initializer(
                                 context,
@@ -10003,6 +10236,8 @@ impl SemanticWorkspaceSession {
                             key_context.attach_data_semantics(&data_semantics);
                             key_context.attach_associated_families(&associated_surfaces_table);
                             key_context.attach_conformance_semantics(&conformance_semantics);
+                            key_context.attach_constructor_initializations(&constructor_initializations);
+                            key_context.attach_callable_signatures(&callable_signatures);
                             let checked_key = Arc::new(crate::checker::static_body::analyze_static_expression(
                                 key_context,
                                 site.expression,
@@ -10083,6 +10318,8 @@ impl SemanticWorkspaceSession {
                     context.attach_data_semantics(&data_semantics);
                     context.attach_associated_families(&associated_surfaces_table);
                     context.attach_conformance_semantics(&conformance_semantics);
+                    context.attach_constructor_initializations(&constructor_initializations);
+                    context.attach_callable_signatures(&callable_signatures);
                     let diagnostic_start = context.diagnostics.len();
                     let expected = if let Some(annotation) = decl.annotation.filter(|annotation| {
                         !decl.has_computed_record_keys && crate::checker::annotation_elaboration::annotation_contains_inference_hole(annotation)
@@ -10141,11 +10378,13 @@ impl SemanticWorkspaceSession {
 
                     let mut eval_budget = budget;
                     let type_store = Arc::make_mut(&mut self.store);
+                    let lookup_definition = |callable: &crate::identity::CallableId| callable_definitions.get(callable);
                     let mut evaluator =
                         crate::static_eval::StaticEvaluator::for_constant(&checked, Arc::make_mut(&mut self.static_values), &mut eval_budget, cancel)
                             .with_static_constants(&static_constants_table)
                             .with_static_definitions(&static_definitions_table)
                             .with_callable_programs(&static_callable_programs)
+                            .with_callable_definitions(&lookup_definition)
                             .with_static_call_authority(&decl.module_id, &static_call_is_authorized)
                             .with_hierarchy(&hierarchy)
                             .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
@@ -10215,6 +10454,97 @@ impl SemanticWorkspaceSession {
                     static_constants_table.insert(published);
                 }
             }
+        }
+        resolver.update_static_constants(&static_constants_table);
+        resolver.update_static_values(&self.static_values);
+
+        for module_id in &value_import_order {
+            let Some(shard) = self.semantic_structure_shards.get(module_id).cloned() else {
+                continue;
+            };
+            if !semantic_work_modules.contains(module_id) {
+                continue;
+            }
+            let parsed_unit = &shard.source;
+            let mut ctx = CheckingContext::new_with_dispatch_ref(
+                Arc::make_mut(&mut self.store),
+                &hierarchy,
+                &resolver,
+                &declarations,
+                &dispatch,
+                module_id.clone(),
+            );
+            ctx.set_caller_package(semantic_topology.owning_package(module_id));
+            ctx.set_access_topology(semantic_topology.as_ref());
+            ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
+            ctx.attach_field_signatures(&field_signatures);
+            ctx.attach_field_lifecycle(&field_lifecycle);
+            ctx.attach_callable_signatures(&callable_signatures);
+            ctx.attach_constructor_initializations(&constructor_initializations);
+            ctx.attach_enum_semantics(&enum_semantics);
+            ctx.attach_data_semantics(&data_semantics);
+            ctx.attach_associated_families(&associated_surfaces_table);
+            ctx.attach_conformance_semantics(&conformance_semantics);
+
+            if let Some(semantic_module) = input.semantic_linked.as_ref().and_then(|sl| sl.modules.get(module_id)) {
+                let linked_module = input
+                    .linked
+                    .modules
+                    .get(module_id)
+                    .expect("semantic module import authority must include its executable linked layout");
+                ctx.seed_symbolic_module_import_values(semantic_module, linked_module, &module_static_bindings);
+            } else if let Some(linked_module) = input.linked.modules.get(module_id) {
+                ctx.seed_linked_import_values(linked_module, &module_static_bindings);
+            }
+
+            for stmt in &parsed_unit.program.statements {
+                match stmt {
+                    Statement::Class(class_def) => {
+                        let decl_id = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                        if !blocked_declarations.contains(&decl_id) {
+                            check_class_field_initializers(&mut ctx, class_def);
+                        }
+                    }
+                    _ => {
+                        check_statement(&mut ctx, stmt);
+                    }
+                }
+            }
+
+            let body_range = parsed_unit.program.preamble.range;
+            let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
+            let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
+            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+                crate::checker::CallableAnalysisStatus::Partial
+            } else {
+                crate::checker::CallableAnalysisStatus::Complete
+            };
+            let analysis = ctx.finalize(callable_id.clone(), body_range, status);
+            let mut refreshed = crate::module_bindings::ModuleStaticBindingIndex::from_module_analysis(module_id, &parsed_unit.program, &analysis);
+            for (local_name, fact) in imported_module_binding_facts(&input, module_id, &module_static_bindings) {
+                refreshed.insert_imported_binding(&local_name, fact);
+            }
+            let refreshed = match crate::db::query::query_module_static_bindings(&mut self.db, Arc::new(refreshed), &self.store) {
+                QueryOutcome::Ready(product) => product,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            if let Some(old_analysis) = callable_analyses.get(&callable_id) {
+                if let Some(module_diags) = diagnostics_map.get_mut(module_id) {
+                    for diagnostic in old_analysis.diagnostics.iter() {
+                        if let Some(index) = module_diags.iter().position(|existing| existing == diagnostic) {
+                            module_diags.remove(index);
+                        }
+                    }
+                }
+            }
+            if !analysis.diagnostics.is_empty() {
+                diagnostics_map.entry(module_id.clone()).or_default().extend(analysis.diagnostics.iter().cloned());
+            }
+            module_static_bindings.insert(module_id.clone(), refreshed);
+            callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
         let attribute_formal_inputs = FormalQueryInputs {
@@ -11180,6 +11510,19 @@ enum TypeSignatureDependencyNode {
     StaticCaseSignature(crate::identity::StaticCaseId),
 }
 
+fn signature_header_is_available(
+    declaration: &DeclarationId,
+    declarations: &DeclarationTypeTable,
+    trait_headers: &crate::traits::TraitHeaderTable,
+    source_trait_headers: &BTreeSet<DeclarationId>,
+) -> bool {
+    if source_trait_headers.contains(declaration) {
+        trait_headers.contains(declaration)
+    } else {
+        declarations.generic_binder_header(declaration).is_some()
+    }
+}
+
 type StaticCaseSource = (ModuleId, DeclarationId, telos_ast::ast::AlgebraicDef, crate::static_case::StaticCaseHeader);
 
 fn collect_static_case_sources(
@@ -11638,7 +11981,7 @@ fn declaration_signature_source_fingerprints<'a>(
                         }
                     }
                 }
-                Statement::Trait(trait_def) if !trait_def.generic_parameters.is_empty() => {
+                Statement::Trait(trait_def) if !trait_def.generic_parameters.is_empty() || trait_def.where_clause.is_some() => {
                     let declaration = DeclarationId::new(module.clone(), trait_def.name.clone().into());
                     fingerprints.insert(
                         TypeSignatureDependencyNode::Header(declaration),
@@ -12429,6 +12772,8 @@ fn service_type_member_demands(
     alias_sources: &BTreeMap<DeclarationId, (ModuleId, telos_ast::ast::TypeAliasDef)>,
     type_aliases: &TypeAliasTable,
     declarations: &DeclarationTypeTable,
+    trait_headers: &crate::traits::TraitHeaderTable,
+    source_trait_headers: &BTreeSet<DeclarationId>,
     surfaces: &crate::associated::AssociatedFamilyTable,
     members: &mut crate::parent_map::ParentMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
     static_case_signatures: &crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>,
@@ -12488,7 +12833,9 @@ fn service_type_member_demands(
             for dependency in dependencies {
                 let available = match dependency {
                     TypeSignatureDependencyNode::Alias(alias) => !alias_sources.contains_key(alias) || type_aliases.contains_key(alias),
-                    TypeSignatureDependencyNode::Header(header) => declarations.generic_binder_header(header).is_some(),
+                    TypeSignatureDependencyNode::Header(header) => {
+                        signature_header_is_available(header, declarations, trait_headers, source_trait_headers)
+                    }
                     TypeSignatureDependencyNode::Member(member) => members.contains_key(member),
                     TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures.contains_key(case),
                 };
@@ -12600,6 +12947,21 @@ fn class_declares_constructor_lifecycle(class_def: &telos_ast::ast::ClassDef) ->
                 ClassMember::StoredProperty(property) => property.side == telos_ast::ast::MemberSideSyntax::Instance && property.default.is_some(),
                 _ => false,
             })
+}
+
+fn class_has_required_immutable_instance_field(class_def: &telos_ast::ast::ClassDef) -> bool {
+    class_def.members.iter().any(|member| match member {
+        ClassMember::Field(field) => {
+            crate::checker::declaration::member_side(member) == DispatchSide::Instance && !field.mutable && field.default.is_none()
+        }
+        ClassMember::StoredProperty(property) => {
+            property.side == telos_ast::ast::MemberSideSyntax::Instance
+                && !matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })
+                && !property.writable
+                && property.default.is_none()
+        }
+        _ => false,
+    })
 }
 
 fn strip_constructor_field_prefix(name: &str) -> String {
@@ -12895,6 +13257,7 @@ struct SourceSemanticIndexInputs<'a> {
     include_canonical_presentation_sources: bool,
     callable_analyses: &'a HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
     callable_signatures: &'a CallableSignatureTable,
+    constructor_initializations: &'a crate::signature::ConstructorInitializationTable,
     import_products: &'a BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>,
     require_canonical_import_products: bool,
     linked: &'a LinkedProgram,
@@ -12918,6 +13281,7 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         include_canonical_presentation_sources,
         callable_analyses,
         callable_signatures,
+        constructor_initializations,
         import_products,
         require_canonical_import_products,
         linked,
@@ -12931,6 +13295,13 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         import_sites_by_module,
         trait_surfaces,
     } = inputs;
+    let mut seen_constructor_initializers = BTreeSet::new();
+    let mut ambiguous_constructor_initializers = BTreeSet::new();
+    for (_, product) in constructor_initializations.iter() {
+        if !seen_constructor_initializers.insert(product.initializer.clone()) {
+            ambiguous_constructor_initializers.insert(product.initializer.clone());
+        }
+    }
     // Canonical Universe modules are source-owned presentation inputs: index
     // their declarations for navigation without linking or deeply analyzing
     // their bodies as part of an ordinary workspace update. On an incremental
@@ -13163,10 +13534,18 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         let Some(source) = index_sources.get(&module) else {
             continue;
         };
-        let mut module_analyses = analysis_callables
-            .get(&module)
-            .into_iter()
-            .flat_map(|callables| callables.iter())
+        // Source-authored callable identities are the canonical inventory for
+        // source/formal attachment. Some body analyses, notably initializer
+        // bodies, are not represented by a semantic-structure signature/body
+        // fingerprint key, even though the source scope and published
+        // analysis both use the exact same body identity. Retain the existing
+        // structure inventory for generated bodies, closures, and module
+        // entry points, and union the authored source callables before
+        // selecting their matching published analyses.
+        let mut candidate_callables = analysis_callables.get(&module).cloned().unwrap_or_default();
+        candidate_callables.extend(scope.callable_sources.keys().cloned());
+        let mut module_analyses = candidate_callables
+            .iter()
             .filter_map(|callable| {
                 callable_analyses.get(callable).or_else(|| {
                     let alternate_side = match callable.side {
@@ -13233,7 +13612,14 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                     .insert(analysis.callable.clone(), crate::identity::SourceOwner::Callable(source_callable));
             }
         }
-        let (shard, incidents) = crate::source_index::ModuleSourceIndex::from_scope_index_with_formal(scope, source, Some(&context), &module_analyses);
+        let (shard, incidents) = crate::source_index::ModuleSourceIndex::from_scope_index_with_formal(
+            scope,
+            source,
+            Some(&context),
+            &module_analyses,
+            constructor_initializations,
+            &ambiguous_constructor_initializers,
+        );
         index.replace_module_incidents(module.clone(), incidents);
         index.replace_module_shard(module, Arc::new(shard));
     }
@@ -15319,3 +15705,37 @@ mod tests {
 #[cfg(test)]
 #[path = "session/publication_tests.rs"]
 mod publication_tests;
+
+/// Orders hierarchy items so every declaration follows its superclass when that
+/// superclass is also in `items`. `items` pairs each declaration with its
+/// resolved superclass. Cycles are broken at the first revisited declaration, so
+/// every item appears exactly once and the cycle diagnostics stay with the checker.
+fn superclass_first_order(items: &[(DeclarationId, Option<DeclarationId>)]) -> Vec<usize> {
+    let position: BTreeMap<&DeclarationId, usize> = items.iter().enumerate().map(|(index, (decl, _))| (decl, index)).collect();
+    let mut state = vec![0u8; items.len()]; // 0 = unvisited, 1 = on the current path, 2 = emitted
+    let mut order = Vec::with_capacity(items.len());
+    for start in 0..items.len() {
+        let mut path = vec![start];
+        while let Some(&index) = path.last() {
+            match state[index] {
+                2 => {
+                    path.pop();
+                }
+                1 => {
+                    state[index] = 2;
+                    order.push(index);
+                    path.pop();
+                }
+                _ => {
+                    state[index] = 1;
+                    if let Some(&super_index) = items[index].1.as_ref().and_then(|super_decl| position.get(super_decl)) {
+                        if state[super_index] == 0 {
+                            path.push(super_index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    order
+}

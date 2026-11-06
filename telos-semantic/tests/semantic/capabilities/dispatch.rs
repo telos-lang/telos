@@ -22,7 +22,7 @@ class Strange {
 
 class Probe {
   Self.run() -> Unit {
-    let result = Strange.new().ifTrue(|| { 1 }, ifFalse: || { 2 })
+    let result = Strange().ifTrue(|| { 1 }, ifFalse: || { 2 })
   }
 }
 "#,
@@ -30,7 +30,7 @@ class Probe {
     let string_ty = f.ty("String");
     let run = f.callable("Probe", "run", DispatchSide::Class);
     let target = f.callable_id("Strange", "ifTrue", DispatchSide::Instance);
-    let call = f.expression(run, "Strange.new().ifTrue(|| { 1 }, ifFalse: || { 2 })");
+    let call = f.expression(run, "Strange().ifTrue(|| { 1 }, ifFalse: || { 2 })");
 
     f.assert_expression_call_target(call, &target);
     f.assert_binding_established(run, "result", string_ty);
@@ -53,7 +53,7 @@ class Strange {
 
 class Probe {
   Self.run() -> Unit {
-    let result = Strange.new().whileTrue(|| { 1 })
+    let result = Strange().whileTrue(|| { 1 })
   }
 }
 "#,
@@ -61,7 +61,7 @@ class Probe {
     let string_ty = f.ty("String");
     let run = f.callable("Probe", "run", DispatchSide::Class);
     let target = f.callable_id("Strange", "whileTrue", DispatchSide::Instance);
-    let call = f.expression(run, "Strange.new().whileTrue(|| { 1 })");
+    let call = f.expression(run, "Strange().whileTrue(|| { 1 })");
 
     f.assert_expression_call_target(call, &target);
     f.assert_binding_established(run, "result", string_ty);

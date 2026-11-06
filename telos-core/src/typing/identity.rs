@@ -512,6 +512,11 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
             map(origin);
             map_static_arguments(arguments, &mut map);
         }
+        TypeNode::StaticApplication(application) => {
+            for argument in &mut application.arguments {
+                map(argument);
+            }
+        }
         TypeNode::Union(nodes) | TypeNode::TypePack(nodes) | TypeNode::TypePackConcat(nodes) | TypeNode::LabeledTypePackConcat(nodes) => {
             for node in nodes {
                 map(node);
@@ -684,6 +689,11 @@ fn map_scoped_children(
         ScopedTypeNode::Applied { origin, arguments } => {
             map(origin);
             for argument in arguments {
+                map(argument);
+            }
+        }
+        ScopedTypeNode::StaticApplication(application) => {
+            for argument in &mut application.arguments {
                 map(argument);
             }
         }

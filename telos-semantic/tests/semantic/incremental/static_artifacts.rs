@@ -1,5 +1,6 @@
 //! Incremental static artifact and constant dependency verification (P8.T11 / G11).
 
+use super::support::single_module_input;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
 use telos_modules::linker::SymbolId;
@@ -133,4 +134,109 @@ fn exported_const_value_change_invalidates_importer() {
     let prod4 = snap4.static_constant(&derived_id).cloned().expect("Derived rev 4");
     assert!(prod4.is_successful());
     assert_eq!(prod3.value().unwrap(), prod4.value().unwrap());
+}
+
+#[test]
+fn static_type_application_refreshes_when_same_typed_constant_changes() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(104),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("static_choice").unwrap()]),
+    );
+    let source_true = r#"
+data Input()
+data FirstChoice()
+data SecondChoice()
+
+const choose: Bool = true
+
+type Pick<T: Type>: Type {
+  if choose { return FirstChoice }
+  return SecondChoice
+}
+
+let result: Pick<Input> = FirstChoice()
+"#;
+    let source_false = source_true.replace("const choose: Bool = true", "const choose: Bool = false");
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let first = incremental
+        .update(single_module_input(module.clone(), source_true, 1))
+        .expect("first semantic update should succeed");
+    assert!(!first.snapshot.has_errors(), "first revision diagnostics: {:?}", first.snapshot.diagnostics);
+
+    let second = incremental
+        .update(single_module_input(module.clone(), &source_false, 2))
+        .expect("second semantic update should succeed");
+    assert!(second.snapshot.has_errors(), "changing choose to false must make the unchanged initializer mismatch");
+    let incremental_diagnostics = second.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert!(
+        incremental_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::BindingInitializerMismatch),
+        "the false branch must select SecondChoice and reject FirstChoice(): {:?}",
+        incremental_diagnostics
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_final = cold
+        .update(single_module_input(module.clone(), &source_false, 1))
+        .expect("cold semantic update should succeed");
+    assert!(cold_final.snapshot.has_errors(), "cold false revision must report the same mismatch");
+    let cold_diagnostics = cold_final.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert_eq!(
+        incremental_diagnostics,
+        cold_diagnostics,
+        "incremental type application diagnostics must match cold analysis"
+    );
+}
+
+#[test]
+fn nested_static_definition_body_change_invalidates_outer_application() {
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(105),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("nested_static").unwrap()]),
+    );
+    let source_first = r#"
+data Input()
+data First()
+data Second()
+
+type Inner<T: Type>: Type {
+  return First
+}
+
+type Outer<T: Type>: Type {
+  return Inner<T>
+}
+
+let selected: Outer<Input> = First()
+"#;
+    let source_second = source_first.replace("  return First\n}", "  return Second\n}");
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let first = incremental
+        .update(single_module_input(module.clone(), source_first, 1))
+        .expect("initial nested resolver update should succeed");
+    assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
+
+    let second = incremental
+        .update(single_module_input(module.clone(), &source_second, 2))
+        .expect("nested resolver body update should succeed");
+    let incremental_diagnostics = second.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert!(
+        incremental_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::BindingInitializerMismatch),
+        "changing Inner's body must invalidate Outer<Input> and reject the unchanged First() initializer: {incremental_diagnostics:#?}"
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_final = cold
+        .update(single_module_input(module, &source_second, 1))
+        .expect("cold nested resolver update should succeed");
+    let cold_diagnostics = cold_final.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert_eq!(
+        incremental_diagnostics, cold_diagnostics,
+        "incremental nested static-application diagnostics must match cold analysis"
+    );
 }

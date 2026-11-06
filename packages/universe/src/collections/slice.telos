@@ -38,7 +38,7 @@ native class Slice<T> is Collection {
     self.rawAt(index)
   }
 
-  iterator -> SliceIterator<T> = SliceIterator<T>.new(self)
+  iterator -> SliceIterator<T> = SliceIterator<T>(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -66,7 +66,7 @@ native class Slice<T> is Collection {
   !=(_ other: Dynamic) -> Bool = not (self == other)
 
   toList -> List<T> {
-    let result = List<T>.new()
+    let result = List<T>()
     let mut i = 0
     while i < self.size {
       result.append(self.rawAt(i))
@@ -104,7 +104,7 @@ impl<T> CanonicalIterator for SliceIterator<T> {
 impl<T> CanonicalIterable for Slice<T> {
   type Item = T
   type Iterator = SliceIterator<T>
-  iterator -> SliceIterator<T> = SliceIterator<T>.new(self)
+  iterator -> SliceIterator<T> = SliceIterator<T>(self)
 }
 
 export Slice

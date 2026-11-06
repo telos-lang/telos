@@ -4,6 +4,7 @@
 //! insertion, and deletion while deterministically preserving key insertion order.
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.errors.argument import ArgumentError, KeyError
 
 export Map
 
@@ -13,9 +14,9 @@ export Map
 /// @typeparam V — Value type.
 native class Map<K, V> is Collection {
 
-  native Self.new() -> Map<K, V>
+  native Self.call() -> Map<K, V>
   internal native rawSize -> Int
-  internal native rawGet(_ key: Dynamic) -> Option<Dynamic>
+  internal native rawGet(_ key: Dynamic) -> Option<V>
   internal native rawPut(_ key: Dynamic, _ value: Dynamic) -> Dynamic
   internal native rawHas(_ key: Dynamic) -> Bool
   internal native rawRemove(_ key: Dynamic) -> Dynamic
@@ -44,7 +45,7 @@ native class Map<K, V> is Collection {
   [_ k: K] -> V {
     return self.get(k).match(
       some: |value| { value },
-      none: || { KeyError.new("Map key not found").raise() }
+      none: || { KeyError("Map key not found").raise() }
     )
   }
 
@@ -88,10 +89,7 @@ native class Map<K, V> is Collection {
   }
 
   /// Reports whether `k` has an association.
-  contains(_ k: K) -> Bool = self.rawHas(k)
-
-  /// Reports whether `k` has an association.
-  includes(_ k: K) -> Bool = self.contains(k)
+  hasKey(_ k: K) -> Bool = self.rawHas(k)
 
   /// Removes `k` and returns the map.
   remove(_ k: K) -> Self {
@@ -108,24 +106,24 @@ native class Map<K, V> is Collection {
   }
 
   /// Returns a live view of the map's keys in encounter order.
-  keys -> MapKeysView<K, V> = MapKeysView.new(self)
+  keys -> MapKeysView<K, V> = MapKeysView(self)
 
   /// Returns a live view of the map's values in encounter order.
-  values -> MapValuesView<K, V> = MapValuesView.new(self)
+  values -> MapValuesView<K, V> = MapValuesView(self)
 
   /// Returns a live view of the map's entries in encounter order.
-  entries -> MapEntriesView<K, V> = MapEntriesView.new(self)
+  entries -> MapEntriesView<K, V> = MapEntriesView(self)
 
   /// Returns a fresh iterator over the map's entries.
-  iterator -> MapIterator<K, V> = MapIterator<K, V>.new(self)
+  iterator -> MapIterator<K, V> = MapIterator<K, V>(self)
 
   /// Builds a mutable map from a record's labels and values.
 
-  Self.from(_ record: Record) -> Map<Dynamic, Dynamic> {
+  Self.from<**Fs>(_ record: Record<**Fs>) -> Map<Dynamic, Dynamic> {
     if not Record.hasInstance(record) {
-      throw ArgumentError.new("Map.from: argument must be a Record")
+      throw ArgumentError("Map.from: argument must be a Record")
     }
-    let mut result = Map<Dynamic, Dynamic>.new()
+    let mut result = Map<Dynamic, Dynamic>()
     if Record.hasInstance(record) {
       let mut i = 0
       while i < record.rawSize {
@@ -194,7 +192,19 @@ impl<K, V> CanonicalIterator for MapIterator<K, V> {
 impl<K, V> CanonicalIterable for Map<K, V> {
   type Item = (key: K, value: V)
   type Iterator = MapIterator<K, V>
-  iterator -> MapIterator<K, V> = MapIterator<K, V>.new(self)
+  iterator -> MapIterator<K, V> = MapIterator<K, V>(self)
+
+  contains(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
+
+  includes(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
 }
 
 /// Live view of map keys in encounter order.
@@ -202,13 +212,13 @@ class MapKeysView<K, V> is Collection {
   mut _map: Map<K, V>
 
 
-  init Self(_ map: Map<K, V>) { _map = map }
+  init Self(_ map: Map<K, V>) { super(); _map = map }
 
   size -> Int = _map.size
 
   at(_ index: Int) -> K = _map.rawKeyAt(index)
 
-  iterator -> MapKeysIterator<K, V> = MapKeysIterator<K, V>.new(self)
+  iterator -> MapKeysIterator<K, V> = MapKeysIterator<K, V>(self)
 }
 
 /// Live view of map values in encounter order.
@@ -216,13 +226,13 @@ class MapValuesView<K, V> is Collection {
   mut _map: Map<K, V>
 
 
-  init Self(_ map: Map<K, V>) { _map = map }
+  init Self(_ map: Map<K, V>) { super(); _map = map }
 
   size -> Int = _map.size
 
   at(_ index: Int) -> V = _map.rawValueAt(index)
 
-  iterator -> MapValuesIterator<K, V> = MapValuesIterator<K, V>.new(self)
+  iterator -> MapValuesIterator<K, V> = MapValuesIterator<K, V>(self)
 }
 
 /// Immutable key-value association used by entry views.
@@ -244,13 +254,13 @@ class MapEntriesView<K, V> is Collection {
   mut _map: Map<K, V>
 
 
-  init Self(_ map: Map<K, V>) { _map = map }
+  init Self(_ map: Map<K, V>) { super(); _map = map }
 
   size -> Int = _map.size
 
   at(_ index: Int) -> (key: K, value: V) = (key: _map.rawKeyAt(index), value: _map.rawValueAt(index))
 
-  iterator -> MapEntriesIterator<K, V> = MapEntriesIterator<K, V>.new(self)
+  iterator -> MapEntriesIterator<K, V> = MapEntriesIterator<K, V>(self)
 }
 
 class MapKeysIterator<K, V> {
@@ -338,7 +348,7 @@ impl<K, V> CanonicalIterator for MapKeysIterator<K, V> {
 impl<K, V> CanonicalIterable for MapKeysView<K, V> {
   type Item = K
   type Iterator = MapKeysIterator<K, V>
-  iterator -> MapKeysIterator<K, V> = MapKeysIterator<K, V>.new(self)
+  iterator -> MapKeysIterator<K, V> = MapKeysIterator<K, V>(self)
 }
 
 impl<K, V> CanonicalIterator for MapValuesIterator<K, V> {
@@ -348,7 +358,7 @@ impl<K, V> CanonicalIterator for MapValuesIterator<K, V> {
 impl<K, V> CanonicalIterable for MapValuesView<K, V> {
   type Item = V
   type Iterator = MapValuesIterator<K, V>
-  iterator -> MapValuesIterator<K, V> = MapValuesIterator<K, V>.new(self)
+  iterator -> MapValuesIterator<K, V> = MapValuesIterator<K, V>(self)
 }
 
 impl<K, V> CanonicalIterator for MapEntriesIterator<K, V> {
@@ -358,5 +368,5 @@ impl<K, V> CanonicalIterator for MapEntriesIterator<K, V> {
 impl<K, V> CanonicalIterable for MapEntriesView<K, V> {
   type Item = (key: K, value: V)
   type Iterator = MapEntriesIterator<K, V>
-  iterator -> MapEntriesIterator<K, V> = MapEntriesIterator<K, V>.new(self)
+  iterator -> MapEntriesIterator<K, V> = MapEntriesIterator<K, V>(self)
 }

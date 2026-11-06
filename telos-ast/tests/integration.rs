@@ -11,5 +11,6 @@ mod module_functions;
 mod parser;
 mod probe_continuation;
 mod record_field_key;
+mod required_method_results;
 mod rest_diagnostics;
 mod trait_syntax;

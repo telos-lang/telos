@@ -1,6 +1,8 @@
 //! Canonical exporter: projects compiler-owned semantic types, signatures, and declarations
 //! into a stable, deduplicated, versioned `SemanticMetadataBundle`.
 
+use std::collections::HashSet;
+
 use super::stable_identity::*;
 use crate::artifact::projection::ArtifactProjectionScope;
 use crate::data_semantics::DataSemanticTable;
@@ -208,6 +210,8 @@ pub struct MetadataExporter<'a> {
     static_values: std::rc::Rc<crate::metadata::static_value::StaticValueTable>,
     static_constants: Vec<telos_type_meta::static_value::StaticConstantRecord>,
     static_constant_table: Option<(&'a crate::static_constant::StaticConstantTable, &'a crate::static_value::StaticValueStore)>,
+    static_definitions: Option<&'a crate::static_definition::StaticDefinitionTable>,
+    referenced_static_definitions: HashSet<crate::identity::DeclarationId>,
 }
 
 impl<'a> MetadataExporter<'a> {
@@ -298,7 +302,17 @@ impl<'a> MetadataExporter<'a> {
             static_values: crate::metadata::static_value::StaticValueTable::new(),
             static_constants: Vec::new(),
             static_constant_table: None,
+            static_definitions: None,
+            referenced_static_definitions: HashSet::new(),
         }
+    }
+
+    pub fn with_static_definitions(
+        mut self,
+        definitions: &'a crate::static_definition::StaticDefinitionTable,
+    ) -> Self {
+        self.static_definitions = Some(definitions);
+        self
     }
 
     pub fn with_static_constant_table(
@@ -1193,6 +1207,17 @@ impl<'a> MetadataExporter<'a> {
                     arguments: args.into_boxed_slice(),
                 }
             }
+            ScopedTypeData::StaticApplication { definition, ref arguments, .. } => {
+                self.referenced_static_definitions.insert(definition.clone());
+                let mut args = Vec::with_capacity(arguments.len());
+                for &argument in arguments.iter() {
+                    args.push(self.export_scoped_type_with_binders(argument, binder_kinds)?);
+                }
+                ScopedTypeNode::StaticApplication(telos_type_meta::scoped_type::ScopedStaticTypeApplicationRef {
+                    definition: self.stable_declaration(&definition),
+                    arguments: args.into_boxed_slice(),
+                })
+            }
             ScopedTypeData::Union(ref members) => {
                 let mut m_nodes = Vec::new();
                 for &m in members.iter() {
@@ -1760,6 +1785,14 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_fingerprint(self.scoped_types[positionals.0 as usize].structural_fingerprint);
                 fp_b.write_fingerprint(self.scoped_types[labeled.0 as usize].structural_fingerprint);
             }
+            ScopedTypeNode::StaticApplication(application) => {
+                fp_b.write_u8(28);
+                write_stable_declaration_fingerprint(&mut fp_b, &application.definition);
+                fp_b.write_u32(application.arguments.len() as u32);
+                for argument in application.arguments.iter() {
+                    fp_b.write_fingerprint(self.scoped_types[argument.0 as usize].structural_fingerprint);
+                }
+            }
         }
         let structural_fingerprint = fp_b.finish();
         let kind_id = if let Some(kind) = computed_kind {
@@ -1821,6 +1854,17 @@ impl<'a> MetadataExporter<'a> {
                     origin: origin_id,
                     arguments: arg_ids.into_boxed_slice(),
                 }
+            }
+            TypeData::StaticApplication { definition, ref arguments, .. } => {
+                self.referenced_static_definitions.insert(definition.clone());
+                let mut arg_ids = Vec::with_capacity(arguments.len());
+                for &argument in arguments.iter() {
+                    arg_ids.push(self.export_type_form(argument)?);
+                }
+                TypeNode::StaticApplication(telos_type_meta::type_node::StaticTypeApplicationRef {
+                    definition: self.stable_declaration(&definition),
+                    arguments: arg_ids.into_boxed_slice(),
+                })
             }
             TypeData::ExactCase { enum_type, .. } => {
                 // TODO(Part 4/6): propagate exact-case to metadata when format supports it
@@ -2475,6 +2519,14 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u8(31);
                 fp_b.write_fingerprint(self.static_values.fingerprint(*value));
             }
+            TypeNode::StaticApplication(application) => {
+                fp_b.write_u8(32);
+                write_stable_declaration_fingerprint(&mut fp_b, &application.definition);
+                fp_b.write_u32(application.arguments.len() as u32);
+                for argument in application.arguments.iter() {
+                    fp_b.write_fingerprint(self.types[argument.0 as usize].structural_fingerprint);
+                }
+            }
         }
         let structural_fingerprint = fp_b.finish();
 
@@ -3035,6 +3087,87 @@ impl<'a> MetadataExporter<'a> {
             return Err(MetadataExportError::PackageProjectionRequiresNativeStaticConstants);
         }
 
+        let mut out_definitions = Vec::new();
+        if let Some(definitions) = self.static_definitions {
+            for (decl_id, product) in definitions.iter() {
+                if !self.owns_module(&decl_id.module) && !self.referenced_static_definitions.contains(decl_id) {
+                    continue;
+                }
+                let stable_id = self.stable_declaration(decl_id);
+                let sig = &product.definition.signature;
+                let mut params = Vec::with_capacity(sig.parameters.len());
+                for param in sig.parameters.iter() {
+                    let domain = match param.domain {
+                        crate::static_domain::StaticValueDomain::Kind(k) => {
+                            let k_id = self.export_kind(k)?;
+                            telos_type_meta::static_value::StaticValueDomainRef::Kind(k_id)
+                        }
+                        crate::static_domain::StaticValueDomain::ValueType(t) => {
+                            let t_id = self.export_type_form(t)?;
+                            telos_type_meta::static_value::StaticValueDomainRef::ValueType(t_id)
+                        }
+                    };
+                    let mode = match param.mode {
+                        crate::types::parameter::GenericParameterMode::Single => telos_type_meta::generic::GenericParameterModeRef::Single,
+                        crate::types::parameter::GenericParameterMode::PositionalPack => telos_type_meta::generic::GenericParameterModeRef::PositionalPack,
+                        crate::types::parameter::GenericParameterMode::LabeledPack => telos_type_meta::generic::GenericParameterModeRef::LabeledPack,
+                        crate::types::parameter::GenericParameterMode::CompletePack => telos_type_meta::generic::GenericParameterModeRef::CompletePack,
+                    };
+                    params.push(telos_type_meta::static_definition::StaticParameterRecord {
+                        index: param.index,
+                        name: param.name.clone().into_boxed_str(),
+                        domain,
+                        mode,
+                    });
+                }
+                let result_domain = match sig.result_domain {
+                    crate::static_domain::StaticValueDomain::Kind(k) => {
+                        let k_id = self.export_kind(k)?;
+                        telos_type_meta::static_value::StaticValueDomainRef::Kind(k_id)
+                    }
+                    crate::static_domain::StaticValueDomain::ValueType(t) => {
+                        let t_id = self.export_type_form(t)?;
+                        telos_type_meta::static_value::StaticValueDomainRef::ValueType(t_id)
+                    }
+                };
+                let mut fp_b = FingerprintBuilder::new();
+                write_stable_declaration_fingerprint(&mut fp_b, &stable_id);
+                fp_b.write_u32(params.len() as u32);
+                for p in params.iter() {
+                    fp_b.write_u32(p.index);
+                    fp_b.write_str(&p.name);
+                    match &p.domain {
+                        telos_type_meta::static_value::StaticValueDomainRef::Kind(k) => {
+                            fp_b.write_u8(1);
+                            fp_b.write_fingerprint(self.kinds[k.0 as usize].structural_fingerprint);
+                        }
+                        telos_type_meta::static_value::StaticValueDomainRef::ValueType(t) => {
+                            fp_b.write_u8(2);
+                            fp_b.write_fingerprint(self.types[t.0 as usize].structural_fingerprint);
+                        }
+                    }
+                }
+                match &result_domain {
+                    telos_type_meta::static_value::StaticValueDomainRef::Kind(k) => {
+                        fp_b.write_u8(1);
+                        fp_b.write_fingerprint(self.kinds[k.0 as usize].structural_fingerprint);
+                    }
+                    telos_type_meta::static_value::StaticValueDomainRef::ValueType(t) => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.types[t.0 as usize].structural_fingerprint);
+                    }
+                }
+                let semantic_fingerprint = fp_b.finish();
+                out_definitions.push(telos_type_meta::static_definition::StaticDefinitionRecord {
+                    id: stable_id,
+                    parameters: params.into_boxed_slice(),
+                    result_domain,
+                    semantic_fingerprint,
+                });
+            }
+            out_definitions.sort_by(|a, b| a.id.cmp(&b.id));
+        }
+
         let header = SemanticMetadataHeader {
             schema_version: TYPE_METADATA_SCHEMA_VERSION,
             semantic_model_version: SEMANTIC_MODEL_VERSION,
@@ -3050,7 +3183,7 @@ impl<'a> MetadataExporter<'a> {
                 source_occurrences: false,
                 static_values: !self.static_values.is_empty(),
                 static_constants: !self.static_constants.is_empty(),
-                static_definitions: false,
+                static_definitions: !out_definitions.is_empty(),
                 advanced_sections: Box::new([]),
             },
             identity_scheme: ArtifactIdentityScheme::V1Standard,
@@ -3075,7 +3208,7 @@ impl<'a> MetadataExporter<'a> {
             occurrences: Box::new([]),
             static_values: self.static_values.take_entries().into_boxed_slice(),
             static_constants: self.static_constants.into_boxed_slice(),
-            static_definitions: Box::new([]),
+            static_definitions: out_definitions.into_boxed_slice(),
             extensions: Box::new([]),
         })
     }

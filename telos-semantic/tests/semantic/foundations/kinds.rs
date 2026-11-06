@@ -1,6 +1,5 @@
 use telos_modules::identity::ModuleId;
 use telos_semantic::analyze_single_module;
-use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, DeclarationId};
 use telos_semantic::types::application::TypeApplicationError;
 use telos_semantic::types::id::KindId;
@@ -355,7 +354,7 @@ fn source_generic_binder_resolves_associated_nested_data_as_nominal_type_member(
 }
 
 #[test]
-fn type_data_case_cannot_be_used_as_a_runtime_value() {
+fn data_case_can_be_used_as_a_runtime_value() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         "data Shape { Scalar }\n\
@@ -369,12 +368,5 @@ fn type_data_case_cannot_be_used_as_a_runtime_value() {
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    assert!(
-        analysis
-            .snapshot
-            .all_diagnostics()
-            .any(|diagnostic| matches!(diagnostic.code, DiagnosticCode::TypeOnlyRuntimeValue)),
-        "type-data case must be rejected in runtime value position: {:?}",
-        analysis.snapshot.diagnostics
-    );
+    assert!(!analysis.snapshot.has_errors(), "data cases materialize as runtime values: {:?}", analysis.snapshot.diagnostics);
 }
