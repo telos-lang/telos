@@ -1123,7 +1123,10 @@ const valid: Bool = Validate<>
 }
 
 #[test]
-fn nested_static_tuple_iteration_reports_unsupported_relation_without_canonical_bypass() {
+fn nested_static_tuple_iteration_budgets_scale_with_the_unrolled_extent() {
+    // 27 rows unroll 729 `i < j` comparisons. Relation pairs bound one query
+    // and unrolling grants steps per row, so the table must not starve its own
+    // comparisons of the shared budgets and degrade them to dynamic.
     let mut source = String::new();
     for i in 0..27 {
         source.push_str(&format!("data K{i}()\n"));
@@ -1153,27 +1156,25 @@ const valid: Bool = Validate<>\n",
         .values()
         .find(|analysis| source.get(analysis.range.start..analysis.range.end) == Some("i < j"))
         .expect("checked i < j expression");
-    assert!(matches!(
-        comparison.status,
-        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(_)
-    ));
-    assert!(comparison.callable.is_none());
+    assert!(
+        matches!(comparison.status, telos_semantic::checker::analysis::AnalysisStatus::Ready),
+        "comparison must stay ready, got {:?}",
+        comparison.status
+    );
+    assert!(comparison.callable.is_some(), "formal checking selects the comparison callable");
     assert!(!body.static_operations.contains_key(&comparison.id));
     let mut canonical_values = (**snapshot.static_values()).clone();
     let lowering_error = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(body, &mut canonical_values, snapshot.store())
-        .expect_err("canonical lowering must reject a comparison without a checked static intrinsic");
+        .expect_err("canonical lowering must still reject a comparison without a checked static intrinsic");
     assert!(
-        lowering_error.to_string().contains("semantically ready"),
+        lowering_error.to_string().contains("checked static intrinsic authorization"),
         "unexpected canonical lowering failure: {lowering_error}"
     );
 
     let id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
-    let constant = fixture.analysis.snapshot.static_constant(&id).expect("validation constant");
-    assert!(
-        matches!(constant.outcome, StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedOperation(_))),
-        "expected checked source evaluation to report the unapproved relation, got {:?}",
-        constant.outcome
-    );
+    let constant = snapshot.static_constant(&id).expect("validation constant");
+    let value = constant.value.unwrap_or_else(|| panic!("validation must reduce: {:?}", constant.outcome));
+    assert_eq!(snapshot.static_values().get(value), Ok(&StaticValueData::Bool(true)));
     assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
 }
 

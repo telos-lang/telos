@@ -31,6 +31,12 @@ type ForLaneFact<'a> = (
     Option<crate::identity::ExpressionId>,
 );
 
+/// Step allowance granted per row when a finite static iteration is unrolled.
+///
+/// The extent is fixed by the iterated type, so nested loops grant a finite
+/// product while the unrolled body no longer drains the shared step pool.
+const STATIC_ITERATION_STEPS_PER_ITEM: u64 = 128;
+
 fn static_iteration_type_form_overrides(
     ctx: &mut CheckingContext<'_>,
     lane_facts: &[ForLaneFact<'_>],
@@ -559,6 +565,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     if exact_items.is_empty() {
                         return (None, exit_flow, Vec::new(), crate::checker::causal::CausalInvalidity::Clean);
                     }
+                    step_ctx
+                        .control
+                        .grant_steps((exact_items.len() as u64).saturating_mul(STATIC_ITERATION_STEPS_PER_ITEM));
                     let mut backedges = Vec::new();
                     let mut breaks = Vec::new();
                     let mut total_causal = crate::checker::causal::CausalInvalidity::Clean;

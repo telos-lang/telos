@@ -150,6 +150,29 @@ impl QueryBudget {
         }
     }
 
+    /// Raises the step cap by `steps` for work whose extent is already known.
+    ///
+    /// Unrolling a finite static iteration costs a bounded number of steps per
+    /// row. Granting that cost up front keeps the total finite (the extent is
+    /// fixed by the iterated type) while stopping a large table from starving
+    /// the checks that follow it of the shared step pool.
+    pub fn grant_steps(&mut self, steps: u64) {
+        self.bump_activity();
+        self.max_steps = self.max_steps.saturating_add(steps);
+    }
+
+    /// Starts a new relation query: forgets the pairs charged so far.
+    ///
+    /// The pair cap bounds the recursive expansion of one subtype query, not
+    /// every relation a body ever asks. Without the reset, a body that unrolls
+    /// a finite static iteration (one comparison per row pair) drew from a
+    /// single pool of `max_relation_pairs`, so later comparisons lost their
+    /// callable and degraded to dynamic. `max_steps` still bounds the total.
+    pub fn begin_relation_query(&mut self) {
+        self.bump_activity();
+        self.pairs_checked = 0;
+    }
+
     pub fn charge_pair(&mut self) -> Result<(), BudgetReport> {
         self.bump_activity();
         self.pairs_checked += 1;

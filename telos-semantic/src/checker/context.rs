@@ -138,6 +138,11 @@ impl CheckerControl {
         self.budget.borrow_mut().begin_scc_round();
     }
 
+    /// Grants extra steps for a finite extent that is about to be unrolled.
+    pub fn grant_steps(&self, steps: u64) {
+        self.budget.borrow_mut().grant_steps(steps);
+    }
+
     /// Charges one shared fixed-point iteration against query policy.
     pub fn charge_scc_iteration(&self) -> Result<(), BudgetReport> {
         self.budget.borrow_mut().charge_scc_iteration()
