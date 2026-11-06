@@ -21,7 +21,7 @@ type KindProduct<A: Type, B: Type>: Type {
   if Conforms<A, ProductLaw<B>> {
     return (<A as ProductLaw<B>>::Output)
   }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 type Expected: Type = Bool
@@ -97,7 +97,7 @@ type Resolve<X: Type, Y: Type>: Type {
   if Conforms<X, ProductLaw<Y>> {
     return (<X as ProductLaw<Y>>::Output)
   }
-  throw Error.new("MissingProductLaw")
+  throw Error("MissingProductLaw")
 }
 
 type Exact: Type = Resolve<A, B>
@@ -209,7 +209,7 @@ type Selected: Type {
       return law[i]
     }
   }
-  throw Error.new("missing law")
+  throw Error("missing law")
 }
 
 type Expected: Type = Area
@@ -330,7 +330,7 @@ type Resolve<A: Type, B: Type>: Type {
   if Conforms<A, ProductLaw<B>> {
     return (<A as ProductLaw<B>>::Output)
   }
-  throw Error.new("MissingProductLaw")
+  throw Error("MissingProductLaw")
 }
 
 type MissingChoice<A: Type, B: Type>: Type {
@@ -374,7 +374,7 @@ data Speed()
 type Chain<A: Type>: Type {
   if Equivalent<A, Speed> { return Length }
   if Equivalent<A, Length> { return Area }
-  throw Error.new("missing")
+  throw Error("missing")
 }
 type WithElse<A: Type>: Type {
   if Equivalent<A, Speed> { return Length } else { return Area }
@@ -409,14 +409,14 @@ type KindProduct<A: Type, B: Type>: Type {
   if Equivalent<A, ElapsedTime> { if Equivalent<B, Velocity> { return Length } }
   if Conforms<A, ProductKind<B>> { return (<A as ProductKind<B>>::Output) }
   if Conforms<B, ProductKind<A>> { return (<B as ProductKind<A>>::Output) }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 type KindQuotient<C: Type, D: Type>: Type {
   if Equivalent<C, Length> { if Equivalent<D, ElapsedTime> { return Velocity } }
   if Equivalent<C, Length> { if Equivalent<D, Velocity> { return ElapsedTime } }
   if Conforms<C, QuotientKind<D>> { return (<C as QuotientKind<D>>::Output) }
-  throw Error.new("MissingKindLaw.quotient")
+  throw Error("MissingKindLaw.quotient")
 }
 
 type ExpectArea: Type = Area
@@ -529,7 +529,7 @@ type Product<A: Type, B: Type>: Type {
       return KindA
     }
   }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 class Resolver {
@@ -981,16 +981,16 @@ data Output()
 type Validation: Bool = true
 const valid: Bool = Validation<>
 type Select<T: Type>: Type {
-  if not valid { throw Error.new("invalid") }
+  if not valid { throw Error("invalid") }
   if Equivalent<T, Input> { return Output }
-  throw Error.new("missing")
+  throw Error("missing")
 }
 type Exact: Type = Select<Input>
 type Expected: Type = Output
 let selected: Select<Input> = Output()
 "#;
     let positive_guard = source.replace(
-        "if not valid { throw Error.new(\"invalid\") }\n  if Equivalent<T, Input> { return Output }",
+        "if not valid { throw Error(\"invalid\") }\n  if Equivalent<T, Input> { return Output }",
         "if valid { if Equivalent<T, Input> { return Output } }",
     );
     let positive_fixture = WorkspaceFixture::new().module("main", positive_guard.as_str()).analyze();
@@ -1036,9 +1036,9 @@ from validation import valid
 data Input()
 data Output()
 type Select<T: Type>: Type {
-  if not valid { throw Error.new("invalid") }
+  if not valid { throw Error("invalid") }
   if Equivalent<T, Input> { return Output }
-  throw Error.new("missing")
+  throw Error("missing")
 }
 export Input, Output, Select
 "#)
@@ -1061,7 +1061,7 @@ type Lookup<T: Type>: Type {
   for row in Rows {
     if Equivalent<row[0], T> { return row[1] }
   }
-  throw Error.new("missing")
+  throw Error("missing")
 }
 type Exact: Type = Lookup<Input>
 type Expected: Type = Output
@@ -1192,7 +1192,7 @@ type WhileProduct<A: Type, B: Type>: Type {
   while Conforms<A, ProductLaw<B>> {
     return (<A as ProductLaw<B>>::Output)
   }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 type WhileFalse<A: Type, B: Type>: Type {
@@ -1211,7 +1211,7 @@ type WhileContinue<A: Type, B: Type>: Type {
     }
     return (<A as ProductLaw<B>>::Output)
   }
-  throw Error.new("Missing")
+  throw Error("Missing")
 }
 
 type WhileBreak<A: Type, B: Type>: Type {

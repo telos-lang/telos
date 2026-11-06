@@ -11,7 +11,7 @@ data Tree<T> {
 }
 
 class Eval {
-    eval<T>(_ tree: Tree<T>) {
+    eval<T>(_ tree: Tree<T>) -> Dynamic {
         match tree {
             Tree::Leaf(x) => 0
             Tree::Node(l, r) => 1
@@ -39,7 +39,7 @@ data Expr<T> {
 }
 
 class Eval {
-    eval<T>(_ expr: Expr<T>) {
+    eval<T>(_ expr: Expr<T>) -> Dynamic {
         match expr {
             Expr::IntLit(x) => 0
             Expr::Apply(f, a) => 1
@@ -64,7 +64,7 @@ data Tree<T> {
 }
 
 class Eval {
-    eval<T>(_ tree: Tree<T>) {
+    eval<T>(_ tree: Tree<T>) -> Dynamic {
         match tree {
             Tree::Leaf(x) => 0
             Tree::Node(Tree::Leaf(l), r) => 1
@@ -90,7 +90,7 @@ data Loop {
 }
 
 class Check {
-    run(_ value: Loop) {
+    run(_ value: Loop) -> Dynamic {
         match value { }
     }
 }
@@ -109,7 +109,7 @@ data Tree {
 }
 
 class Check {
-    run(_ value: Tree) {
+    run(_ value: Tree) -> Dynamic {
         match value { }
     }
 }

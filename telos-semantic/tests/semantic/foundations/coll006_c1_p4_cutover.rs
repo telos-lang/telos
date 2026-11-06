@@ -15,7 +15,9 @@ fn bare_runtime_sequence_literal_defaults_to_array() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let values = [1, 2, 3]
+    }
 }
 "#,
     );

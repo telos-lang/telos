@@ -935,7 +935,7 @@ class Consumer {
     let final_source = r#"
 class C<*P> {}
 class Consumer {
-  Self.use(_ v: C<*(Int,)>) {}
+  Self.use(_ v: C<*(Int,)>) -> Unit {}
 }
 "#;
 

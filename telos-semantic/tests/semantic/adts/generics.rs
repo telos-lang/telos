@@ -185,7 +185,7 @@ fn adt_gadt_02_multi_parameter_relationship_is_recorded() {
 #[test]
 fn adt_gadt_03_contradictory_specialization_is_not_ordinary_subtyping_failure() {
     let case = super::support::analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run(_ value: Expr<Bool>) { match value { Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run(_ value: Expr<Bool>) -> Dynamic { match value { Expr::Int(x) => x } } }\n",
     );
     assert_eq!(
         case.only_match().arm(0).resolution().usefulness,

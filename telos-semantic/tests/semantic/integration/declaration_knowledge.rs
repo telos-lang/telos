@@ -12,7 +12,7 @@ fn partial_callable_signature_survives_unknown_return() {
     let source: Arc<str> = Arc::from(
         r#"
 class Probe {
-    run(value: String) {
+    run(value: String) -> Dynamic {
         ...
     }
 }

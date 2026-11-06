@@ -160,19 +160,19 @@ class Probe {
   }
 
   Self.run() -> Unit {
-    let dependent = Probe.constrained(Bad.new())
-    let fixed = Probe.constrainedFixed(Bad.new())
+    let dependent = Probe.constrained(Bad())
+    let fixed = Probe.constrainedFixed(Bad())
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let dependent = f.expression(run, "Probe.constrained(Bad.new())");
+    let dependent = f.expression(run, "Probe.constrained(Bad())");
     assert!(matches!(dependent.status, AnalysisStatus::Invalid(_)), "{dependent:#?}");
     assert_eq!(dependent.knowledge, TypeKnowledge::Unknown(UnknownReason::InferenceConflict));
 
-    let fixed = f.expression(run, "Probe.constrainedFixed(Bad.new())");
+    let fixed = f.expression(run, "Probe.constrainedFixed(Bad())");
     assert!(matches!(fixed.status, AnalysisStatus::Invalid(_)), "{fixed:#?}");
     assert_eq!(fixed.knowledge.ty(), Some(f.ty("Int")));
     assert_eq!(fixed.knowledge.status(), Some(EvidenceStatus::Established));

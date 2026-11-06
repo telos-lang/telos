@@ -8,7 +8,7 @@ fn ambient_equality_chain_order_preserves_match_coverage_and_payload_type() {
     for constraints in ["T == V, V == Option<Int>", "V == Option<Int>, T == V", "Option<Int> == V, V == T"] {
         let source = format!(
             "data Option<T> {{ Some(_ value: T) -> Option<T> None -> Option<T> }}\n\
-             class Test {{ run<T, V>(_ value: T) where {constraints} {{ match value {{ Option::Some(x) => x Option::None => 0 }} }} }}\n"
+             class Test {{ run<T, V>(_ value: T) -> Unit where {constraints} {{ match value {{ Option::Some(x) => x Option::None => 0 }} }} }}\n"
         );
         let case = analyze_adt(&source);
         let handle = case.only_match();
@@ -27,7 +27,7 @@ fn ambient_equality_chain_order_preserves_match_coverage_and_payload_type() {
 fn ambient_parameter_equality_cycle_keeps_payload_symbolic() {
     let case = analyze_adt(
         "data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\n\
-         class Test { run<T, U>(_ value: Option<T>) where T == U, U == T { match value { Option::Some(x) => x Option::None => 0 } } }\n",
+         class Test { run<T, U>(_ value: Option<T>) -> Unit where T == U, U == T { match value { Option::Some(x) => x Option::None => 0 } } }\n",
     );
     let handle = case.only_match();
     handle.assert_exhaustive();
@@ -110,21 +110,21 @@ impl<T, E> Result<T, E> {
         }
     }
 
-    directConstrainedOption<U>(_ option: T) where T == Option<U> {
+    directConstrainedOption<U>(_ option: T) -> Int where T == Option<U> {
         match option {
             Option::Some(_) => 1
             Option::None => 0
         }
     }
 
-    reverseConstrainedOption<U>(_ option: T) where Option<U> == T {
+    reverseConstrainedOption<U>(_ option: T) -> Int where Option<U> == T {
         match option {
             Option::Some(_) => 1
             Option::None => 0
         }
     }
 
-    directChainedConstrainedOption<U, V>(_ option: T) where T == V, V == Option<U> {
+    directChainedConstrainedOption<U, V>(_ option: T) -> Int where T == V, V == Option<U> {
         match option {
             Option::Some(_) => 1
             Option::None => 0
@@ -627,7 +627,7 @@ fn review_m5_06_witness_is_representative_while_residual_product_stays_structure
 
 #[test]
 fn r2_t01_residual_after_first_arm_is_prior_matrix_residual() {
-    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 Choice::B => 2 } } }\n");
+    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n");
     let handle = case.only_match();
     let residual = &handle.resolution().arms[0].residual_after;
     let expected_b = case.variant_id("Choice", Selector::getter("B").expect("selector"));
@@ -637,7 +637,7 @@ fn r2_t01_residual_after_first_arm_is_prior_matrix_residual() {
 
 #[test]
 fn r2_t02_exhaustive_match_has_empty_final_residual() {
-    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 Choice::B => 2 } } }\n");
+    let case = analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n");
     let handle = case.only_match();
     assert_eq!(handle.resolution().arms.last().unwrap().residual_after, PatternSpaceSummary::Empty);
 }
@@ -661,7 +661,7 @@ fn a2_blocked_contextual_singleton_retains_variant_identity_and_blocks_exhaustiv
 data Inner<T> { Ready -> Inner<Int> }
 data Outer<T> { Wrap<A>(_ inner: Inner<A>) -> Outer<A> }
 class Eval {
-    eval<T>(_ value: Outer<T>) {
+    eval<T>(_ value: Outer<T>) -> Dynamic {
         match value { Outer::Wrap(Ready) => 1 _ => 0 }
     }
 }

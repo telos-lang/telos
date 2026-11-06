@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 #[test]
 fn source_index_retains_explicit_annotation_truth() {
-    let source = "const plain = 1\nconst typed: Int = 2\nclass Sample { run(annotated: Int, inferred) { inferred } }\n";
+    let source = "const plain = 1\nconst typed: Int = 2\nclass Sample { run(annotated: Int, inferred: Dynamic) -> Dynamic { inferred } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let index = build_source_scope_index(ModuleId::universe_root(), &parsed.program, &SourceIndexContext::default());
@@ -28,7 +28,7 @@ fn source_index_retains_explicit_annotation_truth() {
 
 #[test]
 fn inferred_local_formal_binding_attaches_to_exact_name_site() {
-    let source = "class Sample { run() { const inferred = 1; inferred } }\n";
+    let source = "class Sample { run() -> Dynamic { const inferred = 1; inferred } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -62,7 +62,7 @@ fn inferred_local_formal_binding_attaches_to_exact_name_site() {
 
 #[test]
 fn editor_type_hints_suppress_explicit_local_annotations() {
-    let source = "class Sample {\n  run() {\n    const inferred = 1\n    const explicit: Int = 2\n    inferred\n  }\n}\n";
+    let source = "class Sample {\n  run() -> Dynamic {\n    const inferred = 1\n    const explicit: Int = 2\n    inferred\n  }\n}\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();

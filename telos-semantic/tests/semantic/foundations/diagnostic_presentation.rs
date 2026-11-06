@@ -9,7 +9,7 @@ fn binding_mismatch_presentation_is_specialized_and_trace_is_deterministic() {
 class CellNum { init Self() {} }
 class Probe {
   Self.run() -> Unit {
-    let value: Int = CellNum.new()
+    let value: Int = CellNum()
   }
 }
 "#,
@@ -122,7 +122,7 @@ fn compact_and_explain_are_projections_of_the_same_semantic_diagnostic() {
     let fixture = Fixture::new(
         r#"
 class CellNum {
-  Self.fromInt(_ value: Int) -> CellNum { CellNum.new() }
+  Self.fromInt(_ value: Int) -> CellNum { CellNum() }
   init Self() {}
 }
 class Probe {

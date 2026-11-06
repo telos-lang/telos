@@ -279,7 +279,7 @@ fn mutual_type_only_import_cycle_finalizes_without_runtime_edges() {
 fn imported_value_use_is_classified_runtime() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "from .provider import Imported\nclass Consumer { read() { Imported } }\n",
+        "from .provider import Imported\nclass Consumer { read() -> Dynamic { Imported } }\n",
         "class Unchanged {}\n",
     );
     let analysis = runtime_value_analysis(&fixture);
@@ -295,7 +295,7 @@ fn imported_value_use_is_classified_runtime() {
 fn associated_and_family_selections_emit_external_callable_owner_requirements() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "from .provider import Imported\nclass Consumer { read() { Imported } }\n",
+        "from .provider import Imported\nclass Consumer { read() -> Dynamic { Imported } }\n",
         "class ExternalExtension {}\n",
     );
     let (mut analysis, _) = analyze_body(&fixture, "Imported");
@@ -470,7 +470,7 @@ fn selected_external_trait_witness_emits_its_runtime_owner_requirement() {
 fn contract_attribute_analysis_retains_receiver_and_owner_callable_generics() {
     let fixture = phase_fixture(
         "class Provider {}\nexport Provider\n",
-        "class Box<T> {\n  @requires(self.check(self) and self.check(input))\n  read<U>(input: U) { input }\n  check<V>(_ value: V) -> Bool { true }\n}\n",
+        "class Box<T> {\n  @requires(self.check(self) and self.check(input))\n  read<U>(input: U) -> Dynamic { input }\n  check<V>(_ value: V) -> Bool { true }\n}\n",
         "class Unchanged {}\n",
     );
     let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(912));
@@ -498,7 +498,7 @@ fn contract_attribute_analysis_retains_receiver_and_owner_callable_generics() {
 fn invariant_runtime_requirements_follow_the_selected_execution_mode() {
     let fixture = phase_fixture(
         "class Required {}\nclass Ensured {}\nclass InvariantValue {}\nclass BodyUsed {}\nexport Required, Ensured, InvariantValue, BodyUsed\n",
-        "from .provider import Required, Ensured, InvariantValue, BodyUsed\nclass Consumer {\n  mut _payload: Object\n  @requires(value is Required)\n  required(_ value: Object) {}\n  @ensures(value is Ensured)\n  ensured(_ value: Object) {}\n  @invariant(_payload is InvariantValue)\n  invariantChecked() {}\n  bodyUse() { BodyUsed }\n}\n",
+        "from .provider import Required, Ensured, InvariantValue, BodyUsed\nclass Consumer {\n  mut _payload: Object\n  @requires(value is Required)\n  required(_ value: Object) -> Unit {}\n  @ensures(value is Ensured)\n  ensured(_ value: Object) -> Unit {}\n  @invariant(_payload is InvariantValue)\n  invariantChecked() -> Unit {}\n  bodyUse() -> Dynamic { BodyUsed }\n}\n",
         "class Unchanged {}\n",
     );
     let run = |mode, workspace| {
@@ -711,7 +711,7 @@ fn superclass_use_emits_generated_runtime_requirement() {
 fn type_form_nominal_and_applied_roots_emit_canonical_class_read() {
     let fixture = phase_fixture(
         "class Imported<T> {}\nexport Imported\n",
-        "from .provider import Imported\nclass Consumer { read() { Imported } }\n",
+        "from .provider import Imported\nclass Consumer { read() -> Dynamic { Imported } }\n",
         "class Unchanged {}\n",
     );
     let (mut analysis, mut store) = analyze_body(&fixture, "Imported");
@@ -775,7 +775,7 @@ fn structural_pattern_requirements_include_error_class_read() {
 fn for_loop_lowering_projects_error_read_even_for_binding_pattern() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "from .provider import Imported\nclass Consumer { read() { for value in [1] {} } }\n",
+        "from .provider import Imported\nclass Consumer { read() -> Dynamic { for value in [1] {} } }\n",
         "class Unchanged {}\n",
     );
     let (products, requirements) = aggregate(&fixture, &HashMap::new());
@@ -808,7 +808,7 @@ fn for_loop_lowering_projects_error_read_even_for_binding_pattern() {
 fn strict_multi_lane_for_projects_canonical_zip_error_read() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "from .provider import Imported\nclass Consumer { read() { for left in [1], right in [2] {} } }\n",
+        "from .provider import Imported\nclass Consumer { read() -> Dynamic { for left in [1], right in [2] {} } }\n",
         "class Unchanged {}\n",
     );
     let (_, requirements) = aggregate(&fixture, &HashMap::new());
@@ -865,7 +865,7 @@ fn loop_control_error_reads_match_materialized_trap_paths() {
         "direct nested-loop break adds no trap read"
     );
 
-    let block_control = error_read_count("class Truthy { ifTrue(_ block) { return block.call() } }\nfor a in [1] {\n  Truthy.new().ifTrue || { break }\n}\n");
+    let block_control = error_read_count("class Truthy { ifTrue(_ block: Dynamic) -> Dynamic { return block.call() } }\nfor a in [1] {\n  Truthy().ifTrue || { break }\n}\n");
     assert_eq!(block_control, 2, "a break captured by a materialized block adds the trap's Error read");
 }
 
@@ -873,7 +873,7 @@ fn loop_control_error_reads_match_materialized_trap_paths() {
 fn attribute_argument_roots_emit_exact_prelude_and_import_reads() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "from .provider import Imported\n@custom(Imported, match (1, 2) { (left, right) => 1 })\nclass Consumer { @requires(Error) read() {} }\n",
+        "from .provider import Imported\n@custom(Imported, match (1, 2) { (left, right) => 1 })\nclass Consumer { @requires(Error) read() -> Unit {} }\n",
         "class Unchanged {}\n",
     );
     let (products, requirements) = aggregate(&fixture, &HashMap::new());
@@ -934,7 +934,7 @@ fn tuple_binding_pattern_emits_tuple_and_error_runtime_reads() {
 fn tuple_binding_pattern_in_static_field_default_emits_tuple_and_error_runtime_reads() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "class Consumer {\n  Self mut _value = if true {\n    let (left, right) = (1, 2)\n    left\n  }\n}\n",
+        "class Consumer {\n  mut Self._value = if true {\n    let (left, right) = (1, 2)\n    left\n  }\n}\n",
         "class Unchanged {}\n",
     );
     let (_, requirements) = aggregate(&fixture, &HashMap::new());
@@ -959,7 +959,7 @@ fn tuple_binding_pattern_in_static_field_default_emits_tuple_and_error_runtime_r
 fn woven_precondition_emits_canonical_contract_error_runtime_read() {
     let fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",
-        "class Guarded {\n  @requires(value > 0)\n  check(_ value) { value }\n}\n",
+        "class Guarded {\n  @requires(value > 0)\n  check(_ value: Dynamic) -> Dynamic { value }\n}\n",
         "class Unchanged {}\n",
     );
     let (_, requirements) = aggregate(&fixture, &HashMap::new());
@@ -1024,7 +1024,7 @@ fn attribute_argument_selected_callable_emits_external_owner_requirement() {
 
 #[test]
 fn attribute_argument_dynamic_trait_send_falls_back_to_runtime_imports() {
-    let consumer_source = "from .provider import Marked\nclass custom {}\nclass Local { Self.make() -> Local { Local.new() } }\nimpl Marked for Local {}\n@custom(Local.make().marker())\nclass Consumer {}\n";
+    let consumer_source = "from .provider import Marked\nclass custom {}\nclass Local { Self.make() -> Local { Local() } }\nimpl Marked for Local {}\n@custom(Local.make().marker())\nclass Consumer {}\n";
     let fixture = phase_fixture("trait Marked { marker -> Int { 7 } }\nexport Marked\n", consumer_source, "class Unchanged {}\n");
     let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(919));
     let snapshot = session

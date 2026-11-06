@@ -231,7 +231,7 @@ fn explicit_dynamic_owner_argument_is_preserved_by_receiver_specialization() {
     fn owner_argument(source_type: &str, dynamic: bool) -> (Fixture, telos_semantic::types::environment::TypeEnvironment) {
         let fixture = Fixture::new_allowing_internal_incidents(&format!(
             "class Box<T> {{ ping() -> Box<T> {{ self }} }}\n\
-             class Probe {{ Self.run(_ box: Box<{source_type}>) {{ box.ping() }} }}\n"
+             class Probe {{ Self.run(_ box: Box<{source_type}>) -> Dynamic {{ box.ping() }} }}\n"
         ));
         let run = fixture.callable("Probe", "run", DispatchSide::Class);
         let call = fixture.expression(run, "box.ping()");

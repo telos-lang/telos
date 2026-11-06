@@ -111,8 +111,8 @@ fn first_match(snapshot: &SemanticSnapshot) -> &telos_semantic::types::proof::Fr
 fn adt_incr_01_adding_enum_case_invalidates_match_and_reports_new_residual() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 Choice::B => 2 } } }\n";
-    let source_b = "data Choice { A B C }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+    let source_b = "data Choice { A B C }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let _ = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -147,8 +147,8 @@ fn adt_incr_01_adding_enum_case_invalidates_match_and_reports_new_residual() {
 fn adt_incr_02_removing_enum_case_changes_candidate_universe() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 _ => 0 } } }\n";
-    let source_b = "data Choice { A }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 } } }\n";
+    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 _ => 0 } } }\n";
+    let source_b = "data Choice { A }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 } } }\n";
     let _ = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -163,8 +163,8 @@ fn adt_incr_02_removing_enum_case_changes_candidate_universe() {
 fn adt_incr_03_adding_family_member_changes_family_candidate_set() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Animal { Dog Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 Cat => 2 } } }\n";
-    let source_b = "data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 Cat => 2 } } }\n";
+    let source_a = "data Animal { Dog Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 Cat => 2 } } }\n";
+    let source_b = "data Animal { Dog Dog() Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 Cat => 2 } } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -188,9 +188,9 @@ fn adt_incr_03_adding_family_member_changes_family_candidate_set() {
 fn adt_incr_04_adding_callable_family_member_changes_gap_candidates() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Animal { Dog(_ age: Int) Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 _ => 0 } } }\n";
+    let source_a = "data Animal { Dog(_ age: Int) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 _ => 0 } } }\n";
     let source_b =
-        "data Animal { Dog(_ age: Int) Dog(_ age: Int, breed: String) Cat }\nclass Test { run(_ value: Animal) { match value { Dog* => 1 _ => 0 } } }\n";
+        "data Animal { Dog(_ age: Int) Dog(_ age: Int, breed: String) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 _ => 0 } } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -204,8 +204,8 @@ fn adt_incr_04_adding_callable_family_member_changes_gap_candidates() {
 fn adt_incr_05_payload_type_edit_invalidates_binding_product() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Boxed { Value(_ value: Int) }\nclass Test { run(_ value: Boxed) { match value { Boxed::Value(x) => x } } }\n";
-    let source_b = "data Boxed { Value(_ value: String) }\nclass Test { run(_ value: Boxed) { match value { Boxed::Value(x) => x } } }\n";
+    let source_a = "data Boxed { Value(_ value: Int) }\nclass Test { run(_ value: Boxed) -> Dynamic { match value { Boxed::Value(x) => x } } }\n";
+    let source_b = "data Boxed { Value(_ value: String) }\nclass Test { run(_ value: Boxed) -> Dynamic { match value { Boxed::Value(x) => x } } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -226,8 +226,8 @@ fn adt_incr_05_payload_type_edit_invalidates_binding_product() {
 fn adt_incr_06_gadt_specialization_edit_changes_branch_product() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) { match value { Expr::Int(x) => x } } }\n";
-    let source_b = "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Bool>) { match value { Expr::Bool(x) => x } } }\n";
+    let source_a = "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) -> Dynamic { match value { Expr::Int(x) => x } } }\n";
+    let source_b = "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Bool>) -> Dynamic { match value { Expr::Bool(x) => x } } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -242,9 +242,9 @@ fn adt_incr_07_alias_union_expansion_invalidates_exhaustiveness() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a =
-        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let source_b =
-        "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+        "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let _ = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -265,9 +265,9 @@ fn adt_incr_08_alias_union_contraction_updates_residual_witness() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a =
-        "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+        "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let source_b =
-        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let _ = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -285,8 +285,8 @@ fn adt_incr_08_alias_union_contraction_updates_residual_witness() {
 fn adt_incr_09_visibility_edit_invalidates_acquisition_without_shrinking_match_universe() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 _ => 0 } } }\n";
-    let source_b = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 2 _ => 0 } } }\n";
+    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 _ => 0 } } }\n";
+    let source_b = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 2 _ => 0 } } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -301,8 +301,8 @@ fn adt_incr_09_visibility_edit_invalidates_acquisition_without_shrinking_match_u
 fn adt_incr_10_unrelated_method_edit_reuses_match_analysis() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 _ => 0 } } keep() { 1 } }\n";
-    let source_b = "data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 _ => 0 } } keep() { 2 } }\n";
+    let source_a = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 _ => 0 } } keep() -> Dynamic { 1 } }\n";
+    let source_b = "data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 _ => 0 } } keep() -> Dynamic { 2 } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -345,7 +345,7 @@ fn adt_incr_11_whitespace_edit_does_not_change_enum_product_fingerprint() {
 #[test]
 fn data_incr_01_cold_incremental_equivalence() {
     let module = module();
-    let source = "data Point(_ x: Int, _ y: Int)\nclass Test { run() { &Point::Construct(_, _) } }\n";
+    let source = "data Point(_ x: Int, _ y: Int)\nclass Test { run() -> Dynamic { &Point::Construct(_, _) } }\n";
 
     // Cold session
     let mut cold_session = SemanticWorkspaceSession::new();
@@ -383,8 +383,8 @@ fn data_incr_01_cold_incremental_equivalence() {
 #[test]
 fn data_incr_02_component_type_edit_invalidates_data_and_dependent_projection() {
     let module = module();
-    let source_a = "data Boxed(_ value: Int)\nclass Test { run(_ boxed: Boxed) { boxed.value } }\n";
-    let source_b = "data Boxed(_ value: String)\nclass Test { run(_ boxed: Boxed) { boxed.value } }\n";
+    let source_a = "data Boxed(_ value: Int)\nclass Test { run(_ boxed: Boxed) -> Dynamic { boxed.value } }\n";
+    let source_b = "data Boxed(_ value: String)\nclass Test { run(_ boxed: Boxed) -> Dynamic { boxed.value } }\n";
     let mut session = SemanticWorkspaceSession::new();
 
     let first = session
@@ -441,7 +441,7 @@ fn data_incr_03_unrelated_module_edit_reuses_data_product() {
         .update(multi_module_input(
             vec![
                 (data_module.clone(), data_source.into()),
-                (unrelated_module.clone(), "class Other { value() { 1 } }\n".into()),
+                (unrelated_module.clone(), "class Other { value() -> Dynamic { 1 } }\n".into()),
             ],
             1,
         ))
@@ -454,7 +454,7 @@ fn data_incr_03_unrelated_module_edit_reuses_data_product() {
 
     let second = session
         .update(multi_module_input(
-            vec![(data_module, data_source.into()), (unrelated_module, "class Other { value() { 2 } }\n".into())],
+            vec![(data_module, data_source.into()), (unrelated_module, "class Other { value() -> Dynamic { 2 } }\n".into())],
             2,
         ))
         .expect("semantic test update should succeed");

@@ -249,7 +249,7 @@ fn editor_visible_symbols_use_prelude_policy_and_preserve_local_shadowing() {
         source_id: SourceId("/tmp/telos-editor-prelude.telos".into()),
         display_path: "/tmp/telos-editor-prelude.telos".into(),
     };
-    let source = "class Probe { run() { let Int = 1\n Int } }\n";
+    let source = "class Probe { run() -> Dynamic { let Int = 1\n Int } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let publication = session
         .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {

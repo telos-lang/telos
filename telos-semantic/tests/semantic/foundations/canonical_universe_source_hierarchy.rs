@@ -40,14 +40,14 @@ class Derived is Base {
 }
 class Probe {
   Self.run() -> Unit {
-    let value: Base = Derived.new()
+    let value: Base = Derived()
   }
 }
 "#,
     );
 
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
-    fixture.assert_expression_established(fixture.expression(run, "Derived.new()"), fixture.ty("Derived"));
+    fixture.assert_expression_established(fixture.expression(run, "Derived()"), fixture.ty("Derived"));
     assert_eq!(fixture.binding(run, "value").contract.as_ref().unwrap().ty, fixture.ty("Base"));
     fixture.assert_subtype(fixture.ty("Derived"), fixture.ty("Base"));
     fixture.assert_no_error_diagnostics();
@@ -63,7 +63,7 @@ class Derived is Base {
 }
 class Probe {
   Self.run() -> Unit {
-    let result: Result<Unit, Base> = Result::Error(Derived.new())
+    let result: Result<Unit, Base> = Result::Error(Derived())
   }
 }
 "#,
@@ -73,7 +73,7 @@ class Probe {
     fixture.assert_no_error_diagnostics();
     let expected = applied("Result", [fixture.analysis.snapshot.store.unit().into(), fixture.ty("Base").into()]);
     fixture.assert_type(fixture.binding(run, "result").contract.as_ref().unwrap().ty, expected.clone());
-    let result = fixture.expression(run, "Result::Error(Derived.new())");
+    let result = fixture.expression(run, "Result::Error(Derived())");
     let result_type = match fixture.analysis.snapshot.store.get(result.knowledge.ty().unwrap()) {
         TypeData::ExactCase { enum_type, .. } => *enum_type,
         other => panic!("expected a Result variant case type, got {other:?}"),
@@ -89,15 +89,15 @@ fn canonical_universe_error_subclasses_widen_without_erasing_expression_types() 
         r#"
 class Probe {
   Self.run() -> Unit {
-    let duplicate = DuplicateKeyError.new(1)
-    let base: Error = Error.new("base")
+    let duplicate = DuplicateKeyError(1)
+    let base: Error = Error("base")
   }
 }
 "#,
     );
 
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
-    let duplicate = fixture.expression(run, "DuplicateKeyError.new(1)");
+    let duplicate = fixture.expression(run, "DuplicateKeyError(1)");
     let duplicate_type = duplicate.knowledge.ty().unwrap();
     assert_eq!(nominal_name(&fixture, duplicate_type), "DuplicateKeyError");
     let error_type = canonical_source_nominal(&fixture, "errors.error", "Error");
@@ -115,7 +115,7 @@ fn real_universe_error_subclasses_construct_broad_result_without_widening_payloa
         r#"
 class Probe {
   Self.duplicate() -> Result<Unit, Error> {
-    Result::Error(DuplicateKeyError.new(1))
+    Result::Error(DuplicateKeyError(1))
   }
 }
 "#,
@@ -125,14 +125,14 @@ class Probe {
     let duplicate = fixture.callable("Probe", "duplicate", DispatchSide::Class);
     let duplicate_signature = fixture.analysis.snapshot.callable_signatures.get_for_body(&duplicate.callable).unwrap();
     let duplicate_result_type = duplicate_signature.declared_return.canonical_type().unwrap();
-    let duplicate_case = fixture.expression(duplicate, "Result::Error(DuplicateKeyError.new(1))");
+    let duplicate_case = fixture.expression(duplicate, "Result::Error(DuplicateKeyError(1))");
     let duplicate_case_enum = match fixture.analysis.snapshot.store.get(duplicate_case.knowledge.ty().unwrap()) {
         TypeData::ExactCase { enum_type, .. } => *enum_type,
         other => panic!("expected a Result variant case type, got {other:?}"),
     };
     assert_eq!(duplicate_case_enum, duplicate_result_type);
     assert_eq!(
-        nominal_name(&fixture, fixture.expression(duplicate, "DuplicateKeyError.new(1)").knowledge.ty().unwrap()),
+        nominal_name(&fixture, fixture.expression(duplicate, "DuplicateKeyError(1)").knowledge.ty().unwrap()),
         "DuplicateKeyError",
     );
 }
@@ -146,8 +146,8 @@ class NotAnError {
 }
 class Probe {
   Self.run() -> Unit {
-    let invalid: Error = NotAnError.new()
-    let invalidResult: Result<Unit, Error> = Result::Error(NotAnError.new())
+    let invalid: Error = NotAnError()
+    let invalidResult: Result<Unit, Error> = Result::Error(NotAnError())
   }
 }
 "#,

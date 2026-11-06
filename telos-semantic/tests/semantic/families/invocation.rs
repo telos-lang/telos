@@ -33,7 +33,7 @@ class Client {
     c
   }
 }
-let concrete = Floats.new()
+let concrete = Floats()
 let direct = Helpers.snapshot(concrete)
 let localFamily = &Helpers.snapshot(_)
 let localResult = localFamily(concrete)
@@ -127,7 +127,7 @@ let concrete = identity(1)
 
 #[test]
 fn enum_singleton_resolution_survives_package_root_reexport() {
-    let source = "from .package import UUIDVersion\nlet wrapped: Option<UUIDVersion> = Some(UUIDVersion::Random)\nif not (wrapped === Some(UUIDVersion::Random)) { throw Error.new(\"singleton mismatch\") }\n";
+    let source = "from .package import UUIDVersion\nlet wrapped: Option<UUIDVersion> = Some(UUIDVersion::Random)\nif not (wrapped === Some(UUIDVersion::Random)) { throw Error(\"singleton mismatch\") }\n";
     let fixture = WorkspaceFixture::new()
         .module("metadata", "data UUIDVersion { TimeBased Random }\nexport UUIDVersion\n")
         .module("package", "from .metadata import UUIDVersion\nexport UUIDVersion\n")

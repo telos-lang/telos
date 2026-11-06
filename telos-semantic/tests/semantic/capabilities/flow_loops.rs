@@ -339,7 +339,7 @@ fn field_mutation_through_loop_preserves_contract() {
 class Counter {
   _val: Int
 
-  init() {
+  init Self() {
     self._val = 0
     let mut count = 0
     while (count < 3) {
@@ -350,7 +350,7 @@ class Counter {
 }
 "#,
     );
-    let init = f.callable("Counter", "init", DispatchSide::Instance);
+    let init = f.callable("Counter", "init call", DispatchSide::Instance);
     let int_ty = f.ty("Int");
     f.assert_binding_established(init, "count", int_ty);
     f.assert_no_error_diagnostics();

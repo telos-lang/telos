@@ -8,7 +8,9 @@ fn static_generic_argument_is_a_canonical_static_integer_term() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let value: Sized<Int, 3> = 0
+    }
 }
 "#,
     );
@@ -37,7 +39,10 @@ fn static_generic_application_preserves_distinct_integer_identity() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let first: Sized<Int, 3> = 0
+        let second: Sized<Int, 4> = 0
+    }
 }
 "#,
     );
@@ -84,7 +89,11 @@ fn partial_static_generic_annotations_solve_both_parameter_domains() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    Self.test(_ source: Sized<Int, 3>) -> Unit {
+    Self.test(_ source: Sized<Int, 3>) -> Dynamic {
+        let first: Sized<_, 3> = source
+        let second: Sized<Int, _> = source
+        let third: Sized<_, _> = source
+    }
 }
 "#,
     );
@@ -122,7 +131,10 @@ fn signed_large_static_generic_arguments_are_exact() {
         r#"
 class Sized<T: Type, N: Int> {}
 class Container {
-    Self.test(_ positive: Sized<Int, 100000000000000000000>, _ negative: Sized<Int, -100000000000000000000>) -> Unit {
+    Self.test(_ positive: Sized<Int, 100000000000000000000>, _ negative: Sized<Int, -100000000000000000000>) -> Dynamic {
+        let first = positive
+        let second = negative
+    }
 }
 "#,
     );
@@ -142,7 +154,16 @@ fn vector_literal_explicit_and_contextual_holes_have_the_same_identity() {
     let fixture = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let a = <Int, 3>[1, 2, 3]
+        let b = <Int, _>[1, 2, 3]
+        let c = <_, 3>[1, 2, 3]
+        let d = <_, _>[1, 2, 3]
+        let e: Vector<Int, 3> = [1, 2, 3]
+        let f: Vector<Int, _> = [1, 2, 3]
+        let g: Vector<_, 3> = [1, 2, 3]
+        let h: Vector<_, _> = [1, 2, 3]
+    }
 }
 "#,
     );

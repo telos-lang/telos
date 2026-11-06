@@ -8,7 +8,7 @@ fn ambient_equality_chain_refutes_incompatible_concrete_gadt_case() {
     for constraints in ["T == U, U == Int", "U == Int, T == U", "Int == U, U == T"] {
         let source = format!(
             "data Expr<T> {{ Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }}\n\
-             class Test {{ run<T, U>(_ value: Expr<T>) where {constraints} {{ match value {{ Expr::Bool(x) => x Expr::Int(x) => x }} }} }}\n"
+             class Test {{ run<T, U>(_ value: Expr<T>) -> Unit where {constraints} {{ match value {{ Expr::Bool(x) => x Expr::Int(x) => x }} }} }}\n"
         );
         let case = analyze_adt(&source);
         let handle = case.only_match();
@@ -29,7 +29,7 @@ data Expr<T> {
 }
 
 class Test {
-    evalInt(_ e: Expr<Int>) {
+    evalInt(_ e: Expr<Int>) -> Dynamic {
         match e {
             Expr::LitInt(n) => n
         }
@@ -95,7 +95,7 @@ fn review_c3_01_free_parameter_vs_concrete_case_is_satisfiable() {
 #[test]
 fn match_gadt_02_expr_int_excludes_bool_case() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run(_ value: Expr<Int>) { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run(_ value: Expr<Int>) -> Dynamic { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
     );
     case.only_match().arm(0).assert_usefulness(PatternUsefulness::Impossible);
 }
@@ -103,7 +103,7 @@ fn match_gadt_02_expr_int_excludes_bool_case() {
 #[test]
 fn match_gadt_03_expr_bool_excludes_int_case() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run(_ value: Expr<Bool>) { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { run(_ value: Expr<Bool>) -> Dynamic { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
     );
     case.only_match().arm(0).assert_usefulness(PatternUsefulness::Impossible);
 }
@@ -111,7 +111,7 @@ fn match_gadt_03_expr_bool_excludes_int_case() {
 #[test]
 fn review_c3_02_concrete_vs_free_parameter_is_satisfiable() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval(_ value: Expr<Int>) { match value { Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval(_ value: Expr<Int>) -> Dynamic { match value { Expr::Int(x) => x } } }\n",
     );
     case.only_match().arm(0).assert_usefulness(PatternUsefulness::Useful);
 }
@@ -119,7 +119,7 @@ fn review_c3_02_concrete_vs_free_parameter_is_satisfiable() {
 #[test]
 fn review_c3_03_distinct_free_parameters_are_not_refuted_by_id_inequality() {
     let case = analyze_adt(
-        "data Pair<T, U> { Left(_ value: T) -> Pair<T, U> Right(_ value: U) -> Pair<T, U> }\nclass Eval { eval<A, B>(_ value: Pair<A, B>) { match value { Pair::Left(x) => x Pair::Right(x) => x } } }\n",
+        "data Pair<T, U> { Left(_ value: T) -> Pair<T, U> Right(_ value: U) -> Pair<T, U> }\nclass Eval { eval<A, B>(_ value: Pair<A, B>) -> Dynamic { match value { Pair::Left(x) => x Pair::Right(x) => x } } }\n",
     );
     let handle = case.only_match();
     assert!(handle.arm(0).resolution().usefulness != PatternUsefulness::Impossible);
@@ -129,7 +129,7 @@ fn review_c3_03_distinct_free_parameters_are_not_refuted_by_id_inequality() {
 #[test]
 fn review_c3_04_incompatible_concrete_types_remain_refuted() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval(_ value: Expr<Bool>) { match value { Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval(_ value: Expr<Bool>) -> Dynamic { match value { Expr::Int(x) => x } } }\n",
     );
     case.only_match().arm(0).assert_usefulness(PatternUsefulness::Impossible);
 }
@@ -137,7 +137,7 @@ fn review_c3_04_incompatible_concrete_types_remain_refuted() {
 #[test]
 fn review_c3_05_nominal_subtype_policy_is_explicit() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval(_ value: Expr<Int>) { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval(_ value: Expr<Int>) -> Dynamic { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
     );
     case.only_match().arm(0).assert_usefulness(PatternUsefulness::Impossible);
 }
@@ -164,7 +164,7 @@ fn review_c3_07_generic_exhaustiveness_retains_satisfiable_cases() {
 #[test]
 fn review_c3_08_multi_parameter_mixed_open_concrete_gadt_is_satisfiable() {
     let case = analyze_adt(
-        "data Pair<T, U> { Left(_ value: Int) -> Pair<Int, U> Right(_ value: String) -> Pair<T, String> }\nclass Eval { eval<A, B>(_ value: Pair<A, B>) { match value { Pair::Left(x) => x Pair::Right(x) => x } } }\n",
+        "data Pair<T, U> { Left(_ value: Int) -> Pair<Int, U> Right(_ value: String) -> Pair<T, String> }\nclass Eval { eval<A, B>(_ value: Pair<A, B>) -> Dynamic { match value { Pair::Left(x) => x Pair::Right(x) => x } } }\n",
     );
     assert!(case.only_match().resolution().arms.iter().all(|arm| !arm.proof.is_empty()));
 }
@@ -172,7 +172,7 @@ fn review_c3_08_multi_parameter_mixed_open_concrete_gadt_is_satisfiable() {
 #[test]
 fn match_gadt_04_generic_root_keeps_all_compatible_cases() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) -> Dynamic { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
     );
     assert_eq!(case.only_match().resolution().arms.len(), 2);
 }
@@ -180,7 +180,7 @@ fn match_gadt_04_generic_root_keeps_all_compatible_cases() {
 #[test]
 fn match_gadt_05_multi_parameter_proof_is_complete() {
     let case = analyze_adt(
-        "data Pair<T, U> { Left(_ value: Int) -> Pair<Int, U> Right(_ value: String) -> Pair<T, String> }\nclass Eval { eval<A, B>(_ value: Pair<A, B>) { match value { Pair::Left(x) => x Pair::Right(x) => x } } }\n",
+        "data Pair<T, U> { Left(_ value: Int) -> Pair<Int, U> Right(_ value: String) -> Pair<T, String> }\nclass Eval { eval<A, B>(_ value: Pair<A, B>) -> Dynamic { match value { Pair::Left(x) => x Pair::Right(x) => x } } }\n",
     );
     assert!(case.only_match().resolution().arms.iter().all(|arm| !arm.proof.is_empty()));
 }
@@ -188,7 +188,7 @@ fn match_gadt_05_multi_parameter_proof_is_complete() {
 #[test]
 fn match_gadt_06_nested_gadt_proof_is_branch_local() {
     let case = analyze_adt(
-        "data Inner<T> { Int(_ value: Int) -> Inner<Int> }\ndata Outer<T> { Boxed(_ value: Inner<T>) -> Outer<T> }\nclass Eval { eval<U>(_ value: Outer<U>) { match value { Outer::Boxed(Inner::Int(x)) => x } } }\n",
+        "data Inner<T> { Int(_ value: Int) -> Inner<Int> }\ndata Outer<T> { Boxed(_ value: Inner<T>) -> Outer<T> }\nclass Eval { eval<U>(_ value: Outer<U>) -> Dynamic { match value { Outer::Boxed(Inner::Int(x)) => x } } }\n",
     );
     let arm = case.only_match().arm(0);
     assert!(!arm.resolution().proof.is_empty(), "nested equality must be visible in branch product");
@@ -204,7 +204,7 @@ fn match_gadt_06_nested_gadt_proof_is_branch_local() {
 #[test]
 fn match_gadt_07_gadt_case_in_union_keeps_specialized_space() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) { match value { Expr::Int(x) => x Expr::Bool(x) => x _ => 0 } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) -> Dynamic { match value { Expr::Int(x) => x Expr::Bool(x) => x _ => 0 } } }\n",
     );
     assert_eq!(case.only_match().resolution().arms.len(), 3);
 }
@@ -212,7 +212,7 @@ fn match_gadt_07_gadt_case_in_union_keeps_specialized_space() {
 #[test]
 fn match_gadt_08_or_proof_keeps_only_common_facts() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) { match value { Expr::Int(x) | Expr::Bool(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) -> Dynamic { match value { Expr::Int(x) | Expr::Bool(x) => x } } }\n",
     );
     assert!(!case.only_match().resolution().arms.is_empty());
 }
@@ -229,7 +229,7 @@ fn match_gadt_09_branch_proof_does_not_leak_to_sibling_arm() {
 #[test]
 fn match_gadt_10_branch_proof_does_not_leak_after_match() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) -> Dynamic { match value { Expr::Int(x) => x Expr::Bool(x) => x } } }\n",
     );
     assert_ne!(case.only_match().arm(0).resolution().proof, Default::default());
 }
@@ -237,7 +237,7 @@ fn match_gadt_10_branch_proof_does_not_leak_after_match() {
 #[test]
 fn match_gadt_11_blocked_is_not_impossible() {
     let case = analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) { match value { Expr::Int(x) => x _ => 0 } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Eval { eval<U>(_ value: Expr<U>) -> Dynamic { match value { Expr::Int(x) => x _ => 0 } } }\n",
     );
     assert_ne!(case.only_match().arm(0).resolution().usefulness, PatternUsefulness::Impossible);
 }
@@ -251,7 +251,7 @@ data Expr<T> {
 }
 
 class Eval {
-    eval<T>(_ value: Expr<T>) {
+    eval<T>(_ value: Expr<T>) -> Dynamic {
         match value {
             Expr::Wrap(x) => x
         }
@@ -282,7 +282,7 @@ data Expr<T> {
 }
 
 class Eval {
-    eval(_ value: Expr<Int>) {
+    eval(_ value: Expr<Int>) -> Dynamic {
         match value {
             Expr::Wrap(x) => x
         }
@@ -302,7 +302,7 @@ data Expr<T> {
 }
 
 class Eval {
-    eval<T>(_ value: Expr<T>) {
+    eval<T>(_ value: Expr<T>) -> Dynamic {
         match value {
             Expr::Wrap(x) => x
             Expr::Wrap(y) => y
@@ -343,7 +343,7 @@ data Container<F, T> {
 }
 
 class Eval {
-    eval<T>(_ value: Container<Int, T>) {
+    eval<T>(_ value: Container<Int, T>) -> Dynamic {
         match value {
             Container::Item(x, tag) => tag
         }
@@ -381,7 +381,7 @@ data Outer<T> {
 }
 
 class Eval {
-    eval<T>(_ value: Outer<T>) {
+    eval<T>(_ value: Outer<T>) -> Dynamic {
         match value {
             Outer::Wrap(Inner::Boxed(x)) => x
         }
@@ -408,7 +408,7 @@ data Outer<T> {
 }
 
 class Eval {
-    eval<T>(_ value: Outer<T>) {
+    eval<T>(_ value: Outer<T>) -> Dynamic {
         match value {
             Outer::Wrap(Inner::Boxed(x)) => x
         }
@@ -446,7 +446,7 @@ data Outer<T> {
 }
 
 class Eval {
-    eval<T>(_ value: Outer<T>) {
+    eval<T>(_ value: Outer<T>) -> Dynamic {
         match value {
             Outer::Wrap((x, xs)) => x
         }
@@ -474,7 +474,7 @@ data Wrapper<T> {
 }
 
 class Eval {
-    eval<T>(_ value: Wrapper<T>) {
+    eval<T>(_ value: Wrapper<T>) -> Dynamic {
         match value {
             Wrapper::Wrap([head, *tail]) => head
             _ => 0
@@ -503,7 +503,7 @@ data Outer<T> {
     Wrap<A>(_ inner: Inner<A>) -> Outer<A>
 }
 class Eval {
-    eval<T>(_ value: Outer<T>) {
+    eval<T>(_ value: Outer<T>) -> Dynamic {
         match value {
             Outer::Wrap(Inner::Int(_)) => 1
             _ => 0

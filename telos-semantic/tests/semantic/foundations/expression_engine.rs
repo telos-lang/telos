@@ -195,7 +195,7 @@ fn test_local_constraint_inference() {
     let (mut store, hier, resolver, decls, module) = setup_phase2_env();
     let source = r#"
 class CollectionUser {
-  process {
+  process -> Dynamic {
     let xs: List<Int> = []
     xs.add(42)
   }
@@ -211,7 +211,7 @@ fn test_dynamic_resilience() {
     let (mut store, hier, resolver, decls, module) = setup_phase2_env();
     let source = r#"
 class DynamicHandler {
-  handle(rawEvent) {
+  handle(rawEvent: Dynamic) -> Dynamic {
     rawEvent.trigger(1, 2, 3)
     rawEvent.payload[0]
   }
@@ -235,7 +235,7 @@ class MyCustomStream {
 }
 
 class StreamUser {
-  process(stream: MyCustomStream) {
+  process(stream: MyCustomStream) -> Dynamic {
     for item in stream {
       const s: String = item
     }

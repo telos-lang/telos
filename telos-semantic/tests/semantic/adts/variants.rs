@@ -151,7 +151,7 @@ fn adt_variant_08_private_variant_name_is_not_explicitly_acquirable() {
         .module("animals", "data Animal { @private Dog(_ name: Int) Cat }\nexport Animal\n")
         .module(
             "client",
-            "from .animals import Animal\nclass Test { run() { let result = Animal::Dog(1); result } }\n",
+            "from .animals import Animal\nclass Test { run() -> Dynamic { let result = Animal::Dog(1); result } }\n",
         )
         .entry("client")
         .analyze();

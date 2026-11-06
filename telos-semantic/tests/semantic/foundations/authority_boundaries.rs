@@ -147,9 +147,9 @@ class NoOps {
 }
 class Probe {
   Self.run() -> Unit {
-    let x = NoOps.new()
-    let y = NoOps.new()
-    let z = NoOps.new()
+    let x = NoOps()
+    let y = NoOps()
+    let z = NoOps()
     let res = x < y < z
   }
 }
@@ -169,7 +169,7 @@ class Container {
 }
 class Probe {
   Self.run() -> Unit {
-    let c = Container.new()
+    let c = Container()
     let res = 1 in c
   }
 }

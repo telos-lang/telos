@@ -9,7 +9,7 @@ fn chained_dispatch_preserves_constructor_specialization_without_binding_storage
         r#"
 class Base {}
 class Derived is Base {
-  init Self() {}
+  init Self() { super() }
   derivedOnly() -> Int { 1 }
 }
 class Probe {

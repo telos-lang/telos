@@ -305,7 +305,7 @@ class Probe {
 fn unknown_initializer_allows_developer_annotation_to_supply_binding_knowledge() {
     let source_text = r#"
 class Probe {
-  Self.run(value) -> Unit {
+  Self.run(_ value: Dynamic) -> Unit {
     let x: Int = value
   }
 }

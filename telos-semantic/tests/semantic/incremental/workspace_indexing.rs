@@ -514,7 +514,7 @@ fn ia1_import_product_root_is_retained_and_replaced_by_exact_delta() {
         .apply_module_mutations([
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: provider.clone(),
-                text: Arc::from("class Foo { value() { 1 } }\n"),
+                text: Arc::from("class Foo { value() -> Dynamic { 1 } }\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },
@@ -540,7 +540,7 @@ fn ia1_import_product_root_is_retained_and_replaced_by_exact_delta() {
         .apply_module_mutations([
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: replacement.clone(),
-                text: Arc::from("class Foo { value() { 1 } }\n"),
+                text: Arc::from("class Foo { value() -> Dynamic { 1 } }\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },
@@ -578,7 +578,7 @@ fn ia1_import_product_root_is_retained_and_replaced_by_exact_delta() {
     let body_only = session
         .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
             source: provider,
-            text: Arc::from("class Foo { value() { 1 } }\n"),
+            text: Arc::from("class Foo { value() -> Dynamic { 1 } }\n"),
             revision: SourceRevision(2),
             recovered_program: None,
         }])
@@ -789,7 +789,7 @@ fn structural_sharing() {
     let updated = session
         .update(multi_module_input(
             vec![
-                (m1.clone(), "class C1 { run() { 1 } }\n".into()),
+                (m1.clone(), "class C1 { run() -> Dynamic { 1 } }\n".into()),
                 (m2.clone(), "class C2 {}\n".into()),
                 (m3.clone(), "class C3 {}\n".into()),
             ],
@@ -1080,12 +1080,12 @@ fn old_snapshot_immutability() {
     let app = module("app");
 
     let s1 = session
-        .update(multi_module_input(vec![(app.clone(), "class Foo { run() { 1 } }\n".into())], 1))
+        .update(multi_module_input(vec![(app.clone(), "class Foo { run() -> Dynamic { 1 } }\n".into())], 1))
         .expect("semantic test update should succeed");
     let snap1 = s1.snapshot.clone();
 
     let s2 = session
-        .update(multi_module_input(vec![(app.clone(), "class Bar { run() { 2 } }\n".into())], 2))
+        .update(multi_module_input(vec![(app.clone(), "class Bar { run() -> Dynamic { 2 } }\n".into())], 2))
         .expect("semantic test update should succeed");
     let snap2 = s2.snapshot.clone();
 
@@ -1124,7 +1124,7 @@ fn old_snapshot_survives_import_retarget() {
         .update(two_module_input_with_provider(
             "provider",
             "class Foo {}\nexport Foo\n",
-            "import provider.Foo\nclass Consumer { run() { Foo } }\n",
+            "import provider.Foo\nclass Consumer { run() -> Dynamic { Foo } }\n",
             false,
             1,
         ))
@@ -1135,7 +1135,7 @@ fn old_snapshot_survives_import_retarget() {
         .update(two_module_input_with_provider(
             "replacement",
             "class Foo {}\nexport Foo\n",
-            "import replacement.Foo\nclass Consumer { run() { Foo } }\n",
+            "import replacement.Foo\nclass Consumer { run() -> Dynamic { Foo } }\n",
             false,
             2,
         ))

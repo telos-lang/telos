@@ -20,7 +20,7 @@ data Option<T> {
 }
 
 class Test {
-    check(_ opt: Option<Int>) {
+    check(_ opt: Option<Int>) -> Dynamic {
         match opt {
             Option::NonExistent => 1
             _ => 2
@@ -48,7 +48,7 @@ data Option<T> {
 }
 
 class Test {
-    check(_ opt: Option<Int>) {
+    check(_ opt: Option<Int>) -> Dynamic {
         match opt {
             Option::Some(a, b) => 1
             _ => 2
@@ -76,7 +76,7 @@ data Tree<T> {
 }
 
 class Test {
-    check(_ t: Tree<Int>) {
+    check(_ t: Tree<Int>) -> Dynamic {
         match t {
             Tree::Leaf(v) => 1
             Tree::Node(left: l, wrongLabel: r) => 2
@@ -108,7 +108,7 @@ data Tree<T> {
 }
 
 class Test {
-    check(_ opt: Option<Int>) {
+    check(_ opt: Option<Int>) -> Dynamic {
         match opt {
             Tree::Leaf(x) => 1
             _ => 2
@@ -136,7 +136,7 @@ data Expr<T> {
 }
 
 class Test {
-    evalInt(_ e: Expr<Int>) {
+    evalInt(_ e: Expr<Int>) -> Dynamic {
         match e {
             Expr::LitInt(n) => n
             Expr::LitBool(b) => 0
@@ -164,7 +164,7 @@ data Pair {
 }
 
 class Test {
-    inspect(_ value: Pair) {
+    inspect(_ value: Pair) -> Dynamic {
         match value {
             Pair::Both(x, right: x) => x
         }
@@ -182,7 +182,7 @@ class Test {
 #[test]
 fn match_diag_02_ambiguous_variant_has_owner_candidates() {
     let case = super::super::support::analyze_adt(
-        "data Left { Same }\ndata Right { Same }\nclass Test { run(_ value: Left | Right) { match value { Same => 1 _ => 0 } } }\n",
+        "data Left { Same }\ndata Right { Same }\nclass Test { run(_ value: Left | Right) -> Dynamic { match value { Same => 1 _ => 0 } } }\n",
     );
     case.assert_diagnostic_primary_contains(DiagnosticCode::MatchPatternUnresolved, "Same");
     let diagnostic = case.diagnostic(DiagnosticCode::MatchPatternUnresolved);
@@ -214,7 +214,7 @@ fn match_diag_02_ambiguous_variant_has_owner_candidates() {
 #[test]
 fn match_diag_03_inaccessible_variant_points_at_explicit_name() {
     let case = super::super::support::analyze_adt(
-        "data Choice { Ready }\ndata Other { Ready }\nclass Test { run(_ value: Choice) { match value { Other::Ready => 1 _ => 0 } } }\n",
+        "data Choice { Ready }\ndata Other { Ready }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Other::Ready => 1 _ => 0 } } }\n",
     );
     case.assert_diagnostic_primary_contains(DiagnosticCode::MatchPatternContradictory, "Other::Ready");
     let handle = case.only_match();
@@ -234,7 +234,7 @@ fn match_diag_03_inaccessible_variant_points_at_explicit_name() {
 #[test]
 fn match_diag_04_payload_arity_mismatch_points_at_projection() {
     let case = super::super::support::analyze_adt(
-        "data Choice { Ready(_ value: Int) }\nclass Test { run(_ value: Choice) { match value { Choice::Ready() => 1 _ => 0 } } }\n",
+        "data Choice { Ready(_ value: Int) }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Ready() => 1 _ => 0 } } }\n",
     );
     case.assert_diagnostic_primary_contains(DiagnosticCode::MatchPatternArityMismatch, "Choice::Ready()");
 }
@@ -242,7 +242,7 @@ fn match_diag_04_payload_arity_mismatch_points_at_projection() {
 #[test]
 fn match_diag_05_invalid_selector_is_machine_diagnostic() {
     let case = super::super::support::analyze_adt(
-        "data Choice { Ready(_ value: Int) }\nclass Test { run(_ value: Choice) { match value { Choice::Ready(x, y) => 1 _ => 0 } } }\n",
+        "data Choice { Ready(_ value: Int) }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Ready(x, y) => 1 _ => 0 } } }\n",
     );
     assert!(
         case.diagnostics()
@@ -253,7 +253,7 @@ fn match_diag_05_invalid_selector_is_machine_diagnostic() {
 #[test]
 fn match_diag_06_selector_without_candidate_is_not_silently_widened() {
     let case = super::super::support::analyze_adt(
-        "data Animal { Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) { match value { Animal::Dog(named: x) => 1 _ => 0 } } }\n",
+        "data Animal { Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Animal::Dog(named: x) => 1 _ => 0 } } }\n",
     );
     assert!(case.diagnostics().any(|diagnostic| {
         matches!(
@@ -266,7 +266,7 @@ fn match_diag_06_selector_without_candidate_is_not_silently_widened() {
 #[test]
 fn match_diag_07_shape_mismatch_points_at_exact_pattern() {
     let case = super::super::support::analyze_adt(
-        "data Animal { Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) { match value { Animal::Dog(x, y) => 1 _ => 0 } } }\n",
+        "data Animal { Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Animal::Dog(x, y) => 1 _ => 0 } } }\n",
     );
     assert_eq!(case.diagnostics_for(DiagnosticCode::MatchPatternArityMismatch).len(), 1);
 }
@@ -274,7 +274,7 @@ fn match_diag_07_shape_mismatch_points_at_exact_pattern() {
 #[test]
 fn match_diag_08_label_mismatch_is_not_routed_to_nearest_field() {
     let case = super::super::support::analyze_adt(
-        "data Animal { Dog(named name: String) Cat }\nclass Test { run(_ value: Animal) { match value { Animal::Dog(other: x) => 1 _ => 0 } } }\n",
+        "data Animal { Dog(named name: String) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Animal::Dog(other: x) => 1 _ => 0 } } }\n",
     );
     assert_eq!(case.diagnostics_for(DiagnosticCode::MatchPatternFieldMismatch).len(), 1);
 }
@@ -282,7 +282,7 @@ fn match_diag_08_label_mismatch_is_not_routed_to_nearest_field() {
 #[test]
 fn match_diag_10_or_binding_mismatch_is_precise_machine_code() {
     let case = super::super::support::analyze_adt(
-        "data Either { Left(_ value: Int) Right(_ value: String) }\nclass Test { run(_ value: Either) { match value { Either::Left(x) | Either::Right(y) => 1 _ => 0 } } }\n",
+        "data Either { Left(_ value: Int) Right(_ value: String) }\nclass Test { run(_ value: Either) -> Dynamic { match value { Either::Left(x) | Either::Right(y) => 1 _ => 0 } } }\n",
     );
     assert_eq!(case.diagnostics_for(DiagnosticCode::MatchPatternOrBindingMismatch).len(), 1);
 }
@@ -290,7 +290,7 @@ fn match_diag_10_or_binding_mismatch_is_precise_machine_code() {
 #[test]
 fn match_diag_11_or_redundant_alternative_has_its_own_code() {
     let case = super::super::support::analyze_adt(
-        "data Choice { Left Right }\nclass Test { run(_ value: Choice) { match value { Choice::Left | Choice::Left => 1 _ => 0 } } }\n",
+        "data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left | Choice::Left => 1 _ => 0 } } }\n",
     );
     assert!(!case.diagnostics().collect::<Vec<_>>().is_empty());
 }
@@ -298,7 +298,7 @@ fn match_diag_11_or_redundant_alternative_has_its_own_code() {
 #[test]
 fn match_diag_12_impossible_gadt_pattern_explains_contradiction_code() {
     let case = super::super::support::analyze_adt(
-        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
+        "data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }\nclass Test { run(_ value: Expr<Int>) -> Dynamic { match value { Expr::Bool(x) => x Expr::Int(x) => x } } }\n",
     );
     assert!(
         case.diagnostics()
@@ -308,13 +308,13 @@ fn match_diag_12_impossible_gadt_pattern_explains_contradiction_code() {
 
 #[test]
 fn match_diag_13_redundant_arm_has_structured_primary_range() {
-    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { _ => 1 Choice::A => 2 } } }\n");
+    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { _ => 1 Choice::A => 2 } } }\n");
     assert_eq!(case.diagnostics_for(DiagnosticCode::MatchArmRedundant).len(), 1);
 }
 
 #[test]
 fn match_diag_14_non_exhaustive_has_witness_and_machine_code() {
-    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) { match value { Choice::A => 1 } } }\n");
+    let case = super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::A => 1 } } }\n");
     case.assert_diagnostic_primary_contains(DiagnosticCode::MatchNonExhaustive, "match");
     assert!(matches!(
         case.only_match().resolution().exhaustiveness,
@@ -324,13 +324,13 @@ fn match_diag_14_non_exhaustive_has_witness_and_machine_code() {
 
 #[test]
 fn match_diag_15_blocked_analysis_is_not_reported_as_non_exhaustive_proof() {
-    let case = super::super::support::analyze_adt("class Test { run(_ value: MissingType) { match value { _ => 0 } } }\n");
+    let case = super::super::support::analyze_adt("class Test { run(_ value: MissingType) -> Dynamic { match value { _ => 0 } } }\n");
     assert!(!case.diagnostics_for(DiagnosticCode::MatchNonExhaustive).iter().any(|_| true));
 }
 
 #[test]
 fn review_m4_01_missing_singleton_presentation_keeps_machine_code_and_source_range() {
-    let case = super::super::support::analyze_adt("data Maybe { Some None }\nclass Test { run(_ value: Maybe) { match value { Maybe::Some => 1 } } }\n");
+    let case = super::super::support::analyze_adt("data Maybe { Some None }\nclass Test { run(_ value: Maybe) -> Dynamic { match value { Maybe::Some => 1 } } }\n");
     let diagnostic = case.diagnostic(DiagnosticCode::MatchNonExhaustive);
     let presented = telos_semantic::DiagnosticPresenter::new(&case.analysis.snapshot).present(diagnostic, telos_semantic::DiagnosticDetail::Explain);
     assert_eq!(presented.code, DiagnosticCode::MatchNonExhaustive);
@@ -340,7 +340,7 @@ fn review_m4_01_missing_singleton_presentation_keeps_machine_code_and_source_ran
 #[test]
 fn review_m4_02_missing_payload_presentation_has_structured_witness() {
     let case =
-        super::super::support::analyze_adt("data Maybe { Some(_ value: Int) None }\nclass Test { run(_ value: Maybe) { match value { Maybe::None => 0 } } }\n");
+        super::super::support::analyze_adt("data Maybe { Some(_ value: Int) None }\nclass Test { run(_ value: Maybe) -> Dynamic { match value { Maybe::None => 0 } } }\n");
     let handle = case.only_match();
     let telos_semantic::match_semantics::ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
         panic!("expected witness")
@@ -355,7 +355,7 @@ fn review_m4_02_missing_payload_presentation_has_structured_witness() {
 #[test]
 fn review_m4_03_missing_labeled_payload_presentation_uses_external_label() {
     let case = super::super::support::analyze_adt(
-        "data Maybe { Some(named value: Int) None }\nclass Test { run(_ value: Maybe) { match value { Maybe::None => 0 } } }\n",
+        "data Maybe { Some(named value: Int) None }\nclass Test { run(_ value: Maybe) -> Dynamic { match value { Maybe::None => 0 } } }\n",
     );
     let diagnostic = case.diagnostic(DiagnosticCode::MatchNonExhaustive);
     let presented = telos_semantic::DiagnosticPresenter::new(&case.analysis.snapshot).present(diagnostic, telos_semantic::DiagnosticDetail::Explain);
@@ -364,7 +364,7 @@ fn review_m4_03_missing_labeled_payload_presentation_uses_external_label() {
 
 #[test]
 fn review_m4_04_missing_singleton_and_nullary_render_differently() {
-    let case = super::super::support::analyze_adt("data Maybe { Some Some() }\nclass Test { run(_ value: Maybe) { match value { Maybe::Some => 0 } } }\n");
+    let case = super::super::support::analyze_adt("data Maybe { Some Some() }\nclass Test { run(_ value: Maybe) -> Dynamic { match value { Maybe::Some => 0 } } }\n");
     let diagnostic = case.diagnostic(DiagnosticCode::MatchNonExhaustive);
     let presented = telos_semantic::DiagnosticPresenter::new(&case.analysis.snapshot).present(diagnostic, telos_semantic::DiagnosticDetail::Explain);
     assert_eq!(presented.code, DiagnosticCode::MatchNonExhaustive);
@@ -372,7 +372,7 @@ fn review_m4_04_missing_singleton_and_nullary_render_differently() {
 
 #[test]
 fn review_m4_05_diagnostic_presentation_has_no_debug_format_leakage() {
-    let case = super::super::support::analyze_adt("data Maybe { Some None }\nclass Test { run(_ value: Maybe) { match value { Maybe::Some => 1 } } }\n");
+    let case = super::super::support::analyze_adt("data Maybe { Some None }\nclass Test { run(_ value: Maybe) -> Dynamic { match value { Maybe::Some => 1 } } }\n");
     let diagnostic = case.diagnostic(DiagnosticCode::MatchNonExhaustive);
     let presented = telos_semantic::DiagnosticPresenter::new(&case.analysis.snapshot).present(diagnostic, telos_semantic::DiagnosticDetail::Explain);
     let text = format!("{} {:?} {:?}", presented.headline, presented.explanation, presented.guidance);
