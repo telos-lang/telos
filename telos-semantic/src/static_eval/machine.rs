@@ -3272,7 +3272,7 @@ impl<'a> StaticEvaluator<'a> {
                                     }
                                     let types =
                                         evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                                    if canonical_vector_extent(types, resolution.result_type) != Some(extent) {
+                                    if !vector_has_extent(types, resolution.result_type, extent) {
                                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                                     }
                                     if let Some(value) = types.exact_int_value(extent) {
@@ -4055,18 +4055,16 @@ impl<'a> StaticEvaluator<'a> {
                     let Some(element) = literal.elements.get(index) else {
                         charge_variable_work(&mut self.static_budget, self.cancellation, elements.len())?;
                         self.charge_value_size(crate::static_eval::value_cost::sequence_shallow_bytes(elements.len()))?;
-                        let expected_extent = match resolution.construction {
-                            SequenceConstructionPlan::Fixed { .. } => None,
-                            SequenceConstructionPlan::VectorIdentitySpread { extent, .. } => Some(extent),
-                            SequenceConstructionPlan::Expanded if resolution.family == SequenceLiteralFamily::Vector => {
-                                let types =
-                                    evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                                canonical_vector_extent(types, resolution.result_type)
-                            }
-                            SequenceConstructionPlan::Expanded => None,
-                        };
                         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                        if expected_extent.is_some_and(|extent| !static_extent_matches_count(types, extent, elements.len())) {
+                        let extent_holds = match resolution.construction {
+                            SequenceConstructionPlan::Fixed { .. } => true,
+                            SequenceConstructionPlan::VectorIdentitySpread { extent, .. } => static_extent_matches_count(types, extent, elements.len()),
+                            SequenceConstructionPlan::Expanded if resolution.family == SequenceLiteralFamily::Vector => {
+                                vector_extent_matches_count(types, resolution.result_type, elements.len())
+                            }
+                            SequenceConstructionPlan::Expanded => true,
+                        };
+                        if !extent_holds {
                             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                         }
                         stack.push(self.values.intern_sequence(resolution.result_type, elements, types).map_err(Stop::from)?);
@@ -4110,7 +4108,7 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         (SequenceExpansionResolution::VectorStorage { extent }, StaticValueData::Sequence(sequence)) => {
                             let sequence = self.values.get_sequence(*sequence).map_err(Stop::from)?;
-                            if canonical_vector_extent(types, sequence.result_type()) != Some(extent)
+                            if !vector_has_extent(types, sequence.result_type(), extent)
                                 || !static_extent_matches_count(types, extent, sequence.elements().len())
                             {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -4126,7 +4124,7 @@ impl<'a> StaticEvaluator<'a> {
                     if let SequenceConstructionPlan::VectorIdentitySpread { source_range, extent } = resolution.construction {
                         if source_range != range
                             || resolution.extent != Some(extent)
-                            || canonical_vector_extent(types, resolution.result_type) != Some(extent)
+                            || !vector_has_extent(types, resolution.result_type, extent)
                             || !static_extent_matches_count(types, extent, elements.len())
                         {
                             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -7315,10 +7313,28 @@ fn canonical_vector_extent_argument(types: &crate::types::store::TypeStore, ty: 
     arguments.get(1).cloned()
 }
 
-fn canonical_vector_extent(types: &crate::types::store::TypeStore, ty: TypeId) -> Option<TypeId> {
-    match canonical_vector_extent_argument(types, ty)? {
-        crate::types::store::StaticArgument::Term(extent) => Some(extent),
-        _ => None,
+/// Returns whether a canonical `Vector<E, N>` type has this published extent.
+///
+/// Sequence analysis publishes extents as type nodes, while a concrete `Vector`
+/// carries its extent as a value argument, so one value has two spellings here.
+fn vector_has_extent(types: &crate::types::store::TypeStore, ty: TypeId, extent: TypeId) -> bool {
+    match canonical_vector_extent_argument(types, ty) {
+        Some(crate::types::store::StaticArgument::Term(term)) => term == extent,
+        Some(crate::types::store::StaticArgument::Value(value)) => {
+            matches!(types.get(extent), crate::types::store::TypeData::Exact(exact) if *exact == value)
+        }
+        _ => false,
+    }
+}
+
+/// Returns whether a canonical `Vector<E, N>` type's extent equals `count`.
+fn vector_extent_matches_count(types: &crate::types::store::TypeStore, ty: TypeId, count: usize) -> bool {
+    match canonical_vector_extent_argument(types, ty) {
+        Some(crate::types::store::StaticArgument::Term(extent)) => static_extent_matches_count(types, extent, count),
+        Some(argument @ crate::types::store::StaticArgument::Value(_)) => {
+            types.int_argument_value(argument).is_some_and(|value| value.to_bigint() == BigInt::from(count))
+        }
+        _ => false,
     }
 }
 
