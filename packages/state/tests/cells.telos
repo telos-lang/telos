@@ -1,0 +1,4 @@
+import state_tests.cells_test as CellsTest
+from .support import Test
+
+Test.run(CellsTest.suite)

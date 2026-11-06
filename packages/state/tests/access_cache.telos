@@ -1,0 +1,4 @@
+import state_tests.access_cache_test as AccessCacheTest
+from .support import Test
+
+Test.run(AccessCacheTest.suite)

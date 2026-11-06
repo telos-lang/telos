@@ -1,0 +1,4 @@
+import state_tests.model_resources_test as ModelResourcesTest
+from .support import Test
+
+Test.run(ModelResourcesTest.suite)

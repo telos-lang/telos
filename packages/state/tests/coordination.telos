@@ -1,0 +1,4 @@
+import state_tests.coordination_test as CoordinationTest
+from .support import Test
+
+Test.run(CoordinationTest.suite)

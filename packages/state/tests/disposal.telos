@@ -1,0 +1,4 @@
+import state_tests.disposal_test as DisposalTest
+from .support import Test
+
+Test.run(DisposalTest.suite)

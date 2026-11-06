@@ -1,0 +1,4 @@
+import state_tests.observation_test as ObservationTest
+from .support import Test
+
+Test.run(ObservationTest.suite)
