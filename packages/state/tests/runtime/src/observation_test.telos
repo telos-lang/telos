@@ -20,7 +20,7 @@ class ProbeSignal<T> {
 
   subscribe(_ observer: (Change<T>) -> Unit) -> Subscription {
     if _throwsOnSubscribe {
-      throw Error.new("subscription failed")
+      throw Error("subscription failed")
     }
     let subscription = _state.subscribe(observer)
     _subscription = Option::Some(subscription)

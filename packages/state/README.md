@@ -119,7 +119,7 @@ let percentage = ValidatedCell<Int, RangeError>.create(50, |value| {
   if value >= 0 and value <= 100 {
     Result::Ok(())
   } else {
-    Result::Error(RangeError.new("percentage out of range"))
+    Result::Error(RangeError("percentage out of range"))
   }
 })
 ```

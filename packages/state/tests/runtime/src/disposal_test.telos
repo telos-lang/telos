@@ -95,11 +95,11 @@ suite.case("composite attempts remaining resources and propagates first error") 
   composite.add(DisposalProbe(|| { order.append(1) }))
   composite.add(DisposalProbe(|| {
     order.append(2)
-    throw Error.new("first disposal error")
+    throw Error("first disposal error")
   }))
   composite.add(DisposalProbe(|| {
     order.append(3)
-    throw Error.new("second disposal error")
+    throw Error("second disposal error")
   }))
   composite.add(DisposalProbe(|| { order.append(4) }))
 

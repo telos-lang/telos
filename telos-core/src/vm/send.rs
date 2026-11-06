@@ -179,7 +179,7 @@ impl VM {
         self.native_reentry_owners.pop().expect("native re-entry owner stack must match depth");
     }
 
-    fn is_subclass_of(&self, mut class: ClassId, ancestor: ClassId) -> bool {
+    pub(super) fn is_subclass_of(&self, mut class: ClassId, ancestor: ClassId) -> bool {
         loop {
             if class == ancestor {
                 return true;
@@ -1418,7 +1418,7 @@ impl VM {
     ) -> PhResult<CallOutcome> {
         self.validate_specialized_call(recipe, method)?;
         let type_environment = self.materialize_call_environment(recipe)?;
-        let conformance_environment = self.materialize_conformance_environment(receiver, recipe)?;
+        let conformance_environment = self.materialize_conformance_environment(recipe)?;
         self.activate_captured_method_as_with_environment(receiver, method, view, source_range, type_environment, conformance_environment)
     }
 

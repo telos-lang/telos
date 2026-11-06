@@ -139,6 +139,8 @@ class Composite {
   }
 }
 
+impl Disposable for Composite {}
+
 let events = List<Int>()
 let composite = Composite.new()
 composite.add(Probe.new(|| { events.append(1) }))
@@ -153,6 +155,57 @@ let result = events.size
     vm.run_compiled(&program).expect("generic disposal closure executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(named(&vm, module, "result").unwrap().to_string(&vm), "1");
+}
+
+#[test]
+fn generic_witness_keeps_subclass_override_dispatch() {
+    let source = r#"
+trait Named {
+  name -> String
+}
+
+class Base {
+  init Self() {}
+  name -> String { "base" }
+}
+
+class Derived is Base {
+  init Self() { super() }
+  name -> String { "derived" }
+}
+
+impl Named for Base {}
+
+class Holder {
+  init Self() {}
+  name -> String { "holder" }
+  nameOf<N>(_ value: N) -> String where N |= Named {
+    value.name
+  }
+  deferredNameOf<N>(_ value: N) -> String where N |= Named {
+    let read = || { value.name }
+    read.call()
+  }
+}
+
+class Factory {
+  Self.make() -> Base { Derived() }
+}
+
+let holder = Holder()
+let base = Factory.make()
+let direct = holder.nameOf(base)
+let deferred = holder.deferredNameOf(base)
+"#;
+    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
+    let program = session
+        .compile_fixture(std::path::Path::new("generic-witness-override.telos"), source)
+        .expect("generic witness override source compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("generic witness override executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(named(&vm, module, "direct").unwrap().to_string(&vm), "derived");
+    assert_eq!(named(&vm, module, "deferred").unwrap().to_string(&vm), "derived");
 }
 
 #[test]

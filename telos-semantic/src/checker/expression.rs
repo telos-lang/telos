@@ -4465,6 +4465,18 @@ fn synthesize_primary_initializer_factory_call(
     ctx.record_consumed_callable_signature(&factory, &projected);
     let receiver_form = primary_constructor_receiver_form(ctx, owner, class_form);
     let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, projected), Some(receiver_form));
+    // A primary constructor is selected directly rather than through normal
+    // class-side dispatch, so it has no dispatch specialization from which
+    // `specialize_class_side_target` could obtain the class arguments.  Keep
+    // the arguments supplied on the receiver form fixed while inferring only
+    // initializer-local generics (for example `E` in `ScannedSignal.init`).
+    // A raw class name's receiver form is only the identity application, whose
+    // parameters stay open to call inference, so it fixes nothing.
+    if receiver_form == class_form
+        && let Some(fixed_generics) = primary_constructor_fixed_generics(ctx, owner, receiver_form)
+    {
+        target = target.with_fixed_generics(fixed_generics);
+    }
     target.signature.return_type = specialize_class_side_member_knowledge(
         ctx,
         Some(receiver_form),
@@ -4473,6 +4485,27 @@ fn synthesize_primary_initializer_factory_call(
     );
     let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
     Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
+}
+
+fn primary_constructor_fixed_generics(
+    ctx: &CheckingContext<'_>,
+    owner: &DeclarationId,
+    receiver_form: TypeId,
+) -> Option<Vec<(crate::types::id::TypeParameterId, TypeId)>> {
+    let (_, arguments) = ctx.store.applied_nominal_static_parts(receiver_form)?;
+    let mut fixed = Vec::new();
+    for (index, argument) in arguments.iter().enumerate() {
+        let parameter = ctx.store.find_type_parameter_id(
+            &crate::types::parameter::TypeParameterOwner::Declaration(owner.clone()),
+            index as u32,
+        )?;
+        if let crate::types::store::StaticArgument::Term(ty) = argument {
+            fixed.push((parameter, *ty));
+        } else {
+            return None;
+        }
+    }
+    Some(fixed)
 }
 
 /// Keeps declaration parameters in the receiver form while specializing a

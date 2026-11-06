@@ -169,7 +169,7 @@ impl VM {
                 (
                     method,
                     self.materialize_call_environment(&recipe)?,
-                    self.materialize_conformance_environment(receiver, &recipe)?,
+                    self.materialize_conformance_environment(&recipe)?,
                 )
             }
         };
@@ -1456,7 +1456,7 @@ impl VM {
         let max_ant_slot = spec.antecedent_slots.iter().map(|(slot, _, _)| *slot as usize + 1).max().unwrap_or(0);
         let mut slots = vec![None; max_req_slot.max(max_ant_slot)];
         if let Some(recipe) = &spec.call_environment_recipe {
-            let environment = self.materialize_conformance_environment(receiver, recipe)?;
+            let environment = self.materialize_conformance_environment(recipe)?;
             for (index, entry) in self
                 .runtime_conformance_environments
                 .get(environment)
@@ -1474,7 +1474,11 @@ impl VM {
         }
 
         for (slot, target, selector) in spec.antecedent_slots.iter() {
-            let method = self.trait_method_for_selection(receiver, target, selector)?;
+            // An antecedent is evidence for a type argument, not for the receiver.
+            let method = match target {
+                crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => self.resolve_selected_conformance_method(callable, selector)?,
+                crate::chunk::ExecutableTraitSelectionTarget::DataComponent(_) => self.trait_method_for_selection(receiver, target, selector)?,
+            };
             if (*slot as usize) < slots.len() {
                 slots[*slot as usize] = Some(crate::typing::RuntimeConformanceSlot {
                     method,
@@ -1532,6 +1536,19 @@ impl VM {
         )
     }
 
+    /// A slot holds the witness selected for the static type argument. A receiver
+    /// of a subclass still answers with its own override of that witness.
+    fn dynamic_witness_override(&self, witness: ObjRef, receiver: Value) -> ObjRef {
+        let Some(holder) = self.heap.method(witness).holder else {
+            return witness;
+        };
+        let receiver_class = receiver.class(self);
+        if receiver_class == holder || !self.is_subclass_of(receiver_class, holder) {
+            return witness;
+        }
+        crate::heap::lookup_method_in_hierarchy(&self.heap, receiver_class, self.heap.method(witness).signature.selector).unwrap_or(witness)
+    }
+
     fn invoke_trait_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> PhResult<()> {
         let spec = callable.chunk.executable_semantics.trait_requirement_invocation(spec_index).clone();
         let conformance_environment = self
@@ -1543,12 +1560,16 @@ impl VM {
             .runtime_conformance_environments
             .slot(conformance_environment, spec.requirement_slot)
             .ok_or_else(|| RuntimeError::Internal(format!("no active conformance target for requirement {:?}", spec.requirement)))?;
-        let method = slot_entry.method;
         let receiver_idx = self
             .stack
             .len()
             .checked_sub(arity as usize + 1)
             .ok_or(RuntimeError::Internal("trait requirement stack underflow".into()))?;
+        let method = if spec.requirement.side == telos_semantic::identity::DispatchSide::Class {
+            slot_entry.method
+        } else {
+            self.dynamic_witness_override(slot_entry.method, self.stack[receiver_idx])
+        };
         let receiver = if spec.requirement.side == telos_semantic::identity::DispatchSide::Class {
             if let Some(holder) = self.heap.method(method).holder {
                 self.stack[receiver_idx] = Value::obj(holder);
@@ -1620,7 +1641,7 @@ impl VM {
 
         let type_environment = call_environment.map(|recipe| self.materialize_call_environment(recipe)).transpose()?;
         let conformance_environment = call_environment
-            .map(|recipe| self.materialize_conformance_environment(receiver, recipe))
+            .map(|recipe| self.materialize_conformance_environment(recipe))
             .transpose()?;
 
         // A Family owns the selector shape of a callable reference. Bracket
@@ -1875,6 +1896,8 @@ impl VM {
         Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized)))
     }
 
+    /// Resolves a trait selection whose `Self` is `receiver`, so an override on
+    /// the receiver's dynamic class wins over the statically selected callable.
     fn resolve_conformance_method(
         &mut self,
         callable: &telos_semantic::identity::CallableId,
@@ -1888,6 +1911,21 @@ impl VM {
         if let Some(method) = receiver.lookup_method(self, selector_sym) {
             return Ok(method);
         }
+        self.resolve_selected_conformance_method(callable, selector)
+    }
+
+    /// Resolves evidence for a type argument from its selected callable alone.
+    /// The value receiving the enclosing call has no relation to that argument,
+    /// and may answer the same selector with an unrelated method.
+    fn resolve_selected_conformance_method(
+        &mut self,
+        callable: &telos_semantic::identity::CallableId,
+        selector: &telos_common::selector::Selector,
+    ) -> PhResult<ObjRef> {
+        if let Some(&method) = self.detached_method_objects.get(callable) {
+            return Ok(method);
+        }
+        let selector_sym = self.interner.intern(&selector.encode());
         let class_id = callable.owner.try_declaration().and_then(|decl| self.resolve_declaration_class(decl).ok());
         let method = class_id.and_then(|cls| {
             let class_obj = if callable.side.is_class() { self.heap.class(cls).class } else { cls };
@@ -1898,7 +1936,6 @@ impl VM {
 
     pub(super) fn materialize_conformance_environment(
         &mut self,
-        receiver: Value,
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
     ) -> PhResult<crate::typing::RuntimeConformanceEnvironmentId> {
         if recipe.conformance_slots.is_empty() {
@@ -1918,7 +1955,7 @@ impl VM {
                     selector,
                     nested_slots,
                 } => {
-                    let method = self.resolve_conformance_method(callable, selector, receiver)?;
+                    let method = self.resolve_selected_conformance_method(callable, selector)?;
                     let nested_environment = if nested_slots.is_empty() {
                         crate::typing::RuntimeConformanceEnvironmentId::EMPTY
                     } else {
@@ -1930,7 +1967,7 @@ impl VM {
                                     selector,
                                     nested_slots,
                                 } => {
-                                    let method = self.resolve_conformance_method(callable, selector, receiver)?;
+                                    let method = self.resolve_selected_conformance_method(callable, selector)?;
                                     let conformance_environment = if nested_slots.is_empty() {
                                         crate::typing::RuntimeConformanceEnvironmentId::EMPTY
                                     } else {
@@ -1968,7 +2005,7 @@ impl VM {
                     type_bindings,
                     nested_slots,
                 } => {
-                    let method = self.resolve_conformance_method(callable, selector, receiver)?;
+                    let method = self.resolve_selected_conformance_method(callable, selector)?;
 
                     let parent_id = self
                         .frames
@@ -2005,7 +2042,7 @@ impl VM {
                                         )
                                         .into());
                                     }
-                                    let method = self.resolve_conformance_method(callable, selector, receiver)?;
+                                    let method = self.resolve_selected_conformance_method(callable, selector)?;
                                     Some(crate::typing::RuntimeConformanceSlot {
                                         method,
                                         type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
@@ -2581,7 +2618,7 @@ impl VM {
                                 self.validate_specialized_call(recipe, fallback_method)?;
                                 (
                                     self.materialize_call_environment(recipe)?,
-                                    self.materialize_conformance_environment(recv, recipe)?,
+                                    self.materialize_conformance_environment(recipe)?,
                                 )
                             } else {
                                 return Err(RuntimeError::Internal("conditional family entry is missing its selected call environment recipe".into()).into());
