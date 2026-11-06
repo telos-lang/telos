@@ -33,8 +33,8 @@ fn explicit_broad_return_contract_preserves_narrow_branch_evidence() {
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { init Self() {} }
-class Dog is Animal { init Self() {} }
+class Cat is Animal { init Self() { super() } }
+class Dog is Animal { init Self() { super() } }
 class Factory {
   Self.make(_ flag: Bool) -> Animal {
     if flag { Cat() } else { Dog() }

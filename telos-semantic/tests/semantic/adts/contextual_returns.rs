@@ -42,7 +42,7 @@ fn bare_variant_without_an_independent_owner_remains_unresolved() {
     let case = analyze_adt(
         r#"
 class Probe {
-  value { let missing = None }
+  value -> Unit { let missing = None }
 }
 "#,
     );

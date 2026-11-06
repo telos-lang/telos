@@ -941,7 +941,7 @@ fn field_mutability_edit_invalidates_field_and_write_products() {
     let mut session = SemanticWorkspaceSession::new();
     let source = |mutable: bool| {
         format!(
-            "class Store {{\n  {}_value: Int = 0\n  write() {{ _value = 1 }}\n}}\nclass Unrelated {{\n  Self.stable() -> Int {{ 7 }}\n}}\n",
+            "class Store {{\n  {}_value: Int = 0\n  write() -> Dynamic {{ _value = 1 }}\n}}\nclass Unrelated {{\n  Self.stable() -> Int {{ 7 }}\n}}\n",
             if mutable { "mut " } else { "" }
         )
     };

@@ -299,7 +299,7 @@ class Tools {
   Self.first<I, T>(_ iter: I) -> Option<T>
     where I |= Iterator<Item = T>
   {
-    nil
+    None
   }
 
   Self.testCall() -> Unit {

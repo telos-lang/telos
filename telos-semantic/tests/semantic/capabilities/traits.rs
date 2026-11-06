@@ -298,7 +298,7 @@ fn trait_ref_forms_non_generic_and_generic_contracts_with_canonical_arguments() 
         .module(
             "main",
             r#"trait Marker {
-  mark()
+  mark() -> Unit
 }
 
 trait Display<T> where T <: Int {
@@ -413,7 +413,7 @@ fn traits_are_not_ordinary_inhabitable_type_forms() {
         .module(
             "main",
             r#"trait Marker {
-  mark()
+  mark() -> Unit
 }
 "#,
         )
@@ -480,8 +480,8 @@ class Box<T> {
 }
 
 class Use {
-  take(_ box: Box<Int>)
-  take_text(_ box: Box<String>)
+  take(_ box: Box<Int>) -> Unit
+  take_text(_ box: Box<String>) -> Unit
 }
 
 impl<T> Iterable for Box<T> {

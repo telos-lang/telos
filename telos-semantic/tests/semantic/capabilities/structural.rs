@@ -43,7 +43,7 @@ fn tuple_supertype_annotation_preserves_specific_product_fact() {
     let f = Fixture::new(
         r#"
 class Choice {}
-class Present is Choice { init Self() {} }
+class Present is Choice { init Self() { super() } }
 class Probe {
   Self.run() -> Unit {
     let x: (Number, Choice) = (1, Present())

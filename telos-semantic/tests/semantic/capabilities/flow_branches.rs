@@ -126,8 +126,8 @@ fn branch_union_validates_common_supertype_without_widening_current_fact() {
     let f = Fixture::new(
         r#"
 class Animal {}
-class Cat is Animal { init Self() {} }
-class Dog is Animal { init Self() {} }
+class Cat is Animal { init Self() { super() } }
+class Dog is Animal { init Self() { super() } }
 class Probe {
   Self.run(_ flag: Bool) -> Unit {
     let x: Animal = if flag {
@@ -241,7 +241,7 @@ fn overridden_is_method_does_not_gain_builtin_refinement_authority() {
     let f = Fixture::new(
         r#"
 class Liar {
-  is(_ cls) -> Bool { true }
+  is(_ cls: Object) -> Bool { true }
 }
 
 class Probe {

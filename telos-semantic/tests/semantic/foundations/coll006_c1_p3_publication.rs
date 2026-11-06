@@ -11,7 +11,10 @@ fn late_generic_failure_discards_dependent_sequence_and_preserves_independent_si
         r#"
 class Consumer {
   Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let independent = <Int, 1>[9]
+    let rejected = Consumer.reject(<Int, 1>[1])
+  }
 }
 "#,
     );
@@ -35,7 +38,12 @@ fn successful_generic_and_partial_annotations_commit_sequences() {
         r#"
 class Consumer {
   Self.accept<T>(_ values: Vector<T, 1>) -> Int where T == Int { 0 }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let accepted = Consumer.accept(<Int, 1>[1])
+    let canonical: Vector<Int, 1> = [2]
+    let partial: Vector<_, _> = [3]
+    let explicit = <_, 1>[4]
+  }
 }
 
 "#,
@@ -75,7 +83,9 @@ fn canonical_generic_parameter_expectation_preserves_application_gate() {
         r#"
 class Consumer<T> {
   reject<U>(_ values: Vector<T, 1>, _ marker: U) -> Int where U == String { 0 }
-  Self.run(_ consumer: Consumer<Int>) -> Unit {
+  Self.run(_ consumer: Consumer<Int>) -> Dynamic {
+    let rejected = consumer.reject(<Int, 1>[1], 42)
+  }
 }
 "#,
     );
@@ -120,7 +130,12 @@ fn rejected_context_preserves_independent_declaration_inside_argument_body() {
         r#"
 class Consumer {
   Self.apply<T>(_ f: (Int) -> Vector<T, 1>, _ second: Vector<T, 1>) -> Int { 0 }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let result = Consumer.apply(|value| {
+      let independent = <Int, 1>[9]
+      <Int, 1>[1]
+    }, <String, 1>["bad"])
+  }
 }
 "#,
     );
@@ -136,7 +151,9 @@ fn deferred_child_commits_only_after_parent_supplies_result_evidence() {
 class Consumer {
   Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
   Self.use<U>(_ value: U, _ witness: U) -> U { value }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let result = Consumer.use(Consumer.choose(<Int, 1>[1]), 42)
+  }
 }
 "#,
     );
@@ -153,7 +170,10 @@ fn failed_parent_discards_deferred_child_products() {
 class Consumer {
   Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
   Self.use<U>(_ value: U, _ witness: U) -> U { value }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let independent = <Int, 1>[9]
+    let result = Consumer.use(Consumer.choose(<Int, 1>[1]), missing)
+  }
 }
 "#,
     );
@@ -326,7 +346,10 @@ fn unresolved_deferred_child_cannot_publish_through_a_fixed_parent_return() {
 class Consumer {
   Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
   Self.ignore<U>(_ value: U) -> Int { 42 }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let independent = <Int, 1>[9]
+    let result = Consumer.ignore(Consumer.choose(<Int, 1>[1]))
+  }
 }
 "#,
     );

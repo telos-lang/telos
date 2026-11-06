@@ -94,7 +94,7 @@ fn assert_generic_target(analysis: &SemanticAnalysis, module: &ModuleId, method:
 fn strange_realization_source(value_body: &str, include_conformance: bool) -> String {
     let mut source = String::from(
         r#"
-from universe.numbers import BasisRealizable, Basis, I
+from universe.numbers import BasisRealizable, Basis, I, Complex
 
 data Strange<Marker, S>(_ real: S, _ imag: S)
 data Tag()

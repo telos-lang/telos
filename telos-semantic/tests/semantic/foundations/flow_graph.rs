@@ -81,7 +81,7 @@ fn test_flow_graph_construction() {
 fn test_flow_graph_from_statements_branches_and_loops() {
     let source = r#"
 class CfgSubject {
-  testFlow(_ cond: Bool, _ count: Int) {
+  testFlow(_ cond: Bool, _ count: Int) -> Dynamic {
     let x = 10
     if (cond) {
       return x
@@ -126,7 +126,7 @@ class CfgSubject {
 fn test_flow_graph_for_explicit_while_keeps_condition_and_backedge() {
     let source = r#"
 class CfgWhile {
-  run(_ cond: Bool) {
+  run(_ cond: Bool) -> Dynamic {
     while cond {
       let bodyLocal = 1
     }
@@ -704,7 +704,7 @@ fn test_protocol_derived_iteration_typing_no_name_matching() {
     // 2. Program with for loop over List<String>
     let source = r#"
 class IterationSubject {
-  process(items: List<String>) {
+  process(items: List<String>) -> Dynamic {
     for s in items {
       const copy: String = s
     }

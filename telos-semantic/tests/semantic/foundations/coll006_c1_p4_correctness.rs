@@ -56,7 +56,11 @@ fn spread_constraint_owner_rejection_discards_only_dependent_sequence() {
         r#"
 class Consumer {
   Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
-  Self.run() -> Unit {
+  Self.run() -> Dynamic {
+    let source = <Int, 1>[1]
+    let independent = <Int, 1>[9]
+    let rejected = Consumer.reject([*source])
+  }
 }
 "#,
     );

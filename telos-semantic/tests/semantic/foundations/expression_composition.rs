@@ -18,13 +18,13 @@ class CellNum {
 
 class Probe {
   Self.run() -> Unit {
-    let x: Int = CellNum.new()
+    let x: Int = CellNum()
   }
 }
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
-    let initializer = fixture.expression(run, "CellNum.new()");
+    let initializer = fixture.expression(run, "CellNum()");
     let AnalysisStatus::Invalid(cause) = initializer.status else {
         panic!("initializer mismatch must own Invalid status: {initializer:#?}");
     };
@@ -559,7 +559,7 @@ class Probe {
   Self.merge<**R, **S>(
       _ left: { left: Int, **R },
       _ right: { right: Int, **S }
-  ) {
+  ) -> Dynamic {
     let result = { **left, **right }
   }
 }
@@ -659,7 +659,7 @@ class CellNum {
 
 class Probe {
   Self.run(_ assumed: Int) -> Unit {
-    let bad: Int = CellNum.new()
+    let bad: Int = CellNum()
     let known = bad.value()
     let list: List<Int> = [1, assumed]
     let unresolved: List<Int> = [1, missing]

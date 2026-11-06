@@ -593,7 +593,7 @@ fn source_site_identity_is_owner_qualified() {
 
 #[test]
 fn lexical_scope_preserves_source_order_and_nested_shadowing() {
-    let source = "let value = 1\nclass Sample {\n  method(value) { value }\n}\n";
+    let source = "let value = 1\nclass Sample {\n  method(value: Dynamic) -> Dynamic { value }\n}\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     let index = build_source_scope_index(ModuleId::universe_root(), &parsed.program, &SourceIndexContext::default());
@@ -716,7 +716,7 @@ fn source_index_publishes_canonical_member_source_metadata() {
 
 #[test]
 fn source_index_records_implicit_receiver_identity() {
-    let source = "class Base { value() {} }\nclass Child is Base { show() { self.value(); super.value() } }\n";
+    let source = "class Base { value() -> Unit {} }\nclass Child is Base { show() -> Dynamic { self.value(); super.value() } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -750,7 +750,7 @@ fn source_index_records_implicit_receiver_identity() {
 
 #[test]
 fn source_index_records_callable_reference_member_and_receiver() {
-    let source = "class Sample { method(_ value) { value } }\nlet sample = Sample.new()\nlet family = &sample.method(_)\n";
+    let source = "class Sample { method(_ value: Dynamic) -> Dynamic { value } }\nlet sample = Sample()\nlet family = &sample.method(_)\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -821,7 +821,7 @@ fn compiler_scope_index_covers_closure_and_destructure_bindings() {
 
 #[test]
 fn plain_initializer_generic_parameters_have_source_targets() {
-    let source = "class Box { init Self<U>(_ metadata: U) { } }";
+    let source = "class Box { init Self<U>(_ metadata: U) { } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -1078,7 +1078,7 @@ fn production_import_indexing_fails_closed_without_canonical_product() {
 
 #[test]
 fn source_index_covers_enum_variants_fields_and_behaviors() {
-    let source = "data Option { Some(_ value: Int) }\nimpl Option::Some(_) { run() { self.value } }\n";
+    let source = "data Option { Some(_ value: Int) }\nimpl Option::Some(_) { run() -> Dynamic { self.value } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let variant = match &parsed.program.statements[0] {
@@ -1307,7 +1307,7 @@ fn occurrence_interval_queries_remain_bounded_for_large_indexes() {
 
 #[test]
 fn formal_products_attach_by_callable_and_checker_ids() {
-    let source = "class Sample { method(value) { value } }\n";
+    let source = "class Sample { method(value: Dynamic) -> Dynamic { value } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -1703,7 +1703,7 @@ fn source_index_publishes_impl_target_and_member_with_canonical_identity() {
 
 #[test]
 fn source_index_keeps_same_named_impl_callables_distinct_by_target() {
-    let source = "class Alpha {}\nclass Beta {}\nimpl Alpha { ping() { 1 } }\nimpl Beta { ping() { 2 } }\n";
+    let source = "class Alpha {}\nclass Beta {}\nimpl Alpha { ping() -> Dynamic { 1 } }\nimpl Beta { ping() -> Dynamic { 2 } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();

@@ -173,7 +173,7 @@ class Box<T> {
 }
 
 class Probe {
-  Self.make<T>() -> Box<T> { Box<Int>.new(1) }
+  Self.make<T>() -> Box<T> { Box<Int>(1) }
 
   Self.run() -> Unit {
     let result: Box<Int> = Probe.make()
@@ -198,14 +198,14 @@ class Box<T> {
 
 class Probe {
   Self.run() -> Unit {
-    let result: Box<Int> = Box.new(1, "metadata")
+    let result: Box<Int> = Box(1, "metadata")
   }
 }
 
 "#,
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
-    let call = fixture.expression(run, "Box.new(1, \"metadata\")");
+    let call = fixture.expression(run, "Box(1, \"metadata\")");
     fixture.assert_type(call.knowledge.ty().expect("generic constructor result"), applied("Box", [nominal("Int")]));
     assert!(matches!(call.status, AnalysisStatus::Ready), "{call:#?}");
 

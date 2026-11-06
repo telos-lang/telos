@@ -32,7 +32,7 @@ fn semantic_batch_publishes_once_and_retains_workspace_store_and_modules() {
     let first = session
         .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
             source: left.clone(),
-            text: Arc::from("class Left { value() {} }\n"),
+            text: Arc::from("class Left { value() -> Unit {} }\n"),
             revision: SourceRevision(1),
             recovered_program: None,
         }])
@@ -45,13 +45,13 @@ fn semantic_batch_publishes_once_and_retains_workspace_store_and_modules() {
         .apply_module_mutations([
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: left.clone(),
-                text: Arc::from("class Left { value() {} changed() {} }\n"),
+                text: Arc::from("class Left { value() -> Unit {} changed() -> Unit {} }\n"),
                 revision: SourceRevision(2),
                 recovered_program: None,
             },
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: right.clone(),
-                text: Arc::from("class Right { value() {} }\n"),
+                text: Arc::from("class Right { value() -> Unit {} }\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },
@@ -1152,13 +1152,13 @@ fn workspace_constructor_and_cross_module_dispatch_inference() {
 
     fs::write(
         proj_dir.join("src/service/planner.telos"),
-        "from ..domain.parcel import Parcel\nfrom ..domain.shipment import Shipment\nfrom ..domain.point import Point\nclass Planner {\n  Self.plan(_ parcel: Parcel, origin: Point) -> Shipment {\n    Shipment.new()\n  }\n}\nexport Planner\n",
+        "from ..domain.parcel import Parcel\nfrom ..domain.shipment import Shipment\nfrom ..domain.point import Point\nclass Planner {\n  Self.plan(_ parcel: Parcel, origin: Point) -> Shipment {\n    Shipment()\n  }\n}\nexport Planner\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/main.telos"),
-        "from .domain.point import Point\nfrom .domain.weight import Weight\nfrom .domain.parcel import Parcel\nfrom .service.planner import Planner\nclass Main {\n  Self.main {\n    let origin = Point.new(0, y: 0)\n    let destination = Point.new(3, y: 4)\n    let parcel = Parcel.new(\"PKG-001\", destination: destination, weight: Weight.new(12))\n    let shipment = Planner.plan(parcel, origin: origin)\n  }\n}\n",
+        "from .domain.point import Point\nfrom .domain.weight import Weight\nfrom .domain.parcel import Parcel\nfrom .service.planner import Planner\nclass Main {\n  Self.main {\n    let origin = Point(0, y: 0)\n    let destination = Point(3, y: 4)\n    let parcel = Parcel(\"PKG-001\", destination: destination, weight: Weight(12))\n    let shipment = Planner.plan(parcel, origin: origin)\n  }\n}\n",
     )
     .unwrap();
 

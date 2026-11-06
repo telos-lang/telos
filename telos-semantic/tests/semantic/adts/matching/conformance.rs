@@ -90,7 +90,7 @@ data Color {
 }
 
 class Test {
-    blend(_ pair: (Color, Color)) {
+    blend(_ pair: (Color, Color)) -> Dynamic {
         match pair {
             (Color::Red, Color::Red) => 1
             (Color::Green | Color::Blue, Color::Red) => 2

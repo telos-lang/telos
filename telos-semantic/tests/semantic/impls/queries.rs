@@ -596,7 +596,7 @@ fn trait_default_requires_an_explicit_result_annotation() {
     let module = test_module();
     let source = r#"
 trait Tagged {
-    tag() { "default" }
+    tag() -> Dynamic { "default" }
 }
 class User {}
 impl Tagged for User {}

@@ -748,7 +748,7 @@ class Required {
 
 class Source {
   _defaulted: Int = 0
-  Self mut _shared: Int = 0
+  mut Self._shared: Int = 0
   init Self.custom(_ value: Int) { _defaulted = value }
 }
 "#,

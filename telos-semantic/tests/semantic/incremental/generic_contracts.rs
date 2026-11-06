@@ -89,7 +89,7 @@ class Box<T> {
 }
 class Consumer {
   Self.use() -> Box<Int> {
-    Box.new(1, "metadata")
+    Box(1, "metadata")
   }
 }
 "#;
@@ -100,7 +100,7 @@ class Box<T> {
 }
 class Consumer {
   Self.use() -> Box<Int> {
-    Box.new(1, "metadata")
+    Box(1, "metadata")
   }
 }
 "#;
@@ -115,7 +115,7 @@ class Consumer {
         first.snapshot.diagnostics
     );
 
-    let constructor = callable_id(&first.snapshot, &module, "Box", "new", DispatchSide::Class);
+    let constructor = callable_id(&first.snapshot, &module, "Box", "call", DispatchSide::Class);
     let consumer = callable_id(&first.snapshot, &module, "Consumer", "use", DispatchSide::Class);
     let signature_key = QueryKey::CallableSignature(constructor.clone());
     let constructor_fp1 = incremental
@@ -142,7 +142,7 @@ class Consumer {
         !Arc::ptr_eq(&consumer_v1, consumer_v2),
         "dependent constructor call must not reuse its body analysis"
     );
-    let call_v2 = expression(&second.snapshot, &module, &consumer, "Box.new(1, \"metadata\")");
+    let call_v2 = expression(&second.snapshot, &module, &consumer, "Box(1, \"metadata\")");
     assert!(matches!(call_v2.status, AnalysisStatus::Invalid(_)));
 
     let mut cold = SemanticWorkspaceSession::new();
@@ -150,7 +150,7 @@ class Consumer {
         .update(single_module_input(module.clone(), source_with_bound, 1))
         .expect("semantic test update should succeed");
     let cold_consumer = callable_id(&cold_update.snapshot, &module, "Consumer", "use", DispatchSide::Class);
-    let cold_call = expression(&cold_update.snapshot, &module, &cold_consumer, "Box.new(1, \"metadata\")");
+    let cold_call = expression(&cold_update.snapshot, &module, &cold_consumer, "Box(1, \"metadata\")");
     assert_eq!(diagnostic_codes(&second.snapshot, &module), diagnostic_codes(&cold_update.snapshot, &module));
     assert_eq!(call_v2.callable, cold_call.callable, "cold and incremental calls must retain CallableId");
     assert_eq!(call_v2.knowledge.status(), cold_call.knowledge.status());

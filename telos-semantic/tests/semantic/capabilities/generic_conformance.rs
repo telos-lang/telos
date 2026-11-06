@@ -277,7 +277,7 @@ trait Beta {
 }
 
 class Probe {
-  Self.run<T, U>(_ t: T, _ u: U)
+  Self.run<T, U>(_ t: T, _ u: U) -> Unit
     where T |= Beta + Alpha, U |= Alpha
   {}
 }
@@ -294,7 +294,7 @@ trait Beta {
 }
 
 class Probe {
-  Self.run<T, U>(_ t: T, _ u: U)
+  Self.run<T, U>(_ t: T, _ u: U) -> Unit
     where U |= Alpha, T |= Alpha, T |= Beta
   {}
 }

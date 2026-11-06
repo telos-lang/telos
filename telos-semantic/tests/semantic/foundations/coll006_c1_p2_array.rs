@@ -8,7 +8,9 @@ fn test_contextual_array_literal() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: Array<Int> = [1, 2, 3]
+    }
 }
 "#,
     );
@@ -36,7 +38,9 @@ fn test_contextual_array_hole_inference() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: Array<_> = [1, 2, 3]
+    }
 }
 "#,
     );
@@ -63,7 +67,9 @@ fn test_explicit_array_literal() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs = <Int>[1, 2, 3]
+    }
 }
 "#,
     );
@@ -91,7 +97,9 @@ fn test_explicit_array_hole_inference() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs = <_>[1, 2, 3]
+    }
 }
 "#,
     );
@@ -118,7 +126,9 @@ fn test_empty_array_contextual_typed() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: Array<Int> = []
+    }
 }
 "#,
     );
@@ -146,7 +156,9 @@ fn test_empty_array_explicit_typed() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs = <Int>[]
+    }
 }
 "#,
     );
@@ -174,7 +186,9 @@ fn test_empty_array_contextual_hole_underconstrained() {
     let f = Fixture::new_allowing_internal_incidents(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: Array<_> = []
+    }
 }
 "#,
     );
@@ -189,7 +203,9 @@ fn test_empty_array_explicit_hole_underconstrained() {
     let f = Fixture::new_allowing_internal_incidents(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs = <_>[]
+    }
 }
 "#,
     );
@@ -204,7 +220,9 @@ fn test_array_spread_publishes_expanded_construction() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test(rest: Array<Int>) -> Unit {
+    Self.test(rest: Array<Int>) -> Dynamic {
+        let xs = <Int>[1, *rest, 3]
+    }
 }
 "#,
     );
@@ -221,7 +239,9 @@ fn test_contextual_list_literal_remains_available() {
     let f = Fixture::new(
         r#"
 class Container {
-    Self.test() -> Unit {
+    Self.test() -> Dynamic {
+        let xs: List<Int> = [1, 2, 3]
+    }
 }
 "#,
     );

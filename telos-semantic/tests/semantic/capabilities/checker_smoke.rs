@@ -79,7 +79,7 @@ fn detects_field_default_mismatch() {
 #[test]
 fn unannotated_dynamic_code_has_no_false_errors() {
     let (mut store, hier, resolver, decls, module) = setup_test_env();
-    let source = "const x = 1\nlet y = \"hello\"\nclass DynamicClass {\n  compute(a, b) {\n    a + b\n  }\n}\n";
+    let source = "const x = 1\nlet y = \"hello\"\nclass DynamicClass {\n  compute(_ a: Dynamic, _ b: Dynamic) -> Dynamic {\n    a + b\n  }\n}\n";
     let program = parse_source(source, 0).expect("valid parse");
 
     let report = check_program(&mut store, &hier, &resolver, &decls, module, &program);

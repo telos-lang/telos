@@ -425,10 +425,10 @@ class Bad {
   bodyless() -> String { "bad" }
 }
 impl Contract for Bad {}
-class Caller { invoke(_ value: Good) { value.value() } }
+class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
 "#;
     let source_int = source_string
-        .replace("value() { \"text\" }", "value() { 1 }")
+        .replace("value() -> Dynamic { \"text\" }", "value() -> Dynamic { 1 }")
         .replace("value() -> String { \"witness\" }", "value() -> Int { 1 }");
     let source_same_result = source_string.replace("\"text\"", "\"other text\"");
     let module = module_id();

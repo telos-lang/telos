@@ -65,7 +65,7 @@ fn record_data_components_publish_canonical_source_targets() {
 
 #[test]
 fn projected_data_component_use_targets_the_declaration_component_identity() {
-    let source = "data Point(_ x: Int, _ y: Int)\nclass Reader { read(_ p: Point) { p.x } }\n";
+    let source = "data Point(_ x: Int, _ y: Int)\nclass Reader { read(_ p: Point) -> Dynamic { p.x } }\n";
     let (module, analysis) = source_index_for(source);
     let expected = declaration_component_target(&module, &analysis, source, "Point", "x", 0);
     let use_start = source.rfind(".x").expect("component projection") + 1;
