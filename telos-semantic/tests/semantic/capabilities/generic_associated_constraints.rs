@@ -927,3 +927,50 @@ class Probe {
         diagnostics[0]
     );
 }
+
+/// LAW: a trait default's method-level equality naming `Self::Item` is
+/// discharged against the concrete receiver, so equal items are proven and
+/// unequal items are still rejected.
+#[test]
+fn trait_default_equality_clause_substitutes_receiver_for_self() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let source = |right_item: &str| {
+        format!(
+            r#"
+trait Stepper {{
+  type Item
+  step -> Option<Self::Item>
+  joined<J>(_ other: J) -> Joined<Self, J> where J |= Stepper, <J as Stepper>::Item == Self::Item {{ Joined(self, other) }}
+}}
+class Num {{}}
+class Text {{}}
+class Left {{ init Self() {{}} }}
+impl Stepper for Left {{
+  type Item = Num
+  step -> Option<Num> {{ None }}
+}}
+class Right {{ init Self() {{}} }}
+impl Stepper for Right {{
+  type Item = {right_item}
+  step -> Option<{right_item}> {{ None }}
+}}
+class Joined<I, J> {{
+  init Self(_ first: I, _ second: J) where I |= Stepper, J |= Stepper, <J as Stepper>::Item == <I as Stepper>::Item {{}}
+}}
+class Probe {{
+  chained(_ left: Left, _ right: Right) -> Joined<Left, Right> {{ left.joined(right) }}
+}}
+"#
+        )
+    };
+
+    let equal = Fixture::new(&source("Num"));
+    equal.assert_no_error_diagnostics();
+
+    let unequal = Fixture::new(&source("Text"));
+    assert!(
+        !unequal.diagnostics(DiagnosticCode::GenericConstraintUnsatisfied).is_empty(),
+        "unequal items must still fail the equality clause"
+    );
+}
