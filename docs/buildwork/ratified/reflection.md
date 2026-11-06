@@ -76,12 +76,18 @@ intrinsic data RecordRowDescriptor(fields: PositionalPack<RecordFieldDescriptor>
 intrinsic data SurfaceEntry(
   selector: Selector,
   presence: Presence,
-  signature: CallableSignature,
+  /// Non-empty, in canonical order (ROUTE-CANONICAL, [route-sets.md](route-sets.md)).
+  routes: PositionalPack<RouteDescriptor>,
   /// False for sacred selectors: never stubbed by `forward` or `Proxy.of`.
   routable: Bool,
   /// FIN-SURFACE: proxy synthesis bypasses interception for final entries.
   isFinal: Bool,
-  /// The declaration the entry comes from. `None` for protocol forms.
+)
+
+/// One arm of a surface entry.
+intrinsic data RouteDescriptor(
+  signature: CallableSignature,
+  /// The declaration the arm comes from. `None` for protocol forms.
   origin: Option<TypeConstructor>,
 )
 
@@ -118,9 +124,10 @@ native primitive class Behavior is Object {
   native effectiveMethods -> MethodTable
   /// Total (REFL-TOTAL). Proxies expose only their stubs (REFL-NO-UNWRAP).
   native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
-  /// Reflective snapshot for a runtime class or pattern. Static classes use the typed
-  /// `Meta<C>#>>` (families.md). Checks once, at creation, that S <: this behavior
-  /// (FAM-OWNER-BOUND) and that the snapshot's surface <: P.
+  /// Untyped unless both operands are static (BEH-SHIFT-REFINE, families.md).
+  final const intrinsic native >>(_ pattern: SelectorPattern) -> AnyMethodFamily
+  /// Typed reflective snapshot for a runtime class or pattern. Checks once, at creation,
+  /// that S <: this behavior (FAM-OWNER-BOUND) and that the snapshot's surface <: P.
   native methodFamily<S, P>(matching spec: FamilySpec) -> Result<MethodFamily<S, P>, TypeError>
     where P |= Protocol
   /// Snapshot bound to one receiver. Checks receiver <: this behavior and surface <: P.
@@ -142,11 +149,11 @@ native primitive class Behavior is Object {
 - `Object#class -> Behavior` is unchanged. `Object#class=(_)` is tooling-only
   (REIFY-CLASS-CHANGE).
 - `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.
-- The untyped `Behavior#>>` is replaced by the typed, const-evaluable
-  `Meta<C>#>>` for static classes, and by the checked
-  `methodFamily<S, P>(matching:)` and `boundMethodFamily<P>(matching:on:)`
-  for runtime ones ([families.md](families.md)).
-- Typed `Meta<C>#method(_:)` returns a `Method<C, Sel>`.
+- The overridable `Behavior#>>` becomes `final const intrinsic native`. Static operands
+  give a typed constant, and other uses give an inspectable snapshot. Typed results for
+  runtime classes come from the checked `methodFamily<S, P>(matching:)` and
+  `boundMethodFamily<P>(matching:on:)` ([families.md](families.md)).
+- Typed `Meta<C>#method(_:)` returns a `Method<C, Sel, A>`.
 
 ## Rules
 

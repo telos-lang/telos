@@ -9,7 +9,8 @@ Status: ratified within the future proposal on 2026-11-06. Builds on
 adopted by those specifications' owners.
 
 Operators in Telos are ordinary sends, so a type can define `+` without any
-trait.
+trait. `is` and `===` are the exceptions: they are compiler-owned and can't be
+defined by a type (FIN-INTRINSIC, [final-members.md](final-members.md)).
 
 - **CORE-BOUND-ONLY.** A core trait is a bound for generic code plus a statement
   of laws. It is never the mechanism that defines an operator or adds a dispatch
@@ -35,6 +36,7 @@ trait.
 | `RealEmbeddable`, `BasisRealizable<B>` | `EmbedReal`, `RealizeBasis<B>` |
 | `-Iterator` types | `-Iter`: `MappedIter`, `FilterIter`, `FilterMapIter`, `FlatMapIter`, `FlattenIter`, `ChainIter`, `SkipIter`, `SkipWhileIter`, `TakeIter`, `TakeWhileIter`, `MapWhileIter`, `InspectIter`, `IndexedIter`, `ListIter`, `SetIter`, `MapIter`, `MapKeysIter`, `MapValuesIter`, `MapEntriesIter`, `TupleIter`, `BytesIter`, `RangeIter` |
 | `StrictZipIterator` | `ZipIter`, since strict zip is the only zip |
+| `Testable<B>`, `TypeTest<B>` | `TestOf<B>`, `Narrow<B>` ([type-forms.md](type-forms.md)) |
 
 `MappedIter` and `MapIter` are distinct on purpose: the first is the adapter, the
 second is `Map`'s iterator. `Hashable`, `Comparable`, `Cloneable` and `Printable`
@@ -100,9 +102,9 @@ impl Hash for Tag {
 ## Ordering
 
 ```telos
-/// Selector `compare(_)`, operator `<=>`. May answer `Unordered`.
+/// May answer `Unordered`.
 trait PartialOrd {
-  compare(_ other: Self) -> Ordering
+  <=>(_ other: Self) -> Ordering
   <(_ other: Self) -> Bool = (self <=> other) === Ordering::Less
   <=(_ other: Self) -> Bool {
     let order = self <=> other
@@ -126,19 +128,25 @@ trait Ord |= PartialOrd + Eq {
 - **ORD-NOT-UNIVERSAL.** `<`, `<=`, `>` and `>=` are not on `Any`. On `Any` they would
   type-check for every value and fail at runtime, `Number#<(_ other: Number)` would
   break DSP-OVERRIDE-VARIANCE, and `Responds<#<(_)>` would be vacuous.
-- **ORD-TOTAL-LAW.** `compare` on `Self` never answers `Unordered` for an `Ord` type.
-  This is a law and not a narrowed result type: `Int` has one `compare(_ other: Number)`,
+- **ORD-TOTAL-LAW.** `<=>` on `Self` never answers `Unordered` for an `Ord` type.
+  This is a law and not a narrowed result type: `Int` has one `<=>(_ other: Number)`,
   which can receive NaN. An ordered algorithm raises when an `Ord` type answers
   `Unordered`.
-- **ORD-COMPARE-DIRECT.** The checker's direct selector for `<=>` is `compare(_)`,
-  matching the compiler.
+- **ORD-SELECTOR.** `<=>` has one selector, `<=>(_)`, in the checker, compiler and VM. It
+  is an ordinary, overridable, bilateral send. `compare(_)` has no alias and becomes an
+  ordinary name, so `<=>` never consults it. `Float#totalCompare`, `TermOrder.compare` and
+  `Goals.compare` are unrelated and stay.
+- **ORD-REFLECTED-REVERSE.** The reflected candidate is also `<=>(_)`, with operands swapped
+  and the result reversed. There is no `<=>(from:)`: reversal is well defined, and a second
+  selector would require two methods per type. Override variance gives OP-REFLECTED-SUB for
+  this operator.
 
 | Type | `Eq` | `Hash` | `PartialOrd` | `Ord` |
 |---|---|---|---|---|
 | `Int` | yes | yes | yes | yes |
 | `Float` | no | yes | yes | no; `totalCompare` is its explicit total order |
 | `Rational`, `Duration`, `Timestamp`, `Instant`, `UtcOffset`, `Date`, `Time`, `DateTime`, `StringIndex` | explicit | explicit | explicit | explicit |
-| `String`, `Symbol`, `Bool`, `Nil` | yes | yes | where `compare` is declared | where `compare` is declared |
+| `String`, `Symbol`, `Bool`, `Nil` | yes | yes | where `<=>` is declared | where `<=>` is declared |
 | `data` | derived | derived | explicit | explicit |
 | Mutable collections | when elements are `Eq` | never | no | no |
 | `class` with identity `==` | derived | derived | explicit | explicit |
@@ -179,67 +187,49 @@ trait Frac |= Num + Div {}
 | Bit traits | `Int` | |
 
 - **OP-CLOSED.** Core operator traits are closed over `Self`. There is no `Add<R>`
-  with an `Output`: it needs `T |= Add<T, Output = T>` in ordinary generic code, and
-  one selector has one signature, so one class can't vary `Output` by `R`.
+  with an `Output`: it needs `T |= Add<T, Output = T>` in ordinary generic code. A class can still
+  answer several operand types with a route set ([route-sets.md](route-sets.md)).
 - **OP-MIXED-CONCRETE.** Mixed-type operators such as `Timestamp + Duration` are
   ordinary sends and need no trait.
 - **OP-MIXED-GENERIC.** Mixed-type generic code uses the surface layer, not a parallel
   trait family:
 
   ```telos
-  scale<S>(_ k: S) -> Vector<ResultOf<T, #*(_)>>
-    where T |= Accepts<#*(_), ()>, Pack<S> <: ArgsOf<T, #*(_)>
+  scale<S>(_ k: S) -> Vector<ResultFor<T, #*(_), (), Pack<S>>>
+    where T |= Applies<#*(_), (), Pack<S>>
   ```
 
-  Erased generic routes name `G` instead: `Accepts<#*(_), (S)>`.
 - **OP-FLOOR-LAW.** For `Int`, `(a ~/ b) * b + a % b == a`. `Mod` is named for floor
   remainder, Haskell's `mod`, not Rust's truncating `Rem`.
-- `and`, `or` and `not` have no traits. `S >> #sel` is typed on `Meta<C>` and doesn't
-  involve `Shr`.
+- `and`, `or` and `not` have no traits. `S >> #sel` is `Behavior#>>`
+  ([families.md](families.md)) and doesn't involve `Shr`.
 
-## Numeric routes and generic witnesses
+## Numeric routes
 
-`Number#+(_ other: Number) -> Self` promises `Int` for `1 + 2.5`. Generic routes state
-each result without type functions:
+`Number#+(_ other: Number) -> Self` promises `Int` for `1 + 2.5`. Route sets state each
+result ([route-sets.md](route-sets.md#number)):
 
 ```telos
 native primitive class Number is Value {
-  const native primitive +<erased R>(_ other: R) -> Number where R <: Number
+  const native primitive +(_ other: Number) -> Number
 }
 
 native primitive class Int is Number {
-  // Int + Int is Int; Int + Float is Float; Int + Number is Number.
-  const native primitive +<erased R>(_ other: R) -> R where R <: Number
+  const native primitive +(_ other: Int) -> Int
+  const native primitive +(_ other: Float) -> Float
+  const native primitive +(_ other: Number) -> Number
 }
 
 native primitive class Float is Number {
-  const native primitive +<erased R>(_ other: R) -> Float where R <: Number
+  const native primitive +(_ other: Number) -> Float
 }
 
-impl Add for Int {}     // witness at R = Int
-impl Add for Float {}   // witness at R = Float
+impl Add for Int {}     // covered by the Int arm
+impl Add for Float {}   // contravariance: Float <: Number
 ```
 
 `-` and `*` take the same shape. `/` stays `(Number) -> Float` and `~/` becomes
 `(Number) -> Int`. On `Int`, `**` returns `Number`.
-
-- **WIT-INSTANCE.** An `impl` witness `∀G. A -> R` satisfies a monomorphic requirement
-  `A' -> R'` when one `G` makes `A' <: A[G]` and `R[G] <: R'`. `G` comes from
-  first-order matching, so the result is deterministic. Subclass overrides still need
-  equal generic arity.
-- **WIT-ERASED.** The witness's type parameters must be marked `erased`: no frame
-  observes them. A send through `T |= Add` has an empty `G` at its site and dispatches
-  by selector, so a reified frame would have no descriptors, and supplying them from
-  conformance evidence would add a dispatch path (P1). In this version `erased` is legal
-  only on `native` methods in `universe`.
-- **WIT-SURFACE.** Row subtyping uses the same rule, so `Int |= Add` and `Int`'s surface
-  agree: an erased generic route is a subtype of a monomorphic route that WIT-INSTANCE
-  accepts.
-- **WIT-ERASED-NO-SITE.** Erased routes record no `G` in the send-site constant. Inline
-  caches and primitive paths don't change.
-- **FAM-ERASED-INSTANTIATE.** A reference such as `&Int#+(_)` takes `G` from its expected
-  type: `xs.reduce(using: &Int#+(_))` has expected type `(Int, Int) -> Int`. With no
-  expected type it is a compile error.
 
 ## Reflected operators
 
@@ -393,7 +383,7 @@ limited to `Object` by VALUE-NO-COPY.
 |---|---|
 | `PartialEq` | `Any#==` already fills the role. |
 | `Add<R>`, `Output` | See OP-CLOSED. |
-| `From<S>`, `Into<T>` | Every `From` application shares `Self.from(_)`, so Rust's many-impl pattern fails under one selector, one signature. Use labeled constructors such as `Self.from(int:)`. |
+| `Into<T>` | A `.into` send names no target (FROM-NO-INTO). `From<S>` is adopted, and used through `as` ([conversions.md](conversions.md)). |
 | `Show`, `Display` | `toString` is universal and carries no law (TOWER-LAWS). This waits for a formatting design around `TextWriter`. |
 | `Call` | BW-028 owns the name. |
 | `Enum`, `Product`, `Sum`, `Fold`, `Stream`, `Generator` | These names are taken. |
@@ -408,9 +398,7 @@ witness `Add` for `Circle`.
 | Target | Change |
 |---|---|
 | [class-tower.md](class-tower.md) | ORD-NOT-UNIVERSAL, HASH-NOT-UNIVERSAL, HASH-OBJECT and HASH-DATA change the surface split and `Data`. Closes "`Hash` on mutable collections". VALUE-WELL-FOUNDED sends `hash` to `Object` components. DATA-NO-CLASS allows DERIVE-IDENTITY. |
-| [typed-dispatch.md](typed-dispatch.md) | WIT-INSTANCE, WIT-ERASED-NO-SITE and GEN-INFER-ANY. |
-| [surfaces.md](surfaces.md) | WIT-SURFACE. |
-| [families.md](families.md) | FAM-ERASED-INSTANTIATE. |
+| [typed-dispatch.md](typed-dispatch.md) | GEN-INFER-ANY. |
 | [core-errors.md](core-errors.md) | The reflected-operator rules. |
 | [errors.md](errors.md) | ERR-EXISTENTIAL-EQ no longer covers hashing. |
 | [recognized-products.md](recognized-products.md) | `Iterable` becomes `Iterate`. |
@@ -418,18 +406,20 @@ witness `Add` for `Circle`.
 | `docs/specs/numeric-capabilities.md` | The operator tables here would replace the current tables. |
 | `docs/specs/collection-families.md:14`, `:309` | KEY-HASH would replace "no `Hashable` or `Comparable` requirement". |
 | `docs/specs/numeric-types.md:53` | Unchanged. |
+| `docs/specs/complex-numbers.md:16`, `docs/specs/telosdoc/semantic-links.md:287` | `compare` becomes `<=>` (ORD-SELECTOR). |
 
 ## Implementation
 
 | Stage | Work |
 |---|---|
 | Before step 1 | Mechanical renames with no semantic change: `numbers/capabilities.telos`, `collections/iteration/.telos`, and the selector strings at `telos-core/src/compiler/lib/expr.rs:150`, `telos-semantic/src/checker/iteration.rs:254`, `telos-core/src/vm/dispatch.rs:231`, `telos-core/src/compiler/boundedness.rs:66` and `telos-core/src/artifact/validate.rs`. Regenerate `artifacts/universe.telosc`. |
-| Step 2, class tower | Declare `Eq`, `Hash`, `PartialOrd` and `Ord`. Move the comparison operators off `Any`. Add `impl Ord` for each type in the table that declares `compare`. Decide `Substring#compare(_ other: Dynamic)`. |
-| Step 6, surfaces | Derived conformance including DERIVE-IDENTITY, HASH-OVERRIDE-PAIR, KEY-HASH, `Collect`, typed consumers, WIT-SURFACE. Then HASH-NOT-UNIVERSAL, which must land with or after KEY-HASH, since collections rely on proven keys. |
-| Step 7, typed dispatch | WIT-INSTANCE, `Number` routes, the OP rules, the fix to `binary_target_refutes` and `binary_target_may_accept` (`telos-semantic/src/checker/expression.rs:5989-6010`), `TryInvokeExact` entry checks (`telos-core/src/vm/dispatch.rs:2938`), ORD-COMPARE-DIRECT. |
+| Step 2, class tower | Declare `Eq`, `Hash`, `PartialOrd` and `Ord`. Move the comparison operators off `Any`. Add `impl Ord` for each type in the table that declares `<=>`. Decide `Substring#<=>(_ other: Dynamic)`. Apply ORD-SELECTOR: `telos-core/src/compiler/lib/expr.rs:3221`, `telos-semantic/src/checker/expression.rs:6049`, `telos-core/src/universe/primitives.rs:195`, `telos-core/src/primitive/number.rs:766`, `telos-semantic/src/const_native.rs:96`, the text at `telos-core/src/error.rs:286` and `telos-core/src/bytecode.rs:671`, about 18 `.telos` declarations and 91 `.compare(` lines outside `TermOrder` and `Goals` (a text count, not audited). A `<=>` miss on a type declaring `compare(_)` gets a "did you mean `<=>`" hint. |
+| Step 6, surfaces | Derived conformance including DERIVE-IDENTITY, HASH-OVERRIDE-PAIR, KEY-HASH, `Collect`, typed consumers. Then HASH-NOT-UNIVERSAL, which must land with or after KEY-HASH, since collections rely on proven keys. |
+| Step 7, typed dispatch | `Number` route sets ([route-sets.md](route-sets.md)), the OP rules, the fix to `binary_target_refutes` and `binary_target_may_accept` (`telos-semantic/src/checker/expression.rs:5989-6010`), `TryInvokeExact` entry checks (`telos-core/src/vm/dispatch.rs:2938`). |
 
 Gate steps 2 and 7 on `scripts/bench.sh vm` and the Wren comparisons, because comparison
-sends, operator dispatch and native return paths change.
+sends, operator dispatch and native return paths change. `x.compare(y)` is a single send,
+while `x <=> y` runs the bilateral sequence, so rewritten internal calls may get slower.
 
 **Package consumer.** `QuantityScalar` (`packages/measure/src/algebra/scalar.telos:5`)
 reduces to `Frac + PartialOrd`. `ProductKind<Rhs>` and `QuotientKind<Rhs>` are type-level
@@ -444,7 +434,8 @@ stand either way. Each result only sets how urgent the matching fix is.
 |---|---|
 | A reflected candidate can return the wrong type through a proven send. | `telos-core/src/vm/dispatch.rs:2924`, `typed-dispatch.md:198` |
 | `1 + 2.5` is typed `Int`. No special case found in `expression.rs`; other checker files not ruled out. | `packages/universe/src/scalar/number.telos:11` |
-| `a <=> b` is checked as `b.compare(a)`. | `telos-semantic/src/checker/expression.rs:5515`, `telos-core/src/compiler/lib/expr.rs:3221` |
+| `a <=> b` is checked as `b.compare(a)` today: the checker looks up a direct `<=>(_)` and a reflected `compare(_)`, while the compiler uses `compare(_)` for both. ORD-SELECTOR removes the mismatch. | `telos-semantic/src/checker/expression.rs:5515`, `:6049`, `telos-core/src/compiler/lib/expr.rs:3221` |
+| `a.<=>(b)` parses as an explicit send. The parser's member-name tables accept the token, but this wasn't confirmed after `.`. It decides whether a non-bilateral spelling exists. | `telos-ast/src/parser.rs:7718`, `:10164` |
 | Which keyed classes actually hash their keys. Inferred from names and spec text, not native code. | `packages/universe/src/collections/` |
 | Which VM bootstrap or native paths send `hash` to arbitrary values. | not read |
 | Which `Collection` subclasses override `==`. One that doesn't derives identity `Eq` and `Hash` under DERIVE-IDENTITY. | `packages/universe/src/collections/` |
@@ -463,10 +454,7 @@ stand either way. Each result only sets how urgent the matching fix is.
 - **Key types** for `Map.from` (`collections/map.telos:120`) and `Module#metadata`
   (`reflection/module.telos:44`), to align with
   [reflection-metadata.md](reflection-metadata.md).
-- **`Testable` rename.** Behind probe 06.
-- **Erased source methods.** Extending `erased` beyond natives needs a checker proof that
-  a body never depends on `G`.
-- **Narrowing `Ord#compare`.** Possible if type functions over routes arrive.
+- **Narrowing `Ord#<=>`.** Possible if type functions over routes arrive.
 - **Streaming `Hasher`.** Including any HashDoS hardening. `hash -> Int` stands until then.
 - **`===`-keyed collection.** It would accept any value with no bound, since `===` is
   always stable. It can't replace `Map`, because `1` and `1.0` must stay one key under
@@ -494,21 +482,17 @@ stand either way. Each result only sets how urgent the matching fix is.
 | HASH-OVERRIDE-PAIR | a subclass of a `Hash` type that overrides `==` must override `hash` |
 | ORD-NOT-UNIVERSAL | comparison operators are not on `Any` |
 | ORD-TOTAL-LAW | `Ord` excludes `Unordered` by law; ordered algorithms raise on a violation |
-| ORD-COMPARE-DIRECT | the direct selector for `<=>` is `compare(_)` in checker and compiler |
+| ORD-SELECTOR | `<=>` has the one overridable selector `<=>(_)`, with no `compare(_)` alias |
+| ORD-REFLECTED-REVERSE | the reflected candidate is `<=>(_)` with swapped operands and a reversed result |
 | OP-CLOSED | core operator traits are closed over `Self` |
 | OP-MIXED-CONCRETE | mixed-type operators need no trait |
-| OP-MIXED-GENERIC | mixed-type generic code uses `Accepts` |
+| OP-MIXED-GENERIC | mixed-type generic code uses `Applies` |
 | OP-FLOOR-LAW | `Int` floor division and `%` agree |
 | OP-TRAIT-DIRECT | operator traits constrain only the direct route |
 | OP-REFLECTED-SUB | a subclass's reflected result is a subtype of the ancestor's direct result |
 | OP-REFLECTED-CHECKED | a reflected candidate reached through a decline has its result checked |
 | OP-PROBE-ENTRY | an entry-check failure in a probe frame declines |
 | OP-STATIC-BOUND | static target selection treats a bare type-parameter operand as its bound |
-| WIT-INSTANCE | a generic witness may satisfy a monomorphic requirement by one instantiation |
-| WIT-ERASED | such a witness has `erased` parameters; native `universe` methods only in this version |
-| WIT-SURFACE | row subtyping agrees with WIT-INSTANCE |
-| WIT-ERASED-NO-SITE | erased routes record no `G` at the send site |
-| FAM-ERASED-INSTANTIATE | references to erased routes take `G` from the expected type |
 | ITER-SELECTOR | `iter` replaces `iterator` |
 | ITER-BLANKET | the blanket impl is the only source of `iter` on an `Iter` |
 | ITER-CURSOR-TYPE | `Cursor` names the traversal type, not a position protocol |

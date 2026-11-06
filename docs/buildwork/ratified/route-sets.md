@@ -1,0 +1,708 @@
+# Route sets: type overloading
+
+Status: ratified within the future proposal on 2026-11-06. Builds on
+[surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md),
+[families.md](families.md), [methods.md](methods.md), [reflection.md](reflection.md),
+[typed-interception.md](typed-interception.md), [core-traits.md](core-traits.md),
+[final-members.md](final-members.md), [conversions.md](conversions.md) and
+[reified-types.md](reified-types.md). Those documents carry the
+changes listed under [Amendments](#amendments).
+
+A selector may have several typed **arms**. Together they form its **route set**, the type of
+its one surface entry. The receiver's class fixes the route set, and the reified types of the
+arguments choose the arm. Arm choice lowers to one real method, so no dispatch path is added
+(P1).
+
+```telos
+class Builder {
+  add(_ node: Expr) -> ExprId { … }
+  add(_ node: Stmt) -> StmtId { … }
+}
+
+let e: Expr = next()
+builder.add(e)                // ExprId
+let u: Expr | Stmt = next()
+builder.add(u)                // ExprId | StmtId
+let d: Dynamic = next()
+builder.add(d)                // same arm choice; no admitting arm raises TypeError
+```
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| Arm | One typed declaration under a selector: its slot pack, result, binder and body |
+| Arm pack | The arm's complete parameter pack, for example `Pack<Expr>` |
+| Route set | All arms effective for one selector on one class or surface |
+| Multi-arm | A route set with two or more arms |
+| Head | The synthesized method that a multi-arm selector's dictionary entry holds |
+
+The levels of callable resolution are:
+
+| Level | Example | Chosen by |
+|---|---|---|
+| Pattern | `#add(...)` | Static reference syntax |
+| Selector | `#add(_)` | Send shape, statically |
+| Route set | `{Expr → ExprId, Stmt → StmtId}` | Receiver class, late-bound |
+| Arm | `add(_: Expr)` | Reified argument types |
+
+- **ROUTE-CONCEPTUAL.** An arm is not a selector. `add(_: Expr)` has no selector literal,
+  `Selector` value, symbol or dictionary key. Types name an arm by `(selector, arm pack)`.
+
+## Model
+
+- **ROUTE-ENTRY.** A selector has one row entry. Its route is a callable intersection:
+  `((Expr) -> ExprId) & ((Stmt) -> StmtId)`. Row key uniqueness and every row law stand.
+- **ROUTE-RECEIVER-FIRST.** Ordinary dispatch finds the route set from the receiver's class.
+  Arm choice happens only afterwards. A subclass's set therefore beats a superclass's set, even
+  if the superclass has a more specific arm for those arguments, unless that arm is inherited
+  into the subclass's set.
+- **ROUTE-RUNTIME-SELECT.** Every send kind runs the least arm admitting the reified argument
+  types. Static types never change which arm runs; they only prove and optimize. Adding an
+  annotation or an import can't change the arm.
+- **ROUTE-NO-USER-CODE.** Admission is REIFY-TYPETEST on each slot. Selection runs no Telos code.
+  An `any Tr` argument is tested as its underlying value. A proxy is tested as its surface type,
+  so nominal arms don't admit it, and protocol arms may.
+- **ROUTE-ARGUMENT-ORDER.** Arguments are evaluated once, left to right, before selection.
+- **ROUTE-NO-RESULT-SELECT.** Results and expected types never select an arm. Arms with equal
+  packs are duplicates and a compile error.
+- **ROUTE-NO-CONVERSION.** Implicit conversions never take part in selection. `add(1)` reaches a
+  `Float` arm only if `Int <: Float`, which is false.
+- **ROUTE-SINGLE-UNCHANGED.** A one-arm selector has no head. Its typing, dispatch, entry
+  checks and layout are as specified elsewhere.
+
+## Lowering
+
+- **ROUTE-HEAD-LOWERING.** The dictionary entry of a multi-arm selector is a head: a real method
+  whose meaning is a compiler-owned type match over arm bodies.
+
+  ```telos
+  // Conceptual.
+  add(_ node: Expr | Stmt) -> ExprId | StmtId {
+    match node { e: Expr => arm0(e); s: Stmt => arm1(s) }
+  }
+  ```
+
+- **ROUTE-ARM-CODE.** Arm bodies are code objects referenced by the head. They have no dictionary
+  entry, so SEL-RUNTIME-UNCHANGED holds.
+- **ROUTE-HEAD-PER-CLASS.** A class has its own head only if its effective set differs from its
+  superclass's. Otherwise it inherits the head by ordinary lookup.
+- **ROUTE-OPT-NOT-SEMANTICS.** Decision trees, caches and direct binding must produce exactly the
+  arm that the type match would.
+
+## Selection
+
+For arguments with reified types `V…`, an arm admits them when every slot's substituted parameter
+type is a supertype of its `V`. Substitution uses the receiver's reified type arguments
+(REIFY-ENTRY-SUBST) and the route's `G` (ROUTE-INSTANTIATE-FIRST).
+
+- **ROUTE-LEAST.** The admitted arms have one least element under ROUTE-SPECIFIC.
+  ROUTE-UNAMBIGUOUS guarantees this: two admitted arms can't be disjoint, so they are ordered or
+  have a meet arm, which also admits.
+- **ROUTE-SPECIFIC.** Arm `a` is at least as specific as `b` when `a`'s pack is pointwise a subtype
+  of `b`'s pack.
+- **ROUTE-CONDITIONAL-GUARD.** An arm from a conditional `impl` is a candidate only if its `where`
+  clause holds at the receiver's reified type arguments. A guard is decided per receiver `TypeId`.
+- **ROUTE-MISS-TYPEERROR.** If no arm admits, the send raises `TypeError(site: Argument(selector,
+  slot))`, except in a probe frame (OP-ROUTE-DECLINE). `slot` is the first slot, in slot order, at
+  which no arm that admitted all earlier slots admits. A selector miss still reaches dNU, and an
+  arm miss never does (DSP-DNU-ONLY-ON-MISS).
+
+## Well-formedness
+
+Checked for every effective set: at declaration, and again at link (ROUTE-LINK-CHECK).
+
+- **ROUTE-UNAMBIGUOUS.** Any two arms must be ordered, provably disjoint, or have a meet arm whose
+  pack is equivalent to their pointwise meet.
+
+  ```telos
+  // Expr and Stmt are open traits, so a class may conform to both.
+  add(_ x: Expr) -> A { … }
+  add(_ x: Stmt) -> B { … }
+  add(_ x: Expr & Stmt) -> A & B { … }    // required
+  ```
+
+  Diagonal overlap is treated the same way: `(A₁, B)` and `(A, B₁)`, with `A₁ <: A` and `B₁ <: B`,
+  need `(A₁, B₁)`.
+- **ROUTE-MONOTONE.** If `a`'s pack is a subtype of `b`'s pack, `a`'s result is a subtype of `b`'s
+  result. Unordered arms' results are unrelated.
+- **ROUTE-TESTABLE.** In a multi-arm set, every parameter type must be runtime-testable. These are
+  rejected as a whole slot type: `Dynamic`, bare `Never`, singleton types and refinements. `Any` is
+  the catch-all, and `Never` may appear as an applied type argument.
+- **ROUTE-NEEDS-SLOT.** A zero-slot selector has one arm.
+- **ROUTE-REST-FIXED.** Rest and labeled-rest slots are never discriminating. All arms declare equal
+  rest types, and at least one other slot must differ.
+- **ROUTE-NO-DEFAULTS.** Arms of a multi-arm set declare no parameter defaults, since a default would
+  need a value before an arm is known.
+
+### Disjointness
+
+Disjointness is conservative. Whatever is not listed overlaps.
+
+| Types | Disjoint when |
+|---|---|
+| Two classes or `data` types | Neither head is a subclass of the other |
+| `Object` and `Value` strata | Always (TOWER-NO-CROSS) |
+| Exact variants of one sum | Their variants differ |
+| Sealed trait and another type | No known conformer overlaps it |
+| Applied types with related heads | After upcasting to the common head, some argument is disjoint by variance (below) |
+| Tuples, packs, closed records | Their shape differs, or any component is disjoint |
+| Unions | Every member pair is disjoint |
+| Open trait, protocol, callable type, `Any` | Never |
+
+- **ROUTE-APPLIED-MEET.** Per type argument of a common head:
+  - invariant: disjoint if the arguments aren't equivalent;
+  - covariant: never disjoint, and the meet takes the meet of the arguments;
+  - contravariant: never disjoint, and the meet takes the join of the arguments.
+
+  So for covariant `Option`, `Option<Int>` and `Option<String>` meet at `Option<Never>`, which can
+  be inhabited, because `None` may be reified at that type. They need an arm
+  `add(_: Option<Never>)`. This guarantees a least arm instead of a runtime failure.
+
+## Generics
+
+- **ROUTE-GENERIC-UNIFORM.** All arms of one set have the same generic arity and equivalent bounds,
+  position by position. Mixed sets, such as `add(_: List<Int>)` with `add<U>(_: List<U>)`, are
+  compile errors.
+- **ROUTE-RIGID.** Well-formedness treats method binders and receiver type parameters as rigid, and
+  must hold at every instantiation. `add(_: T)` with `add(_: Int)` is rejected, unless `T`'s bound is
+  disjoint from `Int`. `add<U>(_: U)` with `add<U>(_: List<U>)` is rejected. Use `Any` for a catch-all.
+- **ROUTE-INSTANTIATE-FIRST.** `G` is fixed once and substituted into every arm, and selection then
+  runs on the monomorphic arms.
+  - Typed send: `G` is explicit or inferred from the covering arms, and recorded at the send site. If
+    a split's covering arms infer different `G`, the send is a compile error.
+  - Dynamic send: arms are tried in canonical order (ROUTE-CANONICAL), each with
+    DSP-DYNAMIC-GENERIC-INFER, and the first that admits runs. That is the least admitted arm.
+- **ROUTE-NO-G-SELECT.** Type arguments never discriminate arms. Packs must differ.
+
+## Typing a send
+
+This extends step 3 of "Typing a send" in [surfaces.md](surfaces.md).
+
+- **ROUTE-COVER.** Split the static argument pack into atoms, across union members and sealed-sum
+  variants, taking the Cartesian product over slots. Each atom needs a covering arm: one whose pack
+  is a supertype of the atom. Otherwise the send is a compile error, even if more specific arms exist
+  below it.
+- **ROUTE-RESULT.** The send's type is the union, over atoms, of the result of the least covering
+  arm. ROUTE-MONOTONE makes this a sound bound for any arm that actually runs, including an arm only a
+  subclass or unseen impl provides.
+- **ROUTE-SPLIT-LIMIT.** Splitting is limited to 64 atoms. Beyond that the send is a compile error
+  that asks for an annotation or a `match`.
+- **ROUTE-DYNAMIC-ARGUMENT.** A `Dynamic` argument satisfies coverage at its slot, and its candidates
+  are all arms. The result is the union over those candidates. Selection applies its check, with
+  ROUTE-MISS-TYPEERROR.
+- **ROUTE-INFER-SYNTH.** At a multi-arm send, each argument is synthesized with no expected type,
+  unless every arm agrees on that slot's type, which then becomes the expected type. An argument that
+  can't synthesize, such as an unannotated closure or an empty collection literal, is a compile error
+  asking for an annotation. There is no per-arm backtracking.
+
+The send kinds in [typed-dispatch.md](typed-dispatch.md) gain one row:
+
+| Kind | Condition | Guarantee | Runtime cost |
+|---|---|---|---|
+| Selecting | proven send to a multi-arm set | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
+
+A selecting send performs selection, not a check, and can't fail, because of ROUTE-COVER.
+
+- **ROUTE-DYNAMIC.** A Dynamic send to a multi-arm set uses selection as its entry check, then
+  DSP-RESULT-EXPECTS. `Message#sendTo` uses the same rule. `DynamicMethod#invoke` doesn't (ROUTE-INVOKE).
+- **ROUTE-MESSAGE-UNCHANGED.** `Message<A, R>` is unchanged. `A` records the caller's static types and
+  plays no part in arm choice.
+- **ROUTE-RESPONDS-SELECTOR.** `respondsTo` and `understands` remain selector-level, and answer `true`
+  even if no arm admits some later argument. `MethodTable#resolve` answers the arm question.
+
+## Declaring arms
+
+- **ROUTE-SAME-BODY.** Several declarations of one selector in one declaration body are arms, with no
+  marker.
+- **ROUTE-KINDS.**
+
+  | Member | Multi-arm |
+  |---|---|
+  | Method, class-side method | yes |
+  | Subscript get and set | yes |
+  | Explicit setter | yes; the assigned value is a discriminating slot |
+  | Module function | yes, within one module |
+  | Protocol and trait requirements | yes |
+  | Getter, component accessor, component setter | no (ROUTE-NEEDS-SLOT, DSP-MUTABLE-INVARIANT) |
+  | Primary constructor, variant constructor | no |
+  | `doesNotUnderstand` | no (DNU-GENERIC-FORM) |
+  | `is`, `===`, `Behavior#>>` | no (`final intrinsic` members) |
+
+- **ROUTE-LABELS-FIRST.** A label creates a different selector. A lint suggests labels when arms'
+  bodies or results suggest different operations, not one operation over different types.
+- **ROUTE-NATIVE-SHARED.** Arms marked `native` may share one native implementation. The VM still
+  treats the declared arms as the route set.
+
+  ```telos
+  const native primitive +(_ other: Int) -> Int
+  const native primitive +(_ other: Float) -> Float
+  const native primitive +(_ other: Number) -> Number
+  ```
+
+  A shared native implementation must return each arm's result type. As with any native, this is an
+  implementation obligation. Source arms each have a body.
+
+### Modifiers
+
+- **ROUTE-ACCESS-UNIFORM.** All arms of a set have the same access, including inherited and impl arms.
+  A surface never contains part of a set for access reasons.
+- **ROUTE-FINAL-UNIFORM.** `final` marks every arm of a set or none, and the entry's `final` flag
+  describes the whole set. A final set admits no new arm and no shadowing arm. A subclass may mark an
+  inherited selector `final` only if its own arms shadow every inherited arm.
+- **ROUTE-CONST-PER-ARM.** `const` is per arm. A send in a const context requires every candidate arm
+  to be `const`.
+- **ROUTE-METADATA-PER-ARM.** Attributes, implementation kind and holder are per arm.
+
+### Inheritance
+
+A subclass's effective set starts as the superclass's set. Each declared arm `P -> R` then applies
+against each inherited arm `Q -> S`:
+
+| Relation | Effect | Requirement |
+|---|---|---|
+| `Q <: P` (wider or equal) | `P` shadows `Q` | `R <: S` |
+| `P <: Q` strictly | `P` is added | `overload`; ROUTE-MONOTONE |
+| Disjoint | `P` is added | `overload` |
+| Overlapping, unordered | `P` is added | `overload`; a meet arm (ROUTE-UNAMBIGUOUS) |
+
+```telos
+class Base { f(_ x: Circle) -> Shape { … } }
+class A is Base { f(_ x: Shape) -> Circle { … } }            // shadows, as a contravariant override
+class B is Base { overload f(_ x: Disc) -> Circle { … } }    // adds an arm; Disc <: Circle
+```
+
+- **ROUTE-OVERLOAD-MARK.** `overload` is required on exactly those arms that add to an inherited set.
+  It is a compile error on an arm with no inherited selector or on one that shadows. Without the
+  marker, a narrowed subclass parameter remains a variance error. `overload` precedes all other
+  modifiers.
+- **ROUTE-SHADOW-RESOLVED.** Shadowed arms leave the effective set. Each remaining arm is checked again
+  under ROUTE-UNAMBIGUOUS and ROUTE-MONOTONE.
+- **ROUTE-SUPER.** `super.add(x)` selects from the superclass's effective set, by the reified argument
+  types. There is no next-method form. A specific arm is reached with `Method#invokeOn`.
+- **ROUTE-OVERRIDE-SUB.** Together, the rules above ensure the subclass set is a subtype of the
+  superclass set (ROUTE-SUB), which DSP-OVERRIDE-VARIANCE requires.
+
+### Impls and coherence
+
+- **ROUTE-IMPL-ARMS.** Each `impl` member contributes an arm to its selector's set, including separate
+  applications of one generic trait. `Tr<A>` and `Tr<B>` remain separate conformances.
+- **ROUTE-COHERENT.** Two explicit declarations of one arm pack on one class are a compile error,
+  whether from a class body or impls. An explicit arm shadows a trait-provided arm it covers. Two
+  trait-provided arms with one pack from unrelated traits are a compile error, unless the class
+  declares that arm. Other member precedence applies per arm.
+- **ROUTE-ORPHAN.** A module may add an arm only through a trait application in which it owns the
+  trait, the receiver, or a type argument. An inherent `impl` of a foreign type is rejected.
+- **ROUTE-LINK-CHECK.** The resolved world, or the loader in `telos dev` and the REPL, rechecks every
+  merged set. A violation between independent modules is a link or load error naming both.
+- **ROUTE-GLOBAL-ARMS.** All linked arms are candidates at runtime. Impl visibility narrows only what a
+  viewer can prove (SURF-CONDITIONAL). ROUTE-MONOTONE keeps an unseen arm sound.
+- **ROUTE-MODULE-OWNED.** A module function's set lives in one module. Imports never merge sets, and
+  name conflicts stay conflicts.
+
+## Subtyping
+
+- **ROUTE-SUB.** Set `P` is a subtype of set `Q` when every arm `D -> R` of `Q` holds this: split `D`
+  into atoms as in ROUTE-COVER, and for each atom, the least covering arm of `P` has a result that is a
+  subtype of `R`.
+  - Generic sets need equal arity and compare under alpha-renamed binders, with bounds contravariant.
+  - This is the only callable-intersection rule, shared by the checker and VM (REIFY-ONE-RELATION). It
+    is decidable and memoized per `TypeId` pair.
+- **ROUTE-TAIL.** An open surface's known entry can have more arms in a subtype. The tail still lacks
+  that key, so SURF-PICK-EXACT-CLOSED is unaffected.
+- **ROUTE-OPTIONAL.** Presence applies to the whole entry. Optional arms don't exist individually.
+- **ROUTE-MERGE.** `Protocol::Merge` remains a static error for non-equivalent sets. `Override` replaces
+  the whole entry. `Pick` and `Omit` move whole entries.
+- **ROUTE-PROTOCOL-EQ.** Equivalent sets are the same type regardless of source order
+  (PROT-STRUCTURAL-EQ, ROUTE-CANONICAL). A protocol's entries must be well-formed.
+
+## Type level
+
+```telos
+/// Compiler-derived: S's route set for Sel at G covers pack A (ROUTE-COVER). Route has
+/// Arguments == A and Result == the ROUTE-RESULT type.
+intrinsic trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
+  type Route |= CallShape
+}
+
+type RouteFor<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+  = <S as Applies<Sel, G, A>>::Route
+type ResultFor<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+  = RouteFor<S, Sel, G, A>::Result
+```
+
+- **ROUTE-ACCEPTS.** `Accepts<Sel, G>` still instantiates a selector. Its `Route` is now callable, with
+  the bound `|= CallShape` only when one arm exists. So `RouteAt`, `ArgsAt`, `ResultAt`, `ArgsOf` and
+  `ResultOf` are defined only for one-arm sets. On a multi-arm set, they don't reduce, and the checker
+  directs the author to `RouteFor` and `ResultFor`.
+- **ROUTE-P2.** `Applies` joins the intrinsic list. No other trait can state a shape for one call of an
+  intersection, since `CallShape` requires one monomorphic shape.
+- **ROUTE-CALL-KEY.** Keys gain the pack: `CallKey<S, Sel, G, A>`, well-formed when
+  `S |= Applies<Sel, G, A>`. `Call<S>` gains `type Pack`, with `Arguments == Pack`, and its `Result` is
+  that of `RouteFor`. On a one-arm route, `A` is that route's pack, and `CALL-KEY-UNIQUE` holds per
+  `(S, Sel, G, A)`.
+- **ROUTE-PERFORM.** Typed `perform` infers `A` from the static argument pack, so it's typed like the
+  static send, including splits.
+- **ROUTE-KEY-MATCH.** `match C::Sel` refines only `Sel`. `match C::Arguments { Pack<Expr> => … }` adds
+  `C == CallKey<S, C::Sel, C::Generics, Pack<Expr>>`, which reduces `C::Result` to that route's result.
+  CALL-MATCH-REFINES's `C::Generics == ()` equation requires a monomorphic set.
+
+```telos
+// OP-MIXED-GENERIC, restated.
+scale<S>(_ k: S) -> Vector<ResultFor<T, #*(_), (), Pack<S>>>
+  where T |= Applies<#*(_), (), Pack<S>>
+```
+
+## Families and methods
+
+Families are sets of selectors, each with its route set. A `Method` is one arm.
+
+- **ROUTE-FAM-SEND.** Activating a virtual family is the send, selection included. FAM-VIRTUAL and
+  FAM-NO-SEARCH stand: a typed family still searches no patterns.
+- **ROUTE-FAM-ACTIVATION.** `f(args)` is typed by `P |= Applies<sel, G, A>`, replacing `Accepts` in the
+  activation table. Other activation kinds change in the same way.
+- **ROUTE-SNAPSHOT.** A `MethodFamily` captures the owner's effective arms, per FAM-SNAPSHOT-EFFECTIVE.
+  FAM-SNAPSHOT-FROZEN now means: activation never dispatches on the receiver's class, but it does select
+  among frozen arms.
+- **ROUTE-UNBOUND-FUNCTION.** A multi-arm single-entry `UnboundFamily` can be called directly,
+  `f(x, args)`. It converts to a function type only where an expected callable type is a supertype of
+  its route set, with the receiver first. With no expected type it stays an `UnboundFamily`.
+
+  ```telos
+  const all = Builder >> #add(_)               // MethodFamily, every arm
+  xs.map(&Builder#add(_))                      // fine when map's expected function is covered
+  let f = &Builder#add(_)                      // UnboundFamily; not a function value
+  ```
+
+- **ROUTE-METHOD-ARM.** `Method` gains the arm pack, and always denotes one implementation:
+
+  ```telos
+  native primitive class Method<H, Sel: Selector, A: CompletePack<Type>> where H |= Responds<Sel> { … }
+
+  impl<C> Meta<C> {
+    const method<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel) -> Method<C, Sel, A>
+  }
+
+  const one = Builder.method<Pack<Expr>>(#add(_))
+  const area = Circle.method(#area)            // one arm: A is inferred
+  ```
+
+  - `A` must be exactly one arm's pack, or the reference is a compile error.
+  - On a one-arm selector `A` may be omitted, everywhere: `Method<Circle, #area>` elaborates to that
+    arm's pack.
+  - MTH-EXACT-ENTRY and MTH-HOLDER-BOUND stand per arm. `holder` is the class declaring this arm, so
+    arms of one set can have different holders.
+  - `invokeOn` never selects, since its arguments are typed by `A`.
+  - `MethodFamily#methodFor` and `DynamicMethod#typed` gain `A`, under the same rules.
+- **ROUTE-BOUND-METHOD.** `BoundMethod<H, Sel>` is the bound one-selector family. On a multi-arm
+  selector it selects among frozen arms.
+
+## Reflection
+
+```telos
+/// One arm of a surface entry.
+intrinsic data RouteDescriptor(
+  signature: CallableSignature,
+  /// The declaration the arm comes from. `None` for protocol forms.
+  origin: Option<TypeConstructor>,
+)
+
+intrinsic data SurfaceEntry(
+  selector: Selector,
+  presence: Presence,
+  /// Non-empty, in canonical order. Replaces `signature` and `origin`.
+  routes: PositionalPack<RouteDescriptor>,
+  routable: Bool,
+  isFinal: Bool,
+)
+
+intrinsic data TypeDescriptor {
+  // Existing cases stand.
+  /// A route set of two or more arms. One arm is always `Callable`.
+  Routes(_ arms: PositionalPack<CallableSignature>)
+  /// A meet, such as a meet arm's parameter `Expr & Stmt`. Two or more members, normalized.
+  Intersection(_ members: PositionalPack<TypeDescriptor>)
+}
+
+impl MethodTable {
+  /// All arms for a selector, in canonical order; empty when absent. Replaces Option<DynamicMethod>.
+  native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>
+  /// The arm a send with these reified argument types would run.
+  native resolve(_ selector: Selector, for arguments: PositionalPack<TypeDescriptor>)
+    -> Option<DynamicMethod>
+}
+```
+
+- **ROUTE-CANONICAL.** Arms have one order: a linear extension of ROUTE-SPECIFIC, most specific first,
+  with ties broken by the canonical text of the arm pack. Source order never matters.
+- **ROUTE-DESC-ONE.** A one-arm route is never `Routes`, so REIFY-INTERNED has one form per type. A
+  closure is always `Callable`.
+- **ROUTE-DYNAMIC-METHOD.** A `DynamicMethod` is one arm. `MethodFamily#methods`, `MethodTable#entries`
+  and `count` are per arm, and `effectiveMethods` omits shadowed arms.
+- **ROUTE-HEAD-HIDDEN.** A head has no `Method`, `ImplementationKind`, attribute or reflective identity.
+  `ImplementationKind` describes arms only.
+- **ROUTE-INVOKE.** `DynamicMethod#invoke` runs its own arm, after its checks. It never selects.
+- **ROUTE-VIEWER.** A protocol-typed arm is tested with the arm's declaring module as viewer. Its
+  reflective signature is unaffected by the querying viewer.
+
+## Interception and forwarding
+
+- **ROUTE-STUB-ENTRY.** A proxy has one stub per routable entry, not per arm. This restates
+  INT-STUB-PER-ROUTE. A stub selects among the surface's arms, then forms
+  `CallKey<S, sel, G, armPack>` and calls the handler. A Dynamic send with no admitting arm raises
+  `TypeError` at the stub, without calling the handler.
+- **ROUTE-TARGET-RESELECTS.** `proceed` and `forward(to:)` are sends, so the target selects again. It
+  may run a more specific arm. `C::Result` remains a valid bound, by ROUTE-MONOTONE.
+- **ROUTE-FINAL-STUB.** A final set's stub sends straight to the target (FIN-NOT-INTERCEPTED).
+- **ROUTE-MAP.** `MapResults` and `MapArguments` map each arm, and keep each mapped arm's correspondence
+  with its origin. The mapped entry must satisfy ROUTE-UNAMBIGUOUS and ROUTE-MONOTONE. This is checked
+  per ordered pair, for example `F<R₁> <: F<R₂>`, so it needs no declared variance on `F`.
+  - Ground at compile time: failure is a static error.
+  - Reduced only at runtime, in `Proxy.transforming`: failure raises `TypeError` at proxy creation.
+- **ROUTE-REKEY.** `Rekey<C, T>` is the key of `T`'s arm corresponding to `C`'s arm. It's intrinsic for
+  mapped surfaces, and for another `T` it's `CallKey<T, C::Sel, C::Generics, C::Pack>`. SURF-MAP-REKEY's
+  equations hold per arm.
+- **ROUTE-TRANSFORM-KEYS.** INT-TRANSFORM-KEYS adds: `T`'s entry has one corresponding arm per `S` arm.
+  A stub selects against `T`'s arms and hands the handler the corresponding `S` key.
+- **ROUTE-FORWARD.** `forward T to m` covers per arm. A class that declares some arms forwards the
+  remaining ones. A forwarded arm's body is the proven send to `m`, and the target selects again.
+  `ImplementationKind::ForwardStub` describes each forwarded arm.
+
+## Operators
+
+- **OP-ROUTE-DECLINE.** In a bilateral probe frame, no admitting arm is a decline. This generalizes
+  OP-PROBE-ENTRY.
+- **OP-ROUTE-NO-FALLTHROUGH.** `unsupported()` in a chosen arm declines the whole direct route. Bilateral
+  dispatch moves on to the reflected candidate, never to a less specific arm.
+- **OP-ROUTE-REFLECTED.** Reflected selectors stay, because `Float` can't know a downstream `Complex`.
+  They may be multi-arm, and OP-REFLECTED-SUB and OP-REFLECTED-CHECKED apply per arm.
+- **OP-ROUTE-STATIC.** Static target selection refutes a direct route when no arm can admit the operand
+  type. OP-STATIC-BOUND stands.
+- **OP-CLOSED stands,** on one rationale: `T |= Add<T, Output = T>` burdens ordinary generic code. Core
+  operator traits stay closed over `Self`.
+
+```telos
+data Complex<T>(re: T, im: T) {
+  +(_ other: Complex<T>) -> Complex<T> { … }
+  +(_ other: Quaternion<T>) -> Quaternion<T> { … }
+  +(from other: T) -> Complex<T> { … }
+}
+```
+
+### `Number`
+
+```telos
+native primitive class Number is Value {
+  const native primitive +(_ other: Number) -> Number
+}
+native primitive class Int is Number {
+  const native primitive +(_ other: Int) -> Int
+  const native primitive +(_ other: Float) -> Float
+  const native primitive +(_ other: Number) -> Number
+}
+native primitive class Float is Number {
+  const native primitive +(_ other: Number) -> Float
+}
+impl Add for Int {}      // ROUTE-SUB: covered by the Int arm
+impl Add for Float {}    // contravariance: Float <: Number
+```
+
+`-` and `*` take the same shape. `/`, `~/` and `**` keep the routes in
+[core-traits.md](core-traits.md).
+
+- **ROUTE-NUMBER-NO-ERASED.** With this shape, `erased` has no remaining use. WIT-INSTANCE, WIT-ERASED,
+  WIT-SURFACE, WIT-ERASED-NO-SITE and FAM-ERASED-INSTANTIATE are withdrawn, and `erased` is removed.
+
+### Equality
+
+- **ROUTE-EQ.** `==(_: Point)` is a legal arm below the inherited `==(_: Any)`, added with `overload`.
+  `==` is derived or root only if its effective set is exactly the root arm. Any other set counts as
+  overriding `==` for DERIVE-EQ, DERIVE-HASH, DERIVE-IDENTITY and HASH-OVERRIDE-PAIR.
+
+## Conversions
+
+[conversions.md](conversions.md) owns `as` and `From<S>`. All of its rules stand, and route sets add three.
+
+```telos
+impl From<Degrees> for Angle { Self.from(_ v: Degrees) -> Self { … } }
+impl From<Radians> for Angle { Self.from(_ v: Radians) -> Self { … } }
+
+let a = d as Angle         // binds the From<Degrees> arm directly
+let b = Angle.from(d)      // an ordinary send; selects at runtime
+```
+
+- **CONV-SEND.** Each `From` application contributes one arm of `Self.from(_)` on the target's class side
+  (ROUTE-IMPL-ARMS). `X.from(a)` is an ordinary multi-arm send to `Meta<X>`. This closes the "direct
+  `X.from(a)`" item in conversions.md.
+- **CONV-AS-EXACT.** `as` is not a send, so ROUTE-RUNTIME-SELECT doesn't apply to it. It binds the arm whose
+  pack is exactly `Pack<S>` for the static `S` (FROM-EXACT-WITNESS, AS-ORDER). So with a static `Base` and a
+  runtime `Derived`, `x as T` runs `From<Base>`, while `T.from(x)` may run `From<Derived>`. FROM-TOTAL makes
+  both acceptable conversions.
+- **CONV-ORPHAN.** ROUTE-ORPHAN is the ownership rule for `impl From<S>`, at module level. This closes the
+  package-ownership item in conversions.md.
+
+## Cost
+
+| Case | Behavior |
+|---|---|
+| One-arm selector | Unchanged, with no head or site change |
+| Exact receiver and exact argument, or final set | Direct bind to the unique arm (compare FAM-DEVIRT) |
+| Resolved-world build, no arm below the static argument type on any possible receiver class | Direct or per-class bind, with no arm test |
+| `telos dev`, the REPL | Same analysis, behind a guard, since sets can change at load |
+| Other multi-arm send | Receiver inline cache, then a per-head decision tree on discriminating slots |
+| Generic argument | One `TypeId` load, already stored (REIFY-CONSTRUCTION) |
+| Dynamic send | Cached verdict records the arm when `(receiver TypeId, argument TypeIds)` fixes it |
+
+- **ROUTE-OPT-DISCRIMINATING.** A slot on which all candidate arms agree is never tested.
+- **ROUTE-OPT-NO-ALLOC.** Selection allocates nothing on a hit. Decision trees are built lazily, and arm
+  metadata is shared across classes.
+- **ROUTE-BENCH.** Gate on `scripts/bench.sh vm` and the Wren comparisons, specifically `Int + Int`,
+  `Int + Float`, megamorphic receivers and multi-arm sends.
+
+## Amendments
+
+Applied to the owning documents on 2026-11-06.
+
+| Target | Change |
+|---|---|
+| [core-traits.md](core-traits.md) | "Numeric routes and generic witnesses" is replaced by [`Number`](#number). WIT rules and FAM-ERASED-INSTANTIATE are withdrawn. OP-CLOSED's rationale, OP-MIXED-GENERIC and the erased-route note change as above. |
+| [surfaces.md](surfaces.md) | ROUTE-ENTRY, ROUTE-SUB and ROUTE-ACCEPTS. `Applies`, `RouteFor`, `ResultFor`. `CallKey` gains `A`; `Call` gains `Pack`. SURF-CONDITIONAL's coherence statement applies per arm. WIT-SURFACE leaves SURF-ROUTE-VARIANCE. |
+| [typed-dispatch.md](typed-dispatch.md) | The "Selecting" send kind. DSP-OVERRIDE-VARIANCE applies through ROUTE-OVERRIDE-SUB, and its erased exception is removed. `G` is no longer empty because of erasure. `perform` per ROUTE-PERFORM. |
+| [families.md](families.md) | ROUTE-FAM-ACTIVATION, ROUTE-SNAPSHOT, ROUTE-UNBOUND-FUNCTION. FAM-ERASED-INSTANTIATE removed. |
+| [methods.md](methods.md) | ROUTE-METHOD-ARM, the new `lookup` and `resolve`, ROUTE-DYNAMIC-METHOD. |
+| [reflection.md](reflection.md) | `RouteDescriptor`, `SurfaceEntry.routes`. |
+| [reified-types.md](reified-types.md) | `TypeDescriptor::Routes` and `Intersection`. REIFY-CALLABLE includes route sets for families. |
+| [typed-interception.md](typed-interception.md) | `Invocation` uses the extended key. ROUTE-STUB-ENTRY replaces INT-STUB-PER-ROUTE. ROUTE-TRANSFORM-KEYS, ROUTE-REKEY and ROUTE-MAP. |
+| [final-members.md](final-members.md) | ROUTE-FINAL-UNIFORM. |
+| [conversions.md](conversions.md) | CONV-SEND and CONV-ORPHAN close two Open items. |
+| README principles | `Applies` joins P2's list, and `erased` leaves the language. |
+| `docs/specs` | None until adopted, as for all of buildwork. |
+
+## Implementation
+
+Land with step 7, typed dispatch, because route typing needs surfaces, reified types and override variance.
+
+| Order | Work |
+|---|---|
+| 1 | Parse `overload` and accept arms. Add route sets to surface rows, with ROUTE-UNAMBIGUOUS, ROUTE-MONOTONE, ROUTE-SUB and disjointness in the shared subtype relation. |
+| 2 | Send typing: ROUTE-COVER, ROUTE-RESULT, ROUTE-INFER-SYNTH, `Applies`. |
+| 3 | Heads as real methods, with the plain type match as the first implementation. Add arm records to the artifact format and regenerate `artifacts/universe.telosc`. |
+| 4 | Inheritance, impl arms, ROUTE-LINK-CHECK. |
+| 5 | Move `Number` to route sets, adjust bilateral dispatch, and remove `erased` in the same change. |
+| 6 | `From` arms on `Self.from(_)`, with `as` binding them per CONV-AS-EXACT. |
+| 7 | With steps 8 and 9 of the proposal order: `Method` arm packs, reflection, stubs and surface maps. |
+| 8 | Decision trees, caches and direct binding, each gated by ROUTE-BENCH. |
+
+## To confirm
+
+These come from static reading of the buildwork documents, and neither source nor tests were consulted. The
+rules above stand either way. Each result affects only the implementation.
+
+| Item | Why it matters |
+|---|---|
+| How duplicate selector declarations are rejected today | The rejection site becomes arm collection |
+| Whether `overload` conflicts with an existing identifier or keyword | Contextual-keyword handling |
+| How `impl` members enter runtime method tables today | ROUTE-GLOBAL-ARMS and head construction |
+| Whether `Int` and `Float` primitive fast paths can honor shared native arms unchanged | ROUTE-NATIVE-SHARED and benchmarks |
+| Which declared parameter types of `==` overrides exist in `packages/` | ROUTE-EQ migration |
+| Declared variance of `List` and the other collections | Which applied arms are disjoint (ROUTE-APPLIED-MEET) |
+
+## Invariants
+
+| ID | Statement |
+|---|---|
+| ROUTE-CONCEPTUAL | an arm is never a selector |
+| ROUTE-ENTRY | one selector has one entry, whose route is an intersection of arms |
+| ROUTE-RECEIVER-FIRST | the receiver's class fixes the set before arguments matter |
+| ROUTE-RUNTIME-SELECT | every send kind runs the least admitting arm by reified types |
+| ROUTE-NO-USER-CODE | selection runs only membership tests |
+| ROUTE-ARGUMENT-ORDER | arguments are evaluated once, left to right, before selection |
+| ROUTE-NO-RESULT-SELECT | results and expected types never select |
+| ROUTE-NO-CONVERSION | implicit conversions never take part in selection |
+| ROUTE-SINGLE-UNCHANGED | one-arm selectors have no head and don't change |
+| ROUTE-HEAD-LOWERING | a multi-arm entry is one real method with a compiler-owned type match |
+| ROUTE-ARM-CODE | arms have no dictionary entries |
+| ROUTE-HEAD-PER-CLASS | a class has a head only if its set differs from its superclass's |
+| ROUTE-OPT-NOT-SEMANTICS | optimizations choose the arm the match would |
+| ROUTE-LEAST | admitted arms always have one least element |
+| ROUTE-SPECIFIC | specificity is pointwise pack subtyping |
+| ROUTE-CONDITIONAL-GUARD | conditional arms need their `where` clause at the receiver's arguments |
+| ROUTE-MISS-TYPEERROR | no admitting arm raises `TypeError`, and never reaches dNU |
+| ROUTE-UNAMBIGUOUS | arms are ordered, disjoint, or have a meet arm |
+| ROUTE-MONOTONE | a more specific arm returns a subtype |
+| ROUTE-TESTABLE | multi-arm parameter types are runtime-testable |
+| ROUTE-NEEDS-SLOT | zero-slot selectors have one arm |
+| ROUTE-REST-FIXED | rest slots never discriminate |
+| ROUTE-NO-DEFAULTS | multi-arm parameters have no defaults |
+| ROUTE-APPLIED-MEET | applied-type overlap follows declared variance |
+| ROUTE-GENERIC-UNIFORM | arms share generic arity and bounds |
+| ROUTE-RIGID | well-formedness holds at every instantiation |
+| ROUTE-INSTANTIATE-FIRST | `G` is fixed before selection |
+| ROUTE-NO-G-SELECT | type arguments never discriminate |
+| ROUTE-COVER | static arguments must be covered, with unions and sealed sums split |
+| ROUTE-RESULT | the send's type is the union of least covering results |
+| ROUTE-SPLIT-LIMIT | at most 64 atoms |
+| ROUTE-DYNAMIC-ARGUMENT | a `Dynamic` argument takes all candidates and is checked by selection |
+| ROUTE-INFER-SYNTH | arguments synthesize unless all arms agree; no backtracking |
+| ROUTE-DYNAMIC | selection is a Dynamic send's entry check |
+| ROUTE-MESSAGE-UNCHANGED | `Message` plays no part in arm choice |
+| ROUTE-RESPONDS-SELECTOR | `respondsTo` and `understands` stay selector-level |
+| ROUTE-SAME-BODY | same-body declarations are arms, unmarked |
+| ROUTE-KINDS | only the listed member kinds may be multi-arm |
+| ROUTE-LABELS-FIRST | a lint prefers labels for different operations |
+| ROUTE-NATIVE-SHARED | native arms may share an implementation |
+| ROUTE-ACCESS-UNIFORM | access is uniform across a set |
+| ROUTE-FINAL-UNIFORM | `final` is uniform across a set |
+| ROUTE-CONST-PER-ARM | `const` is per arm |
+| ROUTE-METADATA-PER-ARM | attributes, kind and holder are per arm |
+| ROUTE-OVERLOAD-MARK | an arm that adds to an inherited set is marked `overload` |
+| ROUTE-SHADOW-RESOLVED | shadowed arms leave the set, and the rest is rechecked |
+| ROUTE-SUPER | `super` selects from the superclass's set |
+| ROUTE-OVERRIDE-SUB | a subclass set is a subtype of its superclass's set |
+| ROUTE-IMPL-ARMS | each impl member contributes an arm |
+| ROUTE-COHERENT | one pack has one explicit declaration per class |
+| ROUTE-ORPHAN | adding an arm requires owning the trait, receiver or a type argument |
+| ROUTE-LINK-CHECK | merged sets are rechecked at link or load |
+| ROUTE-GLOBAL-ARMS | all linked arms are candidates; visibility narrows only proofs |
+| ROUTE-MODULE-OWNED | module function sets never merge across modules |
+| ROUTE-SUB | set subtyping is per-arm coverage with atom splitting |
+| ROUTE-TAIL | a subtype may have more arms in a known entry |
+| ROUTE-OPTIONAL | presence applies to a whole entry |
+| ROUTE-MERGE | `Merge` rejects non-equivalent sets |
+| ROUTE-PROTOCOL-EQ | equivalent sets are one type |
+| ROUTE-ACCEPTS | `CallShape` projections exist only for one-arm sets |
+| ROUTE-P2 | `Applies` is justified as a new intrinsic |
+| ROUTE-CALL-KEY | keys are unique per `(S, Sel, G, A)` |
+| ROUTE-PERFORM | `perform` types like the static send |
+| ROUTE-KEY-MATCH | matching `C::Arguments` refines the key |
+| ROUTE-FAM-SEND | activation is the send, selection included |
+| ROUTE-FAM-ACTIVATION | activation is typed by `Applies` |
+| ROUTE-SNAPSHOT | snapshots freeze arms and select among them |
+| ROUTE-UNBOUND-FUNCTION | a multi-arm family becomes a function only at an expected supertype |
+| ROUTE-METHOD-ARM | a `Method` is one arm |
+| ROUTE-BOUND-METHOD | a multi-arm `BoundMethod` selects among frozen arms |
+| ROUTE-CANONICAL | arm order is canonical and ignores source order |
+| ROUTE-DESC-ONE | one arm is always `Callable` |
+| ROUTE-DYNAMIC-METHOD | a `DynamicMethod` is one arm |
+| ROUTE-HEAD-HIDDEN | heads have no reflective identity |
+| ROUTE-INVOKE | `DynamicMethod#invoke` never selects |
+| ROUTE-VIEWER | protocol arms test with the declaring module as viewer |
+| ROUTE-STUB-ENTRY | a proxy has one stub per entry and keys by arm |
+| ROUTE-TARGET-RESELECTS | `proceed` and `forward` let the target select again |
+| ROUTE-FINAL-STUB | a final set's stub bypasses the handler |
+| ROUTE-MAP | a mapped entry must remain well-formed |
+| ROUTE-REKEY | `Rekey` follows arm correspondence |
+| ROUTE-TRANSFORM-KEYS | `T` has one corresponding arm per `S` arm |
+| ROUTE-FORWARD | `forward` covers per arm |
+| OP-ROUTE-DECLINE | no admitting arm in a probe frame declines |
+| OP-ROUTE-NO-FALLTHROUGH | a decline never tries a less specific arm |
+| OP-ROUTE-REFLECTED | reflected selectors stay, with per-arm rules |
+| OP-ROUTE-STATIC | static target selection reads arms |
+| ROUTE-NUMBER-NO-ERASED | `Number` uses route sets, and `erased` is removed |
+| ROUTE-EQ | any non-root `==` set counts as overriding |
+| CONV-SEND | each `From` application is an arm, and `X.from(a)` is a multi-arm send |
+| CONV-AS-EXACT | `as` binds the exact-pack arm and doesn't select at runtime |
+| CONV-ORPHAN | ROUTE-ORPHAN governs `impl From<S>` |
+| ROUTE-OPT-DISCRIMINATING | non-discriminating slots are never tested |
+| ROUTE-OPT-NO-ALLOC | selection allocates nothing on a hit |
+| ROUTE-BENCH | optimizations are gated on benchmarks |

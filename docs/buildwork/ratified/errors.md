@@ -78,7 +78,8 @@ native class Raised {
 ```
 
 - `throw e` requires `e: E` where `E |= Error`. It lowers to `e.raise()`.
-- `Block#on(_)(_)` matches through `TypeTest`:
+- `Block#on(_)(_)` matches through the membership kernel (NARROW-NOT-AUTHORITY,
+  [type-forms.md](type-forms.md)):
   - a concrete type: `on(ParseError)`;
   - an exact case: `on(IndexingError::Key(_))`;
   - a trait: `on(NetworkError)`, decided by the runtime conformance

@@ -69,7 +69,8 @@ trait Transformer<S, T> {
   - a `match C::Sel` arm whose equation has refined `C::Result`
     (CALL-MATCH-REFINES).
 - **INT-TRANSFORM-KEYS.** For a `Transformer<S, T>`, `T` has exactly the
-  selectors of `S`, with the same generic arity.
+  selectors of `S`, with the same generic arity, and one corresponding arm per `S` arm
+  (ROUTE-TRANSFORM-KEYS). A mapped entry must stay well-formed (ROUTE-MAP).
   - Only the routes of `Intercepted` entries may differ. Final and sacred
     entries have identical routes in `S` and `T`, because their stubs bypass
     the handler.
@@ -125,12 +126,14 @@ native class Proxy {
 }
 ```
 
-- **INT-STUB-PER-ROUTE.** A proxy is a synthesized, non-inheritable class with
+- **INT-STUB-PER-ROUTE.** One stub serves each entry, including a whole route set,
+  and it keys by the selected arm (ROUTE-STUB-ENTRY, [route-sets.md](route-sets.md)).
+  A proxy is a synthesized, non-inheritable class with
   one real method per routable entry of `T::Surface`. `T` is ground at
   runtime, so the class is cached per (`TypeId` of `T::Surface`, viewing
   module).
-  - A monomorphic stub uses the fixed key `CallKey<S, sel, ()>`.
-  - A generic stub forms `CallKey<S, sel, G>` from the send's type arguments
+  - A monomorphic one-arm stub uses the fixed key `CallKey<S, sel, (), A>`.
+  - A generic stub forms `CallKey<S, sel, G, A>` from the send's type arguments
     (from the send site, or by DSP-DYNAMIC-GENERIC-INFER).
   - `respondsTo`, `methodFor` and inline caches all see the stubs.
 - **INT-RESULT-IS-SURFACE.** The result type is `T::Surface` (or `U`), never
@@ -148,6 +151,8 @@ native class Proxy {
   `C |= Intercepted<S>` states this in the types. Finality is read from `T`'s
   surface: a target typed by a protocol has no final entries.
 - **Sacred selectors.** Identity selectors are never stubbed or intercepted.
+- **`is` and `===`.** These have no surface entry (FIN-INTRINSIC-ABSENT), so no stub exists.
+  They test the proxy itself: `p === p` holds, and `p is T` reaches nothing in the target.
 - **Misses.** An unknown selector reaches the proxy's ordinary dNU and raises
   `MessageNotUnderstood`.
 - **Stacking.** `Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, then `a`,

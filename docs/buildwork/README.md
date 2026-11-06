@@ -26,9 +26,11 @@ owns that language area. Implementation may follow that adoption separately.
   a library definition in Telos should be one. The proposed intrinsic set is:
   - `Kind::SelectorRow`;
   - `Behavioral`, and the row primitives in `Protocol`;
-  - `CallShape`, `Responds`, `Understands`, `Accepts`, `Call` and `CallKey`;
+  - `CallShape`, `Responds`, `Understands`, `Accepts`, `Applies`, `Call` and `CallKey`;
   - the descriptor `data` types;
   - the tower roots `Any`, `Value`, `Data` and `Enum`;
+  - the compiler-owned members `Any#is`, `Any#===` and `Behavior#>>`;
+  - the type forms `TypeForm`, `AnyForm`, `SubtypeOf`, `TestOf`, `Meta` and `Never`;
   - `Message`, `Proceed`, `Proxy` and `Capability`;
   - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
     `BoundMethodFamily` and `FamilySpec`;
@@ -53,7 +55,8 @@ owns that language area. Implementation may follow that adoption separately.
 | [ratified/typed-interception.md](ratified/typed-interception.md) | L4, L5 | `Invocation`, `Proceed`, `Interceptor`, `Transformer`, proxies, capabilities, `forward` |
 | [ratified/families.md](ratified/families.md) | L5 | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority |
 | [ratified/methods.md](ratified/methods.md) | L6 | typed `Method<H, Sel>`, `DynamicMethod`, `MethodTable`, typed attributes |
-| [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier |
+| [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native` |
+| [ratified/conversions.md](ratified/conversions.md) | — | the `as` expression, `From<S>`, compiler-owned adoption, Symbol to `Selector` and `SelectorPattern` |
 | [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
 | [ratified/core-errors.md](ratified/core-errors.md) | L7 | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map, operator decline |
 | [ratified/ellipsis.md](ratified/ellipsis.md) | — | `Ellipsis` as nullary `data`, the expression `...` |
@@ -63,6 +66,8 @@ owns that language area. Implementation may follow that adoption separately.
 | [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as traits, `Enum`, the `Variant` descriptor, variant classes and vocabulary |
 | [ratified/recognized-products.md](ratified/recognized-products.md) | — | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order |
 | [ratified/core-traits.md](ratified/core-traits.md) | — | naming rules, `Eq`, `Hash`, `PartialOrd`, `Ord`, operator traits, `Iter`, `Iterate`, keyed collection bounds, generic witnesses, reflected operator typing |
+| [ratified/type-forms.md](ratified/type-forms.md) | — | type forms as `intrinsic type`, `Never`, `Meta<C>`, `TestOf`, `Narrow` |
+| [ratified/route-sets.md](ratified/route-sets.md) | L3, L4 | type overloading: route sets, runtime arm selection, well-formedness, inheritance, coherence, `Applies`, arm-level methods and reflection, `From` |
 | [proto/proto.md](proto/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
 
 ## Proposed implementation order
@@ -82,7 +87,7 @@ owns that language area. Implementation may follow that adoption separately.
    3 and 4.
 6. **Surfaces:** `Accepts`, call keys and protocols.
 7. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks,
-   typed `perform`.
+   typed `perform`, then route sets ([route-sets.md](ratified/route-sets.md#implementation)).
 8. **Families:** typed references and activation, then the typed snapshots.
 9. **Interception:** `Invocation`, proxies, `forward` and capabilities.
 10. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate
@@ -212,6 +217,25 @@ the current specifications until adopted by their owners.
 | BW-111 | 2026-11-06 | OP-TRAIT-DIRECT, OP-REFLECTED-SUB, OP-REFLECTED-CHECKED, OP-PROBE-ENTRY, OP-STATIC-BOUND, ORD-COMPARE-DIRECT: typing rules for reflected operators. |
 | BW-112 | 2026-11-06 | Supporting traits `Bounded`, `Step`, `Default`, `Clone`, `Size`, `Index`, `IndexMut` and `Collect`. `Seq` is reserved. `From`, `Into` and `Show` are not adopted. |
 | BW-113 | 2026-11-06 | HASH-NO-BLANKET: no blanket `Hash` on `Value`, `Data` or `Object`. DERIVE-IDENTITY: a class with identity `==` derives `Eq` and `Hash`, replacing the explicit witness in HASH-OBJECT from BW-109. HASH-OVERRIDE-PAIR: a subclass overriding `==` must override `hash`. Amends VALUE-WELL-FOUNDED and DATA-NO-CLASS. |
+| BW-114 | 2026-11-06 | FIN-INTRINSIC, FIN-INTRINSIC-ABSENT, FIN-INTRINSIC-NO-SEND, FIN-INTRINSIC-TYPING: `is` moves from `Object` to `Any` as a `final intrinsic` facade with no runtime method or surface entry. Amends FIN-HAS-BODY, FIN-SURFACE and FIN-ORDER. |
+| BW-115 | 2026-11-06 | `===` becomes a second `final intrinsic` facade on `Any`. FIN-INTRINSIC-RESERVED reserves both selectors in every declaration form, reversing the user `is(_)` method that `docs/specs/typing/type-tests.md` allows. |
+| BW-116 | 2026-11-06 | ORD-SELECTOR, ORD-REFLECTED-REVERSE: `<=>(_)` replaces `compare(_)` with no alias and stays an ordinary, overridable send. Replaces ORD-COMPARE-DIRECT from BW-111. |
+| BW-117 | 2026-11-06 | FORM-INTRINSIC-TYPE, FORM-NOT-DATA, FORM-NOT-TOWER, FORM-TYPE-ALIAS, FORM-DATA-STAYS: type forms are `intrinsic type`, not `data`. Amends DATA-MEMBERSHIP. |
+| BW-118 | 2026-11-06 | NEVER-INTRINSIC, NEVER-NOT-ALIAS, NEVER-NO-IMPL, NEVER-TYPE-VALUE: `Never` stays `intrinsic type Never` and isn't an alias of `TypeDescriptor::Bottom`. REIFY-TOP and REIFY-BOTTOM state the link as laws. |
+| BW-119 | 2026-11-06 | META-REFINEMENT, META-BEHAVIOR: `Meta<C>` is a refinement over class objects, with `Meta<C> <: Behavior`. |
+| BW-120 | 2026-11-06 | `Testable<B>` becomes `TestOf<B>`, `TypeTest<B>` becomes `Narrow<B>`, and `.testable` becomes `.asTest` (TESTOF-SELECTOR). NARROW-EXISTENTIAL, NARROW-LAW, NARROW-TYPE-VALUE, NARROW-NOT-AUTHORITY: `any Narrow<B>` is first-class, while `is`, type patterns and handlers stay on the membership kernel. |
+| BW-121 | 2026-11-06 | `e as T` with a user-defined `From<S>` (AS-CHECK, AS-ORDER, AS-NO-DOWNCAST, AS-DYNAMIC, AS-ONE-STEP, FROM-TOTAL, FROM-EXACT-WITNESS). `Into` stays out (FROM-NO-INTO). CONV-NO-USER-IMPLICIT: user impls run only through `as`. Amends BW-112. |
+| BW-122 | 2026-11-06 | SYM-LITERAL-ADOPT, SYM-CONST-AS, SYM-RUNTIME-EXPLICIT: the compiler converts literal and `const` Symbols to `Selector` and `SelectorPattern`. Runtime Symbols go through `parse`. |
+| BW-123 | 2026-11-06 | SEL-GETTER-LITERAL: `#move` is the getter, and `#move...` stays the whole family. SEL-ACCESSOR-LITERAL: `#name=` is getter plus setter. SEL-SETTER-FORMS removes `#name=...`. |
+| BW-124 | 2026-11-06 | FIN-INTRINSIC-NATIVE, FIN-INTRINSIC-AGREE, FIN-INTRINSIC-OWNER: `intrinsic` owns the operator form and `native` supplies a runtime route, so they may combine on `final` `universe` members. `is` and `===` stay bodyless, and `is` becomes `const`. Amends BW-114 and BW-115. |
+| BW-125 | 2026-11-06 | `Behavior#>>` is `final const intrinsic native` (BEH-SHIFT-REFINE, BEH-SHIFT-AGREE, BEH-SHIFT-PATTERN-ONLY, BEH-SHIFT-ABSENT, BEH-SHIFT-DYNAMIC, BEH-SHIFT-AUTHORITY). Runtime classes and patterns get an inspectable snapshot, and typed results stay with `methodFamily`. Amends the `>>` parts of BW-044 and BW-054. |
+| BW-126 | 2026-11-06 | ROUTE-ENTRY, ROUTE-CONCEPTUAL, ROUTE-RECEIVER-FIRST, ROUTE-RUNTIME-SELECT, ROUTE-HEAD-LOWERING: a selector has one entry holding a route set. The receiver's class fixes the set, reified argument types choose the arm, and selection lowers to one real method. |
+| BW-127 | 2026-11-06 | ROUTE-UNAMBIGUOUS, ROUTE-MONOTONE, ROUTE-TESTABLE, ROUTE-APPLIED-MEET, ROUTE-GENERIC-UNIFORM, ROUTE-RIGID, ROUTE-INSTANTIATE-FIRST: arm well-formedness. Covariant applied types overlap and need a meet arm. |
+| BW-128 | 2026-11-06 | ROUTE-COVER, ROUTE-RESULT, ROUTE-INFER-SYNTH, ROUTE-MISS-TYPEERROR, ROUTE-SUB: static typing of route sets, without backtracking. An arm miss is a `TypeError`, never dNU. |
+| BW-129 | 2026-11-06 | ROUTE-OVERLOAD-MARK, ROUTE-SHADOW-RESOLVED, ROUTE-ORPHAN, ROUTE-LINK-CHECK, ROUTE-GLOBAL-ARMS, ROUTE-ACCESS-UNIFORM, ROUTE-FINAL-UNIFORM: inheritance, coherence and modifiers. |
+| BW-130 | 2026-11-06 | `Applies<Sel, G, A>` is a new intrinsic. `CallKey` gains `A`. `Method` is one arm. New `RouteDescriptor`, `TypeDescriptor::Routes` and `Intersection`. ROUTE-MAP constrains surface maps. |
+| BW-131 | 2026-11-06 | `Number` operators become route sets. ROUTE-NUMBER-NO-ERASED withdraws `erased` and the WIT rules. Supersedes BW-107 and the routes in BW-108. OP-ROUTE-DECLINE and OP-ROUTE-NO-FALLTHROUGH adapt bilateral dispatch. OP-CLOSED stands. |
+| BW-132 | 2026-11-06 | CONV-AS-EXACT, CONV-SEND, CONV-ORPHAN: `From` applications contribute arms of `Self.from(_)`. `as` stays an exact bind (FROM-EXACT-WITNESS), and `X.from(a)` is an ordinary multi-arm send. Resolves two open items in conversions.md. |
 
 ## Open proposal questions
 
@@ -230,7 +254,15 @@ the current specifications until adopted by their owners.
   functional update and default inheritability.
   See [class-tower.md](ratified/class-tower.md#open).
 - **Core traits.** Inferred `Dynamic` keys, `RangeMap`'s bound, key types for
-  `Map.from` and `Module#metadata`, erased source methods and a streaming `Hasher`.
+  `Map.from` and `Module#metadata`, and a streaming `Hasher`.
   See [core-traits.md](ratified/core-traits.md#open).
+- **`final intrinsic`.** Removing `ImplementationKind::Intrinsic`, enumerating the
+  sacred selector set, and `>>` through attenuating proxies.
+  See [final-members.md](ratified/final-members.md#open).
+- **Conversions.** Open-world algebraic realization, direct `X.from(a)` with two `From`
+  applications, and package ownership of `From` impls.
+  See [conversions.md](ratified/conversions.md#open).
+- **Type forms.** `Never::Surface`, `Never |= Tr` and variance on trait parameters.
+  See [type-forms.md](ratified/type-forms.md#open).
 - **Variants.** The type of `owner`, record-shaped variant selectors, and `Product`
   on opaque data. See [sums-and-variants.md](ratified/sums-and-variants.md#open).

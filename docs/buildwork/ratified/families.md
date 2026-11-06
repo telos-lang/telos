@@ -1,6 +1,6 @@
 # Typed families
 
-Status: ratified within the future proposal, revised 2026-11-04. Closes G4
+Status: ratified within the future proposal, revised 2026-11-06. Closes G4
 within the proposal. Builds on
 [surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md),
 [reflection.md](reflection.md) and [methods.md](methods.md). Proposes a future
@@ -138,9 +138,8 @@ literal `#render(_)` and the documentation convention `Shape#area`.
 - **FAM-NO-RECEIVER.** No family exposes its receiver.
 - **FAM-UNBOUND-AS-FUNCTION.** An `UnboundFamily<S, P>` whose fragment has
   exactly one Method or Getter entry with route `(A…) -> R` is also a
-  `(S, A…) -> R`. That is what lets `shapes.map(&Shape#area)` type-check. An
-  erased generic route takes its type arguments from the expected type
-  (FAM-ERASED-INSTANTIATE, [core-traits.md](core-traits.md)).
+  `(S, A…) -> R`. That is what lets `shapes.map(&Shape#area)` type-check. A
+  multi-arm entry follows ROUTE-UNBOUND-FUNCTION ([route-sets.md](route-sets.md)).
 
 ## Exact families
 
@@ -153,7 +152,7 @@ native primitive class MethodFamily<S, P> where P |= Protocol {
   native methods -> PositionalPack<DynamicMethod>
   /// Typed lookup of one captured implementation. Never needs a holder check
   /// (S <: owner <: holder, MTH-HOLDER-BOUND).
-  native methodFor<Sel: Selector>(_ selector: Sel) -> Method<S, Sel> where P |= Responds<Sel>
+  native methodFor<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel) -> Method<S, Sel, A> where P |= Responds<Sel>
   /// Never checks the receiver (FAM-OWNER-BOUND).
   native bind(_ receiver: S) -> BoundMethodFamily<P>
 }
@@ -168,25 +167,57 @@ native primitive class BoundMethodFamily<P> is Function where P |= Protocol {
 type BoundMethod<H, Sel: Selector> = BoundMethodFamily<Pick<H, SelectorPattern.exactly(Sel)>>
 ```
 
-`>>` is declaration-level. It is typed on the metaclass, takes a static class
-operand and a literal pattern, and its result is a compile-time constant:
+`Behavior#>>` is one `final const intrinsic native` member
+([final-members.md](final-members.md)). The compiler folds and refines a static use, and
+everything else runs the runtime route:
 
 ```telos
-impl<C> Meta<C> {
+native primitive class Behavior is Object {
   /// Always a snapshot family. An exact selector gives a one-entry family.
-  /// The receiver must be a static class value, so owner == C.
-  const >><Pat: SelectorPattern>(_ pattern: Pat) -> MethodFamily<C, Pick<C, Pat>>
+  final const intrinsic native >>(_ pattern: SelectorPattern) -> AnyMethodFamily
 }
 
-const routes = Router >> #route(...)                    // constant
-const one = Shape >> #render(_)                         // one-entry MethodFamily (SEL-LITERAL-LIFT)
+/// Top of every snapshot. Inspectable through `methods`, but not bindable.
+type AnyMethodFamily = MethodFamily<Never, protocol {}>
 
-// A runtime class (someClass: Meta<Shape>, maybe a Circle) goes through checked reflection:
+const routes = Router >> #route(...)    // MethodFamily<Router, Pick<Router, #route(...)>>; constant
+const one = Shape >> #render(_)         // one-entry MethodFamily (SEL-LITERAL-LIFT)
+
+let extract = |p: SelectorPattern| Shape >> p   // result: MethodFamily<Shape, protocol {}>
+let anyClass = someClass >> #render(...)        // AnyMethodFamily; someClass: Meta<Shape> may be a Circle
+let viaRef = &Shape.>>(_)                       // reference to the runtime route
+
+// A typed result from a runtime class still goes through checked reflection:
 let fam = someClass.methodFamily<Circle, Pick<Circle, #render(...)>>(matching: .Pattern(#render(...)))
 let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pattern(#render(...)), on: shape)
 ```
 
-- **FAM-SPEC-UNIFORM.** `>>` has one return type. Its result is always a
+- **BEH-SHIFT-REFINE.** The declared result is the top, and each static operand refines it.
+  `>>` has one arm (ROUTE-KINDS), and each refinement is a subtype of the declared result
+  (FAM-VARIANCE):
+
+  | Receiver | Pattern | Result |
+  |---|---|---|
+  | static class `C` | static `Pat` | `MethodFamily<C, Pick<C, Pat>>`, constant |
+  | static class `C` | runtime | `MethodFamily<C, protocol {}>` |
+  | any other class value | static or runtime | `AnyMethodFamily` |
+
+- **BEH-SHIFT-AGREE.** A folded result and the runtime route capture the same snapshot for
+  the same operands (FIN-INTRINSIC-AGREE).
+- **BEH-SHIFT-PATTERN-ONLY.** The runtime route takes a `SelectorPattern` value only.
+  - A runtime `Selector` needs `SelectorPattern.exactly(s)`.
+  - A `Symbol` isn't decoded at runtime. In `dyn >> #x`, the receiver is unknown, so the
+    literal stays a `Symbol` and fails the boundary check. Write
+    `dyn >> (#x as SelectorPattern)` ([conversions.md](conversions.md)).
+- **BEH-SHIFT-ABSENT.** A static exact selector missing from `C` is a compile error
+  (FAM-EXACT-PRESENT). At runtime it gives an empty family.
+- **BEH-SHIFT-DYNAMIC.** `dyn >> y` is an ordinary send, because `dyn` may not be a class.
+  When it holds a class, the send reaches the runtime route.
+- **BEH-SHIFT-AUTHORITY.** The result carries the authority of the module that wrote the
+  `>>`, and a reference `&Shape.>>(_)` uses the module that created the reference
+  (FAM-AUTHORITY-CAPTURED).
+
+- **FAM-SPEC-UNIFORM.** `>>` has one declared return type. Its result is always a
   `MethodFamily`, whether the argument is an exact selector or a pattern:
   - exact is the one-entry case;
   - a single `Method` comes from `Meta<C>#method(_:)` or from
@@ -202,7 +233,8 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
   - conditional members that hold (SURF-CONDITIONAL).
 
   Overrides are resolved as seen from the owner.
-- **FAM-SNAPSHOT-FROZEN.** Activation never dispatches. It calls the captured
+- **FAM-SNAPSHOT-FROZEN.** Activation never dispatches on the receiver's class,
+  though it selects among frozen arms (ROUTE-SNAPSHOT). It calls the captured
   implementation, even on an instance of a subclass that overrides it.
 - **FAM-OWNER-BOUND.** In `MethodFamily<S, P>`, `S` is always a subtype of
   `owner`.
@@ -210,9 +242,9 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
     `r: S` satisfies `r <: owner`.
   - **Contravariance in `S` is sound,** because narrowing `S` preserves the
     bound.
-  - **Construction:** `>>` establishes the bound by construction (owner is the
-    static `C`). Reflective construction checks it once, at creation
-    ([reflection.md](reflection.md)).
+  - **Construction:** `>>` establishes the bound by construction: the owner is the
+    static `C`, or `S` is `Never` when the class isn't static. Reflective construction
+    checks it once, at creation ([reflection.md](reflection.md)).
   - **What it prevents:** binding `Circle#area` to a `Square`. A snapshot
     taken from `Circle` can only be typed `MethodFamily<S, …>` with
     `S <: Circle`.
@@ -228,7 +260,7 @@ The same typing applies to `Family<P>`, `BoundMethodFamily<P>` and, after
 
 | Syntax | Kind | Typing |
 |---|---|---|
-| `f(args)` | Method | `P \|= Accepts<sel, G>`; result `ResultAt<P, sel, G>` |
+| `f(args)` | Method | `P \|= Applies<sel, G, A>`; result `ResultFor<P, sel, G, A>` |
 | `f.get()` | Getter | the fragment's getter route |
 | `f.set(value)` | Setter | the setter route; the result is `Unit` |
 | `f[args]` | SubscriptGet | the subscript-get route |
@@ -274,9 +306,15 @@ target method's own labels.
 | FAM-TYPED-NO-MISS | typed virtual activations never reach dNU |
 | FAM-NO-RECEIVER | no family exposes its receiver |
 | FAM-UNBOUND-AS-FUNCTION | a single-entry unbound family is a function that takes the receiver first |
+| BEH-SHIFT-REFINE | static `>>` operands refine the declared top result |
+| BEH-SHIFT-AGREE | folded and runtime `>>` capture the same snapshot |
+| BEH-SHIFT-PATTERN-ONLY | the runtime route takes `SelectorPattern` values only |
+| BEH-SHIFT-ABSENT | a static missing exact selector is an error; at runtime it gives an empty family |
+| BEH-SHIFT-DYNAMIC | `dyn >> y` is an ordinary send |
+| BEH-SHIFT-AUTHORITY | `>>` results carry the writing module's authority |
 | FAM-SPEC-UNIFORM | `>>` always returns `MethodFamily`; exact selectors give one-entry families |
 | FAM-SNAPSHOT-EFFECTIVE | snapshots capture effective implementations as seen from the owner |
-| FAM-SNAPSHOT-FROZEN | exact families never dispatch |
+| FAM-SNAPSHOT-FROZEN | exact families never dispatch on the receiver's class |
 | FAM-OWNER-BOUND | `S <: owner` in `MethodFamily<S, P>`; established at construction, so `bind` never checks |
 | FAM-VARIANCE | families are covariant in the fragment and contravariant in the unbound receiver type |
 | FAM-ACTIVATION-KIND-EXPLICIT | the activation kind comes from syntax |

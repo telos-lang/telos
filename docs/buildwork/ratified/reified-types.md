@@ -22,7 +22,8 @@ subtype relation the checker uses, and never answers "unknown".
   inferred. They never change afterwards. A `None` built where
   `Option<Int>` is expected records `Option<Int>::None`.
 - **REIFY-CALLABLE.** Functions, closures, bound methods, families and
-  `Proceed` carry their callable type, generic parameters included.
+  `Proceed` carry their callable type, generic parameters included. A family's
+  type may be a route set ([route-sets.md](route-sets.md)); a closure's never is.
 - **REIFY-FRAME.** A generic method's frame carries its type arguments. Inside
   the body, each type parameter has a ground descriptor:
   `TypeDescriptor.reflect<T>()`.
@@ -43,6 +44,8 @@ intrinsic data TypeDescriptor {
   Tuple(_ elements: PositionalPack<TypeDescriptor>)
   Record(_ row: RecordRowDescriptor)
   Callable(_ signature: CallableSignature)
+  Routes(_ arms: PositionalPack<CallableSignature>)   // two or more arms (ROUTE-DESC-ONE)
+  Intersection(_ members: PositionalPack<TypeDescriptor>)   // two or more members, normalized
   Surface(_ surface: SurfaceDescriptor)
   Union(_ members: PositionalPack<TypeDescriptor>)
   Singleton(_ value: Any)                    // static type-level values, such as selector singletons
@@ -67,6 +70,11 @@ impl TypeDescriptor {
 `TypeConstructor` is the interned handle of a nominal declaration (a class,
 `data` type or trait), together with its declared parameters, their variance
 and their bounds.
+
+- **REIFY-TOP.** `TypeDescriptor.reflect<Any>() == TypeDescriptor::Top`.
+- **REIFY-BOTTOM.** `TypeDescriptor.reflect<Never>() == TypeDescriptor::Bottom`. This
+  describes `Never` and doesn't define it (NEVER-NOT-ALIAS,
+  [type-forms.md](type-forms.md)).
 
 ## One relation
 
@@ -120,4 +128,4 @@ and their bounds.
   A non-generic instance's type is its class, so it stores nothing extra.
 - Inline caches for generic receivers key on the `TypeId`. For non-generic
   receivers the class is the `TypeId`.
-- `<:` and `TypeTest` results are memoized per `TypeId` pair.
+- `<:` and membership results are memoized per `TypeId` pair.

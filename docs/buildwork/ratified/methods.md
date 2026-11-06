@@ -15,7 +15,8 @@ also carries the reflective metadata of a declaration.
 /// Concrete implementation of selector `Sel`, typed against receiver type `H`.
 /// `holder` is the class that declares the implementation.
 /// MTH-HOLDER-BOUND: H <: holder. Contravariant in H.
-native primitive class Method<H, Sel: Selector> where H |= Responds<Sel> {
+/// One arm (ROUTE-METHOD-ARM). `A` is that arm's exact pack, and may be omitted on a one-arm selector.
+native primitive class Method<H, Sel: Selector, A: CompletePack<Type>> where H |= Responds<Sel> {
   const selector -> Selector { Sel }
   native holder -> TypeDescriptor
   native signature -> CallableSignature
@@ -25,9 +26,9 @@ native primitive class Method<H, Sel: Selector> where H |= Responds<Sel> {
 
   /// Exact-entry invocation (MTH-EXACT-ENTRY): runs this implementation and never dispatches.
   /// Never checks the receiver (MTH-HOLDER-BOUND).
-  native invokeOn<G: PositionalPack<Type>>(_ receiver: H, ***arguments: ArgsAt<H, Sel, G>)
-    -> ResultAt<H, Sel, G>
-    where H |= Accepts<Sel, G>
+  native invokeOn<G: PositionalPack<Type>>(_ receiver: H, ***arguments: A)
+    -> ResultFor<H, Sel, G, A>
+    where H |= Applies<Sel, G, A>
 
   /// Never checks the receiver (MTH-HOLDER-BOUND).
   native bind(_ receiver: H) -> BoundMethod<H, Sel>
@@ -55,7 +56,7 @@ Acquisition:
 impl<C> Meta<C> {
   /// Effective implementation of `Sel` as seen from this class. The receiver must be
   /// a static class value, so the holder is C or an ancestor of C.
-  const method<Sel: Selector>(_ selector: Sel) -> Method<C, Sel> where C |= Responds<Sel>
+  const method<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel) -> Method<C, Sel, A> where C |= Responds<Sel>
 }
 
 const area = Circle.method(#area)                // Method<Circle, #area>; constant
@@ -78,7 +79,7 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
     - `DynamicMethod#typed<H, Sel>()`: checks `H <: holder` once, at conversion.
   - `Method` is contravariant in `H`, which preserves the bound.
 - **MTH-GENERIC.** A generic implementation is instantiated per invocation:
-  `G` is inferred, and `H |= Accepts<Sel, G>` is checked as for a send.
+  `G` is inferred, and `H |= Applies<Sel, G, A>` is checked as for a send.
 - **MTH-TYPED-ATTRIBUTES.** `attributes<A>()` replaces the `Dynamic`
   `attributes` and `attributesOfType(_:)`. `Behavior` gets the same member.
   Attributes are also how members are discovered, as patterns can't select by
@@ -105,7 +106,7 @@ native primitive class DynamicMethod {
   native kind -> ImplementationKind
   native attributes<A>() -> PositionalPack<A>
   /// Checked conversion: succeeds when H <: holder and Sel equals `selector` (MTH-HOLDER-BOUND).
-  native typed<H, Sel: Selector>() -> Result<Method<H, Sel>, TypeError> where H |= Responds<Sel>
+  native typed<H, Sel: Selector, A: CompletePack<Type>>() -> Result<Method<H, Sel, A>, TypeError> where H |= Responds<Sel>
   /// Erased exact invocation, checked like a Dynamic send: holder check, entry check, result check.
   /// AnyMessage is the case A = Pack<***: Any>, R = Any.
   native invoke<A: CompletePack<Type>, R>(_ message: Message<A, R>, on receiver: Any) -> R
@@ -115,7 +116,11 @@ native primitive class DynamicMethod {
 intrinsic data MethodTable internal(entries: PositionalPack<DynamicMethod>)
 
 impl MethodTable {
-  native lookup(_ selector: Selector) -> Option<DynamicMethod>
+  /// All arms for a selector, in canonical order; empty when absent.
+  native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>
+  /// The arm a send with these reified argument types would run.
+  native resolve(_ selector: Selector, for arguments: PositionalPack<TypeDescriptor>)
+    -> Option<DynamicMethod>
   const count -> Int { entries.count }
 }
 ```

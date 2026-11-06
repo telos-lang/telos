@@ -44,7 +44,7 @@ Any                                  answers the universal protocol
   `native primitive class Any` replaces `intrinsic data Any` in
   `typing/types.telos`, and `TypeDescriptor::Top` still denotes it. `Object`'s
   superclass becomes `Any`, and `Any class`'s superclass is `Class`. `Never`
-  stays a classifier with no instances.
+  stays a classifier with no instances (NEVER-INTRINSIC, [type-forms.md](type-forms.md)).
 - **TOWER-STRATA.** Only the kernel declares direct subclasses of `Any`: in this
   proposal,
   `Object` and `Value`. As types, `Any = Object ⊎ Value` and
@@ -70,7 +70,8 @@ Account class →                         Object class → Any class → Class �
 ## Identity
 
 - **VALUE-EGAL.** `===` holds exactly when no operation can tell its operands
-  apart. It can't be overridden.
+  apart. It is a `final intrinsic` member of `Any`, so it can't be overridden and
+  has no runtime method (FIN-INTRINSIC, [final-members.md](final-members.md)).
 
   ```text
   x === y  ⟺  stratum(x) = stratum(y) ∧
@@ -114,9 +115,8 @@ native primitive class Data is Value {
   components, after type-argument substitution, are the value's complete state.
   - Covered: ordinary, `native` and `intrinsic` products and sums, including
     `Tuple`, `Record`, `Pack`, the descriptors and errors.
-  - Not covered: `Any`, `Never`, and the classifier forms in
-    `typing/types.telos` (`TypeForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`).
-    These declare no components while their values vary. Probe 06 places them.
+  - Not applicable: `Any` is a class, and `Never` and the other type forms are
+    `intrinsic type`, not `data` (FORM-NOT-DATA, [type-forms.md](type-forms.md)).
 - **DATA-TRANSPARENT.** Transparent means no hidden state, not public components.
   `data Rational private(…)` is `Data`, so opaque user values need no category of
   their own.
@@ -153,7 +153,8 @@ The proposed `Object` surface splits as follows:
 
 | Members | Home |
 |---|---|
-| `class`, `toString`, `==`, `!=`, `===`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor`, `is`, `name` | `Any` |
+| `class`, `toString`, `==`, `!=`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor`, `name` | `Any` |
+| `is`, `===` | `Any`, as `final intrinsic` facades with no runtime method (FIN-INTRINSIC, [final-members.md](final-members.md)) |
 | `class=(_)`, `identityHash`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
 | `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, [core-traits.md](core-traits.md)) |
 | `hash` | `Hash` (HASH-NOT-UNIVERSAL). It stays on `Any` until surfaces land. |
@@ -170,10 +171,11 @@ The proposed `Object` surface splits as follows:
   `Enum`. Re-parent `Object`, `Number`, `String` and `Symbol`.
 - `telos-core/src/vm/data.rs:27`: product classes take `Data` as their parent.
 - `packages/universe/src/object/object.telos` and `typing/types.telos`: apply the
-  surface split and the `Any` change.
+  surface split and the `Any` change. See
+  [final-members.md](final-members.md#implementation) for `is` and `===`.
 - Annotations that use `Object` to mean "anything" become `Any`.
 - Regenerate `artifacts/universe.telosc`.
-- Check `TypeDescriptor::Top` and `Testable` against the class `Any`.
+- Check `TypeDescriptor::Top` and `TestOf` against the class `Any`.
 - Add a stratum bit to the class descriptor. Immediates answer by tag.
 - Gate on `scripts/bench.sh vm` and the Wren comparison benchmarks, because
   lookup chains get longer.

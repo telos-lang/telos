@@ -139,8 +139,9 @@ What `T::Surface` projects for each kind of type:
   `List<Int>::Surface` has `sum` when `Int |= Add + Zero`; `List<String>::Surface`
   doesn't have it.
   - Only impls visible to the viewing module contribute.
-  - Coherence guarantees at most one contributing impl per selector, so the
-    surface has a single answer.
+  - Coherence guarantees at most one contributing impl per arm pack
+    (ROUTE-COHERENT, [route-sets.md](route-sets.md)), so the surface has a
+    single answer.
 - **SURF-ACCESS-RELATIVE.** A surface is computed relative to the viewing
   module. Inaccessible members are absent, never present-but-failing.
 - **SURF-REIFIED-AGREES.** For a ground type `T`, the runtime
@@ -162,6 +163,9 @@ What `T::Surface` projects for each kind of type:
     nominal surface is still a subtype of a protocol that requires that entry.
   - `Pick` and `Omit` preserve the flag.
   - Protocol forms can't declare the flag (PROT-NO-FINAL).
+  - Bodyless `final intrinsic` members project no entry (FIN-INTRINSIC-ABSENT,
+    [final-members.md](final-members.md)). `Behavior#>>` has a runtime route, so it projects
+    an ordinary final entry (FIN-INTRINSIC-NATIVE).
 - **SURF-SACRED.** Whether an entry is sacred (non-routable) is decided by its
   selector alone, so sacred entries need no flag.
 - **SURF-MAP-SKIPS.** `MapResults` and `MapArguments` rebuild only entries
@@ -175,9 +179,8 @@ What `T::Surface` projects for each kind of type:
   - if `Q` is exact, `P` has no entries beyond `Q`'s and is exact itself.
 - **SURF-ROUTE-VARIANCE.** Routes compare by callable subtyping: parameters
   contravariant, results covariant. Generic routes compare under alpha-renamed
-  binders with bounds contravariant. An erased generic route is also a subtype of a
-  monomorphic route that one instantiation satisfies (WIT-SURFACE,
-  [core-traits.md](core-traits.md)).
+  binders with bounds contravariant. Route sets compare by ROUTE-SUB
+  ([route-sets.md](route-sets.md)).
 - **SURF-OPTIONAL-SOUND.** An optional entry `sel?` in `Q` is satisfied when
   either:
   - `P` has `sel`, required or optional, with a route that is a subtype; or
@@ -199,9 +202,16 @@ intrinsic trait Understands<Sel: Selector> { type Route }
 
 /// Compiler-derived: S |= Understands<Sel>, and G instantiates that route
 /// (G's arity matches the route's generic parameters and each argument meets its bound).
-/// Route is the instantiated, monomorphic callable type. For a monomorphic
-/// route, G is the empty pack.
+/// Route is the instantiated callable type: monomorphic for one arm, an intersection
+/// for a route set, and it conforms to CallShape only for one arm (ROUTE-ACCEPTS).
+/// For a monomorphic route, G is the empty pack.
 intrinsic trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
+  type Route
+}
+
+/// Compiler-derived: S's route set for Sel at G covers pack A (ROUTE-COVER). Route has
+/// Arguments == A and Result == the ROUTE-RESULT type.
+intrinsic trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
   type Route |= CallShape
 }
 ```
@@ -222,24 +232,27 @@ its type arguments) into a single type. Handlers that range over every route
 of a surface then need one type parameter instead of two.
 
 ```telos
-/// Opaque key type: the route of `S` for selector `Sel` at type arguments `G`.
-/// Well-formed only when S |= Accepts<Sel, G>.
-intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>>
+/// Opaque key type: the route of `S` for selector `Sel` at type arguments `G` and pack `A`.
+/// Well-formed only when S |= Applies<Sel, G, A>.
+intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
 
-/// Compiler-derived: C |= Call<S> holds exactly for the key types CallKey<S, Sel, G>.
+/// Compiler-derived: C |= Call<S> holds exactly for the key types CallKey<S, Sel, G, A>.
 intrinsic trait Call<S> {
   type Sel: Selector
   type Generics: PositionalPack<Type>
-  type Arguments: CompletePack<Type>     // = ArgsAt<S, Sel, Generics>
-  type Result                            // = ResultAt<S, Sel, Generics>
+  type Pack: CompletePack<Type>          // A
+  type Arguments: CompletePack<Type>     // == Pack
+  type Result                            // = ResultFor<S, Sel, Generics, Pack>
 }
 
 /// Compiler-derived refinement: keys of entries that are neither final nor sacred.
 /// These are the only keys a proxy stub passes to a handler.
 intrinsic trait Intercepted<S> |= Call<S> {}
 
-/// The same route, keyed against another surface (used by transformers).
-type Rekey<C, T> = CallKey<T, C::Sel, C::Generics>
+/// The corresponding route, keyed against another surface (used by transformers).
+/// Follows arm correspondence on mapped surfaces (ROUTE-REKEY); otherwise it is
+/// CallKey<T, C::Sel, C::Generics, C::Pack>.
+intrinsic type Rekey<C, T>
 ```
 
 - **SURF-MAP-REKEY.** For `C |= Intercepted<S>`, these equations hold:
@@ -255,12 +268,14 @@ type Rekey<C, T> = CallKey<T, C::Sel, C::Generics>
   abstract. They hold only for `Intercepted` keys, because SURF-MAP-SKIPS
   leaves every other entry unmapped.
 
-- **CALL-KEY-UNIQUE.** Each `(S, Sel, G)` with `S |= Accepts<Sel, G>` has
-  exactly one key type, and every key type comes from such a triple.
+- **CALL-KEY-UNIQUE.** Each `(S, Sel, G, A)` with `S |= Applies<Sel, G, A>` has
+  exactly one key type, and every key type comes from such a tuple.
 - **CALL-MATCH-REFINES.** In an arm of `match C::Sel { #render(_, debug) => … }`
-  the checker adds the equation `C == CallKey<S, #render(_, debug), C::Generics>`.
-  If that route is monomorphic, it also adds `C::Generics == ()`. Then
-  `C::Arguments` and `C::Result` reduce to the route's types.
+  the checker adds the equation `C::Sel == #render(_, debug)`.
+  If that selector has one arm, it also fixes `C::Pack`, and if that arm is
+  monomorphic, `C::Generics == ()`. Then `C::Arguments` and `C::Result` reduce to
+  the route's types. A multi-arm selector refines further with `match C::Arguments`
+  (ROUTE-KEY-MATCH).
 - Users rarely name keys. They're inferred at typed `perform` sites and
   supplied by proxy stubs.
 
@@ -278,6 +293,11 @@ type ResultOf<S, Sel: Selector> = <S as Accepts<Sel, ()>>::Route::Result
 type RouteAt<S, Sel: Selector, G: PositionalPack<Type>>  = <S as Accepts<Sel, G>>::Route
 type ArgsAt<S, Sel: Selector, G: PositionalPack<Type>>   = RouteAt<S, Sel, G>::Arguments
 type ResultAt<S, Sel: Selector, G: PositionalPack<Type>> = RouteAt<S, Sel, G>::Result
+
+type RouteFor<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+  = <S as Applies<Sel, G, A>>::Route
+type ResultFor<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+  = RouteFor<S, Sel, G, A>::Result
 
 type Pick<S, P: SelectorPattern>     = S::Surface::Pick<P>
 type Omit<S, P: SelectorPattern>     = S::Surface::Omit<P>
@@ -308,12 +328,14 @@ For `x.m(args)` with `x: T`:
    - otherwise the send is a compile error (DSP-UNPROVEN-REJECTED).
 3. If the route is generic, infer `G` from the arguments and the expected
    type, the way generic calls are inferred. Then require `T |= Accepts<sel, G>`.
+   A multi-arm route also requires coverage (ROUTE-COVER), and the send is typed by
+   `RouteFor<T, sel, G, A>`, where `A` is the static argument pack.
 4. Type the send by `RouteAt<T, sel, G>`.
 
 - **SURF-TYPING-MATCHES-DISPATCH.** These steps are the dispatch phases, so
   static typing and runtime dispatch cannot disagree.
 - Every reified `G` is recorded in the send site's constant
-  ([typed-dispatch.md](typed-dispatch.md)). An erased `G` is not (WIT-ERASED-NO-SITE).
+  ([typed-dispatch.md](typed-dispatch.md)).
 
 Narrowing for optional entries:
 
@@ -344,6 +366,6 @@ x.flush?()                                 // optional send; the result is Optio
 | SURF-MAP-SKIPS | `MapResults` and `MapArguments` leave final and sacred entries unchanged |
 | SURF-MAP-REKEY | for `Intercepted` keys, a mapped surface's route reduces to `F` applied to the original |
 | SURF-DERIVED-ONLY | `Responds`, `Understands`, `Accepts`, `Call`, `Intercepted`, `CallShape`, `Behavioral` and `Protocol` have no user impls |
-| CALL-KEY-UNIQUE | one key type per instantiated route |
-| CALL-MATCH-REFINES | matching on `C::Sel` refines the key, and fixes `Generics` for monomorphic routes |
+| CALL-KEY-UNIQUE | one key type per `(S, Sel, G, A)` |
+| CALL-MATCH-REFINES | matching on `C::Sel` refines the selector, and fixes `Pack` and `Generics` when the selector has one monomorphic arm |
 | SURF-TYPING-MATCHES-DISPATCH | send typing follows dispatch phase order |

@@ -1,7 +1,7 @@
 # Selectors as data
 
-Status: ratified within the future proposal on 2026-11-04 (G2, layer L1). Proposes
-replacing the native `Selector` and `SelectorPattern` classes in
+Status: ratified within the future proposal on 2026-11-04 (G2, layer L1), literal forms
+revised 2026-11-06. Proposes replacing the native `Selector` and `SelectorPattern` classes in
 `packages/universe/src/reflection/selector.telos`.
 
 ## Selector
@@ -138,7 +138,46 @@ impl SelectorPattern {
   `SelectorPattern` is expected elaborates to `SelectorPattern.exactly(sel)`.
   This happens statically, as a type-level singleton, as well as for values.
   So `Shape >> #render(_)` and `Pick<S, #render(_)>` need no explicit
-  conversion.
+  conversion. A literal's type at other sites follows the Symbol rules in
+  [conversions.md](conversions.md).
 - **SEL-MATCH-REFINES.** `match Sel { #render(_, debug) => … }` adds the
   equation `Sel == #render(_, debug)` in that arm. Projections that mention
   `Sel` reduce under it.
+- **SEL-GETTER-LITERAL.** `#move` denotes the getter `move`. It doesn't identify a
+  family. `#move...` is the whole family for the base.
+- **SEL-ACCESSOR-LITERAL.** `#name=` is a pattern admitting the getter and the setter of
+  `name`, matching `&object.name=`. `#[...]=` is likewise a subscript accessor pattern.
+- **SEL-SETTER-FORMS.** After `name=`, the only legal continuation is `(_)`, which gives
+  the exact setter. Anything else ends the accessor pattern, so `#name=...` is not a form.
+- **SEL-ACCESSOR-SPLIT.** In a type-argument list, `=>` and `=>>` after a selector split
+  into `=` and the closing brackets, so `Pick<S, #name=>` parses. Elsewhere the token stays
+  whole, so a match arm `#name=> x` is the getter pattern and an arrow. An accessor pattern
+  in an arm needs a space.
+
+## Implementation
+
+These land with step 4.
+
+| Location | Work |
+|---|---|
+| `telos-ast/src/parser.rs:10965-10980` | Remove `#name=...`, and accept `#name=` as `NamedAccessors`, sharing the `&object.name=` path. |
+| `telos-ast/src/parser.rs:10876` | Accept `#[...]=`, as the reference path does. |
+| `telos-ast/src/parser.rs:630` | SEL-ACCESSOR-SPLIT, next to the existing `>>` and `>=` splits. |
+| `telos-common/src/selector.rs:340-345` | Remove the `{name}=...` encoding. |
+| `telos-ast/tests/lexer.rs:462`, `telos-ast/tests/family_selector_syntax.rs:380`, lexer snapshot | Drop `#name=...`. |
+| `telos-ast/src/ast.rs:3362` | Correct the stale comment that says `#move` identifies a family. |
+
+## Proposed amendments if adopted
+
+| Target | Change |
+|---|---|
+| `docs/specs/callables/selectors.md:747-790` | State SEL-GETTER-LITERAL and SEL-ACCESSOR-LITERAL for `#` literals, which the parser rejects today. |
+
+## To confirm
+
+These come from static reading, and nothing has been run.
+
+| Finding | Source |
+|---|---|
+| The lexer emits one token for `=>` and one for `=>>` in type lists, as SEL-ACCESSOR-SPLIT assumes. | `telos-ast/src/lexer.rs`, `telos-ast/src/parser.rs:630` |
+| `text.strip_suffix('=')` also matches operator text such as `<=` in `SelectorPattern.parse`. | `telos-common/src/selector.rs:510` |

@@ -13,6 +13,7 @@ boundary. No path delivers a value of the wrong type.
 |---|---|---|---|
 | Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
 | Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
+| Selecting | proven send to a multi-arm set ([route-sets.md](route-sets.md)) | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
 | Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | one cached verdict per (receiver `TypeId`, send site) |
 
 Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
@@ -27,9 +28,9 @@ Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
   - a generic override has the same number of type parameters, with bounds
     contravariant.
 
-  Anything else is a compile error. The one exception: an `impl` witness with
-  `erased` type parameters may satisfy a monomorphic requirement (WIT-INSTANCE,
-  [core-traits.md](core-traits.md)).
+  Anything else is a compile error. Route sets apply this through
+  ROUTE-OVERRIDE-SUB ([route-sets.md](route-sets.md)), where a marked `overload`
+  arm may narrow a parameter.
 - **DSP-MUTABLE-INVARIANT.** A mutable component's type is invariant across
   overrides, because its getter is covariant and its setter contravariant.
 - Generic classes compose with declared constructor variance. A type
@@ -47,7 +48,7 @@ knows: the selector, the route's type arguments `G`, the argument pack type
   contributes `Any`.
 - `R` is `Any` when the result is unused, is used as a receiver, or the caller
   is dynamic.
-- `G` is empty for monomorphic routes, for erased routes (WIT-ERASED-NO-SITE), and
+- `G` is empty for monomorphic routes and
   for Dynamic sends, whose type arguments are fixed at entry
   (DSP-DYNAMIC-GENERIC-INFER).
 - The constant is a VM detail, not a Telos type. Telos code sees it through
@@ -214,7 +215,7 @@ checking wrappers and no deferred re-checks.
 
 | ID | Statement |
 |---|---|
-| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity equal, except erased witnesses (WIT-INSTANCE) |
+| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity equal; route sets through ROUTE-OVERRIDE-SUB |
 | DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
 | DSP-UNPROVEN-REJECTED | a static send of a selector not in `S::Surface` is a compile error, regardless of dNU |
 | MSG-CALLER-TYPED | VM-built messages carry their send site's `A` and `R`; upcasting loses only static information |
