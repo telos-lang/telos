@@ -9,19 +9,37 @@ for legacy implementation namespaces.
 The language reserves these declaration keywords:
 
 ```text
-native foreign intrinsic private protected module package internal primitive const
+native foreign intrinsic private protected module package internal primitive const final
 ```
 
 There is no `public` keyword. A declaration without a visibility modifier is
 `Public`.
 
-At most one visibility modifier, at most one `const` evaluation modifier, at
-most one implementation modifier, and one `primitive` classification modifier
-may precede a declaration. `native`, `foreign`, and `intrinsic` are mutually
-exclusive implementation modifiers. The authored order is canonical: visibility,
-then `const`, then implementation, then `primitive` (e.g. `internal native
-primitive`, `private const fn`, `const native primitive`; not
-`native internal primitive`, `native const`, or `primitive native`).
+At most one visibility modifier, one `final` modifier, one `const` evaluation
+modifier, one runtime implementation modifier, and one `primitive`
+classification modifier may precede a declaration. `native` and `foreign` are
+mutually exclusive runtime implementation modifiers. `intrinsic` records
+compiler ownership independently and may accompany `native` only where the
+owning member specification permits both. The canonical order is visibility,
+`final`, `const`, `intrinsic`, runtime implementation, then `primitive`; for
+example, `internal final const intrinsic native primitive`. Other orders,
+including `native internal primitive`, `native const`, and `primitive native`,
+are rejected.
+
+`final` is a member modifier. It is admitted on methods, getters, setters, and
+index accessors in class, trait, and implementation member contexts. A trait
+member may be final only when it provides behavior; a bodyless requirement
+cannot be final unless it is an explicitly compiler-owned intrinsic. A final
+member cannot be replaced by a subclass declaration, an inherent implementation,
+or a conformance witness. Visibility does not weaken this restriction. Finality
+does not make the containing class final.
+
+`intrinsic` and `native` retain separate meanings. An intrinsic member's
+compiler-owned operation may have a native runtime route when its owning
+specification admits both. In that form, both compiler lowering and ordinary
+runtime dispatch use the same declared member identity, while the runtime
+implementation is native. Other implementation-origin rules remain specific
+to the declaration category.
 
 `const` on a callable declaration (a module function, a method of `data` or an
 enum, or a class-side method) is the static-call contract of
@@ -31,9 +49,8 @@ and the body is published to dependents. `const native` is legal only in the
 canonical Universe project and only for an operation with a registered static
 implementation. `const` on a class instance method is
 `const.no-static-receiver`. A `const` binding (`const x = e`) is a binding form,
-not this modifier ([Bindings and Fields](bindings-and-fields.md)). `primitive` requires
-`native`. The normalized products remain orthogonal after parsing, but
-noncanonical source permutations are rejected.
+not this modifier ([Bindings and Fields](bindings-and-fields.md)). `primitive`
+requires `native`. The normalized products remain orthogonal after parsing.
 
 The modifier slots remain distinct: visibility states access authority, `const` states the
 static-call contract, the implementation modifier states provenance, and the declaration

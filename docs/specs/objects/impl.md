@@ -132,6 +132,9 @@ impl Printable for User {
 It establishes a conformance rather than contributing an ordinary inherent fragment.
 
 The trait specification defines requirement satisfaction, witness selection, defaults, associated bindings, coherence, and conformance evidence.
+An implementation cannot supply a witness that replaces a final member of the
+trait or one of its supertraits. Finality rules are owned by
+[Source Declarations](../source-declarations.md).
 
 > **Impl-kind invariant**
 >

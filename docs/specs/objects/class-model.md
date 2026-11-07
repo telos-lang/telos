@@ -866,7 +866,7 @@ This specification does not introduce:
 - multiple inheritance;
 - runtime superclass mutation;
 - class reopening;
-- a general source `final` keyword;
+- a `final` modifier on class declarations; member finality is specified in [Source Declarations](../source-declarations.md);
 - path-dependent nested classes;
 - singleton-object exact types;
 - structural class identity;

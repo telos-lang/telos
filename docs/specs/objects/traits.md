@@ -193,6 +193,9 @@ It is type-checked in the abstract trait context, using abstract `Self`, the tra
 A conformance may select that default when no concrete witness supersedes it.
 
 Selecting the default does not copy the declaration into the target's inherent surface and does not change the default's semantic owner.
+When a provided trait member is final, a conformance cannot replace it with a
+witness body or an incompatible inherent member. The same rule applies through
+the trait's elaborated supertrait requirements.
 
 ```text
 trait requirement/default identity

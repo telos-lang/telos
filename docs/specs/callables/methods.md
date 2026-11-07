@@ -32,11 +32,13 @@ exact selector
 parameter shape
 implementation
 visibility
+finality
 lexical access authority
 lexical super anchor
 ```
 
 The representation of those properties is implementation-private, but their semantic effects are not.
+The source rules for final methods are owned by [Source Declarations](../source-declarations.md).
 
 ### Holder
 
