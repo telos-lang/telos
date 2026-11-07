@@ -154,7 +154,7 @@ fn test_generic_method_call_inference() {
     decls.insert(DeclarationTypeInfo {
         declaration: box_decl.clone(),
         form: box_form,
-        class_object_type: box_class_object,
+        class_object_type: Some(box_class_object),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

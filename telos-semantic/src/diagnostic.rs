@@ -88,6 +88,7 @@ pub enum DiagnosticCode {
     AnalysisBudgetExceeded,
     AnalysisInternalFailure,
     TypeRelationCycle,
+    SupertraitCycle,
     TypeAliasCycle,
     TypeSignatureCycle,
     CallableResultCycle,
@@ -201,6 +202,8 @@ pub enum DiagnosticCode {
     ProofRefinementNonRefiningAlias,
     /// A proof condition makes a branch unreachable.
     ProofConditionUnreachableBranch,
+    /// A member marked `final` cannot be overridden or redefined.
+    FinalMemberOverridden,
 }
 
 impl DiagnosticCode {
@@ -270,6 +273,7 @@ impl DiagnosticCode {
             Self::AnalysisBudgetExceeded => "analysis.budget_exceeded",
             Self::AnalysisInternalFailure => "analysis.internal_failure",
             Self::TypeRelationCycle => "type.relation.cycle",
+            Self::SupertraitCycle => "supertrait.cycle",
             Self::TypeAliasCycle => "type.alias.cycle",
             Self::TypeSignatureCycle => "type.signature.cycle",
             Self::CallableResultCycle => "callable.result.cycle",
@@ -371,6 +375,7 @@ impl DiagnosticCode {
             Self::ProofRefinementOpenRuntimeCondition => "proof.refinement.open_runtime_condition",
             Self::ProofRefinementNonRefiningAlias => "proof.refinement.non_refining_alias",
             Self::ProofConditionUnreachableBranch => "proof.condition.unreachable_branch",
+            Self::FinalMemberOverridden => "final.overridden",
         }
     }
 
@@ -445,6 +450,7 @@ impl DiagnosticCode {
             "analysis.budget_exceeded" => Self::AnalysisBudgetExceeded,
             "analysis.internal_failure" => Self::AnalysisInternalFailure,
             "type.relation.cycle" => Self::TypeRelationCycle,
+            "supertrait.cycle" => Self::SupertraitCycle,
             "type.alias.cycle" => Self::TypeAliasCycle,
             "type.signature.cycle" => Self::TypeSignatureCycle,
             "callable.result.cycle" => Self::CallableResultCycle,
@@ -546,6 +552,7 @@ impl DiagnosticCode {
             "proof.refinement.open_runtime_condition" => Self::ProofRefinementOpenRuntimeCondition,
             "proof.refinement.non_refining_alias" => Self::ProofRefinementNonRefiningAlias,
             "proof.condition.unreachable_branch" => Self::ProofConditionUnreachableBranch,
+            "final.overridden" => Self::FinalMemberOverridden,
             _ => return None,
         })
     }

@@ -2685,6 +2685,82 @@ fn type_lambda_expression_still_parses_after_projection_primary() {
 }
 
 #[test]
+fn bodyless_intrinsic_type_is_distinct_from_static_definitions() {
+    let program = parse_source("intrinsic type Never\nintrinsic type Form<T: Type>: Type\n", 0)
+        .expect("bodyless intrinsic type declarations should parse");
+    let Statement::TypeDefinition(never) = &program.statements[0] else { panic!("expected type declaration") };
+    assert!(matches!(&never.body, StaticDefinitionBody::Intrinsic { .. }));
+    let Statement::TypeDefinition(form) = &program.statements[1] else { panic!("expected type declaration") };
+    assert_eq!(form.parameters.len(), 1);
+    assert!(form.result_domain.is_some());
+    assert!(matches!(&form.body, StaticDefinitionBody::Intrinsic { .. }));
+
+    assert!(parse_source("type MissingBody\n", 0).is_err());
+    assert!(parse_source("native type MissingBody\n", 0).is_err());
+
+    let expression = parse_source("intrinsic type Unit = Tuple<>\n", 0).expect("existing intrinsic static definitions remain valid");
+    let Statement::TypeDefinition(unit) = &expression.statements[0] else { panic!("expected type declaration") };
+    assert!(matches!(&unit.body, StaticDefinitionBody::Expression(_)));
+}
+
+#[test]
+fn final_and_intrinsic_native_modifier_model() {
+    let program = parse_source(
+        "class A {\n    final ping() -> Int = 1\n    final const intrinsic native >>(other: Any) -> Any\n}\n\
+         trait B {\n    final native raise() -> Never\n}\n",
+        0,
+    )
+    .expect("valid final and intrinsic native members should parse");
+    assert_eq!(program.statements.len(), 2);
+
+    // Rejections
+    // 1. Duplicate final
+    assert!(parse_source("class A { final final ping() -> Int = 1 }\n", 0).is_err());
+    // 2. Order violation: native before final
+    assert!(parse_source("class A { native final ping() -> Int }\n", 0).is_err());
+    // 3. Illegal target: final class
+    assert!(parse_source("final class A {}\n", 0).is_err());
+    // 4. Illegal target: final top-level fn
+    assert!(parse_source("final fn foo() -> Int = 1\n", 0).is_err());
+    // 5. Missing body: final method in class without native or body
+    assert!(parse_source("class A { final ping() -> Int }\n", 0).is_err());
+    // 6. Missing body: final method in trait without native or body
+    assert!(parse_source("trait B { final ping() -> Int }\n", 0).is_err());
+}
+
+#[test]
+fn supertrait_syntax_parses_single_and_multiple() {
+    let program = parse_source(
+        "trait Error {}\n\
+         trait NetworkError |= Error {}\n\
+         trait Combined |= A + B + C {}\n\
+         trait Generic<T> |= Parent<T> where T |= Foo {}\n",
+        0,
+    )
+    .expect("valid supertrait declarations should parse");
+    assert_eq!(program.statements.len(), 4);
+
+    let Statement::Trait(t0) = &program.statements[0] else { panic!() };
+    assert!(t0.supertraits.is_empty());
+
+    let Statement::Trait(t1) = &program.statements[1] else { panic!() };
+    assert_eq!(t1.supertraits.len(), 1);
+
+    let Statement::Trait(t2) = &program.statements[2] else { panic!() };
+    assert_eq!(t2.supertraits.len(), 3);
+
+    let Statement::Trait(t3) = &program.statements[3] else { panic!() };
+    assert_eq!(t3.supertraits.len(), 1);
+    assert!(t3.where_clause.is_some());
+
+    // Rejections
+    // 1. Bare |= without trait name
+    assert!(parse_source("trait A |= {}\n", 0).is_err());
+    // 2. Trailing + after |=
+    assert!(parse_source("trait A |= B + {}\n", 0).is_err());
+}
+
+#[test]
 fn c4_static_definition_canonical_order_and_domains() {
     // N: Int
     let p = parse_source("type IsZero<N: Int>: Bool = N == 0\n", 0).expect("IsZero should parse");

@@ -17,6 +17,6 @@ intrinsic data Parameter(_ mode: BinderMode, _ element: Type)
 intrinsic data BinderMode { Single  Positional  Labeled  Complete  Fields }
 
 /// An earlier arrow parameter classified by `Type`, referenced by level.
-intrinsic data BoundType<L: Int>
+intrinsic type BoundType<L: Int>
 
 export Kind, Parameter, BinderMode, BoundType

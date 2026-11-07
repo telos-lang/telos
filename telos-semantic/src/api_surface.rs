@@ -2179,7 +2179,9 @@ pub fn build_api_surface(
                 crate::source_index::SourceDeclarationKind::Class => PortableApiSymbolKind::Class,
                 crate::source_index::SourceDeclarationKind::Trait => PortableApiSymbolKind::Trait,
                 crate::source_index::SourceDeclarationKind::Data | crate::source_index::SourceDeclarationKind::TypeData => PortableApiSymbolKind::Data,
-                crate::source_index::SourceDeclarationKind::TypeAlias => PortableApiSymbolKind::TypeAlias,
+                crate::source_index::SourceDeclarationKind::TypeAlias | crate::source_index::SourceDeclarationKind::IntrinsicType => {
+                    PortableApiSymbolKind::TypeAlias
+                }
             };
 
             let generics = snapshot

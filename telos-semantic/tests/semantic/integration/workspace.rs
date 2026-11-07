@@ -111,6 +111,68 @@ class Transformer<F: Type -> Type, T> {}
 }
 
 #[test]
+fn bodyless_intrinsic_types_publish_classless_nominal_declarations() {
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from("intrinsic type Opaque\nintrinsic type Form<T: Type>: Type\nclass Uses { value: Form<Int> }\n");
+    let parsed = telos_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
+
+    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic analysis");
+    assert!(!analysis.snapshot.has_errors(), "diagnostics: {:?}", analysis.snapshot.diagnostics);
+    let mut store = (*analysis.snapshot.store).clone();
+
+    for name in ["Opaque", "Form"] {
+        let declaration = DeclarationId::new(module.clone(), name.into());
+        let info = analysis.snapshot.declarations.get(&declaration).expect("canonical intrinsic type declaration");
+        assert_eq!(info.class_object_type, None, "{name} must not acquire a runtime class object");
+        assert_eq!(info.form, store.nominal_form(declaration.clone(), info.kind));
+        assert!(!analysis.snapshot.type_aliases.contains_key(&declaration));
+        assert!(!analysis.snapshot.static_definitions.contains_key(&declaration));
+    }
+
+    let form = analysis.snapshot.declarations.get(&DeclarationId::new(module, "Form".into())).unwrap();
+    let signature = form.generic_signature.as_ref().expect("generic intrinsic type signature");
+    assert_eq!(signature.parameters.len(), 1);
+    assert_eq!(store.type_parameter(signature.parameters[0]).name.as_ref(), "T");
+    assert_eq!(form.kind, store.arrow_kind_for_parameters(&signature.parameters, KindId::TYPE));
+}
+
+#[test]
+fn removing_bodyless_intrinsic_type_retires_its_semantic_and_source_products() {
+    let source = batch_source("/tmp/telos-bodyless-intrinsic-removal.telos");
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
+            source: source.clone(),
+            text: Arc::from("intrinsic type Form<T: Type>: Type\nclass Stable {}\n"),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("initial intrinsic type publication");
+    let module = first.snapshot.module_for_source(&source.source_id).cloned().expect("source module");
+    let form = DeclarationId::new(module.clone(), "Form".into());
+    let stable = DeclarationId::new(module.clone(), "Stable".into());
+    assert!(first.snapshot.declarations.get(&form).is_some());
+    assert!(first.snapshot.declarations.get(&stable).is_some());
+    assert!(first.snapshot.source_index.module(&module).unwrap().workspace_symbols().iter().any(|symbol| symbol.name.as_ref() == "Form"));
+
+    let removed = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
+            source,
+            text: Arc::from("class Stable {}\n"),
+            revision: SourceRevision(2),
+            recovered_program: None,
+        }])
+        .expect("intrinsic type removal publication");
+
+    assert!(removed.snapshot.declarations.get(&form).is_none(), "removed intrinsic declaration must leave the catalog");
+    assert!(removed.snapshot.declarations.get(&stable).is_some(), "unaffected nominal declaration must remain");
+    let module_index = removed.snapshot.source_index.module(&module).expect("updated source module");
+    assert!(module_index.structure.declaration_sources.get(&form).is_none());
+    assert!(!module_index.workspace_symbols().iter().any(|symbol| symbol.name.as_ref() == "Form"));
+}
+
+#[test]
 fn invalid_generic_kind_does_not_publish_ready_declaration_header() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from("class Broken<T: ?> {}\ndata BrokenData<T: ?>(_ value: T)\nclass Good<T> {}\ndata GoodData<T>(_ value: T)\n");

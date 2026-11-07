@@ -620,6 +620,7 @@ impl<'input> Lexer<'input> {
                 "foreign" => Token::Foreign,
                 "intrinsic" => Token::Intrinsic,
                 "primitive" => Token::Primitive,
+                "final" => Token::Final,
                 _ => Token::Identifier(slice.to_string()),
             });
         }

@@ -322,6 +322,8 @@ pub(crate) fn reconstruct_callable_signature(
         flow,
         lifecycle,
         static_call_contract: crate::artifact::import::import_static_call_contract(&record.static_call_contract),
+        is_final: false,
+        is_intrinsic: matches!(implementation, ImplementationKind::Intrinsic),
     })
 }
 

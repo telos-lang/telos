@@ -319,8 +319,15 @@ impl TypeReferenceTargetCollector<'_> {
             }
             #[allow(deprecated)]
             Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
-                let alias_bound = self.generic_parameters(bound, &alias.generic_parameters());
+                let alias_bound = if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                    self.generic_parameters_with_plain_binders(bound, &alias.generic_parameters(), true)
+                } else {
+                    self.generic_parameters(bound, &alias.generic_parameters())
+                };
                 self.where_clause(alias.where_clause.as_ref(), &alias_bound);
+                if let Some(telos_ast::ast::ClassifierSyntax::Form(annotation)) = &alias.result_domain {
+                    self.annotation(annotation, &alias_bound);
+                }
                 if let Some(body) = alias.type_form_body() {
                     self.annotation(body, &alias_bound);
                 }
@@ -1323,17 +1330,30 @@ impl SourceScopeBuilder<'_> {
             SourceSiteKind::Declaration(declaration.clone()),
         );
         self.index.register_target(site.clone(), SemanticTargetId::Declaration(declaration.clone()));
+        let kind = if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+            SourceDeclarationKind::IntrinsicType
+        } else {
+            SourceDeclarationKind::TypeAlias
+        };
         self.index.declaration_sources.insert(
             declaration.clone(),
             DeclarationSourceInfo {
                 id: declaration,
                 name: alias.name.clone().into(),
-                kind: SourceDeclarationKind::TypeAlias,
+                kind,
                 declaration_site: site,
                 name_range: alias.name_range,
                 declaration_range: alias.range,
             },
         );
+        for parameter in &alias.parameters {
+            if let Some(domain) = &parameter.domain {
+                self.visit_classifier_projection_targets(domain);
+            }
+        }
+        if let Some(result_domain) = &alias.result_domain {
+            self.visit_classifier_projection_targets(result_domain);
+        }
     }
 
     fn visit_sum_data(&mut self, _parent: SourceScopeId, data_def: &EnumDef) {

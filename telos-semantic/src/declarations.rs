@@ -38,7 +38,9 @@ pub struct DeclarationTypeInfo {
     pub declaration: DeclarationId,
     /// Bare/source declaration identity used by existing nominal consumers.
     pub form: TypeId,
-    pub class_object_type: TypeId,
+    /// Class-object projection for runtime class declarations. Compiler-owned
+    /// intrinsic type forms have no runtime class object.
+    pub class_object_type: Option<TypeId>,
     pub kind: KindId,
     /// Semantic application behavior and runtime/native ownership are sibling
     /// projections. Intrinsic application never has to infer its behavior from
@@ -210,6 +212,33 @@ impl NominalDeclarationHeader {
         }
     }
 
+    /// Builds a nominal intrinsic type form without creating a class-object
+    /// projection.
+    pub fn classless_intrinsic_type(
+        store: &mut TypeStore,
+        declaration: DeclarationId,
+        generic_signature: Option<GenericSignature>,
+        result_kind: KindId,
+    ) -> DeclarationTypeInfo {
+        let kind = generic_signature.as_ref().map_or(result_kind, |signature| {
+            store.arrow_kind_for_parameters(&signature.parameters, result_kind)
+        });
+        let form = store.nominal_form(declaration.clone(), kind);
+        let generic_binder_header = generic_signature
+            .as_ref()
+            .map(|signature| GenericBinderHeader::from_signature(store, signature));
+        DeclarationTypeInfo {
+            declaration,
+            form,
+            class_object_type: None,
+            kind,
+            binding: DeclarationTypeBinding::ordinary(),
+            generic_binder_header,
+            generic_signature,
+            supertype_template: None,
+        }
+    }
+
     pub fn into_type_info(self, supertype_template: Option<GenericSupertypeTemplate>) -> DeclarationTypeInfo {
         self.into_type_info_with_binding(supertype_template, DeclarationTypeBinding::ordinary())
     }
@@ -218,7 +247,7 @@ impl NominalDeclarationHeader {
         DeclarationTypeInfo {
             declaration: self.declaration,
             form: self.form,
-            class_object_type: self.class_object_type,
+            class_object_type: Some(self.class_object_type),
             kind: self.kind,
             binding,
             generic_binder_header: self.generic_binder_header,
@@ -610,7 +639,7 @@ impl DeclarationTypeTable {
     }
 
     pub fn class_object_type(&self, declaration: &DeclarationId) -> Option<TypeId> {
-        self.get(declaration).map(|info| info.class_object_type)
+        self.get(declaration).and_then(|info| info.class_object_type)
     }
 
     pub fn kind(&self, declaration: &DeclarationId) -> Option<KindId> {
@@ -744,6 +773,28 @@ fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSynt
 }
 
 fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore, declaration: DeclarationId, parameters: &[GenericParameterSyntax]) {
+    let class_object_type = Some(store.class_object_type(declaration.clone()));
+    insert_source_nominal_with_result_kind(table, store, declaration, parameters, KindId::TYPE, class_object_type);
+}
+
+fn insert_source_classless_intrinsic_type(
+    table: &mut DeclarationTypeTable,
+    store: &mut TypeStore,
+    declaration: DeclarationId,
+    parameters: &[GenericParameterSyntax],
+    result_kind: KindId,
+) {
+    insert_source_nominal_with_result_kind(table, store, declaration, parameters, result_kind, None);
+}
+
+fn insert_source_nominal_with_result_kind(
+    table: &mut DeclarationTypeTable,
+    store: &mut TypeStore,
+    declaration: DeclarationId,
+    parameters: &[GenericParameterSyntax],
+    result_kind: KindId,
+    class_object_type: Option<TypeId>,
+) {
     let mut parameter_ids = Vec::with_capacity(parameters.len());
 
     let mut parameter_modes = Vec::with_capacity(parameters.len());
@@ -765,9 +816,9 @@ fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore
     }
 
     let (form, kind, generic_signature) = if parameter_ids.is_empty() {
-        (store.nominal_type(declaration.clone()), KindId::TYPE, None)
+        (store.nominal_form(declaration.clone(), result_kind), result_kind, None)
     } else {
-        let kind = store.arrow_kind_for_parameters(&parameter_ids, KindId::TYPE);
+        let kind = store.arrow_kind_for_parameters(&parameter_ids, result_kind);
         let form = store.nominal_form(declaration.clone(), kind);
         let signature = GenericSignature::new(TypeParameterOwner::Declaration(declaration.clone()), parameter_ids.into_boxed_slice())
             .with_parameter_modes(parameter_modes.into_boxed_slice());
@@ -775,7 +826,7 @@ fn insert_source_nominal(table: &mut DeclarationTypeTable, store: &mut TypeStore
     };
 
     table.replace_authoritative(DeclarationTypeInfo {
-        class_object_type: store.class_object_type(declaration.clone()),
+        class_object_type,
         declaration,
         form,
         kind,
@@ -868,6 +919,19 @@ pub fn bootstrap_universe_declarations_with_provider(
                     }
                     source_nominals.insert((module.clone(), data_def.name.clone()));
                     insert_source_nominal(&mut table, store, declaration, &data_def.generic_parameters);
+                }
+                Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+                    if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
+                {
+                    let declaration = source_declaration_identity(&module, &type_def.name, universe_resolver);
+                    let result_kind = type_def.result_domain.as_ref().map_or(KindId::TYPE, |syntax| match resolve_kind_syntax(store, syntax) {
+                        KindResolution::Ready(kind) => kind,
+                        other => panic!(
+                            "canonical Universe intrinsic type {} has non-ready result kind during bootstrap: {other:?}",
+                            type_def.name
+                        ),
+                    });
+                    insert_source_classless_intrinsic_type(&mut table, store, declaration, &type_def.generic_parameters(), result_kind);
                 }
                 _ => {}
             }

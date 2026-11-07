@@ -792,6 +792,42 @@ impl BehaviorMember {
             BehaviorMember::Index(i) => i.implementation_range,
         }
     }
+
+    pub fn is_final(&self) -> bool {
+        match self {
+            BehaviorMember::Method(m) => m.is_final,
+            BehaviorMember::Getter(g) => g.is_final,
+            BehaviorMember::Setter(s) => s.is_final,
+            BehaviorMember::Index(i) => i.is_final,
+        }
+    }
+
+    pub fn final_range(&self) -> Option<SourceRange> {
+        match self {
+            BehaviorMember::Method(m) => m.final_range,
+            BehaviorMember::Getter(g) => g.final_range,
+            BehaviorMember::Setter(s) => s.final_range,
+            BehaviorMember::Index(i) => i.final_range,
+        }
+    }
+
+    pub fn is_intrinsic(&self) -> bool {
+        match self {
+            BehaviorMember::Method(m) => m.is_intrinsic,
+            BehaviorMember::Getter(g) => g.is_intrinsic,
+            BehaviorMember::Setter(s) => s.is_intrinsic,
+            BehaviorMember::Index(i) => i.is_intrinsic,
+        }
+    }
+
+    pub fn intrinsic_range(&self) -> Option<SourceRange> {
+        match self {
+            BehaviorMember::Method(m) => m.intrinsic_range,
+            BehaviorMember::Getter(g) => g.intrinsic_range,
+            BehaviorMember::Setter(s) => s.intrinsic_range,
+            BehaviorMember::Index(i) => i.intrinsic_range,
+        }
+    }
 }
 
 /// The semantic shape selected by the shared `impl` declaration syntax.
@@ -837,6 +873,7 @@ pub struct TraitDef {
     pub name: String,
     pub name_range: SourceRange,
     pub generic_parameters: Vec<GenericParameterSyntax>,
+    pub supertraits: Vec<TraitRequirementSyntax>,
     pub where_clause: Option<WhereClauseSyntax>,
     pub members: Vec<TraitMember>,
     pub attributes: Vec<Attribute>,
@@ -1673,6 +1710,8 @@ impl StaticParameterSyntax {
 pub enum StaticDefinitionBody {
     Expression(Box<Expr>),
     Block(LexicalBlock),
+    /// A top-level compiler-owned `intrinsic type` with no static body.
+    Intrinsic { range: SourceRange },
 }
 
 impl StaticDefinitionBody {
@@ -1680,6 +1719,7 @@ impl StaticDefinitionBody {
         match self {
             Self::Expression(e) => e.range(),
             Self::Block(b) => b.range,
+            Self::Intrinsic { range } => *range,
         }
     }
 }
@@ -1708,7 +1748,7 @@ impl TypeDefinitionDef {
                 Expr::TypeForm(ann) => Some(ann),
                 _ => None,
             },
-            StaticDefinitionBody::Block(_) => None,
+            StaticDefinitionBody::Block(_) | StaticDefinitionBody::Intrinsic { .. } => None,
         }
     }
 
@@ -1876,6 +1916,46 @@ impl ClassMember {
             ClassMember::TypeMember(t) => t.implementation_range,
         }
     }
+
+    pub fn is_final(&self) -> bool {
+        match self {
+            ClassMember::Method(m) => m.is_final,
+            ClassMember::Getter(g) => g.is_final,
+            ClassMember::Setter(s) => s.is_final,
+            ClassMember::Index(i) => i.is_final,
+            _ => false,
+        }
+    }
+
+    pub fn final_range(&self) -> Option<SourceRange> {
+        match self {
+            ClassMember::Method(m) => m.final_range,
+            ClassMember::Getter(g) => g.final_range,
+            ClassMember::Setter(s) => s.final_range,
+            ClassMember::Index(i) => i.final_range,
+            _ => None,
+        }
+    }
+
+    pub fn is_intrinsic(&self) -> bool {
+        match self {
+            ClassMember::Method(m) => m.is_intrinsic,
+            ClassMember::Getter(g) => g.is_intrinsic,
+            ClassMember::Setter(s) => s.is_intrinsic,
+            ClassMember::Index(i) => i.is_intrinsic,
+            _ => false,
+        }
+    }
+
+    pub fn intrinsic_range(&self) -> Option<SourceRange> {
+        match self {
+            ClassMember::Method(m) => m.intrinsic_range,
+            ClassMember::Getter(g) => g.intrinsic_range,
+            ClassMember::Setter(s) => s.intrinsic_range,
+            ClassMember::Index(i) => i.intrinsic_range,
+            _ => None,
+        }
+    }
 }
 
 /// A bracket-delimited subscript method definition — `[_ idx] { ... }` /
@@ -1920,6 +2000,10 @@ pub struct IndexMethodDef {
     /// The source span of the `const` modifier, when present.
     pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
+    pub is_final: bool,
+    pub final_range: Option<SourceRange>,
+    pub is_intrinsic: bool,
+    pub intrinsic_range: Option<SourceRange>,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this index member.
     pub where_clause: Option<WhereClauseSyntax>,
@@ -2123,6 +2207,10 @@ pub struct MethodDef {
     /// The source span of the `const` modifier, when present.
     pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
+    pub is_final: bool,
+    pub final_range: Option<SourceRange>,
+    pub is_intrinsic: bool,
+    pub intrinsic_range: Option<SourceRange>,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this method (Spec 04).
     pub where_clause: Option<WhereClauseSyntax>,
@@ -2183,6 +2271,10 @@ pub struct GetterDef {
     /// The source span of the `const` modifier, when present.
     pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
+    pub is_final: bool,
+    pub final_range: Option<SourceRange>,
+    pub is_intrinsic: bool,
+    pub intrinsic_range: Option<SourceRange>,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this getter (Spec 04).
     pub where_clause: Option<WhereClauseSyntax>,
@@ -2216,6 +2308,10 @@ pub struct SetterDef {
     /// The source span of the `const` modifier, when present.
     pub const_range: Option<SourceRange>,
     pub is_primitive: bool,
+    pub is_final: bool,
+    pub final_range: Option<SourceRange>,
+    pub is_intrinsic: bool,
+    pub intrinsic_range: Option<SourceRange>,
     pub return_annotation: Option<TypeAnnotation>,
     /// Generic `where` constraints attached to this setter.
     pub where_clause: Option<WhereClauseSyntax>,

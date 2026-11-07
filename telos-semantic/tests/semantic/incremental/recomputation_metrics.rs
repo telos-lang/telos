@@ -1099,7 +1099,9 @@ fn semantic_parity_projection(snapshot: &SemanticSnapshot) -> SemanticParityProj
             format!(
                 "{declaration:?}|form={}|class={}|kind={}|generic={}|super={}",
                 snapshot.store.format_type(info.form),
-                snapshot.store.format_type(info.class_object_type),
+                info.class_object_type
+                    .map(|class_object_type| snapshot.store.format_type(class_object_type))
+                    .unwrap_or_else(|| "-".to_owned()),
                 snapshot.store.format_kind(info.kind),
                 generic_signature_key(snapshot, info.generic_signature.as_ref()),
                 info.supertype_template

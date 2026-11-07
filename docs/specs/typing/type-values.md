@@ -47,6 +47,11 @@ intrinsic type Any
 intrinsic type Never
 ```
 
+These bodyless intrinsic declarations supply canonical type classifiers. Their
+source declaration identities and generic signatures remain available to type
+formation, but the declarations do not create runtime classes or constructors.
+`Any` and `Never` retain their compiler-defined top and bottom behavior.
+
 | Type | Inhabitants |
 |---|---|
 | `TypeForm<K>` | reified type-level entities of kind `K`; invariant in `K` |

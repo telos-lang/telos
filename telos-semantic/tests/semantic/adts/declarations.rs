@@ -44,6 +44,8 @@ fn helper_signature(owner: DeclarationId, selector: Selector, return_type: Decla
         raises: RaisesSpec::Unknown,
         flow: ReturnFlowSpec::Value,
         lifecycle: NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     }
 }
 

@@ -112,7 +112,7 @@ fn applied_member_views_on_box_int() {
     decls.insert(DeclarationTypeInfo {
         declaration: decl_box.clone(),
         form: box_form,
-        class_object_type: box_class_obj,
+        class_object_type: Some(box_class_obj),
         kind: arrow_1,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -125,7 +125,7 @@ fn applied_member_views_on_box_int() {
     decls.insert(DeclarationTypeInfo {
         declaration: decl_int.clone(),
         form: int_ty,
-        class_object_type: store.class_object_type(decl_int),
+        class_object_type: Some(store.class_object_type(decl_int)),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

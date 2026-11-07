@@ -1874,6 +1874,8 @@ mod tests {
             raises: telos_native_meta::RaisesSpec::Unknown,
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         }
     }
 

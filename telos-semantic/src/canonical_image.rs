@@ -2836,7 +2836,7 @@ mod tests {
         let nominal = TypeDeclarationShell::Nominal(DeclarationTypeInfo {
             declaration: nominal_owner.clone(),
             form: TypeId::DUMMY,
-            class_object_type: TypeId::DUMMY,
+            class_object_type: Some(TypeId::DUMMY),
             kind: KindId::TYPE,
             binding: Default::default(),
             generic_binder_header: None,

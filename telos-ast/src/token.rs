@@ -138,6 +138,8 @@ pub enum Token {
     Intrinsic,
     /// The `primitive` keyword classifying a canonical native runtime declaration.
     Primitive,
+    /// The `final` keyword introducing non-overridable declarations.
+    Final,
 
     /// An identifier lexeme, e.g. `foo` or a field name like `_bar`.
     Identifier(String),

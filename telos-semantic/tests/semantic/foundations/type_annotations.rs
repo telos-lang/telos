@@ -1709,7 +1709,7 @@ fn variadic_nominal_application_is_binder_aligned_and_empty_specializes() {
     env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
         declaration: declaration.clone(),
         form,
-        class_object_type,
+        class_object_type: Some(class_object_type),
         kind,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(telos_semantic::types::parameter::GenericBinderHeader::from_signature(&env.store, &signature)),
@@ -1808,7 +1808,7 @@ fn fixed_generic_prefix_accepts_explicit_complete_pack_expansion_only() {
     env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
         declaration: declaration.clone(),
         form,
-        class_object_type,
+        class_object_type: Some(class_object_type),
         kind,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(telos_semantic::types::parameter::GenericBinderHeader::from_signature(&env.store, &signature)),
@@ -2156,7 +2156,7 @@ fn record_fields_applications_require_expansion_and_preserve_row_arguments() {
     env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
         declaration: family.clone(),
         form,
-        class_object_type: env.store.class_object_type(family.clone()),
+        class_object_type: Some(env.store.class_object_type(family.clone())),
         kind,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(telos_semantic::types::parameter::GenericBinderHeader::from_signature(&env.store, &signature)),
@@ -2292,7 +2292,7 @@ fn scoped_record_row_type_fields_substitute_and_alpha_normalize() {
     env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
         declaration: family.clone(),
         form,
-        class_object_type: env.store.class_object_type(family.clone()),
+        class_object_type: Some(env.store.class_object_type(family.clone())),
         kind,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(telos_semantic::types::parameter::GenericBinderHeader::from_signature(&env.store, &signature)),
@@ -2777,7 +2777,7 @@ fn cv11_dynamic_argument_rejected_for_non_type_kind_parameter() {
     env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
         declaration: row_family_decl.clone(),
         form: constructor,
-        class_object_type: env.store.class_object_type(row_family_decl.clone()),
+        class_object_type: Some(env.store.class_object_type(row_family_decl.clone())),
         kind: constructor_kind,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(telos_semantic::types::parameter::GenericBinderHeader::from_signature(&env.store, &signature)),
@@ -3085,7 +3085,7 @@ fn user_declared_never_is_an_ordinary_declaration_not_the_bottom_type() {
     env.declarations.insert(telos_semantic::declarations::DeclarationTypeInfo {
         declaration: user_never.clone(),
         form,
-        class_object_type: env.store.class_object_type(user_never.clone()),
+        class_object_type: Some(env.store.class_object_type(user_never.clone())),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

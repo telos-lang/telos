@@ -893,7 +893,7 @@ fn record_fields_projection_preserves_exact_row_identity() {
     env.declarations.insert(DeclarationTypeInfo {
         declaration: family.clone(),
         form: family_form,
-        class_object_type: env.store.class_object_type(family.clone()),
+        class_object_type: Some(env.store.class_object_type(family.clone())),
         kind: family_kind,
         binding: DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(GenericBinderHeader::from_signature(&env.store, &family_signature)),

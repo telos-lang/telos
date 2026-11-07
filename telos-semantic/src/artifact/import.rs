@@ -1457,13 +1457,15 @@ fn import_structural_primary_contracts_with_owner_catalog(
     for shell in &contracts.declaration_shells {
         let decl = import_stable_declaration_with_allocation_budget(&shell.declaration, allocations)?;
         let form = type_relocation.ty(shell.self_type)?;
-        let class_object_type = type_relocation.ty(shell.class_object_type)?;
-        let canonical_class_object_type = store
-            .class_object_type_id_with_allocation_budget(&decl, allocations)
-            .map_err(allocation_error)?
-            .ok_or_else(|| referential("declaration shell has no canonical class-object type"))?;
-        if class_object_type != canonical_class_object_type {
-            return Err(referential("declaration shell class-object type disagrees with canonical TypeStore identity"));
+        let class_object_type = shell.class_object_type.map(|ty| type_relocation.ty(ty)).transpose()?;
+        if let Some(class_object_type) = class_object_type {
+            let canonical_class_object_type = store
+                .class_object_type_id_with_allocation_budget(&decl, allocations)
+                .map_err(allocation_error)?
+                .ok_or_else(|| referential("declaration shell class-object type has no canonical TypeStore identity"))?;
+            if class_object_type != canonical_class_object_type {
+                return Err(referential("declaration shell class-object type disagrees with canonical TypeStore identity"));
+            }
         }
         let kind = type_relocation.kind(shell.kind)?;
         if kind != store.kind_of(form) {
@@ -3781,9 +3783,11 @@ fn import_callable_signature(
         native_id,
         effects,
         raises,
-        flow,
+        flow: flow,
         lifecycle,
         static_call_contract: import_static_call_contract(&record.static_call_contract),
+        is_final: false,
+        is_intrinsic: matches!(implementation, telos_common::modifier::ImplementationKind::Intrinsic),
     })
 }
 
@@ -9060,6 +9064,8 @@ mod tests {
             raises: RaisesSpec::Unknown,
             flow: ReturnFlowSpec::Value,
             lifecycle: NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         }
     }
 

@@ -346,9 +346,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11)) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -1565,7 +1565,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if input.semantic_world_schema == Some(SEMANTIC_WORLD_SCHEMA_V11) {
+            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
@@ -3660,6 +3660,7 @@ pub const SEMANTIC_WORLD_SCHEMA_V9: u32 = 9;
 pub const SEMANTIC_WORLD_SCHEMA_V10: u32 = 10;
 /// Schema V11 carries canonical stored-property backing and accessor identities.
 pub const SEMANTIC_WORLD_SCHEMA_V11: u32 = 11;
+pub const SEMANTIC_WORLD_SCHEMA_V12: u32 = 12;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3721,7 +3722,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V11);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V12);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3731,7 +3732,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V11);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V12);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3755,7 +3756,14 @@ impl SemanticWorldV4 {
                 )));
             }
             // Earlier schemas predate portable static callable bodies.
-            if !matches!(schema, SEMANTIC_WORLD_SCHEMA_V8 | SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11) {
+            if !matches!(
+                schema,
+                SEMANTIC_WORLD_SCHEMA_V8
+                    | SEMANTIC_WORLD_SCHEMA_V9
+                    | SEMANTIC_WORLD_SCHEMA_V10
+                    | SEMANTIC_WORLD_SCHEMA_V11
+                    | SEMANTIC_WORLD_SCHEMA_V12
+            ) {
                 return Err(invalid("unsupported semantic world schema"));
             }
             input.semantic_world_schema = Some(schema);

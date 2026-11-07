@@ -275,6 +275,10 @@ pub struct CallableSemanticSignature {
     /// Declaration-owned static-call contract. Every formation path must set it
     /// explicitly; there is no implicit default.
     pub static_call_contract: StaticCallContract,
+    /// Whether the callable is marked `final` and cannot be overridden or redefined.
+    pub is_final: bool,
+    /// Whether the callable is marked `intrinsic` (compiler-owned semantics).
+    pub is_intrinsic: bool,
 }
 
 /// Origin of a canonical instance initializer for one class-side constructor.
@@ -496,6 +500,8 @@ impl CallableSemanticSignature {
             raises: self.raises,
             flow: self.flow,
             lifecycle: self.lifecycle,
+            is_final: self.is_final,
+            is_intrinsic: self.is_intrinsic,
         })
     }
 
@@ -1242,6 +1248,8 @@ mod tests {
             raises: RaisesSpec::Unknown,
             flow: ReturnFlowSpec::Value,
             lifecycle: NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         };
 
         assert_eq!(sig.published_return_knowledge().status(), Some(EvidenceStatus::Assumed));
@@ -1278,6 +1286,8 @@ mod tests {
             raises: RaisesSpec::Unknown,
             flow: ReturnFlowSpec::Value,
             lifecycle: NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         };
 
         assert_eq!(sig.published_return_term(), Some(TypeTerm::Canonical(TypeId(10))));
@@ -1311,6 +1321,8 @@ mod tests {
             raises: RaisesSpec::Unknown,
             flow: ReturnFlowSpec::Value,
             lifecycle: NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         }
     }
 

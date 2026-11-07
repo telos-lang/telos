@@ -91,6 +91,8 @@ fn callable_presentation_joins_canonical_signature_and_source_kind() {
         raises: RaisesSpec::Unknown,
         flow: ReturnFlowSpec::Value,
         lifecycle: NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     };
 
     let presentation = CallablePresentation::from_signature(&signature, None, &TypePresenter::new(&store));

@@ -521,27 +521,50 @@ fn resolve_missing_nominal_binder_headers(
     let mut any_progress = false;
     loop {
         let mut pass_progress = false;
-        for (module_id, shard) in shards {
-            for statement in &shard.source.program.statements {
-                let (declaration, parameters, where_clause, result_kind) = match statement {
-                    Statement::Class(class_def) => (
-                        DeclarationId::new(module_id.clone(), class_def.name.clone().into()),
-                        class_def.generic_parameters.as_slice(),
-                        class_def.where_clause.as_ref(),
-                        KindId::TYPE,
-                    ),
-                    Statement::Data(data_def) => {
-                        let declaration = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                        let result_kind = if data_def.domain_facade {
-                            let domain = store.nominal_static_domain(declaration.clone());
-                            store.static_domain_kind(domain)
-                        } else {
-                            KindId::TYPE
-                        };
-                        (declaration, data_def.generic_parameters.as_slice(), data_def.where_clause.as_ref(), result_kind)
-                    }
-                    _ => continue,
-                };
+            for (module_id, shard) in shards {
+                for statement in &shard.source.program.statements {
+                    let owned_parameters;
+                    let (declaration, parameters, where_clause, result_kind) = match statement {
+                        Statement::Class(class_def) => (
+                            DeclarationId::new(module_id.clone(), class_def.name.clone().into()),
+                            class_def.generic_parameters.as_slice(),
+                            class_def.where_clause.as_ref(),
+                            KindId::TYPE,
+                        ),
+                        Statement::Data(data_def) => {
+                            let declaration = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
+                            let result_kind = if data_def.domain_facade {
+                                let domain = store.nominal_static_domain(declaration.clone());
+                                store.static_domain_kind(domain)
+                            } else {
+                                KindId::TYPE
+                            };
+                            (declaration, data_def.generic_parameters.as_slice(), data_def.where_clause.as_ref(), result_kind)
+                        }
+                        Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+                            if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
+                        {
+                            let declaration = DeclarationId::new(module_id.clone(), type_def.name.clone().into());
+                            owned_parameters = type_def.generic_parameters();
+                            let result_kind = type_def.result_domain.as_ref().map_or(KindId::TYPE, |classifier| {
+                                let mut diags = Vec::new();
+                                match crate::types::annotation::resolve_contextual_kind_syntax_at(
+                                    store,
+                                    Some(declarations),
+                                    Some(resolver),
+                                    &TypeFormationSite::member(module_id.clone(), declaration.clone(), DispatchSide::Instance),
+                                    classifier,
+                                    crate::types::classifier::ClassifierPosition::TypeResult,
+                                    &mut diags,
+                                ) {
+                                    crate::types::annotation::KindResolution::Ready(kind) => kind,
+                                    _ => KindId::TYPE,
+                                }
+                            });
+                            (declaration, owned_parameters.as_slice(), type_def.where_clause.as_ref(), result_kind)
+                        }
+                        _ => continue,
+                    };
                 if parameters.is_empty() || invalid_headers.contains(&declaration) || declarations.generic_binder_header(&declaration).is_some() {
                     continue;
                 }
@@ -2826,6 +2849,9 @@ impl SemanticWorkspaceSession {
                     let (Statement::TypeAlias(alias) | Statement::TypeDefinition(alias)) = statement else {
                         continue;
                     };
+                    if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                        continue;
+                    }
                     let declaration = DeclarationId::new(module.clone(), alias.name.clone().into());
                     alias_sources.insert(declaration, (module.clone(), alias.clone()));
                 }
@@ -2880,7 +2906,7 @@ impl SemanticWorkspaceSession {
                     declarations.replace_authoritative(DeclarationTypeInfo {
                         declaration: decl_id,
                         form,
-                        class_object_type: class_obj_type,
+                        class_object_type: Some(class_obj_type),
                         kind,
                         binding,
                         generic_binder_header: None,
@@ -2912,13 +2938,31 @@ impl SemanticWorkspaceSession {
                     declarations.refresh_shell_preserving_registered_projections(DeclarationTypeInfo {
                         declaration: decl_id,
                         form,
-                        class_object_type,
+                        class_object_type: Some(class_object_type),
                         kind,
                         binding,
                         generic_binder_header: None,
                         generic_signature: None,
                         supertype_template: None,
                     });
+                } else if let Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) = stmt {
+                    if !matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                        continue;
+                    }
+                    let decl_id = DeclarationId::new(module_id.clone(), type_def.name.clone().into());
+                    let retain_previous_header = previous_snapshot
+                        .as_ref()
+                        .is_some_and(|previous| !generic_header_work.contains(&decl_id) && previous.declarations.get(&decl_id).is_some());
+                    if retain_previous_header {
+                        continue;
+                    }
+                    let info = NominalDeclarationHeader::classless_intrinsic_type(
+                        Arc::make_mut(&mut self.store),
+                        decl_id,
+                        None,
+                        KindId::TYPE,
+                    );
+                    declarations.refresh_shell_preserving_registered_projections(info);
                 }
             }
         }
@@ -3000,6 +3044,7 @@ impl SemanticWorkspaceSession {
                 continue;
             };
             for statement in &shard.source.program.statements {
+                let owned_parameters;
                 let (declaration, parameters, where_clause, result_kind) = match statement {
                     Statement::Class(class_def) => (
                         DeclarationId::new(module_id.clone(), class_def.name.clone().into()),
@@ -3017,9 +3062,36 @@ impl SemanticWorkspaceSession {
                         };
                         (declaration, data_def.generic_parameters.as_slice(), data_def.where_clause.as_ref(), result_kind)
                     }
+                    Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+                        if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
+                    {
+                        let declaration = DeclarationId::new(module_id.clone(), type_def.name.clone().into());
+                        owned_parameters = type_def.generic_parameters();
+                        let result_kind = type_def.result_domain.as_ref().map_or(KindId::TYPE, |classifier| {
+                            let mut diags = Vec::new();
+                            match crate::types::annotation::resolve_contextual_kind_syntax_at(
+                                Arc::make_mut(&mut self.store),
+                                Some(&declarations),
+                                Some(&resolver),
+                                &TypeFormationSite::member(module_id.clone(), declaration.clone(), DispatchSide::Instance),
+                                classifier,
+                                crate::types::classifier::ClassifierPosition::TypeResult,
+                                &mut diags,
+                            ) {
+                                crate::types::annotation::KindResolution::Ready(kind) => kind,
+                                _ => KindId::TYPE,
+                            }
+                        });
+                        (declaration, owned_parameters.as_slice(), type_def.where_clause.as_ref(), result_kind)
+                    }
                     _ => continue,
                 };
-                if parameters.is_empty()
+                let has_explicit_result_kind = matches!(
+                    statement,
+                    Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+                        if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) && type_def.result_domain.is_some()
+                );
+                if (parameters.is_empty() && !has_explicit_result_kind)
                     || previous_snapshot
                         .as_ref()
                         .is_some_and(|previous| !generic_header_work.contains(&declaration) && previous.declarations.get(&declaration).is_some())
@@ -3029,6 +3101,12 @@ impl SemanticWorkspaceSession {
                 let Some(mut info) = declarations.get(&declaration).cloned() else {
                     continue;
                 };
+                if parameters.is_empty() {
+                    info.kind = result_kind;
+                    info.form = Arc::make_mut(&mut self.store).nominal_form(declaration, result_kind);
+                    declarations.refresh_shell_preserving_registered_projections(info);
+                    continue;
+                }
                 let Some(header) = predeclare_nominal_binder_header(
                     Arc::make_mut(&mut self.store),
                     &declarations,
@@ -3548,6 +3626,12 @@ impl SemanticWorkspaceSession {
                             None
                         }
                     }
+                    Statement::TypeAlias(definition) | Statement::TypeDefinition(definition)
+                        if matches!(definition.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. })
+                            && (!definition.parameters.is_empty() || definition.result_domain.is_some() || definition.where_clause.is_some()) =>
+                    {
+                        Some((DeclarationId::new(module_id.clone(), definition.name.clone().into()), definition.range))
+                    }
                     _ => None,
                 };
                 if let Some((declaration, range)) = header {
@@ -3710,18 +3794,21 @@ impl SemanticWorkspaceSession {
         }
         for (module_id, shard) in &self.semantic_structure_shards {
             for statement in &shard.source.program.statements {
-                let (declaration, parameters, where_clause, superclass, range) = match statement {
+                let owned_parameters;
+                let (declaration, parameters, where_clause, superclass, result_domain, range) = match statement {
                     Statement::Class(definition) if !definition.generic_parameters.is_empty() => (
                         DeclarationId::new(module_id.clone(), definition.name.clone().into()),
                         definition.generic_parameters.as_slice(),
                         definition.where_clause.as_ref(),
                         definition.superclass.as_ref(),
+                        None,
                         definition.range,
                     ),
                     Statement::Data(definition) if !definition.generic_parameters.is_empty() => (
                         DeclarationId::new(module_id.clone(), definition.name.clone().into()),
                         definition.generic_parameters.as_slice(),
                         definition.where_clause.as_ref(),
+                        None,
                         None,
                         definition.range,
                     ),
@@ -3730,12 +3817,35 @@ impl SemanticWorkspaceSession {
                         definition.generic_parameters.as_slice(),
                         definition.where_clause.as_ref(),
                         None,
+                        None,
                         definition.range,
                     ),
+                    Statement::TypeAlias(definition) | Statement::TypeDefinition(definition)
+                        if matches!(definition.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. })
+                            && (!definition.parameters.is_empty() || definition.result_domain.is_some() || definition.where_clause.is_some()) =>
+                    {
+                        owned_parameters = definition.generic_parameters();
+                        (
+                            DeclarationId::new(module_id.clone(), definition.name.clone().into()),
+                            owned_parameters.as_slice(),
+                            definition.where_clause.as_ref(),
+                            None,
+                            definition.result_domain.as_ref(),
+                            definition.range,
+                        )
+                    }
                     _ => continue,
                 };
                 let node = TypeSignatureDependencyNode::Header(declaration.clone());
                 let mut dependencies = BTreeSet::new();
+                if let Some(kind) = result_domain {
+                    let mut alias_dependencies = BTreeSet::new();
+                    collect_kind_signature_alias_dependencies(kind, module_id, &resolver, &alias_nodes, &mut alias_dependencies);
+                    dependencies.extend(alias_dependencies.into_iter().map(TypeSignatureDependencyNode::Alias));
+                    let mut header_dependencies = BTreeSet::new();
+                    collect_kind_signature_header_dependencies(kind, module_id, &resolver, &generic_header_nodes, &mut header_dependencies);
+                    dependencies.extend(header_dependencies.into_iter().map(TypeSignatureDependencyNode::Header));
+                }
                 for parameter in parameters {
                     if let Some(kind) = &parameter.kind {
                         let mut alias_dependencies = BTreeSet::new();
@@ -3910,6 +4020,12 @@ impl SemanticWorkspaceSession {
                                 })
                             }
                             Statement::Class(definition) if definition.name == declaration.name.as_ref() => Some(KindId::TYPE),
+                            Statement::TypeAlias(definition) | Statement::TypeDefinition(definition)
+                                if matches!(definition.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. })
+                                    && definition.name == declaration.name.as_ref() =>
+                            {
+                                Some(KindId::TYPE)
+                            }
                             _ => None,
                         })
                     })
@@ -4237,7 +4353,7 @@ impl SemanticWorkspaceSession {
             let site = TypeFormationSite::module(module_id.clone());
             let dependencies = alias_dependencies.get(&declaration).cloned().unwrap_or_default();
             let mut diagnostics = Vec::new();
-            let product = resolve_static_definition(
+            let Some(product) = resolve_static_definition(
                 Arc::make_mut(&mut self.store),
                 &declarations,
                 &resolver,
@@ -4246,7 +4362,10 @@ impl SemanticWorkspaceSession {
                 module_id,
                 dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice(),
                 &mut diagnostics,
-            );
+            ) else {
+                pending_aliases.remove(&declaration);
+                continue;
+            };
             diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics);
             let product = match query_static_definition(&mut self.db, Arc::new(product), &self.store, &self.static_values, &input.linked.universe) {
                 QueryOutcome::Ready(product) => product,
@@ -4644,6 +4763,115 @@ impl SemanticWorkspaceSession {
                     let binding = crate::declarations::intrinsic_binding_for_source(&module_id, data_def.name.as_str())
                         .unwrap_or_else(crate::declarations::DeclarationTypeBinding::ordinary);
                     declarations.refresh_shell_preserving_registered_projections(header.into_type_info_with_binding(None, binding));
+                } else if let Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) = stmt {
+                    if !matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                        continue;
+                    }
+                    let decl_id = DeclarationId::new(module_id.clone(), type_def.name.clone().into());
+                    if type_signature_cycle_headers.contains(&decl_id) {
+                        continue;
+                    }
+                    if previous_snapshot.is_some() && !generic_header_work.contains(&decl_id) {
+                        continue;
+                    }
+                    let mut header_dependencies = BTreeSet::new();
+                    if let Some(telos_ast::ast::ClassifierSyntax::Form(annotation)) = &type_def.result_domain {
+                        collect_type_annotation_declarations(annotation, &module_id, &resolver, &mut header_dependencies);
+                    }
+                    if let Some(where_clause) = &type_def.where_clause {
+                        for constraint in &where_clause.constraints {
+                            match constraint {
+                                telos_ast::ast::GenericConstraintSyntax::Subtype { lower, upper, .. }
+                                | telos_ast::ast::GenericConstraintSyntax::Equivalent { left: lower, right: upper, .. } => {
+                                    collect_type_annotation_declarations(lower, &module_id, &resolver, &mut header_dependencies);
+                                    collect_type_annotation_declarations(upper, &module_id, &resolver, &mut header_dependencies);
+                                }
+                                telos_ast::ast::GenericConstraintSyntax::Conforms { subject, bounds, .. } => {
+                                    collect_type_annotation_declarations(subject, &module_id, &resolver, &mut header_dependencies);
+                                    for bound in bounds {
+                                        collect_type_annotation_declarations(&bound.trait_type, &module_id, &resolver, &mut header_dependencies);
+                                        for spec in &bound.associated_specializations {
+                                            collect_type_annotation_declarations(&spec.value, &module_id, &resolver, &mut header_dependencies);
+                                        }
+                                    }
+                                }
+                                telos_ast::ast::GenericConstraintSyntax::KindFact { .. } => {}
+                                telos_ast::ast::GenericConstraintSyntax::Invalid { .. } => {}
+                            }
+                        }
+                    }
+                    header_dependencies.remove(&decl_id);
+                    replace_reverse_dependencies(
+                        &mut next_generic_header_dependencies,
+                        &mut next_generic_header_reverse_dependencies,
+                        decl_id.clone(),
+                        header_dependencies,
+                    );
+                    let formation_site = TypeFormationSite::member(module_id.clone(), decl_id.clone(), DispatchSide::Instance);
+                    let generic_parameters = type_def.generic_parameters();
+                    let mut invalid_generic_signature = false;
+                    let generic_signature = if !generic_parameters.is_empty() {
+                        let outcome = resolve_generic_signature(
+                            Arc::make_mut(&mut self.store),
+                            &declarations,
+                            &resolver,
+                            &formation_site,
+                            TypeParameterOwner::Declaration(decl_id.clone()),
+                            GenericBinderSite::NominalDeclaration,
+                            &generic_parameters,
+                            type_def.where_clause.as_ref(),
+                            diags_by_module.entry(module_id.clone()).or_default(),
+                        );
+                        invalid_generic_signature = matches!(&outcome, TypeFormationOutcome::Invalid(_));
+                        Some(retain_generic_signature(
+                            outcome,
+                            &module_id,
+                            type_def.range,
+                            diags_by_module.entry(module_id.clone()).or_default(),
+                        ))
+                        .flatten()
+                    } else {
+                        None
+                    };
+
+                    if !generic_parameters.is_empty() && generic_signature.is_none() {
+                        if invalid_generic_signature {
+                            blocked_declarations.insert(decl_id.clone());
+                        }
+                        continue;
+                    }
+                    if let (Some(header), Some(signature)) = (declarations.generic_binder_header(&decl_id), generic_signature.as_ref()) {
+                        assert!(
+                            header.matches_signature(signature),
+                            "final intrinsic type signature must complete its predeclared binder header"
+                        );
+                    }
+                    let result_kind = if let Some(classifier) = &type_def.result_domain {
+                        match crate::types::annotation::resolve_contextual_kind_syntax_at(
+                            Arc::make_mut(&mut self.store),
+                            Some(&declarations),
+                            Some(&resolver),
+                            &formation_site,
+                            classifier,
+                            crate::types::classifier::ClassifierPosition::TypeResult,
+                            diags_by_module.entry(module_id.clone()).or_default(),
+                        ) {
+                            crate::types::annotation::KindResolution::Ready(kind) => kind,
+                            _ => {
+                                blocked_declarations.insert(decl_id.clone());
+                                continue;
+                            }
+                        }
+                    } else {
+                        KindId::TYPE
+                    };
+                    let info = NominalDeclarationHeader::classless_intrinsic_type(
+                        Arc::make_mut(&mut self.store),
+                        decl_id,
+                        generic_signature,
+                        result_kind,
+                    );
+                    declarations.refresh_shell_preserving_registered_projections(info);
                 }
             }
         }
@@ -4692,6 +4920,7 @@ impl SemanticWorkspaceSession {
                 trait_surfaces.insert(surface);
             }
         }
+        crate::traits::elaborate_supertrait_closures(&mut trait_surfaces, &mut diags_by_module);
 
         // Ensure declaration query authority before any formal surface,
         // signature, or body query can consume it. An image-backed session
@@ -7189,7 +7418,7 @@ impl SemanticWorkspaceSession {
                                 declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
                                     declaration: nested_decl.clone(),
                                     form,
-                                    class_object_type,
+                                    class_object_type: Some(class_object_type),
                                     kind: nested_kind,
                                     binding: crate::declarations::DeclarationTypeBinding::ordinary(),
                                     generic_binder_header: None,
@@ -7314,7 +7543,7 @@ impl SemanticWorkspaceSession {
                                     declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
                                         declaration: nested_decl.clone(),
                                         form,
-                                        class_object_type,
+                                        class_object_type: Some(class_object_type),
                                         kind: nested_kind,
                                         binding: crate::declarations::DeclarationTypeBinding::ordinary(),
                                         generic_binder_header: None,
@@ -7457,7 +7686,7 @@ impl SemanticWorkspaceSession {
                                     declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
                                         declaration: nested_decl.clone(),
                                         form,
-                                        class_object_type,
+                                        class_object_type: Some(class_object_type),
                                         kind: nested_kind,
                                         binding: crate::declarations::DeclarationTypeBinding::ordinary(),
                                         generic_binder_header: None,
@@ -8263,7 +8492,7 @@ impl SemanticWorkspaceSession {
                             let Some(member) = impl_member.behavior() else {
                                 continue;
                             };
-                            let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
+                            let _syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
                             let side = crate::semantic_shard::behavior_side(member);
 
                             let (selector_opt, body_content_opt, range_opt) = match member {
@@ -12691,7 +12920,7 @@ fn publish_associated_nested_data_type_member(
     declarations.refresh_shell_preserving_registered_projections(crate::declarations::DeclarationTypeInfo {
         declaration: nested_decl.clone(),
         form,
-        class_object_type,
+        class_object_type: Some(class_object_type),
         kind: nested_kind,
         binding: crate::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -13019,6 +13248,8 @@ fn initializer_signature_for_factory(factory: &CallableSemanticSignature, initia
         raises: factory.raises,
         flow: factory.flow,
         lifecycle: factory.lifecycle,
+        is_final: false,
+        is_intrinsic: false,
     }
 }
 
@@ -13063,6 +13294,8 @@ fn generated_constructor_signatures(
         raises: telos_native_meta::RaisesSpec::Unknown,
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     };
     let initializer_signature = initializer_signature_for_factory(&factory_signature, initializer);
     (factory_signature, initializer_signature, parameter_bindings)
@@ -15681,6 +15914,8 @@ mod tests {
             raises: telos_native_meta::RaisesSpec::Unknown,
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         };
         let definition = EffectiveCallableDefinition {
             callable: callable.clone(),

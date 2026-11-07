@@ -75,7 +75,14 @@ impl ModuleSemanticStructureShard {
                     (&data_def.name, kind)
                 }
                 Statement::Trait(trait_def) => (&trait_def.name, DeclarationKind::Trait),
-                Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => (&alias.name, DeclarationKind::Alias),
+                Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
+                    let kind = if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                        DeclarationKind::IntrinsicType
+                    } else {
+                        DeclarationKind::Alias
+                    };
+                    (&alias.name, kind)
+                }
                 _ => continue,
             };
             let declaration = DeclarationId::new(source.id.clone(), name.clone().into());
@@ -114,7 +121,11 @@ impl ModuleSemanticStructureShard {
                     );
                 }
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
-                    alias_sources.insert(declaration, alias.clone());
+                    if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                        declaration_header_fingerprints.insert(declaration.clone(), declaration_header_fingerprint(&source, alias.range));
+                    } else {
+                        alias_sources.insert(declaration, alias.clone());
+                    }
                 }
                 _ => {}
             }
@@ -496,6 +507,7 @@ fn declaration_header_fingerprint(source: &ParsedModuleUnit, range: telos_common
                 body_ranges.extend(trait_def.members.iter().filter_map(|member| member.behavior().and_then(behavior_body_range)));
                 true
             }
+            Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) if type_def.range == range => true,
             _ => false,
         };
         if statement_range {

@@ -5612,7 +5612,7 @@ mod tests {
         declarations.replace_authoritative(crate::declarations::DeclarationTypeInfo {
             declaration: owner.clone(),
             form: owner_form,
-            class_object_type: owner_class_object,
+            class_object_type: Some(owner_class_object),
             kind: crate::types::id::KindId::TYPE,
             binding: crate::declarations::DeclarationTypeBinding::ordinary(),
             generic_binder_header: None,

@@ -60,7 +60,7 @@ fn declaration_shell() -> DeclarationTypeInfo {
     DeclarationTypeInfo {
         declaration: declaration("Shell"),
         form: TypeId(1),
-        class_object_type: TypeId(2),
+        class_object_type: Some(TypeId(2)),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -116,6 +116,8 @@ fn semantic_signature() -> CallableSemanticSignature {
         raises: RaisesSpec::Unknown,
         flow: ReturnFlowSpec::Value,
         lifecycle: NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     }
 }
 

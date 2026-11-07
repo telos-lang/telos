@@ -567,7 +567,9 @@ pub fn register_structural_primary_roots_scoped(
             owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(decl_id, types.identity_context())),
             product_subkey: 1,
         };
-        types.register_type_root(lineage, key, info.class_object_type)?;
+        if let Some(class_object_type) = info.class_object_type {
+            types.register_type_root(lineage, key, class_object_type)?;
+        }
     }
 
     for (decl_id, info) in type_aliases.iter() {
@@ -5777,7 +5779,7 @@ fn export_structural_primary_contracts_v2(
         declaration_shells.push(wire::DeclarationShellV2 {
             declaration: shell.declaration,
             self_type: shell.self_type,
-            class_object_type: types.ty(info.class_object_type)?,
+            class_object_type: info.class_object_type.map(|ty| types.ty(ty)).transpose()?,
             kind: types.kind(info.kind)?,
             binding,
             parameters: shell.parameters,
@@ -7648,6 +7650,8 @@ mod callable_analysis_status_tests {
             raises: telos_native_meta::RaisesSpec::Unknown,
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         };
         let mut source = empty_callable_analysis(callable.clone());
         let mut store = crate::types::store::TypeStore::new();
@@ -7852,6 +7856,8 @@ mod callable_analysis_status_tests {
             raises: telos_native_meta::RaisesSpec::Unknown,
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         };
         let selection = crate::dispatch::ConditionalDispatchSelection {
             impl_id: impl_id.clone(),

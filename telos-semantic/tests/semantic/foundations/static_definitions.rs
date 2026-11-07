@@ -104,7 +104,8 @@ fn static_definition_kind_parameter_retains_type_parameter_id() {
         &env.module,
         Box::new([]),
         &mut diagnostics,
-    );
+    )
+    .expect("ordinary type definition has an executable static body");
 
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
     assert_eq!(product.definition.signature.parameters.len(), 1);
@@ -142,7 +143,8 @@ fn static_definition_value_parameter_has_no_fake_type_parameter_id() {
         &env.module,
         Box::new([]),
         &mut diagnostics,
-    );
+    )
+    .expect("ordinary type definition has an executable static body");
 
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
     assert_eq!(product.definition.signature.parameters.len(), 1);
@@ -191,7 +193,8 @@ fn static_definition_variadic_value_parameter_has_pack_mode_and_no_fake_type_par
         &env.module,
         Box::new([]),
         &mut diagnostics,
-    );
+    )
+    .expect("ordinary type definition has an executable static body");
 
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
     assert_eq!(product.definition.signature.parameters.len(), 1);
@@ -243,7 +246,8 @@ fn static_definition_mixed_parameters_and_nominal_shape_domain() {
         &env.module,
         Box::new([]),
         &mut diagnostics,
-    );
+    )
+    .expect("ordinary type definition has an executable static body");
 
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
     let params = &product.definition.signature.parameters;
@@ -324,7 +328,8 @@ fn static_definition_diagnoses_value_parameter_in_where_clause() {
         &env.module,
         Box::new([]),
         &mut diagnostics,
-    );
+    )
+    .expect("ordinary type definition has an executable static body");
 
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].code, DiagnosticCode::AnnotationUnsupported);
@@ -358,7 +363,8 @@ fn static_definition_legacy_alias_compatibility_projection() {
         &env.module,
         Box::new([]),
         &mut diagnostics,
-    );
+    )
+    .expect("ordinary type definition has an executable static body");
 
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
     assert_eq!(product.definition.signature.result_domain, StaticValueDomain::Kind(KindId::TYPE));

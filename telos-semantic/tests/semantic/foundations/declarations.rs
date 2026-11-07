@@ -131,7 +131,7 @@ fn runtime_owner_registration_preserves_intrinsic_semantic_application() {
     declarations.replace_authoritative(DeclarationTypeInfo {
         declaration: tuple.clone(),
         form,
-        class_object_type: store.class_object_type(tuple.clone()),
+        class_object_type: Some(store.class_object_type(tuple.clone())),
         kind: KindId::TYPE,
         binding: DeclarationTypeBinding {
             semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Tuple),
@@ -151,7 +151,7 @@ fn runtime_owner_registration_preserves_intrinsic_semantic_application() {
     declarations.refresh_shell_preserving_registered_projections(DeclarationTypeInfo {
         declaration: tuple.clone(),
         form,
-        class_object_type: store.class_object_type(tuple.clone()),
+        class_object_type: Some(store.class_object_type(tuple.clone())),
         kind: KindId::TYPE,
         binding: DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -165,7 +165,7 @@ fn runtime_owner_registration_preserves_intrinsic_semantic_application() {
     declarations.replace_authoritative(DeclarationTypeInfo {
         declaration: tuple.clone(),
         form,
-        class_object_type: store.class_object_type(tuple.clone()),
+        class_object_type: Some(store.class_object_type(tuple.clone())),
         kind: KindId::TYPE,
         binding: DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -190,7 +190,7 @@ fn static_domain_projection_survives_shell_refresh_and_authoritative_replacement
     let mut ordinary_shell = || DeclarationTypeInfo {
         declaration: fields.clone(),
         form: store.nominal_type(fields.clone()),
-        class_object_type: store.class_object_type(fields.clone()),
+        class_object_type: Some(store.class_object_type(fields.clone())),
         kind: KindId::TYPE,
         binding: DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

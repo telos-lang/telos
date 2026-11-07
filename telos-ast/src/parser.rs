@@ -351,10 +351,14 @@ struct Parser<'source> {
 pub struct ParsedModifiers {
     pub visibility: Visibility,
     pub visibility_range: Option<SourceRange>,
+    pub is_final: bool,
+    pub final_range: Option<SourceRange>,
     pub is_const: bool,
     pub const_range: Option<SourceRange>,
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
+    pub is_intrinsic: bool,
+    pub intrinsic_range: Option<SourceRange>,
     pub is_primitive: bool,
     pub primitive_range: Option<SourceRange>,
 }
@@ -364,10 +368,14 @@ impl Default for ParsedModifiers {
         Self {
             visibility: Visibility::Public,
             visibility_range: None,
+            is_final: false,
+            final_range: None,
             is_const: false,
             const_range: None,
             implementation: ImplementationKind::Telos,
             implementation_range: None,
+            is_intrinsic: false,
+            intrinsic_range: None,
             is_primitive: false,
             primitive_range: None,
         }
@@ -505,6 +513,7 @@ impl<'source> Parser<'source> {
                 | Token::Package
                 | Token::Internal
                 | Token::Primitive
+                | Token::Final
                 | Token::Return
         )
     }
@@ -1435,11 +1444,19 @@ impl<'source> Parser<'source> {
         if !header_attrs.is_empty()
             || modifiers.implementation_range.is_some()
             || modifiers.visibility_range.is_some()
+            || modifiers.final_range.is_some()
             || modifiers.primitive_range.is_some()
             || ((matches!(self.peek(), Token::Class | Token::Data | Token::Trait) && matches!(self.peek_next(), Token::Identifier(_)))
                 || matches!(self.peek(), Token::Impl)
                 || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)))
         {
+            if modifiers.is_final {
+                let range = modifiers.final_range.expect("final modifier has a source range");
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message("final.illegal_target: 'final' is only supported on class and trait methods".to_string()),
+                    range: range.start..range.end,
+                });
+            }
             if modifiers.is_primitive && !matches!(self.peek(), Token::Class) {
                 let range = modifiers.primitive_range.expect("primitive modifier has a source range");
                 return Err(SyntaxError {
@@ -1732,6 +1749,16 @@ impl<'source> Parser<'source> {
             _ => {}
         }
 
+        if modifiers.is_final {
+            let range = modifiers.final_range.unwrap_or(fn_range);
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "final.illegal_target: 'final' is only supported on class and trait methods".to_string(),
+                ),
+                range: range.start..range.end,
+            });
+        }
+
         let method = MethodDef {
             name,
             generic_parameters,
@@ -1743,6 +1770,10 @@ impl<'source> Parser<'source> {
             is_const: modifiers.is_const,
             const_range: modifiers.const_range,
             is_primitive: false,
+            is_final: false,
+            final_range: None,
+            is_intrinsic: modifiers.is_intrinsic,
+            intrinsic_range: modifiers.intrinsic_range,
             return_annotation,
             where_clause,
             body,
@@ -1793,9 +1824,16 @@ impl<'source> Parser<'source> {
             StaticDefinitionBody::Block(self.parse_lexical_block()?)
         } else {
             self.skip_newlines_if_followed_by(&Token::Equal);
-            self.expect(&Token::Equal, &["\"=\"", "\"{\""])?;
-            let expr = self.parse_static_definition_expression_body(result_domain.is_some())?;
-            StaticDefinitionBody::Expression(Box::new(expr))
+            if self.eat(&Token::Equal) {
+                let expr = self.parse_static_definition_expression_body(result_domain.is_some())?;
+                StaticDefinitionBody::Expression(Box::new(expr))
+            } else if modifiers.implementation == ImplementationKind::Intrinsic {
+                StaticDefinitionBody::Intrinsic {
+                    range: modifiers.implementation_range.unwrap_or(name_range),
+                }
+            } else {
+                return Err(self.error_here(vec!["\"=\"".to_string(), "\"{\"".to_string()]));
+            }
         };
 
         let range: SourceRange = (start..self.prev_end).into();
@@ -4571,6 +4609,7 @@ impl<'source> Parser<'source> {
             Token::Foreign => "foreign",
             Token::Intrinsic => "intrinsic",
             Token::Primitive => "primitive",
+            Token::Final => "final",
             _ => return None,
         })
     }
@@ -4584,7 +4623,8 @@ impl<'source> Parser<'source> {
     fn is_modifier_start(&self) -> bool {
         matches!(
             self.peek(),
-            Token::Native
+            Token::Final
+                | Token::Native
                 | Token::Foreign
                 | Token::Intrinsic
                 | Token::Primitive
@@ -4613,7 +4653,8 @@ impl<'source> Parser<'source> {
     fn is_declaration_modifier_token(token: &Token) -> bool {
         matches!(
             token,
-            Token::Const
+            Token::Final
+                | Token::Const
                 | Token::Native
                 | Token::Foreign
                 | Token::Intrinsic
@@ -4692,6 +4733,22 @@ impl<'source> Parser<'source> {
                             range: start..self.prev_end,
                         });
                     }
+                    if modifiers.final_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'final'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.const_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'const'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
                     if modifiers.implementation_range.is_some() {
                         self.errors.push(SyntaxError {
                             kind: SyntaxErrorKind::Message(
@@ -4710,6 +4767,22 @@ impl<'source> Parser<'source> {
                     if modifiers.visibility_range.is_some() {
                         return Err(SyntaxError {
                             kind: SyntaxErrorKind::Message("modifier.duplicate_visibility: multiple visibility modifiers are not allowed".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.final_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'final'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.const_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'const'".to_string(),
+                            ),
                             range: start..self.prev_end,
                         });
                     }
@@ -4734,6 +4807,22 @@ impl<'source> Parser<'source> {
                             range: start..self.prev_end,
                         });
                     }
+                    if modifiers.final_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'final'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.const_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'const'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
                     if modifiers.implementation_range.is_some() {
                         self.errors.push(SyntaxError {
                             kind: SyntaxErrorKind::Message(
@@ -4752,6 +4841,22 @@ impl<'source> Parser<'source> {
                     if modifiers.visibility_range.is_some() {
                         return Err(SyntaxError {
                             kind: SyntaxErrorKind::Message("modifier.duplicate_visibility: multiple visibility modifiers are not allowed".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.final_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'final'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.const_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'const'".to_string(),
+                            ),
                             range: start..self.prev_end,
                         });
                     }
@@ -4776,6 +4881,22 @@ impl<'source> Parser<'source> {
                             range: start..self.prev_end,
                         });
                     }
+                    if modifiers.final_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'final'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.const_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: visibility modifier must precede 'const'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
                     if modifiers.implementation_range.is_some() {
                         self.errors.push(SyntaxError {
                             kind: SyntaxErrorKind::Message(
@@ -4786,6 +4907,27 @@ impl<'source> Parser<'source> {
                     }
                     modifiers.visibility = Visibility::Internal;
                     modifiers.visibility_range = Some(range);
+                }
+                Token::Final => {
+                    let start = self.cur_start();
+                    self.advance();
+                    let range = (start..self.prev_end).into();
+                    if modifiers.final_range.is_some() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::Message("modifier.duplicate_final: duplicate 'final' modifier".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    if modifiers.const_range.is_some() || modifiers.implementation_range.is_some() || modifiers.primitive_range.is_some() {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: 'final' must precede 'const', implementation, and primitive modifiers".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    modifiers.is_final = true;
+                    modifiers.final_range = Some(range);
                 }
                 Token::Const => {
                     let start = self.cur_start();
@@ -4820,14 +4962,19 @@ impl<'source> Parser<'source> {
                             range: start..self.prev_end,
                         });
                     }
-                    if modifiers.implementation_range.is_some() {
+                    if modifiers.implementation == ImplementationKind::Intrinsic {
+                        // FIN-INTRINSIC-NATIVE: `intrinsic native` combination is legal.
+                        modifiers.implementation = ImplementationKind::Native;
+                        modifiers.implementation_range = Some(range);
+                    } else if modifiers.implementation_range.is_some() {
                         return Err(SyntaxError {
                             kind: SyntaxErrorKind::Message("modifier.duplicate_implementation: multiple implementation modifiers are not allowed".to_string()),
                             range: start..self.prev_end,
                         });
+                    } else {
+                        modifiers.implementation = ImplementationKind::Native;
+                        modifiers.implementation_range = Some(range);
                     }
-                    modifiers.implementation = ImplementationKind::Native;
-                    modifiers.implementation_range = Some(range);
                 }
                 Token::Foreign => {
                     let start = self.cur_start();
@@ -4841,7 +4988,7 @@ impl<'source> Parser<'source> {
                             range: start..self.prev_end,
                         });
                     }
-                    if modifiers.implementation_range.is_some() {
+                    if modifiers.implementation_range.is_some() || modifiers.is_intrinsic {
                         return Err(SyntaxError {
                             kind: SyntaxErrorKind::Message("modifier.duplicate_implementation: multiple implementation modifiers are not allowed".to_string()),
                             range: start..self.prev_end,
@@ -4862,14 +5009,25 @@ impl<'source> Parser<'source> {
                             range: start..self.prev_end,
                         });
                     }
-                    if modifiers.implementation_range.is_some() {
+                    if modifiers.implementation == ImplementationKind::Native {
+                        self.errors.push(SyntaxError {
+                            kind: SyntaxErrorKind::Message(
+                                "modifier.order: 'intrinsic' must precede 'native'".to_string(),
+                            ),
+                            range: start..self.prev_end,
+                        });
+                    } else if modifiers.intrinsic_range.is_some() || modifiers.implementation_range.is_some() {
                         return Err(SyntaxError {
                             kind: SyntaxErrorKind::Message("modifier.duplicate_implementation: multiple implementation modifiers are not allowed".to_string()),
                             range: start..self.prev_end,
                         });
                     }
-                    modifiers.implementation = ImplementationKind::Intrinsic;
-                    modifiers.implementation_range = Some(range);
+                    modifiers.is_intrinsic = true;
+                    modifiers.intrinsic_range = Some(range);
+                    if modifiers.implementation != ImplementationKind::Native {
+                        modifiers.implementation = ImplementationKind::Intrinsic;
+                        modifiers.implementation_range = Some(range);
+                    }
                 }
                 Token::Primitive => {
                     let start = self.cur_start();
@@ -4892,6 +5050,22 @@ impl<'source> Parser<'source> {
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message("primitive.requires_native: 'primitive' declarations must also be marked 'native'".to_string()),
                 range: range.start..range.end,
+            });
+        }
+        if let (Some(visibility), Some(is_final)) = (modifiers.visibility_range, modifiers.final_range)
+            && is_final.start < visibility.start
+        {
+            self.errors.push(SyntaxError {
+                kind: SyntaxErrorKind::Message("modifier.order: visibility modifier must precede 'final'".to_string()),
+                range: is_final.start..is_final.end,
+            });
+        }
+        if let (Some(is_final), Some(is_const)) = (modifiers.final_range, modifiers.const_range)
+            && is_const.start < is_final.start
+        {
+            self.errors.push(SyntaxError {
+                kind: SyntaxErrorKind::Message("modifier.order: 'final' must precede 'const'".to_string()),
+                range: is_const.start..is_const.end,
             });
         }
         if let (Some(visibility), Some(is_const)) = (modifiers.visibility_range, modifiers.const_range)
@@ -5430,6 +5604,25 @@ impl<'source> Parser<'source> {
 
         self.skip_newlines();
         let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::NominalDeclaration)?;
+
+        self.skip_newlines();
+        let supertraits = if self.eat(&Token::Conforms) {
+            if self.at_top_level_item_boundary() {
+                return Err(self.error_here(strs(&["trait name"])));
+            }
+            let first_bound = self.parse_trait_requirement()?;
+            let mut bounds = vec![first_bound];
+            while self.eat(&Token::Plus) {
+                if self.at_top_level_item_boundary() {
+                    return Err(self.error_here(strs(&["trait name"])));
+                }
+                bounds.push(self.parse_trait_requirement()?);
+            }
+            bounds
+        } else {
+            Vec::new()
+        };
+
         self.skip_newlines_if_followed_by(&Token::Where);
         let where_clause = if matches!(self.peek(), Token::Where) {
             Some(self.parse_where_clause()?)
@@ -5477,6 +5670,7 @@ impl<'source> Parser<'source> {
             name,
             name_range,
             generic_parameters,
+            supertraits,
             where_clause,
             members,
             attributes: header_attrs,
@@ -6466,7 +6660,9 @@ impl<'source> Parser<'source> {
                     range: modifiers.visibility_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
                 });
             }
-            if modifiers.implementation != ImplementationKind::Telos {
+            if modifiers.implementation != ImplementationKind::Telos
+                && !(modifiers.is_final && modifiers.implementation == ImplementationKind::Native)
+            {
                 let k = if modifiers.implementation == ImplementationKind::Native {
                     "native"
                 } else {
@@ -6568,6 +6764,22 @@ impl<'source> Parser<'source> {
                     range: start..self.prev_end,
                 });
             }
+            if modifiers.is_final
+                && matches!(body, MemberBody::Declaration)
+                && modifiers.implementation != ImplementationKind::Native
+                && !modifiers.is_intrinsic
+            {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message(
+                        if allow_index_declaration {
+                            "final.requires_body: final trait members must have a provided body or be marked native".to_string()
+                        } else {
+                            "final.requires_body: final members must have a body".to_string()
+                        },
+                    ),
+                    range: modifiers.final_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
+                });
+            }
             let range = (start..self.prev_end).into();
             return Ok(BehaviorMember::Setter(SetterDef {
                 name,
@@ -6580,6 +6792,10 @@ impl<'source> Parser<'source> {
                 is_const: modifiers.is_const,
                 const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
+                is_final: modifiers.is_final,
+                final_range: modifiers.final_range,
+                is_intrinsic: modifiers.is_intrinsic,
+                intrinsic_range: modifiers.intrinsic_range,
                 return_annotation,
                 where_clause,
                 body,
@@ -6641,6 +6857,22 @@ impl<'source> Parser<'source> {
                 range: start..self.prev_end,
             });
         }
+        if modifiers.is_final
+            && matches!(body, MemberBody::Declaration)
+            && modifiers.implementation != ImplementationKind::Native
+            && !modifiers.is_intrinsic
+        {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    if allow_index_declaration {
+                        "final.requires_body: final trait members must have a provided body or be marked native".to_string()
+                    } else {
+                        "final.requires_body: final members must have a body".to_string()
+                    },
+                ),
+                range: modifiers.final_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
+            });
+        }
         let range = (start..self.prev_end).into();
         if let Some(params) = params {
             Ok(BehaviorMember::Method(MethodDef {
@@ -6654,6 +6886,10 @@ impl<'source> Parser<'source> {
                 is_const: modifiers.is_const,
                 const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
+                is_final: modifiers.is_final,
+                final_range: modifiers.final_range,
+                is_intrinsic: modifiers.is_intrinsic,
+                intrinsic_range: modifiers.intrinsic_range,
                 return_annotation,
                 where_clause,
                 body,
@@ -6674,6 +6910,10 @@ impl<'source> Parser<'source> {
                 is_const: modifiers.is_const,
                 const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
+                is_final: modifiers.is_final,
+                final_range: modifiers.final_range,
+                is_intrinsic: modifiers.is_intrinsic,
+                intrinsic_range: modifiers.intrinsic_range,
                 return_annotation,
                 where_clause,
                 body,
@@ -7020,11 +7260,22 @@ impl<'source> Parser<'source> {
         }
     }
 
+    fn final_illegal_member_target(&self, modifiers: &ParsedModifiers) -> SyntaxError {
+        let range = modifiers.final_range.map(|r| r.start..r.end).unwrap_or(0..0);
+        SyntaxError {
+            kind: SyntaxErrorKind::Message("final.illegal_target: 'final' is only supported on class and trait methods".to_string()),
+            range,
+        }
+    }
+
     fn parse_initializer_member(
         &mut self,
         start: usize,
         modifiers: ParsedModifiers,
     ) -> ParserResult<ClassMember> {
+        if modifiers.is_final {
+            return Err(self.final_illegal_member_target(&modifiers));
+        }
         let init_start = self.cur_start();
         self.expect_identifier(&["`init`"])?;
         let init_range = (init_start..self.prev_end).into();
@@ -7136,6 +7387,9 @@ impl<'source> Parser<'source> {
         // tokens in method-shaped positions fall through and are rejected as
         // non-selector names below.
         if matches!(self.peek(), Token::Const) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7155,6 +7409,9 @@ impl<'source> Parser<'source> {
             return self.parse_field_decl(start, false, side, class_side_range, modifiers);
         }
         if matches!(self.peek(), Token::Let) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7168,6 +7425,9 @@ impl<'source> Parser<'source> {
             });
         }
         if self.at_contextual_word("mut") && matches!(self.peek_at(1), Token::Identifier(_)) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7175,18 +7435,27 @@ impl<'source> Parser<'source> {
             return self.parse_stored_property(start, side, class_side_range, true, modifiers);
         }
         if class_member_mut && matches!(self.peek(), Token::Identifier(_)) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             return self.parse_stored_property(start, side, class_side_range, true, modifiers);
         }
         if matches!(self.peek(), Token::Identifier(_))
             && (matches!(self.peek_next(), Token::Colon)
                 || (matches!(self.peek_next(), Token::Equal) && !self.setter_head_ahead_at(self.pos + 1)))
         {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
             return self.parse_stored_property(start, side, class_side_range, false, modifiers);
         }
         if self.starts_mut_member() && matches!(self.peek_at(1), Token::FieldIdentifier(_)) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7194,6 +7463,9 @@ impl<'source> Parser<'source> {
             return self.parse_field_decl(start, true, side, class_side_range, modifiers);
         }
         if class_member_mut && matches!(self.peek(), Token::FieldIdentifier(_)) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             return self.parse_field_decl(start, true, side, class_side_range, modifiers);
         }
         if matches!(self.peek(), Token::Class) && matches!(self.peek_next(), Token::Identifier(_)) {
@@ -7206,6 +7478,9 @@ impl<'source> Parser<'source> {
         if matches!(self.peek(), Token::FieldIdentifier(_))
             && matches!(self.peek_next(), Token::Newline | Token::RBrace | Token::Eof | Token::Equal | Token::Colon)
         {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7226,6 +7501,9 @@ impl<'source> Parser<'source> {
             unreachable!();
         }
         if matches!(self.peek(), Token::TypeKw) {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7233,6 +7511,9 @@ impl<'source> Parser<'source> {
             return self.parse_type_member_decl(start, modifiers);
         }
         if self.starts_delegation() {
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
+            }
             if modifiers.is_primitive {
                 return Err(self.primitive_illegal_member_target(modifiers));
             }
@@ -7329,6 +7610,16 @@ impl<'source> Parser<'source> {
                     range: start..self.prev_end,
                 });
             }
+            if modifiers.is_final
+                && matches!(body, MemberBody::Declaration)
+                && modifiers.implementation != ImplementationKind::Native
+                && !modifiers.is_intrinsic
+            {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message("final.requires_body: final members must have a body".to_string()),
+                    range: modifiers.final_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
+                });
+            }
             let range = (start..self.prev_end).into();
             return Ok(ClassMember::Setter(SetterDef {
                 name,
@@ -7341,6 +7632,10 @@ impl<'source> Parser<'source> {
                 is_const: modifiers.is_const,
                 const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
+                is_final: modifiers.is_final,
+                final_range: modifiers.final_range,
+                is_intrinsic: modifiers.is_intrinsic,
+                intrinsic_range: modifiers.intrinsic_range,
                 return_annotation,
                 where_clause,
                 body,
@@ -7402,6 +7697,16 @@ impl<'source> Parser<'source> {
                 range: start..self.prev_end,
             });
         }
+        if modifiers.is_final
+            && matches!(body, MemberBody::Declaration)
+            && modifiers.implementation != ImplementationKind::Native
+            && !modifiers.is_intrinsic
+        {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("final.requires_body: final members must have a body".to_string()),
+                range: modifiers.final_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
+            });
+        }
         let range = (start..self.prev_end).into();
         if let Some(params) = params {
             Ok(ClassMember::Method(MethodDef {
@@ -7415,6 +7720,10 @@ impl<'source> Parser<'source> {
                 is_const: modifiers.is_const,
                 const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
+                is_final: modifiers.is_final,
+                final_range: modifiers.final_range,
+                is_intrinsic: modifiers.is_intrinsic,
+                intrinsic_range: modifiers.intrinsic_range,
                 return_annotation,
                 where_clause,
                 body,
@@ -7435,6 +7744,10 @@ impl<'source> Parser<'source> {
                 is_const: modifiers.is_const,
                 const_range: modifiers.const_range,
                 is_primitive: modifiers.is_primitive,
+                is_final: modifiers.is_final,
+                final_range: modifiers.final_range,
+                is_intrinsic: modifiers.is_intrinsic,
+                intrinsic_range: modifiers.intrinsic_range,
                 return_annotation,
                 where_clause,
                 body,
@@ -7536,6 +7849,22 @@ impl<'source> Parser<'source> {
                 range: start..self.prev_end,
             });
         }
+        if modifiers.is_final
+            && matches!(body, MemberBody::Declaration)
+            && modifiers.implementation != ImplementationKind::Native
+            && !modifiers.is_intrinsic
+        {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    if allow_declaration {
+                        "final.requires_body: final trait members must have a provided body or be marked native".to_string()
+                    } else {
+                        "final.requires_body: final members must have a body".to_string()
+                    },
+                ),
+                range: modifiers.final_range.map(|r| r.start..r.end).unwrap_or(start..self.prev_end),
+            });
+        }
         let range = (start..self.prev_end).into();
         Ok(ClassMember::Index(IndexMethodDef {
             params,
@@ -7549,6 +7878,10 @@ impl<'source> Parser<'source> {
             is_const: modifiers.is_const,
             const_range: modifiers.const_range,
             is_primitive: modifiers.is_primitive,
+            is_final: modifiers.is_final,
+            final_range: modifiers.final_range,
+            is_intrinsic: modifiers.is_intrinsic,
+            intrinsic_range: modifiers.intrinsic_range,
             return_annotation,
             where_clause,
             body,

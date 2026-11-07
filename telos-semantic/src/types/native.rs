@@ -548,6 +548,8 @@ fn register_native_surfaces_with_fingerprint(
             // Catalog rows carry no source `const` declaration. Static authority
             // for `const native` is established by the S05 static registry.
             static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+            is_final: false,
+            is_intrinsic: false,
         };
 
         let projection = crate::checker::declaration_signature::project_semantic_signature(&canonical_signature);

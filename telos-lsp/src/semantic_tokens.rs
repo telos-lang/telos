@@ -192,6 +192,7 @@ fn classify(token: &Token) -> Option<SemanticTokenKind> {
         | Token::Package
         | Token::Foreign
         | Token::Intrinsic
+        | Token::Final
         | Token::Primitive => Some(Keyword),
 
         Token::Identifier(_) | Token::FieldIdentifier(_) => Some(Variable),

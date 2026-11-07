@@ -43,6 +43,7 @@ pub enum DeclarationKind {
     Adt,
     Data,
     Alias,
+    IntrinsicType,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

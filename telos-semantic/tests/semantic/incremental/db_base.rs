@@ -71,7 +71,7 @@ fn declaration_shell_query_publishes_typed_product_and_reuses_it() {
     let info = Arc::new(DeclarationTypeInfo {
         declaration: declaration.clone(),
         form: TypeId(1),
-        class_object_type: TypeId(2),
+        class_object_type: Some(TypeId(2)),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -106,7 +106,7 @@ fn purge_module_removes_last_known_good_products_and_edges() {
     let info = Arc::new(DeclarationTypeInfo {
         declaration: declaration.clone(),
         form: TypeId(1),
-        class_object_type: TypeId(2),
+        class_object_type: Some(TypeId(2)),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

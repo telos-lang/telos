@@ -4717,7 +4717,7 @@ pub(crate) fn generic_constraint_shape(store: &TypeStore, constraint: &GenericCo
     .into_boxed_str()
 }
 
-fn resolve_trait_ref_for_conformance(
+pub(crate) fn resolve_trait_ref_for_conformance(
     store: &mut TypeStore,
     declarations: &DeclarationTypeTable,
     resolver: &dyn TypeResolver,

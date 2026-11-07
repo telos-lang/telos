@@ -503,7 +503,7 @@ impl StructuralHash for ImplKind {
 }
 
 structure!(ImplDef { generic_parameters, kind, target, where_clause, associated_type_data, members ; range, target_range });
-structure!(TraitDef { name, generic_parameters, where_clause, members, attributes ; name_range, range });
+structure!(TraitDef { name, generic_parameters, supertraits, where_clause, members, attributes ; name_range, range });
 structure!(DataComponentSyntax { local_name, external_label, annotation ; name_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BuiltinAttr {
@@ -1022,6 +1022,9 @@ impl StructuralHash for StaticDefinitionBody {
                 1u16.hash_structure(state);
                 value0.hash_structure(state);
             }
+            Self::Intrinsic { .. } => {
+                2u16.hash_structure(state);
+            }
         }
     }
 }
@@ -1099,7 +1102,7 @@ impl StructuralHash for IndexAccessor {
     }
 }
 
-structure!(IndexMethodDef { params, generic_parameters, accessor, side, visibility, implementation, is_primitive, return_annotation, where_clause, body, is_const, attributes ; visibility_range, implementation_range, const_range, range, name_range });
+structure!(IndexMethodDef { params, generic_parameters, accessor, side, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, range, name_range });
 structure!(FieldDef { name, mutable, side, visibility, implementation, annotation, default, attributes ; name_range, class_side_range, visibility_range, implementation_range, range });
 structure!(InitializerDef { factory, generic_parameters, params, where_clause, visibility, implementation, body, attributes ; init_range, visibility_range, implementation_range, range });
 structure!(StoredPropertyDef { side, name, writable, annotation, default, backing, visibility, implementation, attributes ; class_side_range, name_range, visibility_range, implementation_range, range });
@@ -1219,7 +1222,7 @@ impl StructuralHash for MemberBody {
     }
 }
 
-structure!(MethodDef { name, generic_parameters, params, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, class_side_range, range, name_range });
+structure!(MethodDef { name, generic_parameters, params, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
 structure!(FunctionDef { method, selector_form ; fn_range });
 impl StructuralHash for FunctionSelectorForm {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -1230,8 +1233,8 @@ impl StructuralHash for FunctionSelectorForm {
         }
     }
 }
-structure!(GetterDef { name, generic_parameters, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, class_side_range, range, name_range });
-structure!(SetterDef { name, generic_parameters, param, visibility, implementation, is_primitive, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, class_side_range, range, name_range });
+structure!(GetterDef { name, generic_parameters, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
+structure!(SetterDef { name, generic_parameters, param, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
 #[allow(deprecated)]
 impl StructuralHash for BindingPhase {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -2330,6 +2333,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility,
             implementation,
             is_primitive,
+            is_final,
+            is_intrinsic,
             return_annotation,
             where_clause,
             body,
@@ -2340,6 +2345,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility_range: _,
             implementation_range: _,
             const_range: _,
+            final_range: _,
+            intrinsic_range: _,
             range: _,
             name_range: _,
         }) => {
@@ -2350,6 +2357,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility.hash_structure(state);
             implementation.hash_structure(state);
             is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
             return_annotation.hash_structure(state);
             where_clause.hash_structure(state);
             body_presence(body, state);
@@ -2363,6 +2372,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility,
             implementation,
             is_primitive,
+            is_final,
+            is_intrinsic,
             return_annotation,
             where_clause,
             body,
@@ -2373,6 +2384,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility_range: _,
             implementation_range: _,
             const_range: _,
+            final_range: _,
+            intrinsic_range: _,
             range: _,
             name_range: _,
         }) => {
@@ -2382,6 +2395,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility.hash_structure(state);
             implementation.hash_structure(state);
             is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
             return_annotation.hash_structure(state);
             where_clause.hash_structure(state);
             body_presence(body, state);
@@ -2396,6 +2411,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility,
             implementation,
             is_primitive,
+            is_final,
+            is_intrinsic,
             return_annotation,
             where_clause,
             body,
@@ -2406,6 +2423,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility_range: _,
             implementation_range: _,
             const_range: _,
+            final_range: _,
+            intrinsic_range: _,
             range: _,
             name_range: _,
         }) => {
@@ -2416,6 +2435,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility.hash_structure(state);
             implementation.hash_structure(state);
             is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
             return_annotation.hash_structure(state);
             where_clause.hash_structure(state);
             body_presence(body, state);
@@ -2431,6 +2452,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility,
             implementation,
             is_primitive,
+            is_final,
+            is_intrinsic,
             return_annotation,
             where_clause,
             body,
@@ -2439,6 +2462,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility_range: _,
             implementation_range: _,
             const_range: _,
+            final_range: _,
+            intrinsic_range: _,
             range: _,
             name_range: _,
         }) => {
@@ -2449,6 +2474,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             visibility.hash_structure(state);
             implementation.hash_structure(state);
             is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
             return_annotation.hash_structure(state);
             where_clause.hash_structure(state);
             body_presence(body, state);

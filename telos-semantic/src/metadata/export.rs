@@ -3379,6 +3379,8 @@ mod package_projection_tests {
             raises: RaisesSpec::Unknown,
             flow: ReturnFlowSpec::Value,
             lifecycle: NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
         }
     }
 
@@ -3455,7 +3457,7 @@ mod package_projection_tests {
             let declaration = signature.owner.clone();
             declarations.push(DeclarationTypeInfo {
                 form: store.nominal_type(declaration.clone()),
-                class_object_type: store.class_object_type(declaration.clone()),
+                class_object_type: Some(store.class_object_type(declaration.clone())),
                 declaration,
                 kind: KindId::TYPE,
                 binding: DeclarationTypeBinding::ordinary(),

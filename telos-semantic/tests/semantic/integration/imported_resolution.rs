@@ -234,7 +234,8 @@ fn imported_class_participates_in_expression_type_inference_with_declaring_modul
         .declarations
         .get(&point_decl)
         .expect("Point declaration metadata")
-        .class_object_type;
+        .class_object_type
+        .expect("Point is a runtime class");
     let consumer_decl = DeclarationId::new(consumer_module, "Consumer".into());
     let probe = CallableId::new(
         consumer_decl,

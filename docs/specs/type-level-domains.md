@@ -97,6 +97,13 @@ intrinsic type BoundType<L: Int>   // an earlier Arrow parameter classified by T
 intrinsic data Boundary { Dynamic }
 ```
 
+A bodyless top-level `intrinsic type` declaration contributes a compiler-owned
+nominal classifier with its declared identity and kind. It has no runtime class,
+components, constructor, or executable static body. The declaration's generic
+parameters and result classifier determine its kind; an omitted result
+classifier defaults to `Type`. An ordinary bodyless `type` declaration is
+invalid. Declarations with cases or components remain `intrinsic data`.
+
 The declarations form a mutually recursive Tier-0 knot (`Kind`, `Type`, `TypeForm`).
 The compiler seeds their identities primordially; reflection holds references and never
 unrolls the knot ([Static Evaluation §11](static-evaluation.md)).

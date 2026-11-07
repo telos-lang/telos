@@ -71,7 +71,7 @@ fn install_variadic_family(env: &mut TestEnv, name: &str, kind: KindId, mode: Ge
     env.declarations.insert(DeclarationTypeInfo {
         declaration: declaration.clone(),
         form,
-        class_object_type: env.store.class_object_type(declaration.clone()),
+        class_object_type: Some(env.store.class_object_type(declaration.clone())),
         kind: family_kind,
         binding: DeclarationTypeBinding::ordinary(),
         generic_binder_header: Some(GenericBinderHeader::from_signature(&env.store, &signature)),

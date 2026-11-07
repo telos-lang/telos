@@ -98,6 +98,52 @@ fn intrinsic_static_facade_source_site_targets_authored_declaration() {
 }
 
 #[test]
+fn bodyless_intrinsic_type_and_generic_parameters_are_indexed() {
+    let source = "intrinsic type Form<T: Type>: Type where T <: Any\n";
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+    let module = ModuleId::universe_root();
+    let targets = resolve_type_parameter_source_targets(&module, &parsed.program, &SimpleTypeResolver::new());
+    let binder_start = source.find("<T:").expect("generic binder") + 1;
+    let binder_range: SourceRange = (binder_start..binder_start + 1).into();
+    let reference_start = source.find("T <:").expect("where-clause type parameter") ;
+    let reference_range: SourceRange = (reference_start..reference_start + 1).into();
+
+    assert_eq!(targets.declarations.get(&binder_range).map(String::as_str), Some("T"));
+    assert_eq!(targets.references.get(&reference_range), Some(&binder_range));
+
+    let mut context = SourceIndexContext::default();
+    for (range, name) in &targets.declarations {
+        context.type_parameter_declarations.insert((module.clone(), *range), name.clone());
+    }
+    for (range, declaration_range) in &targets.references {
+        context.type_parameter_reference_targets.insert((module.clone(), *range), *declaration_range);
+    }
+    let mut scopes = build_source_scope_index(module.clone(), &parsed.program, &context);
+    let binder = scopes.binding_for_declaration(binder_range).expect("indexed intrinsic type parameter");
+    let binder_site = binder.declaration_site.clone();
+    let occurrences = OccurrenceIndex::from_program_with_context(&mut scopes, &parsed.program, Some(&context));
+    let reference = occurrences
+        .all()
+        .iter()
+        .find(|occurrence| occurrence.range == reference_range)
+        .expect("indexed intrinsic type-parameter reference");
+    assert_eq!(occurrences.target_for(&reference.site), Some(&SemanticTargetId::Binding(binder_site)));
+
+    let semantic_index = SourceSemanticIndex::from_scope_indices(BTreeMap::from([(module.clone(), scopes)]));
+    let module_index = semantic_index.module(&module).expect("intrinsic type source index");
+    let declaration = DeclarationId::new(module, "Form".into());
+    assert_eq!(
+        module_index.structure.declaration_sources.get(&declaration).map(|info| info.kind),
+        Some(telos_semantic::source_index::SourceDeclarationKind::IntrinsicType)
+    );
+    assert!(module_index.workspace_symbols().iter().any(|symbol| {
+        symbol.target == SemanticTargetId::Declaration(declaration.clone())
+            && symbol.kind == telos_semantic::EditorSymbolKind::TypeAlias
+    }));
+}
+
+#[test]
 fn type_data_and_associated_type_data_publish_static_domain_and_case_targets() {
     let module = ModuleId::universe_root();
     let parsed = parse(

@@ -441,6 +441,8 @@ impl TraitRequirementLayout {
 pub struct TraitSurface {
     pub declaration: DeclarationId,
     pub generic_signature: Option<GenericSignature>,
+    pub direct_supertraits: Box<[TraitRef]>,
+    pub transitive_supertraits: Box<[TraitRef]>,
     pub members: OrderedMap<TraitRequirementId, TraitSurfaceMember>,
     pub associated_types: OrderedMap<AssociatedTypeRequirementId, TraitAssociatedTypeRequirement>,
     pub diagnostics: Box<[crate::diagnostic::SemanticDiagnostic]>,
@@ -452,6 +454,8 @@ impl TraitSurface {
         Self {
             declaration,
             generic_signature,
+            direct_supertraits: Box::new([]),
+            transitive_supertraits: Box::new([]),
             members: OrderedMap::default(),
             associated_types: OrderedMap::default(),
             diagnostics: Box::new([]),
@@ -483,6 +487,8 @@ impl TraitSurface {
         Ok(Self {
             declaration,
             generic_signature,
+            direct_supertraits: Box::new([]),
+            transitive_supertraits: Box::new([]),
             members,
             associated_types,
             diagnostics,
@@ -633,6 +639,43 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
     };
 
     let mut diagnostics = Vec::new();
+    let site = crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), header.declaration.clone(), DispatchSide::Instance);
+    let mut direct_supertraits = Vec::new();
+    for supertrait_syntax in &trait_def.supertraits {
+        match crate::types::annotation::resolve_trait_ref_for_conformance(
+            ctx.store,
+            ctx.declarations,
+            &declaration_resolver,
+            &site,
+            &supertrait_syntax.trait_type,
+            &mut diagnostics,
+        ) {
+            crate::types::annotation::TypeFormationOutcome::Ready(trait_ref) => {
+                if trait_ref.declaration == header.declaration {
+                    diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::SupertraitCycle,
+                        format!("trait `{}` cannot have itself as a supertrait", header.declaration.name),
+                        supertrait_syntax.range,
+                    ));
+                    continue;
+                }
+                if direct_supertraits.iter().any(|t: &TraitRef| t.declaration == trait_ref.declaration) {
+                    diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::SupertraitCycle,
+                        format!("duplicate supertrait `{}` on trait `{}`", trait_ref.declaration.name, header.declaration.name),
+                        supertrait_syntax.range,
+                    ));
+                    continue;
+                }
+                direct_supertraits.push(trait_ref);
+            }
+            _ => {}
+        }
+    }
+    surface.direct_supertraits = direct_supertraits.into_boxed_slice();
+
     let mut associated_type_index = 0u32;
     for trait_member in &trait_def.members {
         let TraitMember::AssociatedType(declaration) = trait_member else { continue };
@@ -810,7 +853,8 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
             .source
             .clone()
             .unwrap_or_else(|| SemanticSourceSpan::new(ctx.current_module.clone(), trait_member.range()));
-        let default_present = syntax.has_body();
+        let default_present = syntax.has_body()
+            || (syntax.implementation() == telos_common::modifier::ImplementationKind::Native && signature.is_final);
         let default_source = default_present.then(|| source.clone());
         surface.members.insert(
             requirement.clone(),
@@ -830,6 +874,90 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
     surface.diagnostics = diagnostics.into_boxed_slice();
     surface.finalize_requirement_layout();
     surface
+}
+
+/// Validates supertrait cycles across the trait graph, computes the transitive supertrait
+/// closure for each trait surface, and inherits effective requirements and associated types
+/// from ancestor supertraits into the child surface.
+pub(crate) fn elaborate_supertrait_closures(
+    trait_surfaces: &mut TraitSurfaceTable,
+    diagnostics_by_module: &mut std::collections::BTreeMap<ModuleId, Vec<crate::diagnostic::SemanticDiagnostic>>,
+) {
+    let trait_decls: Vec<DeclarationId> = trait_surfaces.iter().map(|(d, _)| d.clone()).collect();
+    let mut updated_surfaces = Vec::new();
+
+    for decl in &trait_decls {
+        let Some(surface) = trait_surfaces.get(decl).cloned() else { continue };
+        let mut path = vec![decl.clone()];
+        let mut closure = Vec::new();
+
+        fn find_cycle_or_closure(
+            current: &DeclarationId,
+            trait_surfaces: &TraitSurfaceTable,
+            path: &mut Vec<DeclarationId>,
+            closure: &mut Vec<TraitRef>,
+        ) -> Option<Vec<DeclarationId>> {
+            let Some(surface) = trait_surfaces.get(current) else { return None };
+            for supertrait in surface.direct_supertraits.iter() {
+                if let Some(pos) = path.iter().position(|d| d == &supertrait.declaration) {
+                    let mut cycle = path[pos..].to_vec();
+                    cycle.push(supertrait.declaration.clone());
+                    return Some(cycle);
+                }
+                if !closure.iter().any(|t: &TraitRef| t.declaration == supertrait.declaration) {
+                    closure.push(supertrait.clone());
+                    path.push(supertrait.declaration.clone());
+                    if let Some(cycle) = find_cycle_or_closure(&supertrait.declaration, trait_surfaces, path, closure) {
+                        return Some(cycle);
+                    }
+                    path.pop();
+                }
+            }
+            None
+        }
+
+        if let Some(cycle) = find_cycle_or_closure(decl, trait_surfaces, &mut path, &mut closure) {
+            let cycle_str = cycle.iter().map(|d| d.name.as_ref()).collect::<Vec<_>>().join(" -> ");
+            diagnostics_by_module
+                .entry(decl.module.clone())
+                .or_default()
+                .push(crate::diagnostic::SemanticDiagnostic::error_in(
+                    decl.module.clone(),
+                    crate::diagnostic::DiagnosticCode::SupertraitCycle,
+                    format!("supertrait cycle detected: {cycle_str}"),
+                    telos_common::range::SourceRange::default(),
+                ));
+            continue;
+        }
+
+        let mut new_surface = (*surface).clone();
+        new_surface.transitive_supertraits = closure.clone().into_boxed_slice();
+
+        // Inherit effective requirements and associated types from supertraits
+        for supertrait in &closure {
+            if let Some(super_surface) = trait_surfaces.get(&supertrait.declaration) {
+                for (req_id, member) in super_surface.members.iter() {
+                    let selector = &req_id.selector;
+                    let side = req_id.side;
+                    if !new_surface.members.values().any(|m| &m.requirement.selector == selector && m.requirement.side == side) {
+                        new_surface.members.insert(req_id.clone(), member.clone());
+                    }
+                }
+                for (assoc_id, assoc_req) in super_surface.associated_types.iter() {
+                    let name = &assoc_req.name;
+                    if !new_surface.associated_types.values().any(|a| &a.name == name) {
+                        new_surface.associated_types.insert(assoc_id.clone(), assoc_req.clone());
+                    }
+                }
+            }
+        }
+        new_surface.finalize_requirement_layout();
+        updated_surfaces.push(Arc::new(new_surface));
+    }
+
+    for updated in updated_surfaces {
+        trait_surfaces.insert(updated);
+    }
 }
 
 fn trait_property_visibility(_property: &TraitPropertyRequirement) -> MemberVisibility {
@@ -883,6 +1011,8 @@ fn trait_property_signature(
         raises: telos_native_meta::RaisesSpec::Unknown,
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     }
 }
 

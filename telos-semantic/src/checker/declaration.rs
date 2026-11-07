@@ -47,22 +47,45 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
             continue;
         };
         let candidate_range = candidate_semantic.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
+        let base_callable_id = crate::identity::CallableId::new(
+            crate::identity::CallableOwnerId::Declaration(ancestor.clone()),
+            callable.selector.clone(),
+            ancestor_side,
+        );
+        let base_info = signatures.get(&base_callable_id).map(|sig| {
+            (
+                sig.is_final,
+                sig.static_call_contract,
+                sig.source.as_ref().map(|source| (source.module.clone(), source.range)),
+            )
+        });
+
+        if let Some((is_final, _, source_loc)) = &base_info && *is_final {
+            let (base_module, base_range) = source_loc.clone().unwrap_or((ctx.current_module.clone(), class_def.range));
+            ctx.diagnostics.push(
+                crate::diagnostic::SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::FinalMemberOverridden,
+                    format!(
+                        "cannot override final member `{}` declared on `{}`",
+                        callable.selector.encode(),
+                        ancestor.name
+                    ),
+                    candidate_range,
+                )
+                .with_label_in(base_module, base_range, "the final member is declared here"),
+            );
+        }
+
         // The `const` contract is one-way: an ordinary override of a `const`
         // base is rejected, while an ordinary base may be overridden as `const`.
-        let overridden_const = signatures
-            .get(&crate::identity::CallableId::new(
-                crate::identity::CallableOwnerId::Declaration(ancestor.clone()),
-                callable.selector.clone(),
-                ancestor_side,
-            ))
-            .filter(|base| base.static_call_contract == crate::signature::StaticCallContract::DeclaredConst);
-        if let Some(base) = overridden_const
+        let is_base_const = base_info.as_ref().is_some_and(|(_, contract, _)| *contract == crate::signature::StaticCallContract::DeclaredConst);
+        if is_base_const
             && candidate_semantic.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary
         {
-            let (base_module, base_range) = base
-                .source
+            let (base_module, base_range) = base_info
                 .as_ref()
-                .map(|source| (source.module.clone(), source.range))
+                .and_then(|(_, _, loc)| loc.clone())
                 .unwrap_or((ctx.current_module.clone(), class_def.range));
             ctx.diagnostics.push(
                 crate::diagnostic::SemanticDiagnostic::error_in(

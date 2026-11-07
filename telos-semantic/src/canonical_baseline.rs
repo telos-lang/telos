@@ -117,7 +117,7 @@ impl CanonicalUniverseSemanticBaseline {
             base_declarations.replace_authoritative(DeclarationTypeInfo {
                 declaration,
                 form,
-                class_object_type,
+                class_object_type: Some(class_object_type),
                 kind: KindId::TYPE,
                 binding: crate::declarations::DeclarationTypeBinding::ordinary(),
                 generic_binder_header: None,
@@ -187,6 +187,72 @@ impl CanonicalUniverseSemanticBaseline {
             // module before resolving any inherent impl target in that module.
             for stmt in &parsed.program.statements {
                 if let Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) = stmt {
+                    if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
+                        let decl_id = DeclarationId::new(module_id.clone(), alias.name.clone().into());
+                        if base_declarations.get(&decl_id).is_some() || base_declarations.is_intrinsic_static_domain(&decl_id) {
+                            continue;
+                        }
+                        let generic_parameters = alias.generic_parameters();
+                        let mut parameter_ids = Vec::new();
+                        let mut parameter_kinds = Vec::new();
+                        let mut parameter_modes = Vec::new();
+                        for (index, parameter) in generic_parameters.iter().enumerate() {
+                            let Some((kind, value_classifier)) = ready_kind_for_predeclaration(&mut store, parameter) else {
+                                parameter_ids.clear();
+                                break;
+                            };
+                            let mode = match parameter.mode {
+                                None => crate::types::parameter::GenericParameterMode::Single,
+                                Some(telos_ast::ast::ExpansionMode::Positional) => crate::types::parameter::GenericParameterMode::PositionalPack,
+                                Some(telos_ast::ast::ExpansionMode::Labeled) => crate::types::parameter::GenericParameterMode::LabeledPack,
+                                Some(telos_ast::ast::ExpansionMode::Complete) => crate::types::parameter::GenericParameterMode::CompletePack,
+                            };
+                            let parameter_id = store.intern_type_parameter(
+                                TypeParameterData::new(TypeParameterOwner::Declaration(decl_id.clone()), index as u32, parameter.name.clone(), kind)
+                                    .with_optional_value_classifier(value_classifier)
+                                    .with_mode(mode),
+                            );
+                            parameter_ids.push(parameter_id);
+                            parameter_kinds.push(kind);
+                            parameter_modes.push(mode);
+                        }
+                        if parameter_ids.len() != generic_parameters.len() {
+                            continue;
+                        }
+                        let result_kind = alias.result_domain.as_ref().map_or(KindId::TYPE, |syntax| {
+                            match crate::types::annotation::resolve_kind_syntax(&mut store, syntax) {
+                                crate::types::annotation::KindResolution::Ready(kind) => kind,
+                                _ => KindId::TYPE,
+                            }
+                        });
+                        let (form, kind, generic_signature) = if parameter_ids.is_empty() {
+                            (store.nominal_form(decl_id.clone(), result_kind), result_kind, None)
+                        } else {
+                            let kind = store.arrow_kind_for_parameters(&parameter_ids, result_kind);
+                            let form = store.nominal_form(decl_id.clone(), kind);
+                            let signature =
+                                crate::types::parameter::GenericSignature::new(TypeParameterOwner::Declaration(decl_id.clone()), parameter_ids.into_boxed_slice())
+                                    .with_parameter_metadata(
+                                        parameter_kinds.clone().into_boxed_slice(),
+                                        vec![crate::types::variance::Variance::Invariant; parameter_kinds.len()].into_boxed_slice(),
+                                    )
+                                    .with_parameter_modes(parameter_modes.into_boxed_slice());
+                            (form, kind, Some(signature))
+                        };
+                        base_declarations.replace_authoritative(DeclarationTypeInfo {
+                            declaration: decl_id,
+                            form,
+                            class_object_type: None,
+                            kind,
+                            binding: crate::declarations::DeclarationTypeBinding::ordinary(),
+                            generic_binder_header: generic_signature
+                                .as_ref()
+                                .map(|signature| GenericBinderHeader::from_signature(&store, signature)),
+                            generic_signature,
+                            supertype_template: None,
+                        });
+                        continue;
+                    }
                     let declaration = DeclarationId::new(module_id.clone(), alias.name.clone().into());
                     canonical_alias_sources.insert(declaration, (module_id.clone(), alias.clone()));
                     continue;
@@ -248,7 +314,7 @@ impl CanonicalUniverseSemanticBaseline {
                     base_declarations.replace_authoritative(DeclarationTypeInfo {
                         declaration: decl_id.clone(),
                         form,
-                        class_object_type: store.class_object_type(decl_id.clone()),
+                        class_object_type: Some(store.class_object_type(decl_id.clone())),
                         kind,
                         binding: crate::declarations::DeclarationTypeBinding::ordinary(),
                         generic_binder_header: generic_signature

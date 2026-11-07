@@ -19,7 +19,7 @@ fn register_nominal_declaration(store: &mut TypeStore, declarations: &mut Declar
     declarations.insert(DeclarationTypeInfo {
         declaration,
         form,
-        class_object_type,
+        class_object_type: Some(class_object_type),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

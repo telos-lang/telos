@@ -82,6 +82,8 @@ fn signature(owner: DeclarationId, selector: Selector, return_type: DeclaredType
         raises: RaisesSpec::Unknown,
         flow: ReturnFlowSpec::Value,
         lifecycle: NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     }
 }
 

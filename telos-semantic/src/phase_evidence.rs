@@ -272,7 +272,12 @@ fn push_import_read_requirement(
         let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
         if source_index
             .declaration_source(&declaration)
-            .is_some_and(|source| matches!(source.kind, SourceDeclarationKind::Trait | SourceDeclarationKind::TypeAlias))
+            .is_some_and(|source| {
+                matches!(
+                    source.kind,
+                    SourceDeclarationKind::Trait | SourceDeclarationKind::TypeAlias | SourceDeclarationKind::IntrinsicType
+                )
+            })
         {
             let provenance = &mut requirements.last_mut().expect("runtime import requirement was appended").provenance;
             provenance.product = telos_modules::RuntimeRequirementProduct::CanonicalIdentity;

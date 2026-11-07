@@ -2119,6 +2119,38 @@ pub fn build_conformance_witness_plan(
             (callable.conformance_owner() == Some(&contribution.impl_id) && callable.selector == requirement.selector && callable.side == requirement.side)
                 .then(|| callable.clone())
         });
+        let is_requirement_final = requirement_views.get(requirement).is_some_and(|v| v.signature.is_final);
+        if is_requirement_final {
+            if explicit.is_some() || inherent_candidates.contains_key(requirement) || data_candidates.contains_key(requirement) {
+                failures.push(ConformanceFailure::Behavioral(RequirementFailure {
+                    requirement: requirement.clone(),
+                    reason: format!(
+                        "cannot redefine final trait member `{}`",
+                        requirement.selector.encode()
+                    )
+                    .into_boxed_str(),
+                }));
+                continue;
+            }
+            if member.default_present {
+                requirements.insert(
+                    requirement.clone(),
+                    RequirementSelectionTemplate::TraitDefault {
+                        callable: requirement.source_callable(),
+                    },
+                );
+                continue;
+            }
+            failures.push(ConformanceFailure::Behavioral(RequirementFailure {
+                requirement: requirement.clone(),
+                reason: format!(
+                    "final trait member `{}` has no implementation",
+                    requirement.selector.encode()
+                )
+                .into_boxed_str(),
+            }));
+            continue;
+        }
         if let Some(callable) = explicit {
             if bodyful_callables.contains(&callable) {
                 let Some(candidate) = callable_signatures.get(&callable) else {
@@ -2574,12 +2606,53 @@ pub fn resolve_conformance_evidence_with_surfaces(
         return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
     };
     let matches = index.query_exact(store, target, trait_ref);
-    match matches.len() {
-        0 => return ConformanceResolution::NotDeclared,
-        1 => {}
-        _ => {
-            return ConformanceResolution::CoherenceConflict(matches.into_iter().map(|item| item.impl_id).collect::<Vec<_>>().into_boxed_slice());
+    if matches.is_empty() {
+        for (child_decl, child_surface) in trait_surfaces.iter() {
+            if child_decl != &trait_ref.declaration
+                && child_surface.transitive_supertraits.iter().any(|st| st.declaration == trait_ref.declaration)
+            {
+                let child_trait_ref = TraitRef::new(child_decl.clone(), &[][..]);
+                let child_res = resolve_conformance_evidence_with_surfaces(
+                    index,
+                    plans,
+                    trait_surfaces,
+                    declarations,
+                    store,
+                    hierarchy,
+                    target,
+                    &child_trait_ref,
+                );
+                if let ConformanceResolution::Proven(child_evidence) = child_res {
+                    let mut parent_requirements = std::collections::BTreeMap::new();
+                    let mut parent_requirement_views = std::collections::BTreeMap::new();
+                    for (req_id, req_view) in child_evidence.requirement_views.iter() {
+                        if req_id.owner == trait_ref.declaration {
+                            parent_requirement_views.insert(req_id.clone(), req_view.clone());
+                            if let Some(sel) = child_evidence.requirements.get(req_id) {
+                                parent_requirements.insert(req_id.clone(), sel.clone());
+                            }
+                        }
+                    }
+                    let derived = Arc::new(ConformanceEvidence {
+                        source_impl: child_evidence.source_impl.clone(),
+                        exact_target: target,
+                        exact_trait_ref: trait_ref.clone(),
+                        impl_environment: child_evidence.impl_environment.clone(),
+                        requirement_views: crate::checker::analysis_map::AnalysisMap::from_source(parent_requirement_views),
+                        requirements: crate::checker::analysis_map::AnalysisMap::from_source(parent_requirements),
+                        associated_types: child_evidence.associated_types.clone(),
+                        trait_header_contract: Box::new([]),
+                        trait_header_conformance_proofs: Some(crate::checker::analysis_map::AnalysisMap::new()),
+                        fingerprint: child_evidence.fingerprint,
+                    });
+                    return ConformanceResolution::Proven(derived);
+                }
+            }
         }
+        return ConformanceResolution::NotDeclared;
+    }
+    if matches.len() > 1 {
+        return ConformanceResolution::CoherenceConflict(matches.into_iter().map(|item| item.impl_id).collect::<Vec<_>>().into_boxed_slice());
     }
     let head = &matches[0];
     let Some(plan) = plans.get(&head.impl_id) else {
@@ -4633,37 +4706,51 @@ pub fn build_effective_surface(
 
             // Conflict check
             if let Some(existing) = reserved_selectors.get(&(side, selector.clone())) {
-                let err_msg = match existing {
-                    EffectiveMemberOrigin::PrimaryCallable(_) => {
+                let is_primary_final = matches!(existing, EffectiveMemberOrigin::PrimaryCallable(primary_id)
+                    if primary_signatures.get(primary_id).is_some_and(|sig| sig.is_final));
+
+                let (err_code, err_msg) = if is_primary_final {
+                    (
+                        DiagnosticCode::FinalMemberOverridden,
                         format!(
-                            "impl member `{}` on `{}` conflicts with a primary declaration member of the same selector",
+                            "cannot replace final member `{}` on `{}` with an inherent impl member",
                             selector, owner.name
-                        )
-                    }
-                    EffectiveMemberOrigin::InherentCallable { impl_id, .. } => {
-                        format!(
-                            "impl member `{}` on `{}` conflicts with another inherent impl member from impl {:?}",
-                            selector, owner.name, impl_id
-                        )
-                    }
-                    EffectiveMemberOrigin::DataComponent(comp_id) => {
-                        format!(
-                            "impl getter `{}` on `{}` conflicts with data component index {}",
-                            selector, owner.name, comp_id.index
-                        )
-                    }
-                    EffectiveMemberOrigin::VariantConstructor(v_id) => {
-                        format!(
-                            "class-side impl member `{}` on `{}` conflicts with enum variant constructor `{}`",
-                            selector, owner.name, v_id.selector
-                        )
-                    }
+                        ),
+                    )
+                } else {
+                    let msg = match existing {
+                        EffectiveMemberOrigin::PrimaryCallable(_) => {
+                            format!(
+                                "impl member `{}` on `{}` conflicts with a primary declaration member of the same selector",
+                                selector, owner.name
+                            )
+                        }
+                        EffectiveMemberOrigin::InherentCallable { impl_id, .. } => {
+                            format!(
+                                "impl member `{}` on `{}` conflicts with another inherent impl member from impl {:?}",
+                                selector, owner.name, impl_id
+                            )
+                        }
+                        EffectiveMemberOrigin::DataComponent(comp_id) => {
+                            format!(
+                                "impl getter `{}` on `{}` conflicts with data component index {}",
+                                selector, owner.name, comp_id.index
+                            )
+                        }
+                        EffectiveMemberOrigin::VariantConstructor(v_id) => {
+                            format!(
+                                "class-side impl member `{}` on `{}` conflicts with enum variant constructor `{}`",
+                                selector, owner.name, v_id.selector
+                            )
+                        }
+                    };
+                    (DiagnosticCode::ImplMemberConflict, msg)
                 };
 
                 let span_range = member.signature.source.as_ref().map(|s| s.range).unwrap_or_default();
                 diagnostics.push(SemanticDiagnostic::error_in(
                     owner.module.clone(),
-                    DiagnosticCode::ImplMemberConflict,
+                    err_code,
                     err_msg,
                     span_range,
                 ));
@@ -6687,7 +6774,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             None
         };
 
-        let is_class_side = syntax.dispatch_side() == DispatchSide::Class;
+        let _is_class_side = syntax.dispatch_side() == DispatchSide::Class;
         if is_exact_case {
             if side == DispatchSide::Class {
                 diagnostics.push(SemanticDiagnostic::error_in(

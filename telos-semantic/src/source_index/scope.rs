@@ -26,6 +26,7 @@ pub enum SourceDeclarationKind {
     TypeData,
     Trait,
     TypeAlias,
+    IntrinsicType,
 }
 
 /// Canonical source metadata for one declaration identity.

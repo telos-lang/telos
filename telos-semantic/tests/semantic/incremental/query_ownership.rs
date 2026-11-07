@@ -267,7 +267,7 @@ class Owner {
     declarations.insert(DeclarationTypeInfo {
         declaration: owner.clone(),
         form: store.nominal_type(owner.clone()),
-        class_object_type: store.class_object_type(owner.clone()),
+        class_object_type: Some(store.class_object_type(owner.clone())),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
@@ -395,7 +395,7 @@ fn declaration_surface_reports_exact_missing_computed_signature_owner() {
     declarations.insert(DeclarationTypeInfo {
         declaration: owner.clone(),
         form: store.nominal_type(owner.clone()),
-        class_object_type: store.class_object_type(owner.clone()),
+        class_object_type: Some(store.class_object_type(owner.clone())),
         kind: KindId::TYPE,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

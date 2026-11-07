@@ -65,17 +65,60 @@ record!(GenericSupertypeTemplateV1 {
     structural_form: Option<Box<str>>,
 });
 
-record!(DeclarationShellV2 {
-    declaration: StableDeclarationRef,
-    self_type: ArtifactTypeId,
-    class_object_type: ArtifactTypeId,
-    kind: ArtifactKindId,
-    binding: DeclarationTypeBindingV1,
-    parameters: Vec<ArtifactTypeParameterId>,
-    generic_signature: Option<GenericSignatureV1>,
-    supertype_template: Option<GenericSupertypeTemplateV1>,
-    intrinsic_type_owner: Option<IntrinsicRuntimeOwnerV1>,
-});
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeclarationShellV2 {
+    pub declaration: StableDeclarationRef,
+    pub self_type: ArtifactTypeId,
+    /// Missing for compiler-owned type forms with no runtime class object.
+    pub class_object_type: Option<ArtifactTypeId>,
+    pub kind: ArtifactKindId,
+    pub binding: DeclarationTypeBindingV1,
+    pub parameters: Vec<ArtifactTypeParameterId>,
+    pub generic_signature: Option<GenericSignatureV1>,
+    pub supertype_template: Option<GenericSupertypeTemplateV1>,
+    pub intrinsic_type_owner: Option<IntrinsicRuntimeOwnerV1>,
+}
+
+impl Wire for DeclarationShellV2 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.declaration.write(out)?;
+        self.self_type.write(out)?;
+        self.class_object_type.write(out)?;
+        self.kind.write(out)?;
+        self.binding.write(out)?;
+        self.parameters.write(out)?;
+        self.generic_signature.write(out)?;
+        self.supertype_template.write(out)?;
+        self.intrinsic_type_owner.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let declaration = StableDeclarationRef::read(input)?;
+            let self_type = ArtifactTypeId::read(input)?;
+            let class_object_type = if input.semantic_world_schema == Some(crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12) {
+                Option::<ArtifactTypeId>::read(input)?
+            } else {
+                Some(ArtifactTypeId::read(input)?)
+            };
+            Ok(Self {
+                declaration,
+                self_type,
+                class_object_type,
+                kind: ArtifactKindId::read(input)?,
+                binding: DeclarationTypeBindingV1::read(input)?,
+                parameters: Vec::<ArtifactTypeParameterId>::read(input)?,
+                generic_signature: Option::<GenericSignatureV1>::read(input)?,
+                supertype_template: Option::<GenericSupertypeTemplateV1>::read(input)?,
+                intrinsic_type_owner: Option::<IntrinsicRuntimeOwnerV1>::read(input)?,
+            })
+        })
+    }
+}
 
 record!(IntrinsicStaticDomainRecordV1 {
     declaration: StableDeclarationRef,
@@ -454,6 +497,7 @@ impl StructuralPrimaryContractsV1 {
 }
 
 pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2: u32 = 2;
+pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3: u32 = 3;
 
 record!(StructuralPrimaryContractsV2 {
     declaration_shells: Vec<DeclarationShellV2>,
@@ -472,7 +516,7 @@ impl StructuralPrimaryContractsV2 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2);
+        out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -493,9 +537,15 @@ impl StructuralPrimaryContractsV2 {
             depth: 0,
             semantic_world_schema: None,
         };
-        if input.reader.read_u32()? != STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2 {
+        let schema = input.reader.read_u32()?;
+        if !matches!(schema, STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2 | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3) {
             return Err(invalid("unsupported structural contract schema"));
         }
+        input.semantic_world_schema = Some(if schema == STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3 {
+            crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
+        } else {
+            crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V11
+        });
         let contracts = Self::read(&mut input)?;
         if input.reader.has_remaining() {
             return Err(invalid("trailing structural contract bytes"));
@@ -696,7 +746,7 @@ impl From<StructuralPrimaryContractsV1> for StructuralPrimaryContractsV2 {
             .map(|s| DeclarationShellV2 {
                 declaration: s.declaration,
                 self_type: s.self_type,
-                class_object_type: s.self_type,
+                class_object_type: Some(s.self_type),
                 kind: ArtifactKindId(0),
                 binding: DeclarationTypeBindingV1 {
                     semantic_form: DeclarationSemanticFormV1::Ordinary,

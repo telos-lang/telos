@@ -491,7 +491,10 @@ pub fn resolve_static_definition(
     module_id: &ModuleId,
     dependencies: Box<[DeclarationId]>,
     diagnostics: &mut Vec<SemanticDiagnostic>,
-) -> StaticDefinitionProduct {
+) -> Option<StaticDefinitionProduct> {
+    if matches!(&def.body, StaticDefinitionBody::Intrinsic { .. }) {
+        return None;
+    }
     let declaration_id = DeclarationId::new(module_id.clone(), def.name.clone().into());
 
     let mut parameters = Vec::with_capacity(def.parameters.len());
@@ -664,6 +667,7 @@ pub fn resolve_static_definition(
             _ => StaticDefinitionBodyRepr::Expression((**expr).clone()),
         },
         StaticDefinitionBody::Block(block) => StaticDefinitionBodyRepr::Block(block.clone()),
+        StaticDefinitionBody::Intrinsic { .. } => return None,
     };
 
     // Compatibility projection for transparent type aliases
@@ -736,11 +740,11 @@ pub fn resolve_static_definition(
         source_range: def.range,
     });
 
-    StaticDefinitionProduct {
+    Some(StaticDefinitionProduct {
         definition,
         diagnostics: Arc::from(diagnostics.as_slice()),
         alias_info,
         canonical_program: None,
         checked_body: None,
-    }
+    })
 }

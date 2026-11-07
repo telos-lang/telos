@@ -3,20 +3,20 @@
 /// The type of types whose kind is `K`.
 ///
 /// The `K: Kind` classifier lands with T5 (classifier elaboration).
-intrinsic data TypeForm<K>
+intrinsic type TypeForm<K>
 
 /// The type of every `TypeForm`.
-intrinsic data AnyForm
+intrinsic type AnyForm
 
 /// The classifier of proper types.
 // Becomes `type Type = TypeForm<Kind::Type>` once `Kind` values are statically buildable (P2 phase 2b).
-intrinsic data Type
+intrinsic type Type
 
 /// Types that are subtypes of `B`.
-intrinsic data SubtypeOf<B: Type>
+intrinsic type SubtypeOf<B: Type>
 
 /// Types testable against `B`.
-intrinsic data Testable<B: Type>
+intrinsic type Testable<B: Type>
 
 /// Concrete representations that provide complete membership evidence bounded by `B`.
 /// Membership operations use the canonical type-test kernel.
@@ -28,12 +28,12 @@ trait TypeTest<B> {
 impl<B> TypeTest<B> for Testable<B> {}
 
 /// The metatype of `C`.
-intrinsic data Meta<C: Type>
+intrinsic type Meta<C: Type>
 
 /// The top type.
-intrinsic data Any
+intrinsic type Any
 
 /// The bottom type.
-intrinsic data Never
+intrinsic type Never
 
 export TypeForm, AnyForm, Type, SubtypeOf, Testable, TypeTest, Meta, Any, Never

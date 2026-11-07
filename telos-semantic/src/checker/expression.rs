@@ -434,8 +434,12 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     ctx.record_import_phase(&import_id, telos_modules::graph::DependencyPhase::Runtime);
                 }
                 if let Some(info) = ctx.declaration_info(&decl) {
-                    TypedExpression::established(info.class_object_type, EvidenceOrigin::DeclarationSemantics, *range)
-                        .with_denotation(SemanticDenotation::TypeForm(info.form))
+                    if let Some(class_object_type) = info.class_object_type {
+                        TypedExpression::established(class_object_type, EvidenceOrigin::DeclarationSemantics, *range)
+                            .with_denotation(SemanticDenotation::TypeForm(info.form))
+                    } else {
+                        TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause)
+                    }
                 } else if let Some(form) = ctx.resolver.resolve_alias_form(&decl) {
                     let Some(value_type) = type_form_descriptor_type(ctx, form) else {
                         return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
@@ -466,8 +470,12 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             } else if let Some(class_decl) = ctx.current_class.clone() {
                 if ctx.current_side == crate::identity::DispatchSide::Class {
                     if let Some(info) = ctx.declaration_info(&class_decl) {
-                        TypedExpression::established(info.class_object_type, EvidenceOrigin::Flow, *range)
-                            .with_denotation(SemanticDenotation::TypeForm(info.form))
+                        if let Some(class_object_type) = info.class_object_type {
+                            TypedExpression::established(class_object_type, EvidenceOrigin::Flow, *range)
+                                .with_denotation(SemanticDenotation::TypeForm(info.form))
+                        } else {
+                            TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause)
+                        }
                     } else {
                         TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause)
                     }
@@ -485,7 +493,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             let Some(class_decl) = ctx.current_class.clone() else {
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
             };
-            let Some(class_object_type) = ctx.declaration_info(&class_decl).map(|info| info.class_object_type) else {
+            let Some(class_object_type) = ctx.declaration_info(&class_decl).and_then(|info| info.class_object_type) else {
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
             };
             let Some(class_form) = ctx.declaration_form_with_parameters(&class_decl) else {
@@ -506,9 +514,13 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 };
                 if side == crate::identity::DispatchSide::Class {
                     if let Some(info) = ctx.declaration_info(&class_decl) {
-                        TypedExpression::established(info.class_object_type, EvidenceOrigin::Flow, *range)
-                            .with_denotation(SemanticDenotation::TypeForm(info.form))
-                            .with_dispatch_lookup(lookup)
+                        if let Some(class_object_type) = info.class_object_type {
+                            TypedExpression::established(class_object_type, EvidenceOrigin::Flow, *range)
+                                .with_denotation(SemanticDenotation::TypeForm(info.form))
+                                .with_dispatch_lookup(lookup)
+                        } else {
+                            TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause).with_dispatch_lookup(lookup)
+                        }
                     } else {
                         TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause).with_dispatch_lookup(lookup)
                     }
@@ -2078,7 +2090,7 @@ pub(crate) fn type_form_descriptor_type(ctx: &mut CheckingContext<'_>, form: Typ
         }
     };
     if let Some(declaration) = declaration {
-        return ctx.declaration_info(&declaration).map(|info| info.class_object_type);
+        return ctx.declaration_info(&declaration).and_then(|info| info.class_object_type);
     }
 
     let class = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Class);
@@ -5037,7 +5049,7 @@ fn implicit_receiver_declaration(ctx: &CheckingContext<'_>) -> Option<Declaratio
 fn implicit_receiver_type(ctx: &mut CheckingContext<'_>, declaration: &DeclarationId) -> Option<TypeId> {
     if ctx.current_side == DispatchSide::Class {
         if let Some(info) = ctx.declaration_info(declaration) {
-            Some(info.class_object_type)
+            info.class_object_type
         } else {
             ctx.nominal_type_of(declaration)
         }
@@ -5461,7 +5473,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
             }
             return typed;
         }
-        if let Some((class_object_type, class_form)) = ctx.declaration_info(&decl).map(|info| (info.class_object_type, info.form)) {
+        if let Some((class_object_type, class_form)) = ctx.declaration_info(&decl).and_then(|info| info.class_object_type.map(|ty| (ty, info.form))) {
             let arguments = application_arguments(&call.args);
             if let Some(typed) = synthesize_primary_initializer_factory_call(
                 ctx,
@@ -6151,8 +6163,9 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
         if ctx.resolver.resolve_module_alias(&ctx.current_module, module_alias).is_some()
             && let Some(declaration) = ctx.resolve_type_name_with_path(module_alias, std::slice::from_ref(&get.property))
             && let Some(info) = ctx.declaration_info(&declaration)
+            && let Some(class_object_type) = info.class_object_type
         {
-            return TypedExpression::established(info.class_object_type, EvidenceOrigin::DeclarationSemantics, get.range)
+            return TypedExpression::established(class_object_type, EvidenceOrigin::DeclarationSemantics, get.range)
                 .with_denotation(SemanticDenotation::TypeForm(info.form));
         }
     }

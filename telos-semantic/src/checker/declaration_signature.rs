@@ -87,6 +87,8 @@ pub(crate) fn stored_property_products(
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
         static_call_contract: StaticCallContract::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
     };
     let setter = if property.writable {
         let selector = Selector::setter(&property.name).expect("a parsed property name is a valid setter selector");
@@ -117,6 +119,8 @@ pub(crate) fn stored_property_products(
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
             static_call_contract: StaticCallContract::RuntimeOrdinary,
+            is_final: false,
+            is_intrinsic: false,
         });
     }
     let backing_origin = match &property.backing {
@@ -193,6 +197,8 @@ pub(crate) fn delegated_accessor_signatures(
             flow: telos_native_meta::ReturnFlowSpec::Value,
             lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
             static_call_contract: StaticCallContract::RuntimeOrdinary,
+            is_final: false,
+            is_intrinsic: false,
         }
     };
 
@@ -282,6 +288,26 @@ impl<'a> CallableSyntaxRef<'a> {
             CallableSyntaxRef::Getter(g) => g.is_const,
             CallableSyntaxRef::Setter(s) => s.is_const,
             CallableSyntaxRef::Index(i) => i.is_const,
+        }
+    }
+
+    /// Whether the source declaration carries the `final` modifier.
+    pub(crate) fn is_final(&self) -> bool {
+        match self {
+            CallableSyntaxRef::Method(m) => m.is_final,
+            CallableSyntaxRef::Getter(g) => g.is_final,
+            CallableSyntaxRef::Setter(s) => s.is_final,
+            CallableSyntaxRef::Index(i) => i.is_final,
+        }
+    }
+
+    /// Whether the source declaration carries the `intrinsic` modifier.
+    pub(crate) fn is_intrinsic(&self) -> bool {
+        match self {
+            CallableSyntaxRef::Method(m) => m.is_intrinsic,
+            CallableSyntaxRef::Getter(g) => g.is_intrinsic,
+            CallableSyntaxRef::Setter(s) => s.is_intrinsic,
+            CallableSyntaxRef::Index(i) => i.is_intrinsic,
         }
     }
 }
@@ -733,6 +759,8 @@ pub(crate) fn semantic_signature_for_initializer(
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
         static_call_contract: StaticCallContract::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
     })
 }
 
@@ -1220,6 +1248,8 @@ fn signature_for_callable_syntax(
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
         static_call_contract: static_call_contract_for_syntax(syntax),
+        is_final: syntax.is_final(),
+        is_intrinsic: syntax.is_intrinsic(),
     })
 }
 

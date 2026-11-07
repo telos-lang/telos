@@ -33,6 +33,10 @@ Program {
                             is_const: false,
                             const_range: None,
                             is_primitive: false,
+                            is_final: false,
+                            final_range: None,
+                            is_intrinsic: false,
+                            intrinsic_range: None,
                             return_annotation: Some(
                                 TypeAnnotation {
                                     expr: Reference(

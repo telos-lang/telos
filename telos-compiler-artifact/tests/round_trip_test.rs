@@ -304,7 +304,7 @@ fn nominal_shell(owner: StableDeclarationRef) -> DeclarationShellV2 {
     DeclarationShellV2 {
         declaration: owner,
         self_type: ArtifactTypeId(0),
-        class_object_type: ArtifactTypeId(0),
+        class_object_type: Some(ArtifactTypeId(0)),
         kind: ArtifactKindId(0),
         binding: DeclarationTypeBindingV1 {
             semantic_form: DeclarationSemanticFormV1::Ordinary,
@@ -486,6 +486,30 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
     );
 }
 
+#[test]
+fn declaration_shell_round_trips_classless_nominal_shell() {
+    let module = StableModuleRef {
+        project: StableProjectRef::Builtin {
+            namespace: "universe".into(),
+            version: "0.1.0".into(),
+        },
+        path: vec!["typing".into()].into_boxed_slice(),
+    };
+    let classless_owner = StableDeclarationRef {
+        module,
+        path: vec!["Never".into()].into_boxed_slice(),
+    };
+    let mut classless_world = sample_semantic_world();
+    let mut shell = nominal_shell(classless_owner);
+    shell.class_object_type = None;
+    classless_world.structural_contracts.declaration_shells.push(shell.clone());
+    let encoded = classless_world.encode().expect("encode V12 semantic world with classless shell");
+    let decoded = SemanticWorldV4::decode(&encoded, &ValidationLimits::default()).expect("decode V12 semantic world");
+    assert_eq!(decoded.structural_contracts.declaration_shells.len(), 1);
+    assert_eq!(decoded.structural_contracts.declaration_shells[0], shell);
+    assert_eq!(decoded.structural_contracts.declaration_shells[0].class_object_type, None);
+}
+
 fn sample_payload() -> CompilerArtifactPayload {
     let pkg_id = TeloscPackageIdentity::universe();
     let header = TeloscHeaderV2 {
@@ -533,7 +557,7 @@ fn complete_compiler_artifact_round_trips_through_binary_container() {
             .find(|entry| entry.kind == telos_compiler_artifact::section::SectionKind::SemanticWorld)
             .expect("semantic world section")
             .schema_version,
-        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V10
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
     );
 
     let limits = ValidationLimits::default();

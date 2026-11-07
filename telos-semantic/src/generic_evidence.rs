@@ -1237,6 +1237,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         if let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) {
             for (assumed_key, assumed_evidence) in env.conformances() {
                 if let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) {
+                    for supertrait in &surface.transitive_supertraits {
+                        if supertrait.declaration == key.trait_ref.declaration
+                            && (assumed_key.subject == key.subject || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven())
+                        {
+                            return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
+                        }
+                    }
                     if let Some(signature) = &surface.generic_signature {
                         let contract_constraints =
                             crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref);
@@ -1955,6 +1962,8 @@ mod refinement_tests {
                 flow: ReturnFlowSpec::Value,
                 lifecycle: NativeLifecycleSpec::UNKNOWN,
                 static_call_contract: StaticCallContract::RuntimeOrdinary,
+                is_final: false,
+                is_intrinsic: false,
             };
             surface.members.insert(
                 requirement.clone(),

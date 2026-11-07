@@ -614,7 +614,7 @@ fn build_module_workspace_symbols(structure: &SourceScopeIndex) -> Arc<[Workspac
                 SourceDeclarationKind::Data => EditorSymbolKind::Data,
                 SourceDeclarationKind::TypeData => EditorSymbolKind::TypeData,
                 SourceDeclarationKind::Trait => EditorSymbolKind::Trait,
-                SourceDeclarationKind::TypeAlias => EditorSymbolKind::TypeAlias,
+                SourceDeclarationKind::TypeAlias | SourceDeclarationKind::IntrinsicType => EditorSymbolKind::TypeAlias,
             },
             container_name: None,
         });

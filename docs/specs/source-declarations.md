@@ -277,6 +277,21 @@ compiler/semantic type normalizer; it does not execute VM dispatch, create a
 runtime method, or enter native-call dispatch. A bodyless trait type requirement
 is bodyless because it is a requirement, not because it is intrinsic.
 
+At module scope, a bodyless `intrinsic type Name<...>` declares a
+compiler-owned nominal type form without an executable static body. The declaration retains its
+identity, generic parameters, result classifier, `where` clause, and source
+location. It has no runtime class, instance constructor, or executable body. If
+the result classifier is omitted, it defaults to `Type`. An ordinary `type`
+declaration still requires an expression or block body; `native type` and
+`foreign type` do not acquire this bodyless form.
+
+Expression- or block-bodied `intrinsic type` definitions remain static
+definitions and keep their existing body semantics; this rule does not convert
+them into nominal type forms.
+
+The top-level `intrinsic type` form is not an alias for `intrinsic data`.
+`intrinsic data` remains for declarations with real cases or components.
+
 The existence of `intrinsic` as a lexical modifier does not mean every
 declaration category admits intrinsic implementation; target legality is
 defined by each owning declaration grammar and compiler rule.

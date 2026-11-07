@@ -47,7 +47,7 @@ fn gate_01_5_a_canonical_declaration_model() {
     table.insert(DeclarationTypeInfo {
         declaration: decl_box.clone(),
         form: box_form,
-        class_object_type: box_class_obj,
+        class_object_type: Some(box_class_obj),
         kind: arrow,
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,

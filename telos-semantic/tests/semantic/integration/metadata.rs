@@ -670,6 +670,8 @@ fn metadata_round_trip_preserves_callable_generic_owner_and_constraints() {
         raises: telos_native_meta::RaisesSpec::Unknown,
         flow: telos_native_meta::ReturnFlowSpec::Value,
         lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+        is_final: false,
+        is_intrinsic: false,
     });
 
     let exporter = MetadataExporter::new(&store, None, Some(&callables), None, MetadataProfile::RuntimePublic);
@@ -940,7 +942,7 @@ fn test_metadata_generic_signature_and_supertype_template_export() {
     decl_table.insert(DeclarationTypeInfo {
         declaration: decl.clone(),
         form: names_form,
-        class_object_type: store.class_object_type(decl.clone()),
+        class_object_type: Some(store.class_object_type(decl.clone())),
         kind: store.kind_of(names_form),
         binding: telos_semantic::declarations::DeclarationTypeBinding::ordinary(),
         generic_binder_header: None,
