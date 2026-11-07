@@ -71,7 +71,7 @@ native primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
 - `Invocation` is invariant in `S`, `Site` and `Arm`.
 - `Proceed` may be called zero or more times and may escape. Each call starts
   an ordinary target send and captures the world current at that call
-  (WORLD-PROCEED-LIVE). `forward(to:)` does the same.
+  (WORLD-PROCEED-LIVE). `forward(to)` does the same.
 - **INT-REIFIED.** Inside a handler, `S`, `Site` and `Arm` are ground at
   runtime (REIFY-FRAME), so their type descriptors are total.
 
@@ -93,7 +93,7 @@ trait Transformer<S, T> {
 
 - **INT-PARAMETRIC.** Genericity over `Arm` prevents an unchecked value from
   being fabricated as `Arm::Result`. A handler may obtain such a value from
-  `proceed` or `forward(to:)`, from selector/argument refinement, or from
+  `proceed` or `forward(to)`, from selector/argument refinement, or from
   any ordinary checked construction, decode or reified type test that proves
   the value has `Arm::Result`. The invariant is type safety, not an exhaustive
   list of source expressions.

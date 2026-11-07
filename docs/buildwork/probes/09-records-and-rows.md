@@ -9,7 +9,7 @@ selector rows really share an algebra?
 `docs/specs/structural-products.md:412` excludes source order from identity. But:
 
 - `packages/universe/src/collections/record.telos:25` documents "insertion-ordered fields".
-- `labelAt(_:)` and `keyAt(_:)` (`:36-37`) expose an index.
+- `labelAt(_)` and `keyAt(_)` (`:36-37`) expose an index.
 - The fixture `collections/labeled_spread_record_map.expected` shows
   `{#held: [1, 2], #after: ()}`. That is insertion order, since canonical order would
   put `after` first.

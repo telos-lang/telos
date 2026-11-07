@@ -445,7 +445,7 @@ BoundMethod
 ordinary send
 ordinary Family activation
 Proceed
-forward(to:)
+forward(to)
 proxy stub target send
 ```
 

@@ -190,9 +190,9 @@ native primitive class Behavior is Object {
 - `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.
 - The overridable `Behavior#>>` becomes `final const intrinsic native`. Static operands
   give a typed constant, and other uses give an inspectable snapshot. Typed results for
-  runtime classes come from the checked `methodFamily<S, P>(matching:)` and
-  `boundMethodFamily<P>(matching:on:)` ([families.md](families.md)).
-- Typed `Meta<C>#method(_:)` returns a `Method<C, Sel, F>`, where `F` is the arm's route (MTH-ROUTE).
+  runtime classes come from the checked `methodFamily<S, P>(matching)` and
+  `boundMethodFamily<P>(matching,on)` ([families.md](families.md)).
+- Typed `Meta<C>#method(_)` returns a `Method<C, Sel, F>`, where `F` is the arm's route (MTH-ROUTE).
 
 ## Rules
 
@@ -210,7 +210,7 @@ native primitive class Behavior is Object {
   - Static sugar defaults the viewer to the calling module.
   - A runtime query that names a viewer it has no authority over sees only
     public members. That is also the fallback SURF-REIFIED-AGREES states.
-  - `TypeDescriptor#<:` uses `Public`, and `isSubtype(of:viewedFrom:)` names a viewer
+  - `TypeDescriptor#<:` uses `Public`, and `isSubtype(of,viewedFrom)` names a viewer
     (VIEW-SITES, [surfaces.md](surfaces.md)).
 - **REFL-WORLD-SNAPSHOT.** A surface/effective-method observation describes
   one published dispatch world. A returned descriptor/table remains a frozen

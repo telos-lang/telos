@@ -72,7 +72,7 @@ The attached design agrees with this one on the core idea, behavior as selector-
 |`data Result<T, E> where E is Error`|over-constrains `Result` (§11.5)|
 |Exhaustive matching over a trait's "sealed conformance set"|traits are open. Exhaustiveness belongs to `data` sums.|
 |`Map<Selector, Dynamic>` in examples|`Dynamic` is not a type. Use `Any`.|
-|`target.perform(…)` inside typed interceptors|erases types. Use `invocation.proceed()` or `invocation.forward(to:)`.|
+|`target.perform(…)` inside typed interceptors|erases types. Use `invocation.proceed()` or `invocation.forward(to)`.|
 |Two `Optional<S>` members of different arity|ambiguous type-member overloading. Use `Optional<P>` and `AllOptional`.|
 
 ## 2. Layers
@@ -385,7 +385,7 @@ type Async<S>                         = MapResults<S, Task>      // Task: the co
 type FamilyOf<S, P: SelectorPattern> = Family<Pick<S, P>>
 ```
 
-`SelectorPattern.exactly(_:)` is a `const` constructor of an exact pattern. Every alias is transparent, so inference sees through it and implied bounds are preserved.
+`SelectorPattern.exactly(_)` is a `const` constructor of an exact pattern. Every alias is transparent, so inference sees through it and implied bounds are preserved.
 
 ### 5.6 Typing a send and narrowing
 
@@ -457,8 +457,8 @@ Design points:
 
 - **`selector` is derived from the static parameter `Sel`, not stored.** Storing it again could disagree with the type.
 - **The continuation is a component named `continuation`.** A component `proceed` (a getter) next to the method `proceed()` would be legal, since getter and method are distinct selectors, but needlessly confusing.
-- **`forward(to:)` is typed.** `target: S` together with `S |= Responds<Sel>` gives the result type, so `perform`'s erasure doesn't leak to callers.
-- **Variance:** invariant in `S` and `Sel`, because `ArgsOf` appears in both argument and result position of `proceed(with:)`.
+- **`forward(to)` is typed.** `target: S` together with `S |= Responds<Sel>` gives the result type, so `perform`'s erasure doesn't leak to callers.
+- **Variance:** invariant in `S` and `Sel`, because `ArgsOf` appears in both argument and result position of `proceed(with)`.
 - **Matching on `Sel` refines types** through TYPE001's GADT machinery: inside `match Sel { #render(_, debug) => … }`, the equation `Sel == #render(_, debug)` holds, so `ArgsOf` and `ResultOf` reduce.
 
 ## 7. L5: routing without misses

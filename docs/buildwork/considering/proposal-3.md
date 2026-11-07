@@ -354,7 +354,7 @@ On an open surface, `Pick` and `Omit` act on the fixed entries and carry the tai
 3. **Specification amendment for type rows.** Make `type.record-row.md` parametric over the key domain, and add selector-domain laws: routable entries, sacred selectors, exact versus rest-compatible.
 4. **ADR: dispatchable existentials `any Tr`.** Fills the reserved trait-object slot narrowly.
 5. **ADR: errors are `data` conforming to `trait Error`.** Amends ADR-0031 and ADR-0062, and rebases DIAG001.C1.P1.
-6. **Specification amendment for typing reflection.** `TypingResult` and descriptors become `data` sums, and `typing.surface(of:from:)` is added.
+6. **Specification amendment for typing reflection.** `TypingResult` and descriptors become `data` sums, and `typing.surface(of,from)` is added.
 
 ## 10. Phases
 

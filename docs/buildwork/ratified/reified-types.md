@@ -221,7 +221,7 @@ and their bounds.
   object's reified type can change over time, but only to a subtype.
 - **Conversion is explicit.** A `List<Any>` that happens to hold only `Int`s
   is not a `List<Int>`. Use a checked conversion such as
-  `List<Int>.from(_:)`. Nothing is re-typed implicitly.
+  `List<Int>.from(_)`. Nothing is re-typed implicitly.
 
 
 ## Cost and representation freedom

@@ -47,7 +47,7 @@ The execution of 16 probe suites across 268 probe blocks produces empirical evid
 3. **Callable Remainder Syntax and Semantics:**
    There is no legal spelling for a callable with a rest parameter in type position (`CS-06`). `(*Int) -> Int` fails type projection, `(*: Int) -> Int` is rejected by the parser as an illegal structural remainder in a parameter list, and only generic binder packs (`<*Ts>(*Ts) -> Int`) parse.
 4. **Viewer-Relative Subtyping Incompleteness:**
-   Probes `WC-02` through `WC-05` illustrate that subtyping `<:` currently lacks any concept of module or viewer context (`TypeDescriptor.isSubtype(of:viewedFrom:)`), allowing internal or private members to leak or alter structural subtype satisfaction across boundaries.
+   Probes `WC-02` through `WC-05` illustrate that subtyping `<:` currently lacks any concept of module or viewer context (`TypeDescriptor.isSubtype(of,viewedFrom)`), allowing internal or private members to leak or alter structural subtype satisfaction across boundaries.
 5. **Inconsistent Override Variance Between `Dynamic` and Bounds:**
    Overriding `f(_ x: Dynamic) -> Dynamic` with `f(_ x: Int) -> Int` is accepted without error (`WC-08`), whereas widening a generic bound (`where T <: Number` over `where T <: Int`) is rejected (`DC-01`). The role of `Dynamic` as an escape hatch in method signatures undermines monotonic override contracts.
 

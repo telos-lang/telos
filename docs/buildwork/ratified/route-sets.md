@@ -62,7 +62,7 @@ surface and from a compiler analysis snapshot.
   their acquired arms and implementation references across publication.
 - **WORLD-FAMILY-LIVE.** Activating an ordinary virtual family is a live send
   and captures the latest world at activation.
-- **WORLD-PROCEED-LIVE.** Each `Proceed` call and `forward(to:)` starts a live
+- **WORLD-PROCEED-LIVE.** Each `Proceed` call and `forward(to)` starts a live
   target send. An escaped `Proceed` therefore uses the world current at its call.
 - **WORLD-PROXY-SHAPE.** A proxy's exposed stub shape is fixed at creation;
   each live target send uses its own invocation-time world. Publication must
@@ -659,7 +659,7 @@ non-generic sets, and confirm that omitted table arms are never discovered.
   before handler invocation.
 - **ROUTE-CALLER-KEY-PRESERVED.** Arm selection never rewrites caller `Site`.
   Message reflection uses `Site`; interception arguments/proceed use `Arm`.
-- **ROUTE-TARGET-RESELECTS.** `proceed` and `forward(to:)` are ordinary
+- **ROUTE-TARGET-RESELECTS.** `proceed` and `forward(to)` are ordinary
   target sends, so target dispatch selects again and may choose a more-specific
   arm; ROUTE-MONOTONE preserves the `Arm::Result` bound.
 - **ROUTE-FINAL-STUB.** Target-effective final behavior bypasses handlers even

@@ -12,7 +12,7 @@ Do static and runtime views of the lanes agree? Is Pack a collection?
 - Runtime: `Tuple#iterator` runs `rawAt(0..size)`, and `size` counts both lanes
   (`packages/universe/src/collections/tuple.telos:56`, `:201-206`), so `for v in (1, x: 2)`
   would yield `1` and `2`.
-- `first`, `last`, `at(_:)` and `Tuple::Element` also span both lanes
+- `first`, `last`, `at(_)` and `Tuple::Element` also span both lanes
   (`telos-semantic/src/types/projection.rs:1229-1246`).
 
 The same source text therefore means different things in a `const` context and at

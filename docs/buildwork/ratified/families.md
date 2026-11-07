@@ -231,8 +231,8 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
 - **FAM-SPEC-UNIFORM.** `>>` has one declared return type. Its result is always a
   `MethodFamily`, whether the argument is an exact selector or a pattern:
   - exact is the one-entry case;
-  - a single `Method` comes from `Meta<C>#method(_:)` or from
-    `methodFor(_:)` ([methods.md](methods.md)).
+  - a single `Method` comes from `Meta<C>#method(_)` or from
+    `methodFor(_)` ([methods.md](methods.md)).
 
   Live references behave the same way: `&x.render(_)` and `&x.render(...)`
   both produce `Family<P>`.

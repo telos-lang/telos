@@ -6,7 +6,7 @@ Parametricity, viewer-relative surfaces, undetermined instantiation, and `Procee
 ## Insight 1: `INT-PARAMETRIC` overclaims
 
 `typed-interception.md:64-69` says a handler's result can come only from `proceed`,
-`forward(to:)` or a refined match arm. Reified types break that:
+`forward(to)` or a refined match arm. Reified types break that:
 
 ```telos
 let x: Any = "forged"
@@ -52,7 +52,7 @@ definition site or the instantiating site.
   don't match.
 - `<:` is viewer-independent. A protocol's entries are public unless it says otherwise, so a
   public protocol is satisfied only by public members.
-- `surface(viewedFrom:)` stays as a filter over the canonical row.
+- `surface(viewedFrom)` stays as a filter over the canonical row.
 
 This keeps `PROT-STRUCTURAL-EQ`, `REIFY-INTERNED` and the memo. Proxy classes cache per
 `TypeId` alone.

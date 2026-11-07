@@ -89,7 +89,7 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
 ```
 
 - **MTH-ACQUISITION.** A typed `Method` is obtained only through
-  `Meta<C>#method(_:)` or `MethodFamily#methodFor(_:)`. `>>` never returns a
+  `Meta<C>#method(_)` or `MethodFamily#methodFor(_)`. `>>` never returns a
   `Method` (FAM-SPEC-UNIFORM). Runtime selectors go through `DynamicMethod`.
 
 - **MTH-EXACT-ENTRY** (kept). `invokeOn` and bound activation run the
@@ -99,8 +99,8 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
   `holder`. The implementation's body is typed for `holder`, so every
   `r: H` is a valid receiver, and `invokeOn` and `bind` never check.
   - Every acquisition path establishes the bound:
-    - `Meta<C>#method(_:)` on a static class: holder is `C` or an ancestor of it;
-    - `MethodFamily#methodFor(_:)`: `S <: owner <: holder` (FAM-OWNER-BOUND);
+    - `Meta<C>#method(_)` on a static class: holder is `C` or an ancestor of it;
+    - `MethodFamily#methodFor(_)`: `S <: owner <: holder` (FAM-OWNER-BOUND);
     - `DynamicMethod#typed<H, Sel, F>()`: checks `H <: holder` once, at conversion.
   - `Method` is contravariant in `H`, which preserves the bound.
   - The bound covers receivers only. It says nothing about results (MTH-ROUTE).
@@ -110,8 +110,8 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
   appears only as a route.
   - Without this, `Shape#area -> Number` and `Circle#area -> Int` would let
     `Method<Shape, #area>` upcast to `Method<Circle, #area>`, claim `Int`, and run `Shape`'s body.
-  - Every acquisition path takes `F` from the arm: `ArmRoute<C, …>` for `method(_:)`, the
-    owner's fragment `P` for `methodFor(_:)` (never the narrowed `S`), and a checked
+  - Every acquisition path takes `F` from the arm: `ArmRoute<C, …>` for `method(_)`, the
+    owner's fragment `P` for `methodFor(_)` (never the narrowed `S`), and a checked
     conversion for `DynamicMethod`.
 - **MTH-ELIDE.** On a one-arm selector `F` may be omitted. `Method<Circle, #area>` elaborates
   `F` from `Circle`'s effective arm. So `Method<Shape, #area>` doesn't convert to it when
@@ -120,7 +120,7 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
 - **MTH-GENERIC.** A generic implementation is instantiated per invocation:
   `G` is inferred, and `Instantiated<Sel, F, G>` must be well-formed, as for a send.
 - **MTH-TYPED-ATTRIBUTES.** `attributes<A>()` replaces the `Dynamic`
-  `attributes` and `attributesOfType(_:)`. `Behavior` gets the same member.
+  `attributes` and `attributesOfType(_)`. `Behavior` gets the same member.
   Attributes are also how members are discovered, as patterns can't select by
   name prefix (SEL-BASE-EXACT):
 
@@ -226,7 +226,7 @@ visible arm.
 | ID | Statement |
 |---|---|
 | MTH-EXACT-ENTRY | exact invocation never dispatches |
-| MTH-ACQUISITION | typed methods come from `method(_:)` or `methodFor(_:)`, never from `>>` |
+| MTH-ACQUISITION | typed methods come from `method(_)` or `methodFor(_)`, never from `>>` |
 | MTH-HOLDER-BOUND | `H <: holder` in `Method<H, Sel, F>`; established at acquisition, so invocation never checks; contravariant in `H` |
 | MTH-ROUTE | a method is typed by its captured arm's route `F`, never by `H`; covariant in `F` |
 | MTH-ELIDE | `F` may be omitted on a one-arm selector and elaborates from the holder's effective arm |

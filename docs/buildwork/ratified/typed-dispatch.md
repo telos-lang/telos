@@ -22,7 +22,7 @@ new operation ([WORLD-ONE-SEND](route-sets.md#dispatch-worlds)).
 | Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
 | Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
 | Selecting | proven send to a multi-arm set ([route-sets.md](route-sets.md)) | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
-| Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | world-guarded entry cache plus argument-type decision/verdict cache when G or arm choice depends on arguments |
+| Dynamic | receiver `Dynamic`, or `Message#sendTo(_)` | exact entry check and result check | world-guarded entry cache plus argument-type decision/verdict cache when G or arm choice depends on arguments |
 
 Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 
@@ -152,7 +152,7 @@ impl Any {
 
 `perform` has only this typed form. A second `perform(_ message: Message)` would
 shadow it: `x.perform(#area)` forms the selector `perform(_)`, and exact-first
-lookup would select the `Message` entry. Erased sends use `Message#sendTo(_:)`.
+lookup would select the `Message` entry. Erased sends use `Message#sendTo(_)`.
 
 ## dNU
 

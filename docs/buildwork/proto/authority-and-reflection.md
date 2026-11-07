@@ -89,7 +89,7 @@ descriptor, not a capability.
 - **Virtual families** work unchanged. `&x.render(_)` activates by sending to `x`
   (FAM-VIRTUAL), and FAM-TYPED-NO-MISS holds because surfaces are fixed.
 - **Static forms** don't apply. The typed result of `Behavior#>>` and
-  `Meta<C>#method(_:)` need a static class, and proto objects have none. `x.class >> pattern`
+  `Meta<C>#method(_)` need a static class, and proto objects have none. `x.class >> pattern`
   still runs the runtime route and gives an inspectable `AnyMethodFamily`.
 - **Reflective exact families.** `x.class.boundMethodFamily<P>(…)` captures a stub.
   FAM-SNAPSHOT-FROZEN then freezes only the stub, not the proto chain behind it. So a

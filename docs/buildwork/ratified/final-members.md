@@ -109,7 +109,7 @@ The next four rules apply to the bodyless members, `is` and `===`.
 - **FIN-INTRINSIC-RESERVED.** Its exact selector can't be declared in any form (class,
   `data`, trait, impl or protocol), on the instance or class side, including in `universe`.
   This widens FIN-NO-REDEFINE, since class objects also descend from `Any`. Other shapes
-  stay free, such as `is(expected:)` and `Goals.is(_, _)`.
+  stay free, such as `is(expected)` and `Goals.is(_, _)`.
 - **FIN-INTRINSIC-NO-SEND.** `x.is(T)`, `x.===(y)` and `&Any#===(_)` are compile errors that
   name the operator, including on a `Dynamic` receiver. A closure replaces a reference.
   `perform(#===(_), y)` is a terminal miss and reaches ordinary dNU, which can't change what

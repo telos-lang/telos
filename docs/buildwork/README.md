@@ -151,7 +151,7 @@ the current specifications until adopted by their owners.
 | BW-035 | 2026-11-04 | FAM-AUTHORITY-CAPTURED: the proposed family model carries its creator's authority, changing the current caller-authority rule if adopted. |
 | BW-036 | 2026-11-04 | FAM-NO-NAME-ALIAS: the `f.value` and `f.value = v` aliases are removed in favour of `get()` and `set(_)`. |
 | BW-037 | 2026-11-04 | FAM-NO-RECEIVER: a family exposes no receiver. |
-| BW-038 | 2026-11-04 | Typed snapshots: `MethodFamily<T, P>` and `BoundMethodFamily<P>`. `Behavior#methodFamily<P>(matching:)` replaces `>>`. |
+| BW-038 | 2026-11-04 | Typed snapshots: `MethodFamily<T, P>` and `BoundMethodFamily<P>`. `Behavior#methodFamily<P>(matching)` replaces `>>`. |
 | BW-039 | 2026-11-04 | `Behavioral` gains `Associated`, the `::` callable surface. |
 | BW-040 | 2026-11-04 | Families form a matrix: virtual or exact, bound or unbound, plus checked `Dynamic*` forms. |
 | BW-041 | 2026-11-04 | FAM-VIRTUAL replaces FAM-BOUND-LOOKUP-LIVE: activating a family *is* the send. Families never search at runtime (FAM-NO-SEARCH). |
@@ -165,11 +165,11 @@ the current specifications until adopted by their owners.
 | BW-049 | 2026-11-04 | ERR-NO-SINGLETONS: `Unimplemented` and `Unsupported` carry holder or receiver and selector. The `unsupported` constant is removed. |
 | BW-050 | 2026-11-04 | `IntParseError`, `FloatParseError` and `BoolParseError` merge into `ValueParseError(target:…)`. The contract errors merge into `ContractViolation(kind:…)`. |
 | BW-051 | 2026-11-04 | New grouping traits `ArgumentFailure` and `NumericFailure`. New `MatchError`, `ResourceExhausted`, `FiberError`, `SelectorSyntaxError` and `SelectorFormationError`. |
-| BW-052 | 2026-11-04 | `>>` always returns a `MethodFamily`; an exact selector gives a one-entry family (FAM-SPEC-UNIFORM). A single `Method` comes from `method(_:)` or `methodFor(_:)` (MTH-ACQUISITION). Exact selector literals lift to patterns (SEL-LITERAL-LIFT). |
+| BW-052 | 2026-11-04 | `>>` always returns a `MethodFamily`; an exact selector gives a one-entry family (FAM-SPEC-UNIFORM). A single `Method` comes from `method(_)` or `methodFor(_)` (MTH-ACQUISITION). Exact selector literals lift to patterns (SEL-LITERAL-LIFT). |
 | BW-053 | 2026-11-04 | SURF-PICK-EXACT-CLOSED: `Pick` with an exact pattern over a known entry is a closed one-entry fragment. |
-| BW-054 | 2026-11-04 | FAM-VARIANCE, FAM-OWNER-BOUND and MTH-HOLDER-BOUND. Owner and holder checks move from `bind`/`invokeOn` to construction. `>>` and `method(_:)` take static classes only. Runtime classes use `methodFamily<S, P>` and `boundMethodFamily<P>(on:)`. Supersedes the reflective API in BW-038 and BW-044. |
+| BW-054 | 2026-11-04 | FAM-VARIANCE, FAM-OWNER-BOUND and MTH-HOLDER-BOUND. Owner and holder checks move from `bind`/`invokeOn` to construction. `>>` and `method(_)` take static classes only. Runtime classes use `methodFamily<S, P>` and `boundMethodFamily<P>(on)`. Supersedes the reflective API in BW-038 and BW-044. |
 | BW-055 | 2026-11-05 | The second proxy constructor is `Proxy.transforming`, since one selector has one signature. |
-| BW-056 | 2026-11-05 | The erased `perform(_ message:)` is removed because it shadowed typed `perform`. `Message#sendTo(_:)` is the only erased send. |
+| BW-056 | 2026-11-05 | The erased `perform(_ message:)` is removed because it shadowed typed `perform`. `Message#sendTo(_)` is the only erased send. |
 | BW-057 | 2026-11-05 | Final entries are flagged in the row (SURF-ENTRY-FINAL). Surface maps skip final and sacred entries (SURF-MAP-SKIPS). New `Intercepted<S>` bounds handlers to interceptable keys. |
 | BW-058 | 2026-11-05 | SURF-MAP-REKEY: for `Intercepted` keys, a mapped surface's route reduces to `F` applied to the original. |
 | BW-059 | 2026-11-05 | `Message.of` is the checked construction path outside the VM. |
@@ -197,7 +197,7 @@ the current specifications until adopted by their owners.
 | BW-081 | 2026-11-05 | REFL-CLASS-TEST: a reflection type is a class only if it is a live handle. `Module`, `Package` and `Project` stay classes. Everything else is `data`. |
 | BW-082 | 2026-11-05 | REFL-VALUE-DATA: module, package and project metadata is `native data`. `Uri` is one canonical text component. New `UriSyntaxError`. |
 | BW-083 | 2026-11-05 | REFL-IDENTITY-OPAQUE: `ModuleIdentity`, `PackageIdentity` and `ProjectIdentity` are `data` with an `internal` constructor and no public components. `ProjectIdentity` exposes `isStable`. |
-| BW-084 | 2026-11-05 | REFL-EXPORT-SPLIT: `Export` is a descriptor without a value. `Module#export(_:)` reads the live value. `ExportTable` and `ChildModuleTable` become `Map`s. |
+| BW-084 | 2026-11-05 | REFL-EXPORT-SPLIT: `Export` is a descriptor without a value. `Module#export(_)` reads the live value. `ExportTable` and `ChildModuleTable` become `Map`s. |
 | BW-085 | 2026-11-05 | REFL-DEP-ENUMS: `DependencyPhase` and `DependencyReason` replace the hardcoded `#runtime` and `#selectiveValueImport` symbols. |
 | BW-086 | 2026-11-05 | REFL-ATTRIBUTE-TRAIT: `Attribute` is a marker trait, so `data` types can be attributes. |
 | BW-087 | 2026-11-05 | REFL-NO-INTERNAL-RESULT: typing result sums drop the internal-failure cases. The rest of `typing/` is deferred behind probe 06. |

@@ -408,7 +408,7 @@ class LoggingRenderer forwards Renderer to target {
 
     render(_ scene: Scene, debug: Bool) -> Image {
         print("Rendering...")
-        target.perform(#render(_, debug:), scene, debug: debug)
+        target.perform(#render(_, debug), scene, debug: debug)
     }
 }
 ```
@@ -619,7 +619,7 @@ This design introduces several interconnected but separable pieces. Here is the 
 - For any class or trait `T`, `SurfaceOf<T>` computes the behavioral surface record by walking `T`'s method table (exact selectors + rest-capable selectors) and constructing the corresponding behavioral row.
 - Associated type projections `ArgsOf<S, Sel>`, `ResultOf<S, Sel>`, `RouteOf<S, Sel>` reduce by looking up the selector key in the behavioral row.
 - `SelectorIn<S>` is a trait-like constraint that the compiler resolves by row membership lookup.
-- Test: `SurfaceOf<Renderer>` produces the expected behavioral record; `ArgsOf<SurfaceOf<Renderer>, #render(_, debug:)>` reduces to `(Scene, debug: Bool)`.
+- Test: `SurfaceOf<Renderer>` produces the expected behavioral record; `ArgsOf<SurfaceOf<Renderer>, #render(_, debug)>` reduces to `(Scene, debug: Bool)`.
 
 **Estimated scope**: ~800 lines in `telos-semantic`, ~200 lines in `telos-type-syntax` for surface-related type expressions.
 
@@ -741,7 +741,7 @@ let readonlyRenderer: Readonly<SurfaceOf<Renderer>> =
 ```telos
 // Select a family of methods from a surface
 type RenderFamily = Pick<SurfaceOf<Renderer>, #render(...)>
-// RenderFamily = { #render(_, debug:): Route<(Scene, debug: Bool), Image> }
+// RenderFamily = { #render(_, debug): Route<(Scene, debug: Bool), Image> }
 
 // A component that only needs render capabilities
 class RenderConsumer<S> where S is RenderFamily {
