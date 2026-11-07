@@ -277,10 +277,18 @@ The send kinds in [typed-dispatch.md](typed-dispatch.md) gain one row:
 
 A selecting send performs selection, not a check, and can't fail, because of ROUTE-COVER.
 
-- **ROUTE-DYNAMIC.** A Dynamic send to a multi-arm set uses selection as its entry check, then
-  DSP-RESULT-EXPECTS. `Message#sendTo` uses the same rule. `DynamicMethod#invoke` doesn't (ROUTE-INVOKE).
-- **ROUTE-MESSAGE-UNCHANGED.** `Message<A, R>` is unchanged. `A` records the caller's static types and
-  plays no part in arm choice.
+- **ROUTE-DYNAMIC.** A Dynamic send to a multi-arm set uses selection as its
+  entry check, then DSP-RESULT-EXPECTS. `Message#sendTo` follows the same
+  boundary checks, but its generic phase is state-sensitive:
+  - nonempty `message.typeArguments` is already-fixed `G` and uses fixed-G
+    resolution;
+  - empty `typeArguments` lets a generic destination infer one `G` through
+    DSP-DYNAMIC-GENERIC-INFER.
+  `DynamicMethod#invoke` never selects (ROUTE-INVOKE).
+- **ROUTE-MESSAGE-UNCHANGED.** `Message<A, R>` preserves caller `A/R`.
+  `A` plays no part in arm choice. A carried fixed `G` is an input to route
+  instantiation, not an arm discriminator; when absent, Dynamic inference
+  fixes `G` before selection.
 - **ROUTE-RESPONDS-SELECTOR.** `respondsTo` and `understands` remain selector-level, and answer `true`
   even if no arm admits some later argument, but they honor guards (COND-RESPONDS).
   `MethodTable#resolve` answers the arm question.
@@ -870,8 +878,8 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-SPLIT-LIMIT | at most 64 atoms |
 | ROUTE-DYNAMIC-ARGUMENT | a `Dynamic` argument takes all candidates and is checked by selection |
 | ROUTE-INFER-SYNTH | arguments synthesize unless all arms agree; no backtracking |
-| ROUTE-DYNAMIC | selection is a Dynamic send's entry check |
-| ROUTE-MESSAGE-UNCHANGED | `Message` plays no part in arm choice |
+| ROUTE-DYNAMIC | Dynamic entry uses fixed carried G when present, otherwise shared G inference, then least-arm selection |
+| ROUTE-MESSAGE-UNCHANGED | Message preserves caller A/R; carried G fixes instantiation, while A never selects an arm |
 | ROUTE-RESPONDS-SELECTOR | `respondsTo` and `understands` stay selector-level |
 | ROUTE-SAME-BODY | same-body declarations are arms, unmarked |
 | ROUTE-KINDS | only the listed member kinds may be multi-arm |

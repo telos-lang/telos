@@ -63,6 +63,9 @@ native primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
 - **INT-MESSAGE-CALLER.** `Invocation.message` is indexed by the initiating
   caller's static argument and result types. Selecting a narrower runtime arm
   does not change `argumentTypes` or `expects` (MSG-CALLER-TYPED).
+  Its `typeArguments` are the already-fixed `Site::Generics`
+  (MSG-G-STATE), including a `G` inferred at a Dynamic/proxy boundary before
+  interception.
 - `selector` and `typeArguments` are derived from the keys, never stored as
   independently mutable state.
 - `Invocation` is invariant in `S`, `Site` and `Arm`.

@@ -281,6 +281,7 @@ the current specifications until adopted by their owners.
 | BW-165 | 2026-11-07 | General Result unwrap/expect raise structured UnwrapError, while Error-typed get directly propagates; legacy ErrorObject subclasses require explicit Error conformance during migration. |
 | BW-166 | 2026-11-07 | ROUTE-RELATION-BUDGET and ROUTE-ADMISSION-LIMIT: executable route sets are admitted under fixed semantic limits (10,000 steps, 1,000 relation pairs/query, 100 SCC iterations, depth 128); exhaustion rejects declaration/link publication rather than guessing a relation. |
 | BW-167 | 2026-11-07 | ROUTE-G-NO-RESULT-INFER: multi-arm G is fixed from explicit type arguments or argument-side constraints/bounds; expected result types may check the completed call but never influence G or arm selection. |
+| BW-168 | 2026-11-07 | MSG-G-STATE: Message.typeArguments carries an already-fixed route G when one exists; Message#sendTo preserves carried G and invokes shared Dynamic inference only when no G is fixed. MSG-ARGUMENT-TYPE-VECTOR keeps labels in the selector rather than duplicating them in argumentTypes. |
 
 
 ### Supersession and amendments

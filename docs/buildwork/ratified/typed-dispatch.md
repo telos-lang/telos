@@ -47,20 +47,24 @@ Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 ## The send site
 
 Every send site has an interned constant recording what the caller's compiler
-knows: the selector, the route's type arguments `G`, the argument pack type
-`A`, and the expected result type `R`.
+knows: selector, caller argument pack type `A`, expected result type `R`,
+and any route type arguments `G` already fixed by static typing.
 
-- All of these are ground (REIFY-FRAME). A generic sender has one constant per
-  reified frame instantiation.
-- `A` holds static types, in the pack's slot order. A `Dynamic` argument
+- All statically recorded type information is ground (REIFY-FRAME). A generic
+  sender has one constant per reified frame instantiation.
+- `A` holds caller-static types in pack slot order. A `Dynamic` argument
   contributes `Any`.
-- `R` is `Any` when the result is unused, is used as a receiver, or the caller
-  is dynamic.
-- `G` is empty for monomorphic routes and
-  for Dynamic sends, whose type arguments are fixed at entry
-  (DSP-DYNAMIC-GENERIC-INFER).
-- The constant is a VM detail, not a Telos type. Telos code sees it through
-  `Message<A, R>`.
+- `R` is `Any` when the result is unused, used only as a Dynamic receiver,
+  or otherwise unconstrained by a typed caller.
+- A statically typed generic send records its fixed `G`. A monomorphic send
+  records the empty pack.
+- A Dynamic send site does **not** invent a static `G`. If runtime lookup finds
+  a generic entry, the operation fixes one `G` under
+  DSP-DYNAMIC-GENERIC-INFER before arm selection. That operation-local `G`
+  becomes observable only if a later capability/message is materialized after
+  successful entry resolution (MSG-G-STATE).
+- The constant is a VM detail, not a Telos type. Telos code observes the
+  caller contract through `Message<A, R>`.
 
 ## `Message<A, R>`
 
@@ -73,7 +77,8 @@ types exist to index by.
 /// expects. Covariant in A and R. The data constructor stays internal.
 intrinsic data Message<A: CompletePack<Type>, R> internal(
   selector: Selector,
-  /// The route's type arguments. See "The send site".
+  /// Route type arguments already fixed for this represented operation.
+  /// Empty means "none fixed"; a future send may infer G if the destination entry is generic.
   typeArguments: PositionalPack<TypeDescriptor>,
   arguments: A,
 )
@@ -84,7 +89,8 @@ type AnyMessage = Message<Pack<***: Any>, Any>
 impl<A: CompletePack<Type>, R> Message<A, R> {
   /// Builds a message from Telos code. See MSG-OF-CHECKED.
   native Self.of(_ selector: Selector, ***arguments: A) -> Result<Message<A, R>, ArgumentError>
-  /// The caller's static argument types, read from the reified A. Survives upcasting.
+  /// Caller-static argument types in value/slot order, read from reified A.
+  /// Labels are not duplicated here: they remain in selector.slots.
   native argumentTypes -> PositionalPack<TypeDescriptor>
   /// The caller's expected result type, read from the reified R. Survives upcasting.
   native expects -> TypeDescriptor
@@ -93,15 +99,33 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
   /// Exact checked view of the arguments as pack type `B`, using their reified types.
   /// The error is `TypeError(site: Argument(selector, slot))`.
   native decode<B: CompletePack<Type>>() -> Result<B, TypeError>
-  /// Sends this message as a Dynamic send. This is the only erased send entry point.
-  /// The result is checked against the reified R (DSP-RESULT-EXPECTS).
+  /// Sends this message through the Dynamic boundary.
+  /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
+  /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
+  /// The result is checked against reified R (DSP-RESULT-EXPECTS).
   native sendTo(_ receiver: Any) -> R
 }
 ```
 
 - **MSG-CALLER-TYPED.** Every message built by the VM has the `A` and `R` of
-  its send site. Upcasting to `AnyMessage` loses only static information,
-  because the instance keeps its reified type arguments (REIFY-CONSTRUCTION).
+  its initiating caller site. Upcasting to `AnyMessage` loses only static
+  information because the instance retains its exact reified indices
+  (REIFY-CONSTRUCTION).
+- **MSG-ARGUMENT-TYPE-VECTOR.** `argumentTypes` is an ordered vector of the
+  component types of `A`, not a second encoding of call shape. Positional/
+  labeled identity comes from `selector.slots`; setter/subscript assigned
+  value position follows MSG-ASSIGNED-IN-PACK. The reified `A` remains the
+  authority for `decode<B>()`.
+- **MSG-G-STATE.** `typeArguments` means “`G` already fixed for the represented
+  operation,” not “`G` known statically at the original source site.”
+  - statically typed generic send or successful intercepted generic send:
+    carried fixed `G`;
+  - monomorphic operation: empty;
+  - terminal Dynamic selector miss: empty, because no effective entry existed
+    from which to infer route generics;
+  - `Message.of`: empty by construction.
+  Runtime arm selection may narrow `Arm`, but never rewrites an already fixed
+  `G`.
 - **MSG-ASSIGNED-IN-PACK.** A setter's value is the final positional entry of
   `arguments`, as in `CallShape`. The selector still keeps it out of the slots
   (SEL-SETTER-VALUE-EXTERNAL). `assigned` is a derived view.
@@ -210,9 +234,12 @@ These are always on: they are part of the semantics, not a debug aid.
 
   For example, across a hypothetical well-formed set, `List<T>` against `List<Int>` observes `Int`, while an incompatible `Set<T>` template contributes no observation. If distinct surviving observations for `T` are `Int` and `String`, use the bound once; do not try either observation as a fallback. A filtered-out conditional arm contributes nothing.
 - **DSP-DYNAMIC-INFER-SHARED / DYN-G-SHARED-KERNEL.** Dynamic sends,
-  `Message#sendTo`, `MethodTable.resolveDynamic`, Dynamic family activation,
-  proxy generic stubs and reflective queries use the same kernel. Reflection
-  does not reproduce the algorithm independently.
+  `MethodTable.resolveDynamic`, Dynamic family activation, proxy generic
+  stubs and reflective queries use the same inference kernel whenever no `G`
+  is already fixed. `Message#sendTo` also uses it when
+  `message.typeArguments` is empty; a nonempty carried `G` instead takes
+  fixed-G resolution and is never silently re-inferred. Reflection does not
+  reproduce either algorithm independently.
 - **DSP-DYNAMIC-ENTRY-CHECKED.** A Dynamic send checks each argument and any
   assigned value against the declared parameter types, after substituting the
   receiver's reified type arguments and the route's `G` (REIFY-ENTRY-SUBST).
@@ -248,8 +275,10 @@ checking wrappers and no deferred re-checks.
 - Subtype/membership queries may use REIFY-RELATION-CACHE. The shared cache is
   bounded and evictable; a hot hit should allocate nothing, but retention is
   not semantic behavior.
-- A `Message` is allocated only when one is needed, as on a miss. Its type
-  arguments come from the send-site constant.
+- A `Message` is allocated only when one is needed, as on a miss or through
+  `Invocation.message`. Its `A/R` come from the caller contract; its
+  `typeArguments` follow MSG-G-STATE and may therefore come from the
+  operation's runtime-fixed `G`, not only from the static send-site constant.
 
 ## Invariants
 
@@ -264,11 +293,13 @@ checking wrappers and no deferred re-checks.
 | DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
 | DSP-NEVER-CLASS-SIDE | a class-side send on a `Never`-reified parameter raises `TypeError`; the one exception to proven sends not failing |
 | DSP-UNPROVEN-REJECTED | a static send of a selector not in `S::Surface` is a compile error, regardless of dNU |
-| MSG-CALLER-TYPED | VM-built messages carry their send site's `A` and `R`; upcasting loses only static information |
+| MSG-CALLER-TYPED | VM-built messages carry their initiating caller site's A and R; upcasting loses only static information |
+| MSG-ARGUMENT-TYPE-VECTOR | argumentTypes is the component-type vector; selector slots preserve labels and A remains decode authority |
+| MSG-G-STATE | Message.typeArguments carries already-fixed G; empty means no G is fixed for a future generic send |
 | MSG-ASSIGNED-IN-PACK | a setter's value is in `arguments`; `assigned` is a derived view |
 | MSG-OF-CHECKED | `Message.of` is the only construction path outside the VM, and it checks the shape against the selector |
 | DSP-DYNAMIC-GENERIC-INFER | Dynamic sends fix `G` by exact matching, otherwise by bounds; no synthesized unions |
-| DSP-DYNAMIC-INFER-SHARED | Dynamic sends and reflective resolution use the same generic inference service |
+| DSP-DYNAMIC-INFER-SHARED | every Dynamic/reflective path with no fixed G uses one generic inference service; carried fixed G is preserved |
 | DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends check arguments exactly against substituted parameter types |
 | DSP-ROUTE-MISS-TYPEERROR | a route-set arm miss uses ROUTE-DIAG-* and lowers to `TypeError`, not dNU |
 | DSP-RESULT-EXPECTS | dynamic-to-typed results are checked exactly against the caller's `R` |
