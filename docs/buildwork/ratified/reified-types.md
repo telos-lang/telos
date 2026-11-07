@@ -120,9 +120,16 @@ Canonical descriptor formation is specified by
 
 - **REIFY-CANONICAL-CONSTRUCTION.** No subsystem directly allocates a raw
   composite descriptor node, including `Union`, `Intersection`, `Callable`,
-  `Routes`, `Surface`, `Generated`, or `Singleton`. Compiler semantics, runtime reification,
-  reflection, artifact loading, and VM generic instantiation all use the
-  canonical descriptor factory/type-algebra authority before interning.
+  `Routes`, `Surface`, `Generated`, or `Singleton`. Compiler semantics,
+  runtime reification, reflection, artifact loading, and VM generic
+  instantiation all use the canonical descriptor factory/type-algebra
+  authority before interning.
+- **REIFY-ROUTES-ADMITTED.** A ground `TypeDescriptor::Routes` that is
+  published to executable/runtime reflection exists only for a route set that
+  has passed ROUTE-RELATION-BUDGET / ROUTE-ADMISSION-LIMIT. Declaration,
+  link/load, artifact loading, and runtime synthesis validate before the
+  canonical `Routes` node becomes observable. Admission-budget exhaustion is
+  therefore a construction/publication failure, not a later `<:` result.
 - `Singleton` is restricted by `DESC-SINGLETON-*`; the conceptual field type
   does not admit arbitrary runtime values.
 
@@ -148,12 +155,16 @@ and their bounds.
   eviction never changes the relation. An answer reached while a recursive
   assumption is open is never published to a shared cache
   (DERIVE-SCC-ATOMIC's rule, applied here).
-- **REIFY-DECIDABLE.** On ground, normalized, regular descriptors, `<:` is total and decidable,
-  given these four restrictions:
+- **REIFY-DECIDABLE.** On ground, normalized, regular descriptors, `<:` is
+  total and decidable, given these restrictions:
   - generic routes compare with equivalent bounds (ROUTE-EQUAL-BOUNDS);
-  - recursive protocols are regular and compare coinductively (PROT-REGULAR, PROT-COINDUCTIVE);
+  - executable/reflected route-set descriptors have passed
+    REIFY-ROUTES-ADMITTED;
+  - recursive protocols are regular and compare coinductively
+    (PROT-REGULAR, PROT-COINDUCTIVE);
   - inheritance is non-expansive (CLASS-NON-EXPANSIVE);
-  - partial type-level operators are discharged by `where` clauses (TYPE-PARTIAL-DISCHARGED).
+  - partial type-level operators are discharged by `where` clauses
+    (TYPE-PARTIAL-DISCHARGED).
 
   Over symbolic types the static relation is three-valued: proven, refuted or stuck. This is a
   hypothesis, not a proof. Unions, intersections and rows have no argument yet, and the
@@ -175,11 +186,13 @@ and their bounds.
     variance.
   - A protocol test `v is P` is `of(v).surface(viewedFrom: here) <: P`, where `here` is the
     module containing the test (VIEW-SITES).
-- **REFL-TOTAL.** On ground descriptors, every reflective query (`of`,
-  `reflect`, `<:`, `surface`, member lookup) returns a plain value. There are
-  no `Unknown`, `Unavailable` or `Blocked` outcomes. `TypingContext` and
-  `TypingResult` stay only for tooling queries over non-ground or unresolved
-  source types.
+- **REFL-TOTAL.** On ground descriptors that exist, every reflective query
+  (`of`, `reflect`, `<:`, `surface`, member lookup) returns a plain value.
+  There are no `Unknown`, `Unavailable` or `Blocked` outcomes.
+  REIFY-LIMIT, REIFY-INTERNER-BOUNDED and REIFY-ROUTES-ADMITTED reject
+  unpublishable descriptors before such a query can observe them.
+  `TypingContext` and `TypingResult` remain only for tooling queries over
+  non-ground or unresolved source types.
 - **REFL-NO-UNWRAP.** Totality has one deliberate exception. Reflection on a
   proxy sees its exact generated identity and safe stubs, never its
   target, interceptor or continuation captures; a capability exposes only its authorized surface

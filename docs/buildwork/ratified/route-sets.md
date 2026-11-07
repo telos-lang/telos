@@ -595,6 +595,10 @@ impl MethodTable {
   (ROUTE-CANONICAL-NO-SOURCE).
 - **ROUTE-DESC-ONE.** A one-arm route is never `Routes`, so REIFY-INTERNED has one form per type. A
   closure is always `Callable`.
+- **ROUTE-DESC-ADMITTED.** A canonical `TypeDescriptor::Routes` or reflected
+  multi-arm `SurfaceEntry.routes` is published only after the represented
+  effective set passes ROUTE-ADMISSION-LIMIT. Reflection never manufactures an
+  unadmitted executable set merely to answer a query (REIFY-ROUTES-ADMITTED).
 - **ROUTE-DYNAMIC-METHOD.** A `DynamicMethod` is one arm. `MethodFamily#methods`, `MethodTable#entries`
   and `count` are per arm, and `effectiveMethods` omits shadowed arms.
 - **ROUTE-HEAD-HIDDEN.** A head has no `Method`, `ImplementationKind`, attribute or reflective identity.
@@ -925,6 +929,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-BOUND-METHOD | only a bound family selects among frozen arms; an exact bound method never selects |
 | ROUTE-CANONICAL | arm order is canonical and ignores source order |
 | ROUTE-DESC-ONE | one arm is always `Callable` |
+| ROUTE-DESC-ADMITTED | runtime/reflected route-set descriptors exist only for admitted effective sets |
 | ROUTE-DYNAMIC-METHOD | a `DynamicMethod` is one arm |
 | ROUTE-HEAD-HIDDEN | heads have no reflective identity |
 | ROUTE-INVOKE | `DynamicMethod#invoke` never selects |

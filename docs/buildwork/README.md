@@ -31,7 +31,7 @@ owns that language area. Implementation may follow that adoption separately.
   - the tower roots `Any`, `Value`, `Data` and `Enum`;
   - the compiler-owned members `Any#is`, `Any#===` and `Behavior#>>`;
   - the type forms `TypeForm`, `AnyForm`, `SubtypeOf`, `TestOf`, `Meta` and `Never`;
-  - `Message`, `Proceed`, `Proxy` and `Capability`;
+  - `Message`, `Invocation`, `Proceed`, `Proxy` and `Capability`;
   - `Family`, `UnboundFamily`, `DynamicFamily`, `MethodFamily`,
     `BoundMethodFamily` and `FamilySpec`;
   - `Method`, `DynamicMethod`, `MethodTable` and `ImplementationKind`;
@@ -56,7 +56,7 @@ owns that language area. Implementation may follow that adoption separately.
 | [ratified/typed-dispatch.md](ratified/typed-dispatch.md) | L4 | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks |
 | [ratified/typed-interception.md](ratified/typed-interception.md) | L4, L5 | `Invocation`, `Proceed`, `Interceptor`, `Transformer`, proxies, capabilities, `forward` |
 | [ratified/families.md](ratified/families.md) | L5 | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority |
-| [ratified/methods.md](ratified/methods.md) | L6 | typed `Method<H, Sel>`, `DynamicMethod`, `MethodTable`, typed attributes |
+| [ratified/methods.md](ratified/methods.md) | L6 | exact-arm `Method<H, Sel, F>` / `BoundMethod<H, Sel, F>`, `DynamicMethod`, `MethodTable`, typed attributes |
 | [ratified/final-members.md](ratified/final-members.md) | — | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native` |
 | [ratified/conversions.md](ratified/conversions.md) | — | the `as` expression, `From<S>`, compiler-owned adoption, Symbol to `Selector` and `SelectorPattern` |
 | [ratified/errors.md](ratified/errors.md) | L7 | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types |
@@ -282,6 +282,7 @@ the current specifications until adopted by their owners.
 | BW-166 | 2026-11-07 | ROUTE-RELATION-BUDGET and ROUTE-ADMISSION-LIMIT: executable route sets are admitted under fixed semantic limits (10,000 steps, 1,000 relation pairs/query, 100 SCC iterations, depth 128); exhaustion rejects declaration/link publication rather than guessing a relation. |
 | BW-167 | 2026-11-07 | ROUTE-G-NO-RESULT-INFER: multi-arm G is fixed from explicit type arguments or argument-side constraints/bounds; expected result types may check the completed call but never influence G or arm selection. |
 | BW-168 | 2026-11-07 | MSG-G-STATE: Message.typeArguments carries an already-fixed route G when one exists; Message#sendTo preserves carried G and invokes shared Dynamic inference only when no G is fixed. MSG-ARGUMENT-TYPE-VECTOR keeps labels in the selector rather than duplicating them in argumentTypes. |
+| BW-169 | 2026-11-07 | REIFY-ROUTES-ADMITTED / ROUTE-DESC-ADMITTED: executable and runtime-reflected route-set descriptors are published only after route admission, so relation-budget exhaustion happens before a ground descriptor becomes observable and REFL-TOTAL remains Boolean/plain-value. |
 
 
 ### Supersession and amendments
@@ -314,8 +315,14 @@ the current specifications until adopted by their owners.
 ## Open proposal questions
 
 - **`typing/` reflection types.** Blocked on probe 06: `Type` versus
-  `TypeDescriptor`, and the missing `Dynamic`, type-lambda and `Self` cases.
-  See [reflection-metadata.md](ratified/reflection-metadata.md#deferred).
+  `TypeDescriptor`, the missing `Dynamic`, type-lambda and `Self` cases,
+  and pack-kind/callable-rest reflection. In particular the current
+  `ParameterDescriptor::Rest(element)` cannot round-trip already-supported
+  named-method `**rest`, `***rest`, or lane-contract forms such as
+  `*xs: *P`; resolving that requires the pack/static-kind descriptor
+  ontology rather than inventing a lossy rest case.
+  See [reflection-metadata.md](ratified/reflection-metadata.md#deferred) and
+  [probe 02](probes/02-call-shapes.md).
 - **`Proto.of<T>()` interface-first mode.** It would remove `self` annotations
   and allow self-returning methods, if a protocol mentioning itself doesn't
   threaten `<:` decidability.

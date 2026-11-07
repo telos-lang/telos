@@ -103,7 +103,7 @@ intrinsic data SurfaceEntry(
   isFinal: Bool,
 )
 
-/// One arm of a surface entry.
+/// One arm of an admitted surface entry (ROUTE-DESC-ADMITTED).
 intrinsic data RouteDescriptor(
   signature: CallableSignature,
   /// The declaration the arm comes from. `None` for protocol forms.
@@ -126,6 +126,12 @@ impl SurfaceDescriptor {
 
 `Presence` is defined once in `structural.telos` and reused for record fields
 and surface rows.
+
+- **REFL-ROUTE-ADMITTED.** `SurfaceDescriptor` and `RouteDescriptor` expose
+  only route entries already admitted for their published semantic/world
+  snapshot. Reflection does not bypass route well-formedness or complexity
+  admission in order to synthesize metadata. This is what lets REFL-TOTAL
+  remain a plain-value contract after ROUTE-ADMISSION-LIMIT.
 
 `isConst` and `isFinal` use an `is` prefix so the component names don't
 collide with the `const` and `final` keywords.
