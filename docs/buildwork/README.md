@@ -28,7 +28,7 @@ owns that language area. Implementation may follow that adoption separately.
   - `Behavioral`, and the row primitives in `Protocol`;
   - `CallShape`, `Responds`, `Understands`, `Accepts`, `Applies`, `Call` and `CallKey`;
   - the descriptor `data` types;
-  - the tower roots `Any`, `Value`, `Data` and `Enum`;
+  - the tower roots `Any`, `Value`, `Data` and `SumData`;
   - the compiler-owned members `Any#is`, `Any#===` and `Behavior#>>`;
   - the type forms `TypeForm`, `AnyForm`, `SubtypeOf`, `TestOf`, `Meta` and `Never`;
   - `Message`, `Invocation`, `Proceed`, `Proxy` and `Capability`;
@@ -64,10 +64,10 @@ owns that language area. Implementation may follow that adoption separately.
 | [ratified/ellipsis.md](ratified/ellipsis.md) | — | `Ellipsis` as nullary `data`, the expression `...` |
 | [ratified/reflection-metadata.md](ratified/reflection-metadata.md) | L6 | module, package and project metadata as `data`, which reflection types stay live classes, `Attribute` as a trait |
 | [ratified/closure-labels.md](ratified/closure-labels.md) | — | labeled closure parameters |
-| [ratified/class-tower.md](ratified/class-tower.md) | — | `Any`, `Object`, `Value` and `Data`, what `===` means per stratum, kernel placement |
-| [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as traits, `Enum`, the `Variant` descriptor, variant classes and vocabulary |
+| [ratified/class-tower.md](ratified/class-tower.md) | — | `Any`, `Object`, `Value`, `Data` and `SumData`, what `===` means per stratum, kernel placement |
+| [ratified/sums-and-variants.md](ratified/sums-and-variants.md) | — | `Product` and `Sum` as compiler-derived traits, `SumData`, the `Variant` descriptor, variant classes and vocabulary |
 | [ratified/recognized-products.md](ratified/recognized-products.md) | — | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order |
-| [ratified/core-traits.md](ratified/core-traits.md) | — | naming rules, `Eq`, `Hash`, `PartialOrd`, `Ord`, operator traits, `Iter`, `Iterate`, keyed collection bounds, generic witnesses, reflected operator typing |
+| [ratified/core-traits.md](ratified/core-traits.md) | — | naming rules, `Eq`, `Hash`, `PartialOrd`, `Ord`, `Enum`, operator traits, `Iter`, `Iterate`, keyed collection bounds, generic witnesses, reflected operator typing |
 | [ratified/type-forms.md](ratified/type-forms.md) | — | type forms as `intrinsic type`, `Never`, `Meta<C>`, `TestOf`, `Narrow` |
 | [ratified/route-sets.md](ratified/route-sets.md) | L3, L4 | type overloading: route sets, runtime arm selection, well-formedness, inheritance, coherence, `Applies`, arm-level methods and reflection, `From` |
 | [proto/proto.md](proto/proto.md) | L8 | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model |
@@ -77,7 +77,7 @@ owns that language area. Implementation may follow that adoption separately.
 1. **Errors:** `final`, `trait Error`, `Result::Err`, and the first `data`
    errors. This is also the first real use of supertraits, `any` and
    `impl A + B`.
-2. **Class tower:** the roots `Any`, `Value`, `Data` and `Enum`, re-parenting,
+2. **Class tower:** the roots `Any`, `Value`, `Data` and `SumData`, re-parenting,
    variant metaclasses and recognized products. Gate on `scripts/bench.sh vm`
    and the Wren comparison benchmarks, because lookup chains change.
 3. **Reified types and descriptors.** Before descriptor interning is frozen,
@@ -88,7 +88,7 @@ owns that language area. Implementation may follow that adoption separately.
    `TypeDescriptor::Variant` is keyed on the selector from the start, using the
    interned selector symbol until step 4.
 4. **Selectors as data.**
-5. **Variants:** `Variant`, `Enum#variant` and viewer-filtered `Enum.variants`,
+5. **Variants:** `Variant`, `SumData#variant` and viewer-filtered `Sum.variants`,
    which need steps 3 and 4. Public structural `Product`/`Sum` reflection is not
    complete until reflection-authority privacy is implemented.
 6. **Surfaces:** `Accepts`, call keys and protocols.
@@ -284,9 +284,25 @@ the current specifications until adopted by their owners.
 | BW-168 | 2026-11-07 | MSG-G-STATE: Message.typeArguments carries an already-fixed route G when one exists; Message#sendTo preserves carried G and invokes shared Dynamic inference only when no G is fixed. MSG-ARGUMENT-TYPE-VECTOR keeps labels in the selector rather than duplicating them in argumentTypes. |
 | BW-169 | 2026-11-07 | REIFY-ROUTES-ADMITTED / ROUTE-DESC-ADMITTED: executable and runtime-reflected route-set descriptors are published only after route admission, so relation-budget exhaustion happens before a ground descriptor becomes observable and REFL-TOTAL remains Boolean/plain-value. |
 | BW-170 | 2026-11-07 | ANY-NAME-DEFERRED: value-level `name` is not part of the implicit Any/protocol base while its placement/collision semantics remain open; Behavior#name and x.class.name are unaffected. |
+| BW-171 | 2026-11-07 | SUMDATA-ROOT, SUMDATA-ENTRY, SUMDATA-NOT-SUM: the sum tower base is renamed from `Enum` to `SumData`. Every sum root is compiler-parented directly under `SumData`; exact variants remain subclasses of their root. `SumData#variant` is the universal instance-side sum operation, and `SumData` itself does not conform to `Sum`. Amends BW-091, BW-093 and the tower-root portion of BW-161. |
+| BW-172 | 2026-11-07 | SUM-VARIANTS, SUM-CONFORMANCE-EXACT: `Sum` remains sealed and compiler-derived for sum roots only and provides viewer-relative class-side `variants(viewedFrom:)`. Trait conformance does not follow nominal inheritance, so exact variants remain `Product` but not `Sum`. `variants` is conformance-provided behavior, not inherited `SumData` behavior. Supersedes the `Enum.variants` portion of BW-093. |
+| BW-173 | 2026-11-07 | ENUM-VALUE, ENUM-ROUNDTRIP, ENUM-CONTIGUOUS, ENUM-TOTAL, ENUM-ORTHOGONAL: `Enum` is the ordinary discrete-value capability previously approximated by `Step`. It uses integer ordinals with total checked conversion/successor/predecessor behavior and is independent of `Sum`, `Product`, `Ord` and `Bounded`. `Step` is withdrawn. Amends BW-112. |
+| BW-174 | 2026-11-07 | ENUM-EXPLICIT-DERIVE, ENUM-DERIVE-NULLARY, ENUM-DERIVE-APPLICABLE, ENUM-DERIVE-AUTHORITY: sum structure alone never implies `Enum`; an eligible nullary sum opts in with trailing `deriving Enum`. Every declared variant must be nullary. Exact applications densely enumerate applicable variants in source order; `Variant.index` stays distinct source-definition metadata. The explicit derivation exports value-enumeration capability without exposing private variant metadata. |
 
 
 ### Supersession and amendments
+
+- **BW-091/BW-093.** BW-171/BW-172 replace the `Enum` tower class with
+  `SumData`, retain disjoint compiler-derived `Sum`/`Product`
+  classification, place instance `variant` on `SumData`, and place family
+  `variants(viewedFrom:)` on `Sum`.
+- **BW-112.** BW-173 withdraws `Step`; the name `Enum` is no longer occupied
+  by the sum tower and now denotes the discrete-value capability.
+- **BW-161.** Bool remains a two-variant Data value sum, now under `SumData`.
+  Sum membership does not by itself establish `Enum` conformance.
+- **BW-174.** `Enum` derivation is explicit: an eligible nullary sum writes
+  `deriving Enum`. Applied sums densely enumerate applicable variants in source
+  order; `Variant.index` remains separate source-definition metadata.
 
 - **BW-024/BW-126.** BW-151 requires uniform static conditional contracts and exact-receiver runtime selection; a nominal class alone does not determine conditional behavior.
 - **BW-106/BW-109/BW-110.** BW-152 replaces the `==`-except-numbers shortcut with complete compositional key witnesses.

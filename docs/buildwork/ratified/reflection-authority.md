@@ -1,6 +1,6 @@
 # Reflection authority
 
-Status: ratified within the future proposal on 2026-11-06.
+Status: ratified within the future proposal on 2026-11-06, revised 2026-11-07.
 
 This document defines the authority boundary for reflection and first-class
 reflective capabilities. It does not introduce a general effect or capability
@@ -52,6 +52,14 @@ This applies equally to products, sums, and variants: knowing that a value
 belongs to a sum does not grant authority to enumerate private variants or
 inspect their payloads. Reflection cannot bypass source visibility or
 exhaustiveness rules.
+
+`Sum.variants(viewedFrom:)` is structural reflection and therefore remains
+viewer-relative. `Enum`, by contrast, is an ordinary behavioral capability.
+A sum opts into compiler-generated enumeration only by writing `deriving Enum`.
+That explicit declaration intentionally exports the ability to construct and
+enumerate its nullary values through the `Enum` API, even when a variant is
+otherwise non-public; it does not export the hidden variant's selector, name,
+descriptor metadata or structural reflection.
 
 ## Family capability provenance
 

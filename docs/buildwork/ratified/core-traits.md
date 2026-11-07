@@ -1,11 +1,13 @@
 # Core traits
 
-Status: ratified within the future proposal on 2026-11-06. Builds on
+Status: ratified within the future proposal on 2026-11-06, revised 2026-11-07. Builds on
 [class-tower.md](class-tower.md),
 [surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md) and
 [core-errors.md](core-errors.md). Proposes replacing rules in
-`docs/specs/iterator.md`, `docs/specs/numeric-capabilities.md` and the
-"no `Hashable` or `Comparable`" rules in `docs/specs/collection-families.md` if
+`docs/specs/iterator.md`, `docs/specs/numeric-capabilities.md`, the core-trait
+rules in `docs/specs/objects/traits.md`, the closed-sum terminology in
+`docs/specs/objects/enums.md`, and the "no `Hashable` or `Comparable`" rules in
+`docs/specs/collection-families.md` if
 adopted by those specifications' owners.
 
 Operators in Telos are ordinary sends, so a type can define `+` without any
@@ -427,7 +429,18 @@ requirements need class-side witnesses (NEVER-VACUOUS-TRAIT).
 trait Zero { Self.zero -> Self }
 trait One { Self.one -> Self }
 trait Bounded { Self.min -> Self; Self.max -> Self }
-trait Step { succ -> Self; pred -> Self }
+
+/// A value domain with a discrete integer coordinate.
+///
+/// Valid ordinals form one contiguous interval of Int. Boundary operations are
+/// total: they answer None instead of raising or wrapping.
+trait Enum where Self <: Value {
+  ordinal -> Int
+  Self.fromOrdinal(_ ordinal: Int) -> Option<Self>
+  successor -> Option<Self>
+  predecessor -> Option<Self>
+}
+
 trait Default { Self.default -> Self }
 trait Clone where Self <: Object { clone -> Self }
 trait Size { size -> Int; isEmpty -> Bool = self.size == 0 }
@@ -436,9 +449,43 @@ trait IndexMut<K> |= Index<K> { [_ key: K] = (_ value: Self::Output) -> Unit }
 ```
 
 `Semigroup`, `Monoid`, `Additive` and `Multiplicative` keep their names, since `Sum` and
-`Product` are sealed reflection traits. `Step` stands in for Haskell's `Enum`, which the
-class tower owns. `Size` avoids "measure", which the Measure package uses. `Clone` is
-limited to `Object` by VALUE-NO-COPY.
+`Product` are sealed reflection traits. `Enum` is the discrete-value capability; the sum
+tower now uses `SumData`, so the Haskell-established name is available. `Size` avoids
+"measure", which the Measure package uses. `Clone` is limited to `Object` by
+VALUE-NO-COPY.
+
+- **ENUM-VALUE.** `Enum` is an ordinary law-bearing capability on `Value`, not a
+  structural-sum classifier. Non-sum values may conform, and sum roots do not conform
+  merely because they are sums.
+- **ENUM-ROUNDTRIP.** For `T |= Enum`, `T.fromOrdinal(x.ordinal)` is
+  `Some(y)` with `y === x` for every `x: T`; conversely, if
+  `T.fromOrdinal(i)` is `Some(x)`, then `x.ordinal == i`.
+- **ENUM-CONTIGUOUS.** The valid ordinals of one `Enum` type form one contiguous
+  interval of `Int`. An integer strictly between two valid ordinals is also valid.
+- **ENUM-TOTAL.** `successor`, `predecessor` and `fromOrdinal` do not raise merely
+  because an enumeration boundary is reached. `successor` and `predecessor` answer
+  `None` at the corresponding edge.
+- **ENUM-ADJACENT.** Where the adjacent ordinal is representable,
+  `successor` / `predecessor` agree with `fromOrdinal(ordinal ± 1)`.
+  The implementation may avoid forming an overflowing intermediate `Int`.
+- **ENUM-ORTHOGONAL.** `Enum`, `Sum`, `Product`, `Ord` and `Bounded` are
+  independent capabilities/classifications. `Sum` enumerates variants; `Enum`
+  enumerates values. None is a supertrait consequence of another.
+- **ENUM-ORD-AGREE.** When `T |= Enum + Ord`, the semantic order must agree with
+  ordinal order: for `a, b: T`, `a.ordinal < b.ordinal` exactly when
+  `(a <=> b) === Ordering::Less`.
+- **ENUM-EXPLICIT-DERIVE.** Sum shape never implicitly derives `Enum`. A sum opts
+  in by writing trailing `deriving Enum`.
+- **ENUM-DERIVE-NULLARY.** The compiler accepts `deriving Enum` only when every
+  declared variant is nullary. Payload-bearing sums must provide an ordinary explicit
+  `Enum` implementation if they genuinely have a discrete value domain.
+- **ENUM-DERIVE-APPLICABLE.** For an exact applied sum, the generated ordinal domain
+  is the applicable variants in source order, densely numbered from zero. This keeps
+  GADT applications contiguous while preserving `Variant.index` as distinct
+  declaration metadata.
+- **ENUM-DERIVE-AUTHORITY.** `deriving Enum` is an explicit behavioral export by the
+  sum declaration. It may construct otherwise non-public nullary variant values through
+  `fromOrdinal`, but it grants no reflective authority over those variants.
 
 ## Not adopted
 
@@ -449,7 +496,8 @@ limited to `Object` by VALUE-NO-COPY.
 | `Into<T>` | A `.into` send names no target (FROM-NO-INTO). `From<S>` is adopted, and used through `as` ([conversions.md](conversions.md)). |
 | `Show`, `Display` | `toString` is universal and carries no law (TOWER-LAWS). This waits for a formatting design around `TextWriter`. |
 | `Call` | BW-028 owns the name. |
-| `Enum`, `Product`, `Sum`, `Fold`, `Stream`, `Generator` | These names are taken. |
+| `Product`, `Sum`, `Fold`, `Stream`, `Generator` | These names are taken. |
+| `Step` | Superseded by `Enum`, whose total boundary semantics are explicit. |
 
 The dispatchability rule of `errors.md:16` already rejects `any Add` and `any Ord`
 (`Self` in argument position) and `any Iter` (an associated type). Subclasses don't
@@ -468,6 +516,7 @@ witness `Add` for `Circle`.
 | `docs/specs/iterator.md` | The new names, and `:487` rewords "no public cursor" per ITER-CURSOR-TYPE. |
 | `docs/specs/generic-constraints.md:333`, `:736` | Cyclic applications stay non-proofs, with one exception: DERIVE-COINDUCTIVE for derived `Eq` and `Hash`. |
 | `docs/specs/numeric-capabilities.md` | The operator tables here would replace the current tables. |
+| `docs/specs/objects/traits.md`, `docs/specs/objects/enums.md`, `docs/specs/source-declarations.md` | Adopt `Enum` as the ordinary discrete-value capability while keeping closed-sum `data` separate under `SumData`; add trailing `deriving Enum` for eligible nullary sums. |
 | `docs/specs/collection-families.md:14`, `:309` | KEY-HASH would replace "no `Hashable` or `Comparable` requirement". |
 | `docs/specs/numeric-types.md:53` | Unchanged. |
 | `docs/specs/complex-numbers.md:16`, `docs/specs/telosdoc/semantic-links.md:287` | `compare` becomes `<=>` (ORD-SELECTOR). |
@@ -477,7 +526,7 @@ witness `Add` for `Circle`.
 | Stage | Work |
 |---|---|
 | Before step 1 | Mechanical renames with no semantic change: `numbers/capabilities.telos`, `collections/iteration/.telos`, and the selector strings at `telos-core/src/compiler/lib/expr.rs:150`, `telos-semantic/src/checker/iteration.rs:254`, `telos-core/src/vm/dispatch.rs:231`, `telos-core/src/compiler/boundedness.rs:66` and `telos-core/src/artifact/validate.rs`. Regenerate `artifacts/universe.telosc`. |
-| Step 2, class tower | Declare `Eq`, `Hash`, `PartialOrd` and `Ord`. Move the comparison operators off `Any`. Add `impl Ord` for each type in the table that declares `<=>`. Decide `Substring#<=>(_ other: Dynamic)`. Apply ORD-SELECTOR: `telos-core/src/compiler/lib/expr.rs:3221`, `telos-semantic/src/checker/expression.rs:6049`, `telos-core/src/universe/primitives.rs:195`, `telos-core/src/primitive/number.rs:766`, `telos-semantic/src/const_native.rs:96`, the text at `telos-core/src/error.rs:286` and `telos-core/src/bytecode.rs:671`, about 18 `.telos` declarations and 91 `.compare(` lines outside `TermOrder` and `Goals` (a text count, not audited). A `<=>` miss on a type declaring `compare(_)` gets a "did you mean `<=>`" hint. |
+| Step 2, class tower | Declare `Eq`, `Hash`, `PartialOrd`, `Ord` and `Enum`; withdraw the proposed `Step` trait. Move the comparison operators off `Any`. Add `impl Ord` for each type in the table that declares `<=>`. Decide `Substring#<=>(_ other: Dynamic)`. Apply ORD-SELECTOR: `telos-core/src/compiler/lib/expr.rs:3221`, `telos-semantic/src/checker/expression.rs:6049`, `telos-core/src/universe/primitives.rs:195`, `telos-core/src/primitive/number.rs:766`, `telos-semantic/src/const_native.rs:96`, the text at `telos-core/src/error.rs:286` and `telos-core/src/bytecode.rs:671`, about 18 `.telos` declarations and 91 `.compare(` lines outside `TermOrder` and `Goals` (a text count, not audited). A `<=>` miss on a type declaring `compare(_)` gets a "did you mean `<=>`" hint. |
 | Step 6, surfaces | Derived conformance including DERIVE-IDENTITY, HASH-OVERRIDE-PAIR, KEY-HASH, `Collect`, typed consumers. Then HASH-NOT-UNIVERSAL, which must land with or after KEY-HASH, since collections rely on proven keys. |
 | Step 7, typed dispatch | `Number` route sets ([route-sets.md](route-sets.md)), the OP rules, the fix to `binary_target_refutes` and `binary_target_may_accept` (`telos-semantic/src/checker/expression.rs:5989-6010`), `TryInvokeExact` entry checks (`telos-core/src/vm/dispatch.rs:2938`). |
 
@@ -545,6 +594,17 @@ stand either way. Each result only sets how urgent the matching fix is.
 | HASH-OBJECT | `identityHash` is on `Object`; a class exposes it as `hash` only through DERIVE-IDENTITY or its own witness |
 | HASH-NO-BLANKET | no blanket `Hash` on `Value`, `Data` or `Object`; conformance is per applied type |
 | HASH-OVERRIDE-PAIR | a subclass of a `Hash` type that overrides `==` must override `hash` |
+| ENUM-VALUE | `Enum` is a discrete-value capability on `Value`, independent of sum structure |
+| ENUM-ROUNDTRIP | `ordinal` and `fromOrdinal` are mutual inverses on valid coordinates |
+| ENUM-CONTIGUOUS | valid ordinals form one contiguous integer interval |
+| ENUM-TOTAL | enumeration boundaries answer `None`; they do not raise or wrap |
+| ENUM-ADJACENT | successor/predecessor agree with adjacent valid ordinals |
+| ENUM-ORTHOGONAL | `Enum`, `Sum`, `Product`, `Ord` and `Bounded` imply none of each other |
+| ENUM-ORD-AGREE | where both hold, `Enum` ordinal order agrees with `Ord` |
+| ENUM-EXPLICIT-DERIVE | sum shape alone never derives `Enum`; the declaration writes `deriving Enum` |
+| ENUM-DERIVE-NULLARY | derived `Enum` is accepted only when every declared variant is nullary |
+| ENUM-DERIVE-APPLICABLE | exact applications densely enumerate applicable variants in source order |
+| ENUM-DERIVE-AUTHORITY | `deriving Enum` exports value enumeration, not private variant metadata |
 | ORD-NOT-UNIVERSAL | comparison operators are not on `Any` |
 | ORD-TOTAL-LAW | `Ord` excludes `Unordered` by law; ordered algorithms raise on a violation |
 | ORD-SELECTOR | `<=>` has the one overridable selector `<=>(_)`, with no `compare(_)` alias |
