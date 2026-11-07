@@ -1,6 +1,6 @@
 # Typed invocation and interception
 
-Status: ratified within the future proposal, revised 2026-11-06. Builds on
+Status: ratified within the future proposal, revised 2026-11-07. Builds on
 [surfaces.md](surfaces.md) (including its call keys),
 [typed-dispatch.md](typed-dispatch.md) and
 [reified-types.md](reified-types.md).
@@ -17,7 +17,9 @@ An intercepted call preserves two typed facts. `Site` is the initiating
 caller's call key; `Arm` is the exact route arm selected by the proxy stub.
 They share the selector and generic instantiation, but their argument packs may
 differ because caller types do not become more precise merely because runtime
-selection did.
+selection did. Their selector is always the caller's exact selector. If the
+selected implementation came from a rest declaration, that fact belongs to
+method/declaration metadata and never replaces `Site::Sel` or `Arm::Sel`.
 
 ```telos
 /// VM-constructed typed interception capability.
@@ -48,6 +50,9 @@ native primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
 }
 ```
 
+- **INT-SELECTOR-EXACT.** `Site::Sel`, `Arm::Sel` and
+  `Invocation.selector` always denote the concrete exact call selector.
+  Rest-backed resolution changes the selected declaration, never the call key.
 - **INT-SITE-ARM.** `Invocation<S, Site, Arm>` is VM-constructible only when
   `Site |= Call<S>`, `Arm |= Call<S>`, `Site::Sel == Arm::Sel`,
   `Site::Generics == Arm::Generics`, `Arm` is the declared arm actually
@@ -166,17 +171,21 @@ native class Proxy {
 ```
 
 
-- **INT-STUB-PER-ROUTE.** One stub serves each routable entry, including a
-  whole route set (ROUTE-STUB-ENTRY, [route-sets.md](route-sets.md)). The stub
-  preserves initiating `Site`, performs ordinary least-arm selection, and
-  constructs exact selected `Arm`; the handler receives both. A proxy is a
-  synthesized, non-inheritable class with one real method per routable entry
-  of `T::Surface`. The generated type cache includes requested surface,
-  viewing authority, stub shape, synthesis mode and every world-sensitive
-  structural input. Target allocation identity is not part of that key.
-  Generic stubs use the shared Dynamic-G kernel when the initiating send did
-  not already fix `G`. `respondsTo`, `methodFor` and inline caches see
-  the stubs.
+- **INT-STUB-PER-ROUTE.** Proxy synthesis preserves both parts of a surface:
+  one ordinary stub serves each routable exact entry (including its whole
+  route set), and one rest-capable stub serves each routable symbolic rest
+  clause. A rest stub preserves the incoming exact selector, resolves its
+  declaration shape, performs ordinary generic/least-arm selection, and
+  constructs exact `Site`/`Arm` keys; the handler never receives a
+  `sum(*)`-style pseudo-selector. The proxy must not expand one rest
+  declaration into infinitely many exact methods.
+  The generated type cache includes requested surface, viewing authority,
+  exact/rest stub shape, synthesis mode and every world-sensitive structural
+  input. Target allocation identity is not part of that key. Generic stubs use
+  the shared Dynamic-G kernel when the initiating send did not already fix
+  `G`. `respondsTo` observes exact stubs only; `understands`, typed method
+  acquisition and ordinary dispatch also observe rest stubs. Inline caches
+  key by the incoming exact selector.
 
 - **INT-RESULT-IS-SURFACE.** The result type is `T::Surface` (or `U`), never
   the nominal `T`. A proxy is not an instance of `T`'s class and conforms to

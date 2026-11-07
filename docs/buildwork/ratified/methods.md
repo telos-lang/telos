@@ -1,6 +1,6 @@
 # Typed methods
 
-Status: ratified within the future proposal, revised 2026-11-06. Closes G7 within the
+Status: ratified within the future proposal, revised 2026-11-07. Closes G7 within the
 proposal. Proposes replacing the untyped `Method`, `BoundMethod` and
 `Behavior#methods` in `packages/universe/src/callable/method.telos` and
 `object/behavior.telos`.
@@ -14,14 +14,18 @@ retains its exact acquired implementation across later world publication
 ## Typed `Method`
 
 ```telos
-/// Concrete implementation of selector `Sel`, typed against receiver type `H`.
+/// Concrete implementation selected for exact call selector `Sel`, typed
+/// against receiver type `H`. The source declaration may be exact or
+/// rest-capable; `declarationRoute` preserves that distinction.
 /// `holder` is the class that declares the implementation.
 /// MTH-HOLDER-BOUND: H <: holder. MTH-ROUTE: `F` is the captured arm's own route, as seen from
 /// its holder. Contravariant in H, covariant in F.
 /// One arm (ROUTE-METHOD-ARM). `F` may be omitted on a one-arm selector (MTH-ELIDE).
-native primitive class Method<H, Sel: Selector, F> where H |= Responds<Sel> {
+native primitive class Method<H, Sel: Selector, F> where H |= Understands<Sel> {
   const selector -> Selector { Sel }
+  native declarationRoute -> DispatchRoute
   native holder -> TypeDescriptor
+  /// Source declaration signature; rest-backed methods keep Rest descriptors here.
   native signature -> CallableSignature
   native kind -> ImplementationKind
   native isFinal -> Bool
@@ -81,7 +85,7 @@ impl<C> Meta<C> {
   /// a static class value, so the holder is C or an ancestor of C. `F` is the route of
   /// the arm that C's own set holds for `A`, which is the arm that runs.
   const method<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel)
-    -> Method<C, Sel, ArmRoute<C, Sel, A>> where C |= Responds<Sel>
+    -> Method<C, Sel, ArmRoute<C, Sel, A>> where C |= Understands<Sel>
 }
 
 const area = Circle.method(#area)                // Method<Circle, #area, F>; F is Circle's arm; constant
@@ -89,8 +93,10 @@ let m = (Shape >> #render(...)).methodFor(#render(_))
 ```
 
 - **MTH-ACQUISITION.** A typed `Method` is obtained only through
-  `Meta<C>#method(_)` or `MethodFamily#methodFor(_)`. `>>` never returns a
-  `Method` (FAM-SPEC-UNIFORM). Runtime selectors go through `DynamicMethod`.
+  `Meta<C>#method(_)` or `MethodFamily#methodFor(_)`. Both accept an exact
+  selector proven by `Understands`; an exact miss may therefore resolve
+  through a compatible rest declaration. `>>` never returns a `Method`
+  (FAM-SPEC-UNIFORM). Runtime selectors go through `DynamicMethod`.
 
 - **MTH-EXACT-ENTRY** (kept). `invokeOn` and bound activation run the
   implementation directly. They never re-dispatch, and so bypass any override
@@ -143,16 +149,20 @@ or a snapshot, or a method looked up by a runtime `Selector`. These are
 
 ```telos
 native primitive class DynamicMethod {
-  native selector -> Selector
+  /// Declaration route. Rest declarations appear once in a MethodTable.
+  native route -> DispatchRoute
+  /// Present only for exact declarations.
+  const selector -> Option<Selector> { route.exact }
   native holder -> TypeDescriptor
+  /// Source declaration signature, including Rest descriptors.
   native signature -> CallableSignature
   native kind -> ImplementationKind
   /// True when this arm is a conditional member whose guard is evaluated per receiver `TypeId` (COND-ENTRY).
   native isConditional -> Bool
   native attributes<A>() -> PositionalPack<A>
-  /// Checked conversion: succeeds when H <: holder, Sel equals `selector` (MTH-HOLDER-BOUND), and
-  /// this arm's signature <: F (MTH-ROUTE). Both are reified descriptors, so the test is exact.
-  native typed<H, Sel: Selector, F>() -> Result<Method<H, Sel, F>, TypeError> where H |= Responds<Sel>
+  /// Checked conversion: succeeds when H <: holder, route.accepts(Sel), and
+  /// the route specialized at exact Sel has signature <: F (MTH-ROUTE).
+  native typed<H, Sel: Selector, F>() -> Result<Method<H, Sel, F>, TypeError> where H |= Understands<Sel>
   /// Erased exact invocation, checked like a Dynamic send: holder check, entry check, result check.
   /// AnyMessage is the case A = Pack<***: Any>, R = Any.
   native invoke<A: CompletePack<Type>, R>(_ message: Message<A, R>, on receiver: Any) -> R
@@ -164,14 +174,17 @@ intrinsic data MethodTable internal(entries: PositionalPack<DynamicMethod>)
 /// Result of resolving a Dynamic generic route. `typeArguments` is the exact G
 /// used for selection and invocation.
 intrinsic data MethodResolution(
+  /// Exact selector that was resolved, even when method.route is RestMethod.
+  selector: Selector,
   method: DynamicMethod,
   typeArguments: PositionalPack<TypeDescriptor>,
 )
 
 impl MethodTable {
-  /// All arms for a selector, in canonical order; empty when absent.
+  /// Exact declared arms only, in canonical order; rest declarations are not returned.
   native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>
-  /// Route selection after the generic instantiation is already fixed.
+  /// Exact lookup first, then compatible rest declaration; route selection
+  /// occurs after the generic instantiation is already fixed.
   native resolve(
     _ selector: Selector,
     typeArguments: PositionalPack<TypeDescriptor>,
@@ -185,9 +198,14 @@ impl MethodTable {
 }
 ```
 
-`resolve` and `resolveDynamic` both search only the arms represented by this
-table. Neither discovers inaccessible, conditional, unloaded, or otherwise
-absent arms independently of the table.
+`entries` contains each declaration once, including each rest declaration
+once. `lookup` is exact-only. `resolve` and `resolveDynamic` first use
+exact arms and only after a complete exact miss consider compatible rest
+declarations in dispatch precedence order. A selected rest declaration is
+specialized to the requested exact selector shape before ordinary
+generic/route-arm selection. Neither operation discovers inaccessible,
+conditional, unloaded, or otherwise absent declarations independently of the
+table.
 
 For a generic arm:
 
@@ -226,6 +244,8 @@ visible arm.
 | ID | Statement |
 |---|---|
 | MTH-EXACT-ENTRY | exact invocation never dispatches |
+| MTH-DECL-ROUTE | Method.selector is the exact call selector; declarationRoute records whether its source declaration was exact or rest-capable |
+| MTH-REST-ONCE | DynamicMethod/MethodTable represent one rest declaration once rather than expanding accepted selectors |
 | MTH-ACQUISITION | typed methods come from `method(_)` or `methodFor(_)`, never from `>>` |
 | MTH-HOLDER-BOUND | `H <: holder` in `Method<H, Sel, F>`; established at acquisition, so invocation never checks; contravariant in `H` |
 | MTH-ROUTE | a method is typed by its captured arm's route `F`, never by `H`; covariant in `F` |

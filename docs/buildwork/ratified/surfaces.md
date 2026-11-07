@@ -1,6 +1,6 @@
 # Surfaces and protocols
 
-Status: ratified within the future proposal, revised 2026-11-06 (G2, layers L0,
+Status: ratified within the future proposal, revised 2026-11-07 (G2, layers L0,
 L2 and L3). Adapts `considering/proposal-4.md` §3 and §5, with these changes:
 - generic routes and `Accepts<Sel, G>`;
 - sound subtyping for optional entries;
@@ -8,9 +8,11 @@ L2 and L3). Adapts `considering/proposal-4.md` §3 and §5, with these changes:
 - agreement between runtime and static surfaces, given
   [reified-types.md](reified-types.md).
 
-A type's behavior is a selector-keyed row, called its **surface**. Surfaces
-use the same row machinery as records. A send is typed by looking up its
-selector in the receiver's surface, in the same phase order dispatch uses.
+A type's behavior is called its **surface**. A surface contains a finite
+exact-selector row plus symbolic rest-capable Method clauses. The exact row
+uses the same row machinery as records; rest clauses are kept symbolically and
+are never expanded into an unbounded set of selectors. A send is typed from
+its exact selector in the same exact-before-rest phase order dispatch uses.
 
 ## L0: kind and type form
 
@@ -30,6 +32,25 @@ intrinsic data Kind {
   - the record-row laws hold for any key domain;
   - one extra law applies to selector rows: every entry is a callable type.
 - Protocol forms are represented as `TypeData::Surface(SurfaceRowId)`.
+  The interned surface representation includes both the exact row and its
+  normalized symbolic rest clauses.
+
+### Symbolic rest clauses
+
+- **SURF-REST-SYMBOLIC.** A rest-capable Method contributes one symbolic
+  `DispatchRoute::RestMethod(base, shape)` clause, not one entry per accepted
+  arity/label sequence.
+- **SURF-REST-EXACT-DOMAIN.** Call sites, selector patterns, messages and call
+  keys still range over exact `Selector` values. Resolving a rest clause for
+  exact `Sel` synthesizes the callable route at `Sel`'s exact argument
+  shape before generic/arm selection continues.
+- **SURF-REST-OPERATORS.** `Pick`, `Omit`, `Merge`, `Override`,
+  `Optional`, `Exact`, `MapResults` and `MapArguments` preserve symbolic
+  rest acceptance exactly. Implementations may normalize a clause together
+  with a selector-pattern filter; they must not enumerate accepted selectors.
+- **SURF-REST-ORDER.** Runtime/reflection descriptors retain effective rest
+  clauses in dispatch precedence order. Exact selector lookup across the full
+  eligible hierarchy completes before any rest clause is considered.
 
 ## L2: call shapes
 
@@ -207,12 +228,14 @@ fixes which viewer each use takes, so that one question has one answer.
   | `isSubtype(of:, viewedFrom:)` | the named viewer, under REFL-VIEWER authority |
 - **SURF-OPS-CLOSED.** Every row operator returns a protocol form, so
   operators chain: `S::Surface::Pick<P>::Omit<Q>`.
-- **SURF-PICK-EXACT-CLOSED.** If `sel` is a known entry of `S::Surface`,
-  then `Pick<S, SelectorPattern.exactly(sel)>` is the closed one-entry
-  fragment `{ sel: route }`, even when `S::Surface` is open.
-  - This follows from key uniqueness: the tail `ρ` lacks `sel`, so
-    `Pick<ρ, exactly(sel)>` is empty.
-  - If `sel` is not known, the term stays stuck (SURF-ASSUMED).
+- **SURF-PICK-EXACT-CLOSED.** If `S::Surface::Resolve<sel>` is known
+  `Required(route)`, then `Pick<S, SelectorPattern.exactly(sel)>` is the
+  closed one-entry fragment `{ sel: route }`, even when `S::Surface` is
+  open and even when the route is supplied by a rest declaration.
+  - The fragment contains the route resolved at `sel`'s exact shape, not the
+    symbolic rest clause.
+  - If resolution of `sel` is not known, the term stays stuck
+    (SURF-ASSUMED).
   - FAM-UNBOUND-AS-FUNCTION and equality with exact protocols depend on this
     law.
 - **SURF-ENTRY-FINAL.** A surface entry projected from a final member carries
@@ -232,10 +255,15 @@ fixes which viewer each use takes, so that one question has one answer.
 
 ## Subtyping
 
-- **SURF-WIDTH-SUB.** `P <: Q` when both of these hold:
-  - every *required* entry of `Q` is present and required in `P`, with a
-    route that is a subtype of `Q`'s;
-  - if `Q` is exact, `P` has no entries beyond `Q`'s and is exact itself.
+- **SURF-WIDTH-SUB.** `P <: Q` when all of these hold:
+  - every required exact entry `sel` of `Q` resolves in `P`, with a
+    route that is a subtype of `Q`'s route;
+  - every symbolic rest requirement of `Q` is covered by `P` over its
+    accepted exact-selector set, with compatible routes at every covered
+    selector shape;
+  - if `Q` is exact, `P` admits no selectors beyond `Q` and is exact
+    itself.
+  Rest coverage is structural; runtime argument values/types never choose it.
 - **SURF-ROUTE-VARIANCE.** Routes compare by callable subtyping: parameters
   contravariant, results covariant. Generic routes compare under alpha-renamed
   binders with *equivalent* bounds (ROUTE-EQUAL-BOUNDS). Route sets compare by ROUTE-SUB
@@ -292,8 +320,10 @@ intrinsic trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<
 
 ## Call keys
 
-A *call key* bundles one instantiated route of `S` (a selector together with
-its type arguments) into a single type. Handlers that range over every route
+A *call key* bundles one instantiated route of `S` (an **exact** selector
+together with its type arguments) into a single type. A rest-backed call key
+still carries the exact selector the caller sent; declaration rest shape is
+not encoded in `Sel`. Handlers that range over every route
 of a surface then need one type parameter instead of two.
 
 ```telos
@@ -333,6 +363,9 @@ intrinsic type Rekey<C, T>
   abstract. They hold only for `Intercepted` keys, because SURF-MAP-SKIPS
   leaves every other entry unmapped.
 
+- **CALL-SELECTOR-EXACT.** `CallKey::Sel` is always the exact operation
+  selector. Rest resolution may choose a rest declaration, but never rewrites
+  `Sel` to a declaration marker.
 - **CALL-KEY-UNIQUE.** Each `(S, Sel, G, A)` with `S |= Applies<Sel, G, A>` has
   exactly one key type, and every key type comes from such a tuple.
 - **CALL-MATCH-REFINES.** In an arm of `match C::Sel { #render(_, debug) => … }`
@@ -437,6 +470,11 @@ x.flush?()                                 // Option<ResultOf<…>>; ResultOf is
 | PROT-ANY-BASE | every protocol row carries the same implicit routed Any base; exactness closes only the extension tail |
 | SURF-NEVER-NOT-BEHAVIORAL | Never has no behavioral surface; bottom subtyping is primitive |
 | SURF-KIND | selector rows are their own kind; record-row laws hold for any key domain |
+| SURF-REST-SYMBOLIC | rest-capable Methods are symbolic surface clauses, never infinitely expanded exact entries |
+| SURF-REST-EXACT-DOMAIN | rest resolution consumes an exact Selector and produces the route at that exact shape |
+| SURF-REST-OPERATORS | surface operators preserve symbolic rest acceptance without enumeration |
+| SURF-REST-ORDER | exact lookup completes before ordered rest resolution |
+| CALL-SELECTOR-EXACT | call keys retain the caller's exact selector even when a rest declaration handles it |
 | PACK-SUB | pack subtyping is covariant per slot; every complete pack is a subtype of `Pack<***: Any>` |
 | PROT-OPEN | protocols are open unless `exact` |
 | PROT-STRUCTURAL-EQ | equal rows are the same type |

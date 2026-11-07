@@ -1,6 +1,6 @@
 # Typed families
 
-Status: ratified within the future proposal, revised 2026-11-06. Closes G4
+Status: ratified within the future proposal, revised 2026-11-07. Closes G4
 within the proposal. Builds on
 [surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md),
 [reflection.md](reflection.md) and [methods.md](methods.md). Proposes a future
@@ -79,12 +79,16 @@ intrinsic data FamilySpec {
 
 - **FAM-FRAGMENT.** A family over static type `S` with spec `p` has fragment
   `Pick<S, p>`, computed from the referencing module's viewpoint
-  (SURF-ACCESS-RELATIVE).
+  (SURF-ACCESS-RELATIVE). Exact picks use `Resolve`, so a rest declaration can
+  materialize the closed exact one-entry fragment for a requested selector;
+  broad patterns retain matching rest capability symbolically.
   - For an inheritable `S`, the fragment's tail stays open. Matching
     selectors that only a subclass adds are not statically activatable; reach
     them through `DynamicFamily`.
-- **FAM-EXACT-PRESENT.** An exact reference whose selector isn't in `S::Surface`
-  is a compile error.
+- **FAM-EXACT-PRESENT.** An exact reference requires `S |= Understands<Sel>`.
+  An exact-row miss is therefore legal when a compatible rest declaration
+  resolves `Sel`; only failure of both exact and rest resolution is a compile
+  error.
 - **FAM-PATTERN-EMPTY-OK.** A pattern reference may produce an empty
   fragment. That is linted, not an error.
 
@@ -153,12 +157,13 @@ literal `#render(_)` and the documentation convention `Shape#area`.
 native primitive class MethodFamily<S, P> where P |= Protocol {
   native spec -> FamilySpec
   native owner -> TypeDescriptor
+  /// Concrete declarations captured by the snapshot. A rest declaration appears once.
   native methods -> PositionalPack<DynamicMethod>
   /// Typed lookup of one captured implementation. Never needs a holder check
   /// (S <: owner <: holder, MTH-HOLDER-BOUND). The route comes from the owner's fragment `P`,
   /// never from `S` (FAM-OWNER-BOUND, MTH-ROUTE).
   native methodFor<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel)
-    -> Method<S, Sel, ArmRoute<P, Sel, A>> where P |= Responds<Sel>
+    -> Method<S, Sel, ArmRoute<P, Sel, A>> where P |= Understands<Sel>
   /// Never checks the receiver (FAM-OWNER-BOUND).
   native bind(_ receiver: S) -> BoundMethodFamily<P>
 }
@@ -220,8 +225,9 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
   - A `Symbol` isn't decoded at runtime. In `dyn >> #x`, the receiver is unknown, so the
     literal stays a `Symbol` and fails the boundary check. Write
     `dyn >> (#x as SelectorPattern)` ([conversions.md](conversions.md)).
-- **BEH-SHIFT-ABSENT.** A static exact selector missing from `C` is a compile error
-  (FAM-EXACT-PRESENT). At runtime it gives an empty family.
+- **BEH-SHIFT-ABSENT.** A static exact selector that neither exact lookup nor
+  rest resolution can satisfy is a compile error (FAM-EXACT-PRESENT). At
+  runtime the same unresolved selector gives an empty family.
 - **BEH-SHIFT-DYNAMIC.** `dyn >> y` is an ordinary send, because `dyn` may not be a class.
   When it holds a class, the send reaches the runtime route.
 - **BEH-SHIFT-AUTHORITY.** The result carries the authority of the module that wrote the
@@ -243,7 +249,10 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
   - `forward` stubs;
   - conditional members that hold (SURF-CONDITIONAL).
 
-  Overrides are resolved as seen from the owner.
+  Overrides are resolved as seen from the owner. Rest-capable declarations
+  are captured once; `methodFor(exactSel)` may resolve one and returns a
+  `Method` whose selector is `exactSel` while its declaration route remains
+  reflectably rest-capable.
 - **FAM-SNAPSHOT-FROZEN.** Activation never dispatches on the receiver's class,
   though it selects among frozen arms (ROUTE-SNAPSHOT). It calls the captured
   implementation, even on an instance of a subclass that overrides it. The captured
@@ -343,7 +352,7 @@ related family types are not parameterized by module authority.
 | FAM-DEVIRT | exact receiver types, final entries and constant families bind directly |
 | FAM-STATIC | families with static receiver and spec are constants; const routes evaluate at compile time |
 | FAM-FRAGMENT | a family's type is `Pick<S, spec>` from the referencing module's viewpoint |
-| FAM-EXACT-PRESENT | an exact reference to an absent selector is a compile error |
+| FAM-EXACT-PRESENT | an exact reference requires Understands; compatible rest resolution counts as present |
 | FAM-PATTERN-EMPTY-OK | empty pattern families are linted |
 | FAM-VIRTUAL | activating a virtual family is exactly the corresponding send |
 | FAM-TYPED-NO-MISS | typed virtual activations never reach dNU |

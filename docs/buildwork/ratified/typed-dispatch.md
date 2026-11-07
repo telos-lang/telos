@@ -1,6 +1,6 @@
 # Typed dispatch
 
-Status: ratified within the future proposal, revised 2026-11-06.
+Status: ratified within the future proposal, revised 2026-11-07.
 Builds on [surfaces.md](surfaces.md), [selectors.md](selectors.md) and
 [reified-types.md](reified-types.md).
 
@@ -47,8 +47,10 @@ Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 ## The send site
 
 Every send site has an interned constant recording what the caller's compiler
-knows: selector, caller argument pack type `A`, expected result type `R`,
-and any route type arguments `G` already fixed by static typing.
+knows: the exact selector, caller argument pack type `A`, expected result
+type `R`, and any route type arguments `G` already fixed by static typing.
+A compatible rest declaration may handle that selector after exact lookup
+misses, but the send-site selector itself is never rewritten.
 
 - All statically recorded type information is ground (REIFY-FRAME). A generic
   sender has one constant per reified frame instantiation.
@@ -107,6 +109,9 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
 }
 ```
 
+- **MSG-SELECTOR-EXACT.** `Message.selector` is always the exact operation
+  sent by the caller. Rest resolution changes only which declaration handles
+  it; messages never carry `*`, `**` or `***` as selector slots.
 - **MSG-CALLER-TYPED.** Every message built by the VM has the `A` and `R` of
   its initiating caller site. Upcasting to `AnyMessage` loses only static
   information because the instance retains its exact reified indices

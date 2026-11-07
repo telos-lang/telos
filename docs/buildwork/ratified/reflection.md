@@ -1,6 +1,6 @@
 # Reflection descriptors and typed `Behavior`
 
-Status: ratified within the future proposal, revised 2026-11-06. Closes G3 within the
+Status: ratified within the future proposal, revised 2026-11-07. Closes G3 within the
 proposal. Defines the descriptor types used by [reified-types.md](reified-types.md)
 and [surfaces.md](surfaces.md) in the proposed model.
 
@@ -67,10 +67,23 @@ intrinsic data BoundDescriptor {
 ## Callables
 
 ```telos
+intrinsic data RestKind {
+  Positional       // *rest
+  Labeled          // **rest
+  Complete         // ***rest
+}
+
+/// Type contract written on a rest parameter.
+intrinsic data RestContractDescriptor {
+  Unconstrained
+  Element(_ type: TypeDescriptor)
+  Lane(_ type: TypeDescriptor)
+}
+
 /// A callee's declared shape. Callable descriptors and surface entries use it.
 intrinsic data CallableSignature(
   generics: PositionalPack<GenericParameterDescriptor>,
-  parameters: PositionalPack<ParameterDescriptor>,   // slot order: positional, then labeled
+  parameters: PositionalPack<ParameterDescriptor>,
   result: TypeDescriptor,
   isConst: Bool,
 )
@@ -78,8 +91,13 @@ intrinsic data CallableSignature(
 intrinsic data ParameterDescriptor {
   Positional(_ type: TypeDescriptor)
   Labeled(_ label: Symbol, _ type: TypeDescriptor)
-  Rest(_ element: TypeDescriptor)                    // `*: T`
+  Rest(_ kind: RestKind, _ contract: RestContractDescriptor)
   Assigned(_ type: TypeDescriptor)                   // setter value (SEL-SETTER-VALUE-EXTERNAL)
+}
+
+impl CallableSignature {
+  /// Structural acceptance shape, derived from `parameters`; never stored independently.
+  const parameterShape -> ParameterShape { … }
 }
 ```
 
@@ -91,7 +109,7 @@ intrinsic data RowTail { Closed, Open }
 intrinsic data RecordFieldDescriptor(key: FieldKey, type: TypeDescriptor, presence: Presence)
 intrinsic data RecordRowDescriptor(fields: PositionalPack<RecordFieldDescriptor>, tail: RowTail)
 
-/// One entry of a surface.
+/// One exact-selector entry of a surface.
 intrinsic data SurfaceEntry(
   selector: Selector,
   presence: Presence,
@@ -103,30 +121,55 @@ intrinsic data SurfaceEntry(
   isFinal: Bool,
 )
 
-/// One arm of an admitted surface entry (ROUTE-DESC-ADMITTED).
+/// One arm of an admitted exact surface entry (ROUTE-DESC-ADMITTED).
 intrinsic data RouteDescriptor(
   signature: CallableSignature,
   /// The declaration the arm comes from. `None` for protocol forms.
   origin: Option<TypeConstructor>,
 )
 
+/// One admitted rest-capable Method declaration. Rest declarations are not
+/// expanded into infinitely many SurfaceEntry values.
+intrinsic data RestSurfaceEntry(
+  route: DispatchRoute,                 // always RestMethod
+  presence: Presence,
+  declaration: RouteDescriptor,         // declared signature, including Rest descriptors
+  routable: Bool,
+  isFinal: Bool,
+)
+
+/// Result of resolving one exact selector.
+intrinsic data SurfaceResolution(
+  entry: SurfaceEntry,                  // specialized to the requested exact selector
+  declarationRoute: DispatchRoute,
+)
+
 /// A surface as seen from one viewing module (SURF-ACCESS-RELATIVE).
-/// Entries are in canonical selector order.
+/// Exact entries are in canonical selector order. Rest entries are in dispatch precedence order.
 intrinsic data SurfaceDescriptor(
   entries: PositionalPack<SurfaceEntry>,
+  restEntries: PositionalPack<RestSurfaceEntry>,
   tail: RowTail,
 )
 
 impl SurfaceDescriptor {
-  /// Exact lookup, then rest-compatible lookup (DSP-EXACT-BEFORE-REST).
+  /// Exact selector lookup only; mirrors Responds/respondsTo.
   const lookup(_ selector: Selector) -> Option<SurfaceEntry> { … }
-  const resolve(_ selector: Selector) -> Option<SurfaceEntry> { … }
+  /// Exact lookup first, then compatible rest lookup; mirrors Understands.
+  const resolve(_ selector: Selector) -> Option<SurfaceResolution> { … }
 }
 ```
 
 `Presence` is defined once in `structural.telos` and reused for record fields
 and surface rows.
 
+- **REFL-REST-DECLARATION.** Rest reflection preserves each declaration once:
+  `RestSurfaceEntry.route` records symbolic acceptance and the declaration
+  signature records `*`, `**`, split-rest or `***` binding semantics.
+- **REFL-RESOLVE-EXACT-VIEW.** A successful `SurfaceDescriptor.resolve(sel)`
+  always returns an exact `SurfaceEntry` whose selector is `sel`. When a
+  rest declaration supplies it, its callable route is specialized to that
+  exact selector shape and `declarationRoute` retains the rest provenance.
 - **REFL-ROUTE-ADMITTED.** `SurfaceDescriptor` and `RouteDescriptor` expose
   only route entries already admitted for their published semantic/world
   snapshot. Reflection does not bypass route well-formedness or complexity

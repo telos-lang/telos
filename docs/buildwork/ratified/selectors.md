@@ -1,7 +1,8 @@
 # Selectors as data
 
 Status: ratified within the future proposal on 2026-11-04 (G2, layer L1), literal forms
-revised 2026-11-06. Proposes replacing the native `Selector` and `SelectorPattern` classes in
+revised 2026-11-06 and rest-route reflection revised 2026-11-07. Proposes replacing the native
+`Selector` and `SelectorPattern` classes in
 `packages/universe/src/reflection/selector.telos`.
 
 ## Selector
@@ -54,8 +55,69 @@ impl Selector {
     match base { SelectorBase::Named(name) => Some(name); SelectorBase::Subscript => None }
   }
   const arity -> Int { slots.count }
+  /// Number of positional slots in this exact selector.
+  const native positionalCount -> Int
+  /// Ordered labels in this exact selector.
+  const native labels -> PositionalPack<Symbol>
 }
 ```
+
+## Declaration routes and rest acceptance
+
+A `Selector` remains the identity of one exact operation sent by a caller.
+Rest markers describe what a declaration can accept; they are not selector
+slots and never appear in `Selector.slots`.
+
+```telos
+intrinsic data LaneTail { Closed, Open }
+
+/// Structural argument shapes accepted by one declaration. Types and local
+/// bindings are deliberately absent: this is dispatch shape only.
+intrinsic data ParameterShape(
+  positionalCount: Int,
+  positionalTail: LaneTail,
+  labels: PositionalPack<Symbol>,
+  labeledTail: LaneTail,
+)
+
+/// Declaration-level dispatch route. Exact declarations have one Selector;
+/// a rest Method accepts a symbolic set of exact Method selectors.
+intrinsic data DispatchRoute {
+  Exact(_ selector: Selector)
+  RestMethod(_ base: Symbol, _ shape: ParameterShape)
+}
+
+impl ParameterShape {
+  /// Structural acceptance only: values and value types are not inspected.
+  const accepts(_ selector: Selector) -> Bool { … }
+}
+
+impl DispatchRoute {
+  const exact -> Option<Selector> {
+    match self {
+      DispatchRoute::Exact(selector) => Some(selector)
+      DispatchRoute::RestMethod(_, _) => None
+    }
+  }
+
+  const accepts(_ selector: Selector) -> Bool {
+    match self {
+      DispatchRoute::Exact(exact) => exact == selector
+      DispatchRoute::RestMethod(base, shape) =>
+        selector.kind == SelectorKind::Method &&
+        selector.baseName == Some(base) &&
+        shape.accepts(selector)
+    }
+  }
+}
+```
+
+For example, `sum(*numbers: Int)` has a rest declaration route whose shape
+accepts `#sum()`, `#sum(_)`, `#sum(_,_)`, and wider positional forms.
+The call `sum(1, 2)` still has the exact selector `#sum(_,_)`. Split
+`*positionals, **labeled` and complete `***arguments` may have the same
+`ParameterShape`; their different binding semantics remain in
+`CallableSignature` reflection.
 
 ## SelectorPattern
 
@@ -123,6 +185,16 @@ impl SelectorPattern {
 
 ## Rules
 
+- **SEL-EXACT-NO-REST.** A `Selector` always denotes one exact operation.
+  `*`, `**` and `***` never occur in `Selector.slots`; they belong to
+  declaration parameter shape and `DispatchRoute::RestMethod`.
+- **SEL-PATTERN-EXACT-DOMAIN.** `SelectorPattern` is a predicate over exact
+  selectors. Its `...` gap does not mean that the matched declaration has a
+  rest parameter, and rest declarations are matched only through the exact
+  selectors they accept.
+- **SEL-REST-DECL-ROUTE.** A rest-capable named Method has one symbolic
+  declaration route rather than an unbounded set of installed exact selectors.
+  `DispatchRoute.accepts` is structural and never inspects runtime value types.
 - **SEL-RUNTIME-UNCHANGED.** Method dictionaries and inline caches still key
   on interned symbols. A `Selector` value is decoded only when reflected.
   `telos-common::Selector` stays the single encoder, and
