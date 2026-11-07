@@ -279,6 +279,8 @@ the current specifications until adopted by their owners.
 | BW-163 | 2026-11-07 | RESOURCE-MEMORY-BUDGET distinguishes catchable managed memory exhaustion from fatal host OOM; degraded raising avoids recursive allocation. |
 | BW-164 | 2026-11-07 | SEL-SYMBOL-CANONICAL, SEL-BASE-NAME and SYM-LITERAL-INFER complete selector reflection and allow selector literals to solve bounded static selector parameters. |
 | BW-165 | 2026-11-07 | General Result unwrap/expect raise structured UnwrapError, while Error-typed get directly propagates; legacy ErrorObject subclasses require explicit Error conformance during migration. |
+| BW-166 | 2026-11-07 | ROUTE-RELATION-BUDGET and ROUTE-ADMISSION-LIMIT: executable route sets are admitted under fixed semantic limits (10,000 steps, 1,000 relation pairs/query, 100 SCC iterations, depth 128); exhaustion rejects declaration/link publication rather than guessing a relation. |
+| BW-167 | 2026-11-07 | ROUTE-G-NO-RESULT-INFER: multi-arm G is fixed from explicit type arguments or argument-side constraints/bounds; expected result types may check the completed call but never influence G or arm selection. |
 
 
 ### Supersession and amendments
@@ -286,7 +288,8 @@ the current specifications until adopted by their owners.
 - **BW-024/BW-126.** BW-151 requires uniform static conditional contracts and exact-receiver runtime selection; a nominal class alone does not determine conditional behavior.
 - **BW-106/BW-109/BW-110.** BW-152 replaces the `==`-except-numbers shortcut with complete compositional key witnesses.
 - **BW-029.** BW-154 retains no-unwrap while exposing an opaque generated proxy identity, rather than equating exact type with the static surface.
-- **BW-127.** BW-150 replaces per-arm Dynamic generic inference with one set-level inference.
+- **BW-127.** BW-150 replaces per-arm Dynamic generic inference with one set-level inference. BW-167 additionally forbids expected-result constraints from fixing `G` for a multi-arm send.
+- **BW-128/BW-147.** BW-167 clarifies that multi-arm static coverage/result typing happens only after argument-side `G` fixation; contextual result typing cannot select a route.
 - **BW-028.** BW-156 refines one ambiguous interception key into caller Site plus selected Arm without changing the public CallKey primitive.
 - **BW-035/BW-046.** BW-159 makes the hidden-provenance requirement representation-safe: authority-bearing family values are identity capabilities.
 - **TDR-0004 direction.** BW-161 resolves the proposal-side Bool/Nil placement: Bool is a value sum and private Nil is not a language value.
@@ -329,9 +332,9 @@ the current specifications until adopted by their owners.
 - **`final intrinsic`.** Removing `ImplementationKind::Intrinsic`, enumerating the
   sacred selector set, and `>>` through attenuating proxies.
   See [final-members.md](ratified/final-members.md#open).
-- **Conversions.** Open-world algebraic realization and package-level ownership
-  coherence for `From` impls. Direct `X.from(a)` uses ordinary route-set
-  selection under BW-143.
+- **Conversions.** Open-world algebraic realization remains open. Direct
+  `X.from(a)` uses ordinary route-set selection under BW-143; package-level
+  ownership coherence is already ROUTE-ORPHAN/CONV-ORPHAN.
   See [conversions.md](ratified/conversions.md#open).
 - **Type forms.** Variance on trait parameters.
   See [type-forms.md](ratified/type-forms.md#open).

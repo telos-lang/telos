@@ -182,11 +182,18 @@ fixes which viewer each use takes, so that one question has one answer.
   non-public entries.
 - **VIEW-EVALUATED.** A `Surface(…)` descriptor is an already-evaluated row. Comparing two of
   them reads only their entries, and takes no viewer.
-- **VIEW-KEY.** The `<:` memo key is `(A, B, V)`. `V` collapses to `Public` when no type
-  reached by the comparison has a non-public entry. That is a per-`TypeId` bit, so most pairs
-  cost what a two-part key would. Don't shortcut with "true under `Public` implies true under
-  every viewer": optional and exact entries aren't monotone as more entries become visible.
-- **VIEW-FLUSH.** `telos dev` and the REPL drop memo entries when they load a module.
+- **VIEW-KEY.** The viewer is a semantic input to `<:` only when the
+  comparison may observe non-public entries. It collapses to `Public` when
+  every reached type is public-only. An implementation may memoize
+  `(A, B, V)` under REIFY-RELATION-CACHE; if effective behavior is consulted,
+  the cache is additionally scoped/guarded by the captured DispatchWorld
+  (REIFY-RELATION-WORLD). Do not shortcut with "true under `Public` implies
+  true under every viewer": optional and exact entries are not monotone as
+  more entries become visible.
+- **VIEW-FLUSH.** Loading/reloading does not require a semantic global cache
+  flush. Publication of a new DispatchWorld makes prior behavior-sensitive
+  entries ineligible unless their key/guard proves them world-independent.
+  Eviction or retention changes only cost.
 - **VIEW-SITES.** Each use of the relation names its viewer:
 
   | Site | Viewer |
@@ -379,44 +386,56 @@ type FamilyOf<S, P: SelectorPattern> = Family<Pick<S, P>>
 
 For `x.m(args)` with `x: T`:
 
-1. Form the selector `sel` from the call shape.
-2. Find the route:
-   - if `T |= Responds<sel>`, take that route;
-   - otherwise, if `T |= Understands<sel>`, take the rest-capable route;
+1. Form selector `sel` from the call shape.
+2. Find the effective entry:
+   - if `T |= Responds<sel>`, use that entry;
+   - otherwise, if `T |= Understands<sel>`, use the compatible rest entry;
    - otherwise the send is a compile error (DSP-UNPROVEN-REJECTED).
-3. If the route is generic, infer `G` from the arguments and the expected
-   type, the way generic calls are inferred. Then require `T |= Accepts<sel, G>`.
-4. If the instantiated selector has one arm, type the send by
-   `RouteAt<T, sel, G>`.
-5. If it has multiple arms, require `T |= Applies<sel, G, A>` and type the send
-   by `RouteFor<T, sel, G, A>`, with result `ResultFor<T, sel, G, A>`. `RouteAt`
-   does not reduce for a multi-arm route set.
+3. If the instantiated entry has **one arm**:
+   - infer/fix `G` by the ordinary generic-call rules;
+   - require `T |= Accepts<sel, G>`;
+   - type the call by `RouteAt<T, sel, G>` / `ResultAt<T, sel, G>`.
+4. If the entry has **two or more arms**:
+   - synthesize the static argument pack `A` under ROUTE-INFER-SYNTH;
+   - fix `G` from explicit type arguments or argument-side constraints and
+     declared bounds only (ROUTE-G-NO-RESULT-INFER);
+   - substitute that one `G` into every arm;
+   - require `T |= Applies<sel, G, A>` (ROUTE-COVER);
+   - type the call by `RouteFor<T, sel, G, A>`, with result
+     `ResultFor<T, sel, G, A>`.
+5. Check/subsume that completed result against any contextual expected type.
+   The expected result never participates in multi-arm `G` inference or arm
+   selection.
+6. Record the fixed `G`, caller pack `A`, selector and static result bound
+   in the send-site constant.
 
-- **SURF-TYPING-MATCHES-DISPATCH.** A one-arm send uses `RouteAt`; a multi-arm
-  send uses `Applies`, `RouteFor`, and `ResultFor`. These steps match dispatch,
-  so static typing and runtime selection cannot disagree.
-- Every reified `G` is recorded in the send site's constant
-  ([typed-dispatch.md](typed-dispatch.md)).
+- **SURF-MULTIARM-TYPING.** `RouteAt`, `ArgsAt`, `ResultAt`, `ArgsOf`
+  and `ResultOf` apply only to one-arm instantiated entries. A multi-arm
+  call is typed exclusively through `Applies`, `RouteFor` and
+  `ResultFor`.
+- **SURF-TYPING-MATCHES-DISPATCH.** These phases match runtime dispatch:
+  receiver/effective entry first, one `G` fixed, then arm selection for a
+  multi-arm entry. Static context may reject a completed result but cannot
+  change which arm would run.
 
-For `f(_ x: Int) -> Int` and `f(_ x: String) -> String`, a call with an `Int`
-uses the matching arm and result. A call with a statically broad `Any` argument
-is accepted only when `Applies<sel, G, A>` proves route coverage; its result is
-`ResultFor<T, sel, G, A>`. Future checker tests should distinguish this
-multi-arm path from one-arm `RouteAt` reduction.
+For `f(_ x: Int) -> Int` and `f(_ x: String) -> String`, a call with an
+`Int` uses the matching arm and result. A call with a statically broad
+`Any` argument is accepted only when `Applies<sel, G, A>` proves route
+coverage; its result is `ResultFor<T, sel, G, A>`.
 
 Narrowing for optional entries:
 
 ```telos
-if x.respondsTo(#flush()) { x.flush() }   // in the branch, T |= Responds<#flush()> is assumed
-x.flush?()                                 // optional send; the result is Option<ResultOf<…>>
+if x.respondsTo(#flush()) { x.flush() }   // branch assumes T |= Responds<#flush()>
+x.flush?()                                 // Option<ResultOf<…>>; ResultOf is one-arm only
 ```
 
 ## Invariants
 
-| PROT-ANY-BASE | every protocol row carries the same implicit routed Any base; exactness closes only the extension tail |
-| SURF-NEVER-NOT-BEHAVIORAL | Never has no behavioral surface; bottom subtyping is primitive |
 | ID | Statement |
 |---|---|
+| PROT-ANY-BASE | every protocol row carries the same implicit routed Any base; exactness closes only the extension tail |
+| SURF-NEVER-NOT-BEHAVIORAL | Never has no behavioral surface; bottom subtyping is primitive |
 | SURF-KIND | selector rows are their own kind; record-row laws hold for any key domain |
 | PACK-SUB | pack subtyping is covariant per slot; every complete pack is a subtype of `Pack<***: Any>` |
 | PROT-OPEN | protocols are open unless `exact` |
@@ -427,8 +446,8 @@ x.flush?()                                 // optional send; the result is Optio
 | SURF-REIFIED-AGREES | static and reflected surfaces agree for the same viewer and snapshot |
 | VIEW-ACCESS-ONLY | a viewer decides access only; impl visibility narrows static proof |
 | VIEW-EVALUATED | a `Surface(…)` descriptor compares with no viewer |
-| VIEW-KEY | `<:` memoizes per `(A, B, V)`, with `V` collapsed to `Public` when nothing reached is non-public |
-| VIEW-FLUSH | loading a module in dev or the REPL flushes the memo |
+| VIEW-KEY | viewer is a semantic relation input only when non-public entries are observable; any cache is bounded and world-scoped when behavior-sensitive |
+| VIEW-FLUSH | new-world publication invalidates/guards behavior-sensitive cache reuse; global flushing is not semantic |
 | VIEW-SITES | every use of `<:` names its viewer |
 | SURF-OPS-CLOSED | row operators return protocol forms |
 | SURF-PICK-EXACT-CLOSED | `Pick` with an exact pattern over a known entry is a closed one-entry fragment |

@@ -232,12 +232,20 @@ Disjointness is conservative. Whatever is not listed overlaps.
   disjoint from `Int`. `add<U>(_: U)` with `add<U>(_: List<U>)` is rejected. Use `Any` for a catch-all.
 - **ROUTE-INSTANTIATE-FIRST.** `G` is fixed once and substituted into every arm, and selection then
   runs on the monomorphic arms.
-  - Typed send: `G` is explicit or inferred from the covering arms, and recorded at the send site. If
-    a split's covering arms infer different `G`, the send is a compile error.
+  - Typed one-arm send: ordinary generic-call inference may use the language's
+    normal contextual rules.
+  - Typed multi-arm send: `G` is explicit or inferred from argument-side
+    constraints across the covering arms, then recorded at the send site. If a
+    split's covering arms infer different `G`, the send is a compile error.
   - Dynamic send: filter conditional contributions, infer one `G` from the entire
     effective set with DSP-DYNAMIC-GENERIC-INFER, substitute it in every surviving
     arm, then select the least admitting arm. No arm is retried with a different `G`.
     Canonical order is for representation, not inference or selection semantics.
+- **ROUTE-G-NO-RESULT-INFER.** For a multi-arm set, the expected result type
+  does not contribute constraints to `G`. Explicit type arguments,
+  argument-side constraints and declared bounds fix `G` before arm
+  selection. The expected type may check the completed call result, but can
+  never change which arm would run.
 - **ROUTE-NO-G-SELECT.** Type arguments never discriminate arms. Packs must differ.
 
 ## Typing a send
@@ -380,7 +388,11 @@ class Mixed is PairBase {
 - **ROUTE-ORPHAN.** A module may add an arm only through a trait application in which it owns the
   trait, the receiver, or a type argument. An inherent `impl` of a foreign type is rejected.
 - **ROUTE-LINK-CHECK.** The resolved world, or the loader in `telos dev` and the REPL, rechecks every
-  merged set. A violation between independent modules is a link or load error naming both.
+  merged set before publication. The candidate merged set is checked under the
+  same deterministic admission budget as declaration-time validation
+  (ROUTE-RELATION-BUDGET). A semantic violation or budget exhaustion rejects
+  the candidate world and leaves the previous world unchanged. A violation
+  between independent modules is a link/load error naming both.
 - **ROUTE-GLOBAL-ARMS.** All arms linked in the send's captured world are candidates, subject to
   conditional applicability. Impl visibility narrows only what a viewer can prove
   (SURF-CONDITIONAL). ROUTE-MONOTONE and WORLD-STATIC-COMPAT keep an unseen arm sound.
@@ -394,9 +406,10 @@ class Mixed is PairBase {
   subtype of `R`.
   - Generic sets need equal arity and compare under alpha-renamed binders, with equivalent bounds
     (ROUTE-EQUAL-BOUNDS).
-  - This is the only callable-intersection rule, shared by the checker and VM (REIFY-ONE-RELATION). It
-    is decidable under the conditions of REIFY-DECIDABLE. Implementations may use the bounded,
-    evictable cache of REIFY-RELATION-CACHE; cache lifetime is not semantic.
+  - This is the only callable-intersection rule, shared by the checker and VM (REIFY-ONE-RELATION).
+    For admitted route sets it is decidable under REIFY-DECIDABLE.
+    Implementations may use the bounded, evictable cache of
+    REIFY-RELATION-CACHE; cache lifetime is not semantic.
 - **ROUTE-TAIL.** An open surface's known entry can have more arms in a subtype. The tail still lacks
   that key, so SURF-PICK-EXACT-CLOSED is unaffected.
 - **ROUTE-OPTIONAL.** Presence applies to the whole entry. Optional arms don't exist individually.
@@ -404,6 +417,45 @@ class Mixed is PairBase {
   the whole entry. `Pick` and `Omit` move whole entries.
 - **ROUTE-PROTOCOL-EQ.** Equivalent sets are the same type regardless of source order
   (PROT-STRUCTURAL-EQ, ROUTE-CANONICAL). A protocol's entries must be well-formed.
+
+## Complexity and admission
+
+Route-set algebra is semantically finite and operationally bounded at the
+points where a route set becomes executable. One declaration/link admission of
+one effective route set uses these fixed semantic limits:
+
+| Budget dimension | Limit |
+|---|---:|
+| semantic relation/admission steps | 10,000 |
+| distinct relation pairs per constituent subtype query | 1,000 |
+| SCC/fixed-point iterations per recursive relation round | 100 |
+| reified type depth | 128 |
+
+These values intentionally match the current canonical
+`QueryBudget::default` dimensions in
+`telos-semantic/src/types/outcome.rs`; route algebra does not invent a second
+budget scale. They are proposal constants: changing an implementation default
+does not silently amend them.
+
+- **ROUTE-RELATION-BUDGET.** Well-formedness, overlap/meet checks, coverage,
+  ROUTE-SUB, arm comparisons, atom/region expansion and nested type-relation
+  work consume the deterministic budget above. Wall time and host allocation
+  counts are never semantic inputs.
+- **ROUTE-ADMISSION-LIMIT.** If declaration, link/load or behavioral
+  publication cannot prove a candidate effective set within the limits, the
+  set is rejected with a deterministic complexity diagnostic. It is never
+  admitted with an unknown relation.
+- **ROUTE-LINK-BOUNDED.** Candidate-world merging uses the same limits before
+  WORLD-ATOMIC-PUBLISH. Exhaustion leaves the previous world active.
+- **ROUTE-RUNTIME-ADMITTED.** Ordinary runtime arm selection sees only route
+  sets that have passed semantic well-formedness/admission. Selection itself
+  has no “unknown because the checker budget ran out” branch.
+- **ROUTE-BUDGET-NO-GUESS.** Budget exhaustion is neither subtype success nor
+  subtype failure. Static/link admission reports complexity; it never invents
+  a Boolean relation answer.
+The existing ROUTE-SPLIT-LIMIT of 64 materialized atoms for one static call
+remains a separate ceiling. Implementations may represent equivalent coverage
+regions symbolically rather than eagerly constructing a Cartesian product.
 
 ## Type level
 
@@ -696,11 +748,18 @@ let b = Angle.from(d)      // the same selection in the same dispatch world
 | One-arm selector | Unchanged, with no head or site change |
 | Exact receiver and exact argument, or final set | Direct bind to the unique arm (compare FAM-DEVIRT) |
 | Resolved-world build, no arm below the static argument type on any possible receiver class | Direct or per-class bind, with no arm test |
-| `telos dev`, the REPL | Same analysis, behind a guard, since sets can change at load |
+| `telos dev`, the REPL | Same optimized binding under WORLD-CACHE; a newly published world invalidates/deoptimizes an old-world binding |
 | Other multi-arm send | Receiver inline cache, then a per-head decision tree on discriminating slots |
 | Generic argument | Recover exact specialization metadata (REIFY-EXACT-RECOVERABLE); representation is category-specific |
-| Dynamic send | Cached verdict records the arm when `(receiver TypeId, argument TypeIds)` fixes it |
+| Dynamic send | World-guarded verdict records the arm only when exact receiver identity, fixed/inferred `G`, and the discriminating argument TypeIds fix it |
 
+- **ROUTE-WORLD.** One route selection uses the effective set from the send's
+  captured DispatchWorld.
+- **ROUTE-CACHE-WORLD.** Cached route heads, decision trees and selected-arm
+  verdicts are world-owned, world-keyed or world-guarded.
+- **ROUTE-CACHE-ARG-TYPES.** A cached selected-arm verdict guards every
+  runtime argument-type distinction on which that verdict depends; Dynamic
+  generic inference also guards the observations that fixed `G`.
 - **ROUTE-OPT-DISCRIMINATING.** A slot on which all candidate arms agree is never tested.
 - **ROUTE-OPT-NO-ALLOC.** Selection allocates nothing on a hit. Decision trees are built lazily, and arm
   metadata is shared across classes.
@@ -804,6 +863,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-GENERIC-UNIFORM | arms share generic arity and bounds |
 | ROUTE-RIGID | well-formedness holds at every instantiation |
 | ROUTE-INSTANTIATE-FIRST | `G` is fixed before selection |
+| ROUTE-G-NO-RESULT-INFER | expected result types never participate in multi-arm G inference |
 | ROUTE-NO-G-SELECT | type arguments never discriminate |
 | ROUTE-COVER | static arguments must be covered, with unions and sealed sums split |
 | ROUTE-RESULT | the send's type is the union of least covering results |
@@ -821,7 +881,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-FINAL-UNIFORM | `final` is uniform across a set |
 | ROUTE-CONST-PER-ARM | `const` is per arm |
 | ROUTE-METADATA-PER-ARM | attributes, kind and holder are per arm |
-| ROUTE-OVERLOAD-MARK | an arm that adds to an inherited set is marked `overload` |
+| ROUTE-OVERLOAD-MARK | `overload` is required exactly when at least one inherited arm survives alongside the declaration |
 | ROUTE-SHADOW-RESOLVED | shadowed arms leave the set, and the rest is rechecked |
 | ROUTE-SUPER | `super` selects from the superclass's set |
 | ROUTE-OVERRIDE-SUB | a subclass set is a subtype of its superclass's set |
@@ -831,11 +891,19 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-LINK-CHECK | merged sets are rechecked at link or load |
 | ROUTE-GLOBAL-ARMS | arms linked in the captured world are candidates subject to applicability; visibility narrows only proofs |
 | ROUTE-MODULE-OWNED | module function sets never merge across modules |
-| ROUTE-SUB | set subtyping is per-arm coverage with atom splitting |
+| ROUTE-SUB | admitted set subtyping is per-arm coverage with atom splitting |
 | ROUTE-TAIL | a subtype may have more arms in a known entry |
 | ROUTE-OPTIONAL | presence applies to a whole entry |
 | ROUTE-MERGE | `Merge` rejects non-equivalent sets |
 | ROUTE-PROTOCOL-EQ | equivalent sets are one type |
+| ROUTE-RELATION-BUDGET | route admission uses fixed deterministic semantic relation limits |
+| ROUTE-ADMISSION-LIMIT | exhaustion rejects the candidate set rather than admitting an unknown relation |
+| ROUTE-LINK-BOUNDED | link/load candidate worlds are budget-checked before publication |
+| ROUTE-RUNTIME-ADMITTED | ordinary runtime selection sees only admitted route sets |
+| ROUTE-BUDGET-NO-GUESS | budget exhaustion is neither true nor false for subtype/coherence |
+| ROUTE-WORLD | one route selection uses one captured world's effective set |
+| ROUTE-CACHE-WORLD | behavior-dependent route caches are world-safe |
+| ROUTE-CACHE-ARG-TYPES | arm verdict caches guard all discriminating runtime argument types |
 | ROUTE-ACCEPTS | `CallShape` projections exist only for one-arm sets |
 | ROUTE-P2 | `Applies` is justified as a new intrinsic |
 | ROUTE-CALL-KEY | keys are unique per `(S, Sel, G, A)` |

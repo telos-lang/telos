@@ -158,8 +158,7 @@ text, and `Selector.parse` returns a `Result`, so a runtime conversion stays exp
 - **SYM-CONST-AS.** A `const` Symbol value converts through `as`, validated at compile time.
   It doesn't adopt implicitly.
 - **SYM-RUNTIME-EXPLICIT.** A runtime `Symbol` uses `Selector.parse(s.toString)` or
-  `SelectorPattern.parse(s.toString)`. `as` is a compile error, since FROM-TOTAL rules out a
-  failing `as`.
+  `SelectorPattern.parse(s.toString)`. `as` is a compile error because parsing an arbitrary runtime Symbol is fallible; no such conversion can satisfy FROM-NO-RAISE / FROM-TERMINATES.
 - **SYM-EQ-LITERAL.** In `==` and `!=`, an unquoted `#…` literal adopts the other operand's
   static `Selector` or `SelectorPattern` type, in either operand order. Without this,
   `sel == #move` compares a `Selector` to a `Symbol` and is silently false (SEL-DERIVED-EQ).

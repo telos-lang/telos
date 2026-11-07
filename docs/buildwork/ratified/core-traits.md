@@ -539,7 +539,7 @@ stand either way. Each result only sets how urgent the matching fix is.
 | HASH-NO-EQ-SUPER | `Hash` has no `Eq` supertrait |
 | HASH-NO-MUTABLE | mutable collections never conform to `Hash` |
 | HASH-NOT-UNIVERSAL | `hash` is not on `Any` |
-| HASH-KERNEL | kernel values keep native `hash` and conform explicitly |
+| HASH-KERNEL | Number/String/Symbol use kernel hashing; Bool follows derived-data Hash; the private Nil sentinel has no conformance |
 | HASH-DATA | `data` has a guarded `hash` entry over one shared native, present only where derived `Hash` holds |
 | HASH-EXPLICIT-WITNESS | `structuralHash` never witnesses an explicit `Hash` impl; the type must declare `hash` |
 | HASH-OBJECT | `identityHash` is on `Object`; a class exposes it as `hash` only through DERIVE-IDENTITY or its own witness |
