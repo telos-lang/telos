@@ -283,6 +283,7 @@ the current specifications until adopted by their owners.
 | BW-167 | 2026-11-07 | ROUTE-G-NO-RESULT-INFER: multi-arm G is fixed from explicit type arguments or argument-side constraints/bounds; expected result types may check the completed call but never influence G or arm selection. |
 | BW-168 | 2026-11-07 | MSG-G-STATE: Message.typeArguments carries an already-fixed route G when one exists; Message#sendTo preserves carried G and invokes shared Dynamic inference only when no G is fixed. MSG-ARGUMENT-TYPE-VECTOR keeps labels in the selector rather than duplicating them in argumentTypes. |
 | BW-169 | 2026-11-07 | REIFY-ROUTES-ADMITTED / ROUTE-DESC-ADMITTED: executable and runtime-reflected route-set descriptors are published only after route admission, so relation-budget exhaustion happens before a ground descriptor becomes observable and REFL-TOTAL remains Boolean/plain-value. |
+| BW-170 | 2026-11-07 | ANY-NAME-DEFERRED: value-level `name` is not part of the implicit Any/protocol base while its placement/collision semantics remain open; Behavior#name and x.class.name are unaffected. |
 
 
 ### Supersession and amendments
@@ -331,8 +332,8 @@ the current specifications until adopted by their owners.
 - **Thread safety of live mutation.** Only fiber atomicity is assumed.
 - **Closure `**rest` and `***rest`**, which typed function decorators need
   (probe US-1).
-- **Class tower.** Immutable collection classes, `Object#name`, functional
-  update and default inheritability.
+- **Class tower.** Immutable collection classes, value-level `name` placement,
+  functional update and default inheritability.
   See [class-tower.md](ratified/class-tower.md#open).
 - **Core traits.** Inferred `Dynamic` keys, `RangeMap`'s bound, key types for
   `Map.from` and `Module#metadata`, and a streaming `Hasher`.

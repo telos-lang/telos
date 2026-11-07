@@ -169,12 +169,17 @@ native primitive class Data is Value {
   carries this routed base implicitly (PROT-ANY-BASE).
 - **OBJECT-IDENTITY-SURFACE.** A member owned specifically by `Object` must
   depend on, or be valid under, Object's allocation/identity laws.
+- **ANY-NAME-DEFERRED.** A value-level `name` member is not part of the
+  universal `Any` surface while its collision semantics remain open. This
+  does not affect `Behavior#name` or `x.class.name`. A future decision may
+  place a value-level `name` member, but PROT-ANY-BASE does not imply one.
 
 The proposed `Object` surface splits as follows:
 
 | Members | Home |
 |---|---|
-| `class`, `toString`, `==`, `!=`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor`, `name` | `Any` |
+| `class`, `toString`, `==`, `!=`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor` | `Any` |
+| `name` | deferred; not part of the implicit `Any` base |
 | `is`, `===` | `Any`, as `final intrinsic` facades with no runtime method (FIN-INTRINSIC, [final-members.md](final-members.md)) |
 | `class=(_)`, `identityHash`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
 | `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, [core-traits.md](core-traits.md)) |
@@ -208,8 +213,10 @@ The proposed `Object` surface splits as follows:
 
 - **Immutable `native class` collections.** `Range` and `Bag` document themselves
   as immutable but sit under `Collection`.
-- **`Object#name`.** It collides with components that are named `name`, and
-  `x.class.name` already exists.
+- **Value-level `name`.** Whether it belongs on `Object`, another capability,
+  or nowhere remains open. It collides with components named `name`, while
+  `x.class.name` already supplies behavior/class naming. ANY-NAME-DEFERRED
+  keeps it out of the implicit `Any` base until this is resolved.
 - **Functional update.** `with` isn't a copy. It may need a signature per
   declaration, and applies only to an exact variant, never to a sum root.
 - **Default inheritability of `class`.**
