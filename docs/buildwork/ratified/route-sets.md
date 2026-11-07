@@ -320,34 +320,54 @@ A selecting send performs selection, not a check, and can't fail, because of ROU
   to be `const`.
 - **ROUTE-METADATA-PER-ARM.** Attributes, implementation kind and holder are per arm.
 
+
 ### Inheritance
 
-A subclass's effective set starts as the superclass's set. Each declared arm `P -> R` then applies
-against each inherited arm `Q -> S`:
+A subclass's effective set starts as the superclass's set. A declaration is
+classified against the inherited selector **as a whole**, not independently
+for purposes of the `overload` marker.
 
-| Relation | Effect | Requirement |
-|---|---|---|
-| `Q <: P` (wider or equal) | `P` shadows `Q` | `R <: S` |
-| `P <: Q` strictly | `P` is added | `overload`; ROUTE-MONOTONE |
-| Disjoint | `P` is added | `overload` |
-| Overlapping, unordered | `P` is added | `overload`; a meet arm (ROUTE-UNAMBIGUOUS) |
+For declared arm `P -> R`, let `Shadow(P)` be every inherited arm
+`Q -> S` for which `Q <: P`. The declaration replaces every arm in
+`Shadow(P)`, requiring `R <: S` for each. It coexists with all inherited
+arms not in `Shadow(P)`; the resulting set is checked again under
+ROUTE-UNAMBIGUOUS and ROUTE-MONOTONE.
+
+| Relation to one inherited arm `Q -> S` | Local effect |
+|---|---|
+| `Q <: P` | `P` shadows `Q`; require `R <: S` |
+| `P <: Q` strictly | `P` coexists as a more-specific arm |
+| Disjoint | both arms coexist |
+| Overlapping, unordered | both coexist; require a meet arm |
 
 ```telos
 class Base { f(_ x: Circle) -> Shape { … } }
-class A is Base { f(_ x: Shape) -> Circle { … } }            // shadows, as a contravariant override
-class B is Base { overload f(_ x: Disc) -> Circle { … } }    // adds an arm; Disc <: Circle
+class A is Base { f(_ x: Shape) -> Circle { … } }
+class B is Base { overload f(_ x: Disc) -> Circle { … } }
+
+class PairBase {
+  f(_ x: Circle) -> Shape { … }
+  f(_ x: Text) -> Shape { … }
+}
+class Mixed is PairBase {
+  overload f(_ x: Shape) -> Circle { … } // shadows Circle, coexists with Text
+}
 ```
 
-- **ROUTE-OVERLOAD-MARK.** `overload` is required on exactly those arms that add to an inherited set.
-  It is a compile error on an arm with no inherited selector or on one that shadows. Without the
-  marker, a narrowed subclass parameter remains a variance error. `overload` precedes all other
-  modifiers.
-- **ROUTE-SHADOW-RESOLVED.** Shadowed arms leave the effective set. Each remaining arm is checked again
-  under ROUTE-UNAMBIGUOUS and ROUTE-MONOTONE.
-- **ROUTE-SUPER.** `super.add(x)` selects from the superclass's effective set, by the reified argument
-  types. There is no next-method form. A specific arm is reached with `Method#invokeOn`.
-- **ROUTE-OVERRIDE-SUB.** Together, the rules above ensure the subclass set is a subtype of the
-  superclass set (ROUTE-SUB), which DSP-OVERRIDE-VARIANCE requires.
+- **ROUTE-OVERLOAD-MARK.** `overload` is required exactly when at least one
+  inherited arm of that selector survives alongside the declaration. It is
+  forbidden when the declaration shadows every inherited arm, and when there
+  is no inherited selector. One declaration may therefore both shadow some
+  arms and coexist with others; marker legality is decided once for the whole
+  inherited entry, never once per pair.
+- **ROUTE-SHADOW-RESOLVED.** Arms in `Shadow(P)` leave the effective set
+  before ambiguity/monotonicity is rechecked. Result covariance is required
+  against every removed arm.
+- **ROUTE-SUPER.** `super.add(x)` selects from the superclass's effective
+  set by reified argument types. There is no next-method form. A specific arm
+  is reached with `Method#invokeOn`.
+- **ROUTE-OVERRIDE-SUB.** These rules ensure the subclass set remains a subtype
+  of the superclass set (ROUTE-SUB).
 
 ### Impls and coherence
 
@@ -375,7 +395,8 @@ class B is Base { overload f(_ x: Disc) -> Circle { … } }    // adds an arm; D
   - Generic sets need equal arity and compare under alpha-renamed binders, with equivalent bounds
     (ROUTE-EQUAL-BOUNDS).
   - This is the only callable-intersection rule, shared by the checker and VM (REIFY-ONE-RELATION). It
-    is decidable under the conditions of REIFY-DECIDABLE, and memoized per `TypeId` pair.
+    is decidable under the conditions of REIFY-DECIDABLE. Implementations may use the bounded,
+    evictable cache of REIFY-RELATION-CACHE; cache lifetime is not semantic.
 - **ROUTE-TAIL.** An open surface's known entry can have more arms in a subtype. The tail still lacks
   that key, so SURF-PICK-EXACT-CLOSED is unaffected.
 - **ROUTE-OPTIONAL.** Presence applies to the whole entry. Optional arms don't exist individually.
@@ -563,28 +584,34 @@ retain a viable arm, and that assigned-value misses use `Assigned`. They should
 also compare `resolveDynamic` with Dynamic dispatch for generic and
 non-generic sets, and confirm that omitted table arms are never discovered.
 
+
 ## Interception and forwarding
 
-- **ROUTE-STUB-ENTRY.** A proxy has one stub per routable entry, not per arm. This restates
-  INT-STUB-PER-ROUTE. A stub selects among the surface's arms, then forms
-  `CallKey<S, sel, G, armPack>` and calls the handler. A Dynamic send with no admitting arm raises
-  `TypeError` at the stub, without calling the handler.
-- **ROUTE-TARGET-RESELECTS.** `proceed` and `forward(to:)` are sends, so the target selects again. It
-  may run a more specific arm. `C::Result` remains a valid bound, by ROUTE-MONOTONE.
-- **ROUTE-FINAL-STUB.** A final set's stub sends straight to the target (FIN-NOT-INTERCEPTED).
-- **ROUTE-MAP.** `MapResults` and `MapArguments` map each arm, and keep each mapped arm's correspondence
-  with its origin. The mapped entry must satisfy ROUTE-UNAMBIGUOUS and ROUTE-MONOTONE. This is checked
-  per ordered pair, for example `F<R₁> <: F<R₂>`, so it needs no declared variance on `F`.
-  - Ground at compile time: failure is a static error.
-  - Reduced only at runtime, in `Proxy.transforming`: failure raises `TypeError` at proxy creation.
-- **ROUTE-REKEY.** `Rekey<C, T>` is the key of `T`'s arm corresponding to `C`'s arm. It's intrinsic for
-  mapped surfaces, and for another `T` it's `CallKey<T, C::Sel, C::Generics, C::Pack>`. SURF-MAP-REKEY's
-  equations hold per arm.
-- **ROUTE-TRANSFORM-KEYS.** INT-TRANSFORM-KEYS adds: `T`'s entry has one corresponding arm per `S` arm.
-  A stub selects against `T`'s arms and hands the handler the corresponding `S` key.
-- **ROUTE-FORWARD.** `forward T to m` covers per arm. A class that declares some arms forwards the
-  remaining ones. A forwarded arm's body is the proven send to `m`, and the target selects again.
-  `ImplementationKind::ForwardStub` describes each forwarded arm.
+- **ROUTE-STUB-ENTRY.** A proxy has one stub per routable entry, not per arm.
+  The stub preserves `Site = CallKey<S, sel, G, A>` from the initiating
+  caller and forms `Arm = CallKey<S, sel, G, P>` from the exact selected
+  declared arm pack `P`. They share selector and `G`, and
+  `Arm::Result <: Site::Result`. A Dynamic arm miss raises `TypeError`
+  before handler invocation.
+- **ROUTE-CALLER-KEY-PRESERVED.** Arm selection never rewrites caller `Site`.
+  Message reflection uses `Site`; interception arguments/proceed use `Arm`.
+- **ROUTE-TARGET-RESELECTS.** `proceed` and `forward(to:)` are ordinary
+  target sends, so target dispatch selects again and may choose a more-specific
+  arm; ROUTE-MONOTONE preserves the `Arm::Result` bound.
+- **ROUTE-FINAL-STUB.** Target-effective final behavior bypasses handlers even
+  when the exposed protocol view omits finality.
+- **ROUTE-MAP.** `MapResults` and `MapArguments` map each interceptable arm
+  while preserving origin correspondence; mapped entries must remain
+  ROUTE-UNAMBIGUOUS and ROUTE-MONOTONE.
+- **ROUTE-REKEY.** `Rekey<Arm, T>` maps the selected source arm to its
+  corresponding arm in `T`; it never replaces caller `Site`. For an
+  unrelated compatible `T`, it is
+  `CallKey<T, Arm::Sel, Arm::Generics, Arm::Pack>`.
+- **ROUTE-TRANSFORM-KEYS.** `T` has one corresponding arm per source arm; a
+  stub passes selected `Arm` and caller `Site` to the handler.
+- **ROUTE-FORWARD.** `forward T to m` covers per arm. Declared arms replace
+  their forwarded counterparts; remaining arms are proven sends to `m` and
+  reselect on the target.
 
 ## Operators
 
@@ -671,7 +698,7 @@ let b = Angle.from(d)      // the same selection in the same dispatch world
 | Resolved-world build, no arm below the static argument type on any possible receiver class | Direct or per-class bind, with no arm test |
 | `telos dev`, the REPL | Same analysis, behind a guard, since sets can change at load |
 | Other multi-arm send | Receiver inline cache, then a per-head decision tree on discriminating slots |
-| Generic argument | One `TypeId` load, already stored (REIFY-CONSTRUCTION) |
+| Generic argument | Recover exact specialization metadata (REIFY-EXACT-RECOVERABLE); representation is category-specific |
 | Dynamic send | Cached verdict records the arm when `(receiver TypeId, argument TypeIds)` fixes it |
 
 - **ROUTE-OPT-DISCRIMINATING.** A slot on which all candidate arms agree is never tested.

@@ -11,6 +11,10 @@ An ordinary or other live send captures one latest published `DispatchWorld` at
 its boundary. All behavior-sensitive steps use that world; a nested send is a
 new operation ([WORLD-ONE-SEND](route-sets.md#dispatch-worlds)).
 
+- **DSP-WORLD.** Lookup, conditional applicability, generic inference, route
+  selection, access/finality checks and every behavior-dependent cache for one
+  send use that same captured world.
+
 ## Send kinds
 
 | Kind | Condition | Guarantee | Runtime cost |
@@ -18,7 +22,7 @@ new operation ([WORLD-ONE-SEND](route-sets.md#dispatch-worlds)).
 | Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
 | Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
 | Selecting | proven send to a multi-arm set ([route-sets.md](route-sets.md)) | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
-| Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | a world-guarded cached verdict per (receiver `TypeId`, send site) |
+| Dynamic | receiver `Dynamic`, or `Message#sendTo(_:)` | exact entry check and result check | world-guarded entry cache plus argument-type decision/verdict cache when G or arm choice depends on arguments |
 
 Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 
@@ -114,7 +118,7 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
 ## `perform`
 
 ```telos
-impl Object {
+impl Any {
   /// Typed reflective send, typed exactly as the static send of `C::Sel`.
   /// The call key `C` is inferred from the selector and the arguments, as for a direct call.
   perform<C>(_ selector: C::Sel, ***arguments: C::Arguments) -> C::Result
@@ -129,7 +133,7 @@ lookup would select the `Message` entry. Erased sends use `Message#sendTo(_:)`.
 ## dNU
 
 ```telos
-impl Object {
+impl Any {
   /// Default: raise MessageNotUnderstood(receiver: self, sent: message).
   native doesNotUnderstand<A: CompletePack<Type>, R>(_ message: Message<A, R>) -> R
 }
@@ -162,8 +166,11 @@ class ConfigNode {
   private let value: Json
 
   doesNotUnderstand<A: CompletePack<Type>, R>(_ message: Message<A, R>) -> R {
-    match value.field(message.selector.name) {
-      Some(child) => child.decode<R>().get()
+    match message.selector.baseName {
+      Some(name) => match value.field(name) {
+        Some(child) => child.decode<R>().get()
+        None => super.doesNotUnderstand(message)
+      }
       None => super.doesNotUnderstand(message)
     }
   }
@@ -238,8 +245,9 @@ checking wrappers and no deferred re-checks.
   - `proven`, when the site's argument types are subtypes of the substituted
     parameter types and the route's result is a subtype of `R`;
   - otherwise, the inferred `G` and the slots that still need a check.
-- Subtype results are memoized per `TypeId` pair. A cache hit allocates
-  nothing.
+- Subtype/membership queries may use REIFY-RELATION-CACHE. The shared cache is
+  bounded and evictable; a hot hit should allocate nothing, but retention is
+  not semantic behavior.
 - A `Message` is allocated only when one is needed, as on a miss. Its type
   arguments come from the send-site constant.
 
@@ -247,6 +255,11 @@ checking wrappers and no deferred re-checks.
 
 | ID | Statement |
 |---|---|
+| DSP-WORLD | one live send uses one captured DispatchWorld for every behavior-sensitive phase |
+| DSP-CACHE-ENTRY | receiver/site caches may retain effective entry/head, not argument-dependent arm verdict alone |
+| DSP-CACHE-ARG-TYPES | selected-arm verdicts include/guard on runtime argument type identities |
+| DSP-CACHE-G | cached Dynamic generic inference includes the argument identities/observations determining G |
+| DSP-CACHE-WORLD | behavior-dependent dispatch caches are world-owned, keyed or guarded |
 | DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity and bounds equal; route sets through ROUTE-OVERRIDE-SUB |
 | DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
 | DSP-NEVER-CLASS-SIDE | a class-side send on a `Never`-reified parameter raises `TypeError`; the one exception to proven sends not failing |

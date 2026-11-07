@@ -269,6 +269,16 @@ the current specifications until adopted by their owners.
 | BW-153 | 2026-11-07 | FIN-* use exact target effective finality through all views; transformers preserve target-final routes and world publication maintains that obligation. |
 | BW-154 | 2026-11-07 | PROXY-* preserve the static surface while reifying the exact opaque generated proxy type and preventing target unwrap. Amends BW-029. |
 | BW-155 | 2026-11-07 | MTH-BIND-EXACT separates a single captured Method from a bound family; its complete route retains the selected argument pack. |
+| BW-156 | 2026-11-07 | INT-SITE-ARM and ROUTE-CALLER-KEY-PRESERVED: interception retains caller Site and exact selected Arm separately; Invocation is an opaque VM capability and Message remains caller-typed. |
+| BW-157 | 2026-11-07 | PROT-ANY-BASE and ANY-UNIVERSAL-SURFACE: routed universal Any behavior is the implicit base of every protocol surface; exactness closes only the extension tail. |
+| BW-158 | 2026-11-07 | REIFY-ID-*, REIFY-RELATION-* and REIFY-NO-UNIVERSAL-WORD: exact type recovery is semantic, while TypeId ownership, descriptor wrappers, interning and relation caches have bounded representation/lifetime freedom. |
+| BW-159 | 2026-11-07 | FAM-AUTHORITY-STATE: authority-bearing families are identity capability objects; UnboundFamily is not structural data with hidden provenance. |
+| BW-160 | 2026-11-07 | ROUTE-OVERLOAD-MARK is classified once against the complete inherited entry, so a declaration may legally shadow some arms while coexisting with others. |
+| BW-161 | 2026-11-07 | TOWER-BOOL-SUM and TOWER-PRIVATE-SENTINEL: Bool is an Enum/Data value sum; the private Nil/uninitialized sentinel is outside the semantic tower and has no trait conformance. |
+| BW-162 | 2026-11-07 | NEVER-BOTTOM-FIRST and NEVER-VACUOUS-TRAIT: Never has no surface/members, while witness-free trait conformance may be compiler-derived vacuously. |
+| BW-163 | 2026-11-07 | RESOURCE-MEMORY-BUDGET distinguishes catchable managed memory exhaustion from fatal host OOM; degraded raising avoids recursive allocation. |
+| BW-164 | 2026-11-07 | SEL-SYMBOL-CANONICAL, SEL-BASE-NAME and SYM-LITERAL-INFER complete selector reflection and allow selector literals to solve bounded static selector parameters. |
+| BW-165 | 2026-11-07 | General Result unwrap/expect raise structured UnwrapError, while Error-typed get directly propagates; legacy ErrorObject subclasses require explicit Error conformance during migration. |
 
 
 ### Supersession and amendments
@@ -277,6 +287,9 @@ the current specifications until adopted by their owners.
 - **BW-106/BW-109/BW-110.** BW-152 replaces the `==`-except-numbers shortcut with complete compositional key witnesses.
 - **BW-029.** BW-154 retains no-unwrap while exposing an opaque generated proxy identity, rather than equating exact type with the static surface.
 - **BW-127.** BW-150 replaces per-arm Dynamic generic inference with one set-level inference.
+- **BW-028.** BW-156 refines one ambiguous interception key into caller Site plus selected Arm without changing the public CallKey primitive.
+- **BW-035/BW-046.** BW-159 makes the hidden-provenance requirement representation-safe: authority-bearing family values are identity capabilities.
+- **TDR-0004 direction.** BW-161 resolves the proposal-side Bool/Nil placement: Bool is a value sum and private Nil is not a language value.
 
 - **BW-121.** FROM-TOTAL is replaced by FROM-TERMINATES, FROM-NO-RAISE and
   FROM-PURE. FROM-EXACT-WITNESS is superseded by CONV-AS-STATIC-ADMISSION and
@@ -307,8 +320,8 @@ the current specifications until adopted by their owners.
 - **Thread safety of live mutation.** Only fiber atomicity is assumed.
 - **Closure `**rest` and `***rest`**, which typed function decorators need
   (probe US-1).
-- **Class tower.** `Bool` as a sum, immutable collection classes, `Object#name`,
-  functional update and default inheritability.
+- **Class tower.** Immutable collection classes, `Object#name`, functional
+  update and default inheritability.
   See [class-tower.md](ratified/class-tower.md#open).
 - **Core traits.** Inferred `Dynamic` keys, `RangeMap`'s bound, key types for
   `Map.from` and `Module#metadata`, and a streaming `Hasher`.
@@ -320,7 +333,7 @@ the current specifications until adopted by their owners.
   coherence for `From` impls. Direct `X.from(a)` uses ordinary route-set
   selection under BW-143.
   See [conversions.md](ratified/conversions.md#open).
-- **Type forms.** `Never::Surface`, `Never |= Tr` and variance on trait parameters.
+- **Type forms.** Variance on trait parameters.
   See [type-forms.md](ratified/type-forms.md#open).
 - **Variants.** The type of `owner` and record-shaped variant selectors. Public
   structural shape is authority-sensitive under BW-141. See

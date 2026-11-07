@@ -144,6 +144,13 @@ text, and `Selector.parse` returns a `Result`, so a runtime conversion stays exp
   `SelectorPattern` at any expected site, following the table. The result is a static value
   (SEL-STATIC). `#move` at `SelectorPattern` is `exactly(getter move)`, so reaching a pattern
   directly and through `Selector` agree with SEL-LITERAL-LIFT.
+- **SYM-LITERAL-INFER.** When the expected type is an unsolved static inference
+  variable bounded by `Selector` or `SelectorPattern`, the literal first
+  forms its unique static selector/pattern value and its singleton solves that
+  variable. This is what permits `Circle.method(#area)` and typed
+  `perform(#area, ...)` to infer selector/call-key parameters. It does not
+  coerce a literal to an already-bound abstract parameter whose value is
+  unknown.
 - **SYM-PATTERN-NOT-SELECTOR.** A pattern-shaped literal at `Selector` is a compile error.
 - **SYM-OPERATOR-SLOTS.** A bare operator literal has no selector meaning. It must spell its
   slots, as in `#+(_)` or `#-()`, because operators have no getter and `#-` would be ambiguous.
@@ -176,7 +183,7 @@ rules need `Selector` as data, so they land after step 4.
 | Location | Work |
 |---|---|
 | `telos-ast/src/parser.rs:8545` | `as` as an infix form at AS-PRECEDENCE. The keyword is already reserved, and is used only by imports and qualified projections. |
-| `telos-semantic/src/checker/expression.rs:3011` | `synthesize_symbol_expr` applies the table when the expectation is concrete. |
+| `telos-semantic/src/checker/expression.rs:3011` | `synthesize_symbol_expr` applies the table for concrete expectations and SYM-LITERAL-INFER for unsolved bounded static parameters. |
 | `telos-semantic/src/checker/expression.rs:5518` | SYM-EQ-LITERAL. |
 | `telos-common/src/selector.rs:184` | Conversion uses `try_decode_exact`. `Selector::decode` falls back to a getter over any text. |
 | `packages/universe/src/reflection/selector.telos:19`, `:60` | `Selector.from(_ value: Dynamic)` and `SelectorPattern.from(_ value: Dynamic)` leave with [selectors.md](selectors.md). |
@@ -226,6 +233,7 @@ These come from static reading, and nothing has been run.
 | FROM-NO-BLANKET | no reflexive `From` impl |
 | FROM-NO-INTO | there is no `Into` |
 | CONV-NO-USER-IMPLICIT | user impls run only through `as` |
+| SYM-LITERAL-INFER | selector/pattern literals may solve an unsolved static parameter bounded by the corresponding static-data type |
 | SYM-LITERAL-ADOPT | unquoted `#…` literals adopt `Selector` or `SelectorPattern` statically |
 | SYM-PATTERN-NOT-SELECTOR | a pattern-shaped literal is never a `Selector` |
 | SYM-OPERATOR-SLOTS | operator literals spell their slots to adopt |

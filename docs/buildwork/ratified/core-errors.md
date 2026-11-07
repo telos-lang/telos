@@ -189,8 +189,11 @@ data ContractViolation(
 data ContractKind { Precondition, Postcondition, Invariant }
 ```
 
-`Result<T, E>.get()` where `E |= Error` raises `e` itself (errors.md). The
-`ErrResult` case covers only an `E` that does not conform to `Error`.
+`Result<T, E>.get()` where `E |= Error` raises `e` itself (errors.md).
+General `unwrap()`/`expect(_)` instead raise `UnwrapError::ErrResult`; if the
+payload itself conforms to `Error`, `cause` chains it. Thus `ErrResult` is the
+typed wrapper for general extraction failure rather than an unreachable
+non-Error-only branch.
 
 ## Operations, time, concurrency, resources
 
@@ -227,12 +230,20 @@ data Timeout(after: Duration, operation: Option<Selector>)
 /// A fiber operation is not possible in the current execution context.
 data FiberError {
   YieldAcrossNativeFrame(native: Option<Selector>)
+  DeadFrame
+}
+
+/// A user-visible mutation was rejected.
+data MutationError {
+  ConcurrentCollection(collection: String)
+  FrozenCollection(collection: String)
+  ImmutableVariantPayload
 }
 
 /// A runtime resource limit was reached.
 data ResourceExhausted {
   Memory(requested: Int)
-  Capacity(requested: Int, limit: Int)         // list, byte buffer and option-nesting limits
+  Capacity(requested: Int, limit: Int)         // list, byte buffer, interner and option-nesting limits
   Depth(limit: Int)                            // call or recursion depth, including `==` descent (EQ-CYCLE-DEPTH)
   TypeDepth(limit: Int)                        // reified type nesting (REIFY-LIMIT)
   SendArity(found: Int, limit: Int)
@@ -241,6 +252,19 @@ data ResourceExhausted {
 /// The platform entropy source failed.
 data EntropyError(osCode: Option<Int>)
 ```
+
+- **RESOURCE-MEMORY-BUDGET.** `ResourceExhausted::Memory` means a
+  Telos/runtime-managed allocation budget rejected a request while reserved
+  capacity still exists to construct the structured error. It does not promise
+  recovery from arbitrary host/global allocator exhaustion. `requested` is
+  recorded in a bounded domain representable as `Int`.
+- **MEMORY-HOST-OOM-FATAL.** Host/global allocator failure outside that managed
+  policy is fatal under ERR-FATAL-NOT-ERROR. The runtime does not recursively
+  attempt to allocate a ResourceExhausted value, traceback, rendered string or
+  ordinary raise envelope after such failure.
+- **RAISE-MEMORY-DEGRADED.** Managed memory exhaustion may use a bounded
+  degraded envelope: structured error identity and minimal origin are
+  authoritative; full traceback/rendering may be deferred or omitted.
 
 - `unimplemented()` and `unsupported()` become intrinsic helpers of type
   `Never`. They fill `holder`, `receiver` and `selector` from the raising
@@ -284,23 +308,38 @@ paths and operator dispatch change.
 - `UseAfterCloseError` and the stream errors already live in `StreamError`
   (errors.md).
 
+
 ## VM `RuntimeError` mapping
+
+The table is exhaustive for the current Rust `RuntimeError` enum. Variants
+that typed semantics make impossible are either rejected before execution or
+classified as an implementation invariant if they nevertheless reach the VM.
 
 | VM variants | Becomes |
 |---|---|
 | `Raise` | the raise envelope `Raised` (errors.md) |
 | `DivideByZero`, `NumericOverflow`, `NumericConversion`, `NonFiniteNumber`, `InvalidShift`, `InvalidBitIndex`, `UndefinedNumericOperation`, `NumericLimit` | `ArithmeticError` cases |
 | `NumericText` | `ValueParseError` |
-| `Type`, `TypeConversion`, `InvalidCompareReturn` | `TypeError` with the matching `site` |
+| `Type`, `TypeConversion`, `InvalidCompareReturn` | `TypeError` with the matching site |
+| `InvalidHash` | `TypeError(site: Result(#hash))` |
 | `Arity`, `ArgumentError`, `DuplicateArgumentLabel`, `ComputedLabelNotSymbol`, `NonIterableStarOperand`, `InvalidStarStarOperand`, `InvalidStarStarStarOperand`, `NonSymbolMapKeyInExpansion`, `NonSymbolRecordKeyInExpansion`, `RecordFieldKeyType`, `RecordLabelNotSymbol`, `DuplicateProductLabel` | Dynamic paths only (ERR-TYPED-AWAY): `TypeError(site: Argument(…))` or `ArgumentError` |
 | `SelectorPatternMismatch` | `DynamicFamily` only: `TypeError(site: Argument(…))` |
+| `AssociatedFamilyNoMatchingCandidate` | Dynamic/reflective associated-family call only: `TypeError(site: Argument(…))` |
+| `NotAnAssociatedFamily`, `InstantiateNonClass`, `AccessFieldsNonInstance`, `AbstractClass`, `DirectEnumRootInstantiation` | typed code rejects the operation; a Dynamic/reflective boundary raises `TypeError(site: Boundary)` |
 | `StrictZipLengthMismatch` | `ZipLengthMismatch` |
 | `PatternMismatch` | `MatchError` |
 | `UnsupportedOperation` | `Unsupported::Operands` |
-| `ResourceLimit`, `ListCapacityLimit`, `ListAllocationFailure`, `ByteBufferLimit`, `ByteBufferAllocation`, `DepthExceeded`, `OptionNestingLimit`, `SendArityExceedsLimit` | `ResourceExhausted` cases |
-| `UndefinedVariable`, `UninitializedBinding`, `UninitializedField` | compile-time in typed code. Under `Dynamic` or tooling, they are fatal (ERR-FATAL-NOT-ERROR). |
-| `InvalidSetSuper`, `InvalidSetClass`, `FrozenNamespace`, `NotAllowed`, `InvalidSuperClass`, `IncompatibleMethodLayout`, `DuplicateRestMethodFamily` | tooling or declaration time: raised as `AccessError` under tooling authority, otherwise rejected at compile or link time |
-| `Internal`, `Invariant`, `CanonicalUniverse` | fatal (ERR-FATAL-NOT-ERROR) |
+| `ResourceLimit`, `ListCapacityLimit`, `ByteBufferLimit`, `DepthExceeded`, `OptionNestingLimit`, `SendArityExceedsLimit` | `ResourceExhausted` cases |
+| `ListAllocationFailure`, `ByteBufferAllocation` | `ResourceExhausted::Memory` only after the allocation attempt is routed through RESOURCE-MEMORY-BUDGET; unrecoverable host OOM is MEMORY-HOST-OOM-FATAL instead |
+| `DeadFrameError` | `FiberError::DeadFrame` |
+| `ConcurrentMutation` | `MutationError::ConcurrentCollection` |
+| `FrozenMutation` | `MutationError::FrozenCollection` |
+| `ImmutableCasePayload` | `MutationError::ImmutableVariantPayload` |
+| `UndefinedVariable`, `UninitializedBinding`, `UninitializedField` | source/definite-initialization diagnostics. If malformed or stale executable state lets one reach ordinary VM execution, it is fatal; `Dynamic` does not make lexical names dynamically valid. |
+| `InvalidSetSuper`, `InvalidSetClass`, `FrozenNamespace`, `NotAllowed`, `InvalidSuperClass`, `IncompatibleMethodLayout`, `DuplicateRestMethodFamily` | tooling/declaration time: `AccessError` under tooling authority, otherwise compile/link rejection |
+| `InvalidVariantPayloadSlot`, `UnknownVariantId` | fatal internal invariant: source cannot manufacture an invalid registered-variant slot/id |
+| `Message` | legacy catch-all has no stable surface mapping and must have zero construction sites before this proposal is adopted; any residual execution is fatal |
+| `Internal` | fatal (ERR-FATAL-NOT-ERROR) |
 
 ## Migration map
 
@@ -331,6 +370,9 @@ migration.
 
 | ID | Statement |
 |---|---|
+| RESOURCE-MEMORY-BUDGET | catchable memory exhaustion is a managed-budget rejection with reserve available |
+| MEMORY-HOST-OOM-FATAL | unrecoverable host allocator exhaustion is fatal and does not allocate an Error |
+| RAISE-MEMORY-DEGRADED | managed memory exhaustion may omit/defer nonessential envelope materialization |
 | ERR-SUBCLASS-TO-TRAIT | hierarchically caught subclass trees become grouping supertraits |
 | ERR-FAMILY-TO-SUM | closed sibling families become one `data` sum |
 | ERR-SHARED-PAYLOAD | many cases sharing a payload become a product plus a kind |

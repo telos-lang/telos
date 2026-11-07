@@ -178,7 +178,8 @@ native primitive class Behavior is Object {
   surfaces and caches. Tooling keeps it under debug authority. `Live#setParent`
   changes the superclass of a synthesized proto class, only after its checks
   pass ([proto.md](../proto/proto.md)).
-- `Object#class -> Behavior` is unchanged. `Object#class=(_)` is tooling-only
+- `Any#class -> Behavior` is universal. `Object#class=(_)` remains
+  tooling/debug-only and restricted to the identity-bearing Object stratum
   (REIFY-CLASS-CHANGE).
 - `MethodTable` ([methods.md](methods.md)) replaces the `Dynamic` result.
 - The overridable `Behavior#>>` becomes `final const intrinsic native`. Static operands
@@ -191,8 +192,12 @@ native primitive class Behavior is Object {
 
 - **REFL-DATA.** All descriptors are `intrinsic data`. Native descriptor class
   hierarchies are removed.
-- **REFL-INTERNED.** Descriptors are hash-consed, and leaf descriptors are
-  preallocated, so reifying a type on a hot path doesn't allocate.
+- **REFL-INTERNED.** Reflection consumes canonical semantic type handles
+  (REIFY-INTERNED). Materialized descriptor values may be cached, recreated or
+  pre-materialized; their allocation identity is not semantic type identity.
+  Implementations should keep common hot materialization allocation-free on a
+  cache hit, but permanent strong retention of every descriptor is not a
+  language requirement.
 - **REFL-TOTAL.** Every member above returns a plain value on ground inputs
   ([reified-types.md](reified-types.md)).
 - **REFL-VIEWER.** Surface queries take an explicit viewer.
@@ -201,6 +206,12 @@ native primitive class Behavior is Object {
     public members. That is also the fallback SURF-REIFIED-AGREES states.
   - `TypeDescriptor#<:` uses `Public`, and `isSubtype(of:viewedFrom:)` names a viewer
     (VIEW-SITES, [surfaces.md](surfaces.md)).
+- **REFL-WORLD-SNAPSHOT.** A surface/effective-method observation describes
+  one published dispatch world. A returned descriptor/table remains a frozen
+  observation after later publication; a later query may return another.
+- **REFL-WORLD-CACHE.** Cached observations obey WORLD-CACHE and REFL-VIEWER;
+  a cache never turns a more-privileged viewer's result into authority for a
+  different viewer.
 - **REFL-AUTHORITY.** Reflection authority controls which metadata may be
   observed; it does not change semantic type identity. The shared rules are in
   [reflection-authority.md](reflection-authority.md).

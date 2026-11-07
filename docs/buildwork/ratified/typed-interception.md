@@ -10,82 +10,111 @@ builds an untyped `Message` or passes through dNU (INT-NO-ERASURE). There is
 no interception syntax: interceptors are ordinary traits, and proxies are
 ordinary classes.
 
+
 ## `Invocation` and `Proceed`
 
-An invocation is indexed by its surface `S` and its call key `C`. The key
-carries the selector, the type arguments, and the route's argument and result
-types.
+An intercepted call preserves two typed facts. `Site` is the initiating
+caller's call key; `Arm` is the exact route arm selected by the proxy stub.
+They share the selector and generic instantiation, but their argument packs may
+differ because caller types do not become more precise merely because runtime
+selection did.
 
 ```telos
-/// Typed invocation of route `C` against surface `S`. VM-constructed only.
-/// Not structural (it holds a callable).
-data Invocation<S, C> internal(
-  arguments: C::Arguments,
-  continuation: Proceed<S, C>,
-) where C |= Call<S>
+/// VM-constructed typed interception capability.
+/// Site is the initiating caller key; Arm is the exact selected route arm.
+native primitive class Invocation<S, Site, Arm> is Object
+  where Site |= Call<S>, Arm |= Call<S>
+{
+  /// Checked view of the already-evaluated arguments at the selected arm's pack.
+  native arguments -> Arm::Arguments
 
-/// Delivers route `C` to the wrapped target. Its captures are not reflectable (REFL-NO-UNWRAP).
-native primitive class Proceed<S, C> is Function where C |= Call<S> {
-  native callWith(_ arguments: C::Arguments) -> C::Result
+  const selector -> Selector { Site::Sel }
+  const typeArguments -> PositionalPack<TypeDescriptor> { … }
+
+  native proceed() -> Arm::Result
+  native proceed(with arguments: Arm::Arguments) -> Arm::Result
+
+  /// Performs the ordinary target send directly. This does not semantically
+  /// invoke the target's public `perform` member.
+  native forward(to target: S) -> Arm::Result
+
+  /// Caller-site message. Runtime arm narrowing never rewrites its A or R.
+  native message -> Message<Site::Arguments, Site::Result>
 }
 
-impl<S, C> Invocation<S, C> where C |= Call<S> {
-  const selector -> Selector { C::Sel }
-  const typeArguments -> PositionalPack<TypeDescriptor> { … }   // reflect of C::Generics
-  proceed() -> C::Result { continuation.callWith(arguments) }
-  proceed(with arguments: C::Arguments) -> C::Result { continuation.callWith(arguments) }
-  forward(to target: S) -> C::Result { target.perform<C>(C::Sel, ***arguments) }
-  /// This invocation as a message, with its types intact (INT-MESSAGE-TYPED).
-  message -> Message<C::Arguments, C::Result> { … }
+/// Delivers the selected arm to the wrapped target. Captures are opaque.
+native primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
+  native callWith(_ arguments: Arm::Arguments) -> Arm::Result
 }
 ```
 
-- `selector` and `typeArguments` are derived from `C`, never stored.
-- `Invocation` is invariant in `S` and `C`.
-- `Proceed` may be called zero or more times and may escape. Each call is a
-  proven send to the target, capturing the world current when called
-  (WORLD-PROCEED-LIVE). `forward(to:)` also starts a live send.
-- **INT-REIFIED.** Inside a handler, `S` and `C` are ground at runtime
-  (REIFY-FRAME), so `TypeDescriptor.reflect<S>()` and similar calls are total.
+- **INT-SITE-ARM.** `Invocation<S, Site, Arm>` is VM-constructible only when
+  `Site |= Call<S>`, `Arm |= Call<S>`, `Site::Sel == Arm::Sel`,
+  `Site::Generics == Arm::Generics`, `Arm` is the declared arm actually
+  selected for the evaluated arguments, and `Arm::Result <: Site::Result`.
+  This is compiler/runtime construction evidence, not a user-extensible trait.
+- **INT-INVOCATION-OPAQUE.** `Invocation` is an identity-bearing capability
+  object. Target, interceptor, selected-route metadata and continuation captures
+  are runtime-private state; only its declared typed accessors are reflectable.
+- **INT-INVOCATION-INTERNAL-CONSTRUCTION.** User source cannot construct an
+  `Invocation` or choose its `Site` or `Arm` indices.
+- **INT-INVOCATION-NO-UNWRAP.** Reflection never exposes the continuation's
+  captures, target or interceptor.
+- **INT-MESSAGE-CALLER.** `Invocation.message` is indexed by the initiating
+  caller's static argument and result types. Selecting a narrower runtime arm
+  does not change `argumentTypes` or `expects` (MSG-CALLER-TYPED).
+- `selector` and `typeArguments` are derived from the keys, never stored as
+  independently mutable state.
+- `Invocation` is invariant in `S`, `Site` and `Arm`.
+- `Proceed` may be called zero or more times and may escape. Each call starts
+  an ordinary target send and captures the world current at that call
+  (WORLD-PROCEED-LIVE). `forward(to:)` does the same.
+- **INT-REIFIED.** Inside a handler, `S`, `Site` and `Arm` are ground at
+  runtime (REIFY-FRAME), so their type descriptors are total.
+
 
 ## Interceptors and transformers
 
 ```telos
-/// Wraps every routable entry of S without changing its route.
 trait Interceptor<S> {
-  around<C>(_ invocation: Invocation<S, C>) -> C::Result where C |= Intercepted<S>
+  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
 }
 
-/// Wraps every routable entry of S, re-typing it to the same route in T.
 trait Transformer<S, T> {
-  around<C>(_ invocation: Invocation<S, C>) -> Rekey<C, T>::Result
-    where C |= Intercepted<S>, Rekey<C, T> |= Call<T>
+  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>)
+    -> Rekey<Arm, T>::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, T> |= Call<T>
 }
 ```
 
-- **INT-PARAMETRIC.** `around` is generic over `C`, so by parametricity a
-  handler can produce its result only through:
-  - `proceed`;
-  - `forward(to:)`;
-  - a `match C::Sel` arm whose equation has refined `C::Result`
-    (CALL-MATCH-REFINES).
+- **INT-PARAMETRIC.** Genericity over `Arm` prevents an unchecked value from
+  being fabricated as `Arm::Result`. A handler may obtain such a value from
+  `proceed` or `forward(to:)`, from selector/argument refinement, or from
+  any ordinary checked construction, decode or reified type test that proves
+  the value has `Arm::Result`. The invariant is type safety, not an exhaustive
+  list of source expressions.
 - **INT-TRANSFORM-KEYS.** For a `Transformer<S, T>`, `T` has exactly the
-  selectors of `S`, with the same generic arity, and one corresponding arm per `S` arm
-  (ROUTE-TRANSFORM-KEYS). A mapped entry must stay well-formed (ROUTE-MAP).
-  - Only the routes of potentially `Intercepted` entries may differ. Surface-final and sacred entries remain unchanged. A hidden target-final entry also requires identical mapping, checked at construction and preserved across publication (FIN-TRANSFORM-PRESERVES).
-  - An example is `Async<S> = MapResults<S, Task>` (SURF-MAP-SKIPS).
-  - `Proxy.transforming` checks this, which discharges
-    `Rekey<C, T> |= Call<T>` for every stub.
-- `Interceptor<S>` is the special case where `T` is `S`.
-- With `T = MapResults<S, F>`, SURF-MAP-REKEY lets the result be written
-  directly as `F<C::Result>`:
+  selectors of `S`, with the same generic arity and one corresponding arm per
+  source arm (ROUTE-TRANSFORM-KEYS). `Rekey<Arm, T>` is arm-specific; it
+  never replaces caller `Site`.
+  - Only potentially interceptable routes may differ. Surface-final and sacred
+    entries remain unchanged. A hidden target-final entry also requires
+    identical mapping, checked at construction and preserved across publication
+    (FIN-TRANSFORM-PRESERVES).
+  - A mapped entry must remain well-formed (ROUTE-MAP).
+- `Interceptor<S>` is the special case where the exposed surface remains `S`.
+- With `T = MapResults<S, F>`, SURF-MAP-REKEY reduces the selected transformed
+  result to `F<Arm::Result>`:
 
   ```telos
   type Attempted<T> = Result<T, AnyError>
 
   data Catching()
   impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
-    around<C>(_ inv: Invocation<S, C>) -> Attempted<C::Result> where C |= Intercepted<S> {
+    around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Attempted<Arm::Result>
+      where Site |= Call<S>, Arm |= Intercepted<S>
+    {
       { inv.proceed() }.attempt()
     }
   }
@@ -94,7 +123,9 @@ trait Transformer<S, T> {
 ```telos
 data Timing()
 impl<S> Interceptor<S> for Timing {
-  around<C>(_ inv: Invocation<S, C>) -> C::Result where C |= Intercepted<S> {
+  around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
     let start = Clock.monotonic.now
     let result = inv.proceed()
     System.print("\(inv.selector) took \(Clock.monotonic.now - start)")
@@ -104,8 +135,10 @@ impl<S> Interceptor<S> for Timing {
 
 data RedactDebug()
 impl Interceptor<Renderer> for RedactDebug {
-  around<C>(_ inv: Invocation<Renderer, C>) -> C::Result where C |= Intercepted<Renderer> {
-    match C::Sel {
+  around<Site, Arm>(_ inv: Invocation<Renderer, Site, Arm>) -> Arm::Result
+    where Site |= Call<Renderer>, Arm |= Intercepted<Renderer>
+  {
+    match Arm::Sel {
       #render(_, debug) => inv.proceed(with: (inv.arguments.0, debug: false))
       _ => inv.proceed()
     }
@@ -129,15 +162,19 @@ native class Proxy {
 }
 ```
 
-- **INT-STUB-PER-ROUTE.** One stub serves each entry, including a whole route set,
-  and it keys by the selected arm (ROUTE-STUB-ENTRY, [route-sets.md](route-sets.md)).
-  A proxy is a synthesized, non-inheritable class with
-  one real method per routable entry of `T::Surface`. `T` is ground at
-  runtime. The generated type is cached by the requested surface, viewing authority, stub shape and synthesis mode, plus any world-sensitive structural inputs. Target allocation identity is not part of the key.
-  - A monomorphic one-arm stub uses the fixed key `CallKey<S, sel, (), A>`.
-  - A generic stub forms `CallKey<S, sel, G, A>` from the send's type arguments
-    (from the send site, or by DSP-DYNAMIC-GENERIC-INFER).
-  - `respondsTo`, `methodFor` and inline caches all see the stubs.
+
+- **INT-STUB-PER-ROUTE.** One stub serves each routable entry, including a
+  whole route set (ROUTE-STUB-ENTRY, [route-sets.md](route-sets.md)). The stub
+  preserves initiating `Site`, performs ordinary least-arm selection, and
+  constructs exact selected `Arm`; the handler receives both. A proxy is a
+  synthesized, non-inheritable class with one real method per routable entry
+  of `T::Surface`. The generated type cache includes requested surface,
+  viewing authority, stub shape, synthesis mode and every world-sensitive
+  structural input. Target allocation identity is not part of that key.
+  Generic stubs use the shared Dynamic-G kernel when the initiating send did
+  not already fix `G`. `respondsTo`, `methodFor` and inline caches see
+  the stubs.
+
 - **INT-RESULT-IS-SURFACE.** The result type is `T::Surface` (or `U`), never
   the nominal `T`. A proxy is not an instance of `T`'s class and conforms to
   none of `T`'s nominal traits solely because the target has them; it satisfies the promised protocol surface.
@@ -158,19 +195,49 @@ native class Proxy {
   [reflection-authority.md](reflection-authority.md). Delegation diagnostics follow
   FAM-ESCAPE-LINT.
 
+
 ## Enforcement: capabilities
 
 ```telos
 native class Capability {
-  /// Exact-surface proxy: only P's entries are routable. Anything else, including
-  /// `perform`, reaches the proxy's ordinary dNU and raises.
+  /// Exact-surface proxy: only P's non-universal entries receive stubs.
   native Self.attenuate<P, T>(_ value: T) -> P::Surface::Exact where T::Surface <: P::Surface
 }
 ```
 
 - Static views such as `Readonly<Account>` are for API hygiene. `attenuate`
   is for authority.
+- Universal `Any` operations remain operations on the proxy value itself
+  (PROT-ANY-BASE); they do not restore omitted authority. Typed
+  `perform<C>` is well-formed only for a call key in the attenuated surface,
+  while an erased `Message#sendTo` for an omitted selector reaches the
+  proxy's terminal miss.
 - Authority holds even under total reflection, because of REFL-NO-UNWRAP.
+
+## Runtime representation and allocation
+
+`Invocation` and `Proceed` have logical Object semantics, but their physical
+representation need not allocate on every intercepted send.
+
+- **INT-ARGUMENT-VIEW.** A proxy stub may expose already-evaluated arguments
+  through an allocation-free view of the active call window.
+- **INT-MESSAGE-LAZY.** `Invocation.message` materializes a `Message` only
+  when evaluated.
+- **INT-NONESCAPE-VIRTUAL.** Proven-nonescaping invocation capabilities may
+  remain virtual/frame-local.
+- **INT-ESCAPE-PROMOTE.** Escape or observable identity promotes required state
+  to GC-traced storage; no dead stack pointer/index survives.
+- **INT-PROCEED-REPEATABLE.** Representation choices never make `Proceed`
+  one-shot.
+- **INT-TARGET-RESELECTS.** Each `proceed` or `forward` performs an ordinary
+  target send; target dispatch may select a more-specific arm and
+  ROUTE-MONOTONE keeps `Arm::Result` sound.
+- **INT-GC-REENTRY-ROOT.** Runtime-native capability state is temporarily rooted
+  across guest re-entry until reachable from ordinary GC roots.
+
+A no-op nonescaping interceptor may therefore execute with zero heap
+allocations for Pack, Message, Invocation and Proceed. Observable `===`
+identity forces materialization.
 
 ## Compile-time delegation: `forward`
 
@@ -195,17 +262,30 @@ class LoggingRenderer {
    forwarded ones.
 7. **Patterns** combine: `forward Pick<Renderer, #render...> to target`.
 
+
 ## Invariants
 
 | ID | Statement |
 |---|---|
-| INT-NO-ERASURE | interception never builds an untyped `Message` and never uses dNU |
-| INT-PARAMETRIC | `around` is generic over `C`; its result comes only from `proceed`, `forward(to:)` or a refined match arm |
-| INT-REIFIED | `S` and `C` are ground and reflectable inside handlers |
-| INT-MESSAGE-TYPED | `Invocation.message` is a `Message<C::Arguments, C::Result>` |
-| INT-TRANSFORM-KEYS | a transformer preserves selectors and generic arity; only `Intercepted` routes may change |
-| INT-STUB-PER-ROUTE | proxies are synthesized classes with one typed stub per routable entry |
-| INT-RESULT-IS-SURFACE | `Proxy.of` and `Proxy.transforming` return a surface type, never the nominal target type |
-| REFL-NO-UNWRAP | no reflective path from a proxy to its target, interceptor or continuation captures |
-| FIN-NOT-INTERCEPTED | final members bypass interceptors and transformers |
-| PROXY-AUTHORITY | stubs carry their creator's authority, and the creating module is the viewer |
+| INT-NO-ERASURE | interception never builds an untyped Message and never uses dNU |
+| INT-SITE-ARM | every invocation preserves caller Site and exact selected Arm with one selector/G and Arm::Result <: Site::Result |
+| INT-PARAMETRIC | generic Arm typing prevents unchecked fabrication of Arm::Result |
+| INT-REIFIED | S, Site and Arm are ground and reflectable inside handlers |
+| INT-MESSAGE-TYPED | Invocation.message retains caller Site argument/result types |
+| INT-MESSAGE-CALLER | selected-arm narrowing never rewrites Message argumentTypes or expects |
+| INT-TRANSFORM-KEYS | transformers map selected Arm through Rekey without replacing Site |
+| INT-STUB-PER-ROUTE | proxies have one typed stub per routable entry and preserve Site plus Arm |
+| INT-RESULT-IS-SURFACE | proxy constructors return a surface type, never nominal target type |
+| INT-INVOCATION-OPAQUE | Invocation is an identity-bearing VM capability object |
+| INT-INVOCATION-INTERNAL-CONSTRUCTION | user code cannot forge Invocation state |
+| INT-INVOCATION-NO-UNWRAP | reflection cannot expose invocation/continuation captures |
+| INT-ARGUMENT-VIEW | selected arguments need not materialize a Pack |
+| INT-MESSAGE-LAZY | Message allocation occurs only if Invocation.message is evaluated |
+| INT-NONESCAPE-VIRTUAL | nonescaping invocation capabilities may be virtualized |
+| INT-ESCAPE-PROMOTE | escaping or identity-observed capabilities promote to traced storage |
+| INT-PROCEED-REPEATABLE | Proceed remains zero-or-more-call |
+| INT-TARGET-RESELECTS | proceed/forward are ordinary live target sends |
+| INT-GC-REENTRY-ROOT | runtime-native capability state is rooted across guest re-entry |
+| REFL-NO-UNWRAP | no reflective path reaches proxy target/interceptor/continuation captures |
+| FIN-NOT-INTERCEPTED | target-effective final members bypass handlers |
+| PROXY-AUTHORITY | stubs carry creator authority and creating module is viewer |

@@ -43,6 +43,15 @@ trait Error {
 - **FIN-DISPATCH.** A send that statically resolves to a final member may bind
   directly, without a dispatch lookup. On `any Tr` receivers, final provided
   members bind without a conformance lookup.
+- **FIN-WORLD.** Finality is immutable within one published `DispatchWorld`.
+  A candidate world that would add or shadow an existing final entry is
+  rejected before publication.
+- **FIN-DIRECT-WORLD.** Direct binding/devirtualization is valid only under
+  the world assumptions that proved it. Mutable dev/REPL execution guards or
+  deoptimizes the binding before it can run against another world.
+- **FIN-RELOAD-BODY.** Reloading an owner-authored final body publishes a new
+  world with a new implementation; it never mutates the old world's entry or
+  permits a same-world override.
 - **FIN-ORDER.** `final` comes first, then `const`, the implementation modifiers and
   `primitive`, as in `final native raise() -> Never`, `final const arity -> Int`,
   `final const intrinsic ===(_ other: Any) -> Bool` and

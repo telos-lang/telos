@@ -77,8 +77,11 @@ trait Hash {
   `Hash`. `List<T> |= Eq` holds when `T |= Eq`.
 - **HASH-NOT-UNIVERSAL.** `hash` is not on `Any`. A send of `hash` to a type that
   doesn't conform is a compile error, or `MessageNotUnderstood` under `Dynamic`.
-- **HASH-KERNEL.** `Number`, `String`, `Symbol`, `Bool` and `Nil` keep native `hash`
-  and conform explicitly.
+- **HASH-KERNEL.** `Number`, `String` and `Symbol` keep their kernel/native
+  hashing rules and explicit conformance. `Bool`, as a `data` sum, receives
+  `Eq`/`Hash` through ordinary derived-data rules; an optimized native hash may
+  implement that derived behavior. The private Nil sentinel is not a language
+  type and has no trait conformance.
 - **HASH-DATA.** `Data` holds one shared internal native, `structuralHash`. A `data`
   declaration that is eligible for derived `Hash` gets a guarded `hash` entry and component-wise key-equivalence evidence; the entry targets `structuralHash`
   (COND-ENTRY, [route-sets.md](route-sets.md)), and the guard is the derivation's component
@@ -109,7 +112,7 @@ class Tag {                                     // overrides ==: no derivation
   ==(_ other: Any) -> Bool { … }
 }
 
-impl Hash for Tag {
+impl Eq + Hash for Tag {
   hash -> Int = self.name.hash
 }
 ```
@@ -161,7 +164,8 @@ trait Ord |= PartialOrd + Eq {
 | `Int` | yes | yes | yes | yes |
 | `Float` | no | yes | yes | no; `totalCompare` is its explicit total order |
 | `Rational`, `Duration`, `Timestamp`, `Instant`, `UtcOffset`, `Date`, `Time`, `DateTime`, `StringIndex` | explicit | explicit | explicit | explicit |
-| `String`, `Symbol`, `Bool`, `Nil` | yes | yes | where `<=>` is declared | where `<=>` is declared |
+| `String`, `Symbol` | yes | yes | where `<=>` is declared | where `<=>` is declared |
+| `Bool` | derived | derived | where `<=>` is declared | where `<=>` is declared |
 | `data` | derived | derived | explicit | explicit |
 | Mutable collections | when elements are `Eq` | never | no | no |
 | `class` with identity `==` | derived | derived | explicit | explicit |
@@ -328,6 +332,12 @@ impl<K, V> Collect for Map<K, V> where K |= Hash { type Item = (key: K, value: V
 
 ## Keyed collections
 
+`Map<Never, V>` may satisfy its `Hash` key bound through
+NEVER-VACUOUS-TRAIT when the elaborated `Hash` contract is eligible. This is
+compiler-derived evidence only; it does not give `Never` a runtime `hash`
+member.
+
+
 ```telos
 native class Map<K, V> is Collection where K |= Hash { … }
 native class Set<T> is Collection where T |= Hash { … }
@@ -351,6 +361,9 @@ native class Set<T> is Collection where T |= Hash { … }
   separate, benchmarked change.
 
 ## Derived conformance
+
+The `data` rules below apply to products and sums alike, including nullary
+variants such as `Bool::True` and `Bool::False`.
 
 These use the guarded rules of `docs/specs/objects/traits.md:821`, computed by the
 compiler and never written by hand. The `data` rules apply to every `data`, including
@@ -404,6 +417,9 @@ exception, and nothing else does.
 `data Point(x: Float, y: Float)` is therefore `Hash` but not `Eq`. A component of type
 `Any`, `Dynamic` or `any Error` blocks both, so such errors are not hash keys. A `data`
 with an `Account` component derives both, since `Account` does.
+
+`Zero` and `Default` are not vacuously satisfied by `Never`: their `Self.*`
+requirements need class-side witnesses (NEVER-VACUOUS-TRAIT).
 
 ## Supporting traits
 

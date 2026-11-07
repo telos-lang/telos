@@ -47,6 +47,12 @@ impl Selector {
     kind: SelectorKind,
     slots: PositionalPack<SelectorSlot>,
   ) -> Result<Selector, SelectorFormationError>
+  /// Canonical interned dictionary symbol for this exact selector.
+  native symbol -> Symbol
+  /// Named base, or None for subscript selectors.
+  const baseName -> Option<Symbol> {
+    match base { SelectorBase::Named(name) => Some(name); SelectorBase::Subscript => None }
+  }
   const arity -> Int { slots.count }
 }
 ```
@@ -121,6 +127,10 @@ impl SelectorPattern {
   on interned symbols. A `Selector` value is decoded only when reflected.
   `telos-common::Selector` stays the single encoder, and
   `encode ∘ decode = id`.
+- **SEL-SYMBOL-CANONICAL.** `selector.symbol` is exactly that canonical
+  encoded dictionary symbol; decoding it yields the same exact selector.
+- **SEL-BASE-NAME.** `baseName` returns the named base without conflating
+  subscript selectors with a fabricated Symbol.
 - **SEL-DERIVED-EQ.** Equality and hashing are derived from `data`. The native
   `==(_ other: Dynamic)` and `hash` are removed.
 - **SEL-STATIC.** `Selector` and `SelectorPattern` are structural static data.

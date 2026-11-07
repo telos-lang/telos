@@ -21,6 +21,9 @@ Any                                  answers the universal protocol
         ├── Tuple, Record, Pack      recognized products
         ├── Point, Rational …        product declarations
         └── Enum                     every sum root
+            ├── Bool
+            │   ├── Bool::True       variant classes; immediate representation permitted
+            │   └── Bool::False
             └── Option<T>
                 ├── Option::Some     variant classes
                 └── Option::None
@@ -140,6 +143,14 @@ native primitive class Data is Value {
 - **KERNEL-VALUE.** `Number`, `Int`, `Float`, `String` and `Symbol` stay
   `native primitive class` but sit under `Value`. Their state is opaque, so they
   fail DATA-MEMBERSHIP. This is the only exception to `class` meaning `Object`.
+- **TOWER-BOOL-SUM.** `Bool` is the closed two-variant value sum
+  `Bool::True | Bool::False` under `Enum`. The VM may preserve its immediate
+  boolean encoding; physical immediacy does not make it an Object or exempt it
+  from ordinary sum/Data semantics.
+- **TOWER-PRIVATE-SENTINEL.** The runtime's private Nil/uninitialized sentinel
+  is not a surface value and has no semantic position under `Any`, `Object`
+  or `Value`. A VM-only nil class/tag is representation metadata, not a source
+  type, class identity or trait-conformance target.
 
 | Declaration | Position |
 |---|---|
@@ -150,7 +161,14 @@ native primitive class Data is Value {
 | `Behavior`, `Class`, `Metaclass`, `Module`, `Package`, `Project`, `object` singletons | `Object` |
 | `Function`, `Fiber`, `Future`, resource handles | `Object` |
 | `Collection` and its subclasses | `Object` |
-| `Bool`, `Nil` | `Object`, unchanged |
+| `Bool` | `Enum` → `Data` → `Value` |
+| private VM Nil/uninitialized sentinel | outside the surface semantic tower |
+
+- **ANY-UNIVERSAL-SURFACE.** A routed member promised for every value is owned
+  by `Any`, not by the identity-bearing `Object` stratum. Protocol syntax
+  carries this routed base implicitly (PROT-ANY-BASE).
+- **OBJECT-IDENTITY-SURFACE.** A member owned specifically by `Object` must
+  depend on, or be valid under, Object's allocation/identity laws.
 
 The proposed `Object` surface splits as follows:
 
@@ -160,18 +178,21 @@ The proposed `Object` surface splits as follows:
 | `is`, `===` | `Any`, as `final intrinsic` facades with no runtime method (FIN-INTRINSIC, [final-members.md](final-members.md)) |
 | `class=(_)`, `identityHash`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
 | `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, [core-traits.md](core-traits.md)) |
-| `hash` | `Hash` (HASH-NOT-UNIVERSAL). It stays on `Any` until surfaces land. |
+| `hash` | `Hash` conformers only (HASH-NOT-UNIVERSAL); it is not part of the implicit `Any` base. |
 
 ## Proposed amendments if adopted
 
 - **TDR-0035.** `Any`, not `Object`, is the root class.
-- **`surfaces.md`.** The `data` row also includes members inherited through the
-  tower.
+- **`surfaces.md`.** Behavioral rows preserve the implicit routed `Any` base
+  (PROT-ANY-BASE); `data` also includes its non-universal inherited tower behavior.
 
 ## Implementation
 
 - `telos-core/src/universe/core_classes.rs`: create `Any`, `Value`, `Data` and
-  `Enum`. Re-parent `Object`, `Number`, `String` and `Symbol`.
+  `Enum`. Re-parent `Object`, `Number`, `String` and `Symbol`, and
+  place semantic `Bool` under `Enum` while retaining an immediate encoding
+  if desired. Keep the private Nil/uninitialized sentinel outside the surface
+  tower.
 - `telos-core/src/vm/data.rs:27`: product classes take `Data` as their parent.
 - `packages/universe/src/object/object.telos` and `typing/types.telos`: apply the
   surface split and the `Any` change. See
@@ -185,9 +206,6 @@ The proposed `Object` surface splits as follows:
 
 ## Open
 
-- **`Bool` as a sum.** Moving it under `Enum` with variants `True` and `False`
-  amends TDR-0004 and needs a check against the sacred-selector inliner
-  (TDR-0016).
 - **Immutable `native class` collections.** `Range` and `Bag` document themselves
   as immutable but sit under `Collection`.
 - **`Object#name`.** It collides with components that are named `name`, and

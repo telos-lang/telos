@@ -87,6 +87,9 @@ native class Raised {
 - The handler binds `e` at the matched type, or at `any Tr` for a trait. It can
   optionally bind the envelope too: `on(E) { e, raised -> … }`.
 - `any NetworkError <: any Error` follows from the supertrait rule.
+- Fatal VM failures are not `Error` values and do not construct `Raised`.
+  In particular MEMORY-HOST-OOM-FATAL terminates through the runtime fatal
+  path rather than attempting an ordinary catchable raise.
 
 ## `Result`
 
@@ -96,7 +99,25 @@ data Result<T, E> {
   Err(_ error: E)          // `Err`, not `Error`, so it can't collide with the trait
 }
 
+impl<T, E> Result<T, E> {
+  /// General extraction: any Err is represented as structured UnwrapError.
+  unwrap() -> T {
+    match self {
+      Result::Ok(v) => v
+      Result::Err(e) => UnwrapError::ErrResult(e, None).raise()
+    }
+  }
+
+  expect(_ note: String) -> T {
+    match self {
+      Result::Ok(v) => v
+      Result::Err(e) => UnwrapError::ErrResult(e, Some(note)).raise()
+    }
+  }
+}
+
 impl<T, E> Result<T, E> where E |= Error {
+  /// Direct error propagation for error-typed Results.
   get() -> T { match self { Result::Ok(v) => v; Result::Err(e) => e.raise() } }
 }
 
@@ -105,8 +126,10 @@ impl<T> Block<T> {
 }
 ```
 
-`E` is unconstrained on the type itself. Operations that need an error's
-meaning carry `where E |= Error`.
+`E` is unconstrained on the type itself. `unwrap` and `expect` therefore work
+for every error payload by raising `UnwrapError::ErrResult`; its `cause` chains
+payloads that themselves conform to `Error`. Operations that specifically use
+the payload's error meaning, such as `get`, carry `where E |= Error`.
 
 ## Core error types
 
@@ -249,7 +272,10 @@ impl Error for StreamError { message -> String { … } }
 
 1. Add `trait Error`, `final`, and `Result::Err`.
 2. Rename the native root class to `ErrorObject`, with
-   `impl Error for ErrorObject`. Existing subclasses keep working.
+   `impl Error for ErrorObject`. Trait conformance is not inherited:
+   every legacy subclass that remains raisable during migration receives its
+   own explicit `impl Error` (or is converted to its final `data` form)
+   before `raise`/`throw` adopt the trait bound.
 3. Move universe errors to `data` one module at a time, following the
    catalog and migration map in [core-errors.md](core-errors.md).
 4. Make `raise` and `throw` accept `AnyError`.

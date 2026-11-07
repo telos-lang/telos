@@ -92,6 +92,13 @@ protocol Mapper<T> { map<U>(_ f: (T) -> U) -> List<U> }  // generic routes allow
 - **PROT-NOT-CONFORMANCE.** A protocol relates to other types only through
   `<:`, never through `|=`. Trait conformance stays nominal and explicit.
 - **PROT-NO-FINAL.** Protocols can't mark entries `final`.
+- **PROT-ANY-BASE.** Every protocol surface has the same implicit routed
+  universal base declared by `Any`. Source protocol syntax omits these entries;
+  `exact protocol` closes only the extension tail beyond the base. Structural
+  row equality/subtyping and row operators preserve the base automatically.
+  Bodyless `is` and `===` remain outside rows (FIN-INTRINSIC-ABSENT).
+  Attenuation cannot remove the universal base, but universal operations cannot
+  manufacture call keys for omitted extension entries.
 
 ## L3: surfaces
 
@@ -121,12 +128,17 @@ intrinsic trait Protocol {
   intrinsic type Optional<P: SelectorPattern>: Type
   intrinsic type AllOptional: Type
   intrinsic type Exact: Type
-  /// Rebuild each interceptable route with F applied to its result or arguments, under
-  /// any generic binder. Final and sacred entries keep their routes (SURF-MAP-SKIPS).
+  /// Rebuild each interceptable extension route with F applied to its result or arguments,
+  /// under any generic binder. The implicit Any base, final and sacred entries keep their
+  /// routes (SURF-MAP-SKIPS).
   intrinsic type MapResults<F: Type -> Type>: Type
   intrinsic type MapArguments<F: Type -> Type>: Type
 }
 ```
+
+- **SURF-NEVER-NOT-BEHAVIORAL.** `Never` does not derive `Behavioral` and has
+  no `Surface`/`Associated` projection. Bottom subtyping is decided by
+  NEVER-BOTTOM-FIRST before surface decomposition; it never fabricates members.
 
 What `T::Surface` projects for each kind of type:
 
@@ -207,8 +219,9 @@ fixes which viewer each use takes, so that one question has one answer.
     an ordinary final entry (FIN-INTRINSIC-NATIVE).
 - **SURF-SACRED.** Whether an entry is sacred (non-routable) is decided by its
   selector alone, so sacred entries need no flag.
-- **SURF-MAP-SKIPS.** `MapResults` and `MapArguments` rebuild only entries
-  that are neither final nor sacred. All other entries keep their routes.
+- **SURF-MAP-SKIPS.** `MapResults` and `MapArguments` rebuild only extension
+  entries that are neither final nor sacred. The implicit `Any` base and all
+  final/sacred entries keep their routes.
 
 ## Subtyping
 
@@ -400,6 +413,8 @@ x.flush?()                                 // optional send; the result is Optio
 
 ## Invariants
 
+| PROT-ANY-BASE | every protocol row carries the same implicit routed Any base; exactness closes only the extension tail |
+| SURF-NEVER-NOT-BEHAVIORAL | Never has no behavioral surface; bottom subtyping is primitive |
 | ID | Statement |
 |---|---|
 | SURF-KIND | selector rows are their own kind; record-row laws hold for any key domain |

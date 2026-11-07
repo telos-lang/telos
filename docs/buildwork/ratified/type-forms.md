@@ -64,6 +64,36 @@ intrinsic type Never
 - **NEVER-NO-IMPL.** `impl Never` and `impl Tr for Never` are compile errors.
 - **NEVER-TYPE-VALUE.** In value position, `Never` is an intrinsic type value of static type
   `exact(Never) <: TestOf<Never>`, whose `admits` is always `false`.
+- **NEVER-BOTTOM-FIRST.** `Never <: T` is decided by the primitive bottom law
+  before nominal, protocol, surface or route decomposition. Thus
+  `Never <: P` holds for every well-formed protocol `P` without constructing
+  a surface for `Never`.
+- **NEVER-NO-SURFACE.** `Never` is not behavior-bearing and does not derive
+  `Behavioral`; `Never::Surface` and `Never::Associated` are not ordinary
+  projections.
+- **NEVER-NO-MEMBERS.** Bottom subtyping never derives `Responds`,
+  `Understands`, `Accepts`, `Applies`, a route or a runtime member for
+  `Never`.
+
+### Vacuous trait conformance
+
+`Never` remains illegal as a user `impl` target. The compiler may derive
+vacuous conformance only when the complete elaborated trait contract needs no
+type-level/class-side witness.
+
+- **NEVER-VACUOUS-TRAIT.** `Never |= Tr` is compiler-derived exactly when
+  `Tr` and every elaborated supertrait have no class-side requirement, no
+  associated type requiring a binding, and no associated/static value witness.
+  Instance-side requirements do not block derivation because no runtime
+  `Never` value exists.
+- **NEVER-VACUOUS-EVIDENCE.** This is compiler evidence, not a user impl or
+  fabricated runtime method table.
+- **NEVER-VACUOUS-NO-MEMBERS.** Vacuous conformance never adds entries to a
+  surface or makes a runtime receiver possible.
+
+For example, an instance-only `Hash` contract is eligible; `Zero` and
+`Default` are not because they require class-side values, and a trait with an
+associated `Output` binding is not eligible.
 
 The link to reflection is a law, not a definition (REIFY-BOTTOM,
 [reified-types.md](reified-types.md)).
@@ -159,11 +189,6 @@ These come from static reading, and nothing has been run.
 
 ## Open
 
-- **`Never::Surface`.** `Never <: P` holds for every protocol, and no finite row can represent
-  that, so surface relations need an explicit bottom case.
-- **`Never |= Tr`.** Unspecified. If an empty map is typed `Map<Never, V>`, KEY-HASH needs
-  `Never |= Hash`. The candidate is vacuous conformance to traits with no class-side
-  requirements, derived by the compiler. It excludes `Zero`, because `Never.zero` has no witness.
 - **Variance on trait parameters.** `any Narrow<Circle> <: any Narrow<Shape>` needs it.
   `TestOf<B>` is already covariant.
 - **`TestOf` and probe 06.** If REFL-TOTAL and REIFY-TYPETEST land, every ground type is testable,
@@ -180,6 +205,12 @@ These come from static reading, and nothing has been run.
 | FORM-DATA-STAYS | declarations with real cases or components stay `intrinsic data` |
 | META-REFINEMENT | `Meta<C>` holds class objects `k` with `instances(k) <: C` |
 | META-BEHAVIOR | `Meta<C> <: Behavior` |
+| NEVER-BOTTOM-FIRST | bottom subtyping is decided before surface/route decomposition |
+| NEVER-NO-SURFACE | Never is not Behavioral and has no Surface/Associated projection |
+| NEVER-NO-MEMBERS | bottom subtyping/conformance never fabricates runtime members |
+| NEVER-VACUOUS-TRAIT | compiler derives only witness-free vacuous trait conformances |
+| NEVER-VACUOUS-EVIDENCE | vacuous conformance is compiler evidence, not a user impl |
+| NEVER-VACUOUS-NO-MEMBERS | vacuous evidence never creates surface entries |
 | NEVER-INTRINSIC | `Never` is primitive, with no class, instances or members |
 | NEVER-NOT-ALIAS | `Never` isn't defined through another term |
 | NEVER-NO-IMPL | `Never` can't be an `impl` target |

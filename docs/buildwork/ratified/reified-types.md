@@ -21,6 +21,19 @@ subtype relation the checker uses, and never answers "unknown".
   construction, using the instantiation the checker resolved, explicit or
   inferred. They never change afterwards. A `None` built where
   `Option<Int>` is expected records `Option<Int>::None`.
+- **REIFY-EXACT-RECOVERABLE.** Every runtime value whose semantic type is
+  reified carries or reaches enough canonical runtime metadata to recover its
+  exact ground type without consulting the static reference through which the
+  value is viewed. Representation is category-specific: runtime class or
+  specialization descriptor, data/variant specialization, shared generic
+  environment, immediate-tag metadata, or another equivalent canonical form.
+- **REIFY-NO-UNIVERSAL-WORD.** Reified generics do not require one dedicated
+  machine word on every generic value.
+- **REIFY-SHARED-SPECIALIZATION.** Values of one exact specialization may share
+  an interned specialization descriptor/environment.
+- **REIFY-IMMEDIATE-SPECIALIZATION.** Immediate and nullary generic values
+  preserve their exact specialization without heap allocation merely because
+  they are generic.
 - **REIFY-CALLABLE.** Functions, closures, bound methods, families and
   `Proceed` carry their callable type, generic parameters included. A family's
   type may be a route set ([route-sets.md](route-sets.md)); a closure's never is.
@@ -29,13 +42,38 @@ subtype relation the checker uses, and never answers "unknown".
   `TypeDescriptor.reflect<T>()`.
 - **REIFY-EXISTENTIAL.** An `any Tr` value is the underlying value. Its
   reified type is that value's type; packing adds nothing.
-- **REIFY-INTERNED.** Every canonical descriptor representation is hash-consed
-  and receives a `TypeId`. Representation identity is therefore cheap.
-  Semantic type equivalence remains the shared type relation. In fragments
-  with complete canonicalization, equivalent types share one representation;
-  no broader equivalence is inferred solely from intern-node identity
-  (DESC-INTERN-REPRESENTATION, DESC-EQUIVALENCE-SEMANTIC,
+- **REIFY-INTERNED.** Canonical semantic type nodes are hash-consed within an
+  owning runtime type arena and may be addressed by compact `TypeId` handles.
+  A handle is meaningful only with its owner and is never rebound to another
+  semantic type while any live value, frame, descriptor or cache can observe
+  it. Materialized `TypeDescriptor` values denote those semantic nodes;
+  wrapper/allocation identity is not type identity. Semantic equivalence
+  remains the shared type relation (DESC-INTERN-REPRESENTATION,
+  DESC-EQUIVALENCE-SEMANTIC,
   [descriptor-canonicalization.md](descriptor-canonicalization.md)).
+
+
+## Runtime type identity and lifetime
+
+- **REIFY-ID-OWNER.** Every runtime `TypeId` belongs to an explicit canonical
+  type arena. A raw numeric identifier is not portable or meaningful without
+  that owner.
+- **REIFY-ID-NO-REUSE.** While a type handle is reachable from a live value,
+  frame, descriptor, dispatch product or cache, its arena never rebinds it to a
+  different semantic type.
+- **REIFY-DESCRIPTOR-WEAK.** Materialized descriptor wrappers may be weakly
+  cached, recreated or pre-materialized. Wrapper lifetime is not semantic type
+  lifetime.
+- **REIFY-INTERNER-BOUNDED.** Runtime-created canonical type nodes are governed
+  by managed resource policy. Unreferenced nodes/wrappers may be reclaimed;
+  a resource ceiling fails through managed resource exhaustion rather than
+  creating a process-global unbounded interner.
+- **REIFY-RELATION-CACHE.** Subtype/membership memoization is sparse, bounded
+  and evictable. A query may keep a local visited-pair set for termination or
+  coinduction; an optional shared hot cache changes only cost.
+- **REIFY-RELATION-WORLD.** A cached relation result that depends on effective
+  behavior, route sets or conditional applicability is world-scoped/guarded.
+  Authority-sensitive results also include their viewer under VIEW-KEY.
 
 ## Descriptors
 
@@ -103,10 +141,13 @@ and their bounds.
 
 - **REIFY-ONE-RELATION.** Runtime subtyping is the checker's subtype relation.
   That covers declared variance, rows, surfaces, unions, existentials,
-  callable types and exact variants. There is one implementation, shared by the
-  semantic crate and the VM. Results are memoized per `TypeId` pair, with a viewer when the
-  answer depends on one (VIEW-KEY, [surfaces.md](surfaces.md)). An answer reached while a
-  recursive assumption was open is never memoized (DERIVE-SCC-ATOMIC's rule, applied here).
+  callable types and exact variants. There is one implementation, shared by
+  the semantic crate and VM. Implementations may memoize canonical type-handle
+  pairs under REIFY-RELATION-CACHE; viewer-dependent answers use VIEW-KEY and
+  behavior-dependent answers use REIFY-RELATION-WORLD. Cache presence or
+  eviction never changes the relation. An answer reached while a recursive
+  assumption is open is never published to a shared cache
+  (DERIVE-SCC-ATOMIC's rule, applied here).
 - **REIFY-DECIDABLE.** On ground, normalized, regular descriptors, `<:` is total and decidable,
   given these four restrictions:
   - generic routes compare with equivalent bounds (ROUTE-EQUAL-BOUNDS);
@@ -169,10 +210,24 @@ and their bounds.
   is not a `List<Int>`. Use a checked conversion such as
   `List<Int>.from(_:)`. Nothing is re-typed implicitly.
 
-## Cost
 
-- A generic instance stores one extra word: its interned type-argument `TypeId`.
-  A non-generic instance's type is its class, so it stores nothing extra.
-- Inline caches for generic receivers key on the `TypeId`. For non-generic
-  receivers the class is the `TypeId`.
-- `<:` and membership results are memoized per `TypeId` pair (and viewer, VIEW-KEY).
+## Cost and representation freedom
+
+- Exact runtime type recovery is required (REIFY-EXACT-RECOVERABLE); a
+  universal per-value `TypeId` field is not.
+- Generic specialization metadata should be shared when possible. A runtime
+  representation stores a specialization descriptor/environment only where a
+  value category needs one.
+- Immediate and nullary generic representations remain legal when they retain
+  exact specialization (REIFY-IMMEDIATE-SPECIALIZATION).
+- Dispatch caches use exact dispatch/type identity however represented.
+  Ordinary non-conditional entries should key on behavior/class when exact
+  specialization is irrelevant; guarded behavior includes exact receiver type
+  (COND-CACHE-EXACT).
+- Relation caches follow REIFY-RELATION-CACHE and REIFY-RELATION-WORLD.
+
+Before freezing the runtime ABI, validate exact recovery for at least a nullary
+generic value such as `Option<Int>::None`, a payload variant, a generic
+Object instance, a closure/bound method with reified parameters, and a
+runtime-created structural type. The semantic requirement is exact recovery,
+not a prescribed object word.

@@ -96,11 +96,11 @@ native primitive class Family<P> is Function where P |= Protocol {
   native spec -> FamilySpec
 }
 
-/// Unbound, late-bound family over fragment P of S. Structural static data.
+/// Unbound, late-bound family over fragment P of S.
+/// Identity-bearing because it carries immutable creator-authority provenance.
 /// Covariant in P, contravariant in S.
-intrinsic data UnboundFamily<S, P> internal(spec: FamilySpec) where P |= Protocol
-
-impl<S, P> UnboundFamily<S, P> where P |= Protocol {
+native primitive class UnboundFamily<S, P> is Object where P |= Protocol {
+  native spec -> FamilySpec
   native bind(_ receiver: S) -> Family<P>
 }
 
@@ -133,6 +133,9 @@ literal `#render(_)` and the documentation convention `Shape#area`.
   There are no family-specific lookup semantics. Whatever ordinary sends
   observe, families observe too, including dev and REPL redefinition. Each
   activation captures the latest world (WORLD-FAMILY-LIVE).
+- **FAM-LIVE-WORLD.** A virtual Family activation is a fresh ordinary send and
+  captures the latest published world at that activation; possession of the
+  Family does not freeze an implementation.
 - **FAM-TYPED-NO-MISS.** Typed virtual activations never reach dNU. Declared
   classes are closed, and both `class=` and proto objects are monotone, so the
   fragment's entries always resolve to routes that are subtypes.
@@ -245,6 +248,9 @@ let bound = someClass.boundMethodFamily<Pick<Shape, #render(...)>>(matching: .Pa
   though it selects among frozen arms (ROUTE-SNAPSHOT). It calls the captured
   implementation, even on an instance of a subclass that overrides it. The captured
   arms and implementations remain fixed after publication (WORLD-FAMILY-SNAPSHOT).
+- **FAM-SNAPSHOT-WORLD.** A MethodFamily/BoundMethodFamily snapshot retains
+  the exact implementations and dispatch world captured at creation; later
+  publication never rewrites it.
 - **FAM-OWNER-BOUND.** In `MethodFamily<S, P>`, `S` is always a subtype of
   `owner`.
   - **Consequence:** `bind` and `methodFor` never check at runtime, since any
@@ -295,6 +301,13 @@ target method's own labels.
 
 ## Authority
 
+- **FAM-AUTHORITY-STATE.** A value carrying family invocation authority is an
+  identity-bearing capability object, never structural `data` with hidden
+  provenance. In particular `UnboundFamily` is an Object even though its
+  `spec` is structural/static. Structural equality can therefore never make
+  values with different provenance observationally equal.
+
+
 - **FAM-AUTHORITY-CAPTURED.** A family carries hidden, immutable provenance
   for the authority under which its fragment was acquired. Activation uses
   that captured authority, so typed activation cannot raise `AccessError`.
@@ -325,6 +338,7 @@ related family types are not parameterized by module authority.
 
 | ID | Statement |
 |---|---|
+| FAM-AUTHORITY-STATE | authority-bearing family values are identity capabilities; structural data never hides provenance |
 | FAM-NO-SEARCH | typed families never pattern-match at runtime |
 | FAM-DEVIRT | exact receiver types, final entries and constant families bind directly |
 | FAM-STATIC | families with static receiver and spec are constants; const routes evaluate at compile time |
@@ -343,6 +357,8 @@ related family types are not parameterized by module authority.
 | BEH-SHIFT-AUTHORITY | `>>` results carry the writing module's authority |
 | FAM-SPEC-UNIFORM | `>>` always returns `MethodFamily`; exact selectors give one-entry families |
 | FAM-SNAPSHOT-EFFECTIVE | snapshots capture effective implementations as seen from the owner |
+| FAM-SNAPSHOT-WORLD | snapshot families retain captured implementations/world across later publication |
+| FAM-LIVE-WORLD | each virtual Family activation is a fresh latest-world ordinary send |
 | FAM-SNAPSHOT-FROZEN | exact families never dispatch on the receiver's class |
 | FAM-OWNER-BOUND | `S <: owner` in `MethodFamily<S, P>`; established at construction, so `bind` never checks; it bounds receivers, and routes come from `P` |
 | FAM-VARIANCE | families are covariant in the fragment and contravariant in the unbound receiver type |
