@@ -59,7 +59,7 @@ to expose their shape normally.
   [surfaces.md](surfaces.md) apply to named components only, because variadic entries
   have no selectors. Label collisions with members stay with probe 05. The tower adds
   no exposure: `Data` declares no new selector, and these types don't inherit
-  `Enum#variant`.
+  `SumData#variant`.
 - **RECORD-CANONICAL-ORDER.** `keyAt`, `labelAt`, iteration and rendering use
   canonical `FieldKey` order. Otherwise two records that are `===` could be told
   apart by `keyAt(0)`, breaking VALUE-EGAL. Field expressions still evaluate in source

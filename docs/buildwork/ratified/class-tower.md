@@ -1,6 +1,6 @@
 # Class tower
 
-Status: ratified within the future proposal on 2026-11-05. Proposes amendments
+Status: ratified within the future proposal on 2026-11-05, revised 2026-11-07. Proposes amendments
 to TDR-0035 (the root class) and TDR-0080 §1 (the category table). Built on by
 [sums-and-variants.md](sums-and-variants.md) and
 [recognized-products.md](recognized-products.md).
@@ -20,7 +20,7 @@ Any                                  answers the universal protocol
     └── Data                         state is exactly the declared components
         ├── Tuple, Record, Pack      recognized products
         ├── Point, Rational …        product declarations
-        └── Enum                     every sum root
+        └── SumData                     every sum root
             ├── Bool
             │   ├── Bool::True       variant classes; immediate representation permitted
             │   └── Bool::False
@@ -57,8 +57,8 @@ Any                                  answers the universal protocol
   honor. An identity class under a value would break its closed state. Traits
   share behavior across strata.
 - **TOWER-IMPLICIT.** Declarations never name these roots. `class` defaults to
-  `Object`, product `data` sits under `Data`, and sum `data` sits under `Enum`.
-  `data` takes no `is`. `Value`, `Data` and `Enum` have no source subclasses:
+  `Object`, product `data` sits under `Data`, and sum `data` sits under `SumData`.
+  `data` takes no `is`. `Value`, `Data` and `SumData` have no source subclasses:
   the compiler parents them.
 - **TOWER-DEPTH.** A variant class is at most five edges below `Any`, so subtype
   tests in the Value stratum use a constant-size display.
@@ -66,7 +66,7 @@ Any                                  answers the universal protocol
 Classes are objects, so every metaclass chain reaches `Object` through `Class`:
 
 ```text
-Option class → Enum class → Data class → Value class → Any class → Class → Behavior → Object → Any
+Option class → SumData class → Data class → Value class → Any class → Class → Behavior → Object → Any
 Account class →                         Object class → Any class → Class → Behavior → Object → Any
 ```
 
@@ -144,7 +144,7 @@ native primitive class Data is Value {
   `native primitive class` but sit under `Value`. Their state is opaque, so they
   fail DATA-MEMBERSHIP. This is the only exception to `class` meaning `Object`.
 - **TOWER-BOOL-SUM.** `Bool` is the closed two-variant value sum
-  `Bool::True | Bool::False` under `Enum`. The VM may preserve its immediate
+  `Bool::True | Bool::False` under `SumData`. The VM may preserve its immediate
   boolean encoding; physical immediacy does not make it an Object or exempt it
   from ordinary sum/Data semantics.
 - **TOWER-PRIVATE-SENTINEL.** The runtime's private Nil/uninitialized sentinel
@@ -157,11 +157,11 @@ native primitive class Data is Value {
 | `Number`, `Int`, `Float`, `String`, `Symbol` | `Value` |
 | `Tuple`, `Record`, `Pack`, and so `Unit` | `Data` |
 | Product `data`, including descriptors and errors | `Data` |
-| Sum `data`, including `Option`, `Result` and `Ordering` | `Enum` |
+| Sum `data`, including `Option`, `Result` and `Ordering` | `SumData` |
 | `Behavior`, `Class`, `Metaclass`, `Module`, `Package`, `Project`, `object` singletons | `Object` |
 | `Function`, `Fiber`, `Future`, resource handles | `Object` |
 | `Collection` and its subclasses | `Object` |
-| `Bool` | `Enum` → `Data` → `Value` |
+| `Bool` | `SumData` → `Data` → `Value` |
 | private VM Nil/uninitialized sentinel | outside the surface semantic tower |
 
 - **ANY-UNIVERSAL-SURFACE.** A routed member promised for every value is owned
@@ -194,8 +194,8 @@ The proposed `Object` surface splits as follows:
 ## Implementation
 
 - `telos-core/src/universe/core_classes.rs`: create `Any`, `Value`, `Data` and
-  `Enum`. Re-parent `Object`, `Number`, `String` and `Symbol`, and
-  place semantic `Bool` under `Enum` while retaining an immediate encoding
+  `SumData`. Re-parent `Object`, `Number`, `String` and `Symbol`, and
+  place semantic `Bool` under `SumData` while retaining an immediate encoding
   if desired. Keep the private Nil/uninitialized sentinel outside the surface
   tower.
 - `telos-core/src/vm/data.rs:27`: product classes take `Data` as their parent.
