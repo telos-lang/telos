@@ -838,10 +838,10 @@ impl BehaviorMember {
 pub enum ImplKind {
     /// An inherent implementation fragment (`impl Type { ... }`).
     Inherent,
-    /// An explicit conformance declaration (`impl TraitRef for Target { ... }`).
+    /// Explicit conformance declarations (`impl TraitRef + TraitRef for Target { ... }`).
     Conformance {
-        /// The trait reference as written on the left of `for`.
-        trait_ref: TypeAnnotation,
+        /// The trait references as written on the left of `for`, in source order.
+        trait_refs: Vec<TypeAnnotation>,
         /// The source span of the `for` keyword.
         for_range: SourceRange,
     },
@@ -1082,6 +1082,13 @@ pub enum TypeAnnotationExpr {
     },
     /// Unit type `()`.
     Unit { range: SourceRange },
+    /// Dispatchable existential trait type (e.g. `any Error`, `any Iterator<Item = Int>`).
+    Existential {
+        /// The trait requirement the existential packs, with any associated bindings.
+        trait_ref: Box<TraitRequirementSyntax>,
+        /// Range covering the `any` keyword and the trait requirement.
+        range: SourceRange,
+    },
     /// Owner-relative type `Self`.
     SelfType { range: SourceRange },
     /// Contextual associated-type projection (e.g. `Self::Item`).
@@ -1790,7 +1797,7 @@ impl ClassMember {
             ClassMember::Getter(g) => g.side == MemberSideSyntax::Class,
             ClassMember::Setter(s) => s.side == MemberSideSyntax::Class,
             ClassMember::Delegation(_) => false,
-            ClassMember::Index(_) => false,
+            ClassMember::Index(index) => index.side == MemberSideSyntax::Class,
             ClassMember::Field(f) => f.side == MemberSideSyntax::Class,
             ClassMember::StoredProperty(p) => p.side == MemberSideSyntax::Class,
             ClassMember::TypeMember(_) => false,

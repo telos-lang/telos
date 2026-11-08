@@ -372,6 +372,17 @@ impl<'store> PortableIdentity<'store> {
                 40u8.hash(&mut hasher);
                 self.static_value(*value).hash(&mut hasher);
             }
+            TypeData::Existential { trait_ref, associated } => {
+                42u8.hash(&mut hasher);
+                self.trait_ref(trait_ref).hash(&mut hasher);
+                sequence(associated.iter().map(|(requirement, ty)| {
+                    let mut pair = StableHasher::new();
+                    requirement.hash(&mut pair);
+                    self.ty(*ty).hash(&mut pair);
+                    pair.finish()
+                }))
+                .hash(&mut hasher);
+            }
             TypeData::StaticData(term) => {
                 27u8.hash(&mut hasher);
                 self.algebraic_static_term(term).hash(&mut hasher);
@@ -1805,6 +1816,7 @@ pub(crate) fn witness_plan_identity_uncached(plan: &ConformanceWitnessPlan, stor
 
 fn witness_plan_identity_with(plan: &ConformanceWitnessPlan, identity: &PortableIdentity<'_>) -> ProductFingerprint {
     let ConformanceWitnessPlan {
+        head_id,
         impl_id,
         source_module,
         target_template,
@@ -1819,6 +1831,7 @@ fn witness_plan_identity_with(plan: &ConformanceWitnessPlan, identity: &Portable
         diagnostics: _,
     } = plan;
     let mut hasher = StableHasher::new();
+    head_id.hash(&mut hasher);
     impl_id.hash(&mut hasher);
     source_module.hash(&mut hasher);
     identity.ty(*target_template).hash(&mut hasher);
@@ -1898,6 +1911,7 @@ pub(crate) fn derived_rule_identity_uncached(rule: &DerivedConformanceRule, stor
 
 fn derived_rule_identity_with_identity(rule: &DerivedConformanceRule, identity: &PortableIdentity<'_>) -> ProductFingerprint {
     let DerivedConformanceRule {
+        head_id: _,
         impl_id: _,
         source_module: _,
         target_parameter,

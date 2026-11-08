@@ -13,7 +13,7 @@ use super::identity::StableOwnerCatalog;
 use super::trait_import::ImportedTraitAuthority;
 use super::type_import::ReconstructedTypeGraph;
 use super::witness_import::ImportedWitnessPlanPreflight;
-use crate::identity::ImplId;
+use crate::identity::ConformanceHeadId;
 use telos_compiler_artifact::semantic::world::DerivedConformanceRuleRecordV1;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
@@ -44,9 +44,9 @@ impl ImportedDerivedConformanceAuthority {
     }
 
     #[allow(dead_code, reason = "ARTF001 T4 publishes relocated derived-conformance rules with the semantic snapshot")]
-    pub(crate) fn get(&self, implementation: &ImplId) -> Option<&ImportedDerivedConformanceRuleRecord> {
+    pub(crate) fn get(&self, implementation: &ConformanceHeadId) -> Option<&ImportedDerivedConformanceRuleRecord> {
         self.records
-            .binary_search_by(|record| record.rule.impl_id.cmp(implementation))
+            .binary_search_by(|record| record.rule.head_id.cmp(implementation))
             .ok()
             .map(|index| &self.records[index])
     }
@@ -97,8 +97,8 @@ pub(crate) fn reconstruct_derived_conformance_authority(
         imported.push(ImportedDerivedConformanceRuleRecord { rule, conformance_evidence });
     }
 
-    imported.sort_by(|left, right| left.rule.impl_id.cmp(&right.rule.impl_id));
-    if imported.windows(2).any(|pair| pair[0].rule.impl_id == pair[1].rule.impl_id) {
+    imported.sort_by(|left, right| left.rule.head_id.cmp(&right.rule.head_id));
+    if imported.windows(2).any(|pair| pair[0].rule.head_id == pair[1].rule.head_id) {
         return Err(invalid("derived conformance rule is duplicated after stable-owner relocation"));
     }
 

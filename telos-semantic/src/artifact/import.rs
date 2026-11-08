@@ -1881,7 +1881,7 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
 struct CallableEvidenceImporter<'a> {
     relocation: &'a TypeRelocation,
     store: &'a TypeStore,
-    source_plan_fingerprints: &'a [(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &'a [(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     allocations: &'a mut AllocationBudget,
     states: Vec<CallableEvidenceImportState>,
     max_depth: usize,
@@ -1892,7 +1892,7 @@ impl<'a> CallableEvidenceImporter<'a> {
         evidence_count: usize,
         relocation: &'a TypeRelocation,
         store: &'a TypeStore,
-        source_plan_fingerprints: &'a [(crate::identity::ImplId, crate::db::ProductFingerprint)],
+        source_plan_fingerprints: &'a [(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
         allocations: &'a mut AllocationBudget,
         max_depth: usize,
     ) -> Result<Self, ArtifactError> {
@@ -2018,11 +2018,15 @@ impl<'a> CallableEvidenceImporter<'a> {
 
         let mut diagnostic_previous_observed = telos_type_meta::allocation::current_observed_bytes().unwrap_or(0);
         let mut diagnostic_previous_ledger = self.allocations.requested();
-        let source_impl = import_stable_impl_with_allocation_budget(&evidence.source_impl, self.allocations)?;
+        let source_head = crate::identity::ConformanceHeadId::new(
+            import_stable_impl_with_allocation_budget(&evidence.source_head.source_impl, self.allocations)?,
+            evidence.source_head.index,
+        );
+        let source_impl = source_head.source_impl.clone_with_allocation_budget(self.allocations).map_err(allocation_error)?;
         let source_plan_fingerprint = self
             .source_plan_fingerprints
             .iter()
-            .find(|(impl_id, _)| impl_id == &source_impl)
+            .find(|(head_id, _)| head_id == &source_head)
             .map(|(_, fingerprint)| *fingerprint)
             .ok_or_else(|| referential("callable Exact conformance evidence has no reconstructed source witness plan"))?;
         let exact_target = self.relocation.ty(evidence.exact_target)?;
@@ -2123,6 +2127,7 @@ impl<'a> CallableEvidenceImporter<'a> {
         );
         record_callable_import_allocation_diagnostic_stage(35, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let evidence = crate::impls::ConformanceEvidence::from_frozen_parts(
+            source_head,
             source_impl,
             exact_target,
             exact_trait_ref,
@@ -2279,7 +2284,7 @@ pub(crate) fn import_callable_call_specializations(
     evidence_nodes: &[telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1],
     relocation: &TypeRelocation,
     store: &TypeStore,
-    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     allocations: &mut AllocationBudget,
     max_depth: usize,
 ) -> Result<Vec<(u32, crate::checker::analysis::CallSpecialization)>, ArtifactError> {
@@ -2501,7 +2506,8 @@ pub(crate) fn import_callable_expression_dispatch_authority(
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
     store: &TypeStore,
-    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
+    trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
     allocations: &mut AllocationBudget,
     max_depth: usize,
 ) -> Result<Vec<ImportedCallableExpressionDispatchAuthority>, ArtifactError> {
@@ -2555,11 +2561,48 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                         conformance,
                         requirement,
                         signature,
-                    } => crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
-                        conformance: import_generic_conformance_key_with_allocation_budget(conformance, relocation, importer.allocations)?,
-                        requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
-                        signature: import_callable_signature(signature, relocation, store, importer.allocations)?,
-                    }),
+                    } => {
+                        let conformance = import_generic_conformance_key_with_allocation_budget(conformance, relocation, importer.allocations)?;
+                        let requirement = import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?;
+                        if let Some(surfaces) = trait_surfaces {
+                            match surfaces.get(&conformance.trait_ref.declaration) {
+                                Some(surface) => {
+                                    if !surface.members.contains_key(&requirement) {
+                                        return Err(referential("assumed trait dispatch requirement is not in the trait's surface"));
+                                    }
+                                }
+                                None => return Err(referential("assumed trait dispatch unknown trait surface")),
+                            }
+                        }
+                        crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
+                            conformance,
+                            requirement,
+                            signature: import_callable_signature(signature, relocation, store, importer.allocations)?,
+                        })
+                    }
+                    PortableTraitDispatch::Existential {
+                        trait_ref,
+                        requirement,
+                        signature,
+                    } => {
+                        let trait_ref = import_trait_ref_identity(trait_ref, relocation, importer.allocations)?;
+                        let requirement = import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?;
+                        if let Some(surfaces) = trait_surfaces {
+                            match surfaces.get(&trait_ref.declaration) {
+                                Some(surface) => {
+                                    if !surface.members.contains_key(&requirement) {
+                                        return Err(referential("existential trait dispatch requirement is not in the trait's surface"));
+                                    }
+                                }
+                                None => return Err(referential("existential trait dispatch unknown trait surface")),
+                            }
+                        }
+                        crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
+                            trait_ref,
+                            requirement,
+                            signature: import_callable_signature(signature, relocation, store, importer.allocations)?,
+                        })
+                    }
                     PortableTraitDispatch::Evidenced { selection } => {
                         let evidence = importer.evidence(&record.conformance_evidence, selection.evidence, 0)?;
                         let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint_uncached(&evidence, importer.store);
@@ -2574,10 +2617,24 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                             ));
                         }
                         let requirement_targets = import_analysis_map(targets, importer.allocations, "trait dispatch requirement targets are not canonical")?;
-                        let source_impl = import_stable_impl_with_allocation_budget(&selection.source_impl, importer.allocations)?;
+                        let source_head = crate::identity::ConformanceHeadId::new(
+                            import_stable_impl_with_allocation_budget(&selection.source_head.source_impl, importer.allocations)?,
+                            selection.source_head.index,
+                        );
+                        let source_impl = source_head.source_impl.clone_with_allocation_budget(importer.allocations).map_err(allocation_error)?;
                         let exact_target = relocation.ty(selection.exact_target)?;
                         let exact_trait_ref = import_trait_ref_identity(&selection.exact_trait_ref, relocation, importer.allocations)?;
                         let requirement = import_callable_requirement_identity_with_allocation_budget(&selection.requirement, importer.allocations)?;
+                        if let Some(surfaces) = trait_surfaces {
+                            match surfaces.get(&exact_trait_ref.declaration) {
+                                Some(surface) => {
+                                    if !surface.members.contains_key(&requirement) {
+                                        return Err(referential("evidenced trait dispatch requirement is not in the trait's surface"));
+                                    }
+                                }
+                                None => return Err(referential("evidenced trait dispatch unknown trait surface")),
+                            }
+                        }
                         let callable = selection
                             .callable
                             .as_ref()
@@ -2587,6 +2644,7 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                         let sel_res = import_callable_requirement_selection(&selection.selection, &record.conformance_evidence, &mut importer, 0)?;
                         crate::trait_dispatch::TraitDispatchSite::Evidenced(crate::trait_dispatch::TraitDispatchSelection {
                             source_impl,
+                            source_head,
                             exact_target,
                             exact_trait_ref,
                             requirement,
@@ -2683,11 +2741,17 @@ fn import_callable_trait_dispatch_candidate(
             evidence_fingerprint: crate::db::ProductFingerprint::new(*evidence_fingerprint),
         },
     };
+    let source_head = crate::identity::ConformanceHeadId::new(
+        import_stable_impl_with_allocation_budget(&candidate.source_head.source_impl, importer.allocations)?,
+        candidate.source_head.index,
+    );
+    let source_impl = source_head.source_impl.clone_with_allocation_budget(importer.allocations).map_err(allocation_error)?;
     Ok(crate::trait_dispatch::TraitEvidencedMemberCandidate {
         exact_target: importer.relocation.ty(candidate.exact_target)?,
         exact_trait_ref: import_trait_ref_identity(&candidate.exact_trait_ref, importer.relocation, importer.allocations)?,
         requirement: import_callable_requirement_identity_with_allocation_budget(&candidate.requirement, importer.allocations)?,
-        source_impl: import_stable_impl_with_allocation_budget(&candidate.source_impl, importer.allocations)?,
+        source_impl,
+        source_head,
         evidence,
         evidence_fingerprint,
         selection: import_callable_requirement_selection(&candidate.selection, evidence_nodes, importer, 0)?,
@@ -3210,7 +3274,11 @@ fn import_callable_derived_conformance_rule(
     if depth > importer.max_depth {
         return Err(referential("callable derived-rule evidence nesting limit exceeded"));
     }
-    let impl_id = import_stable_impl_with_allocation_budget(&rule.impl_id, importer.allocations)?;
+    let head_id = crate::identity::ConformanceHeadId::new(
+        import_stable_impl_with_allocation_budget(&rule.head_id.source_impl, importer.allocations)?,
+        rule.head_id.index,
+    );
+    let impl_id = head_id.source_impl.clone_with_allocation_budget(importer.allocations).map_err(allocation_error)?;
     let source_module = import_stable_module_with_allocation_budget(&rule.source_module, importer.allocations)?;
     let target_parameter = importer.relocation.parameter(rule.target_parameter)?;
     let target_template = importer.relocation.ty(rule.target_template)?;
@@ -3261,6 +3329,7 @@ fn import_callable_derived_conformance_rule(
     let requirements = import_analysis_map(requirements, importer.allocations, "derived rule requirements are not canonical")?;
 
     Ok(crate::derived_conformance::DerivedConformanceRule::from_frozen_parts(
+        head_id,
         impl_id,
         source_module,
         target_parameter,
@@ -3279,7 +3348,7 @@ fn import_derived_conformance_rule_record(
     record: &telos_compiler_artifact::semantic::world::DerivedConformanceRuleRecordV1,
     relocation: &TypeRelocation,
     store: &TypeStore,
-    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     allocations: &mut AllocationBudget,
     max_depth: usize,
 ) -> Result<crate::derived_conformance::DerivedConformanceRule, ArtifactError> {
@@ -3786,8 +3855,8 @@ fn import_callable_signature(
         flow: flow,
         lifecycle,
         static_call_contract: import_static_call_contract(&record.static_call_contract),
-        is_final: false,
-        is_intrinsic: matches!(implementation, telos_common::modifier::ImplementationKind::Intrinsic),
+        is_final: record.is_final,
+        is_intrinsic: record.is_intrinsic,
     })
 }
 
@@ -4203,8 +4272,15 @@ fn import_static_semantic_dependency(
         Portable::DeclarationSurface { owner } => Dependency::DeclarationSurface(import_stable_declaration_with_allocation_budget(owner, allocations)?),
         Portable::TraitSurface { owner } => Dependency::TraitSurface(import_stable_declaration_with_allocation_budget(owner, allocations)?),
         Portable::ConformanceDispatch { implementation } => {
-            Dependency::ConformanceDispatch(import_stable_impl_with_allocation_budget(implementation, allocations)?)
+            Dependency::ConformanceDispatch(crate::identity::ConformanceHeadId::new(
+                import_stable_impl_with_allocation_budget(implementation, allocations)?,
+                0,
+            ))
         }
+        Portable::ConformanceHeadDispatch { head } => Dependency::ConformanceDispatch(crate::identity::ConformanceHeadId::new(
+            import_stable_impl_with_allocation_budget(&head.source_impl, allocations)?,
+            head.index,
+        )),
         Portable::TraitDispatchBucket { target, selector, side } => {
             let target_family = match target {
                 ConformanceTargetV1::Declaration { declaration } => {
@@ -5220,8 +5296,14 @@ fn import_callable_trait_selection(
         ));
     }
     let requirement_targets = import_analysis_map(targets, importer.allocations, "trait dispatch requirement targets are not canonical")?;
+    let source_head = crate::identity::ConformanceHeadId::new(
+        import_stable_impl_with_allocation_budget(&selection.source_head.source_impl, importer.allocations)?,
+        selection.source_head.index,
+    );
+    let source_impl = source_head.source_impl.clone_with_allocation_budget(importer.allocations).map_err(allocation_error)?;
     Ok(crate::trait_dispatch::TraitDispatchSelection {
-        source_impl: import_stable_impl_with_allocation_budget(&selection.source_impl, importer.allocations)?,
+        source_impl,
+        source_head,
         exact_target: importer.relocation.ty(selection.exact_target)?,
         exact_trait_ref: import_trait_ref_identity(&selection.exact_trait_ref, importer.relocation, importer.allocations)?,
         requirement: import_callable_requirement_identity_with_allocation_budget(&selection.requirement, importer.allocations)?,
@@ -5269,6 +5351,7 @@ pub(super) struct ImportedCallableResolutionAuthority {
     pub(super) positional_expansions: Arc<crate::checker::analysis::PositionalExpansionIterationResolutionIndex>,
     pub(super) known_invalid_positional_expansions: Arc<crate::checker::analysis::KnownInvalidPositionalExpansionIndex>,
     type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
+    existential_coercions: Arc<crate::checker::existential_coercion::ExistentialCoercionIndex>,
     sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
     associated_resolutions: Arc<crate::checker::associated::AssociatedResolutionIndex>,
     callable_reference_resolutions: Arc<crate::checker::associated::CallableReferenceResolutionIndex>,
@@ -5345,7 +5428,7 @@ pub(super) fn import_callable_resolution_authority(
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
     store: &TypeStore,
-    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedCallableResolutionAuthority, ArtifactError> {
@@ -5461,6 +5544,24 @@ pub(super) fn import_callable_resolution_authority(
     }
     let type_tests = import_analysis_map(tests, importer.allocations, "callable type tests are not canonical")?;
     let type_tests = importer.allocations.arc(type_tests).map_err(allocation_error)?;
+    let mut coercions = importer.allocations.vector(record.existential_coercions.len()).map_err(allocation_error)?;
+    for coercion in &record.existential_coercions {
+        let source_range = import_callable_range(&coercion.source_range)?;
+        coercions.push((
+            source_range,
+            crate::checker::existential_coercion::ExistentialCoercionAnalysis {
+                source_range,
+                subject_type: relocation.ty(coercion.subject_type)?,
+                target_type: relocation.ty(coercion.target_type)?,
+                kind: match coercion.kind {
+                    wire::CallableExistentialCoercionKindV1::Pack => crate::checker::existential_coercion::ExistentialCoercionKind::Pack,
+                    wire::CallableExistentialCoercionKindV1::Upcast => crate::checker::existential_coercion::ExistentialCoercionKind::Upcast,
+                },
+            },
+        ));
+    }
+    let existential_coercions = import_analysis_map(coercions, importer.allocations, "callable existential coercions are not canonical")?;
+    let existential_coercions = importer.allocations.arc(existential_coercions).map_err(allocation_error)?;
     record_callable_import_allocation_diagnostic_stage(24, importer.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
 
     let mut literals = importer.allocations.vector(record.sequence_literals.len()).map_err(allocation_error)?;
@@ -5629,6 +5730,7 @@ pub(super) fn import_callable_resolution_authority(
         positional_expansions,
         known_invalid_positional_expansions,
         type_tests,
+        existential_coercions,
         sequence_literals,
         associated_resolutions,
         callable_reference_resolutions,
@@ -5905,9 +6007,10 @@ pub(super) fn import_callable_analysis_records(
     records: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2],
     relocation: &TypeRelocation,
     store: &TypeStore,
-    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     import_phase_products: &impl telos_modules::linker::ModuleImportPhaseProductLookup,
+    trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<
@@ -5967,6 +6070,7 @@ pub(super) fn import_callable_analysis_records(
             relocation,
             store,
             source_plan_fingerprints,
+            trait_surfaces,
             &mut child,
             limits.max_recursion_depth,
         )?;
@@ -6112,6 +6216,7 @@ pub(super) fn import_callable_analysis_records(
             positional_expansions: resolutions.positional_expansions,
             known_invalid_positional_expansions: resolutions.known_invalid_positional_expansions,
             type_tests: resolutions.type_tests,
+            existential_coercions: resolutions.existential_coercions,
             // Reachability is source-only evidence; artifacts carry none.
             unreachable_statements: Default::default(),
             proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
@@ -6167,7 +6272,7 @@ fn import_static_callable_body_records(
     static_relocation: &StaticRelocation,
     type_relocation: &TypeRelocation,
     store: &TypeStore,
-    source_plan_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     callable_analyses: &crate::checker::analysis::CallableAnalysisTable,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
@@ -6886,7 +6991,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
     projects: &telos_modules::ProjectUniverse,
     receiving_type_store: &mut TypeStore,
     receiving_static_values: &mut StaticValueStore,
-    upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
@@ -6913,7 +7018,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
     projects: &telos_modules::ProjectUniverse,
     receiving_type_store: &mut TypeStore,
     receiving_static_values: &mut StaticValueStore,
-    upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     upstream_static_contracts: &dyn StaticValueContractLookup,
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
@@ -6990,7 +7095,7 @@ fn validate_and_import_semantic_world_inner(
     projects: Option<&telos_modules::ProjectUniverse>,
     receiving_type_store: Option<&mut TypeStore>,
     receiving_static_values: Option<&mut StaticValueStore>,
-    upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     upstream_static_contracts: &dyn StaticValueContractLookup,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
@@ -7017,7 +7122,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     projects: Option<&telos_modules::ProjectUniverse>,
     mut receiving_type_store: Option<&mut TypeStore>,
     mut receiving_static_values: Option<&mut StaticValueStore>,
-    upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     upstream_static_contracts: &dyn StaticValueContractLookup,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
@@ -7184,12 +7289,25 @@ fn validate_and_import_semantic_world_inner_scoped(
         } else {
             None
         };
+        let mut direct_supertraits = allocations.vector::<crate::traits::TraitRef>(rec.direct_supertraits.len()).map_err(allocation_error)?;
+        for edge in &rec.direct_supertraits {
+            direct_supertraits.push(import_trait_ref_identity(edge, &type_relocation, allocations)?);
+        }
+        let direct_supertraits = allocations.boxed_slice(direct_supertraits).map_err(allocation_error)?;
+        let mut transitive_supertraits = allocations
+            .vector::<crate::traits::TraitRef>(rec.transitive_supertraits.len())
+            .map_err(allocation_error)?;
+        for application in &rec.transitive_supertraits {
+            transitive_supertraits.push(import_trait_ref_identity(application, &type_relocation, allocations)?);
+        }
+        let transitive_supertraits = allocations.boxed_slice(transitive_supertraits).map_err(allocation_error)?;
+        let reaches = |owner: &DeclarationId| owner == &decl || transitive_supertraits.iter().any(|parent| &parent.declaration == owner);
         let mut associated_entries = allocations
             .vector::<(crate::traits::AssociatedTypeRequirementId, crate::traits::TraitAssociatedTypeRequirement)>(rec.associated_types.len())
             .map_err(allocation_error)?;
         for associated in &rec.associated_types {
             let owner = import_stable_declaration_with_allocation_budget(&associated.requirement.owner, allocations)?;
-            if owner != decl {
+            if !reaches(&owner) {
                 return Err(referential("trait associated-type owner does not match its surface"));
             }
             let requirement = crate::traits::AssociatedTypeRequirementId::new(owner, associated.requirement.index);
@@ -7224,7 +7342,40 @@ fn validate_and_import_semantic_world_inner_scoped(
                 selector: import_stable_selector_with_allocation_budget(&member.requirement.selector, allocations)?,
                 side,
             };
-            if requirement.owner != decl
+            let origin = match &member.origin {
+                telos_compiler_artifact::semantic::world::TraitRequirementOriginV1::Declared => crate::traits::TraitRequirementOrigin::Declared,
+                telos_compiler_artifact::semantic::world::TraitRequirementOriginV1::Inherited { application, additional } => {
+                    let application = import_trait_ref_identity(application, &type_relocation, allocations)?;
+                    let mut contracts = allocations
+                        .vector::<crate::traits::InheritedRequirementContract>(additional.len())
+                        .map_err(allocation_error)?;
+                    for contract in additional {
+                        contracts.push(crate::traits::InheritedRequirementContract {
+                            application: import_trait_ref_identity(&contract.application, &type_relocation, allocations)?,
+                            signature: import_callable_signature(&contract.signature, &type_relocation, &type_store, allocations)?,
+                        });
+                    }
+                    let additional = allocations.boxed_slice(contracts).map_err(allocation_error)?;
+                    crate::traits::TraitRequirementOrigin::Inherited(
+                        allocations
+                            .boxed(crate::traits::InheritedRequirementOrigin { application, additional })
+                            .map_err(allocation_error)?,
+                    )
+                }
+            };
+            let owner_matches_origin = match origin.inherited() {
+                None => requirement.owner == decl,
+                Some(inherited) => {
+                    requirement.owner != decl
+                        && inherited.application.declaration == requirement.owner
+                        && transitive_supertraits.contains(&inherited.application)
+                        && inherited
+                            .additional
+                            .iter()
+                            .all(|contract| contract.application.declaration == requirement.owner && transitive_supertraits.contains(&contract.application))
+                }
+            };
+            if !owner_matches_origin
                 || !matches!(&callable.owner, CallableOwnerId::Declaration(owner) if owner == &requirement.owner)
                 || requirement.selector != callable.selector
                 || requirement.side != callable.side
@@ -7251,6 +7402,7 @@ fn validate_and_import_semantic_world_inner_scoped(
                     source_member_index,
                     default_present: member.default_present,
                     default_source,
+                    origin,
                 },
             ));
         }
@@ -7270,7 +7422,16 @@ fn validate_and_import_semantic_world_inner_scoped(
         let diagnostics = allocations.boxed_slice(diagnostics).map_err(allocation_error)?;
         let surface_decl = decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         let surface =
-            crate::traits::TraitSurface::from_frozen_import_parts(surface_decl, generic_signature, members, associated_types, diagnostics, allocations)
+            crate::traits::TraitSurface::from_frozen_import_parts(
+                surface_decl,
+                generic_signature,
+                direct_supertraits,
+                transitive_supertraits,
+                members,
+                associated_types,
+                diagnostics,
+                allocations,
+            )
                 .map_err(|error| match error {
                     crate::ordered_map::FrozenOrderedMapError::Allocation(error) => allocation_error(error),
                     crate::ordered_map::FrozenOrderedMapError::DuplicateKey => referential("trait requirement layout contains a duplicate identity"),
@@ -7585,10 +7746,14 @@ fn validate_and_import_semantic_world_inner_scoped(
     record_import_allocation_diagnostic_stage(9, allocations);
     // 12. Reconstruct immutable conformance heads without source B-tree indexes.
     let mut conformance_entries = allocations
-        .vector::<(crate::identity::ImplId, crate::impls::ConformanceContribution)>(world.conformance_heads.len())
+        .vector::<(crate::identity::ConformanceHeadId, crate::impls::ConformanceContribution)>(world.conformance_heads.len())
         .map_err(allocation_error)?;
     for rec in &world.conformance_heads {
-        let impl_id = import_stable_impl_with_allocation_budget(&rec.impl_id, allocations)?;
+        let head_id = crate::identity::ConformanceHeadId::new(
+            import_stable_impl_with_allocation_budget(&rec.head_id.source_impl, allocations)?,
+            rec.head_id.index,
+        );
+        let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         let source_module = import_stable_module_with_allocation_budget(&rec.source_module, allocations)?;
         let target = match &rec.target {
             ConformanceTargetV1::Declaration { declaration } => {
@@ -7609,11 +7774,12 @@ fn validate_and_import_semantic_world_inner_scoped(
         } else {
             None
         };
-        let key = impl_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
+        let key = head_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         let source_span_module = source_module.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         conformance_entries.push((
             key,
             crate::impls::ConformanceContribution {
+                head_id,
                 impl_id,
                 source_module,
                 trait_ref: crate::traits::TraitRef::new(trait_decl, allocations.boxed_slice(args).map_err(allocation_error)?),
@@ -7639,10 +7805,10 @@ fn validate_and_import_semantic_world_inner_scoped(
     #[cfg(feature = "allocation-diagnostics")]
     let mut witness_diagnostic_previous_ledger = allocations.requested();
     let mut witness_plan_entries = allocations
-        .vector::<(crate::identity::ImplId, Arc<crate::impls::ConformanceWitnessPlan>)>(world.witness_plans.len())
+        .vector::<(crate::identity::ConformanceHeadId, Arc<crate::impls::ConformanceWitnessPlan>)>(world.witness_plans.len())
         .map_err(allocation_error)?;
     let mut source_plan_fingerprints = allocations
-        .vector::<(crate::identity::ImplId, crate::db::ProductFingerprint)>(world.witness_plans.len() + upstream_witness_fingerprints.len())
+        .vector::<(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)>(world.witness_plans.len() + upstream_witness_fingerprints.len())
         .map_err(allocation_error)?;
     #[cfg(feature = "allocation-diagnostics")]
     record_callable_import_allocation_diagnostic_stage(
@@ -7652,7 +7818,11 @@ fn validate_and_import_semantic_world_inner_scoped(
         &mut witness_diagnostic_previous_ledger,
     );
     for witness in &world.witness_plans {
-        let impl_id = import_stable_impl_with_allocation_budget(&witness.impl_id, allocations)?;
+        let head_id = crate::identity::ConformanceHeadId::new(
+            import_stable_impl_with_allocation_budget(&witness.head_id.source_impl, allocations)?,
+            witness.head_id.index,
+        );
+        let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         let source_module = import_stable_module_with_allocation_budget(&witness.source_module, allocations)?;
         let trait_decl = import_stable_declaration_with_allocation_budget(&witness.trait_ref_template.declaration, allocations)?;
         let mut trait_args = allocations.vector(witness.trait_ref_template.arguments.len()).map_err(allocation_error)?;
@@ -7772,6 +7942,7 @@ fn validate_and_import_semantic_world_inner_scoped(
             &mut witness_diagnostic_previous_ledger,
         );
         let plan = crate::impls::ConformanceWitnessPlan::from_parts(
+            head_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             impl_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             source_module,
             target_template,
@@ -7793,9 +7964,9 @@ fn validate_and_import_semantic_world_inner_scoped(
             &mut witness_diagnostic_previous_ledger,
         );
 
-        source_plan_fingerprints.push((impl_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?, plan.fingerprint));
+        source_plan_fingerprints.push((head_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?, plan.fingerprint));
         witness_plan_entries.push((
-            impl_id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+            head_id,
             allocations.arc(plan).map_err(allocation_error)?,
         ));
         #[cfg(feature = "allocation-diagnostics")]
@@ -7836,6 +8007,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         &source_plan_fingerprints,
         module_world,
         &import_phase_products,
+        Some(&trait_surfaces),
         limits,
         allocations,
     )?;
@@ -8446,6 +8618,7 @@ mod tests {
         };
         let record = CallableAnalysisRecordV1 {
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             explanations: Vec::new(),
             return_explanation: None,
             diagnostic_cause_count: 0,
@@ -8680,6 +8853,7 @@ mod tests {
         let record = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
                 type_tests: Default::default(),
+                existential_coercions: Default::default(),
                 explanations: Vec::new(),
                 return_explanation: None,
                 diagnostic_cause_count: 0,
@@ -9110,7 +9284,9 @@ mod tests {
             },
             CallableConformanceEvidenceNodeV1::Exact {
                 evidence: CallableExactConformanceEvidenceV1 {
-                    source_impl: crate::metadata::stable_identity::to_stable_impl(&source_impl),
+                    source_head: telos_compiler_artifact::semantic::world::StableConformanceHeadRefV1 {
+                        source_impl: crate::metadata::stable_identity::to_stable_impl(&source_impl), index: 0,
+                    },
                     exact_target: ArtifactTypeId(0),
                     exact_trait_ref: compiler_key.trait_ref.clone(),
                     impl_environment: CallableTypeEnvironmentV1 {
@@ -9279,7 +9455,7 @@ mod tests {
             values: vec![],
         };
         let store = TypeStore::new();
-        let source_plan_fingerprints = vec![(source_impl.clone(), crate::db::ProductFingerprint::new(37))];
+        let source_plan_fingerprints = vec![(crate::identity::ConformanceHeadId::new(source_impl.clone(), 0), crate::db::ProductFingerprint::new(37))];
         let mut allocations = AllocationBudget::new(8192);
         let restored = import_callable_call_specializations(
             &expressions,
@@ -9321,7 +9497,7 @@ mod tests {
         assert_eq!(evidence.source_impl, source_impl);
         assert_eq!(evidence.exact_target, relocated_type);
         assert_eq!(evidence.exact_trait_ref.arguments.as_ref(), &[relocated_type]);
-        let source_plan_fingerprint = source_plan_fingerprints.iter().find(|(impl_id, _)| impl_id == &source_impl).unwrap().1;
+        let source_plan_fingerprint = source_plan_fingerprints.iter().find(|(head_id, _)| head_id.source_impl == source_impl).unwrap().1;
         validate_relocated_conformance_evidence_fingerprint(evidence, source_plan_fingerprint, &store).unwrap();
         let mut stale_evidence = evidence.as_ref().clone();
         stale_evidence.fingerprint = crate::db::ProductFingerprint::new(stale_evidence.fingerprint.raw().wrapping_add(1));
@@ -9652,6 +9828,7 @@ mod tests {
         telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             telos_compiler_artifact::semantic::world::CallableAnalysisRecordV1 {
                 type_tests: Default::default(),
+                existential_coercions: Default::default(),
                 explanations: Vec::new(),
                 return_explanation: None,
                 diagnostic_cause_count: 0,
@@ -9902,6 +10079,7 @@ mod tests {
             &[],
             None,
             &BTreeMap::new(),
+            None,
             &limits,
             &mut budget,
         )
@@ -9928,9 +10106,148 @@ mod tests {
 
         record.expressions[0].binding_write = Some(1);
         let mut rejected = AllocationBudget::new(1 << 20);
-        assert!(import_callable_analysis_records(&[record], &relocation, &store, &[], None, &BTreeMap::new(), &limits, &mut rejected).is_err());
+        assert!(import_callable_analysis_records(&[record], &relocation, &store, &[], None, &BTreeMap::new(), None, &limits, &mut rejected).is_err());
         assert_eq!(rejected.requested(), 0);
         let _ = ArtifactTypeId(0);
+    }
+
+    #[test]
+    fn foreign_trait_dispatch_site_with_unrelated_requirement_is_rejected_on_import() {
+        use telos_compiler_artifact::module_world::SpanV1;
+        use telos_compiler_artifact::semantic::aggregates::*;
+        use telos_compiler_artifact::semantic::world as wire;
+        use telos_compiler_artifact::semantic::world::*;
+
+        let limits = ValidationLimits::default();
+        let mut source_store = TypeStore::new();
+        let source_type = source_store.nominal(owner());
+        let projects = telos_modules::ProjectUniverse::new();
+        let types = TypeExportContext::new_full(
+            &source_store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&projects),
+        )
+        .unwrap();
+        let graph = types.project_graph(&source_store, &limits).unwrap();
+        let (store, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
+        let portable_type = types.ty(source_type).unwrap();
+
+        let mut record = minimal_callable_analysis_record();
+        let stable_module = stable_callable_module(&record.callable).clone();
+        let trait_a_decl = StableDeclarationRef {
+            module: stable_module.clone(),
+            path: vec!["TraitA".into()].into_boxed_slice(),
+        };
+        let foreign_trait_decl = StableDeclarationRef {
+            module: stable_module.clone(),
+            path: vec!["TraitB".into()].into_boxed_slice(),
+        };
+        let unrelated_requirement = wire::CallableRequirementIdentityV1 {
+            owner: foreign_trait_decl,
+            selector: "foreign_req".into(),
+            side: 0,
+        };
+        let trait_ref = TraitRefV1 {
+            declaration: trait_a_decl.clone(),
+            arguments: vec![],
+        };
+        let signature = wire::CallableSignatureRecordV1 {
+            static_call_contract: StaticCallContractV1::RuntimeOrdinary,
+            callable: record.callable.clone(),
+            owner: trait_a_decl.clone(),
+            side: 0,
+            selector: "foreign_req".into(),
+            generics: None,
+            parameters: vec![],
+            declared_return: DeclaredTypeFactV1 {
+                state: DeclaredTypeStateV1::Unknown {
+                    reason: UnknownReasonV1::NoTypeEvidence,
+                },
+                basis: DeclaredTypeBasisV1::Unspecified,
+            },
+            return_validation: ReturnContractValidationV1::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: ImplementationKindV1::Telos,
+            native_id: None,
+            effects: EffectSpecV1::Unknown,
+            raises: RaisesSpecV1::Unknown,
+            flow: ReturnFlowV1::Unknown,
+            lifecycle: NativeLifecycleSpecV1 {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            is_final: false,
+            is_intrinsic: false,
+        };
+        record.expressions.push(wire::CallableExpressionRowV1 {
+            ordinal: 0,
+            range: SpanV1 { start: 0, end: 1 },
+            knowledge: wire::TypeKnowledgeV1::Known {
+                ty: portable_type,
+                status: wire::EvidenceStatusV1::Established,
+                origin: wire::EvidenceOriginV1::Syntax,
+                provenance: wire::EvidenceSetV1 { ranges: vec![], descriptions: vec![] },
+            },
+            callable: None,
+            conditional_dispatch: None,
+            conditional_capability: None,
+            trait_dispatch: Some(Box::new(wire::CallableTraitDispatchSiteV1::Existential {
+                trait_ref: trait_ref.clone(),
+                requirement: unrelated_requirement.clone(),
+                signature: signature.clone(),
+            })),
+            trait_dispatch_candidates: None,
+            contextual_realization: None,
+            status: wire::CallableExpressionStatusV1::Ready,
+            causal_invalidity: wire::CallableCausalInvalidityV1::Clean,
+            explanation: None,
+            binding_read_safety: None,
+            binding_read: None,
+            binding_write: None,
+            denotation: None,
+            call_specialization: None,
+        });
+
+        // Live trait surfaces only contain TraitA, with empty members.
+        let mut surfaces = crate::traits::TraitSurfaceTable::new();
+        let local_trait_a = crate::identity::DeclarationId::new(
+            import_stable_module_with_allocation_budget(&stable_module, &mut AllocationBudget::new(1024)).unwrap(),
+            "TraitA".into(),
+        );
+        surfaces.insert(Arc::new(crate::traits::TraitSurface::new(local_trait_a, None)));
+
+        let mut budget = AllocationBudget::new(1 << 20);
+        let err = import_callable_analysis_records(
+            &[record.clone()],
+            &relocation,
+            &store,
+            &[],
+            None,
+            &BTreeMap::new(),
+            Some(&surfaces),
+            &limits,
+            &mut budget,
+        )
+        .unwrap_err();
+        assert!(matches!(err, ArtifactError::Validation(ValidationError::ReferentialIntegrity(ref msg)) if msg.contains("not in the trait's surface")), "{err:?}");
+
+        // Now test when the trait declaration itself is absent from surfaces:
+        let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+        let mut budget2 = AllocationBudget::new(1 << 20);
+        let err2 = import_callable_analysis_records(
+            &[record],
+            &relocation,
+            &store,
+            &[],
+            None,
+            &BTreeMap::new(),
+            Some(&empty_surfaces),
+            &limits,
+            &mut budget2,
+        )
+        .unwrap_err();
+        assert!(matches!(err2, ArtifactError::Validation(ValidationError::ReferentialIntegrity(ref msg)) if msg.contains("unknown trait surface")), "{err2:?}");
     }
 
     fn insert_family(

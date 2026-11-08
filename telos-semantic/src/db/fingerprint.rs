@@ -516,6 +516,13 @@ fn hash_generic_supertype_template(template: &GenericSupertypeTemplate, hasher: 
 fn hash_declaration_type_info(info: &DeclarationTypeInfo, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     info.declaration.hash(hasher);
     digest.hash_kind(info.kind, hasher);
+    match info.class_object_type {
+        Some(class_object_type) => {
+            1u8.hash(hasher);
+            digest.hash_ty(class_object_type, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
     info.binding.hash(hasher);
     match &info.generic_binder_header {
         Some(header) => {
@@ -1246,7 +1253,7 @@ pub(crate) fn hash_generic_conformance_evidence(
         crate::generic_evidence::GenericConformanceEvidence::Exact(exact) => {
             0u8.hash(hasher);
             exact.fingerprint.hash(hasher);
-            exact.source_impl.hash(hasher);
+            exact.source_head.hash(hasher);
             identity.ty(exact.exact_target).hash(hasher);
             identity.trait_ref(&exact.exact_trait_ref).hash(hasher);
             match &exact.trait_header_conformance_proofs {
@@ -1279,6 +1286,7 @@ pub(crate) fn hash_generic_conformance_evidence(
             match &derived.origin {
                 crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => {
                     0u8.hash(hasher);
+                    exact_source.source_head.hash(hasher);
                     exact_source.fingerprint.hash(hasher);
                 }
                 crate::generic_evidence::DerivedConformanceOrigin::GuardedRule {
@@ -1287,6 +1295,7 @@ pub(crate) fn hash_generic_conformance_evidence(
                     exact_trait_ref,
                 } => {
                     1u8.hash(hasher);
+                    rule.head_id.hash(hasher);
                     rule.fingerprint.hash(hasher);
                     identity.ty(*exact_subject).hash(hasher);
                     identity.trait_ref(exact_trait_ref).hash(hasher);
@@ -1515,6 +1524,21 @@ fn hash_type_tests(tests: &crate::checker::type_test::TypeTestAnalysisIndex, ide
                 classes.hash(hasher);
             }
         }
+    }
+}
+
+fn hash_existential_coercions(
+    coercions: &crate::checker::existential_coercion::ExistentialCoercionIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    coercions.len().hash(hasher);
+    for (range, coercion) in coercions {
+        range.hash(hasher);
+        coercion.source_range.hash(hasher);
+        identity.ty(coercion.subject_type).hash(hasher);
+        identity.ty(coercion.target_type).hash(hasher);
+        coercion.kind.hash(hasher);
     }
 }
 
@@ -2196,6 +2220,13 @@ pub fn trait_surface_product_fingerprint(surface: &crate::traits::TraitSurface, 
     finish_product(hasher)
 }
 
+fn hash_trait_refs_portable(trait_refs: &[crate::traits::TraitRef], identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    trait_refs.len().hash(hasher);
+    for trait_ref in trait_refs {
+        identity.trait_ref(trait_ref).hash(hasher);
+    }
+}
+
 fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     surface.declaration.hash(hasher);
     match &surface.generic_signature {
@@ -2205,11 +2236,27 @@ fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: boo
         }
         None => 0u8.hash(hasher),
     }
+    // Supertrait edges are part of the contract even when they contribute no
+    // members: they decide which parent bounds child evidence proves.
+    hash_trait_refs_portable(&surface.direct_supertraits, identity, hasher);
+    hash_trait_refs_portable(&surface.transitive_supertraits, identity, hasher);
     surface.members.len().hash(hasher);
     for (requirement, member) in &surface.members {
         requirement.hash(hasher);
         member.callable.hash(hasher);
         hash_callable_semantic_signature_portable(&member.signature, false, identity, hasher);
+        match member.origin.inherited() {
+            None => 0u8.hash(hasher),
+            Some(origin) => {
+                1u8.hash(hasher);
+                hash_trait_refs_portable(std::slice::from_ref(&origin.application), identity, hasher);
+                origin.additional.len().hash(hasher);
+                for contract in origin.additional.iter() {
+                    hash_trait_refs_portable(std::slice::from_ref(&contract.application), identity, hasher);
+                    hash_callable_semantic_signature_portable(&contract.signature, false, identity, hasher);
+                }
+            }
+        }
         member.visibility.hash(hasher);
         member.default_present.hash(hasher);
         member.default_source.is_some().hash(hasher);
@@ -2329,13 +2376,17 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         declared_signature: _declared_signature,
         instance_self_override,
         trait_surface,
-        conformance_semantics: _conformance_semantics,
+        conformance_semantics,
         has_module_value_environment,
     } = inputs;
     let mut hasher = StableHasher::new();
     let base = callable_body_input_fingerprint_with_owner_generics(callable, body, body_range, store, owner_generic_signature);
     base.0.hash(&mut hasher);
-    let has_body_relative_contract = instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment;
+    let conformance_source = match (&callable.owner, conformance_semantics) {
+        (crate::identity::CallableOwnerId::Conformance(impl_id), Some(view)) => Some((impl_id, view)),
+        _ => None,
+    };
+    let has_body_relative_contract = instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
     let has_lifecycle_inputs = lifecycle.is_some_and(|lifecycle| {
         lifecycle
             .fields
@@ -2360,6 +2411,21 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
     } else {
         0u8.hash(&mut hasher);
+    }
+    if let Some((impl_id, view)) = conformance_source {
+        let identity = PortableIdentity::new(store);
+        for (head_id, contribution) in view.conformance_index.iter().filter(|(head_id, _)| &head_id.source_impl == impl_id) {
+            head_id.hash(&mut hasher);
+            identity.trait_ref(&contribution.trait_ref).hash(&mut hasher);
+            identity.ty(contribution.target_head).hash(&mut hasher);
+            view.witness_plans.get(head_id).map(|plan| plan.associated_type_plan.fingerprint).hash(&mut hasher);
+        }
+        for rule in view.derived_conformance_rules.iter().filter(|rule| &rule.impl_id == impl_id) {
+            rule.head_id.hash(&mut hasher);
+            identity.trait_ref(&rule.trait_ref).hash(&mut hasher);
+            identity.ty(rule.target_template).hash(&mut hasher);
+            rule.associated_type_plan.fingerprint.hash(&mut hasher);
+        }
     }
     if let Some(lifecycle) = lifecycle {
         let identity = PortableIdentity::new(store);
@@ -2441,6 +2507,7 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     hash_positional_expansions(&analysis.positional_expansions, identity, &mut hasher);
     hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, &mut hasher);
     hash_type_tests(&analysis.type_tests, identity, &mut hasher);
+    hash_existential_coercions(&analysis.existential_coercions, identity, &mut hasher);
     hash_callable_proof_predicates(&analysis.proof_predicates, identity, &mut hasher);
     hash_sequence_literals(&analysis.sequence_literals, identity, &mut hasher);
     hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
@@ -2553,7 +2620,7 @@ fn hash_expression_analysis(
                 let mut candidate_hasher = StableHasher::new();
                 identity.trait_ref(&candidate.exact_trait_ref).hash(&mut candidate_hasher);
                 candidate.requirement.hash(&mut candidate_hasher);
-                candidate.source_impl.hash(&mut candidate_hasher);
+                candidate.source_head.hash(&mut candidate_hasher);
                 candidate.evidence_fingerprint.raw().hash(&mut candidate_hasher);
                 hash_requirement_selection(&candidate.selection, identity, &mut candidate_hasher);
                 candidate_hasher.finish()
@@ -2638,11 +2705,16 @@ fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSi
             identity.generic_conformance_key(&selection.conformance).hash(hasher);
             selection.requirement.hash(hasher);
         }
+        Some(crate::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
+            4u8.hash(hasher);
+            identity.trait_ref(&selection.trait_ref).hash(hasher);
+            selection.requirement.hash(hasher);
+        }
     }
 }
 
 fn hash_trait_dispatch_selection(selection: &crate::trait_dispatch::TraitDispatchSelection, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
-    selection.source_impl.hash(hasher);
+    selection.source_head.hash(hasher);
     identity.ty(selection.exact_target).hash(hasher);
     identity.trait_ref(&selection.exact_trait_ref).hash(hasher);
     selection.requirement.hash(hasher);
@@ -2691,7 +2763,7 @@ fn hash_call_specialization(specialization: Option<&crate::checker::analysis::Ca
         match &binding.source {
             crate::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
                 0u8.hash(hasher);
-                evidence.source_impl.hash(hasher);
+                evidence.source_head.hash(hasher);
                 evidence.fingerprint.raw().hash(hasher);
             }
             crate::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
@@ -2701,7 +2773,7 @@ fn hash_call_specialization(specialization: Option<&crate::checker::analysis::Ca
             crate::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
                 2u8.hash(hasher);
                 if let Some(exact_source) = evidence.exact_source() {
-                    exact_source.source_impl.hash(hasher);
+                    exact_source.source_head.hash(hasher);
                     exact_source.fingerprint.raw().hash(hasher);
                 } else {
                     0u8.hash(hasher);

@@ -1,8 +1,9 @@
 //! Exact stable-owner authority for one validated compiler artifact.
 
-use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ImplId, ImplLocalId, ModuleId, VariantId};
+use crate::identity::{CallableId, CallableOwnerId, ConformanceHeadId, DeclarationId, DispatchSide, ImplId, ImplLocalId, ModuleId, VariantId};
 use telos_common::selector::Selector;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::semantic::world::StableConformanceHeadRefV1;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_modules::ProjectUniverse;
 use telos_modules::identity::{ModuleComponent, ModulePath};
@@ -132,6 +133,10 @@ impl<'a> StableOwnerCatalog<'a> {
         Ok(ImplId::new(self.module(&stable.module)?, ImplLocalId(stable.local_id)))
     }
 
+    pub(crate) fn conformance_head(&self, stable: &StableConformanceHeadRefV1) -> Result<ConformanceHeadId, ArtifactError> {
+        Ok(ConformanceHeadId::new(self.implementation(&stable.source_impl)?, stable.index))
+    }
+
     pub(crate) fn callable(&self, stable: &StableCallableRef) -> Result<CallableId, ArtifactError> {
         let owner = match &stable.owner {
             StableCallableOwnerRef::Declaration(owner) => CallableOwnerId::Declaration(self.declaration(owner)?),
@@ -160,6 +165,16 @@ impl<'a> StableOwnerCatalog<'a> {
         };
         let selector = crate::artifact::import::import_stable_selector_with_allocation_budget(&stable.selector, allocations)?;
         Ok(CallableId::new(owner, selector, dispatch_side(stable.side)))
+    }
+}
+
+pub(crate) fn to_stable_conformance_head_with_context(
+    head_id: &ConformanceHeadId,
+    context: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+) -> StableConformanceHeadRefV1 {
+    StableConformanceHeadRefV1 {
+        source_impl: crate::metadata::stable_identity::to_stable_impl_with_context(&head_id.source_impl, context),
+        index: head_id.index,
     }
 }
 

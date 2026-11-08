@@ -10,13 +10,18 @@ use super::identity::{StableOwnerCatalog, canonical_selector};
 use super::type_import::ReconstructedTypeGraph;
 use crate::diagnostic::{SemanticDiagnostic, SemanticSourceSpan};
 use crate::identity::{CallableOwnerId, DeclarationId, DispatchSide};
-use crate::traits::{AssociatedTypeRequirementId, TraitAssociatedTypeRequirement, TraitRequirementId, TraitSurfaceMember};
+use crate::traits::{
+    AssociatedTypeRequirementId, InheritedRequirementContract, InheritedRequirementOrigin, TraitAssociatedTypeRequirement, TraitRef, TraitRequirementId,
+    TraitRequirementOrigin, TraitSurfaceMember,
+};
 use crate::types::parameter::GenericSignature;
 use telos_common::modifier::Visibility;
 use telos_compiler_artifact::semantic::aggregates::VisibilityV1;
 use telos_compiler_artifact::semantic::world::{
-    CallableAssociatedTypeRequirementIdentityV1, CallableRequirementIdentityV1, TraitAssociatedTypeRequirementV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
+    CallableAssociatedTypeRequirementIdentityV1, CallableRequirementIdentityV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1,
+    TraitSurfaceRecordV1,
 };
+use telos_compiler_artifact::semantic::aggregates::TraitRefV1;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
 
@@ -35,6 +40,10 @@ pub struct ImportedTraitSurface {
     pub declaration: DeclarationId,
     pub generic_signature: Option<GenericSignature>,
     pub header_source: SemanticSourceSpan,
+    /// Declared supertrait applications.
+    pub direct_supertraits: Box<[TraitRef]>,
+    /// Elaborated supertrait closure.
+    pub transitive_supertraits: Box<[TraitRef]>,
     pub members: Box<[ImportedTraitMember]>,
     pub associated_types: Box<[TraitAssociatedTypeRequirement]>,
     pub diagnostics: Box<[SemanticDiagnostic]>,
@@ -111,11 +120,14 @@ fn reconstruct_surface(
         .map(|signature| super::semantic_import::reconstruct_signature(signature, types, owners, allocations))
         .transpose()?;
 
+    let direct_supertraits = reconstruct_trait_refs(&record.direct_supertraits, types, owners, allocations)?;
+    let transitive_supertraits = reconstruct_trait_refs(&record.transitive_supertraits, types, owners, allocations)?;
+
     let mut members = allocations
         .vector::<ImportedTraitMember>(record.members.len())
         .map_err(ArtifactError::Allocation)?;
     for row in &record.members {
-        members.push(reconstruct_member(row, &declaration, types, owners, allocations)?);
+        members.push(reconstruct_member(row, &declaration, &transitive_supertraits, types, owners, allocations)?);
     }
     members.sort_by(|left, right| left.member.requirement.cmp(&right.member.requirement));
     if members.windows(2).any(|pair| pair[0].member.requirement == pair[1].member.requirement) {
@@ -126,7 +138,7 @@ fn reconstruct_surface(
         .vector::<TraitAssociatedTypeRequirement>(record.associated_types.len())
         .map_err(ArtifactError::Allocation)?;
     for row in &record.associated_types {
-        associated_types.push(reconstruct_associated_type(row, &declaration, types, owners, allocations)?);
+        associated_types.push(reconstruct_associated_type(row, &declaration, &transitive_supertraits, types, owners, allocations)?);
     }
     associated_types.sort_by(|left, right| left.requirement.cmp(&right.requirement));
     if associated_types.windows(2).any(|pair| pair[0].requirement == pair[1].requirement) {
@@ -144,26 +156,92 @@ fn reconstruct_surface(
         declaration,
         generic_signature,
         header_source,
+        direct_supertraits,
+        transitive_supertraits,
         members: allocations.boxed_slice(members).map_err(ArtifactError::Allocation)?,
         associated_types: allocations.boxed_slice(associated_types).map_err(ArtifactError::Allocation)?,
         diagnostics: allocations.boxed_slice(diagnostics).map_err(ArtifactError::Allocation)?,
     })
 }
 
+fn reconstruct_trait_refs(
+    rows: &[TraitRefV1],
+    types: &ReconstructedTypeGraph,
+    owners: &StableOwnerCatalog<'_>,
+    allocations: &mut AllocationBudget,
+) -> Result<Box<[TraitRef]>, ArtifactError> {
+    let mut trait_refs = allocations.vector::<TraitRef>(rows.len()).map_err(ArtifactError::Allocation)?;
+    for row in rows {
+        trait_refs.push(reconstruct_trait_ref(row, types, owners, allocations)?);
+    }
+    allocations.boxed_slice(trait_refs).map_err(ArtifactError::Allocation)
+}
+
+fn reconstruct_trait_ref(
+    row: &TraitRefV1,
+    types: &ReconstructedTypeGraph,
+    owners: &StableOwnerCatalog<'_>,
+    allocations: &mut AllocationBudget,
+) -> Result<TraitRef, ArtifactError> {
+    let declaration = owners.declaration(&row.declaration)?;
+    let mut arguments = allocations.vector(row.arguments.len()).map_err(ArtifactError::Allocation)?;
+    for argument in &row.arguments {
+        arguments.push(
+            *types
+                .types
+                .get(argument.0 as usize)
+                .ok_or_else(|| invalid("trait supertrait reference contains an absent type argument"))?,
+        );
+    }
+    Ok(TraitRef::new(declaration, allocations.boxed_slice(arguments).map_err(ArtifactError::Allocation)?))
+}
+
 fn reconstruct_member(
     row: &TraitSurfaceMemberV1,
     declaration: &DeclarationId,
+    closure: &[TraitRef],
     types: &ReconstructedTypeGraph,
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedTraitMember, ArtifactError> {
     let requirement = requirement_identity(&row.requirement, owners)?;
-    if &requirement.owner != declaration {
-        return Err(invalid("trait requirement belongs to another trait"));
-    }
+    let origin = match &row.origin {
+        TraitRequirementOriginV1::Declared => {
+            if &requirement.owner != declaration {
+                return Err(invalid("trait requirement belongs to another trait"));
+            }
+            TraitRequirementOrigin::Declared
+        }
+        TraitRequirementOriginV1::Inherited { application, additional } => {
+            let application = reconstruct_trait_ref(application, types, owners, allocations)?;
+            if &requirement.owner == declaration || application.declaration != requirement.owner || !closure.contains(&application) {
+                return Err(invalid("inherited trait requirement is not reached through the supertrait closure"));
+            }
+            let mut contracts = allocations
+                .vector::<InheritedRequirementContract>(additional.len())
+                .map_err(ArtifactError::Allocation)?;
+            for contract in additional {
+                let application = reconstruct_trait_ref(&contract.application, types, owners, allocations)?;
+                if application.declaration != requirement.owner || !closure.contains(&application) {
+                    return Err(invalid("inherited trait requirement contract is not reached through the supertrait closure"));
+                }
+                contracts.push(InheritedRequirementContract {
+                    application,
+                    signature: super::callable_import::reconstruct_callable_signature(&contract.signature, types, owners, allocations)?,
+                });
+            }
+            let additional = allocations.boxed_slice(contracts).map_err(ArtifactError::Allocation)?;
+            TraitRequirementOrigin::Inherited(
+                allocations
+                    .boxed(InheritedRequirementOrigin { application, additional })
+                    .map_err(ArtifactError::Allocation)?,
+            )
+        }
+    };
+    let owner = &requirement.owner;
 
     let callable = owners.callable(&row.callable)?;
-    if !matches!(&callable.owner, CallableOwnerId::Declaration(owner) if owner == declaration)
+    if !matches!(&callable.owner, CallableOwnerId::Declaration(callable_owner) if callable_owner == owner)
         || callable.side != requirement.side
         || callable.selector != requirement.selector
     {
@@ -171,16 +249,16 @@ fn reconstruct_member(
     }
 
     let signature = super::callable_import::reconstruct_callable_signature(&row.signature, types, owners, allocations)?;
-    if signature.callable != callable || signature.owner != *declaration || signature.side != requirement.side || signature.selector != requirement.selector {
+    if signature.callable != callable || signature.owner != *owner || signature.side != requirement.side || signature.selector != requirement.selector {
         return Err(invalid("trait requirement signature disagrees with its exact callable identity"));
     }
 
     let source = source_span(&row.source, owners)?;
-    if source.module != declaration.module {
+    if source.module != owner.module {
         return Err(invalid("trait requirement source belongs to another module"));
     }
     let default_source = row.default_source.as_ref().map(|source| source_span(source, owners)).transpose()?;
-    if default_source.as_ref().is_some_and(|source| source.module != declaration.module) {
+    if default_source.as_ref().is_some_and(|source| source.module != owner.module) {
         return Err(invalid("trait default source belongs to another module"));
     }
     if !row.default_present && default_source.is_some() {
@@ -198,6 +276,7 @@ fn reconstruct_member(
             source_member_index,
             default_present: row.default_present,
             default_source,
+            origin,
         },
         source_member_index,
     })
@@ -206,16 +285,17 @@ fn reconstruct_member(
 fn reconstruct_associated_type(
     row: &TraitAssociatedTypeRequirementV1,
     declaration: &DeclarationId,
+    closure: &[TraitRef],
     types: &ReconstructedTypeGraph,
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<TraitAssociatedTypeRequirement, ArtifactError> {
     let requirement = associated_type_identity(&row.requirement, owners)?;
-    if &requirement.owner != declaration {
+    if &requirement.owner != declaration && !closure.iter().any(|parent| parent.declaration == requirement.owner) {
         return Err(invalid("trait associated-type requirement belongs to another trait"));
     }
     let source = source_span(&row.source, owners)?;
-    if source.module != declaration.module {
+    if source.module != requirement.owner.module {
         return Err(invalid("trait associated-type source belongs to another module"));
     }
     Ok(TraitAssociatedTypeRequirement {

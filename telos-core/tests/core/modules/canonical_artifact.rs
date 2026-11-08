@@ -569,6 +569,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
                     telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => "abstract",
                     telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_) => "evidenced",
                     telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_) => "assumed",
+                    telos_semantic::trait_dispatch::TraitDispatchSite::Existential(_) => "existential",
                 };
                 *trait_dispatch_kinds.entry(kind).or_default() += 1;
             }
@@ -1000,7 +1001,7 @@ fn fresh_process_target_runner() {
         for rule in canonical_rules.iter() {
             assert!(std::sync::Arc::ptr_eq(
                 rule,
-                update.snapshot.derived_conformance_rules.get_rule(&rule.impl_id).unwrap()
+                update.snapshot.derived_conformance_rules.get_rule(&rule.head_id).unwrap()
             ));
         }
         for (key, _) in loaded.formal_image.query_image().entries() {

@@ -173,7 +173,7 @@ fn test_explicit_conformance_head_resolves_trait_and_target_separately() {
         panic!("expected impl")
     };
     let impl_id = ImplId::new(module, ImplLocalId(0));
-    let head = resolve_conformance_head(&mut ctx, &trait_headers, &impl_id, impl_def)
+    let head = resolve_conformance_head(&mut ctx, &trait_headers, &impl_id, 0, impl_def)
         .expect("head should resolve")
         .expect_nominal();
     assert!(head.eligible);
@@ -213,7 +213,7 @@ fn test_explicit_conformance_rejects_non_trait_left_head() {
     let telos_ast::ast::Statement::Impl(impl_def) = &parsed.program.statements[0] else {
         panic!("expected impl")
     };
-    let error = resolve_conformance_head(&mut ctx, &trait_headers, &ImplId::new(module, ImplLocalId(0)), impl_def)
+    let error = resolve_conformance_head(&mut ctx, &trait_headers, &ImplId::new(module, ImplLocalId(0)), 0, impl_def)
         .expect_err("ordinary type cannot be a trait reference");
     assert!(error.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnresolved));
 }
@@ -263,7 +263,7 @@ fn test_explicit_conformance_rejects_violated_trait_argument_constraint() {
     let telos_ast::ast::Statement::Impl(impl_def) = &parsed.program.statements[0] else {
         panic!("expected impl")
     };
-    let result = resolve_conformance_head(&mut ctx, &headers, &ImplId::new(module, ImplLocalId(0)), impl_def);
+    let result = resolve_conformance_head(&mut ctx, &headers, &ImplId::new(module, ImplLocalId(0)), 0, impl_def);
     assert!(result.is_err(), "violated trait argument constraint must reject conformance head");
     assert!(
         result

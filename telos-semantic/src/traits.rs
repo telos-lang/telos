@@ -267,18 +267,116 @@ impl TraitAssociatedTypeRequirement {
 }
 
 /// One published abstract contract member and its optional default source.
+///
+/// A member of an elaborated surface is either declared by the surface's own
+/// trait or inherited through its supertrait closure. Requirement identity is
+/// always trait-owned: an inherited member keeps the [`TraitRequirementId`] of
+/// the trait that declared it, while [`TraitSurfaceMember::origin`] records the
+/// exact supertrait applications whose contracts the member stands for.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TraitSurfaceMember {
+    /// Trait-owned requirement identity.
     pub requirement: TraitRequirementId,
+    /// Canonical source callable declared by the requirement owner.
     pub callable: CallableId,
+    /// Contract in the surface trait's parameter terms. For an inherited
+    /// member this is the contract of its primary application.
     pub signature: CallableSemanticSignature,
+    /// Promised access of the requirement.
     pub visibility: MemberVisibility,
+    /// Source of the requirement declaration in its owning trait.
     pub source: SemanticSourceSpan,
     /// Zero-based member position in the owning trait declaration. Generated
     /// property accessors share the property's source member index.
     pub source_member_index: usize,
+    /// Whether the owning trait supplies a default implementation.
     pub default_present: bool,
+    /// Source of that default implementation.
     pub default_source: Option<SemanticSourceSpan>,
+    /// Whether this member is declared here or inherited through supertraits.
+    pub origin: TraitRequirementOrigin,
+}
+
+/// Provenance of one requirement in an elaborated trait surface.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum TraitRequirementOrigin {
+    /// Declared by the trait that owns the surface.
+    #[default]
+    Declared,
+    /// Inherited from a supertrait application in the elaborated closure.
+    ///
+    /// Boxed so that declared members, the common case, stay compact.
+    Inherited(Box<InheritedRequirementOrigin>),
+}
+
+/// The exact supertrait applications that contribute one inherited requirement.
+///
+/// A diamond that reaches the same exact trait reference twice contributes one
+/// application. Distinct applications of one generic parent, such as
+/// `Parent<Int>` and `Parent<String>`, are distinct obligations sharing one
+/// trait-owned requirement identity: a conformance selects one witness per
+/// selector, and that witness must be compatible with every contract.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InheritedRequirementOrigin {
+    /// First application in canonical closure order. Its contract is
+    /// [`TraitSurfaceMember::signature`].
+    pub application: TraitRef,
+    /// Contracts of the remaining distinct applications, in closure order.
+    pub additional: Box<[InheritedRequirementContract]>,
+}
+
+/// One additional supertrait application of an inherited requirement.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InheritedRequirementContract {
+    /// Exact supertrait application in the surface trait's parameter terms.
+    pub application: TraitRef,
+    /// Requirement contract specialized for that application.
+    pub signature: CallableSemanticSignature,
+}
+
+impl TraitRequirementOrigin {
+    /// Returns whether the requirement is declared by the surface's own trait.
+    pub fn is_declared(&self) -> bool {
+        matches!(self, Self::Declared)
+    }
+
+    /// Returns the inherited provenance, if any.
+    pub fn inherited(&self) -> Option<&InheritedRequirementOrigin> {
+        match self {
+            Self::Declared => None,
+            Self::Inherited(origin) => Some(origin),
+        }
+    }
+
+    /// Returns whether more than one distinct supertrait application
+    /// contributes this requirement.
+    pub fn has_multiple_applications(&self) -> bool {
+        self.inherited().is_some_and(|origin| !origin.additional.is_empty())
+    }
+}
+
+impl TraitSurfaceMember {
+    /// Iterates every contract this member stands for: the primary contract
+    /// followed by any additional application contracts.
+    pub fn contracts(&self) -> impl Iterator<Item = &CallableSemanticSignature> {
+        std::iter::once(&self.signature).chain(
+            self.origin
+                .inherited()
+                .into_iter()
+                .flat_map(|origin| origin.additional.iter().map(|contract| &contract.signature)),
+        )
+    }
+
+    /// Returns a copy of this member whose primary contract is `signature`.
+    /// Used to instantiate an additional application contract through the
+    /// same path as the primary one.
+    pub fn with_contract(&self, signature: CallableSemanticSignature) -> Self {
+        Self {
+            signature,
+            origin: TraitRequirementOrigin::Declared,
+            ..self.clone()
+        }
+    }
 }
 
 /// Immutable trait requirement view after binding the trait parameters and
@@ -475,9 +573,12 @@ impl TraitSurface {
         self.requirement_layout = TraitRequirementLayout::from_members(&self.members);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_frozen_import_parts(
         declaration: DeclarationId,
         generic_signature: Option<GenericSignature>,
+        direct_supertraits: Box<[TraitRef]>,
+        transitive_supertraits: Box<[TraitRef]>,
         members: OrderedMap<TraitRequirementId, TraitSurfaceMember>,
         associated_types: OrderedMap<AssociatedTypeRequirementId, TraitAssociatedTypeRequirement>,
         diagnostics: Box<[crate::diagnostic::SemanticDiagnostic]>,
@@ -487,8 +588,8 @@ impl TraitSurface {
         Ok(Self {
             declaration,
             generic_signature,
-            direct_supertraits: Box::new([]),
-            transitive_supertraits: Box::new([]),
+            direct_supertraits,
+            transitive_supertraits,
             members,
             associated_types,
             diagnostics,
@@ -500,10 +601,23 @@ impl TraitSurface {
         self.members.get(requirement)
     }
 
+    /// Returns some requirement with this selector, in canonical requirement
+    /// order. Use it only for existence checks: an elaborated surface may hold
+    /// several distinct requirements with one selector. Use
+    /// [`Self::members_for_selector`] whenever the choice matters.
     pub fn get_by_selector(&self, selector: &Selector, side: DispatchSide) -> Option<&TraitSurfaceMember> {
         self.members
             .values()
             .find(|member| member.requirement.selector == *selector && member.requirement.side == side)
+    }
+
+    /// Iterates every requirement with this selector and side. More than one
+    /// arises when distinct traits in the supertrait closure declare the same
+    /// selector; their requirements remain separate obligations.
+    pub fn members_for_selector<'a>(&'a self, selector: &'a Selector, side: DispatchSide) -> impl Iterator<Item = &'a TraitSurfaceMember> + 'a {
+        self.members
+            .values()
+            .filter(move |member| member.requirement.selector == *selector && member.requirement.side == side)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&TraitRequirementId, &TraitSurfaceMember)> {
@@ -514,8 +628,21 @@ impl TraitSurface {
         self.associated_types.get(requirement)
     }
 
+    /// Resolves an associated-type name in this trait context.
+    ///
+    /// Associated types stay trait-owned, so a supertrait closure may supply
+    /// one name from several traits. Contextual lookup is then ambiguous
+    /// (`type-members.md` §4) and this returns `None`; callers that report
+    /// diagnostics distinguish the cases with [`Self::associated_types_by_name`].
     pub fn associated_type_by_name(&self, name: &str) -> Option<&TraitAssociatedTypeRequirement> {
-        self.associated_types.values().find(|requirement| requirement.name.as_ref() == name)
+        let mut matches = self.associated_types.values().filter(|requirement| requirement.name.as_ref() == name);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
+    }
+
+    /// Iterates every associated-type requirement with this name.
+    pub fn associated_types_by_name<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a TraitAssociatedTypeRequirement> + 'a {
+        self.associated_types.values().filter(move |requirement| requirement.name.as_ref() == name)
     }
 
     /// Materializes every requirement in stable requirement-id order.
@@ -527,11 +654,293 @@ impl TraitSurface {
     }
 }
 
+/// Why a trait cannot be formed as the dispatchable existential `any Tr`.
+///
+/// Rejections name the offending requirement so the formation site can point
+/// at it. An undispatchable trait is never repaired by falling back to
+/// `Dynamic`.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ExistentialRejection {
+    /// A class-side requirement has no instance receiver to dispatch on.
+    ClassSideRequirement {
+        /// The class-side requirement.
+        requirement: TraitRequirementId,
+    },
+    /// `Self` appears in an input position (parameter type or method constraint),
+    /// so a call could pass a value of the hidden concrete type.
+    SelfInInput {
+        /// The requirement mentioning `Self` in an input.
+        requirement: TraitRequirementId,
+    },
+    /// An associated type the existential leaves unbound is reachable through
+    /// the trait surface.
+    UnboundAssociatedType {
+        /// The unbound associated-type requirement.
+        requirement: AssociatedTypeRequirementId,
+    },
+}
+
+/// Single dispatchability predicate for `any Tr`, evaluated over the elaborated
+/// trait surface (including inherited requirements).
+///
+/// `bound` lists the associated types the existential fixes. The result is
+/// empty exactly when `any Tr` may be formed.
+pub fn existential_dispatchability(
+    surface: &TraitSurface,
+    store: &TypeStore,
+    bound: &[(AssociatedTypeRequirementId, TypeId)],
+) -> Vec<ExistentialRejection> {
+    let mut rejections = Vec::new();
+    for (requirement, member) in surface.members.iter() {
+        if requirement.side == DispatchSide::Class {
+            rejections.push(ExistentialRejection::ClassSideRequirement {
+                requirement: requirement.clone(),
+            });
+            continue;
+        }
+        let in_parameters = member.signature.parameters.iter().any(|parameter| match &parameter.declared_type.state {
+            DeclaredTypeState::Known(term) => term_mentions_self(store, term),
+            DeclaredTypeState::Dynamic(_) | DeclaredTypeState::Unknown(_) => false,
+        });
+        let in_constraints = member.signature.generics.as_ref().is_some_and(|generics| {
+            generics.constraints.iter().any(|constraint| match constraint {
+                GenericConstraint::Subtype { lower, upper } => term_mentions_self(store, lower) || term_mentions_self(store, upper),
+                GenericConstraint::Equivalent { left, right } => term_mentions_self(store, left) || term_mentions_self(store, right),
+                GenericConstraint::Conforms { subject, trait_ref } => {
+                    term_mentions_self(store, subject) || trait_ref.arguments.iter().any(|&argument| type_mentions_self(store, argument))
+                }
+            })
+        });
+        if in_parameters || in_constraints {
+            rejections.push(ExistentialRejection::SelfInInput {
+                requirement: requirement.clone(),
+            });
+        }
+    }
+    for requirement in surface.associated_types.keys() {
+        if !bound.iter().any(|(fixed, _)| fixed == requirement) {
+            rejections.push(ExistentialRejection::UnboundAssociatedType {
+                requirement: requirement.clone(),
+            });
+        }
+    }
+    rejections
+}
+
+fn term_mentions_self(store: &TypeStore, term: &TypeTerm) -> bool {
+    match term {
+        TypeTerm::SelfType(_) => true,
+        TypeTerm::Canonical(ty) => type_mentions_self(store, *ty),
+        TypeTerm::Infer(_) => false,
+    }
+}
+
+/// Whether `ty` mentions the trait's own `Self` anywhere that is not a
+/// projection subject. `Self::Item` is determined by the existential's bound
+/// associated types, so only a bare `Self` in an input is unsound.
+fn type_mentions_self(store: &TypeStore, ty: TypeId) -> bool {
+    use crate::types::store::{StaticArgument, TypeData};
+    let mut seen = std::collections::BTreeSet::new();
+    let mut pending = vec![ty];
+    while let Some(ty) = pending.pop() {
+        if !seen.insert(ty) {
+            continue;
+        }
+        match store.get(ty) {
+            TypeData::SelfType(_) => return true,
+            TypeData::Applied { origin, arguments } => {
+                pending.push(*origin);
+                pending.extend(arguments.iter().filter_map(|argument| match argument {
+                    StaticArgument::Term(ty) => Some(*ty),
+                    _ => None,
+                }));
+            }
+            TypeData::Union(members) => pending.extend(members.iter().copied()),
+            TypeData::Tuple(tuple) => pending.extend(tuple.elements.iter().map(|element| element.ty)),
+            TypeData::Callable(callable) => {
+                pending.extend(callable.parameters.iter().map(|parameter| parameter.ty));
+                pending.push(callable.return_type);
+            }
+            TypeData::Record(row) => pending.extend(store.record_row(*row).fields.iter().map(|field| field.ty)),
+            TypeData::ExactCase { enum_type, .. } => pending.push(*enum_type),
+            TypeData::AssociatedProjection(projection) => pending.extend(projection.trait_ref.arguments.iter().copied()),
+            TypeData::Existential { trait_ref, associated } => {
+                pending.extend(trait_ref.arguments.iter().copied());
+                pending.extend(associated.iter().map(|(_, ty)| *ty));
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Trait declarations named by existential types reachable from `ty`.
+pub(crate) fn existential_trait_declarations(store: &TypeStore, ty: TypeId) -> Vec<DeclarationId> {
+    use crate::types::store::{StaticArgument, TypeData};
+    let mut found = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut pending = vec![ty];
+    while let Some(ty) = pending.pop() {
+        if !seen.insert(ty) {
+            continue;
+        }
+        match store.get(ty) {
+            TypeData::Existential { trait_ref, associated } => {
+                if !found.contains(&trait_ref.declaration) {
+                    found.push(trait_ref.declaration.clone());
+                }
+                pending.extend(trait_ref.arguments.iter().copied());
+                pending.extend(associated.iter().map(|(_, ty)| *ty));
+            }
+            TypeData::Applied { origin, arguments } => {
+                pending.push(*origin);
+                pending.extend(arguments.iter().filter_map(|argument| match argument {
+                    StaticArgument::Term(ty) => Some(*ty),
+                    _ => None,
+                }));
+            }
+            TypeData::Union(members) => pending.extend(members.iter().copied()),
+            TypeData::Tuple(tuple) => pending.extend(tuple.elements.iter().map(|element| element.ty)),
+            TypeData::Callable(callable) => {
+                pending.extend(callable.parameters.iter().map(|parameter| parameter.ty));
+                pending.push(callable.return_type);
+            }
+            TypeData::Record(row) => pending.extend(store.record_row(*row).fields.iter().map(|field| field.ty)),
+            _ => {}
+        }
+    }
+    found
+}
+
+/// Diagnoses `any Tr` annotations in trait-member signatures whose `Tr` is not
+/// dispatchable.
+///
+/// Trait-member annotations are formed while the surfaces are still being built,
+/// so formation cannot consult the surface of `Tr`. This pass runs over the
+/// finished, elaborated surfaces instead and reports at the member's source
+/// range. Only members owned by the surface's own trait are checked, so an
+/// inherited member is reported once, by its owner. Like supertrait
+/// elaboration, it reports into the module diagnostics and leaves the published
+/// surface untouched. `rebuilt_module` limits the pass to modules whose surfaces
+/// were rebuilt in this run, so retained diagnostics are not duplicated.
+pub(crate) fn check_member_existential_formation(
+    store: &TypeStore,
+    trait_surfaces: &TraitSurfaceTable,
+    rebuilt_module: impl Fn(&ModuleId) -> bool,
+    diagnostics_by_module: &mut std::collections::BTreeMap<ModuleId, Vec<crate::diagnostic::SemanticDiagnostic>>,
+) {
+    for (declaration, surface) in trait_surfaces.iter_local() {
+        if !rebuilt_module(&declaration.module) {
+            continue;
+        }
+        for (requirement, member) in surface.members.iter() {
+            if requirement.owner != *declaration {
+                continue;
+            }
+            let signature = &member.signature;
+            let mut annotated = Vec::new();
+            let mut note = |state: &DeclaredTypeState| {
+                if let DeclaredTypeState::Known(TypeTerm::Canonical(ty)) = state {
+                    annotated.push(*ty);
+                }
+            };
+            for parameter in signature.parameters.iter() {
+                note(&parameter.declared_type.state);
+            }
+            note(&signature.declared_return.state);
+            let mut named = Vec::new();
+            for ty in annotated {
+                for trait_declaration in existential_trait_declarations(store, ty) {
+                    if !named.contains(&trait_declaration) {
+                        named.push(trait_declaration);
+                    }
+                }
+            }
+            for trait_declaration in named {
+                let Some(target) = trait_surfaces.get(&trait_declaration) else { continue };
+                let trait_ref = TraitRef::new(trait_declaration.clone(), Vec::new());
+                for rejection in existential_dispatchability(&target, store, &[]) {
+                    diagnostics_by_module.entry(member.source.module.clone()).or_default().push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        member.source.module.clone(),
+                        crate::diagnostic::DiagnosticCode::ExistentialNotDispatchable,
+                        crate::types::annotation::existential_rejection_message(&trait_ref, &rejection),
+                        member.source.range,
+                    ));
+                }
+            }
+        }
+    }
+}
+
 /// Snapshot-owned trait surfaces keyed by canonical declaration identity.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TraitSurfaceTable {
     parent: Option<Arc<Self>>,
     entries: ParentMap<DeclarationId, Arc<TraitSurface>>,
+}
+
+/// Returns the supertrait applications implied by one exact trait reference.
+///
+/// Each edge is substituted using the exact arguments of the trait that owns
+/// that edge before traversal continues. This matters for transitive generic
+/// hierarchies such as `Child<T> |= Middle<T>` and `Middle<U> |= Parent<U>`:
+/// the parent application is `Parent<T>` for `Child<T>`, then `Parent<Int>`
+/// for an exact `Child<Int>` reference.
+pub(crate) fn instantiated_supertrait_closure(
+    surfaces: &TraitSurfaceTable,
+    trait_ref: &TraitRef,
+    store: &mut TypeStore,
+) -> Option<Vec<TraitRef>> {
+    fn visit(
+        surfaces: &TraitSurfaceTable,
+        current: &TraitRef,
+        store: &mut TypeStore,
+        path: &mut Vec<DeclarationId>,
+        seen: &mut std::collections::BTreeSet<TraitRef>,
+        closure: &mut Vec<TraitRef>,
+    ) -> bool {
+        if path.contains(&current.declaration) {
+            return false;
+        }
+        let Some(surface) = surfaces.get(&current.declaration) else {
+            return false;
+        };
+        let parameters = surface.generic_signature.as_ref().map_or(&[][..], |signature| signature.parameters.as_ref());
+        if parameters.len() != current.arguments.len() {
+            return false;
+        }
+
+        let mut substitution = crate::types::substitution::TypeSubstitution::new();
+        for (&parameter, &argument) in parameters.iter().zip(current.arguments.iter()) {
+            substitution.bind(parameter, argument);
+        }
+
+        path.push(current.declaration.clone());
+        for direct in surface.direct_supertraits.iter() {
+            let instantiated = crate::generic_evidence::substitute_trait_ref(direct, &substitution, store);
+            if path.contains(&instantiated.declaration) {
+                path.pop();
+                return false;
+            }
+            if seen.insert(instantiated.clone()) {
+                closure.push(instantiated.clone());
+                if !visit(surfaces, &instantiated, store, path, seen, closure) {
+                    path.pop();
+                    return false;
+                }
+            }
+        }
+        path.pop();
+        true
+    }
+
+    if !surfaces.contains(&trait_ref.declaration) {
+        return None;
+    }
+    let mut closure = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut path = Vec::new();
+    visit(surfaces, trait_ref, store, &mut path, &mut seen, &mut closure).then_some(closure)
 }
 
 impl TraitSurfaceTable {
@@ -660,7 +1069,7 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
                     ));
                     continue;
                 }
-                if direct_supertraits.iter().any(|t: &TraitRef| t.declaration == trait_ref.declaration) {
+                if direct_supertraits.iter().any(|t: &TraitRef| t == &trait_ref) {
                     diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
                         crate::diagnostic::DiagnosticCode::SupertraitCycle,
@@ -790,6 +1199,7 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
                         source_member_index,
                         default_present: false,
                         default_source: None,
+                        origin: crate::traits::TraitRequirementOrigin::Declared,
                     },
                 );
             }
@@ -867,6 +1277,7 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
                 source_member_index,
                 default_present,
                 default_source,
+                origin: crate::traits::TraitRequirementOrigin::Declared,
             },
         );
     }
@@ -880,44 +1291,37 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
 /// closure for each trait surface, and inherits effective requirements and associated types
 /// from ancestor supertraits into the child surface.
 pub(crate) fn elaborate_supertrait_closures(
+    store: &mut TypeStore,
     trait_surfaces: &mut TraitSurfaceTable,
     diagnostics_by_module: &mut std::collections::BTreeMap<ModuleId, Vec<crate::diagnostic::SemanticDiagnostic>>,
 ) {
-    let trait_decls: Vec<DeclarationId> = trait_surfaces.iter().map(|(d, _)| d.clone()).collect();
+    let trait_decls: Vec<DeclarationId> = trait_surfaces.iter_local().map(|(d, _)| d.clone()).collect();
     let mut updated_surfaces = Vec::new();
 
     for decl in &trait_decls {
         let Some(surface) = trait_surfaces.get(decl).cloned() else { continue };
-        let mut path = vec![decl.clone()];
-        let mut closure = Vec::new();
-
-        fn find_cycle_or_closure(
+        fn find_cycle(
             current: &DeclarationId,
             trait_surfaces: &TraitSurfaceTable,
             path: &mut Vec<DeclarationId>,
-            closure: &mut Vec<TraitRef>,
         ) -> Option<Vec<DeclarationId>> {
             let Some(surface) = trait_surfaces.get(current) else { return None };
             for supertrait in surface.direct_supertraits.iter() {
-                if let Some(pos) = path.iter().position(|d| d == &supertrait.declaration) {
-                    let mut cycle = path[pos..].to_vec();
+                if let Some(position) = path.iter().position(|item| item == &supertrait.declaration) {
+                    let mut cycle = path[position..].to_vec();
                     cycle.push(supertrait.declaration.clone());
                     return Some(cycle);
                 }
-                if !closure.iter().any(|t: &TraitRef| t.declaration == supertrait.declaration) {
-                    closure.push(supertrait.clone());
-                    path.push(supertrait.declaration.clone());
-                    if let Some(cycle) = find_cycle_or_closure(&supertrait.declaration, trait_surfaces, path, closure) {
-                        return Some(cycle);
-                    }
-                    path.pop();
+                path.push(supertrait.declaration.clone());
+                if let Some(cycle) = find_cycle(&supertrait.declaration, trait_surfaces, path) {
+                    return Some(cycle);
                 }
+                path.pop();
             }
             None
         }
-
-        if let Some(cycle) = find_cycle_or_closure(decl, trait_surfaces, &mut path, &mut closure) {
-            let cycle_str = cycle.iter().map(|d| d.name.as_ref()).collect::<Vec<_>>().join(" -> ");
+        if let Some(cycle) = find_cycle(decl, trait_surfaces, &mut vec![decl.clone()]) {
+            let cycle_str = cycle.iter().map(|item| item.name.as_ref()).collect::<Vec<_>>().join(" -> ");
             diagnostics_by_module
                 .entry(decl.module.clone())
                 .or_default()
@@ -929,28 +1333,29 @@ pub(crate) fn elaborate_supertrait_closures(
                 ));
             continue;
         }
+        let root_arguments = surface
+            .generic_signature
+            .as_ref()
+            .map(|signature| signature.parameters.iter().map(|&parameter| store.parameter_form(parameter)).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let root_ref = TraitRef::new(decl.clone(), root_arguments);
+        let Some(closure) = instantiated_supertrait_closure(trait_surfaces, &root_ref, store) else {
+            diagnostics_by_module
+                .entry(decl.module.clone())
+                .or_default()
+                .push(crate::diagnostic::SemanticDiagnostic::error_in(
+                    decl.module.clone(),
+                    crate::diagnostic::DiagnosticCode::SupertraitCycle,
+                    format!("supertrait cycle or invalid generic application detected for trait `{}`", decl.name),
+                    telos_common::range::SourceRange::default(),
+                ));
+            continue;
+        };
 
         let mut new_surface = (*surface).clone();
         new_surface.transitive_supertraits = closure.clone().into_boxed_slice();
 
-        // Inherit effective requirements and associated types from supertraits
-        for supertrait in &closure {
-            if let Some(super_surface) = trait_surfaces.get(&supertrait.declaration) {
-                for (req_id, member) in super_surface.members.iter() {
-                    let selector = &req_id.selector;
-                    let side = req_id.side;
-                    if !new_surface.members.values().any(|m| &m.requirement.selector == selector && m.requirement.side == side) {
-                        new_surface.members.insert(req_id.clone(), member.clone());
-                    }
-                }
-                for (assoc_id, assoc_req) in super_surface.associated_types.iter() {
-                    let name = &assoc_req.name;
-                    if !new_surface.associated_types.values().any(|a| &a.name == name) {
-                        new_surface.associated_types.insert(assoc_id.clone(), assoc_req.clone());
-                    }
-                }
-            }
-        }
+        inherit_supertrait_contracts(store, trait_surfaces, &closure, &mut new_surface);
         new_surface.finalize_requirement_layout();
         updated_surfaces.push(Arc::new(new_surface));
     }
@@ -960,8 +1365,110 @@ pub(crate) fn elaborate_supertrait_closures(
     }
 }
 
+/// Adds the requirements and associated types of every supertrait application
+/// in `closure` to `surface`.
+///
+/// Inheritance is keyed by trait-owned identity, never by selector: two traits
+/// that both declare `tag` contribute two requirements, and neither default
+/// takes precedence. Only members *declared* by each parent are read, because
+/// the closure is already transitive; reading a parent's own inherited members
+/// would revisit the same applications under a second substitution.
+///
+/// When distinct applications of one generic parent reach the same
+/// requirement, the first application in closure order supplies the primary
+/// contract and later ones are recorded as additional contracts. The order
+/// picks only a storage position; conformance checking validates the witness
+/// against every contract and unqualified dispatch treats them as ambiguous.
+fn inherit_supertrait_contracts(store: &mut TypeStore, trait_surfaces: &TraitSurfaceTable, closure: &[TraitRef], surface: &mut TraitSurface) {
+    for application in closure {
+        let Some(super_surface) = trait_surfaces.get(&application.declaration) else {
+            continue;
+        };
+        let mut environment = TypeEnvironment::new();
+        match &super_surface.generic_signature {
+            Some(signature) => {
+                if signature.parameters.len() != application.arguments.len() {
+                    continue;
+                }
+                for (&parameter, &argument) in signature.parameters.iter().zip(application.arguments.iter()) {
+                    environment.bind_param(parameter, argument).expect("new supertrait environment is mutable");
+                }
+            }
+            None if !application.arguments.is_empty() => continue,
+            None => {}
+        }
+
+        for (requirement, member) in super_surface.members.iter() {
+            if !member.origin.is_declared() {
+                continue;
+            }
+            let signature = member.instantiate(store, &environment).signature;
+            match surface.members.get_mut(requirement) {
+                None => {
+                    let mut inherited = member.clone();
+                    inherited.signature = signature;
+                    inherited.origin = TraitRequirementOrigin::Inherited(Box::new(InheritedRequirementOrigin {
+                        application: application.clone(),
+                        additional: Box::new([]),
+                    }));
+                    surface.members.insert(requirement.clone(), inherited);
+                }
+                Some(existing) => {
+                    let TraitRequirementOrigin::Inherited(origin) = &mut existing.origin else {
+                        // Requirement ids are owner-qualified, so a declared
+                        // member can never share an id with a parent's member.
+                        continue;
+                    };
+                    if origin.application == *application || origin.additional.iter().any(|contract| contract.application == *application) {
+                        continue;
+                    }
+                    let mut additional = std::mem::take(&mut origin.additional).into_vec();
+                    additional.push(InheritedRequirementContract {
+                        application: application.clone(),
+                        signature,
+                    });
+                    origin.additional = additional.into_boxed_slice();
+                }
+            }
+        }
+
+        // Associated types follow the same trait-owned identity rule. A
+        // binding is shared by every application, exactly like a witness.
+        for (requirement, associated) in super_surface.associated_types.iter() {
+            if requirement.owner != super_surface.declaration || surface.associated_types.get(requirement).is_some() {
+                continue;
+            }
+            surface.associated_types.insert(requirement.clone(), associated.clone());
+        }
+    }
+}
+
 fn trait_property_visibility(_property: &TraitPropertyRequirement) -> MemberVisibility {
     MemberVisibility::Public
+}
+
+#[cfg(test)]
+mod supertrait_overlay_tests {
+    use super::*;
+
+    #[test]
+    fn elaboration_preserves_immutable_parent_surfaces() {
+        let module = ModuleId::universe_root();
+        let parent_id = DeclarationId::new(module.clone(), "Parent".into());
+        let child_id = DeclarationId::new(module, "Child".into());
+        let parent_surface = Arc::new(TraitSurface::new(parent_id.clone(), None));
+        let mut parent = TraitSurfaceTable::new();
+        parent.insert(parent_surface.clone());
+        let mut overlay = TraitSurfaceTable::with_parent(Arc::new(parent));
+        let mut child = TraitSurface::new(child_id.clone(), None);
+        child.direct_supertraits = vec![TraitRef::new(parent_id.clone(), Vec::new())].into_boxed_slice();
+        overlay.insert(Arc::new(child));
+
+        elaborate_supertrait_closures(&mut TypeStore::new(), &mut overlay, &mut BTreeMap::new());
+
+        assert!(Arc::ptr_eq(overlay.get(&parent_id).unwrap(), &parent_surface));
+        assert_eq!(overlay.get(&child_id).unwrap().transitive_supertraits.as_ref(), &[TraitRef::new(parent_id, Vec::new())]);
+    }
 }
 
 fn trait_property_signature(

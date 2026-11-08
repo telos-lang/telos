@@ -400,7 +400,7 @@ class Caller {
     let dependencies = &callable_analysis.semantic_dependencies;
     assert!(
         dependencies.contains(&telos_semantic::checker::analysis::SemanticDependency::ConformanceDispatch(
-            rule.impl_id.clone()
+            rule.head_id.clone()
         ))
     );
     assert!(dependencies.contains(&telos_semantic::checker::analysis::SemanticDependency::TraitSurface(
@@ -416,7 +416,7 @@ class Caller {
     };
     assert!(
         dependencies.contains(&telos_semantic::checker::analysis::SemanticDependency::ConformanceDispatch(
-            nested_exact.source_impl.clone()
+            nested_exact.source_head.clone()
         ))
     );
     assert!(dependencies.contains(&telos_semantic::checker::analysis::SemanticDependency::TraitSurface(

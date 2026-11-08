@@ -2103,6 +2103,9 @@ impl<'a> MetadataExporter<'a> {
                 })
             }
             TypeData::ConstInt(value) => TypeNode::ConstInt(value.clone()),
+            // No portable metadata node exists for `any Tr` yet; recorded as an
+            // open B0.4 item rather than silently erased.
+            TypeData::Existential { .. } => return Err(MetadataExportError::NonExportableForm(ty)),
             TypeData::Exact(value) => {
                 let context = self
                     .identity_context

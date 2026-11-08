@@ -1,6 +1,7 @@
 //! Portable canonical type graph. All graph ID families are distinct types.
 use crate::module_world::{Decode, Wire, invalid, record, tagged};
 use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueEdge, StaticValueGraphV1};
+use crate::semantic::world::StableConformanceHeadRefV1;
 use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::*;
@@ -91,6 +92,7 @@ pub enum StableOwnerRef {
     Module(StableModuleRef),
     TypeMember(StableTypeMemberRef),
     Variant(StableVariantRef),
+    ConformanceHead(StableConformanceHeadRefV1),
 }
 
 impl Wire for StableOwnerRef {
@@ -120,6 +122,10 @@ impl Wire for StableOwnerRef {
                 out.write_u8(5);
                 v.write(out)
             }
+            Self::ConformanceHead(head) => {
+                out.write_u8(6);
+                head.write(out)
+            }
         }
     }
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
@@ -130,6 +136,7 @@ impl Wire for StableOwnerRef {
             3 => Ok(Self::Module(StableModuleRef::read(input)?)),
             4 => Ok(Self::TypeMember(StableTypeMemberRef::read(input)?)),
             5 => Ok(Self::Variant(StableVariantRef::read(input)?)),
+            6 => Ok(Self::ConformanceHead(StableConformanceHeadRefV1::read(input)?)),
             _ => Err(invalid("invalid StableOwnerRef tag")),
         })
     }
@@ -238,6 +245,7 @@ record!(
         role: SelfRoleV1
     }
 );
+record!(#[derive(serde::Serialize)] ExistentialBindingV1 { requirement_owner: StableDeclarationRef, requirement_index: u32, ty: ArtifactTypeId });
 record!(#[derive(serde::Serialize)] AssociatedProjectionV1 { subject: ArtifactTypeId, trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, requirement_owner: StableDeclarationRef, requirement_index: u32 });
 tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript });
 tagged!(#[derive(serde::Serialize)] ProjectionSubjectV1 { 0 => Type { ty: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId } });
@@ -259,6 +267,7 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     28 => TypeForm { kind: ArtifactKindId }, 29 => BoundType { level: u32 },
     30 => Any, 31 => Exact { value: ArtifactStaticValueId },
     32 => StaticApplication { definition: StableDeclarationRef, arguments: Vec<ArtifactTypeId>, result_kind: ArtifactKindId },
+    33 => Existential { trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, associated: Vec<ExistentialBindingV1> },
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -569,6 +578,14 @@ impl TypeGraphV1 {
                 TypeV1::AssociatedProjection { projection } => {
                     index!(projection.subject, types);
                     types!(&projection.trait_arguments);
+                }
+                TypeV1::Existential {
+                    trait_arguments, associated, ..
+                } => {
+                    types!(trait_arguments);
+                    for binding in associated {
+                        index!(binding.ty, types);
+                    }
                 }
                 TypeV1::TypeMemberProjection { projection } => {
                     match &projection.subject {

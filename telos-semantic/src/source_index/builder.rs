@@ -351,8 +351,10 @@ impl TypeReferenceTargetCollector<'_> {
             Statement::Impl(impl_def) => {
                 let impl_bound = self.generic_parameters(bound, &impl_def.generic_parameters);
                 self.where_clause(impl_def.where_clause.as_ref(), &impl_bound);
-                if let telos_ast::ast::ImplKind::Conformance { trait_ref, .. } = &impl_def.kind {
-                    self.annotation(trait_ref, &impl_bound);
+                if let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind {
+                    for trait_ref in trait_refs {
+                        self.annotation(trait_ref, &impl_bound);
+                    }
                 }
                 self.annotation(&impl_def.target, &impl_bound);
                 if matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
@@ -643,6 +645,12 @@ impl TypeReferenceTargetCollector<'_> {
                 }
             }
             TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => self.annotation(subject, bound),
+            TypeAnnotationExpr::Existential { trait_ref, .. } => {
+                self.trait_annotation(&trait_ref.trait_type, bound);
+                for spec in &trait_ref.associated_specializations {
+                    self.annotation(&spec.value, bound);
+                }
+            }
             TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
                 self.annotation(subject, bound);
                 self.trait_annotation(&trait_ref.trait_type, bound);
@@ -831,6 +839,12 @@ impl SourceScopeBuilder<'_> {
                 {
                     let site = self.allocate_site(self.current_owner.clone(), *name_range, SourceSiteKind::Occurrence);
                     self.index.register_target(site, SemanticTargetId::AssociatedType(requirement));
+                }
+            }
+            TypeAnnotationExpr::Existential { trait_ref, .. } => {
+                self.visit_annotation_projection_targets(&trait_ref.trait_type);
+                for spec in &trait_ref.associated_specializations {
+                    self.visit_annotation_projection_targets(&spec.value);
                 }
             }
             TypeAnnotationExpr::QualifiedAssociatedTypeProjection {
@@ -1115,12 +1129,12 @@ impl SourceScopeBuilder<'_> {
         {
             self.visit_associated_type_data(&owner, &impl_def.associated_type_data);
         }
-        if matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
-            if let telos_ast::ast::ImplKind::Conformance { trait_ref, .. } = &impl_def.kind
-                && let Some(target) = self.type_reference_semantic_target(trait_ref)
-            {
-                let site = self.allocate_site(self.current_owner.clone(), trait_ref.range, SourceSiteKind::Occurrence);
-                self.index.register_target(site, target);
+        if let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind {
+            for trait_ref in trait_refs {
+                if let Some(target) = self.type_reference_semantic_target(trait_ref) {
+                    let site = self.allocate_site(self.current_owner.clone(), trait_ref.range, SourceSiteKind::Occurrence);
+                    self.index.register_target(site, target);
+                }
             }
             if let Some(target) = self.type_reference_semantic_target(&impl_def.target) {
                 let site = self.allocate_site(self.current_owner.clone(), impl_def.target.range, SourceSiteKind::Occurrence);

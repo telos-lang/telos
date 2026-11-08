@@ -18,10 +18,13 @@ use telos_compiler_artifact::query::{
 use telos_compiler_artifact::semantic::aggregates::{DeclarationSemanticFormV1, DeclarationShellV2, DeclarationTypeBindingV1, StructuralPrimaryContractsV2};
 use telos_compiler_artifact::semantic::static_value::{StaticValueGraphV1, StaticValueV1};
 use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeGraphV1, TypeV1};
-use telos_compiler_artifact::semantic::world::{ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, SemanticWorldV4};
+use telos_compiler_artifact::semantic::world::{
+    ConformanceHeadRecordV1, ConformanceTargetV1, ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, SemanticWorldV4,
+    StableConformanceHeadRefV1,
+};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::fingerprint::Fingerprint128;
-use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
+use telos_type_meta::identity::{StableDeclarationRef, StableImplRef, StableModuleRef, StableProjectRef};
 use telos_type_meta::{
     ArtifactIdentityScheme, KindNode, KindNodeEntry, KindNodeId, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity,
     SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION, TypeNode, TypeNodeEntry,
@@ -275,6 +278,56 @@ fn semantic_world_project_inventory_matches_wire_bytes_and_finds_nested_foreign_
     assert!(projects.contains(&foreign), "nested semantic-only project owner must be inventoried");
 }
 
+#[test]
+fn semantic_world_round_trips_multiple_conformance_heads_for_one_impl() {
+    let mut world = sample_semantic_world();
+    let module = StableModuleRef {
+        project: StableProjectRef::Builtin {
+            namespace: "universe".into(),
+            version: "0.1.0".into(),
+        },
+        path: vec!["core".into()].into_boxed_slice(),
+    };
+    let implementation = StableImplRef {
+        module: module.clone(),
+        local_id: 7,
+    };
+    let trait_declaration = StableDeclarationRef {
+        module: module.clone(),
+        path: vec!["Display".into()].into_boxed_slice(),
+    };
+    world.conformance_heads = [0, 1]
+        .into_iter()
+        .map(|index| ConformanceHeadRecordV1 {
+            head_id: StableConformanceHeadRefV1 {
+                source_impl: implementation.clone(),
+                index,
+            },
+            source_module: module.clone(),
+            target: ConformanceTargetV1::Declaration {
+                declaration: trait_declaration.clone(),
+            },
+            target_type: ArtifactTypeId(0),
+            trait_ref: telos_compiler_artifact::semantic::aggregates::TraitRefV1 {
+                declaration: trait_declaration.clone(),
+                arguments: vec![],
+            },
+            generic_signature: None,
+            authorized: true,
+            eligible: true,
+        })
+        .collect();
+
+    let encoded = world.encode().expect("multi-head semantic world should encode");
+    let decoded = SemanticWorldV4::decode(&encoded, &ValidationLimits::default()).expect("multi-head semantic world should decode");
+
+    assert_eq!(decoded.conformance_heads.len(), 2);
+    assert_eq!(decoded.conformance_heads[0].head_id.source_impl, implementation);
+    assert_eq!(decoded.conformance_heads[0].head_id.index, 0);
+    assert_eq!(decoded.conformance_heads[1].head_id.index, 1);
+    assert_eq!(decoded, world);
+}
+
 fn sample_query_image() -> QueryImageV4 {
     QueryImageV4 {
         supported_roots: vec![QueryRootEntryV4 {
@@ -298,6 +351,33 @@ fn sample_query_image() -> QueryImageV4 {
         }],
         dependency_evidence: vec![],
     }
+}
+
+#[test]
+fn v4_query_image_rejects_v5_conformance_head_owner() {
+    let head = StableConformanceHeadRefV1 {
+        source_impl: StableImplRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+                path: Box::new([]),
+            },
+            local_id: 3,
+        },
+        index: 1,
+    };
+    let owner = PortableQueryOwnerKeyV1::ConformanceHead(head);
+    let image = QueryImageV4 {
+        supported_roots: vec![],
+        dependency_evidence: vec![DependencyEvidenceEntryV4 {
+            key: PortableQueryKeyV1 { kind: PortableQueryKindV1::ConformanceDispatch, owner: owner.clone() },
+            stable_aggregate_owner: owner,
+            product_fingerprint: 7,
+        }],
+    };
+    let mut encoded = image.encode().expect("encode V5 query image");
+    assert!(QueryImageV4::decode(&encoded, &ValidationLimits::default()).is_ok());
+    encoded[..4].copy_from_slice(&telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4.to_le_bytes());
+    assert!(QueryImageV4::decode(&encoded, &ValidationLimits::default()).is_err());
 }
 
 fn nominal_shell(owner: StableDeclarationRef) -> DeclarationShellV2 {
@@ -557,7 +637,7 @@ fn complete_compiler_artifact_round_trips_through_binary_container() {
             .find(|entry| entry.kind == telos_compiler_artifact::section::SectionKind::SemanticWorld)
             .expect("semantic world section")
             .schema_version,
-        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
     );
 
     let limits = ValidationLimits::default();
@@ -712,6 +792,7 @@ fn sample_callable_analysis() -> telos_compiler_artifact::semantic::world::Calla
     };
     let source = CallableAnalysisRecordV1 {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: SpanV1 { start: 0, end: 8 },
@@ -890,6 +971,8 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
             module: module.clone(),
             range: SpanV1 { start: 2, end: 1 },
         },
+        direct_supertraits: Vec::new(),
+        transitive_supertraits: Vec::new(),
         members: vec![],
         associated_types: vec![],
         diagnostics: vec![],
@@ -902,7 +985,7 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
         local_id: 7,
     };
     bad_witness.witness_plans.push(WitnessPlanV1 {
-        impl_id: implementation.clone(),
+        head_id: StableConformanceHeadRefV1 { source_impl: implementation.clone(), index: 0 },
         source_module: module.clone(),
         trait_ref_template: TraitRefV1 {
             declaration: trait_owner,

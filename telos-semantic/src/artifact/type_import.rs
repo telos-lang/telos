@@ -467,6 +467,33 @@ impl<'a> TypeGraphImporter<'a> {
                         index: projection.requirement_index,
                     },
                 }),
+                TypeV1::Existential {
+                    trait_owner,
+                    trait_arguments,
+                    associated,
+                } => {
+                    let trait_ref = TraitRef::new(self.declaration(trait_owner)?, self.resolve_types(trait_arguments)?);
+                    let mut bindings = self
+                        .allocations
+                        .vector::<(AssociatedTypeRequirementId, TypeId)>(associated.len())
+                        .map_err(ArtifactError::Allocation)?;
+                    for binding in associated {
+                        bindings.push((
+                            AssociatedTypeRequirementId {
+                                owner: self.declaration(&binding.requirement_owner)?,
+                                index: binding.requirement_index,
+                            },
+                            self.type_id(binding.ty)?,
+                        ));
+                    }
+                    if bindings.windows(2).any(|pair| pair[0].0 >= pair[1].0) {
+                        return Err(referential("existential associated bindings are not strictly sorted"));
+                    }
+                    TypeData::Existential {
+                        trait_ref,
+                        associated: bindings.into_boxed_slice(),
+                    }
+                }
                 TypeV1::TypeMemberProjection { projection } => {
                     let subject = match projection.subject.clone() {
                         ProjectionSubjectV1::Type { ty } => ProjectionSubject::Type(self.type_id(ty)?),
@@ -551,6 +578,12 @@ impl<'a> TypeGraphImporter<'a> {
                     return Err(referential("exact type has a non-Type kind"));
                 }
                 self.store.intern_with_kind(TypeData::Exact(value), KindId::TYPE)
+            }
+            TypeData::Existential { trait_ref, associated } => {
+                if declared_kind != KindId::TYPE {
+                    return Err(referential("existential type has a non-Type kind"));
+                }
+                self.store.existential(trait_ref, associated.into_vec())
             }
             TypeData::Never => self.store.never(),
             TypeData::Unit => self.store.unit(),

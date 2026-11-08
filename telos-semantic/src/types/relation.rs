@@ -25,6 +25,36 @@ pub trait TypeHierarchy {
     fn supertype_template(&self, _declaration: &DeclarationId) -> Option<&GenericSupertypeTemplate> {
         None
     }
+
+    /// Returns the trait-surface and conformance authority used to relate
+    /// existential types (`any Tr`), when the caller has one.
+    ///
+    /// Without an authority the relation engine still decides identity, bottom,
+    /// top, and class-hierarchy cases; every existential relation other than
+    /// identity is refuted because no conformance can be proven.
+    fn trait_authority(&self) -> Option<TraitAuthority<'_>> {
+        None
+    }
+}
+
+/// Borrowed immutable trait and conformance products consulted by existential
+/// relations (`any C <: any P` and `T <: any Tr`).
+///
+/// The bundle carries no lexical evidence: a subject whose conformance is only
+/// assumed by an enclosing generic bound is not provable here and the relation
+/// reports a refutation that callers soften for open parameters.
+#[derive(Clone, Copy)]
+pub struct TraitAuthority<'a> {
+    /// Exact conformance heads visible to the proof query.
+    pub conformance_index: &'a crate::impls::ConformanceIndex,
+    /// Witness plans that decide whether a head is complete.
+    pub witness_plans: &'a crate::impls::ConformanceWitnessPlans,
+    /// Elaborated trait surfaces, including supertrait closures.
+    pub trait_surfaces: &'a crate::traits::TraitSurfaceTable,
+    /// Guarded derived conformance rules.
+    pub derived_rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex,
+    /// Declaration types used to resolve nominal subjects.
+    pub declarations: &'a crate::declarations::DeclarationTypeTable,
 }
 
 /// A simple hierarchy based on direct parent maps and supertype templates.
@@ -926,6 +956,17 @@ fn check_subtype_impl(
                 }
                 reducer.finish()
             }
+            (
+                TypeData::Existential {
+                    trait_ref: sub_ref,
+                    associated: sub_associated,
+                },
+                TypeData::Existential {
+                    trait_ref: sup_ref,
+                    associated: sup_associated,
+                },
+            ) => check_existential_upcast(store, hierarchy, sub, sup, &sub_ref, &sub_associated, &sup_ref, &sup_associated),
+            (_, TypeData::Existential { trait_ref, associated }) => check_existential_pack(store, hierarchy, sub, sup, &trait_ref, &associated),
             (_, TypeData::Nominal { declaration: sup_decl }) if CoreDeclarationIds::default().is_object(&sup_decl) => RelationOutcome::proven(()),
             (TypeData::Unit, TypeData::Unit) => RelationOutcome::proven(()),
             _ => RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup }),
@@ -934,6 +975,84 @@ fn check_subtype_impl(
 
     visited.remove(&(sub, sup));
     res
+}
+
+/// `any C <: any P` iff `P` is `C` or an instantiated supertrait of `C`,
+/// compared by exact trait reference.
+///
+/// Associated-type bindings are not yet formable on an existential, so a
+/// non-identical pair with bindings is refuted rather than approximated.
+fn check_existential_upcast(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    sub: TypeId,
+    sup: TypeId,
+    sub_ref: &crate::traits::TraitRef,
+    sub_associated: &[(crate::traits::AssociatedTypeRequirementId, TypeId)],
+    sup_ref: &crate::traits::TraitRef,
+    sup_associated: &[(crate::traits::AssociatedTypeRequirementId, TypeId)],
+) -> RelationOutcome {
+    let mismatch = RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    if !sub_associated.is_empty() || !sup_associated.is_empty() {
+        return mismatch;
+    }
+    if sub_ref == sup_ref {
+        return RelationOutcome::proven(());
+    }
+    let Some(authority) = hierarchy.trait_authority() else {
+        return mismatch;
+    };
+    match crate::traits::instantiated_supertrait_closure(authority.trait_surfaces, sub_ref, store) {
+        Some(closure) if closure.contains(sup_ref) => RelationOutcome::proven(()),
+        _ => mismatch,
+    }
+}
+
+/// `T <: any Tr` iff `any Tr` is dispatchable and `T |= Tr` is proven.
+///
+/// Packing needs runtime evidence, so the checker records the coercion where
+/// it consumes this relation; the relation itself only decides admissibility.
+fn check_existential_pack(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    sub: TypeId,
+    sup: TypeId,
+    trait_ref: &crate::traits::TraitRef,
+    associated: &[(crate::traits::AssociatedTypeRequirementId, TypeId)],
+) -> RelationOutcome {
+    use crate::generic_evidence::GenericConformanceProof as Proof;
+    let mismatch = RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    let Some(authority) = hierarchy.trait_authority() else {
+        return mismatch;
+    };
+    let Some(surface) = authority.trait_surfaces.get(&trait_ref.declaration) else {
+        return mismatch;
+    };
+    if !crate::traits::existential_dispatchability(surface, store, associated).is_empty() {
+        return mismatch;
+    }
+    let proof = crate::generic_evidence::query_generic_conformance_proof(
+        &crate::types::TypeTerm::Canonical(sub),
+        trait_ref,
+        None,
+        Some(authority.conformance_index),
+        Some(authority.witness_plans),
+        Some(authority.trait_surfaces),
+        Some(authority.derived_rules),
+        Some(authority.declarations),
+        Some(hierarchy),
+        Some(store),
+    );
+    match proof {
+        Proof::Proven(_) => RelationOutcome::proven(()),
+        Proof::Missing | Proof::Ambiguous(_) | Proof::Incomplete(_) | Proof::CoherenceConflict(_) => mismatch,
+        Proof::Unknown(reason) => RelationOutcome::Blocked(BlockReason::UnknownType(reason)),
+        Proof::Blocked(reason) => RelationOutcome::Blocked(reason),
+        Proof::Dynamic(obligation) => RelationOutcome::DynamicBoundary(obligation),
+        Proof::Cancelled => RelationOutcome::Cancelled,
+        Proof::BudgetExceeded(report) => RelationOutcome::BudgetExceeded(report),
+        Proof::InternalFailure(message) => RelationOutcome::InternalFailure(message.into_string()),
+    }
 }
 
 /// Check whether `sub` is a canonical subtype of `sup` (`sub <: sup`).

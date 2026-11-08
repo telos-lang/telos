@@ -9,6 +9,54 @@ fn named(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) 
 }
 
 #[test]
+fn combined_generic_conformance_dispatches_each_head() {
+    let source = r#"
+trait First { first -> String }
+trait Second { second -> String }
+
+class Box<T> {
+  _value: T
+  init Self(_ value: T) { _value = value }
+}
+
+impl<T> First + Second for Box<T> {
+  first -> String { "first" }
+  second -> String { "second" }
+}
+
+class Runner {
+  Self.run<T>(_ value: T) -> String where T |= First, T |= Second {
+    value.first + value.second
+  }
+}
+
+let res = Runner.run(Box.new(1))
+"#;
+    let (vm, module) = vm_support::run_inline(source).expect("combined conformance execution");
+    assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "firstsecond");
+}
+
+#[test]
+fn combined_conformance_dispatches_both_heads_through_generic_call() {
+    let source = r#"
+trait First { first -> String }
+trait Second { second -> String }
+impl First + Second for Int {
+  first -> String { "first" }
+  second -> String { "second" }
+}
+class Runner {
+  Self.run<T>(_ value: T) -> String where T |= First, T |= Second {
+    value.first + value.second
+  }
+}
+let res = Runner.run(1)
+"#;
+    let (vm, module) = vm_support::run_inline(source).expect("combined conformance execution");
+    assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "firstsecond");
+}
+
+#[test]
 fn cv45_runtime_concrete_conditional_witness_executes() {
     let source = r#"
 trait Printable {

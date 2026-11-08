@@ -2121,8 +2121,10 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         }
                     }
                     Statement::Impl(impl_def) => {
-                        if let ImplKind::Conformance { trait_ref, .. } = &impl_def.kind {
-                            collect_type_annotation_roots(trait_ref, &mut decl_type_roots);
+                        if let ImplKind::Conformance { trait_refs, .. } = &impl_def.kind {
+                            for trait_ref in trait_refs {
+                                collect_type_annotation_roots(trait_ref, &mut decl_type_roots);
+                            }
                         }
                         collect_type_annotation_roots(&impl_def.target, &mut decl_type_roots);
                         if let Some(wc) = &impl_def.where_clause {

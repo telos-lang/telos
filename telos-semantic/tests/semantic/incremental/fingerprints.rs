@@ -125,6 +125,7 @@ fn callable_analysis() -> CallableAnalysis {
     let callable = CallableId::new(declaration("Owner"), Selector::getter("value").expect("selector"), DispatchSide::Instance);
     CallableAnalysis {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         unreachable_statements: Default::default(),
         callable,
         body_source_owner: None,
@@ -377,6 +378,30 @@ fn declaration_shell_product_changes_when_kind_changes() {
     assert_ne!(
         declaration_shell_product_fingerprint(&left, &store),
         declaration_shell_product_fingerprint(&right, &store)
+    );
+}
+
+#[test]
+fn declaration_shell_fingerprint_tracks_class_object_presence() {
+    let mut store = TypeStore::new();
+    let owner = declaration("ClasslessShell");
+    let mut classed = declaration_shell();
+    classed.declaration = owner.clone();
+    classed.form = store.nominal_form(owner.clone(), KindId::TYPE);
+    classed.class_object_type = Some(store.class_object_type(owner));
+
+    let mut classless = classed.clone();
+    classless.class_object_type = None;
+
+    assert_ne!(
+        declaration_shell_input_fingerprint(&classed, &store),
+        declaration_shell_input_fingerprint(&classless, &store),
+        "class and classless declaration headers must not share an input fingerprint"
+    );
+    assert_ne!(
+        declaration_shell_product_fingerprint(&classed, &store),
+        declaration_shell_product_fingerprint(&classless, &store),
+        "class and classless declaration products have different runtime projections"
     );
 }
 
@@ -1795,9 +1820,26 @@ fn portable_trait_surface(signature: CallableSemanticSignature, generics: Option
             source_member_index: 0,
             default_present: false,
             default_source: None,
+            origin: telos_semantic::traits::TraitRequirementOrigin::Declared,
         },
     );
     surface
+}
+
+#[test]
+fn trait_surface_fingerprint_tracks_supertrait_edges() {
+    let store = TypeStore::new();
+    let child = declaration("Child");
+    let without_parent = telos_semantic::traits::TraitSurface::new(child.clone(), None);
+    let mut with_parent = telos_semantic::traits::TraitSurface::new(child, None);
+    let parent = telos_semantic::traits::TraitRef::new(declaration("Parent"), Vec::new());
+    with_parent.direct_supertraits = vec![parent.clone()].into_boxed_slice();
+    with_parent.transitive_supertraits = vec![parent].into_boxed_slice();
+    assert_ne!(
+        trait_surface_product_fingerprint(&without_parent, &store),
+        trait_surface_product_fingerprint(&with_parent, &store),
+        "a marker supertrait changes the formal conformance contract"
+    );
 }
 
 #[test]

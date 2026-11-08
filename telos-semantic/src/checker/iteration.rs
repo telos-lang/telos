@@ -146,7 +146,7 @@ fn evidence_status(evidence: &GenericConformanceEvidence) -> EvidenceStatus {
 fn record_evidence_dependencies(ctx: &mut CheckingContext<'_>, evidence: &GenericConformanceEvidence) {
     match evidence {
         GenericConformanceEvidence::Exact(exact) => {
-            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(exact.source_impl.clone()));
+            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(exact.source_head.clone()));
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                 exact.exact_trait_ref.declaration.clone(),
             ));
@@ -165,14 +165,14 @@ fn record_evidence_dependencies(ctx: &mut CheckingContext<'_>, evidence: &Generi
             match &derived.origin {
                 crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => {
                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(
-                        exact_source.source_impl.clone(),
+                        exact_source.source_head.clone(),
                     ));
                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                         exact_source.exact_trait_ref.declaration.clone(),
                     ));
                 }
                 crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, exact_trait_ref, .. } => {
-                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(rule.impl_id.clone()));
+                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(rule.head_id.clone()));
                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(exact_trait_ref.declaration.clone()));
                 }
             }

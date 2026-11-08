@@ -1004,7 +1004,7 @@ use telos_compiler_artifact::semantic::world::{
     LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV1, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
     RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternSpecV1,
     SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1, StoredPropertyFactV1,
-    TraitAssociatedTypeRequirementV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
+    InheritedRequirementContractV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
     TypeExprSpecV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
@@ -1532,8 +1532,11 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                             source: export_source_span(&binding.source, self.types.identity_context())?,
                         });
                     }
+                    if exact.source_head.source_impl != exact.source_impl {
+                        return Err(referential("exact conformance evidence head disagrees with its source implementation"));
+                    }
                     let exact_wire = wire::CallableExactConformanceEvidenceV1 {
-                        source_impl: to_stable_impl_with_context(&exact.source_impl, self.types.identity_context()),
+                        source_head: super::identity::to_stable_conformance_head_with_context(&exact.source_head, self.types.identity_context()),
                         exact_target: self.types.ty(exact.exact_target)?,
                         exact_trait_ref: export_trait_ref_identity(&exact.exact_trait_ref, self.types)?,
                         impl_environment: export_callable_type_environment(&exact.impl_environment, self.types)?,
@@ -1711,7 +1714,7 @@ impl CallableConformanceEvidenceExport<'_, '_> {
         if depth > self.max_depth {
             return Err(referential("derived conformance rule nesting limit exceeded during export"));
         }
-        if rule.associated_type_plan.impl_id != rule.impl_id {
+        if rule.associated_type_plan.impl_id != rule.impl_id || rule.head_id.source_impl != rule.impl_id {
             return Err(referential("derived conformance associated-type plan disagrees with its rule owner"));
         }
         let mut requirements = Vec::with_capacity(rule.requirements.len());
@@ -1725,7 +1728,7 @@ impl CallableConformanceEvidenceExport<'_, '_> {
             });
         }
         Ok(wire::CallableDerivedConformanceRuleV1 {
-            impl_id: to_stable_impl_with_context(&rule.impl_id, self.types.identity_context()),
+            head_id: super::identity::to_stable_conformance_head_with_context(&rule.head_id, self.types.identity_context()),
             source_module: to_stable_module_with_context(&rule.source_module, self.types.identity_context()),
             target_parameter: self.types.parameter(rule.target_parameter)?,
             target_template: self.types.ty(rule.target_template)?,
@@ -1790,6 +1793,11 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
                 signature: export_callable_signature(&selection.signature, self.types)?,
             },
+            TraitDispatchSite::Existential(selection) => wire::CallableTraitDispatchSiteV1::Existential {
+                trait_ref: export_trait_ref_identity(&selection.trait_ref, self.types)?,
+                requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
+                signature: export_callable_signature(&selection.signature, self.types)?,
+            },
             TraitDispatchSite::Evidenced(selection) => wire::CallableTraitDispatchSiteV1::Evidenced {
                 selection: self.trait_dispatch_selection(selection, depth + 1)?,
             },
@@ -1813,8 +1821,11 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                 selection: self.selection(target, depth + 1)?,
             });
         }
+        if selection.source_head.source_impl != selection.source_impl {
+            return Err(referential("trait dispatch selection head disagrees with its source implementation"));
+        }
         Ok(wire::CallableTraitDispatchSelectionV1 {
-            source_impl: to_stable_impl_with_context(&selection.source_impl, self.types.identity_context()),
+            source_head: super::identity::to_stable_conformance_head_with_context(&selection.source_head, self.types.identity_context()),
             exact_target: self.types.ty(selection.exact_target)?,
             exact_trait_ref: export_trait_ref_identity(&selection.exact_trait_ref, self.types)?,
             requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
@@ -2900,6 +2911,23 @@ fn export_callable_analysis_record(
     }
     type_tests.sort_unstable_by_key(|test| test.expression);
 
+    let mut existential_coercions = Vec::with_capacity(analysis.existential_coercions.len());
+    for (range, coercion) in analysis.existential_coercions.iter() {
+        if range != &coercion.source_range {
+            return Err(referential("existential coercion key disagrees with its source range"));
+        }
+        existential_coercions.push(wire::CallableExistentialCoercionV1 {
+            source_range: export_source_range(coercion.source_range)?,
+            subject_type: types.ty(coercion.subject_type)?,
+            target_type: types.ty(coercion.target_type)?,
+            kind: match coercion.kind {
+                crate::checker::existential_coercion::ExistentialCoercionKind::Pack => wire::CallableExistentialCoercionKindV1::Pack,
+                crate::checker::existential_coercion::ExistentialCoercionKind::Upcast => wire::CallableExistentialCoercionKindV1::Upcast,
+            },
+        });
+    }
+    existential_coercions.sort_unstable_by_key(|coercion| (coercion.source_range.start, coercion.source_range.end));
+
     let mut sequence_literals = Vec::with_capacity(analysis.sequence_literals.len());
     for (expression, literal) in analysis.sequence_literals.iter() {
         if expression != &literal.source_expression {
@@ -3164,6 +3192,7 @@ fn export_callable_analysis_record(
         positional_expansions,
         known_invalid_positional_expansions,
         type_tests,
+        existential_coercions,
         sequence_literals,
         associated_resolutions,
         callable_reference_resolutions,
@@ -3252,8 +3281,11 @@ fn export_callable_trait_dispatch_candidate(
             evidence_fingerprint: evidence_fingerprint.raw(),
         },
     };
+    if candidate.source_head.source_impl != candidate.source_impl {
+        return Err(referential("trait dispatch candidate head disagrees with its source implementation"));
+    }
     Ok(wire::CallableTraitDispatchCandidateV1 {
-        source_impl: to_stable_impl_with_context(&candidate.source_impl, conformance_export.types.identity_context()),
+        source_head: super::identity::to_stable_conformance_head_with_context(&candidate.source_head, conformance_export.types.identity_context()),
         exact_target: conformance_export.types.ty(candidate.exact_target)?,
         exact_trait_ref: export_trait_ref_identity(&candidate.exact_trait_ref, conformance_export.types)?,
         requirement: export_callable_requirement_identity(&candidate.requirement, conformance_export.types.identity_context()),
@@ -3611,6 +3643,8 @@ pub(super) fn export_callable_signature(
         flow,
         lifecycle,
         static_call_contract: export_static_call_contract(signature.static_call_contract),
+        is_final: signature.is_final,
+        is_intrinsic: signature.is_intrinsic,
     })
 }
 
@@ -3983,8 +4017,8 @@ fn export_static_semantic_dependency(
         Dependency::TraitSurface(owner) => Portable::TraitSurface {
             owner: to_stable_declaration_with_context(owner, types.identity_context()),
         },
-        Dependency::ConformanceDispatch(implementation) => Portable::ConformanceDispatch {
-            implementation: to_stable_impl_with_context(implementation, types.identity_context()),
+        Dependency::ConformanceDispatch(head_id) => Portable::ConformanceHeadDispatch {
+            head: super::identity::to_stable_conformance_head_with_context(head_id, types.identity_context()),
         },
         Dependency::TraitDispatchBucket(bucket) => Portable::TraitDispatchBucket {
             target: match &bucket.target_family {
@@ -4643,10 +4677,11 @@ pub fn export_semantic_world_scoped(
     let mut ordered_witness_plans = snapshot
         .conformance_witness_plans
         .iter()
-        .filter(|(id, _)| scope.owns_impl(id))
+        .filter(|(head_id, _)| scope.owns_impl(&head_id.source_impl))
         .collect::<Vec<_>>();
     ordered_witness_plans.sort_unstable_by(|(left, _), (right, _)| {
-        to_stable_impl_with_context(left, projection.identity_context()).cmp(&to_stable_impl_with_context(right, projection.identity_context()))
+        super::identity::to_stable_conformance_head_with_context(left, projection.identity_context())
+            .cmp(&super::identity::to_stable_conformance_head_with_context(right, projection.identity_context()))
     });
     for (_, plan) in &ordered_witness_plans {
         for diagnostic in plan.diagnostics.iter().chain(plan.associated_type_plan.diagnostics.iter()) {
@@ -4658,7 +4693,11 @@ pub fn export_semantic_world_scoped(
             }
         }
     }
-    for rule in snapshot.derived_conformance_rules.iter().filter(|rule| scope.owns_impl(&rule.impl_id)) {
+    for rule in snapshot
+        .derived_conformance_rules
+        .iter()
+        .filter(|rule| scope.owns_impl(&rule.head_id.source_impl))
+    {
         for diagnostic in &rule.associated_type_plan.diagnostics {
             if let Some(cause) = diagnostic.root_cause
                 && !portable_causes.contains_key(&cause)
@@ -4873,10 +4912,10 @@ pub fn export_semantic_world_scoped(
 
     let mut witness_plans = Vec::new();
     for (owner, plan) in ordered_witness_plans {
-        if owner != &plan.impl_id || plan.associated_type_plan.impl_id != plan.impl_id {
+        if owner != &plan.head_id || owner.source_impl != plan.impl_id || plan.associated_type_plan.impl_id != plan.impl_id {
             return Err(referential("conformance witness plan identity disagrees with its owner"));
         }
-        let impl_id = to_stable_impl_with_context(&plan.impl_id, projection.identity_context());
+        let head_id = super::identity::to_stable_conformance_head_with_context(&plan.head_id, projection.identity_context());
         let source_module = to_stable_module_with_context(&plan.source_module, projection.identity_context());
         let mut trait_args = Vec::with_capacity(plan.trait_ref_template.arguments.len());
         for a in &plan.trait_ref_template.arguments {
@@ -4939,7 +4978,7 @@ pub fn export_semantic_world_scoped(
             .collect();
         let slot_layout_fingerprint = compute_witness_layout_fingerprint(&ordered_selected_callables);
         witness_plans.push(WitnessPlanV1 {
-            impl_id,
+            head_id,
             source_module,
             trait_ref_template,
             target_template,
@@ -4960,15 +4999,15 @@ pub fn export_semantic_world_scoped(
     let mut ordered_derived_rules = snapshot
         .derived_conformance_rules
         .iter()
-        .filter(|rule| scope.owns_impl(&rule.impl_id))
+        .filter(|rule| scope.owns_impl(&rule.head_id.source_impl))
         .collect::<Vec<_>>();
     ordered_derived_rules.sort_unstable_by(|left, right| {
-        to_stable_impl_with_context(&left.impl_id, projection.identity_context())
-            .cmp(&to_stable_impl_with_context(&right.impl_id, projection.identity_context()))
+        super::identity::to_stable_conformance_head_with_context(&left.head_id, projection.identity_context())
+            .cmp(&super::identity::to_stable_conformance_head_with_context(&right.head_id, projection.identity_context()))
     });
     let mut derived_conformance_rules = Vec::with_capacity(ordered_derived_rules.len());
     for rule in ordered_derived_rules {
-        if rule.associated_type_plan.impl_id != rule.impl_id {
+        if rule.associated_type_plan.impl_id != rule.impl_id || rule.head_id.source_impl != rule.impl_id {
             return Err(referential("derived conformance rule identity disagrees with its owner"));
         }
         if rule.fingerprint != crate::derived_conformance::derived_conformance_rule_fingerprint(rule, &snapshot.store) {
@@ -5099,22 +5138,47 @@ pub fn export_semantic_world_scoped(
             .as_ref()
             .map(|signature| export_generic_signature(signature, types))
             .transpose()?;
-        let members = surface
+        let mut members = surface
             .iter()
             .map(|(requirement, member)| -> Result<_, ArtifactError> {
+                let declared = member.origin.is_declared();
                 if &member.requirement != requirement
-                    || &requirement.owner != decl_id
+                    || (&requirement.owner == decl_id) != declared
                     || member.signature.callable != member.callable
-                    || member.signature.owner != *decl_id
+                    || member.signature.owner != requirement.owner
                     || member.signature.selector != requirement.selector
                     || member.signature.side != requirement.side
                     || member.default_present != member.default_source.is_some()
                 {
                     return Err(referential("trait surface member disagrees with its complete callable owner"));
                 }
+                // A declared member publishes its canonical callable row. An
+                // inherited member publishes its contract specialized to this
+                // trait's parameters, which is not any callable's own row.
+                let signature = if declared {
+                    snapshot.callable_signatures.get(&member.callable).unwrap_or(&member.signature)
+                } else {
+                    &member.signature
+                };
+                let origin = match member.origin.inherited() {
+                    None => TraitRequirementOriginV1::Declared,
+                    Some(origin) => TraitRequirementOriginV1::Inherited {
+                        application: export_trait_ref_identity(&origin.application, types)?,
+                        additional: origin
+                            .additional
+                            .iter()
+                            .map(|contract| -> Result<_, ArtifactError> {
+                                Ok(InheritedRequirementContractV1 {
+                                    application: export_trait_ref_identity(&contract.application, types)?,
+                                    signature: export_callable_signature(&contract.signature, types)?,
+                                })
+                            })
+                            .collect::<Result<Vec<_>, _>>()?,
+                    },
+                };
                 Ok(TraitSurfaceMemberV1 {
                     requirement: CallableRequirementIdentityV1 {
-                        owner: declaration.clone(),
+                        owner: to_stable_declaration_with_context(&requirement.owner, projection.identity_context()),
                         selector: requirement.selector.to_string().into_boxed_str(),
                         side: match requirement.side {
                             crate::identity::DispatchSide::Instance => 0,
@@ -5122,7 +5186,7 @@ pub fn export_semantic_world_scoped(
                         },
                     },
                     callable: to_stable_callable_with_context(&member.callable, projection.identity_context()),
-                    signature: export_callable_signature(snapshot.callable_signatures.get(&member.callable).unwrap_or(&member.signature), types)?,
+                    signature: export_callable_signature(signature, types)?,
                     visibility: export_visibility(member.visibility),
                     source: export_source_span(&member.source, projection.identity_context())?,
                     source_member_index: u32::try_from(member.source_member_index)
@@ -5133,14 +5197,27 @@ pub fn export_semantic_world_scoped(
                         .as_ref()
                         .map(|source| export_source_span(source, projection.identity_context()))
                         .transpose()?,
+                    origin,
                 })
             })
             .collect::<Result<Vec<_>, ArtifactError>>()?;
-        let associated_types = surface
+        // Portable rows are ordered by stable identity, which need not agree
+        // with in-memory declaration order once members have several owners.
+        members.sort_by(|left, right| {
+            (&left.requirement.owner, &left.requirement.selector, left.requirement.side).cmp(&(
+                &right.requirement.owner,
+                &right.requirement.selector,
+                right.requirement.side,
+            ))
+        });
+        let reaches = |owner: &crate::identity::DeclarationId| {
+            owner == decl_id || surface.transitive_supertraits.iter().any(|parent| &parent.declaration == owner)
+        };
+        let mut associated_types = surface
             .associated_types
             .iter()
             .map(|(requirement, associated)| -> Result<_, ArtifactError> {
-                if &associated.requirement != requirement || &requirement.owner != decl_id {
+                if &associated.requirement != requirement || !reaches(&requirement.owner) {
                     return Err(referential("trait associated-type owner disagrees with its surface key"));
                 }
                 let domain = match associated.domain {
@@ -5149,7 +5226,7 @@ pub fn export_semantic_world_scoped(
                 };
                 Ok(TraitAssociatedTypeRequirementV1 {
                     requirement: CallableAssociatedTypeRequirementIdentityV1 {
-                        owner: declaration.clone(),
+                        owner: to_stable_declaration_with_context(&requirement.owner, projection.identity_context()),
                         index: requirement.index,
                     },
                     name: associated.name.clone(),
@@ -5158,6 +5235,17 @@ pub fn export_semantic_world_scoped(
                 })
             })
             .collect::<Result<Vec<_>, ArtifactError>>()?;
+        associated_types.sort_by(|left, right| (&left.requirement.owner, left.requirement.index).cmp(&(&right.requirement.owner, right.requirement.index)));
+        let direct_supertraits = surface
+            .direct_supertraits
+            .iter()
+            .map(|edge| export_trait_ref_identity(edge, types))
+            .collect::<Result<Vec<_>, _>>()?;
+        let transitive_supertraits = surface
+            .transitive_supertraits
+            .iter()
+            .map(|application| export_trait_ref_identity(application, types))
+            .collect::<Result<Vec<_>, _>>()?;
         let diagnostics = surface
             .diagnostics
             .iter()
@@ -5167,6 +5255,8 @@ pub fn export_semantic_world_scoped(
             declaration,
             generic_signature,
             header_source: export_source_span(&header.source, projection.identity_context())?,
+            direct_supertraits,
+            transitive_supertraits,
             members,
             associated_types,
             diagnostics,
@@ -5419,8 +5509,11 @@ pub fn export_semantic_world_scoped(
     });
 
     let mut conformance_heads = Vec::new();
-    for (impl_id, contribution) in snapshot.conformance_index.iter().filter(|(id, _)| scope.owns_impl(id)) {
-        let stable_impl = to_stable_impl_with_context(impl_id, projection.identity_context());
+    for (head_id, contribution) in snapshot.conformance_index.iter().filter(|(id, _)| scope.owns_impl(&id.source_impl)) {
+        if contribution.head_id != *head_id || contribution.impl_id != head_id.source_impl {
+            return Err(referential("conformance contribution identity disagrees with its table key"));
+        }
+        let stable_head = super::identity::to_stable_conformance_head_with_context(head_id, projection.identity_context());
         let source_module = to_stable_module_with_context(&contribution.source_module, projection.identity_context());
         let target = match &contribution.target {
             crate::impls::ConformanceTarget::Declaration(decl) => ConformanceTargetV1::Declaration {
@@ -5442,7 +5535,7 @@ pub fn export_semantic_world_scoped(
             None
         };
         conformance_heads.push(ConformanceHeadRecordV1 {
-            impl_id: stable_impl,
+            head_id: stable_head,
             source_module,
             target,
             target_type,
@@ -6108,8 +6201,12 @@ fn validate_semantic_world_export_coverage(
         }
         let _local_counts = local_ids.local_counts();
     }
-    for (owner, plan) in snapshot.conformance_witness_plans.iter().filter(|(id, _)| scope.owns_impl(id)) {
-        if owner != &plan.impl_id || plan.associated_type_plan.impl_id != plan.impl_id {
+    for (owner, plan) in snapshot
+        .conformance_witness_plans
+        .iter()
+        .filter(|(head_id, _)| scope.owns_impl(&head_id.source_impl))
+    {
+        if owner != &plan.head_id || owner.source_impl != plan.impl_id || plan.associated_type_plan.impl_id != plan.impl_id {
             return Err(referential("conformance witness plan identity disagrees with its owner"));
         }
         if plan.fingerprint != crate::impls::conformance_witness_plan_fingerprint(plan, &snapshot.store) {
@@ -6561,7 +6658,7 @@ fn portable_query_owner_v4(
                 crate::types::type_member::TypeMemberSelector::Subscript => "[]".into(),
             },
         }),
-        Q::ConformanceDispatch(implementation) => Owner::Impl(to_stable_impl_with_context(implementation, identity)),
+        Q::ConformanceDispatch(head_id) => Owner::ConformanceHead(super::identity::to_stable_conformance_head_with_context(head_id, identity)),
         _ => return Err(referential("query kind has no project-qualified portable owner")),
     })
 }
@@ -6794,6 +6891,7 @@ mod callable_analysis_status_tests {
         let initializer = CallableId::method(owner.clone(), Selector::getter("initialize").unwrap(), DispatchSide::Instance);
         let mut analysis = CallableAnalysis {
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
             callable: callable.clone(),
@@ -7210,6 +7308,7 @@ mod callable_analysis_status_tests {
 
         CallableAnalysis {
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
             callable,
@@ -7382,6 +7481,7 @@ mod callable_analysis_status_tests {
             &[],
             None,
             &BTreeMap::new(),
+            None,
             &limits,
             &mut budget,
         )
@@ -7893,6 +7993,7 @@ mod callable_analysis_status_tests {
             },
         });
         expression.trait_dispatch = Some(TraitDispatchSite::Evidenced(TraitDispatchSelection {
+            source_head: crate::identity::ConformanceHeadId::new(impl_id.clone(), 0),
             source_impl: impl_id,
             exact_target: receiver,
             exact_trait_ref: trait_ref,
@@ -7935,6 +8036,7 @@ mod callable_analysis_status_tests {
             &relocation,
             &imported_store,
             &[],
+            None,
             &mut allocations,
             ValidationLimits::default().max_recursion_depth,
         )
@@ -8023,6 +8125,160 @@ mod package_owned_identity_tests {
         assert_eq!(imported_site.owner, crate::identity::SourceOwner::Callable(imported_owner));
         let start = source.find("first").unwrap();
         assert_eq!(local.formal_range, Some((start..start + "first".len()).into()));
+    }
+
+    #[test]
+    fn elaborated_supertrait_surfaces_round_trip_through_the_semantic_world() {
+        use telos_compiler_artifact::semantic::world::{SemanticWorldV4, TraitRequirementOriginV1};
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("supertrait_probe").unwrap()]));
+        let source: Arc<str> = Arc::from(
+            "trait Parent<T: Type> { accept(_ value: T) -> Int }\n\
+             trait Marker {}\n\
+             trait Child |= Parent<Int> + Parent<String> + Marker {}\n",
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
+            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
+            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
+            .expect("an elaborated supertrait surface exports");
+
+        let child = world
+            .trait_surfaces
+            .iter()
+            .find(|surface| surface.declaration.path.last().map(AsRef::as_ref) == Some("Child"))
+            .expect("Child surface is exported");
+        assert_eq!(child.direct_supertraits.len(), 3, "direct edges, including the memberless marker, are persisted");
+        assert_eq!(child.transitive_supertraits.len(), 3, "both Parent applications and Marker form the closure");
+        let [inherited] = child.members.as_slice() else {
+            panic!("one trait-owned requirement is inherited: {:?}", child.members);
+        };
+        let TraitRequirementOriginV1::Inherited { application, additional } = &inherited.origin else {
+            panic!("the inherited member records its provenance");
+        };
+        assert_eq!(additional.len(), 1, "the second Parent application keeps its own contract");
+        assert_ne!(application, &additional[0].application);
+        assert_ne!(inherited.signature.parameters, additional[0].signature.parameters, "contracts are specialized per application");
+
+        let bytes = world.encode().expect("the elaborated world validates and encodes");
+        let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).expect("the elaborated world decodes");
+        assert_eq!(decoded.trait_surfaces, world.trait_surfaces, "supertrait edges and inherited provenance survive the wire");
+
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits)
+            .expect("the elaborated world imports");
+        let child_decl = snapshot
+            .trait_surfaces
+            .iter()
+            .find(|(_, s)| s.declaration.name.as_ref() == "Child")
+            .unwrap()
+            .0
+            .clone();
+        let imported_child = imported
+            .snapshot
+            .trait_surfaces
+            .get(&child_decl)
+            .expect("imported snapshot contains Child trait surface");
+        assert_eq!(imported_child.direct_supertraits.len(), 3);
+        assert_eq!(imported_child.transitive_supertraits.len(), 3);
+        let orig_child = snapshot.trait_surfaces.get(&child_decl).unwrap();
+        assert_eq!(
+            crate::db::fingerprint::trait_surface_product_fingerprint(orig_child, &snapshot.store),
+            crate::db::fingerprint::trait_surface_product_fingerprint(imported_child, &imported.snapshot.store),
+            "re-imported trait surface product fingerprint matches the original"
+        );
+    }
+
+    #[test]
+    fn existential_alias_and_dispatch_site_round_trip_through_the_semantic_world() {
+        use telos_compiler_artifact::semantic::type_store::TypeV1;
+        use telos_compiler_artifact::semantic::world::{CallableTraitDispatchSiteV1, SemanticWorldV4};
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("existential_probe").unwrap()]));
+        let source: Arc<str> = Arc::from(
+            "trait Error { message -> String }\n\
+             type AnyError = any Error\n\
+             class Boom {}\n\
+             impl Error for Boom {\n  message -> String { \"boom\" }\n}\n\
+             class Probe {\n  Self.describe(_ error: AnyError) -> String { error.message }\n  Self.pack(_ boom: Boom) -> AnyError { boom }\n}\n",
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        assert!(snapshot.all_diagnostics().next().is_none(), "{:#?}", snapshot.all_diagnostics().collect::<Vec<_>>());
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
+            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
+            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
+            .expect("an existential alias and its dispatch site export");
+
+        assert!(
+            world.type_graph.types.iter().any(|entry| matches!(&entry.form, TypeV1::Existential { trait_arguments, associated, .. } if trait_arguments.is_empty() && associated.is_empty())),
+            "the existential type is exported as TypeV1::Existential"
+        );
+        let sites: Vec<_> = world
+            .callable_analyses
+            .iter()
+            .flat_map(|analysis| analysis.expressions.iter())
+            .filter_map(|expression| expression.trait_dispatch.as_deref())
+            .filter(|site| matches!(site, CallableTraitDispatchSiteV1::Existential { .. }))
+            .collect();
+        assert_eq!(sites.len(), 1, "the `error.message` send is recorded as an existential dispatch site");
+        let coercions: Vec<_> = world.callable_analyses.iter().flat_map(|analysis| analysis.existential_coercions.iter()).collect();
+        assert_eq!(coercions.len(), 1, "returning a `Boom` as `AnyError` is recorded as one existential coercion");
+        assert!(matches!(coercions[0].kind, telos_compiler_artifact::semantic::world::CallableExistentialCoercionKindV1::Pack));
+
+        let bytes = world.encode().expect("the existential world validates and encodes");
+        let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).expect("the existential world decodes");
+        assert_eq!(decoded.type_graph, world.type_graph, "existential types survive the wire");
+        assert_eq!(decoded.callable_analyses, world.callable_analyses, "existential dispatch sites survive the wire");
+
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits)
+            .expect("the existential world imports");
+        let imported_coercions: Vec<_> = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.existential_coercions.values().cloned())
+            .collect();
+        assert_eq!(imported_coercions.len(), 1, "re-imported snapshot retains the Pack coercion");
+        assert_eq!(
+            imported_coercions[0].kind,
+            crate::checker::existential_coercion::ExistentialCoercionKind::Pack
+        );
+        let imported_sites: Vec<_> = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .filter_map(|expr| expr.trait_dispatch.as_ref())
+            .filter(|site| matches!(site, crate::trait_dispatch::TraitDispatchSite::Existential(_)))
+            .collect();
+        assert_eq!(imported_sites.len(), 1, "re-imported snapshot retains the existential dispatch site");
     }
 
     #[test]
@@ -8509,7 +8765,10 @@ pub(crate) fn portable_query_owner_key(
             };
             typed_json("type-member", &(to_stable_declaration_with_context(&id.owner, identity), selector))
         }
-        crate::db::QueryKey::ConformanceDispatch(impl_id) => typed_json("impl", &to_stable_impl_with_context(impl_id, identity)),
+        crate::db::QueryKey::ConformanceDispatch(head_id) => typed_json(
+            "conformance-head",
+            &super::identity::to_stable_conformance_head_with_context(head_id, identity),
+        ),
         _ => Err(referential("query kind has no portable stable owner-key encoding")),
     }
 }

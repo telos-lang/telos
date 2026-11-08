@@ -11,7 +11,7 @@ use crate::db::ProductFingerprint;
 use crate::declaration_type::DeclaredTypeState;
 use crate::declarations::DeclarationTypeTable;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic, SemanticSourceSpan};
-use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ImplId, ModuleId};
+use crate::identity::{CallableId, CallableOwnerId, ConformanceHeadId, DeclarationId, DispatchSide, ImplId, ModuleId};
 use crate::signature::{CallableSemanticSignature, StaticCallContract};
 use crate::surface::MemberVisibility;
 use crate::traits::{InstantiatedTraitRequirement, TraitHeaderTable, TraitRef, TraitRefFormationError, TraitSurface, TraitSurfaceTable};
@@ -520,6 +520,7 @@ pub fn conformance_is_authorized(source_module: &crate::identity::ModuleId, trai
 /// claim; those belong to C4.P2.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedConformanceHead {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: crate::identity::ModuleId,
     pub trait_ref: TraitRef,
@@ -538,6 +539,7 @@ pub struct ResolvedConformanceHead {
 /// diagnostic and source layers to explain why it was excluded.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConformanceContribution {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: crate::identity::ModuleId,
     pub trait_ref: TraitRef,
@@ -702,7 +704,14 @@ pub fn build_conformance_associated_type_plan(
         let ImplMember::AssociatedTypeBinding(binding) = member else { continue };
         let member_source = SemanticSourceSpan::new(ctx.current_module.clone(), binding.range);
         let Some(requirement) = trait_surface.associated_type_by_name(&binding.name) else {
-            let reason = format!("associated type `{}` is not declared by the conformance trait", binding.name);
+            let reason = if trait_surface.associated_types_by_name(&binding.name).nth(1).is_some() {
+                format!(
+                    "associated type `{}` is declared by more than one trait in the supertrait closure; the binding is ambiguous",
+                    binding.name
+                )
+            } else {
+                format!("associated type `{}` is not declared by the conformance trait", binding.name)
+            };
             failures.push(AssociatedTypeBindingFailure {
                 kind: AssociatedTypeBindingFailureKind::Unknown,
                 name: binding.name.clone().into_boxed_str(),
@@ -955,7 +964,7 @@ pub fn normalize_source_signature(
     ctx: &mut CheckingContext<'_>,
     trait_ref: &TraitRef,
     target_head: TypeId,
-    plan: &mut ConformanceAssociatedTypePlan,
+    plan: &ConformanceAssociatedTypePlan,
     signature: CallableSemanticSignature,
 ) -> CallableSemanticSignature {
     normalize_source_signature_in_store(ctx.store, trait_ref, target_head, plan, signature)
@@ -1226,6 +1235,7 @@ pub fn associated_type_plan_fingerprint(plan: &ConformanceAssociatedTypePlan, st
 impl ConformanceContribution {
     pub fn from_resolved(head: ResolvedConformanceHead, authorized: bool) -> Self {
         Self {
+            head_id: head.head_id,
             impl_id: head.impl_id,
             source_module: head.source_module,
             trait_ref: head.trait_ref,
@@ -1251,6 +1261,7 @@ impl ConformanceContribution {
 /// satisfied.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConformanceHeadMatch {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub exact_target: TypeId,
     pub exact_trait_ref: TraitRef,
@@ -1914,6 +1925,7 @@ pub(crate) fn replace_with_stronger_terminal_state(slot: &mut ConformanceComplet
 /// One source conformance's generic witness/default selection proof.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConformanceWitnessPlan {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: crate::identity::ModuleId,
     pub target_template: TypeId,
@@ -1931,11 +1943,12 @@ pub struct ConformanceWitnessPlan {
 }
 
 /// Frozen canonical witness plans with source-local workspace overlays.
-pub type ConformanceWitnessPlans = crate::parent_map::ParentMap<ImplId, Arc<ConformanceWitnessPlan>>;
+pub type ConformanceWitnessPlans = crate::parent_map::ParentMap<ConformanceHeadId, Arc<ConformanceWitnessPlan>>;
 
 impl ConformanceWitnessPlan {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_parts<RV, R>(
+        head_id: ConformanceHeadId,
         impl_id: ImplId,
         source_module: crate::identity::ModuleId,
         target_template: TypeId,
@@ -1954,6 +1967,7 @@ impl ConformanceWitnessPlan {
         R: Into<crate::ordered_map::OrderedMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>>,
     {
         let mut plan = Self {
+            head_id,
             impl_id,
             source_module,
             target_template,
@@ -1972,9 +1986,155 @@ impl ConformanceWitnessPlan {
     }
 }
 
+/// Inputs for [`check_additional_application_contracts`].
+struct AdditionalContractContext<'a> {
+    contribution: &'a ConformanceContribution,
+    trait_surface: &'a crate::traits::TraitSurface,
+    declarations: &'a DeclarationTypeTable,
+    hierarchy: &'a dyn TypeHierarchy,
+    callable_signatures: &'a crate::signature::CallableSignatureTable,
+    witness_visibilities: &'a BTreeMap<CallableId, MemberVisibility>,
+    inherent_candidates: &'a BTreeMap<crate::traits::TraitRequirementId, EffectiveInherentWitness>,
+    deferred_inherent_candidates: &'a BTreeMap<crate::traits::TraitRequirementId, (EffectiveInherentWitness, ConformanceCompleteness)>,
+    associated_type_plan: &'a ConformanceAssociatedTypePlan,
+    all_associated_type_plans: &'a BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+    conformance_index: &'a ConformanceIndex,
+}
+
+/// Checks each selected witness against the contracts of the additional
+/// supertrait applications of its requirement.
+///
+/// A conformance selects one witness per selector, so a requirement reached
+/// through `Parent<Int>` and `Parent<String>` has one selection. The primary
+/// contract was checked during selection; every other application is an
+/// independent obligation that the same witness must also satisfy. A trait
+/// default needs no check: it is typed against the requirement's own generic
+/// contract and is instantiated per application by the derived evidence.
+///
+/// A refuted contract removes the selection and records a behavioral failure,
+/// so the conformance is incomplete rather than silently accepted.
+fn check_additional_application_contracts(
+    context: AdditionalContractContext<'_>,
+    store: &mut TypeStore,
+    requirements: &mut BTreeMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
+    failures: &mut Vec<ConformanceFailure>,
+    terminal_state: &mut Option<ConformanceCompleteness>,
+) {
+    let contribution = context.contribution;
+    let mut environment = None;
+    for (requirement, member) in context.trait_surface.iter() {
+        let Some(origin) = member.origin.inherited().filter(|origin| !origin.additional.is_empty()) else {
+            continue;
+        };
+        let Some(selection) = requirements.get(requirement) else {
+            continue;
+        };
+        enum Candidate {
+            Callable { signature: CallableSemanticSignature, visibility: MemberVisibility },
+            Data(TypeId),
+        }
+        let candidate = match selection {
+            RequirementSelectionTemplate::TraitDefault { .. } => continue,
+            RequirementSelectionTemplate::DataComponent { specialized_type, .. } => Candidate::Data(*specialized_type),
+            RequirementSelectionTemplate::ConformanceCallable { callable } => {
+                let Some(signature) = context.callable_signatures.get(callable) else {
+                    continue;
+                };
+                // Normalize the shared source callable through every head of
+                // its impl, exactly as the primary check does.
+                let mut signature = signature.clone();
+                for (head_id, plan) in context.all_associated_type_plans {
+                    if head_id.source_impl != contribution.impl_id {
+                        continue;
+                    }
+                    if let Some(source) = context.conformance_index.get(head_id) {
+                        signature = normalize_source_signature_in_store(store, &source.trait_ref, source.target_head, plan, signature);
+                    }
+                }
+                Candidate::Callable {
+                    signature,
+                    visibility: context.witness_visibilities.get(callable).copied().unwrap_or_default(),
+                }
+            }
+            RequirementSelectionTemplate::InherentCallable { .. } | RequirementSelectionTemplate::ConditionalInherent { .. } => {
+                let witness = context
+                    .inherent_candidates
+                    .get(requirement)
+                    .or_else(|| context.deferred_inherent_candidates.get(requirement).map(|(witness, _)| witness));
+                let Some(witness) = witness else {
+                    continue;
+                };
+                match specialize_witness_signature(store, context.hierarchy, contribution.target_head, &witness.owner, witness.signature.clone()) {
+                    Ok(signature) => Candidate::Callable {
+                        signature,
+                        visibility: witness.visibility,
+                    },
+                    Err(_) => {
+                        retain_stronger_terminal_state(
+                            terminal_state,
+                            ConformanceCompleteness::InternalFailure("inherent witness specialization failed for a supertrait application".into()),
+                        );
+                        continue;
+                    }
+                }
+            }
+        };
+
+        let environment = environment.get_or_insert_with(|| {
+            conformance_environment(
+                store,
+                Some(context.declarations),
+                context.trait_surface,
+                &contribution.trait_ref,
+                contribution.target_head,
+                &HashMap::new(),
+            )
+        });
+        for contract in origin.additional.iter() {
+            let mut required = member.with_contract(contract.signature.clone()).instantiate(store, environment);
+            required.signature = normalize_source_signature_in_store(
+                store,
+                &contribution.trait_ref,
+                contribution.target_head,
+                context.associated_type_plan,
+                required.signature,
+            );
+            let compatibility = match &candidate {
+                Candidate::Callable { signature, visibility } => {
+                    check_witness_compatibility_with_visibility(store, context.hierarchy, &required, signature, *visibility)
+                }
+                Candidate::Data(component_type) => check_data_component_compatibility(store, context.hierarchy, &required, *component_type),
+            };
+            match compatibility {
+                WitnessCompatibility::Compatible(_) => {}
+                WitnessCompatibility::Incompatible(mismatch) => {
+                    let application = if contract.application.arguments.is_empty() {
+                        contract.application.declaration.name.to_string()
+                    } else {
+                        let arguments = contract.application.arguments.iter().map(|&argument| store.format_type(argument)).collect::<Vec<_>>();
+                        format!("{}<{}>", contract.application.declaration.name, arguments.join(", "))
+                    };
+                    failures.push(ConformanceFailure::Behavioral(RequirementFailure {
+                        requirement: requirement.clone(),
+                        reason: format!("witness is incompatible with the contract inherited through `{application}`: {}", mismatch.reason).into_boxed_str(),
+                    }));
+                    requirements.remove(requirement);
+                    break;
+                }
+                other => {
+                    if let Some(state) = witness_compatibility_terminal_state(&other) {
+                        retain_stronger_terminal_state(terminal_state, state);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Exact target/TraitRef proof instantiated from a source witness plan.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConformanceEvidence {
+    pub source_head: ConformanceHeadId,
     pub source_impl: ImplId,
     pub exact_target: TypeId,
     pub exact_trait_ref: TraitRef,
@@ -1999,6 +2159,7 @@ pub struct ConformanceEvidence {
 impl ConformanceEvidence {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_frozen_parts(
+        source_head: ConformanceHeadId,
         source_impl: ImplId,
         exact_target: TypeId,
         exact_trait_ref: TraitRef,
@@ -2013,6 +2174,7 @@ impl ConformanceEvidence {
         fingerprint: ProductFingerprint,
     ) -> Self {
         Self {
+            source_head,
             source_impl,
             exact_target,
             exact_trait_ref,
@@ -2079,7 +2241,7 @@ pub fn build_conformance_witness_plan(
     associated_type_plan: ConformanceAssociatedTypePlan,
     conformance_index: &ConformanceIndex,
     trait_surfaces: &TraitSurfaceTable,
-    all_associated_type_plans: &BTreeMap<ImplId, ConformanceAssociatedTypePlan>,
+    all_associated_type_plans: &BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
 ) -> ConformanceWitnessPlan {
     let mut requirement_views = instantiate_conformance_requirements_with_signatures(
         store,
@@ -2167,11 +2329,28 @@ pub fn build_conformance_witness_plan(
                     }));
                     continue;
                 };
+                // A source callable is shared by all heads. Normalize a view
+                // for this check without replacing its canonical signature.
+                let mut candidate = candidate.clone();
+                for (head_id, associated_plan) in all_associated_type_plans {
+                    if head_id.source_impl != contribution.impl_id {
+                        continue;
+                    }
+                    if let Some(source) = conformance_index.get(head_id) {
+                        candidate = normalize_source_signature_in_store(
+                            store,
+                            &source.trait_ref,
+                            source.target_head,
+                            associated_plan,
+                            candidate,
+                        );
+                    }
+                }
                 match check_witness_compatibility_with_visibility(
                     store,
                     hierarchy,
                     required_view,
-                    candidate,
+                    &candidate,
                     witness_visibilities.get(&callable).copied().unwrap_or_default(),
                 ) {
                     WitnessCompatibility::Compatible(_) => {
@@ -2270,6 +2449,25 @@ pub fn build_conformance_witness_plan(
             }));
         }
     }
+    check_additional_application_contracts(
+        AdditionalContractContext {
+            contribution,
+            trait_surface,
+            declarations,
+            hierarchy,
+            callable_signatures,
+            witness_visibilities,
+            inherent_candidates,
+            deferred_inherent_candidates,
+            associated_type_plan: &associated_type_plan,
+            all_associated_type_plans,
+            conformance_index,
+        },
+        store,
+        &mut requirements,
+        &mut failures,
+        &mut terminal_state,
+    );
     failures.extend(associated_type_plan.failures.iter().cloned().map(ConformanceFailure::AssociatedType));
 
     // Validate trait generic contract where-clauses under the staged associated bindings
@@ -2299,8 +2497,9 @@ pub fn build_conformance_witness_plan(
 
             let witness_plans_map: ConformanceWitnessPlans = all_associated_type_plans
                 .iter()
-                .map(|(impl_id, p)| {
-                    let (target_template, trait_ref_template, generic_signature) = if let Some(contrib) = conformance_index.get(impl_id) {
+                .map(|(head_id, p)| {
+                    let impl_id = &head_id.source_impl;
+                    let (target_template, trait_ref_template, generic_signature) = if let Some(contrib) = conformance_index.get(head_id) {
                         (contrib.target_head, contrib.trait_ref.clone(), contrib.generic_signature.clone())
                     } else {
                         (
@@ -2313,8 +2512,9 @@ pub fn build_conformance_witness_plan(
                         )
                     };
                     (
-                        impl_id.clone(),
+                        head_id.clone(),
                         std::sync::Arc::new(ConformanceWitnessPlan {
+                            head_id: head_id.clone(),
                             impl_id: impl_id.clone(),
                             source_module: impl_id.module.clone(),
                             target_template,
@@ -2450,6 +2650,7 @@ pub fn build_conformance_witness_plan(
         ConformanceCompleteness::Complete
     };
     let mut plan = ConformanceWitnessPlan {
+        head_id: contribution.head_id.clone(),
         impl_id: contribution.impl_id.clone(),
         source_module: contribution.source_module.clone(),
         target_template: contribution.target_head,
@@ -2606,48 +2807,133 @@ pub fn resolve_conformance_evidence_with_surfaces(
         return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
     };
     let matches = index.query_exact(store, target, trait_ref);
+    if let Some(incomplete) = matches.iter().find(|head| !index.unbound_impl_parameters(head).is_empty()) {
+        return ConformanceResolution::InternalFailure(
+            format!("conformance head {:?} matched without binding every impl parameter", incomplete.head_id).into(),
+        );
+    }
     if matches.is_empty() {
-        for (child_decl, child_surface) in trait_surfaces.iter() {
-            if child_decl != &trait_ref.declaration
-                && child_surface.transitive_supertraits.iter().any(|st| st.declaration == trait_ref.declaration)
-            {
-                let child_trait_ref = TraitRef::new(child_decl.clone(), &[][..]);
-                let child_res = resolve_conformance_evidence_with_surfaces(
-                    index,
-                    plans,
-                    trait_surfaces,
-                    declarations,
-                    store,
-                    hierarchy,
-                    target,
-                    &child_trait_ref,
-                );
-                if let ConformanceResolution::Proven(child_evidence) = child_res {
-                    let mut parent_requirements = std::collections::BTreeMap::new();
-                    let mut parent_requirement_views = std::collections::BTreeMap::new();
-                    for (req_id, req_view) in child_evidence.requirement_views.iter() {
-                        if req_id.owner == trait_ref.declaration {
-                            parent_requirement_views.insert(req_id.clone(), req_view.clone());
-                            if let Some(sel) = child_evidence.requirements.get(req_id) {
-                                parent_requirements.insert(req_id.clone(), sel.clone());
-                            }
-                        }
+        let candidate_heads = index.query_target(store, target);
+        let mut derived = Vec::new();
+        let mut unresolved = None;
+        for head in candidate_heads {
+            if head.exact_trait_ref.declaration == trait_ref.declaration {
+                continue;
+            }
+            let Some(implied) = crate::traits::instantiated_supertrait_closure(trait_surfaces, &head.exact_trait_ref, store) else {
+                continue;
+            };
+            if !implied.iter().any(|supertrait| supertrait == trait_ref) {
+                continue;
+            }
+
+            match resolve_conformance_evidence_with_surfaces(
+                index,
+                plans,
+                trait_surfaces,
+                declarations,
+                store,
+                hierarchy,
+                target,
+                &head.exact_trait_ref,
+            ) {
+                ConformanceResolution::Proven(child_evidence) => {
+                    let parent_environment = conformance_environment(
+                        store,
+                        Some(declarations),
+                        trait_surface,
+                        trait_ref,
+                        target,
+                        &head.impl_bindings,
+                    );
+                    let parent_views = trait_surface.instantiate(store, &parent_environment);
+                    let mut parent_requirements = BTreeMap::new();
+                    for requirement in trait_surface.members.keys() {
+                        let Some(selection) = child_evidence.requirements.get(requirement) else {
+                            unresolved = Some(ConformanceResolution::Incomplete(child_evidence.source_impl.clone()));
+                            parent_requirements.clear();
+                            break;
+                        };
+                        parent_requirements.insert(requirement.clone(), selection.clone());
                     }
-                    let derived = Arc::new(ConformanceEvidence {
+                    if parent_requirements.len() != trait_surface.members.len() {
+                        continue;
+                    }
+
+                    let mut parent_associated_types = BTreeMap::new();
+                    for requirement in trait_surface.associated_types.keys() {
+                        let Some(binding) = child_evidence.associated_types.get(requirement) else {
+                            unresolved = Some(ConformanceResolution::Incomplete(child_evidence.source_impl.clone()));
+                            parent_associated_types.clear();
+                            break;
+                        };
+                        let mut binding = binding.clone();
+                        if let AssociatedTypeBindingValue::Type(value) = binding.value {
+                            binding.value = AssociatedTypeBindingValue::Type(
+                                crate::types::environment::TypeView::new(value, parent_environment.clone()).materialize(store),
+                            );
+                        }
+                        parent_associated_types.insert(requirement.clone(), binding);
+                    }
+                    if parent_associated_types.len() != trait_surface.associated_types.len() {
+                        continue;
+                    }
+
+                    let trait_header_contract = trait_surface.generic_signature.as_ref().map_or_else(Vec::new, |signature| {
+                        crate::traits::instantiate_trait_generic_contract(store, signature, target, trait_ref)
+                    });
+                    let Some(source_plan) = plans.get(&child_evidence.source_head) else {
+                        return ConformanceResolution::InvalidSource(child_evidence.source_impl.clone());
+                    };
+                    let requirement_views = crate::checker::analysis_map::AnalysisMap::from_source(parent_views);
+                    let requirements = crate::checker::analysis_map::AnalysisMap::from_source(parent_requirements);
+                    let associated_types = crate::checker::analysis_map::AnalysisMap::from_source(parent_associated_types);
+                    let fingerprint = conformance_evidence_fingerprint(
+                        source_plan.fingerprint,
+                        target,
+                        trait_ref,
+                        &parent_environment,
+                        &requirement_views,
+                        &requirements,
+                        &associated_types,
+                        &trait_header_contract,
+                        store,
+                    );
+                    let parent_evidence = Arc::new(ConformanceEvidence {
+                        source_head: child_evidence.source_head.clone(),
                         source_impl: child_evidence.source_impl.clone(),
                         exact_target: target,
                         exact_trait_ref: trait_ref.clone(),
-                        impl_environment: child_evidence.impl_environment.clone(),
-                        requirement_views: crate::checker::analysis_map::AnalysisMap::from_source(parent_requirement_views),
-                        requirements: crate::checker::analysis_map::AnalysisMap::from_source(parent_requirements),
-                        associated_types: child_evidence.associated_types.clone(),
-                        trait_header_contract: Box::new([]),
-                        trait_header_conformance_proofs: Some(crate::checker::analysis_map::AnalysisMap::new()),
-                        fingerprint: child_evidence.fingerprint,
+                        impl_environment: parent_environment,
+                        requirement_views,
+                        requirements,
+                        associated_types,
+                        trait_header_contract: trait_header_contract.into_boxed_slice(),
+                        trait_header_conformance_proofs: None,
+                        fingerprint,
                     });
-                    return ConformanceResolution::Proven(derived);
+                    derived.push(parent_evidence);
                 }
+                ConformanceResolution::NotDeclared => {}
+                conflict @ ConformanceResolution::CoherenceConflict(_) => return conflict,
+                other => unresolved = Some(other),
             }
+        }
+        if derived.len() == 1 {
+            return ConformanceResolution::Proven(derived.pop().expect("one derived conformance"));
+        }
+        if derived.len() > 1 {
+            let implementations = derived
+                .into_iter()
+                .map(|evidence| evidence.source_impl.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            return ConformanceResolution::CoherenceConflict(implementations);
+        }
+        if let Some(unresolved) = unresolved {
+            return unresolved;
         }
         return ConformanceResolution::NotDeclared;
     }
@@ -2655,7 +2941,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
         return ConformanceResolution::CoherenceConflict(matches.into_iter().map(|item| item.impl_id).collect::<Vec<_>>().into_boxed_slice());
     }
     let head = &matches[0];
-    let Some(plan) = plans.get(&head.impl_id) else {
+    let Some(plan) = plans.get(&head.head_id) else {
         return ConformanceResolution::InvalidSource(head.impl_id.clone());
     };
     if let ConformanceCompleteness::Incomplete { .. } = &plan.completeness {
@@ -2868,6 +3154,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
         store,
     );
     ConformanceResolution::Proven(Arc::new(ConformanceEvidence {
+        source_head: head.head_id.clone(),
         source_impl: head.impl_id.clone(),
         exact_target: target,
         exact_trait_ref: head.exact_trait_ref.clone(),
@@ -3063,7 +3350,7 @@ fn specialize_inherent_applicability(
 #[derive(Clone, Debug, Default)]
 pub struct ConformanceIndex {
     parent: Option<Arc<Self>>,
-    contributions: crate::parent_map::ParentMap<ImplId, ConformanceContribution>,
+    contributions: crate::parent_map::ParentMap<ConformanceHeadId, ConformanceContribution>,
 }
 
 impl ConformanceIndex {
@@ -3081,7 +3368,7 @@ impl ConformanceIndex {
     }
 
     pub(crate) fn from_frozen_entries_with_allocation_budget(
-        entries: Vec<(ImplId, ConformanceContribution)>,
+        entries: Vec<(ConformanceHeadId, ConformanceContribution)>,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, crate::parent_map::FrozenParentMapError> {
         Ok(Self {
@@ -3092,31 +3379,62 @@ impl ConformanceIndex {
 
     pub fn insert(&mut self, contribution: ConformanceContribution) {
         assert!(
-            !self.parent.as_ref().is_some_and(|parent| parent.get(&contribution.impl_id).is_some()),
+            !self.parent.as_ref().is_some_and(|parent| parent.get(&contribution.head_id).is_some()),
             "cannot overwrite a canonical conformance head"
         );
-        self.contributions.insert(contribution.impl_id.clone(), contribution);
+        self.contributions.insert(contribution.head_id.clone(), contribution);
     }
 
     pub fn remove(&mut self, impl_id: &ImplId) {
-        self.contributions.remove(impl_id);
+        let heads = self
+            .iter()
+            .filter(|(head_id, _)| &head_id.source_impl == impl_id)
+            .map(|(head_id, _)| head_id.clone())
+            .collect::<Vec<_>>();
+        for head_id in heads {
+            self.contributions.remove(&head_id);
+        }
     }
 
     pub fn remove_source(&mut self, module: &crate::identity::ModuleId) {
-        self.contributions.retain(|impl_id, _| &impl_id.module != module);
+        let implementations = self
+            .iter()
+            .filter(|(head_id, _)| &head_id.source_impl.module == module)
+            .map(|(head_id, _)| head_id.source_impl.clone())
+            .collect::<BTreeSet<_>>();
+        for impl_id in implementations {
+            self.remove(&impl_id);
+        }
     }
 
-    pub fn get(&self, impl_id: &ImplId) -> Option<&ConformanceContribution> {
-        self.contributions
-            .get(impl_id)
-            .or_else(|| self.parent.as_ref().and_then(|parent| parent.get(impl_id)))
+    pub fn get(&self, head_id: &ConformanceHeadId) -> Option<&ConformanceContribution> {
+        self.contributions.get(head_id).or_else(|| self.parent.as_ref().and_then(|parent| parent.get(head_id)))
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&ImplId, &ConformanceContribution)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&ConformanceHeadId, &ConformanceContribution)> {
         self.parent
             .iter()
             .flat_map(|parent| parent.contributions.iter())
             .chain(self.contributions.iter())
+    }
+
+    /// Returns the impl parameters of a matched head that the match left
+    /// unbound. A non-empty result is a matcher bug: evidence built from such a
+    /// match would leave the parameter free in its impl environment.
+    pub fn unbound_impl_parameters(&self, head_match: &ConformanceHeadMatch) -> Vec<TypeParameterId> {
+        let Some(contribution) = self.get(&head_match.head_id) else { return Vec::new() };
+        contribution
+            .generic_signature
+            .as_ref()
+            .map(|signature| {
+                signature
+                    .parameters
+                    .iter()
+                    .copied()
+                    .filter(|parameter| !head_match.impl_bindings.contains_key(parameter))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Returns every eligible source head matching the exact target and trait
@@ -3153,20 +3471,76 @@ impl ConformanceIndex {
                         .collect::<Vec<_>>()
                         .into_boxed_slice(),
                 );
-                matches.push(ConformanceHeadMatch {
+                let head_match = ConformanceHeadMatch {
+                    head_id: contribution.head_id.clone(),
                     impl_id: contribution.impl_id.clone(),
                     exact_target: target,
                     exact_trait_ref,
                     impl_bindings: bindings,
-                });
+                };
+                debug_assert!(
+                    self.unbound_impl_parameters(&head_match).is_empty(),
+                    "query_exact left impl parameters unbound"
+                );
+                matches.push(head_match);
             }
+        }
+        matches
+    }
+
+    /// Returns eligible conformance heads whose target pattern matches an
+    /// exact target, with every trait argument fully determined by that
+    /// target. This is used when a derived conformance must inspect the
+    /// concrete trait applications carried by source heads.
+    pub(crate) fn query_target(&self, store: &mut TypeStore, target: TypeId) -> Vec<ConformanceHeadMatch> {
+        let mut matches = Vec::new();
+        for (_, contribution) in self.iter().filter(|(_, contribution)| contribution.is_lookup_eligible()) {
+            let mut bindings = HashMap::new();
+            if !match_impl_domain_head(store, contribution.target_head, target, &contribution.impl_id, &mut bindings) {
+                continue;
+            }
+
+            let mut referenced_parameters = HashSet::new();
+            for &argument in contribution.trait_ref.arguments.iter() {
+                collect_impl_params_in_type(store, argument, &contribution.impl_id, &mut referenced_parameters);
+            }
+            if referenced_parameters.iter().any(|parameter| !bindings.contains_key(parameter)) {
+                continue;
+            }
+
+            let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
+                substitution.bind(parameter, ty);
+                substitution
+            });
+            let exact_trait_ref = TraitRef::new(
+                contribution.trait_ref.declaration.clone(),
+                contribution
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .map(|&argument| substitution.apply(store, argument))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            );
+            let head_match = ConformanceHeadMatch {
+                head_id: contribution.head_id.clone(),
+                impl_id: contribution.impl_id.clone(),
+                exact_target: target,
+                exact_trait_ref,
+                impl_bindings: bindings,
+            };
+            debug_assert!(
+                self.unbound_impl_parameters(&head_match).is_empty(),
+                "query_target left impl parameters unbound"
+            );
+            matches.push(head_match);
         }
         matches
     }
 
     /// Returns pairs of eligible source heads whose joint target and trait
     /// patterns overlap. No precedence or specialization rule is applied.
-    pub fn overlap_conflicts(&self, store: &mut TypeStore) -> Vec<(ImplId, ImplId)> {
+    pub fn overlap_conflicts(&self, store: &mut TypeStore) -> Vec<(ConformanceHeadId, ConformanceHeadId)> {
         let contributions = self
             .iter()
             .map(|(_, contribution)| contribution)
@@ -3189,7 +3563,7 @@ impl ConformanceIndex {
                     .zip(second.trait_ref.arguments.iter())
                     .all(|(&left, &right)| unify_conformance_head(store, left, right, &mut bindings))
                 {
-                    conflicts.push((first.impl_id.clone(), second.impl_id.clone()));
+                    conflicts.push((first.head_id.clone(), second.head_id.clone()));
                 }
             }
         }
@@ -3309,6 +3683,22 @@ fn match_conformance_head_with_mode(
                         return existing == right;
                     } else {
                         bindings.insert(*p, right);
+                    }
+                }
+                return true;
+            }
+            // Identical composite: every impl-owned parameter inside it matches
+            // itself, so it must be bound to itself. Skipping this leaves the
+            // parameter free in published evidence.
+            let mut owned = HashSet::new();
+            collect_impl_params_in_type(store, left, impl_id, &mut owned);
+            for parameter in owned {
+                let form = store.parameter_form(parameter);
+                match bindings.get(&parameter) {
+                    Some(&existing) if existing != form => return false,
+                    Some(_) => {}
+                    None => {
+                        bindings.insert(parameter, form);
                     }
                 }
             }
@@ -3592,13 +3982,22 @@ pub fn resolve_conformance_head(
     ctx: &mut CheckingContext<'_>,
     trait_headers: &TraitHeaderTable,
     impl_id: &ImplId,
+    head_index: u32,
     impl_def: &ImplDef,
 ) -> Result<ResolvedConformanceDeclaration, Vec<SemanticDiagnostic>> {
-    let telos_ast::ast::ImplKind::Conformance { trait_ref: trait_syntax, .. } = &impl_def.kind else {
+    let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind else {
         return Err(vec![SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::AnnotationUnresolved,
             "expected an explicit conformance implementation",
+            impl_def.range,
+        )]);
+    };
+    let Some(trait_syntax) = trait_refs.get(head_index as usize) else {
+        return Err(vec![SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::AnnotationUnresolved,
+            "conformance head index is outside the source declaration",
             impl_def.range,
         )]);
     };
@@ -3901,8 +4300,7 @@ pub fn resolve_conformance_head(
             }
             for parameter in &impl_type_parameter_ids {
                 if *parameter != target_param
-                    && !trait_ref.arguments.iter().any(|&arg| type_id_mentions_param(ctx.store, arg, *parameter))
-                    && !sig.constraints.iter().any(|c| constraint_mentions_param(ctx.store, c, *parameter))
+                    && !trait_ref.arguments.iter().any(|&arg| ctx.store.contains_type_parameter(arg, *parameter))
                 {
                     let name = ctx.store.type_parameter(*parameter).name.clone();
                     diagnostics.push(SemanticDiagnostic::error_in(
@@ -3918,6 +4316,7 @@ pub fn resolve_conformance_head(
             }
             return Ok(ResolvedConformanceDeclaration::GuardedRule(
                 crate::derived_conformance::ResolvedDerivedConformanceRuleHead {
+                    head_id: ConformanceHeadId::new(impl_id.clone(), head_index),
                     impl_id: impl_id.clone(),
                     source_module: ctx.current_module.clone(),
                     target_parameter: target_param,
@@ -3992,11 +4391,11 @@ pub fn resolve_conformance_head(
     };
 
     for parameter in impl_type_parameter_ids {
-        if !type_contains_impl_param(ctx.store, target_head, impl_id)
+        if !ctx.store.contains_type_parameter(target_head, parameter)
             && !trait_ref
                 .arguments
                 .iter()
-                .any(|&argument| type_contains_impl_param(ctx.store, argument, impl_id))
+                .any(|&argument| ctx.store.contains_type_parameter(argument, parameter))
         {
             let name = ctx.store.type_parameter(parameter).name.clone();
             diagnostics.push(SemanticDiagnostic::error_in(
@@ -4009,6 +4408,7 @@ pub fn resolve_conformance_head(
     }
 
     Ok(ResolvedConformanceDeclaration::Nominal(ResolvedConformanceHead {
+        head_id: ConformanceHeadId::new(impl_id.clone(), head_index),
         impl_id: impl_id.clone(),
         source_module: ctx.current_module.clone(),
         trait_ref,

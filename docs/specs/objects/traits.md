@@ -86,19 +86,111 @@ this specification and [Associated Types](../associated-types.md).
 
 A trait declaration cannot contain instance fields, data components, closed-sum cases, or other instance representation.
 
-A trait does not define a superclass relationship.
+A trait does not define a class-superclass relationship. A trait may declare
+behavioral supertraits with `|=`; these imply conformance evidence and inherit
+trait contracts, but do not add runtime class ancestry or storage.
 
-A trait declaration also does not, by itself, define a first-class runtime existential or trait-object value type.
+An existential is written explicitly as `any TraitRef`. A bare trait
+application remains a conformance requirement, not a proper type.
 
 The `TypeTest<B>` capability used by semantic type testing follows this rule. A concrete
 representation states conformance with ordinary syntax such as `T |= TypeTest<B>`; the trait
-application is not itself a proper type or an existential annotation. Its membership-facing
-requirements delegate to the canonical type-test kernel ([Type Values](../typing/type-values.md),
-[Type Tests](../typing/type-tests.md)).
+application is not itself a proper type. When the trait is dispatchable, `any TypeTest<B>` is
+the explicit existential type. Its membership-facing requirements delegate to the canonical
+type-test kernel ([Type Values](../typing/type-values.md), [Type Tests](../typing/type-tests.md)).
 
 > **Representation invariant**
 >
 > Traits describe capabilities and type relationships. They never supply instance storage to conforming targets.
+
+---
+
+# Supertraits
+
+A trait may list direct supertrait requirements after `|=`:
+
+```telos
+trait Child<T> |= Parent<List<T>> + Trace<T> {}
+```
+
+Each head is an ordinary trait reference with the generic arguments written at
+that edge. A child conformance implies conformance to each direct and
+transitive supertrait. It does not imply the reverse. The implication is
+evidence derived from the declared trait graph; it is not a synthesized user
+conformance or a class inheritance edge.
+
+Supertrait references are elaborated by substituting the exact child trait
+arguments through each edge. For example, if `Child<T> |= Middle<Option<T>>`
+and `Middle<U> |= Parent<List<U>>`, then `Child<Int>` implies exactly
+`Parent<List<Option<Int>>>`. The same substitution specializes inherited
+requirements, associated-type requirements, and defaults.
+
+The elaborated closure is canonical by exact trait-reference identity and
+retains the source edge provenance. Self edges and cycles are invalid and are
+diagnosed with the cycle path. If a diamond reaches the same exact trait
+reference, it contributes one inherited contract with both paths retained for
+diagnostics. Distinct instantiations remain distinct trait references; any
+incompatible inherited contract or competing default is rejected by the
+ordinary requirement and witness-resolution rules below.
+
+Inherited requirements keep the identity of the trait that declares them.
+Inheritance never merges two requirements because they share a selector: if
+`First` and `Second` both declare `tag`, a trait refining both carries two
+requirements, and their defaults compete under
+[Competing defaults](#competing-defaults).
+
+When distinct applications of one generic trait, such as `Parent<Int>` and
+`Parent<String>`, reach the same requirement, each application is a separate
+obligation with its own specialized contract. A conformance supplies one
+witness per selector, so that witness must be compatible with every
+application's contract; otherwise the conformance is incomplete. Each implied
+parent conformance uses its own specialization of a selected default. An
+unqualified send of such a requirement through the child, whether on an exact
+receiver or through a generic bound, is ambiguous: no application is preferred
+by declaration or closure order. The implied parent conformances remain
+available individually.
+
+Associated types are inherited by the same trait-owned identity. If more than
+one trait in the closure declares an associated-type name, an unqualified
+binding or lookup of that name is ambiguous ([Type Members](../type-members.md)).
+
+A bound that names the child and a bound that names one of its exact parent
+applications expose the same parent requirement once; coherence makes the two
+routes one obligation.
+
+Conformance evidence for a child is sufficient for a bound on one of its
+supertraits. A parent conformance alone never proves a child bound. Generic
+conformance lookup and runtime witness selection use the same exact
+specialized trait references as ordinary conformance checking.
+
+---
+
+# Existential Trait Types
+
+`any TraitRef` is a proper existential type for a dispatchable trait
+reference. Its value retains the exact underlying runtime value and the
+conformance evidence needed to invoke that trait reference. It is not `Dynamic`,
+a nominal wrapper type visible to the program, or a union of known implementors.
+
+A trait reference is dispatchable when its required behavior can be invoked
+through one retained conformance witness: it has no unspecialized associated
+type requirements, no class-side requirements, and no requirement that uses
+`Self` in an input position. A non-dispatchable reference is rejected at the
+existential formation site with the unsupported requirement identified.
+
+For a concrete type `T`, a value of `T` can be packed as `any Tr` only when the
+canonical conformance relation proves `T |= Tr`. The package preserves the
+underlying value and the exact trait arguments. `any Child` is a subtype of
+`any Parent` only when the specialized supertrait closure of `Child` proves
+that exact `Parent` reference. `any Tr` conforms to `Tr` itself; it does not
+expose unrelated conformances of the hidden concrete type.
+
+An existential value's ordinary identity, equality, class, and non-trait
+behavior observe its underlying value. A trait call uses the retained evidence
+and the canonical witness selected for the exact trait reference. Type tests
+against `any Tr` use the canonical conformance membership rule; they do not
+consult method lookup or a second membership relation. Existential operations
+do not alter the semantics of the underlying value.
 
 ---
 
@@ -999,7 +1091,10 @@ Runtime reflection, table scanning, module traversal, import order, source order
 
 Traits are reusable behavioral contracts, not representation or inheritance declarations. They do not own instance fields, establish superclass relationships, inject representation, or replace an enum's closed-case contract.
 
-A trait declaration also does not by itself introduce an existential runtime value type. This specification defines no trait objects, `dyn Trait`/`any Trait` equivalent, trait inheritance or supertrait mechanism, or conformance to metatype/class-object types. Those facilities require separate specifications if introduced.
+A trait declaration does not by itself introduce an existential value type;
+the explicit `any TraitRef` form does. Supertraits remain separate from class
+inheritance. This specification still defines no trait specialization or
+conformance to metatype/class-object types.
 
 ---
 
@@ -1043,7 +1138,8 @@ An unqualified dispatch that would select among multiple competing trait default
 
 ## Invalid trait-as-value use
 
-A trait cannot be used as a first-class existential value type under this specification.
+A bare trait application cannot be used as a type annotation. `any TraitRef`
+is valid only when the referenced, specialized trait is dispatchable.
 
 ---
 
@@ -1067,7 +1163,7 @@ Diagnostics distinguish, where practical, among:
 - invalid generic conformance;
 - unsatisfied conditional conformance;
 - cyclic conformance dependency under the general solver rules;
-- invalid existential/trait-object use.
+- invalid bare-trait or non-dispatchable existential use.
 
 Diagnostic codes and exact wording are implementation-defined, but a contract failure must not be reduced to an unrelated generic “method not found” diagnostic when the trait/conformance relation gives the failure a more precise meaning.
 
@@ -1077,10 +1173,8 @@ Diagnostic codes and exact wording are implementation-defined, but a contract fa
 
 The following are not defined by this specification:
 
-- trait inheritance or supertrait syntax;
 - trait specialization;
 - overlapping conformance resolution by specificity;
-- first-class trait objects or existential trait values;
 - conformance to metatype/class-object types;
 - parameterized associated members not admitted by the applicable trait grammar;
 - trait-qualified callable-reference syntax beyond the ordinary concrete instance reference model.

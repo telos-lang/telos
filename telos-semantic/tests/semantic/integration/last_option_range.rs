@@ -94,7 +94,7 @@ impl Iterable for Range {
     let plan = snapshot
         .conformance_witness_plans
         .values()
-        .find(|plan| plan.impl_id == contribution.impl_id)
+        .find(|plan| plan.head_id == contribution.head_id)
         .expect("Range conformance witness plan");
     assert!(matches!(&plan.completeness, ConformanceCompleteness::Complete));
     assert!(matches!(

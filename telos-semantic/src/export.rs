@@ -212,7 +212,7 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
         | TypeData::Pack(_)
         | TypeData::PackFromPacks { .. }
         | TypeData::TypeMemberProjection(_)
-        | TypeData::ConstInt(_) | TypeData::Exact(_)
+        | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::Existential { .. }
         | TypeData::StaticData(_)
         | TypeData::StaticDomainForm { .. }
         | TypeData::TypeForm(_)

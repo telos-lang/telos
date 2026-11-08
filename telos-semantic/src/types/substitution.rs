@@ -573,6 +573,9 @@ impl TypeSubstitution {
                 store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
             }
             TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
+            TypeData::Existential { trait_ref, associated } => {
+                store.map_existential(&trait_ref, &associated, |store, member| self.apply_with_arena(store, arena, member))
+            }
             TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
         }
     }
@@ -931,6 +934,9 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
             store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
         }
         TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
+        TypeData::Existential { trait_ref, associated } => {
+            store.map_existential(&trait_ref, &associated, |store, member| specialize_self_type(store, declarations, receiver, member))
+        }
         TypeData::Parameter(_)
         | TypeData::Lambda(_)
         | TypeData::Never

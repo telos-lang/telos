@@ -22,7 +22,7 @@ use thiserror::Error;
 type RuntimeTraitEnvironmentRootSpec = (
     ModuleId,
     CallEnvironmentSite,
-    telos_semantic::identity::ImplId,
+    telos_semantic::identity::ConformanceHeadId,
     telos_semantic::traits::TraitRequirementId,
     telos_semantic::types::id::TypeParameterId,
     telos_semantic::types::id::TypeId,
@@ -413,6 +413,16 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
             TypeData::Parameter(parameter) => self.add_parameter(*parameter),
             TypeData::Lambda(lambda) => self.add_lambda(*lambda),
             TypeData::SelfType(term) => self.add_declaration(&term.owner),
+            TypeData::Existential { trait_ref, associated } => {
+                self.add_declaration(&trait_ref.declaration);
+                for argument in trait_ref.arguments.iter().copied() {
+                    self.add_type(argument);
+                }
+                for (requirement, ty) in associated.iter() {
+                    self.add_declaration(&requirement.owner);
+                    self.add_type(*ty);
+                }
+            }
             TypeData::AssociatedProjection(projection) => {
                 self.add_declaration(&projection.trait_ref.declaration);
                 self.add_declaration(&projection.requirement.owner);
@@ -816,29 +826,30 @@ fn add_runtime_trait_environment_roots(
     seen: &mut BTreeSet<(
         ModuleId,
         CallEnvironmentSite,
-        telos_semantic::identity::ImplId,
+        telos_semantic::identity::ConformanceHeadId,
         telos_semantic::traits::TraitRequirementId,
         telos_semantic::types::id::TypeParameterId,
     )>,
     module: &ModuleId,
     site: CallEnvironmentSite,
-    source_impl: &telos_semantic::identity::ImplId,
+    source_head: &telos_semantic::identity::ConformanceHeadId,
     requirement: &telos_semantic::traits::TraitRequirementId,
     bindings: impl IntoIterator<Item = (telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId)>,
 ) {
     for (parameter, ty) in bindings {
-        let identity = (module.clone(), site, source_impl.clone(), requirement.clone(), parameter);
+        let identity = (module.clone(), site, source_head.clone(), requirement.clone(), parameter);
         if !seen.insert(identity) {
             continue;
         }
         let key = format!(
-            "trait-environment-{}-{}-{}-{}",
+            "trait-environment-{}-{}-{}-{}-{}",
             site.stable_label(),
-            source_impl.local.0,
+            source_head.source_impl.local.0,
+            source_head.index,
             requirement.selector.encode(),
             parameter.index(),
         );
-        roots.push((module.clone(), site, source_impl.clone(), requirement.clone(), parameter, ty, key));
+        roots.push((module.clone(), site, source_head.clone(), requirement.clone(), parameter, ty, key));
     }
 }
 
@@ -847,7 +858,7 @@ fn add_contextual_realization_trait_roots(
     seen: &mut BTreeSet<(
         ModuleId,
         CallEnvironmentSite,
-        telos_semantic::identity::ImplId,
+        telos_semantic::identity::ConformanceHeadId,
         telos_semantic::traits::TraitRequirementId,
         telos_semantic::types::id::TypeParameterId,
     )>,
@@ -878,7 +889,7 @@ fn add_contextual_realization_trait_roots(
             seen,
             module,
             CallEnvironmentSite::source_range(realization.source_range),
-            &selection.source_impl,
+            &selection.source_head,
             &selection.requirement,
             bindings,
         );
@@ -948,7 +959,8 @@ pub(crate) fn callable_generic_evidence(
         }
         telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => snapshot
             .conformance_witness_plans
-            .get(impl_id)
+            .values()
+            .find(|plan| &plan.impl_id == impl_id)
             .and_then(|plan| plan.generic_signature.as_ref())
             .or_else(|| {
                 snapshot
@@ -2414,7 +2426,7 @@ impl ProgramCompiler {
                             &mut runtime_trait_root_seen,
                             id,
                             call_site,
-                            &selection.source_impl,
+                            &selection.source_head,
                             &selection.requirement,
                             evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
                         );
@@ -2482,7 +2494,7 @@ impl ProgramCompiler {
                                     &mut runtime_trait_root_seen,
                                     id,
                                     CallEnvironmentSite::source_range(lane.source_range),
-                                    &exact.source_impl,
+                                    &exact.source_head,
                                     requirement,
                                     exact.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
                                 );
@@ -2494,7 +2506,7 @@ impl ProgramCompiler {
                                         &mut runtime_trait_root_seen,
                                         id,
                                         CallEnvironmentSite::source_range(lane.source_range),
-                                        &exact_source.source_impl,
+                                        &exact_source.source_head,
                                         requirement,
                                         exact_source.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
                                     );
@@ -2505,7 +2517,7 @@ impl ProgramCompiler {
                                         &mut runtime_trait_root_seen,
                                         id,
                                         CallEnvironmentSite::source_range(lane.source_range),
-                                        &rule.impl_id,
+                                        &rule.head_id,
                                         requirement,
                                         derived.impl_bindings.bindings().iter().map(|(&parameter, &ty)| (parameter, ty)),
                                     );
@@ -2650,7 +2662,8 @@ impl ProgramCompiler {
             (
                 stable_module(module),
                 *site,
-                to_stable_impl_with_context(source_impl, &identity_context),
+                to_stable_impl_with_context(&source_impl.source_impl, &identity_context),
+                source_impl.index,
                 to_stable_declaration_with_context(&requirement.owner, &identity_context),
                 to_stable_dispatch_side(requirement.side),
                 requirement.selector.clone(),
@@ -3245,7 +3258,7 @@ impl ProgramCompiler {
                                             telos_semantic::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => analyzed
                                                 .semantic
                                                 .conformance_witness_plans
-                                                .get(&exact_source.source_impl)
+                                                .get(&exact_source.source_head)
                                                 .and_then(|plan| plan.generic_signature.as_ref()),
                                             telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
                                         };

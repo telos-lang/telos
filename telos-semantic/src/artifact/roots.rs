@@ -154,6 +154,10 @@ pub(super) fn register_callable_analysis_roots(
         }
         roots.ty(test.target_type)?;
     }
+    for coercion in analysis.existential_coercions.values() {
+        roots.ty(coercion.subject_type)?;
+        roots.ty(coercion.target_type)?;
+    }
     for literal in analysis.sequence_literals.values() {
         roots.ty(literal.result_type)?;
         roots.ty(literal.element_type)?;
@@ -482,6 +486,10 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
         match site {
             TraitDispatchSite::AbstractRequirement { .. } => Ok(()),
             TraitDispatchSite::Evidenced(selection) => self.trait_dispatch_selection(selection),
+            TraitDispatchSite::Existential(selection) => {
+                self.trait_ref(&selection.trait_ref)?;
+                self.callable_signature(&selection.signature)
+            }
             TraitDispatchSite::Assumed(selection) => {
                 self.generic_conformance_key(&selection.conformance)?;
                 self.callable_signature(&selection.signature)
@@ -1357,13 +1365,13 @@ pub fn register_semantic_world_roots_scoped(
             register_callable_signature_roots(types, &requirement.signature)?;
         }
     }
-    for (id, head) in snapshot.conformance_index.iter() {
-        if !scope.owns_impl(id) {
+    for (head_id, head) in snapshot.conformance_index.iter() {
+        if !scope.owns_impl(&head_id.source_impl) {
             continue;
         }
         let mut r = Roots::new(
             types,
-            StableOwnerRef::Impl(to_stable_impl_with_context(id, types.identity_context())),
+            StableOwnerRef::ConformanceHead(super::identity::to_stable_conformance_head_with_context(head_id, types.identity_context())),
             Family::TraitAndConformance,
         );
         r.ty(head.target_head)?;
@@ -1401,8 +1409,18 @@ pub fn register_semantic_world_roots_scoped(
             Family::TraitAndConformance,
         );
         r.generic(&surface.generic_signature)?;
+        for trait_ref in surface.direct_supertraits.iter().chain(surface.transitive_supertraits.iter()) {
+            r.trait_ref(trait_ref)?;
+        }
         for (_, member) in surface.iter() {
             r.callable_signature(&member.signature)?;
+            if let Some(origin) = member.origin.inherited() {
+                r.trait_ref(&origin.application)?;
+                for contract in origin.additional.iter() {
+                    r.trait_ref(&contract.application)?;
+                    r.callable_signature(&contract.signature)?;
+                }
+            }
         }
         for associated in surface.associated_types.values() {
             match associated.domain {
@@ -1582,16 +1600,16 @@ pub fn register_semantic_world_roots_scoped(
             types.register_kind_root(types.expected_lineage(), key, kind)?;
         }
     }
-    for (id, plan) in snapshot.conformance_witness_plans.iter() {
-        if !scope.owns_impl(id) {
+    for (head_id, plan) in snapshot.conformance_witness_plans.iter() {
+        if !scope.owns_impl(&head_id.source_impl) {
             continue;
         }
-        if id != &plan.impl_id {
+        if head_id != &plan.head_id {
             return Err(ArtifactError::LimitExceeded("conformance witness table key disagrees with its owner".into()));
         }
         let mut r = Roots::new(
             types,
-            StableOwnerRef::Impl(to_stable_impl_with_context(id, types.identity_context())),
+            StableOwnerRef::ConformanceHead(super::identity::to_stable_conformance_head_with_context(head_id, types.identity_context())),
             Family::ConstructorContract,
         );
         r.store = Some(&snapshot.store);
@@ -1613,12 +1631,12 @@ pub fn register_semantic_world_roots_scoped(
         }
     }
     for rule in snapshot.derived_conformance_rules.iter() {
-        if !scope.owns_impl(&rule.impl_id) {
+        if !scope.owns_impl(&rule.head_id.source_impl) {
             continue;
         }
         let mut r = Roots::new(
             types,
-            StableOwnerRef::Impl(to_stable_impl_with_context(&rule.impl_id, types.identity_context())),
+            StableOwnerRef::ConformanceHead(super::identity::to_stable_conformance_head_with_context(&rule.head_id, types.identity_context())),
             Family::TraitAndConformance,
         );
         r.store = Some(&snapshot.store);
@@ -1813,6 +1831,7 @@ mod tests {
     fn callable_analysis(callable: CallableId) -> CallableAnalysis {
         CallableAnalysis {
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
             callable,
@@ -2573,6 +2592,7 @@ mod tests {
         let derived_exact_trait_argument = store.nominal_type(DeclarationId::new(module.clone(), "DerivedEvidenceExactTraitArgumentRoot".into()));
         let exact_impl = crate::identity::ImplId::new(module.clone(), ImplLocalId(1));
         let exact = Arc::new(ConformanceEvidence {
+            source_head: crate::identity::ConformanceHeadId::new(exact_impl.clone(), 0),
             source_impl: exact_impl,
             exact_target,
             exact_trait_ref: crate::traits::TraitRef::new(
@@ -2611,6 +2631,7 @@ mod tests {
             vec![derived_exact_trait_argument].into_boxed_slice(),
         );
         let rule = Arc::new(DerivedConformanceRule::new(
+            crate::identity::ConformanceHeadId::new(derived_impl.clone(), 0),
             derived_impl.clone(),
             module.clone(),
             parameter,
@@ -2697,6 +2718,7 @@ mod tests {
         let callee_conformance = conformance_key(callee_subject, trait_owner("CalleeTraitRoot"), callee_argument);
         let caller_conformance = conformance_key(caller_subject, trait_owner("CallerTraitRoot"), caller_argument);
         let exact_evidence = Arc::new(ConformanceEvidence {
+            source_head: crate::identity::ConformanceHeadId::new(crate::identity::ImplId::new(owner.module.clone(), ImplLocalId(41)), 0),
             source_impl: crate::identity::ImplId::new(owner.module.clone(), ImplLocalId(41)),
             exact_target,
             exact_trait_ref: crate::traits::TraitRef::new(trait_owner("ExactEvidenceTraitRoot"), vec![exact_argument].into_boxed_slice()),
@@ -2709,6 +2731,7 @@ mod tests {
             fingerprint: crate::db::ProductFingerprint::default(),
         });
         let derived_source = Arc::new(ConformanceEvidence {
+            source_head: crate::identity::ConformanceHeadId::new(crate::identity::ImplId::new(owner.module.clone(), ImplLocalId(42)), 0),
             source_impl: crate::identity::ImplId::new(owner.module.clone(), ImplLocalId(42)),
             exact_target: derived_target,
             exact_trait_ref: crate::traits::TraitRef::new(trait_owner("DerivedEvidenceTraitRoot"), vec![derived_argument].into_boxed_slice()),
@@ -3085,6 +3108,7 @@ mod tests {
             classification: crate::structural::StructuralClassification::OrderedProduct(crate::structural::OrderedProductForm::Tuple),
         }));
         let selection = TraitDispatchSelection {
+            source_head: crate::identity::ConformanceHeadId::new(impl_id.clone(), 0),
             source_impl: impl_id.clone(),
             exact_target,
             exact_trait_ref: trait_ref.clone(),
@@ -3102,6 +3126,7 @@ mod tests {
             exact_target,
             exact_trait_ref: trait_ref,
             requirement: requirement.clone(),
+            source_head: crate::identity::ConformanceHeadId::new(impl_id.clone(), 0),
             source_impl: impl_id.clone(),
             evidence,
             evidence_fingerprint: crate::db::ProductFingerprint::new(18),

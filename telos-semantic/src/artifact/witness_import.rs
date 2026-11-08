@@ -17,7 +17,7 @@ use super::trait_import::ImportedTraitAuthority;
 use super::type_import::ReconstructedTypeGraph;
 use crate::diagnostic::SemanticDiagnostic;
 use crate::generic_evidence::GenericConformanceKey;
-use crate::identity::{CallableId, CallableOwnerId, DataComponentId, DispatchSide, ImplId};
+use crate::identity::{CallableId, CallableOwnerId, ConformanceHeadId, DataComponentId, DispatchSide, ImplId};
 use crate::impls::{
     AssociatedTypeBindingFailure, AssociatedTypeBindingFailureKind, AssociatedTypeBindingTemplate, AssociatedTypeBindingValue, ConformanceCompleteness,
     ConformanceFailure, InherentImplDomain, InherentImplTarget, RequirementFailure,
@@ -137,6 +137,7 @@ pub enum ImportedRequirementSelection {
 #[derive(Clone, Debug)]
 #[allow(dead_code, reason = "ARTF001 T4 publishes relocated witness plans with the semantic snapshot")]
 pub struct ImportedWitnessPlanPreflight {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: crate::identity::ModuleId,
     pub target_template: TypeId,
@@ -194,9 +195,9 @@ impl ImportedWitnessPreflightAuthority {
     }
 
     #[allow(dead_code, reason = "ARTF001 T4 publishes relocated witness plans with the semantic snapshot")]
-    pub(crate) fn get(&self, implementation: &ImplId) -> Option<&ImportedWitnessPlanPreflight> {
+    pub(crate) fn get(&self, implementation: &ConformanceHeadId) -> Option<&ImportedWitnessPlanPreflight> {
         self.plans
-            .binary_search_by(|plan| plan.impl_id.cmp(implementation))
+            .binary_search_by(|plan| plan.head_id.cmp(implementation))
             .ok()
             .map(|index| &self.plans[index])
     }
@@ -225,8 +226,8 @@ pub(crate) fn reconstruct_witness_preflight(
         plans.push(plan);
     }
 
-    plans.sort_by(|left, right| left.impl_id.cmp(&right.impl_id));
-    if plans.windows(2).any(|pair| pair[0].impl_id == pair[1].impl_id) {
+    plans.sort_by(|left, right| left.head_id.cmp(&right.head_id));
+    if plans.windows(2).any(|pair| pair[0].head_id == pair[1].head_id) {
         return Err(invalid("witness plan is duplicated after stable-owner relocation"));
     }
 
@@ -250,10 +251,11 @@ fn reconstruct_plan(
         return Err(invalid("witness plan slot layout fingerprint mismatch"));
     }
 
-    let impl_id = owners.implementation(&record.impl_id)?;
+    let head_id = owners.conformance_head(&record.head_id)?;
+    let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
     let source_module = owners.module(&record.source_module)?;
     let contribution = conformances
-        .get(&impl_id)
+        .get(&head_id)
         .ok_or_else(|| invalid("witness plan has no imported conformance head"))?;
     if contribution.source_module != source_module {
         return Err(invalid("witness plan source module disagrees with its conformance head"));
@@ -374,6 +376,7 @@ fn reconstruct_plan(
     }
 
     Ok(ImportedWitnessPlanPreflight {
+        head_id,
         impl_id,
         source_module,
         target_template,

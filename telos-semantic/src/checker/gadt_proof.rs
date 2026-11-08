@@ -884,6 +884,9 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                 store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
             }
             TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
+            TypeData::Existential { trait_ref, associated } => {
+                store.map_existential(&trait_ref, &associated, |store, member| normalize(store, substitution, member, states))
+            }
             TypeData::Never
             | TypeData::Unit
             | TypeData::Any
@@ -1013,6 +1016,14 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
             }
         }
         TypeData::ConstInt(_) | TypeData::Exact(_) => {}
+        TypeData::Existential { trait_ref, associated } => {
+            for &argument in trait_ref.arguments.iter() {
+                collect_type_parameters(store, argument, output);
+            }
+            for (_, ty) in associated.iter() {
+                collect_type_parameters(store, *ty, output);
+            }
+        }
         TypeData::Never
         | TypeData::Unit
         | TypeData::Any

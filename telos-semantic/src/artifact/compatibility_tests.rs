@@ -36,7 +36,7 @@ use telos_compiler_artifact::semantic::world::{
     DispatchCallableFactV1, EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, ExactSelectorV1, FieldSignatureV1,
     ImplementationKindV1, InherentImplDomainV1, InherentImplTargetV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
     ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnContractValidationV1, ReturnFlowV1,
-    SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StaticCallContractV1, StaticCaseDomainV1, StaticCaseHeaderV1, StaticCaseShapeV1, StaticConstantOutcomeV1,
+    SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StableConformanceHeadRefV1, StaticCallContractV1, StaticCaseDomainV1, StaticCaseHeaderV1, StaticCaseShapeV1, StaticConstantOutcomeV1,
     StaticConstantRecordV1, StaticConstantSymbolV1, StaticDefinitionRecordV1, StaticDefinitionSignatureV1, StaticDomainCaseCatalogRecordV1,
     StaticValueDomainV1, TraitSurfaceRecordV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, WitnessPlanV1,
 };
@@ -1062,7 +1062,7 @@ fn p7_callable_signature_reconstructs_as_semantic_authority_without_ready_query(
         return_validation: ReturnContractValidationV1::NotApplicable,
         inferred_return: None,
         source: None,
-        implementation: ImplementationKindV1::Telos,
+        implementation: ImplementationKindV1::Native,
         native_id: None,
         effects: EffectSpecV1::Unknown,
         raises: RaisesSpecV1::Unknown,
@@ -1072,6 +1072,8 @@ fn p7_callable_signature_reconstructs_as_semantic_authority_without_ready_query(
             deprecated_since: None,
             replacement: None,
         },
+        is_final: true,
+        is_intrinsic: true,
     };
     image.semantic_world.callable_signatures.push(signature_record.clone());
     image.semantic_world.callable_definitions.push(CallableDefinitionRecordV1 {
@@ -1110,6 +1112,9 @@ fn p7_callable_signature_reconstructs_as_semantic_authority_without_ready_query(
 
     assert_eq!(imported.callable_authority.signature_len(), 1);
     assert_eq!(imported.callable_authority.definition_len(), 1);
+    let (_, imported_signature) = imported.callable_authority.signatures().next().expect("imported callable signature");
+    assert!(imported_signature.is_final);
+    assert!(imported_signature.is_intrinsic);
     assert_eq!(
         imported.query_products.len(),
         1,
@@ -1171,6 +1176,8 @@ fn s01r_static_call_contract_round_trips_source_free_per_callable() {
             replacement: None,
         },
         static_call_contract,
+        is_final: false,
+        is_intrinsic: false,
     };
     // The validator admits one signature per owner, so the declared-const callable lives under a sibling owner.
     let sibling_owner = StableDeclarationRef {
@@ -1270,6 +1277,8 @@ fn p7_enum_requirements_reconstruct_as_snapshot_authority_without_ready_query() 
             deprecated_since: None,
             replacement: None,
         },
+        is_final: false,
+        is_intrinsic: false,
     };
     image.semantic_world.callable_signatures.push(signature.clone());
     image.semantic_world.enum_requirements.push(EnumRequirementOwnerV1 {
@@ -1353,6 +1362,8 @@ fn p7_constructor_initialization_reconstructs_as_snapshot_authority_without_read
             deprecated_since: None,
             replacement: None,
         },
+        is_final: false,
+        is_intrinsic: false,
     };
     image.semantic_world.callable_signatures.push(signature(factory.clone(), 1, "new"));
     image.semantic_world.callable_signatures.push(signature(initializer.clone(), 0, "initialize"));
@@ -1432,6 +1443,8 @@ fn p7_declaration_dispatch_reconstructs_as_budgeted_snapshot_authority() {
             deprecated_since: None,
             replacement: None,
         },
+        is_final: false,
+        is_intrinsic: false,
     });
     image.semantic_world.dispatch_surfaces.push(DeclarationSurfaceRecordV1 {
         declaration: owner.clone(),
@@ -1534,6 +1547,8 @@ fn p7_conditional_inherent_dispatch_reconstructs_without_live_selector_index() {
             deprecated_since: None,
             replacement: None,
         },
+        is_final: false,
+        is_intrinsic: false,
     };
     image.semantic_world.callable_signatures.push(signature.clone());
     image.semantic_world.conditional_inherent_sets.push(ConditionalInherentSetV1 {
@@ -1600,9 +1615,12 @@ fn p7_conformance_head_reconstructs_with_current_authorization_check() {
         form: TypeV1::Nominal { declaration: target.clone() },
     });
     image.semantic_world.conformance_heads.push(ConformanceHeadRecordV1 {
-        impl_id: StableImplRef {
-            module: module.clone(),
-            local_id: 9,
+        head_id: StableConformanceHeadRefV1 {
+            source_impl: StableImplRef {
+                module: module.clone(),
+                local_id: 9,
+            },
+            index: 0,
         },
         source_module: module,
         target: ConformanceTargetV1::Declaration { declaration: target },
@@ -1656,6 +1674,8 @@ fn p7_trait_surface_reconstructs_complete_diagnostic_payload() {
         declaration,
         generic_signature: None,
         header_source: source.clone(),
+        direct_supertraits: Vec::new(),
+        transitive_supertraits: Vec::new(),
         members: vec![],
         associated_types: vec![],
         diagnostics: vec![CallableEvidenceDiagnosticV1 {
@@ -1729,12 +1749,17 @@ fn p7_witness_preflight_binds_portable_plan_to_live_conformance_and_trait_author
             module: module.clone(),
             range: SpanV1 { start: 0, end: 0 },
         },
+        direct_supertraits: Vec::new(),
+        transitive_supertraits: Vec::new(),
         members: vec![],
         associated_types: vec![],
         diagnostics: vec![],
     });
     image.semantic_world.conformance_heads.push(ConformanceHeadRecordV1 {
-        impl_id: implementation.clone(),
+        head_id: StableConformanceHeadRefV1 {
+            source_impl: implementation.clone(),
+            index: 0,
+        },
         source_module: module.clone(),
         target: ConformanceTargetV1::Declaration { declaration: target },
         target_type: ArtifactTypeId(1),
@@ -1747,7 +1772,10 @@ fn p7_witness_preflight_binds_portable_plan_to_live_conformance_and_trait_author
         eligible: true,
     });
     image.semantic_world.witness_plans.push(WitnessPlanV1 {
-        impl_id: implementation.clone(),
+        head_id: StableConformanceHeadRefV1 {
+            source_impl: implementation.clone(),
+            index: 0,
+        },
         source_module: module,
         trait_ref_template: TraitRefV1 {
             declaration: trait_owner,
@@ -1772,6 +1800,21 @@ fn p7_witness_preflight_binds_portable_plan_to_live_conformance_and_trait_author
         slot_layout_fingerprint: [0; 32],
     });
 
+    // Two conformances can share one source impl while retaining separate
+    // preflight and witness authority.
+    let mut second_trait = image.semantic_world.trait_surfaces.last().unwrap().clone();
+    second_trait.declaration.path = vec!["WitnessProtocolOther".into()].into_boxed_slice();
+    let second_trait_id = second_trait.declaration.clone();
+    image.semantic_world.trait_surfaces.push(second_trait);
+    let mut second_head = image.semantic_world.conformance_heads.last().unwrap().clone();
+    second_head.head_id.index = 1;
+    second_head.trait_ref.declaration = second_trait_id.clone();
+    image.semantic_world.conformance_heads.push(second_head);
+    let mut second_witness = image.semantic_world.witness_plans.last().unwrap().clone();
+    second_witness.head_id.index = 1;
+    second_witness.trait_ref_template.declaration = second_trait_id;
+    image.semantic_world.witness_plans.push(second_witness);
+
     let bytes = encode_artifact(&image).expect("encode P7 witness preflight");
     let limits = ValidationLimits::default();
     let mut decode_budget = AllocationBudget::new(32 * 1024 * 1024);
@@ -1779,7 +1822,7 @@ fn p7_witness_preflight_binds_portable_plan_to_live_conformance_and_trait_author
     let mut import_budget = AllocationBudget::new(32 * 1024 * 1024);
     let imported = import_compiler_image(payload, &limits, &mut import_budget).expect("bind P7 witness plan to live authorities");
 
-    assert_eq!(imported.witness_preflight_authority.len(), 1);
+    assert_eq!(imported.witness_preflight_authority.len(), 2);
     assert_eq!(imported.witness_preflight_authority.requirement_view_len(), 0);
     assert_eq!(imported.witness_preflight_authority.evidence_node_len(), 0);
     assert_eq!(
@@ -1838,6 +1881,8 @@ fn p7_callable_binding_state_reconstructs_without_claiming_full_callable_analysi
             deprecated_since: None,
             replacement: None,
         },
+        is_final: false,
+        is_intrinsic: false,
     });
     image
         .semantic_world
@@ -1845,6 +1890,7 @@ fn p7_callable_binding_state_reconstructs_without_claiming_full_callable_analysi
         .push(CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
                 type_tests: Default::default(),
+                existential_coercions: Default::default(),
                 callable: callable.clone(),
                 body_source_owner: Some(CallableAnalysisSourceOwnerV1::Callable { callable: callable.clone() }),
                 body_range: SpanV1 { start: 0, end: 0 },
@@ -2246,6 +2292,8 @@ fn p7_static_application_denotation_binds_to_imported_checked_application_identi
             deprecated_since: None,
             replacement: None,
         },
+        is_final: false,
+        is_intrinsic: false,
     });
     image
         .semantic_world
@@ -2253,6 +2301,7 @@ fn p7_static_application_denotation_binds_to_imported_checked_application_identi
         .push(CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
                 type_tests: Default::default(),
+                existential_coercions: Default::default(),
                 callable: callable.clone(),
                 body_source_owner: Some(CallableAnalysisSourceOwnerV1::Callable { callable: callable.clone() }),
                 body_range: SpanV1 { start: 0, end: 1 },

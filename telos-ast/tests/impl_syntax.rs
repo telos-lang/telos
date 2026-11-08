@@ -38,15 +38,29 @@ fn test_parse_explicit_conformance_preserves_both_heads_and_ranges() {
         panic!("expected Statement::Impl");
     };
 
-    let ImplKind::Conformance { trait_ref, for_range } = &impl_def.kind else {
+    let ImplKind::Conformance { trait_refs, for_range } = &impl_def.kind else {
         panic!("expected conformance impl kind");
     };
+    assert_eq!(trait_refs.len(), 1);
+    let trait_ref = &trait_refs[0];
     assert!(matches!(trait_ref.expr, TypeAnnotationExpr::Application { .. }));
     assert_eq!(&source[trait_ref.range.start..trait_ref.range.end], "Converter<Int>");
     assert_eq!(&source[for_range.start..for_range.end], "for");
     assert_eq!(&source[impl_def.target.range.start..impl_def.target.range.end], "Value<String>");
     assert_eq!(&source[impl_def.target_range.start..impl_def.target_range.end], "Value<String>");
     assert_eq!(impl_def.members.len(), 1);
+}
+
+#[test]
+fn test_parse_combined_conformance_heads_preserves_each_trait_reference() {
+    let source = "impl Converter<Int> + Printable for Value<String> {}\n";
+    let program = parse_source(source, 0).expect("combined conformance parses");
+    let Statement::Impl(impl_def) = &program.statements[0] else { panic!("expected Statement::Impl") };
+    let ImplKind::Conformance { trait_refs, .. } = &impl_def.kind else { panic!("expected conformance impl kind") };
+    assert_eq!(trait_refs.len(), 2);
+    assert_eq!(&source[trait_refs[0].range.start..trait_refs[0].range.end], "Converter<Int>");
+    assert_eq!(&source[trait_refs[1].range.start..trait_refs[1].range.end], "Printable");
+    assert_eq!(&source[impl_def.target.range.start..impl_def.target.range.end], "Value<String>");
 }
 
 #[test]

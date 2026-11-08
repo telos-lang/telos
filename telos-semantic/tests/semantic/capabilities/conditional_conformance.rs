@@ -175,8 +175,8 @@ trait Printable {}
 
 class Stream<I> {}
 
-impl<I, T> Printable for Stream<I>
-    where I |= Iterator<Item = T>, T |= Printable
+impl<I> Printable for Stream<I>
+    where I |= Iterator, <I as Iterator>::Item |= Printable
 {}
 "#,
     );
@@ -199,9 +199,9 @@ impl<I, T> Printable for Stream<I>
         .1;
 
     let sig = contribution.generic_signature.as_ref().expect("impl generic signature");
-    assert_eq!(sig.parameters.len(), 2);
-    // 3 constraints: Conforms(I, Iterator), Conforms(T, Printable), Equivalent(Item == T)
-    assert_eq!(sig.constraints.len(), 3);
+    assert_eq!(sig.parameters.len(), 1, "each head determines every parameter from its target or trait reference");
+    // 2 constraints: Conforms(I, Iterator), Conforms(<I as Iterator>::Item, Printable)
+    assert_eq!(sig.constraints.len(), 2);
 
     let has_iter_conforms = sig
         .constraints
@@ -211,11 +211,13 @@ impl<I, T> Printable for Stream<I>
         .constraints
         .iter()
         .any(|c| matches!(c, GenericConstraint::Conforms { trait_ref, .. } if trait_ref.declaration == printable_trait));
-    let has_equivalent = sig.constraints.iter().any(|c| matches!(c, GenericConstraint::Equivalent { .. }));
 
     assert!(has_iter_conforms);
     assert!(has_printable_conforms);
-    assert!(has_equivalent);
+    assert!(
+        !sig.constraints.iter().any(|c| matches!(c, GenericConstraint::Equivalent { .. })),
+        "no associated-type equality is needed to determine a parameter"
+    );
 }
 
 #[test]
@@ -1880,9 +1882,9 @@ impl<T> Printable for Box<T>
         .expect("reorder setup");
 
     // The witness plan fingerprints should match
-    let impl_id = pub1.snapshot.conformance_witness_plans.keys().next().unwrap();
-    let fp1 = pub1.snapshot.conformance_witness_plans[impl_id].fingerprint;
-    let fp2 = pub2.snapshot.conformance_witness_plans[impl_id].fingerprint;
+    let head_id = pub1.snapshot.conformance_witness_plans.keys().next().unwrap();
+    let fp1 = pub1.snapshot.conformance_witness_plans[head_id].fingerprint;
+    let fp2 = pub2.snapshot.conformance_witness_plans[head_id].fingerprint;
     assert_eq!(
         fp1, fp2,
         "canonical reordering of where-clause conditions must preserve witness plan fingerprint"

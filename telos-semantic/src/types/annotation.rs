@@ -24,12 +24,13 @@ use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, DispatchSide, ModuleId};
 use crate::scalar::StaticInt;
-use crate::traits::{AssociatedTypeRequirementId, TraitRef};
+use crate::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurfaceTable};
 use num_bigint::BigInt;
 use telos_ast::ast::{
     ExpansionMode, Expr, GenericConstraintSyntax, GenericParameterSyntax, ClassifierSyntax, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax, WhereClauseSyntax,
 };
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Lexical type-level binding domain. Record-row binders cannot be represented as value type forms.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,17 +39,62 @@ pub enum TypeLevelBinding {
     RecordRow(TypeParameterId),
 }
 
+/// Collects the trait declarations whose surfaces a formation consulted, so the
+/// owning checker context can record them as query dependencies. A rejected
+/// `any Tr` forms no type, which is why the read is recorded here rather than
+/// derived from the formed type.
+///
+/// Clones share one collection. Equality ignores the collected contents: the
+/// sink is an output channel, not part of a site's identity.
+#[derive(Clone, Default)]
+pub struct SurfaceReadSink(Arc<std::sync::Mutex<std::collections::BTreeSet<DeclarationId>>>);
+
+impl SurfaceReadSink {
+    /// Records that the surface of `declaration` was consulted.
+    pub fn record(&self, declaration: &DeclarationId) {
+        if let Ok(mut reads) = self.0.lock() {
+            reads.insert(declaration.clone());
+        }
+    }
+
+    /// Returns every declaration recorded so far.
+    pub fn snapshot(&self) -> Vec<DeclarationId> {
+        self.0.lock().map(|reads| reads.iter().cloned().collect()).unwrap_or_default()
+    }
+}
+
+impl std::fmt::Debug for SurfaceReadSink {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SurfaceReadSink")
+    }
+}
+
+impl PartialEq for SurfaceReadSink {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for SurfaceReadSink {}
+
 /// Context used while lowering source type forms.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TypeFormationSite {
     pub module: ModuleId,
     pub self_term: Option<SelfTypeTerm>,
     pub self_type_override: Option<TypeId>,
-    pub associated_type_context: Option<AssociatedTypeFormationContext>,
+    /// Exact trait contexts available to this source declaration.
+    pub associated_type_contexts: Vec<AssociatedTypeFormationContext>,
     pub generic_evidence: Option<crate::generic_evidence::GenericEvidenceEnvironment>,
     /// Lexically scoped type forms supplied by static iteration or another
     /// checker-owned static binding overlay. These shadow resolver bindings.
     pub type_level_binding_overrides: BTreeMap<String, TypeLevelBinding>,
+    /// Elaborated trait surfaces, when the caller has them. Formation of
+    /// `any Tr` checks dispatchability against them; without a handle the
+    /// existential forms optimistically and use sites still refuse it.
+    pub trait_surfaces: Option<Arc<TraitSurfaceTable>>,
+    /// Receives the declaration of every trait surface this formation reads.
+    pub surface_reads: Option<SurfaceReadSink>,
 }
 
 /// Trait-owned context used to form symbolic associated-type projections.
@@ -64,9 +110,11 @@ impl TypeFormationSite {
             module,
             self_term: None,
             self_type_override: None,
-            associated_type_context: None,
+            associated_type_contexts: Vec::new(),
             generic_evidence: None,
             type_level_binding_overrides: BTreeMap::new(),
+            trait_surfaces: None,
+            surface_reads: None,
         }
     }
 
@@ -79,9 +127,11 @@ impl TypeFormationSite {
                 role: SelfRole::InstanceType,
             }),
             self_type_override: None,
-            associated_type_context: None,
+            associated_type_contexts: Vec::new(),
             generic_evidence: None,
             type_level_binding_overrides: BTreeMap::new(),
+            trait_surfaces: None,
+            surface_reads: None,
         }
     }
 
@@ -100,10 +150,31 @@ impl TypeFormationSite {
                 role: SelfRole::InstanceType,
             }),
             self_type_override: None,
-            associated_type_context: Some(AssociatedTypeFormationContext { trait_ref, associated_types }),
+            associated_type_contexts: vec![AssociatedTypeFormationContext { trait_ref, associated_types }],
             generic_evidence: None,
             type_level_binding_overrides: BTreeMap::new(),
+            trait_surfaces: None,
+            surface_reads: None,
         }
+    }
+
+    /// Supplies the exact trait contexts available to a source member shared
+    /// by multiple conformances.
+    pub fn with_associated_type_contexts(mut self, contexts: Vec<AssociatedTypeFormationContext>) -> Self {
+        self.associated_type_contexts = contexts;
+        self
+    }
+
+    /// Supplies the sink that records which trait surfaces formation reads.
+    pub fn with_surface_reads(mut self, sink: SurfaceReadSink) -> Self {
+        self.surface_reads = Some(sink);
+        self
+    }
+
+    /// Supplies the elaborated trait surfaces used to check `any Tr` formation.
+    pub fn with_trait_surfaces(mut self, surfaces: Arc<TraitSurfaceTable>) -> Self {
+        self.trait_surfaces = Some(surfaces);
+        self
     }
 
     pub fn with_self_type_override(mut self, self_type: TypeId) -> Self {
@@ -135,6 +206,10 @@ impl TypeFormationSite {
             .get(name)
             .copied()
             .or_else(|| resolver.resolve_type_level_binding(name))
+    }
+
+    fn active_associated_type_contexts(&self) -> impl Iterator<Item = &AssociatedTypeFormationContext> {
+        self.associated_type_contexts.iter()
     }
 }
 
@@ -1480,6 +1555,9 @@ fn lower_scoped_type_form(
             range,
         } => resolve_associated_type_projection(store, declarations, resolver, site, subject, name, *name_range, *range, diagnostics)
             .map_ready(|ty| intern_scoped_free(store, ty)),
+        TypeAnnotationExpr::Existential { trait_ref, range } => {
+            resolve_existential_type(store, declarations, resolver, site, trait_ref, *range, diagnostics).map_ready(|ty| intern_scoped_free(store, ty))
+        }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection {
             subject,
             trait_ref,
@@ -2812,11 +2890,16 @@ fn resolve_associated_type_projection(
         source_type_member_owner(store, declarations, subject_ty).filter(|owner| resolver.resolve_associated_type_member(owner, &selector).is_some());
     let contextual_self = matches!(subject.expr, TypeAnnotationExpr::SelfType { .. });
     let mut matching_traits = Vec::new();
-    if contextual_self
-        && let Some(context) = site.associated_type_context.as_ref()
-        && let Some(requirement) = context.associated_types.get(name)
-    {
-        matching_traits.push((context.trait_ref.clone(), requirement.clone()));
+    if contextual_self {
+        for context in site.active_associated_type_contexts() {
+            if let Some(requirement) = context.associated_types.get(name)
+                && !matching_traits
+                    .iter()
+                    .any(|(trait_ref, candidate)| *candidate == *requirement && *trait_ref == context.trait_ref)
+            {
+                matching_traits.push((context.trait_ref.clone(), requirement.clone()));
+            }
+        }
     }
     if let Some(evidence) = site.generic_evidence.as_ref() {
         let subject_term = TypeTerm::Canonical(subject_ty);
@@ -2824,18 +2907,26 @@ fn resolve_associated_type_projection(
             if conformance_key.subject == subject_term
                 || evidence.are_equivalent(&conformance_key.subject, &subject_term) == crate::generic_evidence::GenericEquivalenceProof::Proven
             {
-                let requirement = site
-                    .associated_type_context
-                    .as_ref()
-                    .filter(|context| context.trait_ref.declaration == conformance_key.trait_ref.declaration)
-                    .and_then(|context| context.associated_types.get(name).cloned())
-                    .or_else(|| resolver.resolve_associated_type_requirement(&conformance_key.trait_ref.declaration, name));
-                if let Some(requirement) = requirement
-                    && !matching_traits
+                let contextual_requirements = site
+                    .active_associated_type_contexts()
+                    .filter(|context| context.trait_ref == conformance_key.trait_ref)
+                    .filter_map(|context| context.associated_types.get(name).cloned())
+                    .collect::<std::collections::BTreeSet<_>>();
+                let requirements: std::collections::BTreeSet<_> = if contextual_requirements.is_empty() {
+                    resolver
+                        .resolve_associated_type_requirement(&conformance_key.trait_ref.declaration, name)
+                        .into_iter()
+                        .collect()
+                } else {
+                    contextual_requirements
+                };
+                for requirement in requirements {
+                    if !matching_traits
                         .iter()
                         .any(|(trait_ref, candidate)| *candidate == requirement && *trait_ref == conformance_key.trait_ref)
-                {
-                    matching_traits.push((conformance_key.trait_ref.clone(), requirement));
+                    {
+                        matching_traits.push((conformance_key.trait_ref.clone(), requirement));
+                    }
                 }
             }
         }
@@ -2860,11 +2951,14 @@ fn resolve_associated_type_projection(
         return TypeFormResolution::Ready(store.associated_projection(subject_ty, trait_ref, requirement));
     }
     let (code, message) = if contextual_self {
-        if let Some(context) = site.associated_type_context.as_ref() {
-            (
-                DiagnosticCode::AssociatedTypeUnknown,
-                format!("unknown associated type `{name}` in trait `{}`", context.trait_ref.declaration.name),
-            )
+        let contexts = site.active_associated_type_contexts().collect::<Vec<_>>();
+        if let Some(context) = contexts.first() {
+            let message = if contexts.len() == 1 {
+                format!("unknown associated type `{name}` in trait `{}`", context.trait_ref.declaration.name)
+            } else {
+                format!("unknown associated type `{name}` in active trait contexts")
+            };
+            (DiagnosticCode::AssociatedTypeUnknown, message)
         } else {
             (DiagnosticCode::AnnotationUnresolved, format!("unknown type member `{name}` for subject"))
         }
@@ -2890,6 +2984,78 @@ fn source_type_member_owner(store: &TypeStore, declarations: &DeclarationTypeTab
         },
     };
     intrinsic_owner.and_then(|owner| declarations.intrinsic_type_owner_declaration(owner))
+}
+
+/// Names the requirement that makes `any Tr` undispatchable.
+pub(crate) fn existential_rejection_message(trait_ref: &TraitRef, rejection: &crate::traits::ExistentialRejection) -> String {
+    use crate::traits::ExistentialRejection;
+    let name = &trait_ref.declaration.name;
+    match rejection {
+        ExistentialRejection::ClassSideRequirement { requirement } => {
+            format!("`any {name}` is not dispatchable: class-side requirement `{:?}` has no receiver value", requirement.selector)
+        }
+        ExistentialRejection::SelfInInput { requirement } => format!(
+            "`any {name}` is not dispatchable: requirement `{:?}` takes `Self` as an input, which the hidden concrete type cannot accept",
+            requirement.selector
+        ),
+        ExistentialRejection::UnboundAssociatedType { requirement } => format!(
+            "`any {name}` is not dispatchable: associated type `{}` is not bound",
+            requirement.index
+        ),
+    }
+}
+
+/// Forms `any Tr`. Dispatchability of the trait is checked later against the
+/// elaborated trait surface, because surfaces are built from annotations that
+/// may themselves mention existentials.
+fn resolve_existential_type(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    trait_requirement: &telos_ast::ast::TraitRequirementSyntax,
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormResolution {
+    if let Some(binding) = trait_requirement.associated_specializations.first() {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::ExistentialNotDispatchable,
+            "associated-type bindings in `any` types are not supported yet",
+            binding.range,
+        ));
+        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+    }
+    match resolve_trait_ref_for_conformance(store, declarations, resolver, site, &trait_requirement.trait_type, diagnostics) {
+        TypeFormationOutcome::Ready(trait_ref) => {
+            if let Some(surface) = site.trait_surfaces.as_ref().and_then(|surfaces| surfaces.get(&trait_ref.declaration)) {
+                if let Some(sink) = &site.surface_reads {
+                    sink.record(&trait_ref.declaration);
+                }
+                let rejections = crate::traits::existential_dispatchability(&surface, store, &[]);
+                if !rejections.is_empty() {
+                    for rejection in &rejections {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            site.module.clone(),
+                            DiagnosticCode::ExistentialNotDispatchable,
+                            existential_rejection_message(&trait_ref, rejection),
+                            range,
+                        ));
+                    }
+                    return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                }
+            }
+            TypeFormResolution::Ready(store.existential(trait_ref, std::iter::empty()))
+        }
+        TypeFormationOutcome::Dynamic => TypeFormResolution::Dynamic,
+        TypeFormationOutcome::Missing(reason) => TypeFormResolution::Missing(reason),
+        TypeFormationOutcome::Unresolved(reason) => TypeFormResolution::Unresolved(reason),
+        TypeFormationOutcome::Invalid(reason) => TypeFormResolution::Invalid(reason),
+        TypeFormationOutcome::Blocked(reason) => TypeFormResolution::Blocked(reason),
+        TypeFormationOutcome::Cancelled => TypeFormResolution::Cancelled,
+        TypeFormationOutcome::BudgetExceeded(report) => TypeFormResolution::BudgetExceeded(report),
+        TypeFormationOutcome::InternalFailure(failure) => TypeFormResolution::InternalFailure(failure),
+    }
 }
 
 fn resolve_qualified_associated_projection(
@@ -2930,21 +3096,36 @@ fn resolve_qualified_associated_projection(
         TypeFormationOutcome::InternalFailure(failure) => return TypeFormResolution::InternalFailure(failure),
     };
 
-    // If trait context is available for this trait declaration, look up the requirement
-    if let Some(context) = site.associated_type_context.as_ref() {
-        if context.trait_ref.declaration == trait_ref.declaration {
-            if let Some(requirement) = context.associated_types.get(name).cloned() {
+    // Match the full trait reference so a different instantiation of the same
+    // trait cannot supply a context-specific requirement mapping.
+    let matching_contexts = site
+        .active_associated_type_contexts()
+        .filter(|context| context.trait_ref == trait_ref)
+        .collect::<Vec<_>>();
+    if !matching_contexts.is_empty() {
+        let requirements = matching_contexts
+            .iter()
+            .filter_map(|context| context.associated_types.get(name).cloned())
+            .collect::<std::collections::BTreeSet<_>>();
+        if let Some(requirement) = requirements.iter().next().cloned() {
+            if requirements.len() == 1 {
                 return TypeFormResolution::Ready(store.associated_projection(subject_ty, trait_ref, requirement));
-            } else {
-                diagnostics.push(SemanticDiagnostic::error_in(
-                    current_module.clone(),
-                    DiagnosticCode::AssociatedTypeUnknown,
-                    format!("unknown associated type `{name}` in trait `{}`", trait_ref.declaration.name),
-                    name_range,
-                ));
-                return TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name.into()));
             }
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::AnnotationUnresolved,
+                format!("ambiguous associated type `{name}` in trait `{}`", trait_ref.declaration.name),
+                name_range,
+            ));
+            return TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name.into()));
         }
+        diagnostics.push(SemanticDiagnostic::error_in(
+            current_module.clone(),
+            DiagnosticCode::AssociatedTypeUnknown,
+            format!("unknown associated type `{name}` in trait `{}`", trait_ref.declaration.name),
+            name_range,
+        ));
+        return TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name.into()));
     }
 
     if let Some(requirement) = resolver.resolve_associated_type_requirement(&trait_ref.declaration, name) {
@@ -3003,6 +3184,7 @@ pub fn resolve_type_form(
             name_range,
             range,
         } => resolve_associated_type_projection(store, declarations, resolver, site, subject, name, *name_range, *range, diagnostics),
+        TypeAnnotationExpr::Existential { trait_ref, range } => resolve_existential_type(store, declarations, resolver, site, trait_ref, *range, diagnostics),
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection {
             subject,
             trait_ref,
@@ -5125,22 +5307,20 @@ pub fn resolve_generic_signature(
         type_parameters: param_map,
     };
 
-    let where_site = if let Some(context) = &site.associated_type_context {
-        let mut updated_context = context.clone();
-        if binder_site == GenericBinderSite::Trait && updated_context.trait_ref.arguments.is_empty() && !binders.parameters.is_empty() {
-            updated_context.trait_ref.arguments = binders
-                .parameters
-                .iter()
-                .map(|&p| store.parameter_form(p))
-                .collect::<Vec<_>>()
-                .into_boxed_slice();
+    let mut where_site = site.clone();
+    if binder_site == GenericBinderSite::Trait && !binders.parameters.is_empty() {
+        let arguments = binders
+            .parameters
+            .iter()
+            .map(|&parameter| store.parameter_form(parameter))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        for context in &mut where_site.associated_type_contexts {
+            if context.trait_ref.arguments.is_empty() {
+                context.trait_ref.arguments = arguments.clone();
+            }
         }
-        let mut site_clone = site.clone();
-        site_clone.associated_type_context = Some(updated_context);
-        site_clone
-    } else {
-        site.clone()
-    };
+    }
 
     // Phase 3: Lower direct conformance bounds and extract specializations
     let mut constraints = Vec::new();

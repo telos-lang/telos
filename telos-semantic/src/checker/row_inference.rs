@@ -173,6 +173,14 @@ impl<'a> StableRowLackCollector<'a> {
         }
         match self.store.get(ty).clone() {
             TypeData::Record(row) => self.visit_row(row),
+            TypeData::Existential { trait_ref, associated } => {
+                for argument in trait_ref.arguments.iter().copied() {
+                    self.visit_type(argument);
+                }
+                for (_, ty) in associated.iter() {
+                    self.visit_type(*ty);
+                }
+            }
             TypeData::Applied { origin, arguments } => {
                 self.visit_type(origin);
                 for argument in arguments.iter().copied() {

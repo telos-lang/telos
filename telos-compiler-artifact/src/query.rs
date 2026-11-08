@@ -6,7 +6,10 @@ use crate::limits::ValidationLimits;
 use crate::module_world::{Decode, ModuleWorldV1, Wire};
 use crate::module_world_v5::ModuleWorldV5;
 use crate::semantic::aggregates::{DataInfoV1, EnumInfoV1, VariantInfoV1};
-use crate::semantic::world::{AssociatedSurfaceRecordV1, CallableDefinitionRecordV1, SemanticWorldV3, SemanticWorldV4, TypeMemberDeclarationRecordV1};
+use crate::semantic::world::{
+    AssociatedSurfaceRecordV1, CallableDefinitionRecordV1, SemanticWorldV3, SemanticWorldV4, StableConformanceHeadRefV1,
+    TypeMemberDeclarationRecordV1,
+};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{
     StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef,
@@ -15,6 +18,8 @@ use telos_type_meta::identity::{
 
 pub const QUERY_IMAGE_SCHEMA_V2: u32 = 2;
 pub const QUERY_IMAGE_SCHEMA_V4: u32 = 4;
+/// Query owners can reference individual heads of a combined conformance.
+pub const QUERY_IMAGE_SCHEMA_V5: u32 = 5;
 
 /// QUERY_FINGERPRINT_ABI_V3 domains for portable structural query evidence.
 ///
@@ -347,6 +352,7 @@ pub enum PortableQueryOwnerKeyV1 {
         owner: StableDeclarationRef,
         body_index: u32,
     },
+    ConformanceHead(StableConformanceHeadRefV1),
 }
 
 impl PortableQueryOwnerKeyV1 {
@@ -379,6 +385,7 @@ impl PortableQueryOwnerKeyV1 {
             Self::ModuleName { module, .. } => &module.project,
             Self::StaticConstant(s) => &s.module.project,
             Self::CheckedStaticBody { owner, .. } => &owner.module.project,
+            Self::ConformanceHead(head) => &head.source_impl.module.project,
         }
     }
 
@@ -411,6 +418,7 @@ impl PortableQueryOwnerKeyV1 {
             Self::ModuleName { module, .. } => &module.path,
             Self::StaticConstant(s) => &s.module.path,
             Self::CheckedStaticBody { owner, .. } => &owner.module.path,
+            Self::ConformanceHead(head) => &head.source_impl.module.path,
         }
     }
 
@@ -443,6 +451,7 @@ impl PortableQueryOwnerKeyV1 {
             Self::ModuleName { module, .. } => Some(module),
             Self::StaticConstant(s) => Some(&s.module),
             Self::CheckedStaticBody { owner, .. } => Some(&owner.module),
+            Self::ConformanceHead(head) => Some(&head.source_impl.module),
         }
     }
 }
@@ -524,6 +533,10 @@ impl Wire for PortableQueryOwnerKeyV1 {
                 owner.write(out)?;
                 body_index.write(out)?;
             }
+            Self::ConformanceHead(head) => {
+                out.write_u8(16);
+                head.write(out)?;
+            }
         }
         Ok(())
     }
@@ -564,6 +577,7 @@ impl Wire for PortableQueryOwnerKeyV1 {
                 owner: StableDeclarationRef::read(input)?,
                 body_index: u32::read(input)?,
             }),
+            16 => Ok(Self::ConformanceHead(StableConformanceHeadRefV1::read(input)?)),
             _ => Err(crate::module_world::invalid("invalid PortableQueryOwnerKeyV1 tag")),
         })
     }
@@ -1286,7 +1300,7 @@ impl QueryImageV4 {
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(QUERY_IMAGE_SCHEMA_V4);
+        out.write_u32(QUERY_IMAGE_SCHEMA_V5);
         out.write_u32(self.supported_roots.len() as u32);
         for root in &self.supported_roots {
             root.key.write(&mut out)?;
@@ -1321,11 +1335,11 @@ impl QueryImageV4 {
                 semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
-            if schema != QUERY_IMAGE_SCHEMA_V4 {
+            if !matches!(schema, QUERY_IMAGE_SCHEMA_V4 | QUERY_IMAGE_SCHEMA_V5) {
                 return Err(ValidationError::IncompatibleAbi {
                     kind: "query_image_schema",
                     found: schema,
-                    expected: QUERY_IMAGE_SCHEMA_V4,
+                    expected: QUERY_IMAGE_SCHEMA_V5,
                 }
                 .into());
             }
@@ -1336,6 +1350,9 @@ impl QueryImageV4 {
             let mut supported_roots = reserve_vec::<QueryRootEntryV4>(input.allocations, root_count)?;
             for _ in 0..root_count {
                 let key = PortableQueryKeyV1::read(&mut input)?;
+                if schema == QUERY_IMAGE_SCHEMA_V4 && matches!(&key.owner, PortableQueryOwnerKeyV1::ConformanceHead(_)) {
+                    return Err(ValidationError::ReferentialIntegrity("conformance head owner requires query image schema V5".into()).into());
+                }
                 let product_family_raw = input.reader.read_u16()?;
                 let product_family = PortableQueryProductFamilyV1::from_raw(product_family_raw)
                     .ok_or_else(|| ValidationError::ReferentialIntegrity("unknown query product family".into()))?;
@@ -1369,6 +1386,12 @@ impl QueryImageV4 {
             for _ in 0..ev_count {
                 let key = PortableQueryKeyV1::read(&mut input)?;
                 let stable_aggregate_owner = PortableQueryOwnerKeyV1::read(&mut input)?;
+                if schema == QUERY_IMAGE_SCHEMA_V4
+                    && (matches!(&key.owner, PortableQueryOwnerKeyV1::ConformanceHead(_))
+                        || matches!(&stable_aggregate_owner, PortableQueryOwnerKeyV1::ConformanceHead(_)))
+                {
+                    return Err(ValidationError::ReferentialIntegrity("conformance head owner requires query image schema V5".into()).into());
+                }
                 let product_fingerprint = input.reader.read_u64()?;
                 dependency_evidence.push(DependencyEvidenceEntryV4 {
                     key,

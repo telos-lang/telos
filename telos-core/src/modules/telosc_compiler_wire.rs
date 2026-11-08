@@ -649,7 +649,7 @@ impl StagedTeloscCompilerWire {
         resolver: &dyn TrustedPackageResolver,
         receiving_types: &mut TypeStore,
         receiving_static_values: &mut StaticValueStore,
-        upstream_witness_fingerprints: &[(telos_semantic::identity::ImplId, telos_semantic::db::ProductFingerprint)],
+        upstream_witness_fingerprints: &[(telos_semantic::identity::ConformanceHeadId, telos_semantic::db::ProductFingerprint)],
         upstream_static_contracts: &dyn StaticValueContractLookup,
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,

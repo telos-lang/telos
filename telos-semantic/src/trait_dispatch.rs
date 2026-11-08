@@ -9,7 +9,7 @@ use crate::checker::analysis_map::AnalysisMap;
 use crate::db::ProductFingerprint;
 use crate::declarations::DeclarationTypeTable;
 use crate::generic_evidence::{GenericConformanceEvidence, GenericConformanceKey, GenericConformanceProof, GenericEvidenceEnvironment};
-use crate::identity::{CallableId, DataComponentId, DeclarationId, DispatchSide, ImplId, TypeId, VariantId};
+use crate::identity::{CallableId, ConformanceHeadId, DataComponentId, DeclarationId, DispatchSide, ImplId, TypeId, VariantId};
 use crate::impls::{ConformanceIndex, ConformanceTarget, RequirementSelectionTemplate};
 use crate::signature::CallableSemanticSignature;
 use crate::traits::{TraitRef, TraitRequirementId, TraitSurfaceTable};
@@ -56,7 +56,7 @@ pub struct TraitDispatchBucketKey {
 /// state instead of confusing them with an absent source contribution.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TraitDispatchContribution {
-    pub impl_id: ImplId,
+    pub head_id: ConformanceHeadId,
     pub target_family: TraitDispatchTargetFamily,
     pub trait_declaration: DeclarationId,
     pub requirement: TraitRequirementId,
@@ -99,7 +99,7 @@ pub struct ConformanceSemanticView<'a> {
 pub(crate) fn conformance_dispatch_fingerprint(
     witness_plans: &crate::impls::ConformanceWitnessPlans,
     derived_conformance_rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
-    impl_id: &ImplId,
+    impl_id: &ConformanceHeadId,
 ) -> Option<ProductFingerprint> {
     witness_plans
         .get(impl_id)
@@ -109,7 +109,7 @@ pub(crate) fn conformance_dispatch_fingerprint(
 
 impl ConformanceSemanticView<'_> {
     /// Returns the dependency fingerprint for one exact conformance view.
-    pub fn fingerprint_for(&self, impl_id: &ImplId) -> Option<ProductFingerprint> {
+    pub fn fingerprint_for(&self, impl_id: &ConformanceHeadId) -> Option<ProductFingerprint> {
         conformance_dispatch_fingerprint(self.witness_plans, self.derived_conformance_rules, impl_id)
     }
 
@@ -147,7 +147,7 @@ impl TraitDispatchIndex {
             };
             for (requirement, member) in surface.iter() {
                 let entry = TraitDispatchContribution {
-                    impl_id: impl_id.clone(),
+                    head_id: impl_id.clone(),
                     target_family: target_family.clone(),
                     trait_declaration: contribution.trait_ref.declaration.clone(),
                     requirement: requirement.clone(),
@@ -220,7 +220,7 @@ impl TraitDispatchIndex {
                     .clone_with_allocation_budget(allocations)
                     .map_err(FrozenTraitDispatchIndexError::Allocation)?;
                 let entry = TraitDispatchContribution {
-                    impl_id,
+                    head_id: impl_id,
                     target_family: target_for_entry,
                     trait_declaration,
                     requirement,
@@ -365,6 +365,7 @@ pub struct TraitEvidencedMemberCandidate {
     pub exact_trait_ref: TraitRef,
     pub requirement: TraitRequirementId,
     pub source_impl: ImplId,
+    pub source_head: ConformanceHeadId,
     pub evidence: GenericConformanceEvidence,
     pub evidence_fingerprint: ProductFingerprint,
     pub selection: RequirementSelectionTemplate,
@@ -396,6 +397,7 @@ pub enum TraitDispatchConvergenceKey {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TraitDispatchSelection {
     pub source_impl: ImplId,
+    pub source_head: ConformanceHeadId,
     pub exact_target: TypeId,
     pub exact_trait_ref: TraitRef,
     pub requirement: TraitRequirementId,
@@ -417,6 +419,22 @@ pub struct AssumedTraitDispatchSelection {
     pub signature: CallableSemanticSignature,
 }
 
+/// Dispatch through an existential receiver (`any Tr`). The packed value
+/// carries its own conformance evidence for `trait_ref`, so no caller-supplied
+/// evidence or exact impl is selected here: runtime unpacks the receiver and
+/// invokes `requirement` through the packed environment. `Self` in the result
+/// is erased to the existential type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExistentialDispatchSelection {
+    /// The exact trait reference of the receiver's existential type.
+    pub trait_ref: TraitRef,
+    /// The requirement selected from the elaborated surface of `trait_ref`,
+    /// possibly inherited from a supertrait.
+    pub requirement: TraitRequirementId,
+    /// The requirement contract as seen through `trait_ref`.
+    pub signature: CallableSemanticSignature,
+}
+
 /// The semantic origins of a trait-dispatch expression. Abstract sites
 /// inside a checked default carry only their canonical requirement; ordinary
 /// sites carry exact conformance evidence and the selected target; assumed sites
@@ -426,6 +444,8 @@ pub enum TraitDispatchSite {
     AbstractRequirement { requirement: TraitRequirementId },
     Evidenced(TraitDispatchSelection),
     Assumed(AssumedTraitDispatchSelection),
+    /// Dispatch through the packed evidence of an existential receiver.
+    Existential(ExistentialDispatchSelection),
 }
 
 /// Proof-aware result of bounded trait-evidenced discovery.
@@ -533,7 +553,7 @@ pub fn resolve_trait_evidenced_candidates(
                 if contribution.trait_declaration != *trait_declaration {
                     continue;
                 }
-                let Some(source) = conformance_index.get(&contribution.impl_id) else {
+                let Some(source) = conformance_index.get(&contribution.head_id) else {
                     continue;
                 };
                 for requirement in &requirements {
@@ -601,10 +621,12 @@ pub fn resolve_trait_evidenced_candidates(
     }
     proven.sort_by_key(|candidate| (candidate.convergence.clone(), candidate.source_impl.clone(), candidate.requirement.clone()));
     proven.dedup_by(|left, right| left.convergence == right.convergence);
+    expand_multiply_inherited_candidates(&mut proven, trait_surfaces);
     if proven.len() == 1 {
         let candidate = proven.pop().expect("one candidate");
         return TraitDispatchResolution::Found(TraitDispatchSelection {
             source_impl: candidate.source_impl,
+            source_head: candidate.source_head,
             exact_target: receiver,
             exact_trait_ref: candidate.exact_trait_ref,
             requirement: candidate.requirement,
@@ -619,29 +641,60 @@ pub fn resolve_trait_evidenced_candidates(
     TraitDispatchResolution::Ambiguous(proven.into_boxed_slice())
 }
 
+/// Expands each candidate whose requirement is inherited through several
+/// distinct applications of one generic parent into one candidate per
+/// application contract.
+///
+/// The conformance has one witness for the selector, but each application is
+/// a separate obligation with its own contract, so an unqualified send cannot
+/// type the call against one of them without choosing by closure order. The
+/// expansion makes the resolution ambiguous; the extra candidates carry the
+/// application contract in the conformance trait's parameter terms and exist
+/// for diagnostics only.
+fn expand_multiply_inherited_candidates(candidates: &mut Vec<TraitEvidencedMemberCandidate>, trait_surfaces: &TraitSurfaceTable) {
+    let mut expanded = Vec::new();
+    for candidate in candidates.iter() {
+        let Some(origin) = trait_surfaces
+            .get(&candidate.exact_trait_ref.declaration)
+            .and_then(|surface| surface.get(&candidate.requirement))
+            .and_then(|member| member.origin.inherited())
+            .filter(|origin| !origin.additional.is_empty())
+        else {
+            continue;
+        };
+        for contract in origin.additional.iter() {
+            let mut additional = candidate.clone();
+            additional.signature = contract.signature.clone();
+            expanded.push(additional);
+        }
+    }
+    candidates.extend(expanded);
+}
+
 fn candidate_from_proof(
     evidence: GenericConformanceEvidence,
     exact_target: TypeId,
     requirement_id: &TraitRequirementId,
     store: &mut TypeStore,
 ) -> Option<TraitEvidencedMemberCandidate> {
-    let (source_impl, exact_trait_ref, requirement_views, selections) = match &evidence {
+    let (source_impl, source_head, exact_trait_ref, requirement_views, selections) = match &evidence {
         GenericConformanceEvidence::Exact(exact) => (
             exact.source_impl.clone(),
+            exact.source_head.clone(),
             exact.exact_trait_ref.clone(),
             &exact.requirement_views,
             &exact.requirements,
         ),
         GenericConformanceEvidence::Derived(derived) => {
-            let source_impl = match &derived.origin {
-                crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.source_impl.clone(),
-                crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => rule.impl_id.clone(),
+            let source_head = match &derived.origin {
+                crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.source_head.clone(),
+                crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => rule.head_id.clone(),
             };
             let exact_trait_ref = match &derived.origin {
                 crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.exact_trait_ref.clone(),
                 crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { exact_trait_ref, .. } => exact_trait_ref.clone(),
             };
-            (source_impl, exact_trait_ref, derived.requirement_views(), derived.requirements())
+            (source_head.source_impl.clone(), source_head, exact_trait_ref, derived.requirement_views(), derived.requirements())
         }
         // Direct generic assumptions retain their established
         // `TraitDispatchSite::Assumed` path in the checker.
@@ -705,6 +758,7 @@ fn candidate_from_proof(
         exact_trait_ref,
         requirement: requirement_id.clone(),
         source_impl,
+        source_head,
         evidence,
         evidence_fingerprint,
         selection,
@@ -728,6 +782,7 @@ pub(crate) fn selection_from_proven_requirement(
     let candidate = candidate_from_proof(evidence, exact_target, requirement, store)?;
     Some(TraitDispatchSelection {
         source_impl: candidate.source_impl,
+        source_head: candidate.source_head,
         exact_target: candidate.exact_target,
         exact_trait_ref: candidate.exact_trait_ref,
         requirement: candidate.requirement,

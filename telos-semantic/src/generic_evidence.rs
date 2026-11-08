@@ -1237,12 +1237,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         if let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) {
             for (assumed_key, assumed_evidence) in env.conformances() {
                 if let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) {
-                    for supertrait in &surface.transitive_supertraits {
-                        if supertrait.declaration == key.trait_ref.declaration
-                            && (assumed_key.subject == key.subject || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven())
-                        {
-                            return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
-                        }
+                    let same_subject = assumed_key.subject == key.subject
+                        || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven();
+                    if same_subject
+                        && crate::traits::instantiated_supertrait_closure(surfaces, &assumed_key.trait_ref, store)
+                            .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &key.trait_ref))
+                    {
+                        return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
                     }
                     if let Some(signature) = &surface.generic_signature {
                         let contract_constraints =
@@ -1348,10 +1349,54 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 if let Some(store) = context.store.as_deref_mut() {
                     let matches = index.query_exact(store, target_type, &key.trait_ref);
                     match matches.len() {
-                        0 => {}
+                        0 => {
+                            // No head names this trait: a conformance to a
+                            // subtrait implies it. The subtrait conformance is
+                            // proven in full first, so its impl constraints are
+                            // discharged before the parent view is derived.
+                            let mut child_refs: Vec<TraitRef> = Vec::new();
+                            for head in index.query_target(store, target_type) {
+                                if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
+                                    continue;
+                                }
+                                let implies = crate::traits::instantiated_supertrait_closure(surfaces, &head.exact_trait_ref, store)
+                                    .is_some_and(|closure| closure.contains(&key.trait_ref));
+                                if implies {
+                                    child_refs.push(head.exact_trait_ref.clone());
+                                }
+                            }
+                            let mut child_proven = false;
+                            for child_ref in child_refs {
+                                let child_key = GenericConformanceKey::new(key.subject.clone(), child_ref);
+                                match prove_conformance_with_context(&child_key, context) {
+                                    GenericConformanceProof::Proven(_) => child_proven = true,
+                                    GenericConformanceProof::Missing => {}
+                                    failure => failure_proofs.push(failure),
+                                }
+                            }
+                            if child_proven {
+                                let store = context.store.as_deref_mut().unwrap();
+                                match crate::impls::resolve_conformance_evidence_with_surfaces(
+                                    index,
+                                    plans,
+                                    surfaces,
+                                    decls,
+                                    store,
+                                    hier,
+                                    target_type,
+                                    &key.trait_ref,
+                                ) {
+                                    crate::impls::ConformanceResolution::Proven(parent_ev) => match complete_exact_conformance_evidence(parent_ev, context) {
+                                        GenericConformanceProof::Proven(evidence) => successes.push(evidence),
+                                        failure => failure_proofs.push(failure),
+                                    },
+                                    other => failure_proofs.push(map_conformance_resolution_to_proof(other)),
+                                }
+                            }
+                        }
                         1 => {
                             let head = &matches[0];
-                            if let Some(plan) = plans.get(&head.impl_id) {
+                            if let Some(plan) = plans.get(&head.head_id) {
                                 if !matches!(&plan.completeness, crate::impls::ConformanceCompleteness::Incomplete { .. }) {
                                     let generic_signature = plan.generic_signature.as_ref();
                                     let constraints = generic_signature.map_or(&[] as &[GenericConstraint], |s| &s.constraints);
@@ -1976,6 +2021,7 @@ mod refinement_tests {
                     source_member_index,
                     default_present: false,
                     default_source: None,
+                    origin: crate::traits::TraitRequirementOrigin::Declared,
                 },
             );
         }

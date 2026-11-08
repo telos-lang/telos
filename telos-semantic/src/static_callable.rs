@@ -877,6 +877,8 @@ pub fn checked_call(authority: &ExpressionAnalysis, range: SourceRange) -> Resul
             }
         },
         Some(TraitDispatchSite::AbstractRequirement { .. }) => return Err(StaticBlockReason::MissingAuthority),
+        // The target is the packed value's own conformance, known only at runtime.
+        Some(TraitDispatchSite::Existential(_)) => return Err(StaticBlockReason::DynamicSend),
     };
     Ok(CheckedCall::Site(StaticCallSite {
         target,

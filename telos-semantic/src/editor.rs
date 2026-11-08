@@ -853,6 +853,7 @@ impl<'a> EditorSemanticQuery<'a> {
                         let callable = selected_callable(&candidate.selection);
                         callable.map(|callable| crate::trait_dispatch::TraitDispatchSelection {
                             source_impl: candidate.source_impl,
+                            source_head: candidate.source_head,
                             exact_target: receiver_type,
                             exact_trait_ref: candidate.exact_trait_ref,
                             requirement: candidate.requirement,

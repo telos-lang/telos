@@ -642,6 +642,20 @@ impl<'identity> ExportIds<'identity> {
                     requirement_index: value.requirement.index,
                 },
             },
+            TypeData::Existential { trait_ref, associated } => TypeV1::Existential {
+                trait_owner: declaration_out(&trait_ref.declaration, &self.identity)?,
+                trait_arguments: self.types(&trait_ref.arguments)?,
+                associated: associated
+                    .iter()
+                    .map(|(requirement, ty)| {
+                        Ok(ExistentialBindingV1 {
+                            requirement_owner: declaration_out(&requirement.owner, &self.identity)?,
+                            requirement_index: requirement.index,
+                            ty: self.ty(*ty)?,
+                        })
+                    })
+                    .collect::<Result<_, ArtifactError>>()?,
+            },
             TypeData::TypeMemberProjection(value) => TypeV1::TypeMemberProjection {
                 projection: TypeProjectionV1 {
                     subject: match value.subject {
@@ -1094,6 +1108,14 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                     self.visit_type(value.subject)?;
                     for argument in value.trait_ref.arguments.iter().copied() {
                         self.visit_type(argument)?;
+                    }
+                }
+                TypeData::Existential { trait_ref, associated } => {
+                    for argument in trait_ref.arguments.iter().copied() {
+                        self.visit_type(argument)?;
+                    }
+                    for (_, ty) in associated.iter() {
+                        self.visit_type(*ty)?;
                     }
                 }
                 TypeData::TypeMemberProjection(value) => {
@@ -2688,6 +2710,28 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     },
                     requirement: AssociatedTypeRequirementId::new(requirement_owner, projection.requirement_index),
                 })
+            }
+            TypeV1::Existential {
+                trait_owner,
+                trait_arguments,
+                associated,
+            } => {
+                let trait_owner = declaration_in_with_allocation_budget(trait_owner, self.allocations, self.owner_catalog)?;
+                let mut bindings = Vec::with_capacity(associated.len());
+                for binding in associated {
+                    let requirement_owner = declaration_in_with_allocation_budget(&binding.requirement_owner, self.allocations, self.owner_catalog)?;
+                    bindings.push((AssociatedTypeRequirementId::new(requirement_owner, binding.requirement_index), self.ty(binding.ty)?));
+                }
+                if bindings.windows(2).any(|pair| pair[0].0 >= pair[1].0) {
+                    return Err(invalid("existential associated bindings are not strictly sorted"));
+                }
+                TypeData::Existential {
+                    trait_ref: TraitRef {
+                        declaration: trait_owner,
+                        arguments: self.type_list(trait_arguments)?,
+                    },
+                    associated: bindings.into_boxed_slice(),
+                }
             }
             TypeV1::TypeMemberProjection { projection } => {
                 let mut arguments = self.allocations.vector(projection.arguments.len()).map_err(ArtifactError::Allocation)?;

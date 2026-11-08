@@ -343,6 +343,31 @@ impl ImplId {
     }
 }
 
+/// Identity of one trait conformance contributed by an `impl` source block.
+///
+/// `ImplId` continues to identify the shared source declaration and owns its
+/// generic binders. The head index separates each exact trait reference in a
+/// combined `impl A + B for T` without cloning that declaration or changing
+/// the identity of its source members.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ConformanceHeadId {
+    pub source_impl: ImplId,
+    pub index: u32,
+}
+
+impl ConformanceHeadId {
+    pub fn new(source_impl: ImplId, index: u32) -> Self {
+        Self { source_impl, index }
+    }
+
+    pub fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+        Ok(Self {
+            source_impl: self.source_impl.clone_with_allocation_budget(allocations)?,
+            index: self.index,
+        })
+    }
+}
+
 /// Owner identity of a callable member.
 ///
 /// Conformance-local callables deliberately retain the source `ImplId` rather

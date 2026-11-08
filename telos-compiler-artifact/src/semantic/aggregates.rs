@@ -100,7 +100,14 @@ impl Wire for DeclarationShellV2 {
         input.nested(|input| {
             let declaration = StableDeclarationRef::read(input)?;
             let self_type = ArtifactTypeId::read(input)?;
-            let class_object_type = if input.semantic_world_schema == Some(crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12) {
+            let class_object_type = if matches!(
+                input.semantic_world_schema,
+                Some(
+                    crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
+                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V13
+                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
+                )
+            ) {
                 Option::<ArtifactTypeId>::read(input)?
             } else {
                 Some(ArtifactTypeId::read(input)?)

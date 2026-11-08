@@ -56,6 +56,7 @@ fn module_bindings_with_knowledge(explanation: Option<ExplanationId>, knowledge:
     bindings.insert_source(binding, state).expect("unique source binding");
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         unreachable_statements: Default::default(),
         callable,
         body_range: SourceRange { start: 0, end: source.len() },

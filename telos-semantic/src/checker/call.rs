@@ -3670,6 +3670,10 @@ impl<'a> ParameterUseWalker<'a> {
                     })
             }
             TypeData::Lambda(lambda) => self.visit_lambda(lambda),
+            TypeData::Existential { trait_ref, associated } => {
+                trait_ref.arguments.iter().copied().any(|argument| self.visit_type(argument))
+                    || associated.iter().any(|(_, ty)| self.visit_type(*ty))
+            }
             TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
         }
     }
@@ -3998,7 +4002,7 @@ fn discharge_generic_obligations_with_instantiation(
 
                     match proof {
                         crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Exact(ev)) => {
-                            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(ev.source_impl.clone()));
+                            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(ev.source_head.clone()));
                             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                                 instantiated_trait_ref.declaration.clone(),
                             ));
@@ -4035,14 +4039,14 @@ fn discharge_generic_obligations_with_instantiation(
                             match &derived.origin {
                                 crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => {
                                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(
-                                        exact_source.source_impl.clone(),
+                                        exact_source.source_head.clone(),
                                     ));
                                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                                         exact_source.exact_trait_ref.declaration.clone(),
                                     ));
                                 }
                                 crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, exact_trait_ref, .. } => {
-                                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(rule.impl_id.clone()));
+                                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(rule.head_id.clone()));
                                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                                         exact_trait_ref.declaration.clone(),
                                     ));
@@ -4053,7 +4057,7 @@ fn discharge_generic_obligations_with_instantiation(
                                     crate::generic_evidence::GenericConformanceEvidence::Exact(ev),
                                 ) = nested
                                 {
-                                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(ev.source_impl.clone()));
+                                    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(ev.source_head.clone()));
                                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                                         ev.exact_trait_ref.declaration.clone(),
                                     ));
@@ -5530,10 +5534,26 @@ pub(crate) fn analyze_unresolved_application(
 }
 
 fn emit_trait_dispatch_ambiguity(ctx: &mut CheckingContext<'_>, range: SourceRange) -> Option<crate::identity::DiagnosticCauseId> {
-    let candidates = ctx.trait_dispatch_candidates_for_current_expression()?;
-    if candidates.is_empty() {
-        return None;
-    }
+    let Some(candidates) = ctx.trait_dispatch_candidates_for_current_expression().filter(|candidates| !candidates.is_empty()) else {
+        // A send through generic bounds or abstract `Self` has no exact
+        // evidence, but its ambiguity is just as invalid.
+        let requirements = ctx.ambiguous_trait_requirements_for_current_expression()?.to_vec();
+        let mut diagnostic = SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::TraitDispatchAmbiguous,
+            "trait dispatch is ambiguous; several trait requirements or supertrait applications provide this member",
+            range,
+        );
+        for (index, requirement) in requirements.iter().enumerate() {
+            diagnostic = diagnostic.with_note(format!(
+                "candidate {}: requirement `{}` declared by trait `{}`",
+                index + 1,
+                requirement.selector.encode(),
+                requirement.owner.name
+            ));
+        }
+        return ctx.emit_diagnostic(diagnostic);
+    };
 
     let mut diagnostic = SemanticDiagnostic::error_in(
         ctx.current_module.clone(),
@@ -5553,7 +5573,7 @@ fn emit_trait_dispatch_ambiguity(ctx: &mut CheckingContext<'_>, range: SourceRan
             candidate.source_impl,
             candidate.selection,
         ));
-        if let Some(source) = ctx.conformance_semantics.and_then(|view| view.conformance_index.get(&candidate.source_impl)) {
+        if let Some(source) = ctx.conformance_semantics.and_then(|view| view.conformance_index.get(&candidate.source_head)) {
             labels.push((
                 source.source.module.clone(),
                 source.source.range,

@@ -136,6 +136,43 @@ An implementation cannot supply a witness that replaces a final member of the
 trait or one of its supertraits. Finality rules are owned by
 [Source Declarations](../source-declarations.md).
 
+## Combined conformance implementations
+
+A conformance block may list multiple trait references:
+
+```telos
+impl<T> Printable<T> + Hash for Box<T> {
+  ...
+}
+```
+
+This is source shorthand for one ordinary conformance per listed trait
+reference, sharing the same source block and member declarations. It does not
+create an intersection trait. Each conformance has its own exact trait
+identity, generic substitution, associated bindings, requirement satisfaction,
+coherence check, and evidence product. The semantic products retain the
+original block and member provenance.
+
+A shared behavioral member may witness requirements from more than one listed
+trait when it independently satisfies each exact requirement. Each conformance
+is checked separately, including final-member restrictions and authorization.
+If any listed conformance is invalid or incoherent, the combined source block
+is invalid; a valid side does not make an invalid side succeed.
+
+An unqualified associated-type binding belongs to a listed trait only when
+exactly one listed trait declares that associated type name. If multiple
+listed traits declare the same name, the binding is ambiguous and the block is
+rejected. This syntax does not define a trait-qualified associated binding.
+
+Repeated exact trait references in one combined head are invalid. Distinct
+references to the same generic trait remain distinct and undergo the normal
+coherence and compatibility checks.
+
+Each resulting conformance must determine every implementation type parameter
+from its own target and trait reference. A parameter appearing only in another
+listed trait reference or in a constraint does not determine the substitution
+for this conformance.
+
 > **Impl-kind invariant**
 >
 > Inherent implementation and trait conformance may share syntax and generic machinery without producing the same semantic product.

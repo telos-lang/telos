@@ -87,6 +87,10 @@ pub struct SignatureQueryInputs<'a> {
     pub linked: Option<&'a LinkedProgram>,
     pub type_aliases: Option<&'a crate::type_alias::TypeAliasTable>,
     pub import_products: Option<&'a BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>>,
+    /// Published trait surfaces, so `any Tr` annotations in the signature are
+    /// checked for dispatchability. `None` skips the check (and the
+    /// `TraitSurface` dependency it would record).
+    pub trait_surfaces: Option<&'a crate::traits::TraitSurfaceTable>,
 }
 
 /// Canonical tables made available while inferring a stored property's type
@@ -2240,6 +2244,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                     linked: Some(inputs.linked),
                     type_aliases: Some(inputs.type_aliases),
                     import_products: Some(inputs.import_products),
+                    trait_surfaces: inputs.conformance_semantics.map(|view| view.trait_surfaces),
                 },
             ))
         }
@@ -2263,6 +2268,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                     linked: Some(inputs.linked),
                     type_aliases: Some(inputs.type_aliases),
                     import_products: Some(inputs.import_products),
+                    trait_surfaces: inputs.conformance_semantics.map(|view| view.trait_surfaces),
                 },
             ))
         }
@@ -2603,14 +2609,14 @@ fn generic_conformance_input_fingerprint(
         let matches = view.conformance_index.query_exact(store, target, &key.trait_ref);
         matches.len().hash(&mut hasher);
         for head in matches {
-            head.impl_id.hash(&mut hasher);
+            head.head_id.hash(&mut hasher);
             head.exact_target.hash(&mut hasher);
             head.exact_trait_ref.hash(&mut hasher);
             let mut bindings = head.impl_bindings.into_iter().collect::<Vec<_>>();
             bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
             bindings.hash(&mut hasher);
-            view.fingerprint_for(&head.impl_id).hash(&mut hasher);
-            if let Some(contribution) = view.conformance_index.get(&head.impl_id) {
+            view.fingerprint_for(&head.head_id).hash(&mut hasher);
+            if let Some(contribution) = view.conformance_index.get(&head.head_id) {
                 contribution.target_head.hash(&mut hasher);
                 contribution.trait_ref.hash(&mut hasher);
                 contribution.authorized.hash(&mut hasher);
@@ -3106,6 +3112,7 @@ pub fn query_callable_signature(
             linked: None,
             type_aliases: None,
             import_products: None,
+            trait_surfaces: None,
         },
     )
 }
@@ -3126,6 +3133,7 @@ pub fn query_callable_signature_with_inputs(
         linked,
         type_aliases,
         import_products,
+        trait_surfaces,
     } = inputs;
     let key = QueryKey::CallableSignature(callable.clone());
     let effective_definition = db
@@ -3234,6 +3242,9 @@ pub fn query_callable_signature_with_inputs(
         }) {
             db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
             let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
+            if let Some(table) = trait_surfaces {
+                context.attach_trait_surface_table(table);
+            }
             let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_member(&mut context, callable.declaration_owner(), member)
             else {
                 return query_failure(db, key, format!("source member cannot publish callable signature {callable:?}"));
@@ -3334,6 +3345,7 @@ pub fn query_field_signature(
             linked: None,
             type_aliases: None,
             import_products: None,
+            trait_surfaces: None,
         },
     )
 }
@@ -3393,6 +3405,7 @@ pub fn query_field_signature_with_inputs<'a>(
         linked,
         type_aliases,
         import_products,
+        trait_surfaces,
     } = inputs;
     let key = QueryKey::FieldSignature(field.clone());
     let projected_resolver = match signature_projection_resolver(resolver, record_key_projections, &key) {
@@ -3556,6 +3569,9 @@ pub fn query_field_signature_with_inputs<'a>(
     } else {
         crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone())
     };
+    if let Some(table) = trait_surfaces {
+        context.attach_trait_surface_table(table);
+    }
     if let Some(inference) = initializer_inference.as_ref() {
         context.attach_field_signatures(inference.field_signatures);
         context.attach_callable_signatures(inference.callable_signatures);
@@ -3932,6 +3948,7 @@ fn ensure_callable_signature_with_inputs(
             linked: Some(formal_inputs.linked),
             type_aliases: Some(formal_inputs.type_aliases),
             import_products: Some(formal_inputs.import_products),
+            trait_surfaces: formal_inputs.conformance_semantics.map(|view| view.trait_surfaces),
         },
     )
 }
@@ -4690,6 +4707,22 @@ fn query_callable_body_with_requirement(
             dependencies.push(dependency);
             analysis.semantic_dependencies = Arc::from(dependencies.into_boxed_slice());
         }
+    }
+    if let (crate::identity::CallableOwnerId::Conformance(impl_id), Some(view)) =
+        (&callable.owner, formal_inputs.and_then(|inputs| inputs.conformance_semantics))
+    {
+        let mut dependencies = analysis.semantic_dependencies.to_vec();
+        for declaration in view.conformance_index.iter()
+            .filter(|(head_id, _)| &head_id.source_impl == impl_id)
+            .map(|(_, contribution)| &contribution.trait_ref.declaration)
+            .chain(view.derived_conformance_rules.iter().filter(|rule| &rule.impl_id == impl_id).map(|rule| &rule.trait_ref.declaration))
+        {
+            let dependency = crate::checker::analysis::SemanticDependency::TraitSurface(declaration.clone());
+            if !dependencies.contains(&dependency) {
+                dependencies.push(dependency);
+            }
+        }
+        analysis.semantic_dependencies = Arc::from(dependencies.into_boxed_slice());
     }
     let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
     analysis.dependency_fingerprint = product_fingerprint;

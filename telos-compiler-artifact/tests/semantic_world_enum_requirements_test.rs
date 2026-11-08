@@ -11,7 +11,7 @@ use telos_compiler_artifact::semantic::world::{
     CallableEvidenceDiagnosticLabelV1, CallableEvidenceDiagnosticV1, CallableParameterV1, CallableRequirementIdentityV1, CallableSignatureRecordV1,
     CaseRequirementResultV1, CaseRequirementStatusV1, EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1,
     ImplementationKindV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnContractValidationV1, ReturnFlowV1, SemanticWorldV3, TraitAssociatedTypeRequirementV1,
-    TraitSurfaceMemberV1, TraitSurfaceRecordV1, TypeMemberDomainV1,
+    TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1, TypeMemberDomainV1,
 };
 use telos_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef, StableVariantRef,
@@ -252,6 +252,8 @@ fn trait_surface_preserves_complete_member_and_source_ordinal() {
         declaration: owner.clone(),
         generic_signature: None,
         header_source: source.clone(),
+        direct_supertraits: Vec::new(),
+        transitive_supertraits: Vec::new(),
         members: vec![TraitSurfaceMemberV1 {
             requirement: CallableRequirementIdentityV1 {
                 owner: owner.clone(),
@@ -265,6 +267,7 @@ fn trait_surface_preserves_complete_member_and_source_ordinal() {
             source_member_index: 2,
             default_present: true,
             default_source: Some(source.clone()),
+            origin: TraitRequirementOriginV1::Declared,
         }],
         associated_types: vec![TraitAssociatedTypeRequirementV1 {
             requirement: telos_compiler_artifact::semantic::world::CallableAssociatedTypeRequirementIdentityV1 {

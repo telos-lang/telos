@@ -237,6 +237,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     TypeKnowledge::Known(_) => ctx.check_knowledge_against_type(&val_typed.knowledge, contract.ty),
                 },
             };
+            if let (Some(contract), Some(value)) = (contract.as_ref(), binding.value.as_ref()) {
+                ctx.record_proven_existential_coercion(&relation, &val_typed.knowledge, contract.ty, value.range());
+            }
             let relation_explanation = contract.as_ref().map(|contract| {
                 let parents = val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)).into_iter().collect();
                 ctx.record_type_relation_with_parents(&val_typed.knowledge, contract.ty, &relation, binding.range, parents)

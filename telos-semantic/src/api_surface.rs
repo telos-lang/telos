@@ -921,6 +921,29 @@ fn type_signature_tokens(
         }
         TypeData::ConstInt(value) => vec![signature_token(ApiTokenKind::Literal, format!("{value}#const"), None)],
         TypeData::Exact(value) => vec![signature_token(ApiTokenKind::Literal, format!("exact({})", store.format_value(*value)), None)],
+        TypeData::Existential { trait_ref, .. } => {
+            let mut tokens = vec![
+                signature_token(ApiTokenKind::Keyword, "any ", None),
+                signature_token(
+                    ApiTokenKind::Type,
+                    trait_ref.declaration.name.as_ref(),
+                    Some(PortableApiEntityRefV1::Declaration(
+                        crate::metadata::stable_identity::to_stable_declaration_with_context(&trait_ref.declaration, identity_context),
+                    )),
+                ),
+            ];
+            if !trait_ref.arguments.is_empty() {
+                tokens.push(punctuation("<"));
+                for (index, argument) in trait_ref.arguments.iter().enumerate() {
+                    if index > 0 {
+                        tokens.push(punctuation(", "));
+                    }
+                    tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot));
+                }
+                tokens.push(punctuation(">"));
+            }
+            tokens
+        }
         TypeData::StaticData(term) => {
             let constructor = store.static_constructor(term.constructor);
             let domain = stable_static_domain(term.domain, store, identity_context);
@@ -2272,7 +2295,7 @@ pub fn build_api_surface(
                     ));
                     if snapshot
                         .conformance_witness_plans
-                        .get(&contribution.impl_id)
+                        .get(&contribution.head_id)
                         .is_some_and(|plan| plan.completeness == crate::impls::ConformanceCompleteness::Complete)
                     {
                         relationships.push(api_relationship(

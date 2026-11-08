@@ -171,6 +171,7 @@ fn presentation_index_projects_formal_sites_without_reanalysis() {
     );
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         unreachable_statements: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
@@ -250,6 +251,7 @@ fn presentation_preserves_non_ready_formal_states() {
     let callable = CallableId::new(declaration("Invalid"), Selector::getter("body").unwrap(), DispatchSide::Instance);
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         unreachable_statements: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,

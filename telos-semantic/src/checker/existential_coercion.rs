@@ -1,0 +1,167 @@
+//! Checked records of values converted into `any Tr`.
+//!
+//! The assignability relation decides *whether* a value may flow into an
+//! existential type; it keeps no durable fact about *where* it happened. Runtime
+//! needs that fact, because a pack must carry the conformance evidence of the
+//! concrete type and an upcast must re-key the evidence it already carries. One
+//! [`ExistentialCoercionAnalysis`] is published per source range at which the
+//! checker proved such a conversion. Core lowering attaches by that range and
+//! never rediscovers the conversion from types.
+//!
+//! The record names the types on both sides; the evidence itself is the exact
+//! conformance proposition `subject |= trait`, which the body also records as a
+//! `GenericConformance` dependency so the product refreshes when the conformance
+//! changes. No runtime representation is chosen here.
+
+use super::context::CheckingContext;
+use crate::checker::analysis_map::AnalysisMap;
+use crate::generic_evidence::{GenericConformanceKey, GenericConformanceProof};
+use crate::types::id::TypeId;
+use crate::types::parameter::TypeTerm;
+use crate::types::store::TypeData;
+use telos_common::range::SourceRange;
+
+/// Which conversion into an existential the checker proved.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ExistentialCoercionKind {
+    /// A value of a concrete type is packed into `any Tr`. The subject type
+    /// conforms to `Tr`; the pack needs that conformance's evidence.
+    Pack,
+    /// A value of `any Child` is widened to `any Parent`, where `Parent` is an
+    /// instantiated supertrait of `Child`.
+    Upcast,
+}
+
+/// Checked conversion of one value into an existential type.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ExistentialCoercionAnalysis {
+    /// Source span of the converted value; core lowering attaches by this range.
+    pub source_range: SourceRange,
+    /// Static type of the value before conversion.
+    pub subject_type: TypeId,
+    /// The `any Tr` type the value is converted into.
+    pub target_type: TypeId,
+    /// Which conversion was proven.
+    pub kind: ExistentialCoercionKind,
+}
+
+/// Per-callable index of checked existential conversions, keyed by value range.
+pub type ExistentialCoercionIndex = AnalysisMap<SourceRange, ExistentialCoercionAnalysis>;
+
+impl CheckingContext<'_> {
+    /// Checks whether `actual` packs into an existential `expected` using the
+    /// callable's contextual/lexical generic evidence.
+    ///
+    /// The context-free relation layer has no access to lexical bounds (such as
+    /// `where T |= Tr`), so an open parameter relation is softened to Blocked.
+    /// This method re-evaluates the conformance using the checker's effective
+    /// generic evidence.
+    pub(crate) fn check_lexical_existential_pack(&mut self, actual: TypeId, expected: TypeId) -> bool {
+        if actual == expected {
+            return false;
+        }
+        let TypeData::Existential { trait_ref, associated } = self.store.get(expected).clone() else {
+            return false;
+        };
+        if matches!(self.store.get(actual), TypeData::Existential { .. } | TypeData::Never) {
+            return false;
+        }
+        let Some(view) = self.conformance_semantics else {
+            return false;
+        };
+        let Some(surface) = view.trait_surfaces.get(&trait_ref.declaration) else {
+            return false;
+        };
+        if !crate::traits::existential_dispatchability(surface, self.store, &associated).is_empty() {
+            return false;
+        }
+        let subjects = match self.store.get(actual) {
+            TypeData::Union(members) => members.to_vec(),
+            _ => vec![actual],
+        };
+        for subject in subjects {
+            let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+            let proof = self.prove_existential_pack_conformance(&key);
+            if !proof.is_proven() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Records the conversion proven by a successful assignability check of
+    /// `actual` against `expected`, when `expected` is an existential and
+    /// `actual` is not already that exact type.
+    ///
+    /// The pack path re-proves `actual |= trait` through the same authority the
+    /// relation used, so the body records the conformance dependency; the
+    /// relation itself records none.
+    pub(crate) fn record_existential_coercion(&mut self, actual: TypeId, expected: TypeId, range: SourceRange) {
+        if actual == expected {
+            return;
+        }
+        let TypeData::Existential { trait_ref, .. } = self.store.get(expected).clone() else {
+            return;
+        };
+        let kind = match self.store.get(actual) {
+            TypeData::Existential { .. } => ExistentialCoercionKind::Upcast,
+            TypeData::Never => return,
+            _ => ExistentialCoercionKind::Pack,
+        };
+        if kind == ExistentialCoercionKind::Pack {
+            // A union is packed member by member, so each member's conformance
+            // is its own dependency.
+            let subjects = match self.store.get(actual) {
+                TypeData::Union(members) => members.to_vec(),
+                _ => vec![actual],
+            };
+            for subject in subjects {
+                let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+                let proof = self.prove_existential_pack_conformance(&key);
+                self.record_exact_conformance_query_dependency(&key, &proof);
+            }
+        }
+        let _ = self.existential_coercions.insert_source(
+            range,
+            ExistentialCoercionAnalysis {
+                source_range: range,
+                subject_type: actual,
+                target_type: expected,
+                kind,
+            },
+        );
+    }
+
+    /// Records the conversion when `relation` proved `actual` assignable to
+    /// `expected`. For the binding and assignment paths, which decide the
+    /// relation themselves rather than through `apply_assignability`.
+    pub(crate) fn record_proven_existential_coercion(
+        &mut self,
+        relation: &crate::types::outcome::RelationOutcome<()>,
+        actual: &crate::types::evidence::TypeKnowledge,
+        expected: TypeId,
+        range: SourceRange,
+    ) {
+        if let (true, Some(actual)) = (relation.is_proven(), actual.ty()) {
+            self.record_existential_coercion(actual, expected, range);
+        }
+    }
+
+    fn prove_existential_pack_conformance(&mut self, key: &GenericConformanceKey) -> GenericConformanceProof {
+        let Some(view) = self.conformance_semantics else {
+            return GenericConformanceProof::InternalFailure("conformance semantics are unavailable for an existential pack".into());
+        };
+        let evidence = self.effective_generic_evidence().into_owned();
+        let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
+            Some(&evidence),
+            Some(view.conformance_index),
+            Some(view.witness_plans),
+            Some(view.trait_surfaces),
+            Some(self.declarations),
+            Some(self.hierarchy.inner()),
+            Some(&mut *self.store),
+        )
+        .with_derived_rules(Some(view.derived_conformance_rules));
+        crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context)
+    }
+}

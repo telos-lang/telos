@@ -164,6 +164,12 @@ pub fn type_record_key_expressions(annotation: &TypeAnnotation, first_ordinal: u
                 visit_annotation(body, next, sites);
             }
             TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => visit_annotation(subject, next, sites),
+            TypeAnnotationExpr::Existential { trait_ref, .. } => {
+                visit_annotation(&trait_ref.trait_type, next, sites);
+                for spec in &trait_ref.associated_specializations {
+                    visit_annotation(&spec.value, next, sites);
+                }
+            }
             TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
                 visit_annotation(subject, next, sites);
                 visit_annotation(&trait_ref.trait_type, next, sites);

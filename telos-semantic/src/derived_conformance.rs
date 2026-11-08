@@ -1,7 +1,7 @@
 use crate::checker::analysis_map::AnalysisMap;
 use crate::db::key::ProductFingerprint;
 use crate::diagnostic::SemanticSourceSpan;
-use crate::identity::{DeclarationId, ImplId, ModuleId, TypeId};
+use crate::identity::{ConformanceHeadId, DeclarationId, ImplId, ModuleId, TypeId};
 use crate::impls::{ConformanceAssociatedTypePlan, RequirementSelectionTemplate};
 use crate::traits::{InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
 use crate::types::id::TypeParameterId;
@@ -14,6 +14,7 @@ use std::sync::Arc;
 /// Resolved head of a guarded generic-target conformance `impl<I> Trait for I where ...`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedDerivedConformanceRuleHead {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: ModuleId,
     pub target_parameter: TypeParameterId,
@@ -26,6 +27,7 @@ pub struct ResolvedDerivedConformanceRuleHead {
 /// First-class guarded derived conformance rule product.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DerivedConformanceRule {
+    pub head_id: ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: ModuleId,
     pub target_parameter: TypeParameterId,
@@ -41,6 +43,7 @@ pub struct DerivedConformanceRule {
 
 impl DerivedConformanceRule {
     pub fn new(
+        head_id: ConformanceHeadId,
         impl_id: ImplId,
         source_module: ModuleId,
         target_parameter: TypeParameterId,
@@ -54,6 +57,7 @@ impl DerivedConformanceRule {
         store: &TypeStore,
     ) -> Self {
         Self::from_frozen_parts(
+            head_id,
             impl_id,
             source_module,
             target_parameter,
@@ -70,6 +74,7 @@ impl DerivedConformanceRule {
 
     /// Builds an imported rule around already-frozen map fields.
     pub(crate) fn from_frozen_parts(
+        head_id: ConformanceHeadId,
         impl_id: ImplId,
         source_module: ModuleId,
         target_parameter: TypeParameterId,
@@ -83,6 +88,7 @@ impl DerivedConformanceRule {
         store: &TypeStore,
     ) -> Self {
         let mut rule = Self {
+            head_id,
             impl_id,
             source_module,
             target_parameter,
@@ -105,7 +111,7 @@ impl DerivedConformanceRule {
 pub struct DerivedConformanceRuleIndex {
     parent: Option<Arc<Self>>,
     rules_by_trait: crate::ordered_map::OrderedMap<DeclarationId, Vec<Arc<DerivedConformanceRule>>>,
-    rules_by_impl: crate::ordered_map::OrderedMap<ImplId, Arc<DerivedConformanceRule>>,
+    rules_by_impl: crate::ordered_map::OrderedMap<ConformanceHeadId, Arc<DerivedConformanceRule>>,
 }
 
 #[derive(Debug)]
@@ -198,7 +204,7 @@ impl DerivedConformanceRuleIndex {
         allocations: &mut AllocationBudget,
     ) -> Result<Self, FrozenDerivedConformanceRuleIndexError> {
         let mut rules_by_impl_entries = allocations
-            .vector::<(ImplId, Arc<DerivedConformanceRule>)>(rules.len())
+            .vector::<(ConformanceHeadId, Arc<DerivedConformanceRule>)>(rules.len())
             .map_err(FrozenDerivedConformanceRuleIndexError::Allocation)?;
         let mut rules_by_trait_flat = allocations
             .vector::<(DeclarationId, Arc<DerivedConformanceRule>)>(rules.len())
@@ -207,7 +213,7 @@ impl DerivedConformanceRuleIndex {
         for rule in rules {
             let rule = allocations.arc(rule).map_err(FrozenDerivedConformanceRuleIndexError::Allocation)?;
             let impl_id = rule
-                .impl_id
+                .head_id
                 .clone_with_allocation_budget(allocations)
                 .map_err(FrozenDerivedConformanceRuleIndexError::Allocation)?;
             let trait_declaration = rule
@@ -219,7 +225,7 @@ impl DerivedConformanceRuleIndex {
             rules_by_trait_flat.push((trait_declaration, rule));
         }
 
-        rules_by_trait_flat.sort_unstable_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.impl_id.cmp(&right.1.impl_id)));
+        rules_by_trait_flat.sort_unstable_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.head_id.cmp(&right.1.head_id)));
         let bucket_count = rules_by_trait_flat
             .windows(2)
             .filter(|pair| pair[0].0 != pair[1].0)
@@ -262,17 +268,17 @@ impl DerivedConformanceRuleIndex {
 
     pub fn insert(&mut self, rule: DerivedConformanceRule) {
         assert!(
-            !self.parent.as_ref().is_some_and(|parent| parent.get_rule(&rule.impl_id).is_some()),
+            !self.parent.as_ref().is_some_and(|parent| parent.get_rule(&rule.head_id).is_some()),
             "cannot overwrite a canonical derived conformance rule"
         );
-        self.remove(&rule.impl_id);
+        self.remove_head(&rule.head_id);
         let rule_arc = Arc::new(rule);
         if let Some(bucket) = self.rules_by_trait.get_mut(&rule_arc.trait_ref.declaration) {
             bucket.push(rule_arc.clone());
         } else {
             self.rules_by_trait.insert(rule_arc.trait_ref.declaration.clone(), vec![rule_arc.clone()]);
         }
-        self.rules_by_impl.insert(rule_arc.impl_id.clone(), rule_arc);
+        self.rules_by_impl.insert(rule_arc.head_id.clone(), rule_arc);
     }
 
     pub fn rules_for_trait(&self, trait_declaration: &DeclarationId) -> DerivedRuleView<'_> {
@@ -286,18 +292,25 @@ impl DerivedConformanceRuleIndex {
         }
     }
 
-    pub fn get_rule(&self, impl_id: &ImplId) -> Option<&Arc<DerivedConformanceRule>> {
+    pub fn get_rule(&self, impl_id: &ConformanceHeadId) -> Option<&Arc<DerivedConformanceRule>> {
         self.rules_by_impl
             .get(impl_id)
             .or_else(|| self.parent.as_ref().and_then(|parent| parent.get_rule(impl_id)))
     }
 
     pub fn remove(&mut self, impl_id: &ImplId) {
-        let Some(rule) = self.rules_by_impl.remove(impl_id) else {
+        let heads = self.rules_by_impl.keys().filter(|head| &head.source_impl == impl_id).cloned().collect::<Vec<_>>();
+        for head in heads {
+            self.remove_head(&head);
+        }
+    }
+
+    fn remove_head(&mut self, head_id: &ConformanceHeadId) {
+        let Some(rule) = self.rules_by_impl.remove(head_id) else {
             return;
         };
         let remove_trait_bucket = if let Some(rules) = self.rules_by_trait.get_mut(&rule.trait_ref.declaration) {
-            rules.retain(|candidate| candidate.impl_id != *impl_id);
+            rules.retain(|candidate| candidate.head_id != *head_id);
             rules.is_empty()
         } else {
             false
@@ -312,10 +325,10 @@ impl DerivedConformanceRuleIndex {
             .rules_by_impl
             .iter()
             .filter(|(_, rule)| &rule.source_module == module)
-            .map(|(impl_id, _)| impl_id.clone())
+            .map(|(head_id, _)| head_id.clone())
             .collect::<Vec<_>>();
-        for impl_id in removed {
-            self.remove(&impl_id);
+        for head_id in removed {
+            self.remove_head(&head_id);
         }
     }
 
@@ -329,7 +342,7 @@ impl DerivedConformanceRuleIndex {
             .peekable();
         let mut local = self.rules_by_impl.values().peekable();
         std::iter::from_fn(move || match (canonical.peek(), local.peek()) {
-            (Some(left), Some(right)) if left.impl_id <= right.impl_id => canonical.next(),
+            (Some(left), Some(right)) if left.head_id <= right.head_id => canonical.next(),
             (Some(_), Some(_)) => local.next(),
             (Some(_), None) => canonical.next(),
             (None, Some(_)) => local.next(),
@@ -381,6 +394,7 @@ mod parent_tests {
         let store = TypeStore::new();
         let impl_id = ImplId::new(module.clone(), ImplLocalId(ordinal));
         DerivedConformanceRule::new(
+            ConformanceHeadId::new(impl_id.clone(), 0),
             impl_id.clone(),
             module.clone(),
             TypeParameterId(0),
@@ -466,6 +480,7 @@ mod parent_tests {
         let target_template = store.unit();
         let source = SemanticSourceSpan::new(module.clone(), telos_common::range::SourceRange::default());
         let source_rule = DerivedConformanceRule::new(
+            ConformanceHeadId::new(impl_id.clone(), 0),
             impl_id.clone(),
             source_module.clone(),
             TypeParameterId(0),
@@ -484,6 +499,7 @@ mod parent_tests {
         entries.push((requirement, selection));
         let frozen_requirements = AnalysisMap::from_budgeted_entries(entries, &mut budget).expect("sorted map and shared owner fit");
         let frozen_rule = DerivedConformanceRule::from_frozen_parts(
+            ConformanceHeadId::new(impl_id.clone(), 0),
             impl_id,
             source_module,
             TypeParameterId(0),
@@ -520,6 +536,7 @@ mod parent_tests {
             KindId::TYPE,
         );
         DerivedConformanceRule::new(
+            ConformanceHeadId::new(impl_id.clone(), 0),
             impl_id.clone(),
             module.clone(),
             TypeParameterId(0),

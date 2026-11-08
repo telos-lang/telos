@@ -116,7 +116,8 @@ fn explicit_conformance_is_indexed_without_polluting_inherent_surface() {
     let mut store = (*output.snapshot.store).clone();
     let matches = output.snapshot.conformance_index.query_exact(&mut store, user, &trait_ref);
     assert_eq!(matches.len(), 1, "expected one exact conformance head");
-    assert_eq!(matches[0].impl_id.module, module);
+    assert_eq!(matches[0].head_id.source_impl.module, module);
+    assert_eq!(matches[0].head_id.index, 0);
     assert!(
         !output
             .snapshot
@@ -774,8 +775,9 @@ fn conformance_witness_plan_uses_conformance_owned_callable_identity() {
     let plan = output
         .snapshot
         .conformance_witness_plans
-        .get(&contribution.impl_id)
+        .get(&contribution.head_id)
         .expect("source witness plan");
+    assert_eq!(plan.head_id, contribution.head_id);
     assert_ne!(plan.fingerprint.raw(), 0, "source witness plan must publish a semantic fingerprint");
     assert_eq!(plan.completeness, telos_semantic::impls::ConformanceCompleteness::Complete);
     assert_eq!(
@@ -794,6 +796,7 @@ fn conformance_witness_plan_uses_conformance_owned_callable_identity() {
         .expect("User type");
     let tagged = TraitRef::new(DeclarationId::new(module, "Tagged".into()), Vec::new().into_boxed_slice());
     let evidence = output.snapshot.conformance_evidence_for(user, &tagged).expect("exact conformance evidence");
+    assert_eq!(evidence.source_head, contribution.head_id);
     assert_eq!(evidence.source_impl, contribution.impl_id);
     assert_ne!(evidence.fingerprint.raw(), 0, "exact evidence must publish a semantic fingerprint");
     assert_eq!(
@@ -1216,7 +1219,7 @@ fn conformance_witness_plan_selects_trait_default_without_target_surface_polluti
     let plan = output
         .snapshot
         .conformance_witness_plans
-        .get(&contribution.impl_id)
+        .get(&contribution.head_id)
         .expect("source witness plan");
     assert_eq!(plan.completeness, telos_semantic::impls::ConformanceCompleteness::Complete);
     assert!(
@@ -1258,7 +1261,7 @@ fn conformance_witness_plan_prefers_compatible_inherent_member_before_default() 
     let plan = output
         .snapshot
         .conformance_witness_plans
-        .get(&contribution.impl_id)
+        .get(&contribution.head_id)
         .expect("source witness plan");
     let selection = plan.requirements.values().next().expect("tag requirement");
     assert!(matches!(
@@ -1379,7 +1382,7 @@ fn conformance_witness_plan_selects_data_component_without_fabricating_getter() 
     let plan = output
         .snapshot
         .conformance_witness_plans
-        .get(&contribution.impl_id)
+        .get(&contribution.head_id)
         .expect("source witness plan");
     assert!(matches!(plan.completeness, telos_semantic::impls::ConformanceCompleteness::Complete));
     assert!(
@@ -1462,6 +1465,303 @@ fn generic_conformance_head_matches_exact_target_specialization() {
     assert_eq!(matches.len(), 1, "generic conformance should match one exact specialization");
     assert_eq!(matches[0].impl_bindings.len(), 1, "impl generic parameter must be specialized");
     assert_eq!(matches[0].exact_target, specialized);
+}
+
+/// A query built from the impl's own head template (template-against-template)
+/// must still bind every impl parameter, to itself.
+#[test]
+fn template_query_binds_every_impl_parameter() {
+    let module = test_module();
+    let source = "trait Tagged {}\nclass Value<T> {}\nclass Pair<A, B> {}\nimpl<T> Tagged for Value<T> {}\nimpl<A, B> Tagged for Pair<A, B> {}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let output = session
+        .update(single_module_input(module.clone(), source))
+        .expect("semantic test update should succeed");
+    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
+
+    let trait_ref = TraitRef::new(
+        DeclarationId::new(module, "Tagged".into()),
+        Vec::<telos_semantic::TypeId>::new().into_boxed_slice(),
+    );
+    let index = &output.snapshot.conformance_index;
+    let mut store = (*output.snapshot.store).clone();
+    let mut checked = 0;
+    for (_, contribution) in index.iter() {
+        let matches = index.query_exact(&mut store, contribution.target_head, &trait_ref);
+        let own = matches
+            .iter()
+            .find(|candidate| candidate.head_id == contribution.head_id)
+            .expect("template must match its own head");
+        let signature = contribution.generic_signature.as_ref().expect("generic impl signature");
+        for parameter in signature.parameters.iter() {
+            assert!(
+                own.impl_bindings.contains_key(parameter),
+                "template query left impl parameter {parameter:?} unbound"
+            );
+        }
+        assert!(index.unbound_impl_parameters(own).is_empty());
+        checked += 1;
+    }
+    assert_eq!(checked, 2);
+}
+
+/// A partially generic exact target binds only through the generic position
+/// and rejects a mismatch in the fixed position.
+#[test]
+fn partially_generic_exact_target_binds_all_parameters_or_rejects() {
+    let module = test_module();
+    let source = "trait Tagged {}\nclass Pair<A, B> {}\nclass Marker {}\nclass Other {}\nimpl<T> Tagged for Pair<T, Marker> {}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let output = session
+        .update(single_module_input(module.clone(), source))
+        .expect("semantic test update should succeed");
+    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
+
+    let pair = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Pair".into())).expect("Pair");
+    let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
+    let other = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Other".into())).expect("Other");
+    let mut store = (*output.snapshot.store).clone();
+    let hit = store.apply_type_form(pair, &[other, marker]).expect("Pair<Other, Marker>");
+    let miss = store.apply_type_form(pair, &[marker, other]).expect("Pair<Marker, Other>");
+    let trait_ref = TraitRef::new(
+        DeclarationId::new(module, "Tagged".into()),
+        Vec::<telos_semantic::TypeId>::new().into_boxed_slice(),
+    );
+    let index = &output.snapshot.conformance_index;
+    let matches = index.query_exact(&mut store, hit, &trait_ref);
+    assert_eq!(matches.len(), 1);
+    assert!(index.unbound_impl_parameters(&matches[0]).is_empty());
+    assert_eq!(matches[0].impl_bindings.values().copied().collect::<Vec<_>>(), vec![other]);
+    assert!(index.query_exact(&mut store, miss, &trait_ref).is_empty());
+}
+
+fn resolve_exact(
+    output: &telos_semantic::session::SemanticWorkspaceUpdate,
+    store: &mut telos_semantic::TypeStore,
+    target: telos_semantic::TypeId,
+    trait_ref: &TraitRef,
+) -> Arc<telos_semantic::impls::ConformanceEvidence> {
+    let surface = output.snapshot.trait_surfaces.get(&trait_ref.declaration).expect("trait surface");
+    match telos_semantic::impls::resolve_conformance_evidence(
+        &output.snapshot.conformance_index,
+        &output.snapshot.conformance_witness_plans,
+        surface,
+        &output.snapshot.declarations,
+        store,
+        output.snapshot.hierarchy.as_ref(),
+        target,
+        trait_ref,
+    ) {
+        telos_semantic::impls::ConformanceResolution::Proven(evidence) => evidence,
+        other => panic!("expected exact conformance evidence, got {other:?}"),
+    }
+}
+
+/// Published evidence never leaves an impl parameter free, for both an exact
+/// target and the impl's own template.
+#[test]
+fn published_evidence_binds_every_impl_parameter() {
+    let module = test_module();
+    let source = "trait Tagged {}\nclass Pair<A, B> {}\nclass Marker {}\nimpl<A, B> Tagged for Pair<A, B> {}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let output = session
+        .update(single_module_input(module.clone(), source))
+        .expect("semantic test update should succeed");
+    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
+
+    let pair = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Pair".into())).expect("Pair");
+    let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
+    let trait_ref = TraitRef::new(DeclarationId::new(module, "Tagged".into()), Vec::<telos_semantic::TypeId>::new().into_boxed_slice());
+    let mut store = (*output.snapshot.store).clone();
+    let exact = store.apply_type_form(pair, &[marker, marker]).expect("Pair<Marker, Marker>");
+    let template = output
+        .snapshot
+        .conformance_index
+        .iter()
+        .next()
+        .map(|(_, contribution)| contribution.target_head)
+        .expect("generic head");
+
+    for target in [exact, template] {
+        let evidence = resolve_exact(&output, &mut store, target, &trait_ref);
+        let contribution = output.snapshot.conformance_index.get(&evidence.source_head).expect("source head");
+        for parameter in contribution.generic_signature.as_ref().expect("generic signature").parameters.iter() {
+            assert!(
+                evidence.impl_environment.get_param(*parameter).is_some(),
+                "evidence for {} leaves impl parameter {parameter:?} free",
+                store.format_type(target)
+            );
+        }
+    }
+}
+
+/// Cold and incremental publication agree on the exact substitution of a
+/// generic head.
+#[test]
+fn incremental_and_cold_generic_heads_agree_on_exact_substitution() {
+    let module = test_module();
+    let base = "trait Tagged {}\nclass Value<T> {}\nclass Marker {}\n";
+    let full = format!("{base}impl<T> Tagged for Value<T> {{}}\n");
+    let mut incremental = SemanticWorkspaceSession::new();
+    let _ = incremental.update(single_module_input(module.clone(), base)).expect("update");
+    let incremental_output = incremental.update(single_module_input(module.clone(), &full)).expect("update");
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_output = cold.update(single_module_input(module.clone(), &full)).expect("update");
+
+    let render = |output: &telos_semantic::session::SemanticWorkspaceUpdate| {
+        let value = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Value".into())).expect("Value");
+        let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
+        let mut store = (*output.snapshot.store).clone();
+        let target = store.apply_type_form(value, &[marker]).expect("Value<Marker>");
+        let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), "Tagged".into()), Vec::<telos_semantic::TypeId>::new().into_boxed_slice());
+        let matches = output.snapshot.conformance_index.query_exact(&mut store, target, &trait_ref);
+        assert_eq!(matches.len(), 1);
+        let mut bindings = matches[0].impl_bindings.values().map(|ty| store.format_type(*ty)).collect::<Vec<_>>();
+        bindings.sort();
+        (matches[0].head_id.clone(), store.format_type(matches[0].exact_target), bindings)
+    };
+    assert_eq!(render(&incremental_output), render(&cold_output));
+}
+
+/// A combined generic impl matches each head independently and binds the
+/// shared parameter in every one.
+#[test]
+fn combined_generic_impl_binds_parameters_in_each_head() {
+    let module = test_module();
+    let source = "trait First<T> {}\ntrait Second<U> {}\nclass Box<T> {}\nclass Marker {}\nimpl<T> First<T> + Second<T> for Box<T> {}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let output = session
+        .update(single_module_input(module.clone(), source))
+        .expect("semantic test update should succeed");
+    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
+
+    let boxed = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Box".into())).expect("Box");
+    let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
+    let mut store = (*output.snapshot.store).clone();
+    let target = store.apply_type_form(boxed, &[marker]).expect("Box<Marker>");
+    let index = &output.snapshot.conformance_index;
+    for name in ["First", "Second"] {
+        let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), name.into()), vec![marker].into_boxed_slice());
+        let matches = index.query_exact(&mut store, target, &trait_ref);
+        assert_eq!(matches.len(), 1, "{name} head must match once");
+        assert!(index.unbound_impl_parameters(&matches[0]).is_empty());
+        assert_eq!(matches[0].impl_bindings.values().copied().collect::<Vec<_>>(), vec![marker]);
+    }
+    // A mismatched trait argument must not match the head.
+    let wrong = TraitRef::new(DeclarationId::new(module, "First".into()), vec![target].into_boxed_slice());
+    assert!(index.query_exact(&mut store, target, &wrong).is_empty());
+}
+
+/// Generic code inside an impl body that needs List<T> |= Show evidence resolves
+/// the evidence environment binding T in both cold and incremental paths.
+#[test]
+fn generic_code_inside_impl_body_needing_nested_generic_evidence() {
+    let module = test_module();
+    let base = r#"
+trait Show {
+  show -> String
+}
+
+class List<T> {}
+
+impl<T> Show for List<T> where T |= Show {
+  show -> String { "list" }
+}
+
+class Wrapper<T> {
+  _val: T
+  init Self(_ val: T) {
+    _val = val
+  }
+}
+"#;
+    let full = format!(
+        r#"{base}
+impl<T> Show for Wrapper<T> where T |= Show {{
+  show -> String {{
+    let items = List<T>()
+    items.show
+  }}
+}}
+"#
+    );
+
+    let mut incremental = SemanticWorkspaceSession::new();
+    let _ = incremental
+        .update(single_module_input(module.clone(), base))
+        .expect("incremental base update");
+    let incremental_output = incremental
+        .update(single_module_input(module.clone(), &full))
+        .expect("incremental full update");
+    assert!(
+        !incremental_output.snapshot.has_errors(),
+        "incremental diagnostics: {:?}",
+        incremental_output.snapshot.diagnostics
+    );
+
+    let mut cold = SemanticWorkspaceSession::new();
+    let cold_output = cold
+        .update(single_module_input(module.clone(), &full))
+        .expect("cold update");
+    assert!(
+        !cold_output.snapshot.has_errors(),
+        "cold diagnostics: {:?}",
+        cold_output.snapshot.diagnostics
+    );
+
+    for (label, output) in [("incremental", &incremental_output), ("cold", &cold_output)] {
+        let (_, contribution) = output
+            .snapshot
+            .conformance_index
+            .iter()
+            .find(|(_, c)| {
+                let decl = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Wrapper".into()));
+                matches!(decl, Some(wrapper_form) if c.target_head == wrapper_form || matches!(output.snapshot.store.get(c.target_head), telos_semantic::types::store::TypeData::Applied { origin, .. } if *origin == wrapper_form))
+            })
+            .unwrap_or_else(|| panic!("{label}: wrapper conformance"));
+
+        let witness = output
+            .snapshot
+            .callable_analyses
+            .iter()
+            .find_map(|(callable, analysis)| (callable.conformance_owner() == Some(&contribution.impl_id)).then_some(analysis))
+            .unwrap_or_else(|| panic!("{label}: wrapper witness body analysis"));
+
+        let expression = witness
+            .expressions
+            .values()
+            .find(|expr| matches!(expr.trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_))))
+            .unwrap_or_else(|| panic!("{label}: evidenced trait dispatch"));
+
+        let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = &expression.trait_dispatch else {
+            unreachable!()
+        };
+
+        let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
+            panic!("{label}: expected Derived evidence for List<T> |= Show, got {:?}", selection.evidence);
+        };
+
+        let exact_source = derived.exact_source().expect("conditional exact source");
+        let list_contribution = output
+            .snapshot
+            .conformance_index
+            .get(&exact_source.source_head)
+            .expect("source head contribution");
+        let list_param = list_contribution
+            .generic_signature
+            .as_ref()
+            .expect("generic signature")
+            .parameters[0];
+
+        assert!(
+            exact_source.impl_environment.get_param(list_param).is_some(),
+            "{label}: exact_source.impl_environment must bind List impl parameter T"
+        );
+        assert!(
+            derived.impl_bindings.get(list_param).is_some(),
+            "{label}: derived.impl_bindings must bind List impl parameter T"
+        );
+    }
 }
 
 #[test]
@@ -1548,7 +1848,7 @@ fn incremental_and_cold_conformance_publication_have_the_same_head_identity() {
     let cold_matches = cold_output.snapshot.conformance_index.query_exact(&mut cold_store, cold_user, &trait_ref);
     assert_eq!(incremental_matches.len(), 1);
     assert_eq!(cold_matches.len(), 1);
-    assert_eq!(incremental_matches[0].impl_id, cold_matches[0].impl_id);
+    assert_eq!(incremental_matches[0].head_id, cold_matches[0].head_id);
     assert_eq!(
         incremental_output.snapshot.conformance_witness_plans, cold_output.snapshot.conformance_witness_plans,
         "incremental and cold witness plans must agree"
@@ -1567,7 +1867,8 @@ fn incremental_conformance_body_and_unrelated_edits_preserve_evidence_fingerprin
         .update(single_module_input(module.clone(), source_v1))
         .expect("semantic test update should succeed");
     assert!(!first.snapshot.has_errors(), "v1 diagnostics: {:?}", first.snapshot.diagnostics);
-    let first_impl = first.snapshot.conformance_index.iter().next().expect("conformance").1.impl_id.clone();
+    let first_head = first.snapshot.conformance_index.iter().next().expect("conformance").0.clone();
+    let first_impl = first_head.source_impl.clone();
     let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), "Tagged".into()), Vec::new().into_boxed_slice());
     let first_user = first
         .snapshot
@@ -1575,7 +1876,7 @@ fn incremental_conformance_body_and_unrelated_edits_preserve_evidence_fingerprin
         .form(&DeclarationId::new(module.clone(), "User".into()))
         .expect("User form");
     let first_evidence = first.snapshot.conformance_evidence_for(first_user, &trait_ref).expect("v1 evidence");
-    let first_plan_fingerprint = first.snapshot.conformance_witness_plans.get(&first_impl).expect("v1 plan").fingerprint;
+    let first_plan_fingerprint = first.snapshot.conformance_witness_plans.get(&first_head).expect("v1 plan").fingerprint;
     let first_witness_analysis = first
         .snapshot
         .callable_analyses
@@ -1595,7 +1896,7 @@ fn incremental_conformance_body_and_unrelated_edits_preserve_evidence_fingerprin
     let second_evidence = second.snapshot.conformance_evidence_for(second_user, &trait_ref).expect("v2 evidence");
     assert_eq!(
         first_plan_fingerprint,
-        second.snapshot.conformance_witness_plans.get(&first_impl).expect("v2 plan").fingerprint,
+        second.snapshot.conformance_witness_plans.get(&first_head).expect("v2 plan").fingerprint,
         "body-only and unrelated edits must preserve the source witness-plan contract"
     );
     assert_eq!(
@@ -1632,7 +1933,7 @@ fn incremental_conformance_body_and_unrelated_edits_preserve_evidence_fingerprin
         second
             .snapshot
             .conformance_witness_plans
-            .get(&first_impl)
+            .get(&first_head)
             .expect("incremental plan")
             .fingerprint,
         cold_output.snapshot.conformance_witness_plans.values().next().expect("cold plan").fingerprint,
@@ -1738,7 +2039,7 @@ fn distinct_trait_reference_arguments_remain_distinct_conformance_domains() {
         .query_exact(&mut store, user, &TraitRef::new(trait_decl, vec![text].into_boxed_slice()));
     assert_eq!(int_matches.len(), 1);
     assert_eq!(text_matches.len(), 1);
-    assert_ne!(int_matches[0].impl_id, text_matches[0].impl_id);
+    assert_ne!(int_matches[0].head_id, text_matches[0].head_id);
 }
 
 #[test]
@@ -1912,7 +2213,7 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
         .conformance_index
         .query_exact(&mut store, user, &TraitRef::new(trait_decl, Vec::new().into_boxed_slice()));
     assert_eq!(matches.len(), 1, "only the target-owner conformance is eligible");
-    assert_eq!(matches[0].impl_id.module, models);
+    assert_eq!(matches[0].head_id.source_impl.module, models);
     assert!(
         output.snapshot.diagnostics_for(&foreign).is_some_and(|diagnostics| diagnostics
             .iter()
@@ -1952,7 +2253,7 @@ fn p1_generic_specialization_matrix_and_iterable_head_stay_at_head_level() {
     assert_eq!(text_match.len(), 1);
     assert_eq!(number_match.len(), 1);
     assert!(boolish_match.is_empty(), "unlisted Value<Boolish> must have no P1 candidate");
-    assert_ne!(text_match[0].impl_id, number_match[0].impl_id);
+    assert_ne!(text_match[0].head_id, number_match[0].head_id);
     assert_eq!(text_match[0].exact_target, value_text);
     assert_eq!(number_match[0].exact_target, value_number);
 

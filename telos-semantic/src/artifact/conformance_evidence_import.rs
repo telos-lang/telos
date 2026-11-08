@@ -39,6 +39,7 @@ use telos_type_meta::allocation::AllocationBudget;
 #[derive(Clone, Debug)]
 #[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated conformance evidence into the semantic snapshot")]
 pub struct ImportedExactConformanceEvidence {
+    pub source_head: crate::identity::ConformanceHeadId,
     pub source_impl: ImplId,
     pub exact_target: TypeId,
     pub exact_trait_ref: TraitRef,
@@ -56,6 +57,7 @@ pub struct ImportedExactConformanceEvidence {
     reason = "ARTF001 T4 atomically publishes relocated derived-conformance evidence into the semantic snapshot"
 )]
 pub struct ImportedDerivedConformanceRule {
+    pub head_id: crate::identity::ConformanceHeadId,
     pub impl_id: ImplId,
     pub source_module: ModuleId,
     pub target_parameter: TypeParameterId,
@@ -208,15 +210,16 @@ fn reconstruct_exact(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedExactConformanceEvidence, ArtifactError> {
-    let source_impl = owners.implementation(&record.source_impl)?;
+    let source_head = owners.conformance_head(&record.source_head)?;
+    let source_impl = source_head.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
     // Certified P7 resolves Exact evidence against source witness plans that
     // were already reconstructed earlier in canonical witness order. The
     // native source-plan fingerprint is intentionally unavailable until T4,
     // but the ordering/identity dependency must already be proven here.
-    if !prior_witnesses.iter().any(|plan| plan.impl_id == source_impl) {
+    if !prior_witnesses.iter().any(|plan| plan.head_id == source_head) {
         return Err(invalid("exact conformance evidence has no previously staged source witness plan"));
     }
-    if conformances.get(&source_impl).is_none() {
+    if conformances.get(&source_head).is_none() {
         return Err(invalid("exact conformance evidence source witness has no imported conformance head"));
     }
     let exact_target = mapped_type(record.exact_target, types, "exact conformance target")?;
@@ -320,6 +323,7 @@ fn reconstruct_exact(
         .transpose()?;
 
     Ok(ImportedExactConformanceEvidence {
+        source_head,
         source_impl,
         exact_target,
         exact_trait_ref,
@@ -409,7 +413,8 @@ pub(crate) fn reconstruct_derived_rule(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedDerivedConformanceRule, ArtifactError> {
-    let impl_id = owners.implementation(&rule.impl_id)?;
+    let head_id = owners.conformance_head(&rule.head_id)?;
+    let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
     let source_module = owners.module(&rule.source_module)?;
     if impl_id.module != source_module {
         return Err(invalid("derived conformance rule implementation disagrees with its source module"));
@@ -471,6 +476,7 @@ pub(crate) fn reconstruct_derived_rule(
     }
 
     Ok(ImportedDerivedConformanceRule {
+        head_id,
         impl_id,
         source_module,
         target_parameter,

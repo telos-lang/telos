@@ -1371,6 +1371,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
     let binding_id = telos_semantic::identity::BindingId(0);
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         unreachable_statements: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
@@ -1551,6 +1552,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
         .collect::<BTreeMap<_, _>>();
     let analysis = CallableAnalysis {
         type_tests: Default::default(),
+        existential_coercions: Default::default(),
         unreachable_statements: Default::default(),
         callable: module_main.clone(),
         body_source_owner: Some(SourceOwner::Module(module.clone())),

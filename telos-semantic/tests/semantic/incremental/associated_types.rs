@@ -21,9 +21,9 @@ fn module() -> ModuleId {
     )
 }
 
-fn impl_id(module: &ModuleId) -> ImplId {
+fn impl_id(module: &ModuleId) -> telos_semantic::identity::ConformanceHeadId {
     // trait, Box, Other, impl
-    ImplId::new(module.clone(), ImplLocalId(3))
+    telos_semantic::identity::ConformanceHeadId::new(ImplId::new(module.clone(), ImplLocalId(3)), 0)
 }
 
 #[test]

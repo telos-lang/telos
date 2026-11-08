@@ -37,7 +37,10 @@ pub(crate) fn reconstruct_static_dependency(
         )),
         Wire::DeclarationSurface { owner } => SemanticDependency::DeclarationSurface(owners.declaration(owner)?),
         Wire::TraitSurface { owner } => SemanticDependency::TraitSurface(owners.declaration(owner)?),
-        Wire::ConformanceDispatch { implementation } => SemanticDependency::ConformanceDispatch(owners.implementation(implementation)?),
+        Wire::ConformanceDispatch { implementation } => {
+            SemanticDependency::ConformanceDispatch(crate::identity::ConformanceHeadId::new(owners.implementation(implementation)?, 0))
+        }
+        Wire::ConformanceHeadDispatch { head } => SemanticDependency::ConformanceDispatch(owners.conformance_head(head)?),
         Wire::TraitDispatchBucket { target, selector, side } => {
             let target_family = match target {
                 ConformanceTargetV1::Declaration { declaration } => TraitDispatchTargetFamily::Declaration(owners.declaration(declaration)?),

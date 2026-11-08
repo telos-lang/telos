@@ -698,7 +698,7 @@ pub(crate) fn semantic_signature_for_initializer(
         parent: &parent_resolver,
         type_parameters,
     };
-    let formation_site = TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), DispatchSide::Class);
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), DispatchSide::Class));
     let generic_signature = resolve_callable_local_generics(
         ctx,
         &declaration_resolver,
@@ -827,7 +827,7 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
             parent: &parent_resolver,
             type_parameters: declaration_type_parameters,
         };
-        let formation_site = TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side);
+        let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side));
         let declared_type = if let Some(annotation) = property.annotation.as_ref() {
             annotation_fact(
                 ctx,
@@ -887,7 +887,7 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
         parent: &parent_resolver,
         type_parameters: declaration_type_parameters,
     };
-    let formation_site = TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side);
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), side));
     let declared_type = annotation_fact(
         ctx,
         &declaration_resolver,
@@ -969,7 +969,7 @@ pub(crate) fn semantic_signature_for_syntax_with_owner(
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
     let formation_side = declared_side;
-    let formation_site = TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), formation_side);
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), formation_side));
     semantic_signature_for_syntax_with_owner_and_site(ctx, owner, declaration_owner, declaration_resolver, &formation_site, syntax, declared_side)
 }
 
@@ -1268,7 +1268,7 @@ pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'
         parent: &parent_resolver,
         type_parameters: HashMap::new(),
     };
-    let formation_site = TypeFormationSite::module(module);
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::module(module));
     signature_for_callable_syntax(
         ctx,
         callable,
@@ -1287,7 +1287,7 @@ pub(crate) fn semantic_signature_for_conformance_syntax(
     syntax: CallableSyntaxRef<'_>,
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
-    let formation_site = TypeFormationSite::member(ctx.current_module.clone(), target_owner.clone(), declared_side);
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), target_owner.clone(), declared_side));
     semantic_signature_for_conformance_syntax_with_site(ctx, owner, target_owner, impl_signature, &formation_site, syntax, declared_side)
 }
 

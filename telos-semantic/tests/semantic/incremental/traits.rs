@@ -207,7 +207,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
         .find(|definition| {
             matches!(
                 &definition.origin,
-                telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == impl_id
+                telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == &impl_id.source_impl
             )
         })
         .expect("initial accepted instance witness")
@@ -283,7 +283,7 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
         .snapshot
         .conformance_witness_plans
         .keys()
-        .find(|impl_id| impl_id.module == impl_module)
+        .find(|impl_id| impl_id.source_impl.module == impl_module)
         .expect("implementation conformance")
         .clone();
     let stale_witness = first
@@ -293,7 +293,7 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
         .find(|definition| {
             matches!(
                 &definition.origin,
-                telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == &impl_id
+                telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == &impl_id.source_impl
             )
         })
         .expect("initial accepted instance witness")
@@ -486,7 +486,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
         .find(|(_, contribution)| contribution.target.declaration().name.as_ref() == "Good")
         .expect("Good conformance")
         .1
-        .impl_id
+        .head_id
         .clone();
     let bad_impl = first
         .snapshot
@@ -495,7 +495,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
         .find(|(_, contribution)| contribution.target.declaration().name.as_ref() == "Bad")
         .expect("Bad conformance")
         .1
-        .impl_id
+        .head_id
         .clone();
     let text_impl = first
         .snapshot
@@ -504,16 +504,16 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
         .find(|(_, contribution)| contribution.target.declaration().name.as_ref() == "Text")
         .expect("Text conformance")
         .1
-        .impl_id
+        .head_id
         .clone();
     let stable_impl = first
         .snapshot
         .conformance_index
         .iter()
-        .find(|(impl_id, _)| impl_id.module == stable_module)
+        .find(|(impl_id, _)| impl_id.source_impl.module == stable_module)
         .expect("unrelated Stable conformance")
         .1
-        .impl_id
+        .head_id
         .clone();
 
     let contract = DeclarationId::new(module.clone(), "Contract".into());

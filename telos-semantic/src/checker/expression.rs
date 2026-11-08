@@ -609,6 +609,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                                     TypeKnowledge::Known(_) => ctx.check_knowledge_against_type(&val_typed.knowledge, contract.ty),
                                 },
                             };
+                            if let Some(contract) = state.contract.as_ref() {
+                                ctx.record_proven_existential_coercion(&relation, &val_typed.knowledge, contract.ty, assign.value.range());
+                            }
                             let reconciliation = reconcile_binding_relation(state.contract.as_ref(), &val_typed.knowledge, relation);
                             consistency = reconciliation.consistency;
                             if matches!(consistency, BindingConsistency::Refuted { .. }) {

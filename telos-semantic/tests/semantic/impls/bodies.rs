@@ -105,6 +105,9 @@ impl ImplParameterGraph<'_> {
             }
             TypeData::Family(family) => self.store.get_family(*family).members.iter().any(|member| self.contains_type(member.ty)),
             TypeData::Lambda(lambda) => self.contains_lambda(*lambda),
+            TypeData::Existential { trait_ref, associated } => {
+                trait_ref.arguments.iter().any(|argument| self.contains_type(*argument)) || associated.iter().any(|(_, ty)| self.contains_type(*ty))
+            }
             TypeData::AssociatedProjection(projection) => {
                 self.contains_type(projection.subject) || projection.trait_ref.arguments.iter().any(|argument| self.contains_type(*argument))
             }

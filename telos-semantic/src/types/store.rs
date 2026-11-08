@@ -297,6 +297,18 @@ pub enum TypeData {
     /// `exact(v)`: the singleton type of a static value of this store's paired value
     /// store (P2 §5.1, TDR-0098 §5). Kind `Type`.
     Exact(StaticValueId),
+    /// Dispatchable existential trait type `any Tr` (kind `Type`).
+    ///
+    /// Identity is the exact [`TraitRef`] plus any associated-type bindings the
+    /// existential fixes, sorted by requirement id. Two existentials are equal
+    /// iff both match; `any Child` and `any Parent` are distinct types related
+    /// only by the supertrait-closure subtype rule.
+    Existential {
+        /// The exact trait application this existential packs.
+        trait_ref: TraitRef,
+        /// Associated-type requirements fixed by the existential, sorted by id.
+        associated: Box<[(AssociatedTypeRequirementId, TypeId)]>,
+    },
 }
 
 /// Semantic canonical data for a nominal static domain.
@@ -1637,6 +1649,35 @@ impl TypeStore {
         self.intern_with_kind(TypeData::Exact(value_id), KindId::TYPE)
     }
 
+    /// Interns the existential trait type `any Tr` with its fixed associated
+    /// bindings. Bindings are sorted by requirement id so identity is
+    /// independent of source order.
+    pub fn existential(&mut self, trait_ref: TraitRef, associated: impl IntoIterator<Item = (AssociatedTypeRequirementId, TypeId)>) -> TypeId {
+        let mut associated = associated.into_iter().collect::<Vec<_>>();
+        associated.sort();
+        associated.dedup();
+        self.intern_with_kind(
+            TypeData::Existential {
+                trait_ref,
+                associated: associated.into_boxed_slice(),
+            },
+            KindId::TYPE,
+        )
+    }
+
+    /// Rebuilds an existential after mapping every type it mentions (trait
+    /// arguments and associated bindings) through `map`.
+    pub fn map_existential(
+        &mut self,
+        trait_ref: &TraitRef,
+        associated: &[(AssociatedTypeRequirementId, TypeId)],
+        mut map: impl FnMut(&mut Self, TypeId) -> TypeId,
+    ) -> TypeId {
+        let arguments = trait_ref.arguments.iter().map(|&argument| map(self, argument)).collect::<Vec<_>>();
+        let associated = associated.iter().map(|(requirement, ty)| (requirement.clone(), map(self, *ty))).collect::<Vec<_>>();
+        self.existential(TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice()), associated)
+    }
+
     /// The `Int` carried by an `Exact` (or legacy `ConstInt`) type node, if it is one.
     pub fn exact_int_value(&self, ty: TypeId) -> Option<StaticInt> {
         match self.get(ty) {
@@ -2816,6 +2857,17 @@ impl TypeStore {
             TypeData::ConstInt(value) => format!("{value}#const"),
             TypeData::StaticData(term) => format!("StaticData({:?}, {:?})", term.domain, term.constructor),
             TypeData::Exact(value) => format!("exact({})", self.format_value(*value)),
+            TypeData::Existential { trait_ref, associated } => {
+                let mut text = format!("any {}", trait_ref.declaration.name);
+                if !trait_ref.arguments.is_empty() || !associated.is_empty() {
+                    let mut parts = trait_ref.arguments.iter().map(|argument| self.format_type(*argument)).collect::<Vec<_>>();
+                    parts.extend(associated.iter().map(|(requirement, ty)| format!("#{}={}", requirement.index, self.format_type(*ty))));
+                    text.push('<');
+                    text.push_str(&parts.join(", "));
+                    text.push('>');
+                }
+                text
+            }
             TypeData::ClassObject { declaration } => format!("class {}", declaration.name),
             TypeData::Nominal { declaration } => declaration.name.to_string(),
             TypeData::StaticDomainForm { domain } => format!("StaticDomain({domain:?})"),

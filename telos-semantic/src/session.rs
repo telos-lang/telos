@@ -2362,13 +2362,13 @@ impl SemanticWorkspaceSession {
                 roots.insert(QueryKey::SourceStructure(module.clone()));
                 if let Some(previous) = previous_snapshot.as_ref() {
                     for (impl_id, _) in previous.conformance_index.iter() {
-                        if &impl_id.module == module {
+                        if &impl_id.source_impl.module == module {
                             roots.insert(QueryKey::ConformanceDispatch(impl_id.clone()));
                         }
                     }
                     for rule in previous.derived_conformance_rules.iter() {
                         if &rule.impl_id.module == module {
-                            roots.insert(QueryKey::ConformanceDispatch(rule.impl_id.clone()));
+                            roots.insert(QueryKey::ConformanceDispatch(rule.head_id.clone()));
                         }
                     }
                     for (trait_decl, _) in previous.trait_headers.iter() {
@@ -2606,8 +2606,8 @@ impl SemanticWorkspaceSession {
                 previous
                     .conformance_index
                     .iter()
-                    .filter(|(impl_id, _)| structural_work_modules.contains(&impl_id.module))
-                    .map(|(impl_id, _)| impl_id.clone()),
+                    .filter(|(head_id, _)| structural_work_modules.contains(&head_id.source_impl.module))
+                    .map(|(head_id, _)| head_id.source_impl.clone()),
             );
             conformance_witness_rebuild_impls.extend(
                 previous
@@ -2712,9 +2712,9 @@ impl SemanticWorkspaceSession {
             for dependent in self.db.index().reverse_closure(changed_contract_products) {
                 match dependent {
                     QueryKey::ConformanceDispatch(impl_id) => {
-                        conformance_witness_rebuild_impls.insert(impl_id.clone());
-                        diagnostic_work_modules.insert(impl_id.module.clone());
-                        semantic_work_modules.insert(impl_id.module.clone());
+                        conformance_witness_rebuild_impls.insert(impl_id.source_impl.clone());
+                        diagnostic_work_modules.insert(impl_id.source_impl.module.clone());
+                        semantic_work_modules.insert(impl_id.source_impl.module.clone());
                     }
                     QueryKey::CallableBody(callable) => {
                         diagnostic_work_modules.insert(callable.module().clone());
@@ -4920,7 +4920,8 @@ impl SemanticWorkspaceSession {
                 trait_surfaces.insert(surface);
             }
         }
-        crate::traits::elaborate_supertrait_closures(&mut trait_surfaces, &mut diags_by_module);
+        crate::traits::elaborate_supertrait_closures(Arc::make_mut(&mut self.store), &mut trait_surfaces, &mut diags_by_module);
+        crate::traits::check_member_existential_formation(&self.store, &trait_surfaces, |module| self.semantic_structure_shards.contains_key(module), &mut diags_by_module);
 
         // Ensure declaration query authority before any formal surface,
         // signature, or body query can consume it. An image-backed session
@@ -5601,6 +5602,7 @@ impl SemanticWorkspaceSession {
                             linked: Some(input.linked.as_ref()),
                             type_aliases: Some(&type_aliases),
                             import_products: Some(&input.import_products),
+                            trait_surfaces: Some(&trait_surfaces),
                         },
                     ) {
                         QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
@@ -5718,6 +5720,7 @@ impl SemanticWorkspaceSession {
                             linked: Some(input.linked.as_ref()),
                             type_aliases: Some(&type_aliases),
                             import_products: Some(&input.import_products),
+                            trait_surfaces: Some(&trait_surfaces),
                         },
                     ) {
                         QueryOutcome::Ready(signature) => {
@@ -6363,6 +6366,7 @@ impl SemanticWorkspaceSession {
                             linked: Some(input.linked.as_ref()),
                             type_aliases: Some(&type_aliases),
                             import_products: Some(&input.import_products),
+                            trait_surfaces: Some(&trait_surfaces),
                         },
                         initializer_inference: Some(FieldInitializerInferenceContext {
                             field_signatures: &field_signatures,
@@ -6474,9 +6478,9 @@ impl SemanticWorkspaceSession {
             .collect::<BTreeMap<_, _>>();
         let mut conformance_witness_bodies = BTreeSet::new();
         let mut conformance_witness_visibilities: BTreeMap<crate::identity::CallableId, crate::surface::MemberVisibility> = BTreeMap::new();
-        let mut conformance_invalid_witnesses: BTreeMap<crate::identity::ImplId, BTreeSet<crate::traits::TraitRequirementId>> = BTreeMap::new();
+        let mut conformance_invalid_witnesses: BTreeMap<crate::identity::ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>> = BTreeMap::new();
         let mut conformance_invalid_members = BTreeSet::new();
-        let mut conformance_associated_type_plans: BTreeMap<crate::identity::ImplId, crate::impls::ConformanceAssociatedTypePlan> = BTreeMap::new();
+        let mut conformance_associated_type_plans: BTreeMap<crate::identity::ConformanceHeadId, crate::impls::ConformanceAssociatedTypePlan> = BTreeMap::new();
         let mut derived_conformance_rules = previous_snapshot
             .as_ref()
             .map(|snapshot| {
@@ -6495,8 +6499,8 @@ impl SemanticWorkspaceSession {
             });
         for module in structural_work_modules.iter().chain(removed_modules.iter()) {
             conformance_index.remove_source(module);
-            conformance_witness_plans.retain(|impl_id, _| &impl_id.module != module);
-            conformance_associated_type_plans.retain(|impl_id, _| &impl_id.module != module);
+            conformance_witness_plans.retain(|head_id, _| &head_id.source_impl.module != module);
+            conformance_associated_type_plans.retain(|head_id, _| &head_id.source_impl.module != module);
             derived_conformance_rules.remove_source(module);
         }
         for impl_id in conformance_witness_rebuild_impls
@@ -6504,8 +6508,8 @@ impl SemanticWorkspaceSession {
             .filter(|impl_id| !structural_work_modules.contains(&impl_id.module))
         {
             conformance_index.remove(impl_id);
-            conformance_witness_plans.remove(impl_id);
-            conformance_associated_type_plans.remove(impl_id);
+            conformance_witness_plans.retain(|head_id, _| &head_id.source_impl != impl_id);
+            conformance_associated_type_plans.retain(|head_id, _| &head_id.source_impl != impl_id);
             derived_conformance_rules.remove(impl_id);
         }
         let conformance_rebuild_modules = structural_work_modules
@@ -6532,89 +6536,304 @@ impl SemanticWorkspaceSession {
                         continue;
                     }
                     if is_conformance {
+                        let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind else { unreachable!() };
                         let mut context =
                             crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
                         context.attach_data_semantics(&data_semantics);
                         context.attach_enum_semantics(&enum_semantics);
-                        match crate::impls::resolve_conformance_head(&mut context, &trait_headers, &impl_id, impl_def) {
-                            Ok(crate::impls::ResolvedConformanceDeclaration::Nominal(head)) => {
-                                if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() && module_id.path.to_string().contains("collections.list") {
-                                    eprintln!(
-                                        "conformance resolved {:?} target={:?} trait={:?} eligible={}",
-                                        impl_id, head.target, head.trait_ref, head.eligible
-                                    );
+                        let mut resolved_heads = Vec::with_capacity(trait_refs.len());
+                        let mut invalid_head = false;
+                        for head_index in 0..trait_refs.len() {
+                            match crate::impls::resolve_conformance_head(&mut context, &trait_headers, &impl_id, head_index as u32, impl_def) {
+                                Ok(head) => resolved_heads.push(head),
+                                Err(diagnostics) => {
+                                    invalid_head = true;
+                                    diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics);
                                 }
-                                let authorized = crate::impls::conformance_is_authorized(&head.source_module, &head.trait_ref, &head.target);
-                                let target_owner = head.target.declaration().clone();
-                                let impl_signature = head.generic_signature.clone();
-                                let contribution = crate::impls::ConformanceContribution::from_resolved(head, authorized);
-                                let has_class_side_requirements = trait_surfaces
-                                    .get(&contribution.trait_ref.declaration)
-                                    .is_some_and(|surface| surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Class));
-                                if has_class_side_requirements && enum_semantics.enum_info(contribution.target.declaration()).is_some() {
+                            }
+                        }
+                        if invalid_head { continue; }
+                        let trait_refs = resolved_heads.iter().map(|head| match head {
+                            crate::impls::ResolvedConformanceDeclaration::Nominal(head) => &head.trait_ref,
+                            crate::impls::ResolvedConformanceDeclaration::GuardedRule(head) => &head.trait_ref,
+                        }).collect::<Vec<_>>();
+                        let mut seen_traits = BTreeSet::new();
+                        if trait_refs.iter().any(|trait_ref| !seen_traits.insert((*trait_ref).clone())) {
+                            diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                module_id.clone(), DiagnosticCode::ImplConformanceOverlap,
+                                "duplicate trait reference in combined conformance", impl_def.range,
+                            ));
+                            continue;
+                        }
+                        let surfaces = trait_refs.iter().filter_map(|trait_ref| trait_surfaces.get(&trait_ref.declaration)).collect::<Vec<_>>();
+                        let formation_contexts = trait_refs.iter().filter_map(|trait_ref| {
+                            let surface = trait_surfaces.get(&trait_ref.declaration)?;
+                            Some(crate::types::annotation::AssociatedTypeFormationContext {
+                                trait_ref: (*trait_ref).clone(),
+                                associated_types: surface.associated_types.values()
+                                    .map(|requirement| (requirement.name.to_string(), requirement.requirement.clone()))
+                                    .collect(),
+                            })
+                        }).collect::<Vec<_>>();
+                        let mut invalid_bindings = false;
+                        for member in &impl_def.members {
+                            if let telos_ast::ast::ImplMember::AssociatedTypeBinding(binding) = member {
+                                // Count trait-owned requirements, not surfaces: one
+                                // surface can inherit the name from two parents.
+                                let owners = surfaces.iter().map(|surface| surface.associated_types_by_name(&binding.name).count()).sum::<usize>();
+                                if owners != 1 {
+                                    invalid_bindings = true;
+                                    let message = if owners == 0 { "associated type binding matches no listed trait" } else { "associated type binding is ambiguous among listed traits" };
                                     diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                        module_id.clone(),
-                                        DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
-                                        "class-side trait requirements are not supported on enum targets",
-                                        impl_def.range,
+                                        module_id.clone(), DiagnosticCode::AssociatedTypeUnknown, message, binding.name_range,
                                     ));
-                                    continue;
                                 }
-                                let mut source_associated_type_plan = if let Some(surface) = trait_surfaces.get(&contribution.trait_ref.declaration) {
-                                    let associated_plan = crate::impls::build_conformance_associated_type_plan(
-                                        &mut context,
-                                        &contribution.impl_id,
-                                        impl_def,
-                                        surface,
-                                        impl_signature.as_ref(),
-                                        &contribution.trait_ref,
-                                        contribution.target_head,
-                                    );
+                            }
+                        }
+                        if invalid_bindings { continue; }
+                        let mut source_plans = BTreeMap::new();
+                        for head in &resolved_heads {
+                            let (head_id, trait_ref, target, signature) = match head {
+                                crate::impls::ResolvedConformanceDeclaration::Nominal(head) =>
+                                    (&head.head_id, &head.trait_ref, head.target_head, head.generic_signature.as_ref()),
+                                crate::impls::ResolvedConformanceDeclaration::GuardedRule(head) =>
+                                    (&head.head_id, &head.trait_ref, head.target_template, Some(&head.generic_signature)),
+                            };
+                            let Some(surface) = trait_surfaces.get(&trait_ref.declaration) else { continue };
+                            let mut head_impl = impl_def.clone();
+                            head_impl.members.retain(|member| match member {
+                                telos_ast::ast::ImplMember::AssociatedTypeBinding(binding) => surface.associated_type_by_name(&binding.name).is_some(),
+                                _ => true,
+                            });
+                            let plan = crate::impls::build_conformance_associated_type_plan(
+                                &mut context, &impl_id, &head_impl, surface, signature, trait_ref, target,
+                            );
+                            diags_by_module.entry(module_id.clone()).or_default().extend(plan.diagnostics.iter().cloned());
+                            source_plans.insert(head_id.clone(), (trait_ref.clone(), target, plan));
+                        }
+                        let normalize_source_callable = |context: &mut crate::checker::CheckingContext<'_>, mut signature: crate::signature::CallableSemanticSignature| {
+                            for _ in 0..source_plans.len() {
+                                let previous = signature.clone();
+                                for (trait_ref, target, plan) in source_plans.values() {
+                                    signature = crate::impls::normalize_source_signature(context, trait_ref, *target, plan, signature);
+                                }
+                                if signature == previous { break; }
+                            }
+                            signature
+                        };
+                        let mut formed_source_callables = BTreeSet::new();
+                        for head in resolved_heads {
+                            match head {
+                                crate::impls::ResolvedConformanceDeclaration::Nominal(head) => {
+                                    if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() && module_id.path.to_string().contains("collections.list") {
+                                        eprintln!(
+                                            "conformance resolved {:?} target={:?} trait={:?} eligible={}",
+                                            impl_id, head.target, head.trait_ref, head.eligible
+                                        );
+                                    }
+                                    let authorized = crate::impls::conformance_is_authorized(&head.source_module, &head.trait_ref, &head.target);
+                                    let target_owner = head.target.declaration().clone();
+                                    let impl_signature = head.generic_signature.clone();
+                                    let contribution = crate::impls::ConformanceContribution::from_resolved(head, authorized);
+                                    let has_class_side_requirements = trait_surfaces
+                                        .get(&contribution.trait_ref.declaration)
+                                        .is_some_and(|surface| surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Class));
+                                    if has_class_side_requirements && enum_semantics.enum_info(contribution.target.declaration()).is_some() {
+                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                            module_id.clone(),
+                                            DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
+                                            "class-side trait requirements are not supported on enum targets",
+                                            impl_def.range,
+                                        ));
+                                        continue;
+                                    }
+                                    let mut source_associated_type_plan = source_plans.get(&contribution.head_id).map(|(_, _, plan)| plan.clone());
+                                    let source_formation_site = if trait_surfaces.contains(&contribution.trait_ref.declaration) {
+                                        Some(
+                                            TypeFormationSite::member(
+                                                module_id.clone(),
+                                                target_owner.clone(),
+                                                DispatchSide::Instance,
+                                            )
+                                            .with_associated_type_contexts(formation_contexts.clone())
+                                            .with_self_type_override(contribution.target_head),
+                                        )
+                                    } else {
+                                        None
+                                    };
+                                    if !contribution.authorized {
+                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                            module_id.clone(),
+                                            DiagnosticCode::ImplForeignTarget,
+                                            "conformance must be declared in the trait or target owner module",
+                                            impl_def.range,
+                                        ));
+                                    }
                                     diags_by_module
                                         .entry(module_id.clone())
                                         .or_default()
-                                        .extend(associated_plan.diagnostics.iter().cloned());
-                                    Some(associated_plan)
-                                } else {
-                                    None
-                                };
-                                let source_formation_site = if let Some(surface) = trait_surfaces.get(&contribution.trait_ref.declaration) {
-                                    let associated_type_context = surface
-                                        .associated_types
-                                        .values()
-                                        .map(|requirement| (requirement.name.to_string(), requirement.requirement.clone()))
-                                        .collect();
-                                    Some(
-                                        TypeFormationSite::trait_member(
-                                            module_id.clone(),
-                                            contribution.trait_ref.declaration.clone(),
-                                            DispatchSide::Instance,
-                                            contribution.trait_ref.clone(),
-                                            associated_type_context,
-                                        )
-                                        .with_self_type_override(contribution.target_head),
-                                    )
-                                } else {
-                                    None
-                                };
-                                if !contribution.authorized {
-                                    diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                        module_id.clone(),
-                                        DiagnosticCode::ImplForeignTarget,
-                                        "conformance must be declared in the trait or target owner module",
-                                        impl_def.range,
-                                    ));
+                                        .extend(contribution.diagnostics.iter().cloned());
+                                    if contribution.is_lookup_eligible() {
+                                        let callable_owner = crate::identity::CallableOwnerId::Conformance(contribution.impl_id.clone());
+                                        let mut seen_requirements = BTreeSet::new();
+                                        for (source_member_index, impl_member) in impl_def.members.iter().enumerate() {
+                                            if let telos_ast::ast::ImplMember::Delegation(delegation) = impl_member {
+                                                conformance_invalid_members.insert(contribution.head_id.clone());
+                                                diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                                    module_id.clone(),
+                                                    DiagnosticCode::DelegationInConformanceUnsupported,
+                                                    "direct-field `via` is supported only in class and inherent impl declarations",
+                                                    delegation.range,
+                                                ));
+                                                continue;
+                                            }
+                                            let Some(member) = impl_member.behavior() else {
+                                                continue;
+                                            };
+                                            let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
+                                            let side = crate::semantic_shard::behavior_side(member);
+                                            let Some(candidate_callable) =
+                                                crate::checker::declaration_signature::callable_id_for_syntax(&callable_owner, syntax, side)
+                                            else {
+                                                continue;
+                                            };
+                                            let requirement = trait_surfaces
+                                                .get(&contribution.trait_ref.declaration)
+                                                .and_then(|surface| surface.get_by_selector(&candidate_callable.selector, candidate_callable.side));
+                                            let Some(requirement) = requirement else {
+                                                if surfaces.iter().any(|surface| surface.get_by_selector(&candidate_callable.selector, candidate_callable.side).is_some()) {
+                                                    continue;
+                                                }
+                                                conformance_invalid_members.insert(contribution.head_id.clone());
+                                                diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                                    module_id.clone(),
+                                                    DiagnosticCode::ImplMemberConflict,
+                                                    "conformance member does not match a trait requirement",
+                                                    syntax.range(),
+                                                ));
+                                                continue;
+                                            };
+                                            if !seen_requirements.insert(requirement.requirement.clone()) {
+                                                conformance_invalid_witnesses
+                                                    .entry(contribution.head_id.clone())
+                                                    .or_default()
+                                                    .insert(requirement.requirement.clone());
+                                                diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                                    module_id.clone(),
+                                                    DiagnosticCode::ImplMemberConflict,
+                                                    "multiple conformance members target the same trait requirement",
+                                                    syntax.range(),
+                                                ));
+                                                continue;
+                                            }
+                                            if !formed_source_callables.insert(candidate_callable.clone()) {
+                                                continue;
+                                            }
+                                            let Some(signature) = (if let Some(formation_site) = source_formation_site.as_ref() {
+                                                crate::checker::declaration_signature::semantic_signature_for_conformance_syntax_with_site(
+                                                    &mut context,
+                                                    &callable_owner,
+                                                    &target_owner,
+                                                    impl_signature.as_ref(),
+                                                    &formation_site.clone().with_self_dispatch_side(side),
+                                                    syntax,
+                                                    side,
+                                                )
+                                            } else {
+                                                crate::checker::declaration_signature::semantic_signature_for_conformance_syntax(
+                                                    &mut context,
+                                                    &callable_owner,
+                                                    &target_owner,
+                                                    impl_signature.as_ref(),
+                                                    syntax,
+                                                    side,
+                                                )
+                                            }) else {
+                                                continue;
+                                            };
+                                            let signature = normalize_source_callable(&mut context, signature);
+                                            let callable = signature.callable.clone();
+                                            conformance_witness_visibilities.insert(callable.clone(), crate::traits::behavior_member_visibility(member));
+                                            let has_body = match member {
+                                                telos_ast::ast::BehaviorMember::Method(method) => method.body.is_executable(),
+                                                telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.is_executable(),
+                                                telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.is_executable(),
+                                                telos_ast::ast::BehaviorMember::Index(index) => index.body.is_executable(),
+                                            };
+                                            if !has_body {
+                                                conformance_invalid_witnesses
+                                                    .entry(contribution.head_id.clone())
+                                                    .or_default()
+                                                    .insert(requirement.requirement.clone());
+                                                diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                                    module_id.clone(),
+                                                    DiagnosticCode::ImplBodylessMemberUnsupported,
+                                                    "explicit conformance witnesses require a body",
+                                                    syntax.range(),
+                                                ));
+                                                continue;
+                                            }
+                                            if has_body {
+                                                conformance_witness_bodies.insert(callable.clone());
+                                            }
+                                            let definition = crate::impls::EffectiveCallableDefinition {
+                                                callable: callable.clone(),
+                                                origin: crate::impls::CallableDefinitionOrigin::ConformanceWitness(contribution.impl_id.clone()),
+                                                source_member_index,
+                                                signature: signature.clone(),
+                                                body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
+                                                inherent_body_context: None,
+                                            };
+                                            callable_definitions.insert(callable.clone(), definition.clone());
+                                            let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
+                                            callable_signatures.insert(signature.clone());
+                                            let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
+                                        }
+                                    }
+                                    if let Some(associated_plan) = source_associated_type_plan.take() {
+                                        conformance_associated_type_plans.insert(contribution.head_id.clone(), associated_plan);
+                                    }
+                                    conformance_index.insert(contribution);
                                 }
-                                diags_by_module
-                                    .entry(module_id.clone())
-                                    .or_default()
-                                    .extend(contribution.diagnostics.iter().cloned());
-                                if contribution.is_lookup_eligible() {
-                                    let callable_owner = crate::identity::CallableOwnerId::Conformance(contribution.impl_id.clone());
+                                crate::impls::ResolvedConformanceDeclaration::GuardedRule(rule_head) => {
+                                    if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() && module_id.path.to_string().contains("collections.list") {
+                                        eprintln!(
+                                            "conformance guarded {:?} target={:?} trait={:?}",
+                                            impl_id, rule_head.target_template, rule_head.trait_ref
+                                        );
+                                    }
+                                    let Some(surface) = trait_surfaces.get(&rule_head.trait_ref.declaration) else {
+                                        continue;
+                                    };
+                                    let target_declaration = context.store.nominal_origin_declaration(rule_head.target_template).cloned();
+                                    if surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Class)
+                                        && target_declaration
+                                            .as_ref()
+                                            .is_some_and(|declaration| enum_semantics.enum_info(declaration).is_some())
+                                    {
+                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                            module_id.clone(),
+                                            DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
+                                            "class-side trait requirements are not supported on enum targets",
+                                            impl_def.range,
+                                        ));
+                                        continue;
+                                    }
+                                    let Some((_, _, source_associated_type_plan)) = source_plans.get(&rule_head.head_id).cloned() else { continue };
+
+                                    let mut rule_requirements = BTreeMap::new();
+                                    let requirement_views = crate::impls::instantiate_conformance_requirements(
+                                        context.store,
+                                        Some(&declarations),
+                                        surface,
+                                        &rule_head.trait_ref,
+                                        rule_head.target_template,
+                                        &HashMap::new(),
+                                    );
+                                    let callable_owner = crate::identity::CallableOwnerId::Conformance(rule_head.impl_id.clone());
                                     let mut seen_requirements = BTreeSet::new();
                                     for (source_member_index, impl_member) in impl_def.members.iter().enumerate() {
                                         if let telos_ast::ast::ImplMember::Delegation(delegation) = impl_member {
-                                            conformance_invalid_members.insert(contribution.impl_id.clone());
                                             diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
                                                 module_id.clone(),
                                                 DiagnosticCode::DelegationInConformanceUnsupported,
@@ -6628,16 +6847,15 @@ impl SemanticWorkspaceSession {
                                         };
                                         let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
                                         let side = crate::semantic_shard::behavior_side(member);
-                                        let Some(candidate_callable) =
-                                            crate::checker::declaration_signature::callable_id_for_syntax(&callable_owner, syntax, side)
+                                        let Some(candidate_callable) = crate::checker::declaration_signature::callable_id_for_syntax(&callable_owner, syntax, side)
                                         else {
                                             continue;
                                         };
-                                        let requirement = trait_surfaces
-                                            .get(&contribution.trait_ref.declaration)
-                                            .and_then(|surface| surface.get_by_selector(&candidate_callable.selector, candidate_callable.side));
+                                        let requirement = surface.get_by_selector(&candidate_callable.selector, candidate_callable.side);
                                         let Some(requirement) = requirement else {
-                                            conformance_invalid_members.insert(contribution.impl_id.clone());
+                                            if surfaces.iter().any(|surface| surface.get_by_selector(&candidate_callable.selector, candidate_callable.side).is_some()) {
+                                                continue;
+                                            }
                                             diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
                                                 module_id.clone(),
                                                 DiagnosticCode::ImplMemberConflict,
@@ -6647,10 +6865,6 @@ impl SemanticWorkspaceSession {
                                             continue;
                                         };
                                         if !seen_requirements.insert(requirement.requirement.clone()) {
-                                            conformance_invalid_witnesses
-                                                .entry(contribution.impl_id.clone())
-                                                .or_default()
-                                                .insert(requirement.requirement.clone());
                                             diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
                                                 module_id.clone(),
                                                 DiagnosticCode::ImplMemberConflict,
@@ -6659,37 +6873,33 @@ impl SemanticWorkspaceSession {
                                             ));
                                             continue;
                                         }
-                                        let Some(mut signature) = (if let Some(formation_site) = source_formation_site.as_ref() {
-                                            crate::checker::declaration_signature::semantic_signature_for_conformance_syntax_with_site(
-                                                &mut context,
-                                                &callable_owner,
-                                                &target_owner,
-                                                impl_signature.as_ref(),
-                                                &formation_site.clone().with_self_dispatch_side(side),
-                                                syntax,
-                                                side,
-                                            )
-                                        } else {
-                                            crate::checker::declaration_signature::semantic_signature_for_conformance_syntax(
-                                                &mut context,
-                                                &callable_owner,
-                                                &target_owner,
-                                                impl_signature.as_ref(),
-                                                syntax,
-                                                side,
-                                            )
-                                        }) else {
+                                        let formation_site = TypeFormationSite::member(
+                                            module_id.clone(),
+                                            rule_head.trait_ref.declaration.clone(),
+                                            side,
+                                        )
+                                        .with_associated_type_contexts(formation_contexts.clone())
+                                        .with_self_type_override(rule_head.target_template);
+
+                                        if !formed_source_callables.insert(candidate_callable.clone()) {
+                                            rule_requirements.insert(
+                                                requirement.requirement.clone(),
+                                                crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable: candidate_callable },
+                                            );
+                                            continue;
+                                        }
+                                        let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_conformance_syntax_with_site(
+                                            &mut context,
+                                            &callable_owner,
+                                            &rule_head.trait_ref.declaration,
+                                            Some(&rule_head.generic_signature),
+                                            &formation_site,
+                                            syntax,
+                                            side,
+                                        ) else {
                                             continue;
                                         };
-                                        if let Some(associated_plan) = source_associated_type_plan.as_mut() {
-                                            signature = crate::impls::normalize_source_signature(
-                                                &mut context,
-                                                &contribution.trait_ref,
-                                                contribution.target_head,
-                                                associated_plan,
-                                                signature,
-                                            );
-                                        }
+                                        let signature = normalize_source_callable(&mut context, signature);
                                         let callable = signature.callable.clone();
                                         conformance_witness_visibilities.insert(callable.clone(), crate::traits::behavior_member_visibility(member));
                                         let has_body = match member {
@@ -6698,25 +6908,12 @@ impl SemanticWorkspaceSession {
                                             telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.is_executable(),
                                             telos_ast::ast::BehaviorMember::Index(index) => index.body.is_executable(),
                                         };
-                                        if !has_body {
-                                            conformance_invalid_witnesses
-                                                .entry(contribution.impl_id.clone())
-                                                .or_default()
-                                                .insert(requirement.requirement.clone());
-                                            diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                                module_id.clone(),
-                                                DiagnosticCode::ImplBodylessMemberUnsupported,
-                                                "explicit conformance witnesses require a body",
-                                                syntax.range(),
-                                            ));
-                                            continue;
-                                        }
                                         if has_body {
                                             conformance_witness_bodies.insert(callable.clone());
                                         }
                                         let definition = crate::impls::EffectiveCallableDefinition {
                                             callable: callable.clone(),
-                                            origin: crate::impls::CallableDefinitionOrigin::ConformanceWitness(contribution.impl_id.clone()),
+                                            origin: crate::impls::CallableDefinitionOrigin::ConformanceWitness(rule_head.impl_id.clone()),
                                             source_member_index,
                                             signature: signature.clone(),
                                             body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
@@ -6726,204 +6923,55 @@ impl SemanticWorkspaceSession {
                                         let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
                                         callable_signatures.insert(signature.clone());
                                         let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
-                                    }
-                                }
-                                if let Some(associated_plan) = source_associated_type_plan.take() {
-                                    conformance_associated_type_plans.insert(contribution.impl_id.clone(), associated_plan);
-                                }
-                                conformance_index.insert(contribution);
-                            }
-                            Ok(crate::impls::ResolvedConformanceDeclaration::GuardedRule(rule_head)) => {
-                                if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() && module_id.path.to_string().contains("collections.list") {
-                                    eprintln!(
-                                        "conformance guarded {:?} target={:?} trait={:?}",
-                                        impl_id, rule_head.target_template, rule_head.trait_ref
-                                    );
-                                }
-                                let Some(surface) = trait_surfaces.get(&rule_head.trait_ref.declaration) else {
-                                    continue;
-                                };
-                                let target_declaration = context.store.nominal_origin_declaration(rule_head.target_template).cloned();
-                                if surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Class)
-                                    && target_declaration
-                                        .as_ref()
-                                        .is_some_and(|declaration| enum_semantics.enum_info(declaration).is_some())
-                                {
-                                    diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                        module_id.clone(),
-                                        DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
-                                        "class-side trait requirements are not supported on enum targets",
-                                        impl_def.range,
-                                    ));
-                                    continue;
-                                }
-                                let mut source_associated_type_plan = crate::impls::build_conformance_associated_type_plan(
-                                    &mut context,
-                                    &rule_head.impl_id,
-                                    impl_def,
-                                    surface,
-                                    Some(&rule_head.generic_signature),
-                                    &rule_head.trait_ref,
-                                    rule_head.target_template,
-                                );
-                                diags_by_module
-                                    .entry(module_id.clone())
-                                    .or_default()
-                                    .extend(source_associated_type_plan.diagnostics.iter().cloned());
 
-                                let mut rule_requirements = BTreeMap::new();
-                                let requirement_views = crate::impls::instantiate_conformance_requirements(
-                                    context.store,
-                                    Some(&declarations),
-                                    surface,
-                                    &rule_head.trait_ref,
-                                    rule_head.target_template,
-                                    &HashMap::new(),
-                                );
-                                let callable_owner = crate::identity::CallableOwnerId::Conformance(rule_head.impl_id.clone());
-                                let mut seen_requirements = BTreeSet::new();
-                                for (source_member_index, impl_member) in impl_def.members.iter().enumerate() {
-                                    if let telos_ast::ast::ImplMember::Delegation(delegation) = impl_member {
-                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                            module_id.clone(),
-                                            DiagnosticCode::DelegationInConformanceUnsupported,
-                                            "direct-field `via` is supported only in class and inherent impl declarations",
-                                            delegation.range,
-                                        ));
-                                        continue;
-                                    }
-                                    let Some(member) = impl_member.behavior() else {
-                                        continue;
-                                    };
-                                    let syntax = crate::checker::declaration_signature::CallableSyntaxRef::from(member);
-                                    let side = crate::semantic_shard::behavior_side(member);
-                                    let Some(candidate_callable) = crate::checker::declaration_signature::callable_id_for_syntax(&callable_owner, syntax, side)
-                                    else {
-                                        continue;
-                                    };
-                                    let requirement = surface.get_by_selector(&candidate_callable.selector, candidate_callable.side);
-                                    let Some(requirement) = requirement else {
-                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                            module_id.clone(),
-                                            DiagnosticCode::ImplMemberConflict,
-                                            "conformance member does not match a trait requirement",
-                                            syntax.range(),
-                                        ));
-                                        continue;
-                                    };
-                                    if !seen_requirements.insert(requirement.requirement.clone()) {
-                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                            module_id.clone(),
-                                            DiagnosticCode::ImplMemberConflict,
-                                            "multiple conformance members target the same trait requirement",
-                                            syntax.range(),
-                                        ));
-                                        continue;
-                                    }
-                                    let associated_type_context =
-                                        surface.associated_types.values().map(|r| (r.name.to_string(), r.requirement.clone())).collect();
-                                    let formation_site = TypeFormationSite::trait_member(
-                                        module_id.clone(),
-                                        rule_head.trait_ref.declaration.clone(),
-                                        side,
-                                        rule_head.trait_ref.clone(),
-                                        associated_type_context,
-                                    )
-                                    .with_self_type_override(rule_head.target_template);
-
-                                    let Some(mut signature) = crate::checker::declaration_signature::semantic_signature_for_conformance_syntax_with_site(
-                                        &mut context,
-                                        &callable_owner,
-                                        &rule_head.trait_ref.declaration,
-                                        Some(&rule_head.generic_signature),
-                                        &formation_site,
-                                        syntax,
-                                        side,
-                                    ) else {
-                                        continue;
-                                    };
-                                    signature = crate::impls::normalize_source_signature(
-                                        &mut context,
-                                        &rule_head.trait_ref,
-                                        rule_head.target_template,
-                                        &mut source_associated_type_plan,
-                                        signature,
-                                    );
-                                    let callable = signature.callable.clone();
-                                    conformance_witness_visibilities.insert(callable.clone(), crate::traits::behavior_member_visibility(member));
-                                    let has_body = match member {
-                                        telos_ast::ast::BehaviorMember::Method(method) => method.body.is_executable(),
-                                        telos_ast::ast::BehaviorMember::Getter(getter) => getter.body.is_executable(),
-                                        telos_ast::ast::BehaviorMember::Setter(setter) => setter.body.is_executable(),
-                                        telos_ast::ast::BehaviorMember::Index(index) => index.body.is_executable(),
-                                    };
-                                    if has_body {
-                                        conformance_witness_bodies.insert(callable.clone());
-                                    }
-                                    let definition = crate::impls::EffectiveCallableDefinition {
-                                        callable: callable.clone(),
-                                        origin: crate::impls::CallableDefinitionOrigin::ConformanceWitness(rule_head.impl_id.clone()),
-                                        source_member_index,
-                                        signature: signature.clone(),
-                                        body_provenance: crate::impls::CallableDefinitionBodyProvenance::SourceBody,
-                                        inherent_body_context: None,
-                                    };
-                                    callable_definitions.insert(callable.clone(), definition.clone());
-                                    let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
-                                    callable_signatures.insert(signature.clone());
-                                    let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
-
-                                    rule_requirements.insert(
-                                        requirement.requirement.clone(),
-                                        crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable: candidate_callable },
-                                    );
-                                }
-                                for (requirement, member) in surface.iter() {
-                                    if !rule_requirements.contains_key(requirement) && member.default_present {
                                         rule_requirements.insert(
-                                            requirement.clone(),
-                                            crate::impls::RequirementSelectionTemplate::TraitDefault {
-                                                callable: requirement.source_callable(),
-                                            },
+                                            requirement.requirement.clone(),
+                                            crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable: candidate_callable },
                                         );
                                     }
-                                }
+                                    for (requirement, member) in surface.iter() {
+                                        if !rule_requirements.contains_key(requirement) && member.default_present {
+                                            rule_requirements.insert(
+                                                requirement.clone(),
+                                                crate::impls::RequirementSelectionTemplate::TraitDefault {
+                                                    callable: requirement.source_callable(),
+                                                },
+                                            );
+                                        }
+                                    }
 
-                                let existing_rules = derived_conformance_rules.rules_for_trait(&rule_head.trait_ref.declaration);
-                                if !existing_rules.is_empty() {
-                                    diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                        module_id.clone(),
-                                        DiagnosticCode::DerivedConformanceOverlap,
-                                        format!(
-                                            "overlapping derived conformance rules: multiple derived conformance rules found for trait `{}`",
-                                            rule_head.trait_ref.declaration.name
-                                        ),
-                                        impl_def.range,
-                                    ));
-                                }
+                                    let existing_rules = derived_conformance_rules.rules_for_trait(&rule_head.trait_ref.declaration);
+                                    if !existing_rules.is_empty() {
+                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
+                                            module_id.clone(),
+                                            DiagnosticCode::DerivedConformanceOverlap,
+                                            format!(
+                                                "overlapping derived conformance rules: multiple derived conformance rules found for trait `{}`",
+                                                rule_head.trait_ref.declaration.name
+                                            ),
+                                            impl_def.range,
+                                        ));
+                                    }
 
-                                let rule = crate::derived_conformance::DerivedConformanceRule::new(
-                                    rule_head.impl_id.clone(),
-                                    rule_head.source_module.clone(),
-                                    rule_head.target_parameter,
-                                    rule_head.target_template,
-                                    rule_head.trait_ref.clone(),
-                                    rule_head.generic_signature.clone(),
-                                    source_associated_type_plan,
-                                    requirement_views,
-                                    rule_requirements,
-                                    rule_head.source.clone(),
-                                    context.store,
-                                );
-                                derived_conformance_rules.insert(rule);
-                            }
-                            Err(diagnostics) => {
-                                if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() && module_id.path.to_string().contains("collections.list") {
-                                    eprintln!("conformance rejected {:?}: {:?}", impl_id, diagnostics);
+                                    let rule = crate::derived_conformance::DerivedConformanceRule::new(
+                                        rule_head.head_id.clone(),
+                                        rule_head.impl_id.clone(),
+                                        rule_head.source_module.clone(),
+                                        rule_head.target_parameter,
+                                        rule_head.target_template,
+                                        rule_head.trait_ref.clone(),
+                                        rule_head.generic_signature.clone(),
+                                        source_associated_type_plan,
+                                        requirement_views,
+                                        rule_requirements,
+                                        rule_head.source.clone(),
+                                        context.store,
+                                    );
+                                    derived_conformance_rules.insert(rule);
                                 }
-                                diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics);
                             }
                         }
+                        diags_by_module.entry(module_id.clone()).or_default().extend(context.diagnostics.drain(..));
                         continue;
                     }
                     if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Inherent) {
@@ -7065,16 +7113,16 @@ impl SemanticWorkspaceSession {
             let Some(second_contribution) = conformance_index.get(&second) else {
                 continue;
             };
-            diags_by_module.entry(first.module.clone()).or_default().push(SemanticDiagnostic::error_in(
-                first.module.clone(),
+            diags_by_module.entry(first.source_impl.module.clone()).or_default().push(SemanticDiagnostic::error_in(
+                first.source_impl.module.clone(),
                 DiagnosticCode::ImplConformanceOverlap,
-                format!("conformance heads overlap with `{}`; no specialization precedence is defined", second.module),
+                format!("conformance heads overlap with `{}`; no specialization precedence is defined", second.source_impl.module),
                 first_contribution.source.range,
             ));
-            diags_by_module.entry(second.module.clone()).or_default().push(SemanticDiagnostic::error_in(
-                second.module.clone(),
+            diags_by_module.entry(second.source_impl.module.clone()).or_default().push(SemanticDiagnostic::error_in(
+                second.source_impl.module.clone(),
                 DiagnosticCode::ImplConformanceOverlap,
-                format!("conformance heads overlap with `{}`; no specialization precedence is defined", first.module),
+                format!("conformance heads overlap with `{}`; no specialization precedence is defined", first.source_impl.module),
                 second_contribution.source.range,
             ));
         }
@@ -7351,6 +7399,7 @@ impl SemanticWorkspaceSession {
                                 linked: Some(input.linked.as_ref()),
                                 type_aliases: Some(&type_aliases),
                                 import_products: Some(&input.import_products),
+                                trait_surfaces: Some(&trait_surfaces),
                             },
                         ) {
                             QueryOutcome::Ready(signature) => {
@@ -8307,7 +8356,7 @@ impl SemanticWorkspaceSession {
                         if matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
                             let impl_id = crate::identity::ImplId::new(module_id.clone(), crate::identity::ImplLocalId(stmt_idx as u32));
                             let (contribution_generic_signature, contribution_target_head, trait_decl) =
-                                if let Some(contribution) = conformance_index.get(&impl_id).cloned() {
+                                if let Some(contribution) = conformance_index.iter().find_map(|(_, contribution)| (contribution.impl_id == impl_id).then(|| contribution.clone())) {
                                     if !contribution.is_lookup_eligible() {
                                         continue;
                                     }
@@ -8325,7 +8374,7 @@ impl SemanticWorkspaceSession {
                                 } else {
                                     continue;
                                 };
-                            let Some(trait_surface) = trait_surfaces.get(&trait_decl) else {
+                            let Some(_trait_surface) = trait_surfaces.get(&trait_decl) else {
                                 continue;
                             };
                             let type_params_map = if let Some(sig) = contribution_generic_signature.as_ref() {
@@ -8417,7 +8466,7 @@ impl SemanticWorkspaceSession {
                                         owner_generic_signature: contribution_generic_signature.as_ref(),
                                         receiver_value_override: contribution_target_head,
                                         instance_self_override: None,
-                                        trait_surface: Some(trait_surface),
+                                        trait_surface: None,
                                         store: Arc::make_mut(&mut self.store),
                                         hierarchy: &hierarchy,
                                         resolver: &scoped_resolver,
@@ -8578,6 +8627,7 @@ impl SemanticWorkspaceSession {
                                             linked: Some(input.linked.as_ref()),
                                             type_aliases: Some(&type_aliases),
                                             import_products: Some(&input.import_products),
+                                            trait_surfaces: Some(&trait_surfaces),
                                         },
                                     ) {
                                         QueryOutcome::Ready(signature) => (*signature).clone(),
@@ -8968,7 +9018,7 @@ impl SemanticWorkspaceSession {
                     .cloned(),
             )
             .collect::<BTreeSet<_>>();
-        diagnostic_work_modules.extend(changed_conformance_plans.iter().map(|impl_id| impl_id.module.clone()));
+        diagnostic_work_modules.extend(changed_conformance_plans.iter().map(|head_id| head_id.source_impl.module.clone()));
         let changed_plan_keys = changed_conformance_plans
             .iter()
             .cloned()
@@ -11346,6 +11396,12 @@ fn collect_alias_dependencies(
         TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => {
             collect_alias_dependencies(subject, module, resolver, aliases, dependencies);
         }
+        TypeAnnotationExpr::Existential { trait_ref, .. } => {
+            collect_alias_dependencies(&trait_ref.trait_type, module, resolver, aliases, dependencies);
+            for spec in &trait_ref.associated_specializations {
+                collect_alias_dependencies(&spec.value, module, resolver, aliases, dependencies);
+            }
+        }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
             collect_alias_dependencies(subject, module, resolver, aliases, dependencies);
             collect_alias_dependencies(&trait_ref.trait_type, module, resolver, aliases, dependencies);
@@ -11380,6 +11436,12 @@ fn collect_associated_projection_targets(
                 && let Some(requirement) = surface.associated_type_by_name(name)
             {
                 targets.insert((module.clone(), *name_range), requirement.requirement.clone());
+            }
+        }
+        TypeAnnotationExpr::Existential { trait_ref, .. } => {
+            collect_associated_projection_targets(&trait_ref.trait_type, module, surface, targets);
+            for spec in &trait_ref.associated_specializations {
+                collect_associated_projection_targets(&spec.value, module, surface, targets);
             }
         }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection {
@@ -11645,6 +11707,12 @@ fn collect_type_annotation_declarations(
         }
         TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => {
             collect_type_annotation_declarations(subject, module, resolver, dependencies);
+        }
+        TypeAnnotationExpr::Existential { trait_ref, .. } => {
+            collect_type_annotation_declarations(&trait_ref.trait_type, module, resolver, dependencies);
+            for spec in &trait_ref.associated_specializations {
+                collect_type_annotation_declarations(&spec.value, module, resolver, dependencies);
+            }
         }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
             collect_type_annotation_declarations(subject, module, resolver, dependencies);
@@ -12039,6 +12107,12 @@ fn collect_static_case_signature_dependencies(
         TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => {
             collect_static_case_signature_dependencies(subject, module, resolver, catalogs, dependencies)
         }
+        TypeAnnotationExpr::Existential { trait_ref, .. } => {
+            collect_static_case_signature_dependencies(&trait_ref.trait_type, module, resolver, catalogs, dependencies);
+            for spec in &trait_ref.associated_specializations {
+                collect_static_case_signature_dependencies(&spec.value, module, resolver, catalogs, dependencies);
+            }
+        }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
             collect_static_case_signature_dependencies(subject, module, resolver, catalogs, dependencies);
             collect_static_case_signature_dependencies(&trait_ref.trait_type, module, resolver, catalogs, dependencies);
@@ -12432,6 +12506,12 @@ fn collect_source_member_projection_dependencies(
         }
         TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => {
             collect_source_member_projection_dependencies(subject, module, resolver, members, dependencies);
+        }
+        TypeAnnotationExpr::Existential { trait_ref, .. } => {
+            collect_source_member_projection_dependencies(&trait_ref.trait_type, module, resolver, members, dependencies);
+            for spec in &trait_ref.associated_specializations {
+                collect_source_member_projection_dependencies(&spec.value, module, resolver, members, dependencies);
+            }
         }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
             collect_source_member_projection_dependencies(subject, module, resolver, members, dependencies);
@@ -13464,7 +13544,7 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::VerificationConditions(callable)
         | QueryKey::SourceFormalAttachment(callable)
         | QueryKey::AdvisoryCallable(callable) => Some(callable.module()),
-        QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.module),
+        QueryKey::ConformanceDispatch(head_id) => Some(&head_id.source_impl.module),
         QueryKey::GenericConformance(key) => Some(&key.trait_ref.declaration.module),
         QueryKey::TraitDispatchBucket(bucket) => match &bucket.target_family {
             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
@@ -13613,10 +13693,11 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                     }
                 }
                 Statement::Impl(impl_def) => {
-                    let telos_ast::ast::ImplKind::Conformance { trait_ref, .. } = &impl_def.kind else {
+                    let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind else {
                         continue;
                     };
                     let trait_ranges = resolve_type_reference_targets(module, &source.program, type_resolver);
+                    for trait_ref in trait_refs {
                     let Some(trait_declaration) = trait_ranges
                         .iter()
                         .filter(|(range, _)| range.start >= trait_ref.range.start && range.end <= trait_ref.range.end)
@@ -13646,6 +13727,7 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                             }
                             telos_ast::ast::ImplMember::Delegation(_) | telos_ast::ast::ImplMember::TypeMember(_) => {}
                         }
+                    }
                     }
                 }
                 _ => {}
@@ -14856,7 +14938,7 @@ fn revalidate_conformance_witness_body(
     if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
         return Ok(());
     }
-    let (generic_signature, target_head, trait_declaration) = if let Some(contribution) = sources.conformance_index.get(impl_id) {
+    let (generic_signature, target_head, trait_declaration) = if let Some(contribution) = sources.conformance_index.iter().find_map(|(_, contribution)| (&contribution.impl_id == impl_id).then_some(contribution)) {
         if !contribution.is_lookup_eligible() {
             return Ok(());
         }
@@ -14866,7 +14948,7 @@ fn revalidate_conformance_witness_body(
     } else {
         return Ok(());
     };
-    let Some(trait_surface) = sources.trait_surfaces.get(trait_declaration) else {
+    let Some(_trait_surface) = sources.trait_surfaces.get(trait_declaration) else {
         return Ok(());
     };
     let Some(signature) = callable_signatures.get(callable).cloned() else {
@@ -14910,7 +14992,7 @@ fn revalidate_conformance_witness_body(
             owner_generic_signature: generic_signature,
             receiver_value_override: Some(target_head),
             instance_self_override: None,
-            trait_surface: Some(trait_surface),
+            trait_surface: None,
             store,
             hierarchy,
             resolver: &scoped_resolver,
@@ -15496,18 +15578,18 @@ fn publish_conformance_witness_plans(
     conformance_witness_plans: &mut crate::impls::ConformanceWitnessPlans,
     conformance_witness_bodies: &BTreeSet<CallableId>,
     conformance_witness_visibilities: &BTreeMap<CallableId, crate::surface::MemberVisibility>,
-    conformance_invalid_witnesses: &BTreeMap<crate::identity::ImplId, BTreeSet<crate::traits::TraitRequirementId>>,
-    conformance_invalid_members: &BTreeSet<crate::identity::ImplId>,
-    conformance_associated_type_plans: &BTreeMap<crate::identity::ImplId, crate::impls::ConformanceAssociatedTypePlan>,
+    conformance_invalid_witnesses: &BTreeMap<crate::identity::ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>>,
+    conformance_invalid_members: &BTreeSet<crate::identity::ConformanceHeadId>,
+    conformance_associated_type_plans: &BTreeMap<crate::identity::ConformanceHeadId, crate::impls::ConformanceAssociatedTypePlan>,
     data_semantics: &DataSemanticTable,
     trait_surfaces: &TraitSurfaceTable,
     diags_by_module: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
     emit_incomplete_diagnostics: bool,
     diagnostic_work_modules: &BTreeSet<ModuleId>,
-) -> Result<BTreeSet<crate::identity::ImplId>, QueryOutcome<()>> {
+) -> Result<BTreeSet<crate::identity::ConformanceHeadId>, QueryOutcome<()>> {
     let mut changed_plans = BTreeSet::new();
     for (impl_id, contribution) in conformance_index.iter() {
-        if !rebuild_impls.contains(impl_id) {
+        if !rebuild_impls.contains(&impl_id.source_impl) {
             continue;
         }
         if !contribution.is_lookup_eligible() {
@@ -15716,7 +15798,7 @@ fn publish_conformance_witness_plans(
             conformance_associated_type_plans
                 .get(impl_id)
                 .cloned()
-                .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(impl_id.clone(), store)),
+                .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(impl_id.source_impl.clone(), store)),
             conformance_index,
             trait_surfaces,
             conformance_associated_type_plans,

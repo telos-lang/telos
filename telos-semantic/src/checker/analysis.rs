@@ -5,7 +5,7 @@ use crate::checker::causal::CausalInvalidity;
 use crate::checker::incident::InternalSemanticIncident;
 use crate::diagnostic::SemanticDiagnostic;
 use crate::identity::{
-    AnalysisIncidentId, BindingId, CallResolutionId, CallableId, CallableParameterId, DiagnosticCauseId, ExplanationId, ExpressionId, FieldId, ImplId,
+    AnalysisIncidentId, BindingId, CallResolutionId, CallableId, CallableParameterId, DiagnosticCauseId, ExplanationId, ExpressionId, FieldId,
     SourceOwner,
 };
 use crate::types::denotation::SemanticDenotation;
@@ -624,7 +624,7 @@ pub enum SemanticDependency {
     FieldSignature(FieldId),
     DeclarationSurface(DeclarationId),
     TraitSurface(DeclarationId),
-    ConformanceDispatch(ImplId),
+    ConformanceDispatch(crate::identity::ConformanceHeadId),
     TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey),
     /// Context-independent exact proof state for one canonical proposition.
     /// Contextual assumed/derived results remain embedded in their owner.
@@ -766,6 +766,8 @@ pub struct CallableAnalysis {
     pub sequence_literals: Arc<SequenceLiteralResolutionIndex>,
     /// Certified type-test membership products consumed by core lowering.
     pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
+    /// Checked conversions into `any Tr`, keyed by the converted value's range.
+    pub existential_coercions: Arc<crate::checker::existential_coercion::ExistentialCoercionIndex>,
     /// Statements the checker proved unreachable in every pass and therefore never
     /// analyzed. Core lowering consumes these so it does not demand lowering facts
     /// for code that cannot execute. Source-only: not serialized into artifacts.
@@ -1141,6 +1143,7 @@ mod callable_analysis_table_tests {
             positional_expansions: Arc::new(super::PositionalExpansionIterationResolutionIndex::new()),
             known_invalid_positional_expansions: Arc::new(super::KnownInvalidPositionalExpansionIndex::new()),
             type_tests: Arc::new(crate::checker::type_test::TypeTestAnalysisIndex::new()),
+            existential_coercions: Arc::new(crate::checker::existential_coercion::ExistentialCoercionIndex::new()),
             unreachable_statements: Arc::new(Default::default()),
             proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
             sequence_literals: Arc::new(SequenceLiteralResolutionIndex::new()),

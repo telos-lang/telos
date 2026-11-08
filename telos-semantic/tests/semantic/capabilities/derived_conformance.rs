@@ -164,9 +164,9 @@ impl Owner for Carrier {
     else {
         panic!("expected direct exact prerequisite evidence");
     };
-    assert_eq!(selected_gate.source_impl, exact_int_gate[0].impl_id);
-    assert_ne!(selected_gate.source_impl, wrong_target_gate[0].impl_id);
-    assert_ne!(selected_gate.source_impl, wrong_trait_gate[0].impl_id);
+    assert_eq!(selected_gate.source_head, exact_int_gate[0].head_id);
+    assert_ne!(selected_gate.source_head, wrong_target_gate[0].head_id);
+    assert_ne!(selected_gate.source_head, wrong_trait_gate[0].head_id);
     assert!(!header_proofs.contains_key(&telos_semantic::generic_evidence::GenericConformanceKey::new(
         TypeTerm::Canonical(box_float),
         expected_key.trait_ref.clone(),

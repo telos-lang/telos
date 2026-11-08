@@ -197,7 +197,7 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         | Q::AssociatedSurface(declaration)
         | Q::StaticDefinition(declaration) => &declaration.module,
         Q::CheckedStaticBody(body) => &body.0.module,
-        Q::ConformanceDispatch(implementation) => &implementation.module,
+        Q::ConformanceDispatch(head) => &head.source_impl.module,
         Q::CallableDefinition(callable)
         | Q::CallableSignature(callable)
         | Q::CallableBody(callable)

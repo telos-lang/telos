@@ -632,6 +632,9 @@ pub struct TrackingTypeHierarchy<'a> {
     inner: &'a dyn TypeHierarchy,
     declarations: &'a DeclarationTypeTable,
     dependencies: SharedSemanticDependencies,
+    /// Trait and conformance products for existential relations, attached
+    /// together with the checker's conformance view.
+    authority: Option<crate::types::relation::TraitAuthority<'a>>,
 }
 
 impl<'a> TrackingTypeHierarchy<'a> {
@@ -640,7 +643,13 @@ impl<'a> TrackingTypeHierarchy<'a> {
             inner,
             declarations,
             dependencies,
+            authority: None,
         }
+    }
+
+    fn with_authority(mut self, authority: Option<crate::types::relation::TraitAuthority<'a>>) -> Self {
+        self.authority = authority;
+        self
     }
 
     pub(crate) fn inner(&self) -> &'a dyn TypeHierarchy {
@@ -679,6 +688,10 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
         self.inner
             .supertype_template(declaration)
             .or_else(|| self.declarations.supertype_template(declaration))
+    }
+
+    fn trait_authority(&self) -> Option<crate::types::relation::TraitAuthority<'_>> {
+        self.authority.or_else(|| self.inner.trait_authority())
     }
 }
 
@@ -807,6 +820,8 @@ pub struct CheckingContext<'a> {
     pub known_invalid_positional_expansions: crate::checker::analysis::KnownInvalidPositionalExpansionIndex,
     /// Checked type-test products consumed by flow refinement and core lowering.
     pub type_tests: crate::checker::type_test::TypeTestAnalysisIndex,
+    /// Checked conversions into `any Tr`, keyed by the converted value's range.
+    pub existential_coercions: crate::checker::existential_coercion::ExistentialCoercionIndex,
     /// Statement ranges the checker analyzed in some pass.
     pub(crate) reached_statements: std::collections::BTreeSet<SourceRange>,
     /// Statement ranges the checker skipped because control flow cannot reach them.
@@ -829,6 +844,9 @@ pub struct CheckingContext<'a> {
     resolved_conditional_capabilities: BTreeMap<ExpressionId, crate::dispatch::ConditionalSelectedCallCapability>,
     resolved_trait_dispatches: BTreeMap<ExpressionId, crate::trait_dispatch::TraitDispatchSite>,
     resolved_trait_dispatch_candidates: BTreeMap<ExpressionId, Box<[crate::trait_dispatch::TraitEvidencedMemberCandidate]>>,
+    /// Requirements of an ambiguous send resolved through generic bounds or
+    /// abstract `Self`, where no exact conformance evidence exists to report.
+    ambiguous_trait_requirements: BTreeMap<ExpressionId, Box<[crate::traits::TraitRequirementId]>>,
     call_dependency_frames: Vec<CallDependencyFrame>,
     pub flow_graph: Option<std::sync::Arc<crate::checker::flow::graph::FlowGraph>>,
     pub dependencies: BTreeSet<CallableId>,
@@ -856,6 +874,14 @@ pub struct CheckingContext<'a> {
     /// deliberately separate from ordinary declaration dispatch surfaces.
     pub trait_surface: Option<&'a crate::traits::TraitSurface>,
     pub conformance_semantics: Option<&'a crate::trait_dispatch::ConformanceSemanticView<'a>>,
+    /// Owned copy of the visible trait surfaces, built on first use so that
+    /// annotation formation can check `any Tr` dispatchability.
+    trait_surface_handle: std::cell::OnceCell<Arc<crate::traits::TraitSurfaceTable>>,
+    /// Trait surfaces consulted by existential formation in this context.
+    surface_reads: crate::types::annotation::SurfaceReadSink,
+    /// Trait surfaces published before conformance views exist, as when
+    /// declaration signatures are formed.
+    trait_surface_table: Option<&'a crate::traits::TraitSurfaceTable>,
     pub dispatch: DispatchAccess<'a>,
     pub generic_evidence: crate::generic_evidence::GenericEvidenceEnvironment,
     pub ambient_constraints: Vec<crate::types::parameter::GenericConstraint>,
@@ -1000,6 +1026,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
@@ -1020,6 +1047,7 @@ impl<'a> CheckingContext<'a> {
             resolved_conditional_capabilities: BTreeMap::new(),
             resolved_trait_dispatches: BTreeMap::new(),
             resolved_trait_dispatch_candidates: BTreeMap::new(),
+            ambiguous_trait_requirements: BTreeMap::new(),
             call_dependency_frames: Vec::new(),
             flow_graph: None,
             dependencies: BTreeSet::new(),
@@ -1038,6 +1066,9 @@ impl<'a> CheckingContext<'a> {
             associated_table: None,
             trait_surface: None,
             conformance_semantics: None,
+            trait_surface_handle: Default::default(),
+            surface_reads: Default::default(),
+            trait_surface_table: None,
             dispatch: DispatchAccess::Owned(dispatch),
             generic_evidence: crate::generic_evidence::GenericEvidenceEnvironment::empty(),
             ambient_constraints: Vec::new(),
@@ -1131,6 +1162,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
@@ -1151,6 +1183,7 @@ impl<'a> CheckingContext<'a> {
             resolved_conditional_capabilities: BTreeMap::new(),
             resolved_trait_dispatches: BTreeMap::new(),
             resolved_trait_dispatch_candidates: BTreeMap::new(),
+            ambiguous_trait_requirements: BTreeMap::new(),
             call_dependency_frames: Vec::new(),
             flow_graph: None,
             dependencies: BTreeSet::new(),
@@ -1169,6 +1202,9 @@ impl<'a> CheckingContext<'a> {
             associated_table: None,
             trait_surface: None,
             conformance_semantics: None,
+            trait_surface_handle: Default::default(),
+            surface_reads: Default::default(),
+            trait_surface_table: None,
             dispatch: DispatchAccess::Borrowed(dispatch),
             generic_evidence: crate::generic_evidence::GenericEvidenceEnvironment::empty(),
             ambient_constraints: Vec::new(),
@@ -1194,7 +1230,7 @@ impl<'a> CheckingContext<'a> {
     pub fn with_resolver<'b>(&'b mut self, resolver: &'b dyn TypeResolver) -> CheckingContext<'b> {
         CheckingContext {
             store: self.store,
-            hierarchy: TrackingTypeHierarchy::new(self.hierarchy.inner, self.declarations, self.semantic_dependencies.clone()),
+            hierarchy: TrackingTypeHierarchy::new(self.hierarchy.inner, self.declarations, self.semantic_dependencies.clone()).with_authority(self.hierarchy.authority),
             resolver: self.resolver.with_inner(resolver),
             declarations: self.declarations,
             current_module: self.current_module.clone(),
@@ -1241,6 +1277,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: self.positional_expansions.clone(),
             known_invalid_positional_expansions: self.known_invalid_positional_expansions.clone(),
             type_tests: self.type_tests.clone(),
+            existential_coercions: self.existential_coercions.clone(),
             reached_statements: self.reached_statements.clone(),
             skipped_unreachable_statements: self.skipped_unreachable_statements.clone(),
             sequence_literals: self.sequence_literals.clone(),
@@ -1261,6 +1298,7 @@ impl<'a> CheckingContext<'a> {
             resolved_conditional_capabilities: self.resolved_conditional_capabilities.clone(),
             resolved_trait_dispatches: self.resolved_trait_dispatches.clone(),
             resolved_trait_dispatch_candidates: self.resolved_trait_dispatch_candidates.clone(),
+            ambiguous_trait_requirements: self.ambiguous_trait_requirements.clone(),
             call_dependency_frames: self.call_dependency_frames.clone(),
             flow_graph: self.flow_graph.clone(),
             dependencies: self.dependencies.clone(),
@@ -1279,6 +1317,9 @@ impl<'a> CheckingContext<'a> {
             associated_table: self.associated_table,
             trait_surface: self.trait_surface,
             conformance_semantics: self.conformance_semantics,
+            trait_surface_handle: Default::default(),
+            surface_reads: self.surface_reads.clone(),
+            trait_surface_table: self.trait_surface_table,
             dispatch: DispatchAccess::Borrowed(self.dispatch.get()),
             generic_evidence: self.generic_evidence.clone(),
             ambient_constraints: self.ambient_constraints.clone(),
@@ -2165,6 +2206,21 @@ impl<'a> CheckingContext<'a> {
             .map(Box::as_ref)
     }
 
+    /// Requirements recorded for an ambiguous generic or abstract trait send
+    /// at the current expression.
+    pub(crate) fn ambiguous_trait_requirements_for_current_expression(&self) -> Option<&[crate::traits::TraitRequirementId]> {
+        self.current_expression_id()
+            .and_then(|id| self.ambiguous_trait_requirements.get(&id))
+            .map(Box::as_ref)
+    }
+
+    fn record_ambiguous_trait_requirements<'m>(&mut self, members: impl IntoIterator<Item = &'m crate::traits::TraitSurfaceMember>) {
+        if let Some(expression) = self.current_expression_id() {
+            let requirements = members.into_iter().map(|member| member.requirement.clone()).collect();
+            self.ambiguous_trait_requirements.insert(expression, requirements);
+        }
+    }
+
     pub fn resolved_callable_for_current_expression(&self) -> Option<CallableId> {
         self.current_expression_id().and_then(|id| self.resolved_callables.get(&id).cloned())
     }
@@ -2411,10 +2467,31 @@ impl<'a> CheckingContext<'a> {
         } else {
             TypeFormationSite::module(self.current_module.clone())
         };
+        if let (Some(crate::identity::CallableOwnerId::Conformance(impl_id)), Some(view)) =
+            (self.current_callable.as_ref().map(|callable| &callable.owner), self.conformance_semantics)
+        {
+            let contexts = view.conformance_index.iter()
+                .filter(|(head_id, _)| &head_id.source_impl == impl_id)
+                .map(|(_, contribution)| (&contribution.trait_ref, contribution.target_head))
+                .chain(view.derived_conformance_rules.iter().filter(|rule| &rule.impl_id == impl_id).map(|rule| (&rule.trait_ref, rule.target_template)))
+                .filter_map(|(trait_ref, target)| {
+                    let surface = view.trait_surfaces.get(&trait_ref.declaration)?;
+                    Some((crate::types::annotation::AssociatedTypeFormationContext {
+                        trait_ref: trait_ref.clone(),
+                        associated_types: surface.associated_types.values()
+                            .map(|requirement| (requirement.name.to_string(), requirement.requirement.clone()))
+                            .collect(),
+                    }, target))
+                }).collect::<Vec<_>>();
+            if let Some((_, target)) = contexts.first() {
+                site = site.with_self_type_override(*target)
+                    .with_associated_type_contexts(contexts.into_iter().map(|(context, _)| context).collect());
+            }
+        }
         if let Some(self_type) = self.instance_self_override {
             site = site.with_self_type_override(self_type);
         }
-        site = site.with_type_level_binding_overrides(&self.type_level_binding_overrides);
+        site = self.site_with_trait_surfaces(site.with_type_level_binding_overrides(&self.type_level_binding_overrides));
         let mut knowledge = crate::types::annotation::resolve_type_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
         if let Some(ty) = knowledge.ty() {
             let normalized = self.normalize_static_type_applications_deep(ty);
@@ -2462,6 +2539,22 @@ impl<'a> CheckingContext<'a> {
     /// Type-form expressions may denote constructors or lambdas. Their value
     /// descriptor type is assigned by the expression checker after this exact
     /// formation outcome is returned.
+    /// Gives a formation site the trait surfaces this context can see, so
+    /// `any Tr` formation checks dispatchability. The owned copy is built once
+    /// per context, on first use.
+    pub(crate) fn site_with_trait_surfaces(&self, site: TypeFormationSite) -> TypeFormationSite {
+        if site.trait_surfaces.is_some() {
+            return site;
+        }
+        let table = self.conformance_semantics.map(|view| view.trait_surfaces).or(self.trait_surface_table);
+        match table {
+            Some(table) => site
+                .with_trait_surfaces(self.trait_surface_handle.get_or_init(|| Arc::new(table.clone())).clone())
+                .with_surface_reads(self.surface_reads.clone()),
+            None => site,
+        }
+    }
+
     pub fn resolve_type_form(
         &mut self,
         resolver: &dyn TypeResolver,
@@ -2469,7 +2562,7 @@ impl<'a> CheckingContext<'a> {
         annotation: &telos_ast::ast::TypeAnnotation,
     ) -> (TypeFormResolution, crate::checker::causal::CausalInvalidity) {
         let mut diagnostics = Vec::new();
-        let site = site.clone().with_type_level_binding_overrides(&self.type_level_binding_overrides);
+        let site = self.site_with_trait_surfaces(site.clone().with_type_level_binding_overrides(&self.type_level_binding_overrides));
         let mut resolution = crate::types::annotation::resolve_type_form(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
         if let TypeFormResolution::Ready(ty) = resolution {
             let normalized = self.normalize_static_type_applications_deep(ty);
@@ -2858,13 +2951,23 @@ impl<'a> CheckingContext<'a> {
         } else { None };
         let expected = expected_norm.as_ref().unwrap_or(expected);
 
-        let outcome = match (actual.ty(), expected.ty()) {
+        let mut outcome = match (actual.ty(), expected.ty()) {
             (Some(actual_ty), Some(expected_ty)) if self.lexical_types_equivalent(actual_ty, expected_ty) => RelationOutcome::proven(()),
             _ => self
                 .control
                 .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation)),
         };
+        if !outcome.is_proven() {
+            if let (Some(actual_ty), Some(expected_ty)) = (actual.ty(), expected.ty()) {
+                if self.check_lexical_existential_pack(actual_ty, expected_ty) {
+                    outcome = RelationOutcome::proven(());
+                }
+            }
+        }
         let explanation = expected.ty().map(|expected_ty| self.record_type_relation(actual, expected_ty, &outcome, range));
+        if let (true, Some(actual_ty), Some(expected_ty)) = (outcome.is_proven(), actual.ty(), expected.ty()) {
+            self.record_existential_coercion(actual_ty, expected_ty, range);
+        }
         self.apply_relation_outcome(outcome, code, message, range, None, explanation)
     }
 
@@ -2882,13 +2985,11 @@ impl<'a> CheckingContext<'a> {
             if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
         } else { None };
         let actual = actual_norm.as_ref().unwrap_or(actual);
-        let outcome = if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
-            RelationOutcome::proven(())
-        } else {
-            self.control
-                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
-        };
+        let outcome = self.check_knowledge_against_type(actual, expected);
         let explanation = Some(self.record_type_relation(actual, expected, &outcome, range));
+        if let (true, Some(actual_ty)) = (outcome.is_proven(), actual.ty()) {
+            self.record_existential_coercion(actual_ty, expected, range);
+        }
         self.apply_relation_outcome(outcome, code, message, range, None, explanation)
     }
 
@@ -2904,8 +3005,20 @@ impl<'a> CheckingContext<'a> {
         if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
             RelationOutcome::proven(())
         } else {
-            self.control
-                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
+            let outcome = self
+                .control
+                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+            if outcome.is_proven() {
+                outcome
+            } else if let Some(actual_ty) = actual.ty() {
+                if self.check_lexical_existential_pack(actual_ty, expected) {
+                    RelationOutcome::proven(())
+                } else {
+                    outcome
+                }
+            } else {
+                outcome
+            }
         }
     }
 
@@ -2918,13 +3031,17 @@ impl<'a> CheckingContext<'a> {
         range: SourceRange,
         owner: ExpressionId,
     ) -> RelationApplication {
-        let outcome = if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
-            RelationOutcome::proven(())
-        } else {
-            self.control
-                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
-        };
+        let expected = self.normalize_static_type_applications_deep(expected);
+        let actual_norm = if let Some(ty) = actual.ty() {
+            let norm = self.normalize_static_type_applications_deep(ty);
+            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
+        } else { None };
+        let actual = actual_norm.as_ref().unwrap_or(actual);
+        let outcome = self.check_knowledge_against_type(actual, expected);
         let explanation = Some(self.record_type_relation(actual, expected, &outcome, range));
+        if let (true, Some(actual_ty)) = (outcome.is_proven(), actual.ty()) {
+            self.record_existential_coercion(actual_ty, expected, range);
+        }
         let application = self.apply_relation_outcome(outcome, code, message, range, Some(owner), explanation);
         if let Some(cause) = application.cause {
             self.expression_owned_causes.entry(owner).or_insert(cause);
@@ -3515,7 +3632,11 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub(crate) fn semantic_dependencies_snapshot(&self) -> BTreeSet<SemanticDependency> {
-        self.semantic_dependencies.borrow().clone()
+        let mut dependencies = self.semantic_dependencies.borrow().clone();
+        // Formation of `any Tr` consults the surface of `Tr`, so the checked
+        // product depends on it, whether or not the form was accepted.
+        dependencies.extend(self.surface_reads.snapshot().into_iter().map(SemanticDependency::TraitSurface));
+        dependencies
     }
 
     /// Returns exact owner queries selected while their products were not yet
@@ -3577,8 +3698,21 @@ impl<'a> CheckingContext<'a> {
         self.data_table = Some(data_table);
     }
 
+    /// Supplies published trait surfaces for contexts that run before a
+    /// conformance view exists.
+    pub fn attach_trait_surface_table(&mut self, table: &'a crate::traits::TraitSurfaceTable) {
+        self.trait_surface_table = Some(table);
+    }
+
     pub fn attach_conformance_semantics(&mut self, view: &'a crate::trait_dispatch::ConformanceSemanticView<'a>) {
         self.conformance_semantics = Some(view);
+        self.hierarchy.authority = Some(crate::types::relation::TraitAuthority {
+            conformance_index: view.conformance_index,
+            witness_plans: view.witness_plans,
+            trait_surfaces: view.trait_surfaces,
+            derived_rules: view.derived_conformance_rules,
+            declarations: self.declarations,
+        });
     }
 
     /// Reads data metadata while recording the data-declaration dependency.
@@ -3751,7 +3885,7 @@ impl<'a> CheckingContext<'a> {
             ));
             match &binding.source {
                 crate::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-                    self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(evidence.source_impl.clone()));
+                    self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(evidence.source_head.clone()));
                 }
                 crate::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
                     self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
@@ -3775,14 +3909,14 @@ impl<'a> CheckingContext<'a> {
         match &evidence.origin {
             crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => {
                 self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(
-                    exact_source.source_impl.clone(),
+                    exact_source.source_head.clone(),
                 ));
                 self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                     exact_source.exact_trait_ref.declaration.clone(),
                 ));
             }
             crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, exact_trait_ref, .. } => {
-                self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(rule.impl_id.clone()));
+                self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(rule.head_id.clone()));
                 self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(exact_trait_ref.declaration.clone()));
             }
         }
@@ -3790,7 +3924,7 @@ impl<'a> CheckingContext<'a> {
             if let crate::generic_evidence::NestedGenericEvidence::Conformance(nested) = nested {
                 match nested {
                     crate::generic_evidence::GenericConformanceEvidence::Exact(evidence) => {
-                        self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(evidence.source_impl.clone()));
+                        self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(evidence.source_head.clone()));
                         self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                             evidence.exact_trait_ref.declaration.clone(),
                         ));
@@ -3824,7 +3958,7 @@ impl<'a> CheckingContext<'a> {
                 ));
                 match &selection.evidence {
                     crate::generic_evidence::GenericConformanceEvidence::Exact(evidence) => {
-                        self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(evidence.source_impl.clone()));
+                        self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConformanceDispatch(evidence.source_head.clone()));
                     }
                     crate::generic_evidence::GenericConformanceEvidence::Derived(evidence) => self.record_derived_conformance_dependencies(evidence),
                     crate::generic_evidence::GenericConformanceEvidence::Assumed(evidence) => {
@@ -4059,11 +4193,36 @@ impl<'a> CheckingContext<'a> {
         {
             return None;
         }
-        let Some(member) = surface.get_by_selector(selector, DispatchSide::Instance) else {
+        let mut members = surface.members_for_selector(selector, DispatchSide::Instance);
+        let Some(member) = members.next() else {
             return Some(ResolvedDispatchResult::Missing {
                 visited_owners: Box::new([surface.declaration.clone()]),
             });
         };
+        // Several requirements with one selector (from distinct supertraits),
+        // or one requirement with several application contracts, cannot be
+        // chosen between by an unqualified send on abstract `Self`.
+        let others = members.collect::<Vec<_>>();
+        if !others.is_empty() || member.origin.has_multiple_applications() {
+            self.record_ambiguous_trait_requirements(std::iter::once(member).chain(others.iter().copied()));
+            let ambiguous = std::iter::once(member)
+                .chain(others)
+                .flat_map(|member| member.contracts().map(move |signature| (member, signature)))
+                .map(|(member, signature)| ResolvedDispatch {
+                    callable: member.callable.clone(),
+                    signature: crate::checker::declaration_signature::project_semantic_signature(signature),
+                    visibility: member.visibility,
+                    access_denied: false,
+                    specialization: None,
+                    conditional: None,
+                    conditional_capability: None,
+                    trait_dispatch: None,
+                    abstract_contract: true,
+                    visited_owners: Box::new([surface.declaration.clone()]),
+                })
+                .collect();
+            return Some(ResolvedDispatchResult::Ambiguous(ambiguous));
+        }
         let signature = crate::checker::declaration_signature::project_semantic_signature(&member.signature);
         self.dependencies.insert(member.callable.clone());
         self.record_semantic_dependency(SemanticDependency::TraitSurface(surface.declaration.clone()));
@@ -4092,7 +4251,17 @@ impl<'a> CheckingContext<'a> {
 
     fn resolve_assumed_trait_target(&mut self, receiver: TypeId, selector: &Selector, side: DispatchSide) -> Option<ResolvedDispatchResult> {
         let mut assumed_candidates = Vec::new();
-        for key in self.generic_evidence.conformances().keys() {
+        // An existential receiver carries evidence for its own trait: it acts as
+        // an assumed `any Tr |= Tr`, whose elaborated surface already includes
+        // inherited requirements, so ambiguity rules match bounded receivers.
+        let existential_key = match self.store.get(receiver) {
+            crate::types::store::TypeData::Existential { trait_ref, .. } => Some(crate::generic_evidence::GenericConformanceKey::new(
+                crate::types::parameter::TypeTerm::Canonical(receiver),
+                trait_ref.clone(),
+            )),
+            _ => None,
+        };
+        for key in self.generic_evidence.conformances().keys().chain(existential_key.as_ref()) {
             let subject_matches = match &key.subject {
                 crate::types::parameter::TypeTerm::Canonical(ty) => *ty == receiver,
                 crate::types::parameter::TypeTerm::SelfType(st) => {
@@ -4103,15 +4272,12 @@ impl<'a> CheckingContext<'a> {
             if subject_matches {
                 if let Some(view) = self.conformance_semantics {
                     if let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) {
-                        if let Some(member) = surface.get_by_selector(selector, side) {
-                            assumed_candidates.push((key.clone(), member.clone(), surface.clone()));
-                        }
+                        push_assumed_trait_candidates(&mut assumed_candidates, key, surface, selector, side);
                     }
                 } else if let Some(surface) = self.trait_surface {
                     if surface.declaration == key.trait_ref.declaration {
-                        if let Some(member) = surface.get_by_selector(selector, side) {
-                            assumed_candidates.push((key.clone(), member.clone(), std::sync::Arc::new((*surface).clone())));
-                        }
+                        let surface = std::sync::Arc::new((*surface).clone());
+                        push_assumed_trait_candidates(&mut assumed_candidates, key, &surface, selector, side);
                     }
                 }
             }
@@ -4120,6 +4286,21 @@ impl<'a> CheckingContext<'a> {
         if assumed_candidates.is_empty() {
             return None;
         }
+        // Bounds `T |= Child` and `T |= Parent` both expose `Parent`'s
+        // requirement with one contract; coherence makes them the same
+        // obligation. Keep the bound that owns the requirement directly.
+        assumed_candidates.sort_by_key(|(key, member, _)| key.trait_ref.declaration != member.requirement.owner);
+        let mut seen = Vec::<(crate::traits::TraitRequirementId, crate::traits::TraitRef)>::new();
+        let store = &mut *self.store;
+        assumed_candidates.retain(|(key, member, surface)| {
+            let identity = (member.requirement.clone(), assumed_requirement_application(store, key, member, surface));
+            if seen.contains(&identity) {
+                false
+            } else {
+                seen.push(identity);
+                true
+            }
+        });
 
         if assumed_candidates.len() == 1 {
             let (conformance_key, mut member, surface) = assumed_candidates.remove(0);
@@ -4162,14 +4343,20 @@ impl<'a> CheckingContext<'a> {
             self.record_semantic_dependency(SemanticDependency::TraitSurface(surface.declaration.clone()));
             if let Some(expression) = self.current_expression_id() {
                 self.resolved_callables.insert(expression, callable.clone());
-                self.resolved_trait_dispatches.insert(
-                    expression,
+                let site = if existential_key.as_ref() == Some(&conformance_key) {
+                    crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
+                        trait_ref: conformance_key.trait_ref.clone(),
+                        requirement: member.requirement.clone(),
+                        signature: member.signature.clone(),
+                    })
+                } else {
                     crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
                         conformance: conformance_key,
                         requirement: member.requirement.clone(),
                         signature: member.signature.clone(),
-                    }),
-                );
+                    })
+                };
+                self.resolved_trait_dispatches.insert(expression, site);
             }
             Some(ResolvedDispatchResult::Found(Box::new(self.authorize_dispatch(ResolvedDispatch {
                 callable,
@@ -4184,6 +4371,7 @@ impl<'a> CheckingContext<'a> {
                 visited_owners: vec![].into_boxed_slice(),
             }))))
         } else {
+            self.record_ambiguous_trait_requirements(assumed_candidates.iter().map(|(_, member, _)| member));
             let ambiguous = assumed_candidates
                 .into_iter()
                 .map(|(_, member, _)| ResolvedDispatch {
@@ -4251,7 +4439,7 @@ impl<'a> CheckingContext<'a> {
                 self.apply_inferred_trait_default_signature(&mut selection, &callable);
                 let signature = crate::checker::declaration_signature::project_semantic_signature(&selection.signature);
                 self.dependencies.insert(callable.clone());
-                self.record_semantic_dependency(SemanticDependency::ConformanceDispatch(selection.source_impl.clone()));
+                self.record_semantic_dependency(SemanticDependency::ConformanceDispatch(selection.source_head.clone()));
                 self.record_semantic_dependency(SemanticDependency::TraitSurface(selection.requirement.owner.clone()));
                 if let crate::generic_evidence::GenericConformanceEvidence::Derived(evidence) = &selection.evidence {
                     self.record_derived_conformance_dependencies(evidence);
@@ -4575,7 +4763,7 @@ impl<'a> CheckingContext<'a> {
                             self.apply_inferred_trait_default_signature(&mut selection, &callable);
                             let signature = crate::checker::declaration_signature::project_semantic_signature(&selection.signature);
                             self.dependencies.insert(callable.clone());
-                            self.record_semantic_dependency(SemanticDependency::ConformanceDispatch(selection.source_impl.clone()));
+                            self.record_semantic_dependency(SemanticDependency::ConformanceDispatch(selection.source_head.clone()));
                             self.record_semantic_dependency(SemanticDependency::TraitSurface(selection.requirement.owner.clone()));
                             if let crate::generic_evidence::GenericConformanceEvidence::Derived(evidence) = &selection.evidence {
                                 self.record_derived_conformance_dependencies(evidence);
@@ -5009,6 +5197,7 @@ impl<'a> CheckingContext<'a> {
             positional_expansions: std::sync::Arc::new(self.positional_expansions),
             known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
             type_tests: std::sync::Arc::new(self.type_tests),
+            existential_coercions: std::sync::Arc::new(self.existential_coercions),
             unreachable_statements: std::sync::Arc::new(self.skipped_unreachable_statements.difference(&self.reached_statements).copied().collect()),
             proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
@@ -5687,4 +5876,63 @@ fn receiver_specialization_terminal(failure: ReceiverSpecializationFailure) -> c
         ReceiverSpecializationFailure::BudgetExceeded(report) => TraitDispatchTerminal::BudgetExceeded(report),
         other => TraitDispatchTerminal::InternalFailure(format!("conditional candidate owner specialization failed: {other:?}").into_boxed_str()),
     }
+}
+
+/// Collects the assumed-dispatch candidates one generic conformance bound
+/// offers for `selector`.
+///
+/// Every requirement with the selector is a candidate, and a requirement
+/// inherited through several distinct applications of one generic parent
+/// contributes one candidate per application contract. More than one
+/// candidate makes the unqualified send ambiguous; no candidate is preferred
+/// by declaration or closure order.
+fn push_assumed_trait_candidates(
+    candidates: &mut Vec<(
+        crate::generic_evidence::GenericConformanceKey,
+        crate::traits::TraitSurfaceMember,
+        std::sync::Arc<crate::traits::TraitSurface>,
+    )>,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    surface: &std::sync::Arc<crate::traits::TraitSurface>,
+    selector: &Selector,
+    side: DispatchSide,
+) {
+    for member in surface.members_for_selector(selector, side) {
+        match member.origin.inherited().filter(|origin| !origin.additional.is_empty()) {
+            Some(origin) => {
+                let applications = std::iter::once((&origin.application, &member.signature))
+                    .chain(origin.additional.iter().map(|contract| (&contract.application, &contract.signature)));
+                for (application, signature) in applications {
+                    let mut candidate = member.with_contract(signature.clone());
+                    candidate.origin = crate::traits::TraitRequirementOrigin::Inherited(Box::new(crate::traits::InheritedRequirementOrigin {
+                        application: application.clone(),
+                        additional: Box::new([]),
+                    }));
+                    candidates.push((key.clone(), candidate, surface.clone()));
+                }
+            }
+            None => candidates.push((key.clone(), member.clone(), surface.clone())),
+        }
+    }
+}
+
+/// Returns the exact trait application whose requirement an assumed candidate
+/// invokes: the bound itself for a declared requirement, or the inherited
+/// application with the bound's arguments substituted.
+fn assumed_requirement_application(
+    store: &mut crate::types::store::TypeStore,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    member: &crate::traits::TraitSurfaceMember,
+    surface: &crate::traits::TraitSurface,
+) -> crate::traits::TraitRef {
+    let Some(origin) = member.origin.inherited() else {
+        return key.trait_ref.clone();
+    };
+    let mut substitution = crate::types::substitution::TypeSubstitution::new();
+    if let Some(signature) = &surface.generic_signature {
+        for (&parameter, &argument) in signature.parameters.iter().zip(key.trait_ref.arguments.iter()) {
+            substitution.bind(parameter, argument);
+        }
+    }
+    crate::generic_evidence::substitute_trait_ref(&origin.application, &substitution, store)
 }

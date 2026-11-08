@@ -296,12 +296,12 @@ impl<'a> ExecutableValidationContext<'a> {
             .iter()
             .flat_map(|(_, surface)| surface.iter().map(|(_, member)| to_stable_callable(&member.callable)))
             .collect();
-        implementations.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(implementation)));
+        implementations.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(&implementation.source_impl)));
         implementations.extend(
             snapshot
                 .conformance_witness_plans
                 .iter()
-                .map(|(implementation, _)| to_stable_impl(implementation)),
+                .map(|(implementation, _)| to_stable_impl(&implementation.source_impl)),
         );
         implementations.extend(snapshot.derived_conformance_rules.iter().map(|rule| to_stable_impl(&rule.impl_id)));
         let type_parameters = metadata.parameters.iter().map(|parameter| parameter.id.clone()).collect();
@@ -481,12 +481,12 @@ pub(crate) fn validate_package_executable_image(
 pub(crate) fn admitted_conformance_owners<'a>(snapshots: impl IntoIterator<Item = &'a telos_semantic::SemanticSnapshot>) -> BTreeSet<StableImplRef> {
     let mut owners = BTreeSet::new();
     for snapshot in snapshots {
-        owners.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(implementation)));
+        owners.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(&implementation.source_impl)));
         owners.extend(
             snapshot
                 .conformance_witness_plans
                 .iter()
-                .map(|(implementation, _)| to_stable_impl(implementation)),
+                .map(|(implementation, _)| to_stable_impl(&implementation.source_impl)),
         );
         owners.extend(snapshot.derived_conformance_rules.iter().map(|rule| to_stable_impl(&rule.impl_id)));
     }

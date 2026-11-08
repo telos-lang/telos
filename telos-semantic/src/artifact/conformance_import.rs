@@ -7,7 +7,7 @@
 use super::identity::StableOwnerCatalog;
 use super::type_import::ReconstructedTypeGraph;
 use crate::diagnostic::SemanticSourceSpan;
-use crate::identity::ImplId;
+use crate::identity::ConformanceHeadId;
 use crate::impls::{ConformanceContribution, ConformanceTarget, conformance_is_authorized};
 use crate::traits::TraitRef;
 use telos_common::range::SourceRange;
@@ -18,7 +18,7 @@ use telos_type_meta::allocation::AllocationBudget;
 /// Exact source conformance contributions staged for the imported snapshot.
 #[derive(Clone, Debug, Default)]
 pub struct ImportedConformanceAuthority {
-    entries: Box<[(ImplId, ConformanceContribution)]>,
+    entries: Box<[(ConformanceHeadId, ConformanceContribution)]>,
 }
 
 impl ImportedConformanceAuthority {
@@ -30,16 +30,16 @@ impl ImportedConformanceAuthority {
         self.entries.is_empty()
     }
 
-    pub(crate) fn get(&self, implementation: &ImplId) -> Option<&ConformanceContribution> {
+    pub(crate) fn get(&self, head_id: &ConformanceHeadId) -> Option<&ConformanceContribution> {
         self.entries
-            .binary_search_by(|(candidate, _)| candidate.cmp(implementation))
+            .binary_search_by(|(candidate, _)| candidate.cmp(head_id))
             .ok()
             .map(|index| &self.entries[index].1)
     }
 
     #[allow(dead_code, reason = "ARTF001 T4 publishes relocated conformance heads with the semantic snapshot")]
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&ImplId, &ConformanceContribution)> {
-        self.entries.iter().map(|(implementation, contribution)| (implementation, contribution))
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&ConformanceHeadId, &ConformanceContribution)> {
+        self.entries.iter().map(|(head_id, contribution)| (head_id, contribution))
     }
 }
 
@@ -52,11 +52,12 @@ pub(crate) fn reconstruct_conformance_authority(
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedConformanceAuthority, ArtifactError> {
     let mut entries = allocations
-        .vector::<(ImplId, ConformanceContribution)>(records.len())
+        .vector::<(ConformanceHeadId, ConformanceContribution)>(records.len())
         .map_err(ArtifactError::Allocation)?;
 
     for record in records {
-        let impl_id = owners.implementation(&record.impl_id)?;
+        let head_id = owners.conformance_head(&record.head_id)?;
+        let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
         let source_module = owners.module(&record.source_module)?;
         if impl_id.module != source_module {
             return Err(invalid("conformance implementation identity disagrees with its source module"));
@@ -98,6 +99,7 @@ pub(crate) fn reconstruct_conformance_authority(
         }
 
         let contribution = ConformanceContribution {
+            head_id: head_id.clone(),
             impl_id: impl_id.clone(),
             source_module: source_module.clone(),
             trait_ref,
@@ -111,12 +113,12 @@ pub(crate) fn reconstruct_conformance_authority(
             source: SemanticSourceSpan::new(source_module, SourceRange::default()),
             diagnostics: Box::new([]),
         };
-        entries.push((impl_id, contribution));
+        entries.push((head_id, contribution));
     }
 
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     if entries.windows(2).any(|pair| pair[0].0 == pair[1].0) {
-        return Err(invalid("conformance head is duplicated after stable-owner relocation"));
+        return Err(invalid("conformance head identity is duplicated after stable-owner relocation"));
     }
 
     Ok(ImportedConformanceAuthority {

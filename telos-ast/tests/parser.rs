@@ -2729,6 +2729,89 @@ fn final_and_intrinsic_native_modifier_model() {
 }
 
 #[test]
+fn final_is_preserved_on_all_behavior_members_and_dispatch_sides() {
+    let program = parse_source(
+        "class A {\n\
+             final make() -> Int = 1\n\
+             final value -> Int = 1\n\
+             final value=(_ next: Int) {}\n\
+             final [_ index: Int] -> Int = index\n\
+             final [_ index: Int]=(_ value: Int) {}\n\
+             final Self.make() -> Int = 1\n\
+             final Self.value -> Int = 1\n\
+             final Self.value=(_ next: Int) {}\n\
+             final Self [_ index: Int] -> Int = index\n\
+             final Self [_ index: Int]=(_ value: Int) {}\n\
+         }\n\
+         trait Contract {\n\
+             final make() -> Int = 1\n\
+             final value -> Int = 1\n\
+             final value=(_ next: Int) {}\n\
+             final [_ index: Int] -> Int = index\n\
+             final [_ index: Int]=(_ value: Int) {}\n\
+         }\n\
+         class Impl {}\n\
+         impl Impl {\n\
+             final make() -> Int = 1\n\
+             final value -> Int = 1\n\
+             final value=(_ next: Int) {}\n\
+             final [_ index: Int] -> Int = index\n\
+             final [_ index: Int]=(_ value: Int) {}\n\
+         }\n\
+         impl Contract for Impl {\n\
+             final make() -> Int = 1\n\
+             final value -> Int = 1\n\
+             final value=(_ next: Int) {}\n\
+             final [_ index: Int] -> Int = index\n\
+             final [_ index: Int]=(_ value: Int) {}\n\
+         }\n",
+        0,
+    )
+    .expect("final methods, accessors, and indexers are legal behavior members");
+
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class")
+    };
+    assert_eq!(class.members.len(), 10);
+    assert!(class.members.iter().all(ClassMember::is_final));
+    assert_eq!(class.members.iter().filter(|member| member.is_static()).count(), 5);
+    assert!(matches!(&class.members[8], ClassMember::Index(index) if index.side == telos_ast::ast::MemberSideSyntax::Class));
+
+    let Statement::Trait(trait_def) = &program.statements[1] else {
+        panic!("expected trait")
+    };
+    assert_eq!(trait_def.members.len(), 5);
+    assert!(
+        trait_def
+            .members
+            .iter()
+            .all(|member| matches!(member, telos_ast::ast::TraitMember::Behavior(behavior) if behavior.is_final()))
+    );
+
+    let Statement::Impl(inherent_impl) = &program.statements[3] else {
+        panic!("expected inherent impl")
+    };
+    assert_eq!(inherent_impl.members.len(), 5);
+    assert!(
+        inherent_impl
+            .members
+            .iter()
+            .all(|member| matches!(member, telos_ast::ast::ImplMember::Behavior(behavior) if behavior.is_final()))
+    );
+
+    let Statement::Impl(conformance_impl) = &program.statements[4] else {
+        panic!("expected conformance impl")
+    };
+    assert_eq!(conformance_impl.members.len(), 5);
+    assert!(
+        conformance_impl
+            .members
+            .iter()
+            .all(|member| matches!(member, telos_ast::ast::ImplMember::Behavior(behavior) if behavior.is_final()))
+    );
+}
+
+#[test]
 fn supertrait_syntax_parses_single_and_multiple() {
     let program = parse_source(
         "trait Error {}\n\

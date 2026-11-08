@@ -209,7 +209,7 @@ pub enum QueryKey {
     DeclarationSurface(DeclarationId),
     TraitHeader(DeclarationId),
     TraitSurface(DeclarationId),
-    ConformanceDispatch(crate::identity::ImplId),
+    ConformanceDispatch(crate::identity::ConformanceHeadId),
     TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey),
     /// Context-independent canonical proof query for one exact generic
     /// conformance proposition. Lexical assumptions are never part of this

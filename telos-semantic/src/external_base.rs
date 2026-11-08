@@ -460,7 +460,7 @@ impl ExternalSemanticSessionSeed {
             }
 
             for (impl_id, contribution) in snapshot.conformance_index.iter() {
-                validate_owner(&modules, generation_index, &impl_id.module, "conformance")?;
+                validate_owner(&modules, generation_index, &impl_id.source_impl.module, "conformance")?;
                 if conformance_index.get(impl_id).is_some() {
                     return Err(incomplete(format!(
                         "conformance is owned by multiple immutable artifact generations: {impl_id:?}"
@@ -469,7 +469,7 @@ impl ExternalSemanticSessionSeed {
                 conformance_index.insert(contribution.clone());
             }
             for (impl_id, plan) in snapshot.conformance_witness_plans.iter() {
-                validate_owner(&modules, generation_index, &impl_id.module, "conformance witness plan")?;
+                validate_owner(&modules, generation_index, &impl_id.source_impl.module, "conformance witness plan")?;
                 if conformance_witness_plans.get(impl_id).is_some() {
                     return Err(incomplete(format!(
                         "conformance witness plan is owned by multiple immutable artifact generations: {impl_id:?}"
@@ -479,7 +479,7 @@ impl ExternalSemanticSessionSeed {
             }
             for rule in snapshot.derived_conformance_rules.iter() {
                 validate_owner(&modules, generation_index, &rule.source_module, "derived conformance rule")?;
-                if derived_conformance_rules.get_rule(&rule.impl_id).is_some() {
+                if derived_conformance_rules.get_rule(&rule.head_id).is_some() {
                     return Err(incomplete(format!(
                         "derived conformance rule is owned by multiple immutable artifact generations: {:?}",
                         rule.impl_id

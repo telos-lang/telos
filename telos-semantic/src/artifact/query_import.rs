@@ -54,10 +54,13 @@ impl QueryKey {
             K::ModuleStaticBindings => Self::ModuleStaticBindings(module_owner(owner, owners)?),
             K::SemanticComponent => Self::SemanticComponent(module_owner(owner, owners)?),
             K::ConformanceDispatch => {
-                let O::Impl(reference) = owner else {
-                    return Err(owner_mismatch(kind, "impl"));
-                };
-                Self::ConformanceDispatch(owners.implementation(reference)?)
+                match owner {
+                    O::ConformanceHead(reference) => Self::ConformanceDispatch(owners.conformance_head(reference)?),
+                    // Query images before V5 represented only one head per
+                    // source implementation. Preserve that meaning as head 0.
+                    O::Impl(reference) => Self::ConformanceDispatch(crate::identity::ConformanceHeadId::new(owners.implementation(reference)?, 0)),
+                    _ => return Err(owner_mismatch(kind, "conformance head")),
+                }
             }
             // The wire owner has no exact enum-case discriminator. Mapping its
             // declaration projection to a declaration-family bucket would alias

@@ -582,6 +582,7 @@ fn world(status: CallableAnalysisStatusV1) -> SemanticWorldV3 {
         callable_definitions: vec![],
         callable_analyses: vec![CallableAnalysisRecordV1 {
             type_tests: Default::default(),
+            existential_coercions: Default::default(),
             explanations: Vec::new(),
             return_explanation: None,
             diagnostic_cause_count: 0,
@@ -2002,7 +2003,10 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
         },
     }];
     image.conformance_heads = vec![ConformanceHeadRecordV1 {
-        impl_id: impl_id.clone(),
+        head_id: telos_compiler_artifact::semantic::world::StableConformanceHeadRefV1 {
+            source_impl: impl_id.clone(),
+            index: 0,
+        },
         source_module: module.clone(),
         target: ConformanceTargetV1::Declaration { declaration: owner.clone() },
         target_type: ArtifactTypeId(0),
@@ -2255,6 +2259,8 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
             module: owner_ref().module,
             range: SpanV1 { start: 0, end: 0 },
         },
+        direct_supertraits: Vec::new(),
+        transitive_supertraits: Vec::new(),
         members: vec![],
         associated_types: vec![],
         diagnostics: vec![],

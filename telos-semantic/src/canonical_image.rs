@@ -1270,9 +1270,9 @@ impl ExternalSemanticQueryGeneration {
     /// Exact `ConformanceDispatch` dependency facts of this generation's final
     /// conformance authority. Dependency-only: no query root or product is
     /// created, and no serialized copy is trusted beyond the final aggregate.
-    fn conformance_dispatch_facts(&self) -> impl Iterator<Item = (&crate::identity::ImplId, ProductFingerprint)> + '_ {
+    fn conformance_dispatch_facts(&self) -> impl Iterator<Item = (&crate::identity::ConformanceHeadId, ProductFingerprint)> + '_ {
         let plans = self.snapshot.conformance_witness_plans.iter().map(|(impl_id, _)| impl_id);
-        let rules = self.snapshot.derived_conformance_rules.iter().map(|rule| &rule.impl_id);
+        let rules = self.snapshot.derived_conformance_rules.iter().map(|rule| &rule.head_id);
         plans.chain(rules).filter_map(move |impl_id| {
             crate::trait_dispatch::conformance_dispatch_fingerprint(&self.snapshot.conformance_witness_plans, &self.snapshot.derived_conformance_rules, impl_id)
                 .map(|fingerprint| (impl_id, fingerprint))

@@ -58,7 +58,11 @@ export SourceGenerator, SourceSequence, WORD_MASK, SecureRandom, EntropyError
         }])
         .unwrap();
     assert!(!result.snapshot.has_errors(), "diagnostics: {:#?}", result.snapshot.diagnostics);
-    assert!(result.snapshot.conformance_witness_plans.keys().any(|owner| owner.module == module));
+    assert!(result
+        .snapshot
+        .conformance_witness_plans
+        .keys()
+        .any(|head_id| head_id.source_impl.module == module));
     assert!(result.snapshot.callable_analyses.values().flat_map(|analysis| analysis.expressions.values()).any(|expression| matches!(expression.trait_dispatch.as_ref(), Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) if selection.requirement.selector.encode() == "nextBool")), "source Universe default has executable selected evidence");
     assert!(result.snapshot.static_constants().iter().any(|(id, _)| id.name() == "WORD_MASK"));
     assert!(
@@ -1282,7 +1286,7 @@ impl<T> Sequence for List<T> {
     let element = surface.associated_type_by_name("Element").expect("Element requirement");
     let collection = surface.associated_type_by_name("Collection").expect("Collection requirement");
     let impl_id = ImplId::new(fixture.module("main").clone(), ImplLocalId(2));
-    let plan = fixture.analysis.snapshot.conformance_witness_plans.get(&impl_id).expect("conformance plan");
+    let plan = fixture.analysis.snapshot.conformance_witness_plans.get(&telos_semantic::identity::ConformanceHeadId::new(impl_id.clone(), 0)).expect("conformance plan");
     let element_binding = plan.associated_type_plan.bindings.get(&element.requirement).expect("Element binding");
     let collection_binding = plan.associated_type_plan.bindings.get(&collection.requirement).expect("Collection binding");
     let telos_semantic::impls::AssociatedTypeBindingValue::Type(element_type) = &element_binding.value_template else {

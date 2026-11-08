@@ -325,7 +325,7 @@ fn ordinary_image_session_keeps_universe_external_across_replacement() {
                     &rule.trait_ref.declaration,
                     rule.target_parameter,
                     rule.target_template,
-                    image.snapshot().derived_conformance_rules.get_rule(&rule.impl_id).is_some(),
+                    image.snapshot().derived_conformance_rules.get_rule(&rule.head_id).is_some(),
                 ))
                 .collect::<Vec<_>>()
         );
@@ -338,7 +338,7 @@ fn ordinary_image_session_keeps_universe_external_across_replacement() {
                 update
                     .snapshot
                     .derived_conformance_rules
-                    .get_rule(&rule.impl_id)
+                    .get_rule(&rule.head_id)
                     .expect("canonical derived rule"),
                 rule
             ));

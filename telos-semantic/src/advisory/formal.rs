@@ -76,7 +76,7 @@ fn shape_from_type_for_receiver(store: &TypeStore, ty: TypeId, receiver: &ValueS
         | TypeData::Pack(_)
         | TypeData::PackFromPacks { .. }
         | TypeData::TypeMemberProjection(_)
-        | TypeData::ConstInt(_) | TypeData::Exact(_)
+        | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::Existential { .. }
         | TypeData::StaticData(_)
         | TypeData::StaticDomainForm { .. }
         | TypeData::TypeForm(_)
@@ -141,7 +141,7 @@ fn shape_from_type(store: &TypeStore, ty: TypeId, depth: usize) -> ValueShape {
         | TypeData::TupleFromPacks { .. }
         | TypeData::CallableFromPacks { .. }
         | TypeData::TypeMemberProjection(_)
-        | TypeData::ConstInt(_) | TypeData::Exact(_)
+        | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::Existential { .. }
         | TypeData::StaticData(_)
         | TypeData::StaticDomainForm { .. }
         | TypeData::Pack(_)

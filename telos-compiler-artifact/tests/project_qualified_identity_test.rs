@@ -673,7 +673,7 @@ fn legacy_query_schema_rejected() {
         ArtifactError::Validation(ValidationError::IncompatibleAbi {
             kind: "query_image_schema",
             found: 2,
-            expected: QUERY_IMAGE_SCHEMA_V4,
+            expected: telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V5,
         })
     ));
 }

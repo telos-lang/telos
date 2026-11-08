@@ -102,11 +102,20 @@ impl Child for Impl {
 fn generic_supertrait_evidence_preserves_parent_arguments() {
     let fixture = Fixture::new(
         r#"
-trait Parent<T: Type> {}
-trait Child<T: Type> |= Parent<T> {}
+trait Parent<T: Type> {
+    echo(_ value: T) -> T
+}
+trait Middle<U: Type> |= Parent<U> {}
+trait Child<T: Type> |= Middle<T> {}
 class Carrier {}
-impl Child<Int> for Carrier {}
+impl Child<Int> for Carrier {
+    echo(_ value: Int) -> Int { value }
+}
 "#,
+    );
+    assert!(
+        fixture.analysis.snapshot.all_diagnostics().next().is_none(),
+        "generic parent requirements must be specialized through the supertrait chain"
     );
     let snapshot = &fixture.analysis.snapshot;
     let carrier = fixture.ty("Carrier");
@@ -155,6 +164,37 @@ impl Child<Int> for Carrier {}
     assert!(
         matches!(wrong, telos_semantic::generic_evidence::GenericConformanceProof::Missing),
         "Child<Int> must not imply Parent<String>, got {wrong:?}"
+    );
+}
+
+#[test]
+fn exact_generic_child_conformance_derives_only_the_instantiated_parent() {
+    let fixture = Fixture::new(
+        r#"
+trait Parent<T: Type> {}
+trait Middle<U: Type> |= Parent<U> {}
+trait Child<T: Type> |= Middle<T> {}
+class Carrier {}
+impl Child<Int> for Carrier {}
+"#,
+    );
+    let snapshot = &fixture.analysis.snapshot;
+    let carrier = fixture.ty("Carrier");
+    let int = fixture.ty("Int");
+    let string = fixture.ty("String");
+    let parent_int = telos_semantic::traits::TraitRef::new(fixture.decl("Parent"), vec![int]);
+    let parent_string = telos_semantic::traits::TraitRef::new(fixture.decl("Parent"), vec![string]);
+
+    let correct = snapshot.resolve_conformance_evidence(carrier, &parent_int);
+    let wrong = snapshot.resolve_conformance_evidence(carrier, &parent_string);
+
+    assert!(
+        matches!(correct, telos_semantic::impls::ConformanceResolution::Proven(_)),
+        "Child<Int> must derive Parent<Int> through Middle<Int>, got {correct:?}"
+    );
+    assert!(
+        matches!(wrong, telos_semantic::impls::ConformanceResolution::NotDeclared),
+        "Child<Int> must not derive Parent<String>, got {wrong:?}"
     );
 }
 

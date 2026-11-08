@@ -224,7 +224,7 @@ class ImaginaryFactory {
         let GenericConformanceEvidence::Derived(evidence) = &selection.evidence else {
             panic!("conditional Complex<T> realization must retain its derived proof")
         };
-        let signature = analyzed.semantic.conformance_witness_plans[&selection.source_impl]
+        let signature = analyzed.semantic.conformance_witness_plans[&selection.source_head]
             .generic_signature
             .as_ref()
             .expect("impl prerequisites");

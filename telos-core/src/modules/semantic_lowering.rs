@@ -604,7 +604,7 @@ pub enum ContextualClassReceiver {
     TypeParameter(telos_type_meta::StableTypeParameterRef),
 }
 
-pub type RuntimeTraitEnvironmentKey = (CallEnvironmentSite, ImplId, telos_semantic::traits::TraitRequirementId);
+pub type RuntimeTraitEnvironmentKey = (CallEnvironmentSite, telos_semantic::identity::ConformanceHeadId, telos_semantic::traits::TraitRequirementId);
 pub type RuntimeTraitEnvironmentBindings = BTreeMap<RuntimeTraitEnvironmentKey, Box<[(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)]>>;
 
 /// Abstract requirement call inside a trait default. The active runtime
@@ -771,7 +771,7 @@ pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSem
     for (site, spec) in lowering.trait_invocations.iter_mut() {
         let key = (
             site.call_environment_site(),
-            spec.selection.source_impl.clone(),
+            spec.selection.source_head.clone(),
             spec.selection.requirement.clone(),
         );
         if let Some(bindings) = environments.get(&key) {
@@ -783,7 +783,7 @@ pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSem
         let ForIterationRequirementSpec::Selected(spec) = requirement else { return };
         let key = (
             CallEnvironmentSite::source_range(range),
-            spec.selection.source_impl.clone(),
+            spec.selection.source_head.clone(),
             spec.selection.requirement.clone(),
         );
         if let Some(bindings) = environments.get(&key) {
@@ -861,6 +861,10 @@ impl ModuleLoweringSemantics {
 /// Errors occurring during semantic-to-lowering projection.
 #[derive(Clone, Debug, Error, PartialEq)]
 pub enum ProjectionError {
+    /// A send through an existential receiver (`any Tr`) reached lowering
+    /// before the runtime existential representation exists.
+    #[error("dispatch through an existential `any` receiver has no runtime representation yet (requirement {0:?})")]
+    ExistentialDispatchUnsupported(telos_semantic::traits::TraitRequirementId),
     #[error("generic evidence layout error: {0}")]
     GenericEvidenceLayout(String),
     #[error("contextual realization cannot lower this generic evidence shape: {0}")]
@@ -1791,6 +1795,9 @@ pub(crate) fn project_module_lowering_with_source(
                         },
                     );
                 }
+                Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
+                    return Err(ProjectionError::ExistentialDispatchUnsupported(selection.requirement.clone()));
+                }
                 None => {}
             }
         }
@@ -2394,6 +2401,7 @@ fn project_for_iteration_requirement(
                     .cloned()
                     .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
                 let selection = telos_semantic::trait_dispatch::TraitDispatchSelection {
+                    source_head: exact.source_head.clone(),
                     source_impl: exact.source_impl.clone(),
                     exact_target: exact.exact_target,
                     exact_trait_ref: exact.exact_trait_ref.clone(),
@@ -2433,9 +2441,9 @@ fn project_for_iteration_requirement(
                 }))
             }
             telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) => {
-                let (source_impl, exact_target, exact_trait_ref, evidence_fingerprint) = match &derived.origin {
+                let (source_head, exact_target, exact_trait_ref, evidence_fingerprint) = match &derived.origin {
                     telos_semantic::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => (
-                        exact_source.source_impl.clone(),
+                        exact_source.source_head.clone(),
                         exact_source.exact_target,
                         exact_source.exact_trait_ref.clone(),
                         exact_source.fingerprint,
@@ -2444,7 +2452,7 @@ fn project_for_iteration_requirement(
                         rule,
                         exact_subject,
                         exact_trait_ref,
-                    } => (rule.impl_id.clone(), *exact_subject, exact_trait_ref.clone(), rule.fingerprint),
+                    } => (rule.head_id.clone(), *exact_subject, exact_trait_ref.clone(), rule.fingerprint),
                 };
                 let selection = derived
                     .requirements()
@@ -2452,7 +2460,8 @@ fn project_for_iteration_requirement(
                     .cloned()
                     .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
                 let selection = telos_semantic::trait_dispatch::TraitDispatchSelection {
-                    source_impl,
+                    source_impl: source_head.source_impl.clone(),
+                    source_head,
                     exact_target,
                     exact_trait_ref,
                     requirement: requirement.clone(),
@@ -4039,7 +4048,7 @@ pub(crate) fn project_antecedent_slots(
             let nested_signature = match &derived.origin {
                 telos_semantic::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => snapshot
                     .conformance_witness_plans
-                    .get(&exact_source.source_impl)
+                    .get(&exact_source.source_head)
                     .and_then(|plan| plan.generic_signature.as_ref()),
                 telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
             };
@@ -4544,7 +4553,7 @@ fn project_realization_prerequisite_recipe(
     let signature = match &evidence.origin {
         DerivedConformanceOrigin::ConditionalSource { exact_source } => snapshot
             .conformance_witness_plans
-            .get(&exact_source.source_impl)
+            .get(&exact_source.source_head)
             .and_then(|plan| plan.generic_signature.as_ref()),
         DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
     }
@@ -4729,7 +4738,7 @@ fn executable_invocation_target(
                 .cloned()
                 .or_else(|| {
                     c.conformance_owner()
-                        .and_then(|impl_id| snapshot.conformance_index.get(impl_id))
+                        .and_then(|impl_id| snapshot.conformance_index.iter().find_map(|(_, contribution)| (&contribution.impl_id == impl_id).then_some(contribution)))
                         .map(|contribution| contribution.target.declaration().clone())
                 })
                 .ok_or_else(|| {

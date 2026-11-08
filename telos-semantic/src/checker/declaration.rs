@@ -12,8 +12,8 @@ use crate::types::substitution::TypeSubstitution;
 use telos_ast::ast::{ClassDef, ClassMember, ParameterDef, Statement};
 use std::collections::HashMap;
 
-/// Validates declaration-owned methods against the dynamically reachable
-/// ancestor contract selected for the same selector.
+/// Validates declaration-owned behavior members against the dynamically
+/// reachable ancestor contract selected for the same selector and side.
 pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def: &ClassDef, signatures: &crate::signature::CallableSignatureTable) {
     let owner = DeclarationId::new(ctx.current_module.clone(), class_def.name.clone().into());
     let instance_receiver = ctx.instance_type_of(&owner);

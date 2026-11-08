@@ -1519,6 +1519,7 @@ mod proven_condition_tests {
             )
             .unwrap();
         Arc::new(ConformanceEvidence {
+            source_head: crate::identity::ConformanceHeadId::new(implementation.clone(), 0),
             source_impl: implementation,
             exact_target: subject,
             exact_trait_ref: trait_ref,

@@ -1089,7 +1089,7 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::VerificationConditions(callable)
         | QueryKey::SourceFormalAttachment(callable)
         | QueryKey::AdvisoryCallable(callable) => Some(callable.module()),
-        QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.module),
+        QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.source_impl.module),
         QueryKey::GenericConformance(key) => Some(&key.trait_ref.declaration.module),
         QueryKey::TraitDispatchBucket(bucket) => match &bucket.target_family {
             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),

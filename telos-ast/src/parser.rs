@@ -3615,6 +3615,9 @@ impl<'source> Parser<'source> {
         if self.is_qualified_projection_ahead() {
             return self.parse_qualified_projection();
         }
+        if self.is_existential_type_ahead() {
+            return self.parse_existential_type();
+        }
         match self.peek() {
             Token::LParen => self.parse_paren_type(),
             Token::LBrace => self.parse_record_type(),
@@ -3674,6 +3677,28 @@ impl<'source> Parser<'source> {
                 })
             }
         }
+    }
+
+    /// Returns whether the cursor is at the contextual `any` keyword of an
+    /// existential trait type: `any` immediately followed, on the same line,
+    /// by an identifier that starts the trait reference.
+    fn is_existential_type_ahead(&self) -> bool {
+        matches!(self.peek(), Token::Identifier(name) if name == "any") && matches!(self.tokens.get(self.pos + 1).map(|t| &t.token), Some(Token::Identifier(_)))
+    }
+
+    /// Parses `any TraitRef` as a dispatchable existential trait type.
+    fn parse_existential_type(&mut self) -> ParserResult<TypeAnnotation> {
+        let start = self.cur_start();
+        self.advance();
+        let trait_ref = self.parse_trait_requirement()?;
+        let range = (start..self.prev_end).into();
+        Ok(TypeAnnotation {
+            expr: TypeAnnotationExpr::Existential {
+                trait_ref: Box::new(trait_ref),
+                range,
+            },
+            range,
+        })
     }
 
     /// Parses a qualified associated-type projection: `<Subject as TraitRef>::Item` (LANG005.C6.P2 Task 2).
@@ -5491,6 +5516,13 @@ impl<'source> Parser<'source> {
         self.skip_newlines();
         let target_start = self.cur_start();
         let first_head = self.parse_type_annotation()?;
+        let mut trait_refs = vec![first_head.clone()];
+        while self.eat(&Token::Plus) {
+            if matches!(self.peek(), Token::For | Token::LBrace | Token::Eof) || self.at_top_level_item_boundary() {
+                return Err(self.error_here(strs(&["trait reference"])));
+            }
+            trait_refs.push(self.parse_type_annotation()?);
+        }
         let (kind, target, target_range) = if self.peek() == &Token::For {
             let for_start = self.cur_start();
             self.advance();
@@ -5501,14 +5533,19 @@ impl<'source> Parser<'source> {
             let target_range = (target_start..self.prev_end).into();
             (
                 ImplKind::Conformance {
-                    trait_ref: first_head,
+                    trait_refs,
                     for_range,
                 },
                 target,
                 target_range,
             )
+        } else if trait_refs.len() > 1 {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("combined conformance heads require `for` and a target type".to_string()),
+                range: target_start..self.prev_end,
+            });
         } else {
-            let target_range = (target_start..self.prev_end).into();
+            let target_range = first_head.range;
             (ImplKind::Inherent, first_head, target_range)
         };
 
@@ -6501,12 +6538,18 @@ impl<'source> Parser<'source> {
     fn parse_impl_member(&mut self, pending_attrs: Vec<Attribute>, is_inherent: bool) -> ParserResult<ImplMember> {
         if matches!(self.peek(), Token::Intrinsic) && matches!(self.peek_next(), Token::TypeKw) {
             let modifiers = self.parse_declaration_modifiers()?;
-            let start = modifiers.implementation_range.map_or_else(|| self.cur_start(), |range| range.start);
+            let start = modifiers
+                .final_range
+                .or(modifiers.implementation_range)
+                .map_or_else(|| self.cur_start(), |range| range.start);
             if !is_inherent {
                 return Err(SyntaxError {
                     kind: SyntaxErrorKind::Message("intrinsic type members are only allowed in inherent impls".to_string()),
                     range: start..self.prev_end,
                 });
+            }
+            if modifiers.is_final {
+                return Err(self.final_illegal_member_target(&modifiers));
             }
             self.expect(&Token::TypeKw, &["\"type\""])?;
             let ClassMember::TypeMember(mut member) = self.parse_type_member_decl(start, modifiers)? else {
@@ -6634,6 +6677,9 @@ impl<'source> Parser<'source> {
         };
         let start = modifiers
             .visibility_range
+            .or(modifiers.final_range)
+            .or(modifiers.const_range)
+            .or(modifiers.intrinsic_range)
             .or(modifiers.implementation_range)
             .or(modifiers.primitive_range)
             .map(|r| r.start)
@@ -7263,7 +7309,9 @@ impl<'source> Parser<'source> {
     fn final_illegal_member_target(&self, modifiers: &ParsedModifiers) -> SyntaxError {
         let range = modifiers.final_range.map(|r| r.start..r.end).unwrap_or(0..0);
         SyntaxError {
-            kind: SyntaxErrorKind::Message("final.illegal_target: 'final' is only supported on class and trait methods".to_string()),
+            kind: SyntaxErrorKind::Message(
+                "final.illegal_target: 'final' is only supported on methods, getters, setters, and index accessors".to_string(),
+            ),
             range,
         }
     }
@@ -7350,6 +7398,9 @@ impl<'source> Parser<'source> {
         };
         let start = modifiers
             .visibility_range
+            .or(modifiers.final_range)
+            .or(modifiers.const_range)
+            .or(modifiers.intrinsic_range)
             .or(modifiers.implementation_range)
             .or(modifiers.primitive_range)
             .map(|r| r.start)

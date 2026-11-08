@@ -1335,6 +1335,7 @@ mod tests {
                 .unwrap();
             CallableAnalysis {
                 type_tests: Default::default(),
+                existential_coercions: Default::default(),
                 unreachable_statements: Default::default(),
                 proof_predicates: Default::default(),
                 callable,

@@ -26,13 +26,44 @@ use telos_type_meta::identity::{
 
 pub const SEMANTIC_WORLD_SCHEMA_V3: u32 = 3;
 
+/// Stable reference to one conformance head within a shared source `impl`.
+///
+/// Schemas before V14 represented only single-head implementations, so their
+/// missing index is interpreted as zero. Writers always encode the index.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Deserialize, serde::Serialize)]
+pub struct StableConformanceHeadRefV1 {
+    pub source_impl: StableImplRef,
+    pub index: u32,
+}
+
+impl Wire for StableConformanceHeadRefV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.source_impl.write(out)?;
+        self.index.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let source_impl = StableImplRef::read(input)?;
+            let index = match input.semantic_world_schema {
+                Some(schema) if schema < SEMANTIC_WORLD_SCHEMA_V14 => 0,
+                // Query images carry their own schema and decode without a
+                // semantic-world schema context. The new query owner tag only
+                // appears in QUERY_IMAGE_SCHEMA_V5, so it always has an index.
+                _ => u32::read(input)?,
+            };
+            Ok(Self { source_impl, index })
+        })
+    }
+}
+
 tagged!(ConformanceTargetV1 {
     0 => Declaration { declaration: StableDeclarationRef },
     1 => ExactEnumCase { variant: StableVariantRef },
 });
 
 record!(ConformanceHeadRecordV1 {
-    impl_id: StableImplRef,
+    head_id: StableConformanceHeadRefV1,
     source_module: StableModuleRef,
     target: ConformanceTargetV1,
     target_type: ArtifactTypeId,
@@ -66,7 +97,7 @@ record!(AssociatedBindingEntryV1 {
 });
 
 record!(WitnessPlanV1 {
-    impl_id: StableImplRef,
+    head_id: StableConformanceHeadRefV1,
     source_module: StableModuleRef,
     trait_ref_template: TraitRefV1,
     target_template: ArtifactTypeId,
@@ -208,25 +239,105 @@ tagged!(StaticCallContractV1 {
     1 => DeclaredConst,
 });
 
-record!(CallableSignatureRecordV1 {
-    callable: StableCallableRef,
-    owner: StableDeclarationRef,
-    side: u8,
-    selector: Box<str>,
-    generics: Option<GenericSignatureV1>,
-    parameters: Vec<CallableParameterV1>,
-    declared_return: DeclaredTypeFactV1,
-    return_validation: ReturnContractValidationV1,
-    inferred_return: Option<TypeKnowledgeV1>,
-    source: Option<EnumRequirementSourceV1>,
-    implementation: ImplementationKindV1,
-    native_id: Option<NativeSurfaceIdV1>,
-    effects: EffectSpecV1,
-    raises: RaisesSpecV1,
-    flow: ReturnFlowV1,
-    lifecycle: NativeLifecycleSpecV1,
-    static_call_contract: StaticCallContractV1,
-});
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableSignatureRecordV1 {
+    pub callable: StableCallableRef,
+    pub owner: StableDeclarationRef,
+    pub side: u8,
+    pub selector: Box<str>,
+    pub generics: Option<GenericSignatureV1>,
+    pub parameters: Vec<CallableParameterV1>,
+    pub declared_return: DeclaredTypeFactV1,
+    pub return_validation: ReturnContractValidationV1,
+    pub inferred_return: Option<TypeKnowledgeV1>,
+    pub source: Option<EnumRequirementSourceV1>,
+    pub implementation: ImplementationKindV1,
+    pub native_id: Option<NativeSurfaceIdV1>,
+    pub effects: EffectSpecV1,
+    pub raises: RaisesSpecV1,
+    pub flow: ReturnFlowV1,
+    pub lifecycle: NativeLifecycleSpecV1,
+    pub static_call_contract: StaticCallContractV1,
+    /// Whether source or compiler metadata prevents replacement of this member.
+    pub is_final: bool,
+    /// Independent compiler ownership marker; it may coexist with `Native`.
+    pub is_intrinsic: bool,
+}
+
+impl Wire for CallableSignatureRecordV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.callable.write(out)?;
+        self.owner.write(out)?;
+        self.side.write(out)?;
+        self.selector.write(out)?;
+        self.generics.write(out)?;
+        self.parameters.write(out)?;
+        self.declared_return.write(out)?;
+        self.return_validation.write(out)?;
+        self.inferred_return.write(out)?;
+        self.source.write(out)?;
+        self.implementation.write(out)?;
+        self.native_id.write(out)?;
+        self.effects.write(out)?;
+        self.raises.write(out)?;
+        self.flow.write(out)?;
+        self.lifecycle.write(out)?;
+        self.static_call_contract.write(out)?;
+        self.is_final.write(out)?;
+        self.is_intrinsic.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let callable = StableCallableRef::read(input)?;
+            let owner = StableDeclarationRef::read(input)?;
+            let side = u8::read(input)?;
+            let selector = Box::<str>::read(input)?;
+            let generics = Option::<GenericSignatureV1>::read(input)?;
+            let parameters = Vec::<CallableParameterV1>::read(input)?;
+            let declared_return = DeclaredTypeFactV1::read(input)?;
+            let return_validation = ReturnContractValidationV1::read(input)?;
+            let inferred_return = Option::<TypeKnowledgeV1>::read(input)?;
+            let source = Option::<EnumRequirementSourceV1>::read(input)?;
+            let implementation = ImplementationKindV1::read(input)?;
+            let native_id = Option::<NativeSurfaceIdV1>::read(input)?;
+            let effects = EffectSpecV1::read(input)?;
+            let raises = RaisesSpecV1::read(input)?;
+            let flow = ReturnFlowV1::read(input)?;
+            let lifecycle = NativeLifecycleSpecV1::read(input)?;
+            let static_call_contract = StaticCallContractV1::read(input)?;
+            let (is_final, is_intrinsic) = if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V13)
+            {
+                (bool::read(input)?, bool::read(input)?)
+            } else {
+                (false, matches!(&implementation, ImplementationKindV1::Intrinsic))
+            };
+            Ok(Self {
+                callable,
+                owner,
+                side,
+                selector,
+                generics,
+                parameters,
+                declared_return,
+                return_validation,
+                inferred_return,
+                source,
+                implementation,
+                native_id,
+                effects,
+                raises,
+                flow,
+                lifecycle,
+                static_call_contract,
+                is_final,
+                is_intrinsic,
+            })
+        })
+    }
+}
 
 tagged!(CallableDefinitionOriginV1 {
     0 => PrimaryDeclaration,
@@ -346,9 +457,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -485,10 +596,15 @@ tagged!(CallableTraitDispatchSiteV1 {
         requirement: CallableRequirementIdentityV1,
         signature: CallableSignatureRecordV1
     },
+    3 => Existential {
+        trait_ref: TraitRefV1,
+        requirement: CallableRequirementIdentityV1,
+        signature: CallableSignatureRecordV1
+    },
 });
 
 record!(CallableTraitDispatchSelectionV1 {
-    source_impl: StableImplRef,
+    source_head: StableConformanceHeadRefV1,
     exact_target: ArtifactTypeId,
     exact_trait_ref: TraitRefV1,
     requirement: CallableRequirementIdentityV1,
@@ -500,7 +616,7 @@ record!(CallableTraitDispatchSelectionV1 {
 });
 
 record!(CallableTraitDispatchCandidateV1 {
-    source_impl: StableImplRef,
+    source_head: StableConformanceHeadRefV1,
     exact_target: ArtifactTypeId,
     exact_trait_ref: TraitRefV1,
     requirement: CallableRequirementIdentityV1,
@@ -610,6 +726,22 @@ record!(CallableTypeTestV1 {
     target_type: ArtifactTypeId,
     negated: bool,
     classification: CallableTypeTestClassificationV1,
+});
+
+// Conversion of a value into `any Tr`. `Pack` carries a value of a concrete
+// type, whose conformance to the trait is the pack's evidence; `Upcast` widens
+// an existing `any Child` to `any Parent`. Rows are keyed by the converted
+// value's source range; lowering attaches by that range.
+tagged!(CallableExistentialCoercionKindV1 {
+    0 => Pack,
+    1 => Upcast,
+});
+
+record!(CallableExistentialCoercionV1 {
+    source_range: SpanV1,
+    subject_type: ArtifactTypeId,
+    target_type: ArtifactTypeId,
+    kind: CallableExistentialCoercionKindV1,
 });
 
 tagged!(CallableSequenceFamilyV1 {
@@ -796,7 +928,7 @@ tagged!(CallableConformanceEvidenceNodeV1 {
 });
 
 record!(CallableExactConformanceEvidenceV1 {
-    source_impl: StableImplRef,
+    source_head: StableConformanceHeadRefV1,
     exact_target: ArtifactTypeId,
     exact_trait_ref: TraitRefV1,
     impl_environment: CallableTypeEnvironmentV1,
@@ -967,7 +1099,7 @@ tagged!(CallableDerivedConformanceOriginV1 {
 });
 
 record!(CallableDerivedConformanceRuleV1 {
-    impl_id: StableImplRef,
+    head_id: StableConformanceHeadRefV1,
     source_module: StableModuleRef,
     target_parameter: ArtifactTypeParameterId,
     target_template: ArtifactTypeId,
@@ -1133,6 +1265,7 @@ record!(CallableAnalysisRecordV1 {
     positional_expansions: Vec<CallablePositionalExpansionV1>,
     known_invalid_positional_expansions: Vec<CallableKnownInvalidPositionalExpansionV1>,
     type_tests: Vec<CallableTypeTestV1>,
+    existential_coercions: Vec<CallableExistentialCoercionV1>,
     sequence_literals: Vec<CallableSequenceLiteralV1>,
     associated_resolutions: Vec<CallableAssociatedResolutionV1>,
     callable_reference_resolutions: Vec<CallableReferenceResolutionV1>,
@@ -1347,6 +1480,7 @@ record!(CallableAnalysisRecordV2 {
     positional_expansions: Vec<CallablePositionalExpansionV1>,
     known_invalid_positional_expansions: Vec<CallableKnownInvalidPositionalExpansionV1>,
     type_tests: Vec<CallableTypeTestV1>,
+    existential_coercions: Vec<CallableExistentialCoercionV1>,
     sequence_literals: Vec<CallableSequenceLiteralV1>,
     associated_resolutions: Vec<CallableAssociatedResolutionV1>,
     callable_reference_resolutions: Vec<CallableReferenceResolutionV1>,
@@ -1386,6 +1520,7 @@ impl CallableAnalysisRecordV2 {
             positional_expansions: record.positional_expansions,
             known_invalid_positional_expansions: record.known_invalid_positional_expansions,
             type_tests: record.type_tests,
+            existential_coercions: record.existential_coercions,
             sequence_literals: record.sequence_literals,
             associated_resolutions: record.associated_resolutions,
             callable_reference_resolutions: record.callable_reference_resolutions,
@@ -1423,6 +1558,7 @@ impl CallableAnalysisRecordV2 {
             positional_expansions: self.positional_expansions.clone(),
             known_invalid_positional_expansions: self.known_invalid_positional_expansions.clone(),
             type_tests: self.type_tests.clone(),
+            existential_coercions: self.existential_coercions.clone(),
             sequence_literals: self.sequence_literals.clone(),
             associated_resolutions: self.associated_resolutions.clone(),
             callable_reference_resolutions: self.callable_reference_resolutions.clone(),
@@ -1477,16 +1613,99 @@ record!(EnumRequirementOwnerV1 {
     case_statuses: Vec<CaseRequirementResultV1>,
 });
 
-record!(TraitSurfaceMemberV1 {
-    requirement: CallableRequirementIdentityV1,
-    callable: StableCallableRef,
-    signature: CallableSignatureRecordV1,
-    visibility: crate::semantic::aggregates::VisibilityV1,
-    source: EnumRequirementSourceV1,
-    source_member_index: u32,
-    default_present: bool,
-    default_source: Option<EnumRequirementSourceV1>,
-});
+record!(
+    /// One additional supertrait application of an inherited trait requirement.
+    InheritedRequirementContractV1 {
+        application: TraitRefV1,
+        signature: CallableSignatureRecordV1,
+    }
+);
+
+tagged!(
+    /// Provenance of one member of an elaborated trait surface.
+    TraitRequirementOriginV1 {
+        0 => Declared,
+        1 => Inherited { application: TraitRefV1, additional: Vec<InheritedRequirementContractV1> },
+    }
+);
+
+/// One requirement of an elaborated trait surface.
+///
+/// Declared members are owned by the surface trait. Inherited members keep the
+/// requirement identity of the trait that declared them, carry their contract
+/// specialized to the surface trait's parameters, and name the exact
+/// supertrait applications they stand for. Schemas before V14 carried only
+/// declared members, so their origin decodes as `Declared`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TraitSurfaceMemberV1 {
+    /// Trait-owned requirement identity; its owner may be a supertrait.
+    pub requirement: CallableRequirementIdentityV1,
+    /// Canonical callable declared by the requirement owner.
+    pub callable: StableCallableRef,
+    /// Contract: the canonical row for a declared member, or the primary
+    /// application's specialized contract for an inherited member.
+    pub signature: CallableSignatureRecordV1,
+    /// Promised access of the requirement.
+    pub visibility: crate::semantic::aggregates::VisibilityV1,
+    /// Declaration source in the owning trait.
+    pub source: EnumRequirementSourceV1,
+    /// Member position in the owning trait declaration.
+    pub source_member_index: u32,
+    /// Whether the owning trait supplies a default.
+    pub default_present: bool,
+    /// Source of that default.
+    pub default_source: Option<EnumRequirementSourceV1>,
+    /// Declared or inherited provenance.
+    pub origin: TraitRequirementOriginV1,
+}
+
+impl Wire for TraitSurfaceMemberV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.requirement.write(out)?;
+        self.callable.write(out)?;
+        self.signature.write(out)?;
+        self.visibility.write(out)?;
+        self.source.write(out)?;
+        self.source_member_index.write(out)?;
+        self.default_present.write(out)?;
+        self.default_source.write(out)?;
+        self.origin.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let requirement = CallableRequirementIdentityV1::read(input)?;
+            let callable = StableCallableRef::read(input)?;
+            let signature = CallableSignatureRecordV1::read(input)?;
+            let visibility = crate::semantic::aggregates::VisibilityV1::read(input)?;
+            let source = EnumRequirementSourceV1::read(input)?;
+            let source_member_index = u32::read(input)?;
+            let default_present = bool::read(input)?;
+            let default_source = Option::<EnumRequirementSourceV1>::read(input)?;
+            let origin = if supports_supertrait_records(input) {
+                TraitRequirementOriginV1::read(input)?
+            } else {
+                TraitRequirementOriginV1::Declared
+            };
+            Ok(Self {
+                requirement,
+                callable,
+                signature,
+                visibility,
+                source,
+                source_member_index,
+                default_present,
+                default_source,
+                origin,
+            })
+        })
+    }
+}
+
+/// Supertrait edges and inherited-member provenance were introduced in V14.
+fn supports_supertrait_records(input: &Decode<'_>) -> bool {
+    input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V14)
+}
 
 record!(TraitAssociatedTypeRequirementV1 {
     requirement: CallableAssociatedTypeRequirementIdentityV1,
@@ -1495,14 +1714,68 @@ record!(TraitAssociatedTypeRequirementV1 {
     source: EnumRequirementSourceV1,
 });
 
-record!(TraitSurfaceRecordV1 {
-    declaration: StableDeclarationRef,
-    generic_signature: Option<GenericSignatureV1>,
-    header_source: EnumRequirementSourceV1,
-    members: Vec<TraitSurfaceMemberV1>,
-    associated_types: Vec<TraitAssociatedTypeRequirementV1>,
-    diagnostics: Vec<CallableEvidenceDiagnosticV1>,
-});
+/// Elaborated, source-free trait surface.
+///
+/// `direct_supertraits` are the declared edges in source order;
+/// `transitive_supertraits` is their canonical elaborated closure in the
+/// trait's own parameter terms. Both are persisted so that importing a surface
+/// never re-runs elaboration or interns new types. Schemas before V14 had no
+/// supertraits, so both decode as empty.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TraitSurfaceRecordV1 {
+    /// Trait declaration that owns the surface.
+    pub declaration: StableDeclarationRef,
+    /// Trait header generic signature.
+    pub generic_signature: Option<GenericSignatureV1>,
+    /// Source of the trait header.
+    pub header_source: EnumRequirementSourceV1,
+    /// Declared supertrait applications.
+    pub direct_supertraits: Vec<TraitRefV1>,
+    /// Elaborated supertrait closure.
+    pub transitive_supertraits: Vec<TraitRefV1>,
+    /// Declared and inherited requirements, ordered by stable identity.
+    pub members: Vec<TraitSurfaceMemberV1>,
+    /// Declared and inherited associated types, ordered by `(owner, index)`.
+    pub associated_types: Vec<TraitAssociatedTypeRequirementV1>,
+    /// Surface diagnostics.
+    pub diagnostics: Vec<CallableEvidenceDiagnosticV1>,
+}
+
+impl Wire for TraitSurfaceRecordV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.declaration.write(out)?;
+        self.generic_signature.write(out)?;
+        self.header_source.write(out)?;
+        self.direct_supertraits.write(out)?;
+        self.transitive_supertraits.write(out)?;
+        self.members.write(out)?;
+        self.associated_types.write(out)?;
+        self.diagnostics.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let declaration = StableDeclarationRef::read(input)?;
+            let generic_signature = Option::<GenericSignatureV1>::read(input)?;
+            let header_source = EnumRequirementSourceV1::read(input)?;
+            let (direct_supertraits, transitive_supertraits) = if supports_supertrait_records(input) {
+                (Vec::<TraitRefV1>::read(input)?, Vec::<TraitRefV1>::read(input)?)
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            Ok(Self {
+                declaration,
+                generic_signature,
+                header_source,
+                direct_supertraits,
+                transitive_supertraits,
+                members: Vec::<TraitSurfaceMemberV1>::read(input)?,
+                associated_types: Vec::<TraitAssociatedTypeRequirementV1>::read(input)?,
+                diagnostics: Vec::<CallableEvidenceDiagnosticV1>::read(input)?,
+            })
+        })
+    }
+}
 
 record!(FieldSignatureV1 {
     owner: StableDeclarationRef,
@@ -1565,7 +1838,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12)) {
+            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
@@ -1772,6 +2045,7 @@ tagged!(StaticSemanticDependencyV1 {
     22 => LinkedName { module: StableModuleRef, name: Box<str> },
     23 => PublicExport { module: StableModuleRef, name: Box<str> },
     24 => ModuleStaticBindings { module: StableModuleRef },
+    25 => ConformanceHeadDispatch { head: StableConformanceHeadRefV1 },
 });
 
 tagged!(StaticCallableBodyLaneV1 {
@@ -2131,6 +2405,7 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) positional_expansions: &'a [CallablePositionalExpansionV1],
     pub(super) known_invalid_positional_expansions: &'a [CallableKnownInvalidPositionalExpansionV1],
     pub(super) type_tests: &'a [CallableTypeTestV1],
+    pub(super) existential_coercions: &'a [CallableExistentialCoercionV1],
     pub(super) sequence_literals: &'a [CallableSequenceLiteralV1],
     pub(super) associated_resolutions: &'a [CallableAssociatedResolutionV1],
     pub(super) callable_reference_resolutions: &'a [CallableReferenceResolutionV1],
@@ -2164,6 +2439,7 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             positional_expansions: &record.positional_expansions,
             known_invalid_positional_expansions: &record.known_invalid_positional_expansions,
             type_tests: &record.type_tests,
+            existential_coercions: &record.existential_coercions,
             sequence_literals: &record.sequence_literals,
             associated_resolutions: &record.associated_resolutions,
             callable_reference_resolutions: &record.callable_reference_resolutions,
@@ -2199,6 +2475,7 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             positional_expansions: &record.positional_expansions,
             known_invalid_positional_expansions: &record.known_invalid_positional_expansions,
             type_tests: &record.type_tests,
+            existential_coercions: &record.existential_coercions,
             sequence_literals: &record.sequence_literals,
             associated_resolutions: &record.associated_resolutions,
             callable_reference_resolutions: &record.callable_reference_resolutions,
@@ -2477,8 +2754,8 @@ impl SemanticWorldValidationView<'_> {
         {
             return Err(invalid("trait diagnostic cause ordinals must be dense and owner-canonical"));
         }
-        if self.witness_plans.windows(2).any(|pair| pair[0].impl_id >= pair[1].impl_id) {
-            return Err(invalid("witness plans must be unique and sorted by implementation identity"));
+        if self.witness_plans.windows(2).any(|pair| pair[0].head_id >= pair[1].head_id) {
+            return Err(invalid("witness plans must be unique and sorted by conformance-head identity"));
         }
         for witness in self.witness_plans {
             validate_witness_plan(witness, self.trait_surfaces, self.callable_signatures, self.type_graph, limits, allocations)?;
@@ -2486,12 +2763,18 @@ impl SemanticWorldValidationView<'_> {
         if self
             .derived_conformance_rules
             .windows(2)
-            .any(|pair| pair[0].rule.impl_id >= pair[1].rule.impl_id)
+            .any(|pair| pair[0].rule.head_id >= pair[1].rule.head_id)
         {
-            return Err(invalid("derived conformance rules must be unique and sorted by implementation identity"));
+            return Err(invalid("derived conformance rules must be unique and sorted by conformance-head identity"));
         }
         for record in self.derived_conformance_rules {
             validate_derived_conformance_rule(record, self.trait_surfaces, self.callable_signatures, self.type_graph, limits, allocations)?;
+        }
+        if self.conformance_heads.windows(2).any(|pair| pair[0].head_id >= pair[1].head_id) {
+            return Err(invalid("conformance heads must be unique and sorted by stable head identity"));
+        }
+        for head in self.conformance_heads {
+            validate_conformance_head(head, self.type_graph, limits)?;
         }
         if self.dispatch_surfaces.windows(2).any(|pair| pair[0].declaration >= pair[1].declaration) {
             return Err(invalid("declaration surface owners must be unique and sorted"));
@@ -2662,15 +2945,29 @@ impl SemanticWorldValidationView<'_> {
                             signature,
                         } => {
                             validate_requirement(requirement)?;
-                            if conformance.trait_ref.declaration != requirement.owner {
+                            if !self.trait_reaches_requirement_owner(&conformance.trait_ref.declaration, &requirement.owner) {
                                 return Err(invalid("assumed trait dispatch requirement belongs to another trait"));
+                            }
+                            validate_callable_signature(signature, limits)?;
+                        }
+                        CallableTraitDispatchSiteV1::Existential {
+                            trait_ref,
+                            requirement,
+                            signature,
+                        } => {
+                            validate_requirement(requirement)?;
+                            if !self.trait_reaches_requirement_owner(&trait_ref.declaration, &requirement.owner) {
+                                return Err(invalid("existential trait dispatch requirement belongs to another trait"));
+                            }
+                            for argument in &trait_ref.arguments {
+                                self.validate_denotation_type(*argument)?;
                             }
                             validate_callable_signature(signature, limits)?;
                         }
                         CallableTraitDispatchSiteV1::Evidenced { selection } => {
                             validate_requirement(&selection.requirement)?;
                             if selection.exact_target.0 as usize >= self.type_graph.types.len()
-                                || selection.exact_trait_ref.declaration != selection.requirement.owner
+                                || !self.trait_reaches_requirement_owner(&selection.exact_trait_ref.declaration, &selection.requirement.owner)
                                 || selection.requirement_targets.len() > limits.max_semantic_entries_per_family
                                 || selection.requirement_targets.windows(2).any(|pair| {
                                     (&pair[0].requirement.owner, &pair[0].requirement.selector, pair[0].requirement.side)
@@ -2763,7 +3060,7 @@ impl SemanticWorldValidationView<'_> {
                             signature,
                             ..
                         } => {
-                            if conformance.trait_ref.declaration != requirement.owner {
+                            if !self.trait_reaches_requirement_owner(&conformance.trait_ref.declaration, &requirement.owner) {
                                 return Err(invalid("for-iteration evidence requirement belongs to another trait"));
                             }
                             validate_callable_signature(signature, limits)?;
@@ -2795,6 +3092,16 @@ impl SemanticWorldValidationView<'_> {
                 {
                     return Err(invalid("type-test nominal ancestry names no runtime class"));
                 }
+            }
+            for coercion in analysis.existential_coercions {
+                if coercion.source_range.start > coercion.source_range.end {
+                    return Err(invalid("existential coercion source range is inverted"));
+                }
+                if coercion.subject_type == coercion.target_type {
+                    return Err(invalid("existential coercion converts a type into itself"));
+                }
+                self.validate_denotation_type(coercion.subject_type)?;
+                self.validate_denotation_type(coercion.target_type)?;
             }
             for literal in analysis.sequence_literals {
                 if literal.source_range.start > literal.source_range.end {
@@ -3224,6 +3531,19 @@ impl SemanticWorldValidationView<'_> {
         }
     }
 
+    /// Returns whether a dispatch through `trait_declaration` may name a
+    /// requirement owned by `owner`: the trait itself or one of its
+    /// supertraits. Only trait surfaces in this world are visible here; a
+    /// trait owned by a linked artifact is accepted structurally, and its
+    /// closure is checked where that artifact's surface is validated.
+    fn trait_reaches_requirement_owner(&self, trait_declaration: &StableDeclarationRef, owner: &StableDeclarationRef) -> bool {
+        trait_declaration == owner
+            || self
+                .trait_surfaces
+                .binary_search_by(|surface| surface.declaration.cmp(trait_declaration))
+                .map_or(true, |index| trait_surface_reaches_owner(&self.trait_surfaces[index], owner))
+    }
+
     fn validate_denotation_type(&self, ty: ArtifactTypeId) -> Result<(), ArtifactError> {
         if (ty.0 as usize) < self.type_graph.types.len() {
             Ok(())
@@ -3622,7 +3942,7 @@ impl SemanticWorldValidationView<'_> {
                     }
                 }
                 if let StaticCallableDispatchV1::Assumed { conformance, requirement } = &call.dispatch
-                    && (conformance.trait_ref.declaration != requirement.owner
+                    && (!self.trait_reaches_requirement_owner(&conformance.trait_ref.declaration, &requirement.owner)
                         || requirement.selector.is_empty()
                         || requirement.selector.len() > limits.max_string_bytes
                         || requirement.side > 1
@@ -3634,6 +3954,40 @@ impl SemanticWorldValidationView<'_> {
         }
         Ok(())
     }
+}
+
+fn validate_conformance_head(head: &ConformanceHeadRecordV1, type_graph: &TypeGraphV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+    if head.head_id.source_impl.module != head.source_module {
+        return Err(invalid("conformance head source implementation disagrees with its source module"));
+    }
+    if head.eligible && !head.authorized {
+        return Err(invalid("ineligible conformance authorization cannot be published as eligible"));
+    }
+    let type_index = |ty: ArtifactTypeId| -> Result<usize, ArtifactError> {
+        let index = usize::try_from(ty.0).map_err(|_| invalid("conformance head type index exceeds address space"))?;
+        if index >= type_graph.types.len() {
+            return Err(invalid("conformance head references an absent type"));
+        }
+        Ok(index)
+    };
+    type_index(head.target_type)?;
+    if head.trait_ref.arguments.len() > limits.max_semantic_entries_per_family {
+        return Err(invalid("conformance trait reference exceeds its argument limit"));
+    }
+    for argument in &head.trait_ref.arguments {
+        type_index(*argument)?;
+    }
+    if let Some(signature) = &head.generic_signature
+        && (signature.parameters.len() > limits.max_semantic_entries_per_family
+            || signature.constraints.len() > limits.max_semantic_entries_per_family
+            || !matches!(
+                &signature.owner,
+                crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &head.head_id.source_impl
+            ))
+    {
+        return Err(invalid("conformance head generic signature is malformed or exceeds its limits"));
+    }
+    Ok(())
 }
 
 fn stable_callable_project(callable: &StableCallableRef) -> &StableProjectRef {
@@ -3661,6 +4015,11 @@ pub const SEMANTIC_WORLD_SCHEMA_V10: u32 = 10;
 /// Schema V11 carries canonical stored-property backing and accessor identities.
 pub const SEMANTIC_WORLD_SCHEMA_V11: u32 = 11;
 pub const SEMANTIC_WORLD_SCHEMA_V12: u32 = 12;
+/// Schema V13 preserves member finality and independent intrinsic ownership.
+pub const SEMANTIC_WORLD_SCHEMA_V13: u32 = 13;
+/// Schema V14 preserves per-head conformance identity, supertrait edges, and
+/// inherited trait-requirement provenance.
+pub const SEMANTIC_WORLD_SCHEMA_V14: u32 = 14;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -3722,7 +4081,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V12);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V14);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3732,7 +4091,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V12);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V14);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -3763,6 +4122,8 @@ impl SemanticWorldV4 {
                     | SEMANTIC_WORLD_SCHEMA_V10
                     | SEMANTIC_WORLD_SCHEMA_V11
                     | SEMANTIC_WORLD_SCHEMA_V12
+                    | SEMANTIC_WORLD_SCHEMA_V13
+                    | SEMANTIC_WORLD_SCHEMA_V14
             ) {
                 return Err(invalid("unsupported semantic world schema"));
             }
@@ -3770,6 +4131,11 @@ impl SemanticWorldV4 {
             let world = Self::read(&mut input)?;
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
+            }
+            // The tag decoders accept every variant regardless of schema, so
+            // forms introduced in V14 are rejected here for older schemas.
+            if schema < SEMANTIC_WORLD_SCHEMA_V14 && world.uses_existential_forms() {
+                return Err(invalid("existential types and dispatch sites require semantic world schema V14"));
             }
             world
         };
@@ -3813,6 +4179,21 @@ impl SemanticWorldV4 {
         }
         SemanticWorldValidationView::from(self).validate_inner(limits, &mut allocations)?;
         transaction.commit_child(allocations).map_err(allocation_error)
+    }
+
+    /// Whether the world mentions an existential type or dispatches through an
+    /// existential receiver; both forms exist only from schema V14.
+    fn uses_existential_forms(&self) -> bool {
+        self.type_graph
+            .types
+            .iter()
+            .any(|entry| matches!(entry.form, crate::semantic::type_store::TypeV1::Existential { .. }))
+            || self.callable_analyses.iter().any(|analysis| {
+                analysis
+                    .expressions
+                    .iter()
+                    .any(|expression| matches!(expression.trait_dispatch.as_deref(), Some(CallableTraitDispatchSiteV1::Existential { .. })))
+            })
     }
 
     pub fn to_v3_for_validation(&self) -> SemanticWorldV3 {
@@ -5055,6 +5436,46 @@ fn validate_trait_surface(
         return Err(invalid("trait header generic signature has the wrong declaration owner"));
     }
 
+    if surface.direct_supertraits.len() > limits.max_semantic_entries_per_family
+        || surface.transitive_supertraits.len() > limits.max_semantic_entries_per_family
+    {
+        return Err(invalid("trait supertrait budget exceeded"));
+    }
+    let validate_trait_ref = |trait_ref: &TraitRefV1| -> Result<(), ArtifactError> {
+        if trait_ref.declaration == surface.declaration {
+            return Err(invalid("trait supertrait edge refers to its own trait"));
+        }
+        if trait_ref.arguments.len() > limits.max_semantic_entries_per_family {
+            return Err(invalid("trait supertrait arguments exceed their limit"));
+        }
+        for argument in &trait_ref.arguments {
+            let index = usize::try_from(argument.0).map_err(|_| invalid("trait supertrait argument index exceeds address space"))?;
+            if index >= type_graph.types.len() {
+                return Err(invalid("trait supertrait argument references an absent type"));
+            }
+        }
+        Ok(())
+    };
+    // A trait whose supertrait graph was rejected (a cycle) keeps its direct
+    // edges for diagnostics but publishes no closure. Otherwise every direct
+    // edge belongs to the closure.
+    let has_closure = !surface.transitive_supertraits.is_empty();
+    for (index, edge) in surface.direct_supertraits.iter().enumerate() {
+        validate_trait_ref(edge)?;
+        if surface.direct_supertraits[..index].contains(edge) || (has_closure && !surface.transitive_supertraits.contains(edge)) {
+            return Err(invalid("trait direct supertrait edge is duplicated or absent from its closure"));
+        }
+    }
+    if has_closure && surface.direct_supertraits.is_empty() {
+        return Err(invalid("trait supertrait closure has no direct edge"));
+    }
+    for (index, application) in surface.transitive_supertraits.iter().enumerate() {
+        validate_trait_ref(application)?;
+        if surface.transitive_supertraits[..index].contains(application) {
+            return Err(invalid("trait supertrait closure repeats an exact application"));
+        }
+    }
+
     if surface.members.windows(2).any(|pair| {
         let previous = &pair[0].requirement;
         let next = &pair[1].requirement;
@@ -5067,14 +5488,15 @@ fn validate_trait_surface(
             StableDispatchSide::Instance => 0,
             StableDispatchSide::Class => 1,
         };
-        if member.requirement.owner != surface.declaration
+        let owner = &member.requirement.owner;
+        if !trait_surface_reaches_owner(surface, owner)
             || member.requirement.selector.is_empty()
             || member.requirement.selector.len() > limits.max_string_bytes
             || member.requirement.side != expected_side
-            || !matches!(&member.callable.owner, StableCallableOwnerRef::Declaration(declaration) if declaration == &surface.declaration)
+            || !matches!(&member.callable.owner, StableCallableOwnerRef::Declaration(declaration) if declaration == owner)
             || member.callable.selector != member.requirement.selector
             || member.signature.callable != member.callable
-            || member.signature.owner != surface.declaration
+            || &member.signature.owner != owner
             || member.signature.selector != member.requirement.selector
             || member.signature.side != expected_side
             || usize::try_from(member.source_member_index).map_or(true, |index| index >= limits.max_semantic_entries_per_family)
@@ -5083,33 +5505,68 @@ fn validate_trait_surface(
             return Err(invalid("trait member identity, signature, source ordinal, or default state is inconsistent"));
         }
         validate_callable_signature(&member.signature, limits)?;
-        validate_trait_source(&member.source, &surface.declaration)?;
+        validate_trait_source(&member.source, owner)?;
         if let Some(source) = &member.default_source {
-            validate_trait_source(source, &surface.declaration)?;
+            validate_trait_source(source, owner)?;
         }
-        if let Ok(index) = callable_signatures.binary_search_by(|signature| signature.callable.cmp(&member.callable))
-            && callable_signatures[index] != member.signature
-        {
-            return Err(invalid("trait member signature disagrees with the canonical callable signature row"));
+        match &member.origin {
+            TraitRequirementOriginV1::Declared => {
+                if owner != &surface.declaration {
+                    return Err(invalid("declared trait member belongs to another trait"));
+                }
+                if let Ok(index) = callable_signatures.binary_search_by(|signature| signature.callable.cmp(&member.callable))
+                    && callable_signatures[index] != member.signature
+                {
+                    return Err(invalid("trait member signature disagrees with the canonical callable signature row"));
+                }
+            }
+            TraitRequirementOriginV1::Inherited { application, additional } => {
+                // An inherited contract is specialized to this trait's
+                // parameters, so it is deliberately not compared with the
+                // owner's canonical callable row.
+                if owner == &surface.declaration
+                    || &application.declaration != owner
+                    || !surface.transitive_supertraits.contains(application)
+                    || additional.len() > limits.max_semantic_entries_per_family
+                {
+                    return Err(invalid("inherited trait member provenance is inconsistent"));
+                }
+                for (index, contract) in additional.iter().enumerate() {
+                    if &contract.application.declaration != owner
+                        || contract.application == *application
+                        || additional[..index].iter().any(|previous| previous.application == contract.application)
+                        || !surface.transitive_supertraits.contains(&contract.application)
+                        || contract.signature.callable != member.callable
+                        || &contract.signature.owner != owner
+                        || contract.signature.selector != member.requirement.selector
+                        || contract.signature.side != expected_side
+                    {
+                        return Err(invalid("inherited trait member application contract is inconsistent"));
+                    }
+                    validate_callable_signature(&contract.signature, limits)?;
+                }
+            }
         }
     }
 
-    if surface
-        .associated_types
-        .windows(2)
-        .any(|pair| pair[0].requirement.index >= pair[1].requirement.index)
-    {
+    if surface.associated_types.windows(2).any(|pair| {
+        (&pair[0].requirement.owner, pair[0].requirement.index) >= (&pair[1].requirement.owner, pair[1].requirement.index)
+    }) {
         return Err(invalid("trait associated-type requirements must be unique and sorted"));
     }
-    for (index, associated) in surface.associated_types.iter().enumerate() {
-        if associated.requirement.owner != surface.declaration
-            || usize::try_from(associated.requirement.index).ok() != Some(index)
+    let mut declared_associated_index = 0usize;
+    for associated in &surface.associated_types {
+        let owner = &associated.requirement.owner;
+        let declared = owner == &surface.declaration;
+        if !trait_surface_reaches_owner(surface, owner)
+            || (declared && usize::try_from(associated.requirement.index).ok() != Some(declared_associated_index))
             || associated.name.is_empty()
             || associated.name.len() > limits.max_string_bytes
         {
             return Err(invalid("trait associated-type identity or name is invalid"));
         }
-        validate_trait_source(&associated.source, &surface.declaration)?;
+        declared_associated_index += usize::from(declared);
+        validate_trait_source(&associated.source, owner)?;
         match associated.domain {
             TypeMemberDomainV1::Kind { kind } => {
                 let index = usize::try_from(kind.0).map_err(|_| invalid("trait associated-type kind index exceeds address space"))?;
@@ -5129,6 +5586,21 @@ fn validate_trait_surface(
         validate_trait_surface_diagnostic(diagnostic, &surface.declaration, callable_signatures, type_graph, limits)?;
     }
     Ok(())
+}
+
+/// Returns whether `surface` publishes this associated-type requirement,
+/// declared or inherited. Rows are sorted by `(owner, index)`.
+fn trait_surface_has_associated_type(surface: &TraitSurfaceRecordV1, requirement: &CallableAssociatedTypeRequirementIdentityV1) -> bool {
+    surface
+        .associated_types
+        .binary_search_by(|associated| (&associated.requirement.owner, associated.requirement.index).cmp(&(&requirement.owner, requirement.index)))
+        .is_ok()
+}
+
+/// Returns whether `owner` may own a requirement of `surface`: the surface
+/// trait itself or a trait in its persisted supertrait closure.
+fn trait_surface_reaches_owner(surface: &TraitSurfaceRecordV1, owner: &StableDeclarationRef) -> bool {
+    owner == &surface.declaration || surface.transitive_supertraits.iter().any(|parent| &parent.declaration == owner)
 }
 
 // `validate_trait_surface` establishes this key order before witness and
@@ -5166,7 +5638,7 @@ fn validate_witness_plan(
     else {
         // A package may implement a trait published by an upstream artifact;
         // that surface is checked when the package composes over its prefix.
-        if witness.trait_ref_template.declaration.module.project != witness.impl_id.module.project {
+        if witness.trait_ref_template.declaration.module.project != witness.head_id.source_impl.module.project {
             return Ok(());
         }
         return Err(invalid("witness plan references an absent trait surface"));
@@ -5188,7 +5660,7 @@ fn validate_witness_plan(
             || signature.parameters.len() != signature.parameter_modes.len()
             || !matches!(
                 &signature.owner,
-                crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &witness.impl_id
+                crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &witness.head_id.source_impl
             )
             || signature.parameters.iter().any(|parameter| {
                 usize::try_from(parameter.0)
@@ -5223,7 +5695,7 @@ fn validate_witness_plan(
     let find_member = |requirement: &CallableRequirementIdentityV1| find_trait_surface_member(trait_surface, requirement);
     for view in &witness.requirement_views {
         let identity = &view.requirement;
-        if identity.owner != trait_surface.declaration
+        if !trait_surface_reaches_owner(trait_surface, &identity.owner)
             || identity.selector.is_empty()
             || identity.selector.len() > limits.max_string_bytes
             || identity.side > 1
@@ -5234,7 +5706,7 @@ fn validate_witness_plan(
         let member = find_member(identity).ok_or_else(|| invalid("witness requirement view is absent from the imported trait surface"))?;
         if view.callable != member.callable
             || view.signature.callable != view.callable
-            || view.signature.owner != trait_surface.declaration
+            || view.signature.owner != identity.owner
             || view.signature.selector != identity.selector
             || view.signature.side != identity.side
             || view.default_callable.is_some() != member.default_present
@@ -5251,14 +5723,14 @@ fn validate_witness_plan(
     }
 
     let selection_context = WitnessSelectionValidationContext {
-        witness_impl: &witness.impl_id,
+        witness_impl: &witness.head_id.source_impl,
         callable_signatures,
         type_graph,
         limits,
     };
     for entry in &witness.requirements {
         let identity = &entry.requirement;
-        if identity.owner != trait_surface.declaration
+        if !trait_surface_reaches_owner(trait_surface, &identity.owner)
             || identity.selector.is_empty()
             || identity.selector.len() > limits.max_string_bytes
             || identity.side > 1
@@ -5271,7 +5743,7 @@ fn validate_witness_plan(
     }
 
     let associated_plan = &witness.associated_type_plan;
-    if associated_plan.impl_id != witness.impl_id
+    if associated_plan.impl_id != witness.head_id.source_impl
         || associated_plan
             .bindings
             .windows(2)
@@ -5280,10 +5752,10 @@ fn validate_witness_plan(
         return Err(invalid("witness associated-type plan owner or binding order is invalid"));
     }
     for binding in &associated_plan.bindings {
-        if binding.requirement.owner != trait_surface.declaration
-            || binding.source_impl != witness.impl_id
+        if !trait_surface_reaches_owner(trait_surface, &binding.requirement.owner)
+            || binding.source_impl != witness.head_id.source_impl
             || binding.source.range.start > binding.source.range.end
-            || usize::try_from(binding.requirement.index).map_or(true, |index| index >= trait_surface.associated_types.len())
+            || !trait_surface_has_associated_type(trait_surface, &binding.requirement)
         {
             return Err(invalid("witness associated-type binding has an invalid owner, source, or requirement"));
         }
@@ -5296,8 +5768,8 @@ fn validate_witness_plan(
             || failure.reason.len() > limits.max_string_bytes
             || failure.source.range.start > failure.source.range.end
             || failure.requirement.as_ref().is_some_and(|requirement| {
-                requirement.owner != trait_surface.declaration
-                    || usize::try_from(requirement.index).map_or(true, |index| index >= trait_surface.associated_types.len())
+                !trait_surface_reaches_owner(trait_surface, &requirement.owner)
+                    || !trait_surface_has_associated_type(trait_surface, requirement)
             })
         {
             return Err(invalid("witness associated-type failure is malformed"));
@@ -5317,7 +5789,7 @@ fn validate_witness_plan(
             for failure in failures {
                 match failure {
                     Failure::Behavioral { requirement, reason } => {
-                        if requirement.owner != trait_surface.declaration
+                        if !trait_surface_reaches_owner(trait_surface, &requirement.owner)
                             || requirement.selector.is_empty()
                             || requirement.selector.len() > limits.max_string_bytes
                             || requirement.side > 1
@@ -5333,8 +5805,8 @@ fn validate_witness_plan(
                             || failure.reason.len() > limits.max_string_bytes
                             || failure.source.range.start > failure.source.range.end
                             || failure.requirement.as_ref().is_some_and(|requirement| {
-                                requirement.owner != trait_surface.declaration
-                                    || usize::try_from(requirement.index).map_or(true, |index| index >= trait_surface.associated_types.len())
+                                !trait_surface_reaches_owner(trait_surface, &requirement.owner)
+                                    || !trait_surface_has_associated_type(trait_surface, requirement)
                             })
                         {
                             return Err(invalid("associated-type witness failure is malformed"));
@@ -5390,7 +5862,7 @@ fn validate_derived_conformance_rule(
         .map(|index| &trait_surfaces[index])
     else {
         // Upstream trait surfaces are checked during prefix composition.
-        if rule.trait_ref.declaration.module.project != rule.impl_id.module.project {
+        if rule.trait_ref.declaration.module.project != rule.head_id.source_impl.module.project {
             return Ok(());
         }
         return Err(invalid("derived conformance rule references an absent trait surface"));
@@ -5402,7 +5874,7 @@ fn validate_derived_conformance_rule(
         }
         Ok(index)
     };
-    if rule.source_module != rule.impl_id.module
+    if rule.source_module != rule.head_id.source_impl.module
         || rule.source.range.start > rule.source.range.end
         || rule.requirement_views.len() > limits.max_semantic_entries_per_family
         || rule.requirements.len() > limits.max_semantic_entries_per_family
@@ -5418,7 +5890,7 @@ fn validate_derived_conformance_rule(
     if type_graph
         .parameters
         .get(parameter_index)
-        .is_none_or(|parameter| !matches!(&parameter.owner, crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &rule.impl_id))
+        .is_none_or(|parameter| !matches!(&parameter.owner, crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &rule.head_id.source_impl))
     {
         return Err(invalid("derived rule target parameter is not owned by its implementation"));
     }
@@ -5426,7 +5898,7 @@ fn validate_derived_conformance_rule(
         type_index(*argument)?;
     }
     let signature = &rule.generic_signature;
-    if !matches!(&signature.owner, crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &rule.impl_id)
+    if !matches!(&signature.owner, crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &rule.head_id.source_impl)
         || signature.parameters.len() > limits.max_semantic_entries_per_family
         || signature.constraints.len() > limits.max_semantic_entries_per_family
         || signature.parameters.len() != signature.parameter_modes.len()
@@ -5452,7 +5924,7 @@ fn validate_derived_conformance_rule(
     let find_member = |requirement: &CallableRequirementIdentityV1| find_trait_surface_member(trait_surface, requirement);
     for view in &rule.requirement_views {
         let identity = &view.requirement;
-        if identity.owner != trait_surface.declaration
+        if !trait_surface_reaches_owner(trait_surface, &identity.owner)
             || identity.selector.is_empty()
             || identity.selector.len() > limits.max_string_bytes
             || identity.side > 1
@@ -5463,7 +5935,7 @@ fn validate_derived_conformance_rule(
         let member = find_member(identity).ok_or_else(|| invalid("derived rule requirement view is absent from its trait surface"))?;
         if view.callable != member.callable
             || view.signature.callable != view.callable
-            || view.signature.owner != trait_surface.declaration
+            || view.signature.owner != identity.owner
             || view.signature.selector != identity.selector
             || view.signature.side != identity.side
             || view.default_callable.is_some() != member.default_present
@@ -5474,14 +5946,14 @@ fn validate_derived_conformance_rule(
         validate_callable_signature(&view.signature, limits)?;
     }
     let selection_context = WitnessSelectionValidationContext {
-        witness_impl: &rule.impl_id,
+        witness_impl: &rule.head_id.source_impl,
         callable_signatures,
         type_graph,
         limits,
     };
     for entry in &rule.requirements {
         let identity = &entry.requirement;
-        if identity.owner != trait_surface.declaration
+        if !trait_surface_reaches_owner(trait_surface, &identity.owner)
             || identity.selector.is_empty()
             || identity.selector.len() > limits.max_string_bytes
             || identity.side > 1
@@ -5494,7 +5966,7 @@ fn validate_derived_conformance_rule(
     }
 
     let associated = &rule.associated_type_plan;
-    if associated.impl_id != rule.impl_id
+    if associated.impl_id != rule.head_id.source_impl
         || associated
             .bindings
             .windows(2)
@@ -5503,10 +5975,10 @@ fn validate_derived_conformance_rule(
         return Err(invalid("derived rule associated-type plan owner or binding order is invalid"));
     }
     for binding in &associated.bindings {
-        if binding.requirement.owner != trait_surface.declaration
-            || binding.source_impl != rule.impl_id
+        if !trait_surface_reaches_owner(trait_surface, &binding.requirement.owner)
+            || binding.source_impl != rule.head_id.source_impl
             || binding.source.range.start > binding.source.range.end
-            || usize::try_from(binding.requirement.index).map_or(true, |index| index >= trait_surface.associated_types.len())
+            || !trait_surface_has_associated_type(trait_surface, &binding.requirement)
         {
             return Err(invalid("derived rule associated-type binding has an invalid owner, source, or requirement"));
         }
@@ -5519,8 +5991,8 @@ fn validate_derived_conformance_rule(
             || failure.reason.len() > limits.max_string_bytes
             || failure.source.range.start > failure.source.range.end
             || failure.requirement.as_ref().is_some_and(|requirement| {
-                requirement.owner != trait_surface.declaration
-                    || usize::try_from(requirement.index).map_or(true, |index| index >= trait_surface.associated_types.len())
+                !trait_surface_reaches_owner(trait_surface, &requirement.owner)
+                    || !trait_surface_has_associated_type(trait_surface, requirement)
             })
         {
             return Err(invalid("derived rule associated-type failure is malformed"));
@@ -6474,6 +6946,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
             record.positional_expansions.len(),
             record.known_invalid_positional_expansions.len(),
             record.type_tests.len(),
+            record.existential_coercions.len(),
             record.sequence_literals.len(),
             record.associated_resolutions.len(),
             record.callable_reference_resolutions.len(),
@@ -6492,6 +6965,10 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                 .windows(2)
                 .any(|pair| pair[0].expression >= pair[1].expression)
             || record.type_tests.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+            || record
+                .existential_coercions
+                .windows(2)
+                .any(|pair| (pair[0].source_range.start, pair[0].source_range.end) >= (pair[1].source_range.start, pair[1].source_range.end))
             || record.sequence_literals.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             || record.associated_resolutions.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             || record
@@ -6579,6 +7056,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
             record.positional_expansions.len(),
             record.known_invalid_positional_expansions.len(),
             record.type_tests.len(),
+            record.existential_coercions.len(),
             record.sequence_literals.len(),
             record.associated_resolutions.len(),
             record.callable_reference_resolutions.len(),

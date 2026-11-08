@@ -262,3 +262,40 @@ fn c6p2_trait_requirement_rejects_positional_after_named_and_duplicate_specializ
     // Duplicate specialization
     assert!(parse_source("class Box<T> where T |= Converts<Item = Int, Item = String> {}\n", 0).is_err());
 }
+
+#[test]
+fn existential_trait_type_parses_in_return_and_generic_argument_positions() {
+    let source = "trait Error {}\ntrait Failure {\n  cause -> Option<any Error>\n  primary -> any Error\n}\n";
+    let program = parse_source(source, 0).expect("existential trait types parse");
+    let Statement::Trait(trait_def) = &program.statements[1] else {
+        panic!("expected trait")
+    };
+
+    let TraitMember::Behavior(BehaviorMember::Getter(cause)) = &trait_def.members[0] else {
+        panic!("expected getter")
+    };
+    let annotation = cause.return_annotation.as_ref().expect("return annotation");
+    let TypeAnnotationExpr::Application { arguments, .. } = &annotation.expr else {
+        panic!("expected Option application")
+    };
+    let inner = arguments[0].as_single().expect("ordinary generic argument");
+    assert!(matches!(inner.expr, TypeAnnotationExpr::Existential { .. }));
+    assert_eq!(&source[inner.range.start..inner.range.end], "any Error");
+
+    let TraitMember::Behavior(BehaviorMember::Getter(primary)) = &trait_def.members[1] else {
+        panic!("expected getter")
+    };
+    let annotation = primary.return_annotation.as_ref().expect("return annotation");
+    let TypeAnnotationExpr::Existential { trait_ref, range } = &annotation.expr else {
+        panic!("expected existential")
+    };
+    assert_eq!(&source[range.start..range.end], "any Error");
+    assert!(trait_ref.associated_specializations.is_empty());
+}
+
+#[test]
+fn existential_trait_type_keeps_associated_bindings_and_leaves_any_identifier_alone() {
+    let source = "trait Iterator { type Item }\nfn walk(_ it: any Iterator<Item = Int>) -> Int { 1 }\nclass Holder { any -> Int { 1 } }\n";
+    let program = parse_source(source, 0).expect("existential with associated binding parses");
+    assert_eq!(program.statements.len(), 3, "`any` as a member name must stay an identifier");
+}
