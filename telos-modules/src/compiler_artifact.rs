@@ -2203,6 +2203,32 @@ fn allocation_error(error: AllocationError) -> ArtifactError {
     ArtifactError::Allocation(error)
 }
 
+fn reserve_function_selector_decode(selector: &str, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
+    let slot_count = selector
+        .split_once('(')
+        .and_then(|(_, rest)| rest.strip_suffix(')'))
+        .filter(|slots| !slots.is_empty())
+        .map_or(0, |slots| slots.bytes().filter(|byte| *byte == b',').count() + 1);
+    let vector_capacity = if slot_count == 0 {
+        0
+    } else {
+        slot_count
+            .max(4)
+            .checked_next_power_of_two()
+            .ok_or_else(|| allocation_error(AllocationError::Overflow))?
+    };
+    let vector_layout = std::alloc::Layout::array::<telos_common::selector::SelectorSlot>(vector_capacity)
+        .map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let boxed_layout = std::alloc::Layout::array::<telos_common::selector::SelectorSlot>(slot_count)
+        .map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let requested = selector
+        .len()
+        .checked_add(vector_layout.size())
+        .and_then(|bytes| bytes.checked_add(boxed_layout.size()))
+        .ok_or_else(|| allocation_error(AllocationError::Overflow))?;
+    allocations.reserve_bytes(requested).map_err(allocation_error)
+}
+
 fn authority_error(error: ModuleAuthorityBuildError) -> ArtifactError {
     match error {
         ModuleAuthorityBuildError::Allocation(error) => allocation_error(error),
@@ -2388,9 +2414,12 @@ fn load_module_world_inner_with_prefix(
                     return Err(invalid("function export rows are duplicated or overlap a binding export"));
                 }
                 previous_name = Some(&value.name);
+                if !telos_common::selector::is_canonical_exact_selector(&value.selector) {
+                    return Err(invalid("invalid exact function export selector"));
+                }
+                reserve_function_selector_decode(&value.selector, allocations)?;
                 let selector = Selector::try_decode_exact(&value.selector).map_err(|_| invalid("invalid exact function export selector"))?;
-                if selector.encode() != value.selector
-                    || !matches!(selector.kind, telos_common::selector::SelectorKind::Getter | telos_common::selector::SelectorKind::Method)
+                if !matches!(selector.kind, telos_common::selector::SelectorKind::Getter | telos_common::selector::SelectorKind::Method)
                     || !matches!(&selector.base, telos_common::selector::SelectorBase::Named(base) if base == value.name.as_str())
                 {
                     return Err(invalid("function export selector does not match its public name"));
